@@ -84,13 +84,12 @@ The queue is Redis, beside the database. So the event of a paid invoice also nee
 - **On an open route and on a signed one, nobody is the caller.** IDs are read with the `runsAs` of the route, and without one none is found. A job without `runsAs` of its own cannot be enqueued there: `job.needs_role`, with the name of the job in the log.
 - **`on` needs no relay.** RFC 7 lets a relay read each event after the commit and make jobs from it. But a running app knows its own `on`, so the change writes the rows of the jobs itself. That is one step less that can be late, and no table more to clean. BEH-02 holds: the row of the job is the promise that is saved with the data.
 - **If `follow` throws,** the change fails, as with any error in its code. Otherwise a receipt would be lost and nobody would hear of it. It can do so little that a test finds this.
-- **Every circle ends.** A job can change a record, and that change can start the same job again: through `on`, through `later` in a hook or an action, or because the job starts itself. Each job knows the names of the jobs that led to it. If its own name is already among them, it is a circle, whichever way it came. All jobs of circles behind one change or one request have three limits, and what was saved stays:
-  - **10,000 together.** Each job has a number in its row: how many of these are left for it. It goes down in the transaction that enqueues, and whoever starts several jobs gives them equal parts of what is left. So nobody has to count over all servers.
-  - **32 times the same name** in one chain. So one record that starts itself ends after 32 rounds.
-  - **Handing on the rest** is a job that enqueues one single job of its own kind with `later` in its own code. It is no circle: it keeps the whole number, and counts for nothing else. But after 10,000 times in a row it ends too, because a member can put a folder into its own subfolder.
-
-  The log has `job.too_many` with the names, as an error.
-- **Large work that ends by itself is not limited by this.** An import of 25,000 payments enqueues 9,999, hands on the rest, and each payment starts its receipt: no name comes twice. But a job that starts itself for each folder below ends at 10,000 folders. For more, it hands on a list of the folders that are left.
+- **All that follows from one request ends at 100,000 jobs.** A job can change a record, and that change can start the same job again: through `on`, through `later` in a hook or an action, or because the job starts itself. Sometimes a record is enough for that, such as a folder that a member puts into its own subfolder. So nobody has to tell a circle from large work:
+  - **One count for each beginning,** which is a request, a run of a schedule, or a command. Each job knows its beginning. `sys_job_count` has one row for it as soon as one of its jobs starts others, and the transaction that enqueues them raises the number, as its last statement before it is saved. So the count is exact over all servers.
+  - **Nothing is left out in silence.** If a job would go over the count, by `later` or by a change that starts others, that transaction fails and nothing of it is saved. The job has then failed with `job.too_many`, at once and without another try. It stands in the list of failed jobs, and `frame jobs retry` goes on with a new count. So the rest of an import is not lost, and no total stays wrong without a word.
+  - **Larger work says so:** `job("payment.import", { upTo: 1_000_000, … })`. The number of the first job in the chain that states one counts, up to 10,000,000.
+  - **The same name 32 times in one chain** is an end too, in the same way, so a record that starts itself does not send 100,000 mails. A total that goes up a tree of four levels is far below that. A job that hands on the rest does not count for it: it enqueues one single job of its own kind with `later` in its own code.
+  - **What is meant to go on for ever is a schedule.** A job that starts itself again each day, through an action, fails after 32 days. `every` has no end.
 - **Many records at once:** a change of 500 invoices can start 500 jobs. These do not count for the 100 that its own code may enqueue. `follow` has 10 for each event.
 - **There is no order.** Two jobs can overtake each other. Whoever needs the newest state reads the record, and `event.version` says which change it was.
 - **A plugin** hears only of collections of which its role may read every record. The manifest names its events, jobs and times. The app can change them: `replace("job csat.recount", { every: "day at 05:00" })`, and `remove("job csat.recount")`.
@@ -143,18 +142,22 @@ RFC 43 stays the engine: one table in the database of the app, taking jobs with 
 | A job of a company that asks too much?                       | It gets every tenth turn of its company for a connection (RFC 64). So it is slow and never stands still                                                              |
 | Live updates and webhooks?                                   | The next designs. They read the ordered feed, and `on` does not                                                                                                      |
 
-## Where a circle ends
+## Where it ends
 
-Calculated with the three limits, without a database:
+Calculated with these two limits, without a database:
 
-| Case                                                  | Jobs until it ends |
-| ----------------------------------------------------- | ------------------ |
-| A change of one invoice starts the job for 20 others  | 8,421              |
-| The same with 500 others                              | 10,001             |
-| Two kinds of jobs that start each other, 20 each time | 8,421              |
-| One record that starts itself                         | 32                 |
-| A folder in its own subfolder, handed on              | 10,001             |
-| An import of 25,000 payments with receipts, no circle | All 50,003         |
+| Case                                                                     | Jobs                                                              |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| A change of one invoice starts the job for 20 others, each does the same | Ends at 99,981                                                    |
+| One record that starts itself                                            | Ends at 32                                                        |
+| A folder in its own subfolder, with 100 files to look at in each round   | Ends at 99,991                                                    |
+| The same, and a second job leads back to the first                       | Ends at 100,000                                                   |
+| An import of 25,000 payments with receipts                               | All 50,003                                                        |
+| 50,000 reminders                                                         | All 50,006                                                        |
+| 9,999 payments, each with a total that goes up four levels               | All 49,996                                                        |
+| 25,000 of these, or 50,000 with receipts                                 | Needs `upTo`. Without it, some jobs fail and can be started again |
+
+100,000 open jobs are about 50 MB. Jobs of one beginning that enqueue at the same moment wait for each other at the row of the count, for as long as saving takes. Other requests never wait there. How much this slows a large import is not measured, and slice 2 does that.
 
 ## Order of building
 
