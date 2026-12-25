@@ -189,9 +189,9 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     }
     const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, ...member });
     const sent = withTarget(readBy(names, action, asking), names, action, asking);
-    const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
-    const isSeen = (index: number) => change === undefined && names[index]?.field === action.target;
+    // Code never compares the version, so its target is always locked.
+    const isSeen = (index: number) => action.source !== "code" && names[index]?.field === action.target;
     const named = sent.map((record, index) => (seen !== undefined && isSeen(index) ? { ...record, seen } : record));
     await loadNamed(save, [...named, ...recordsOf(brought, action, asking)]).catch(refusedIn);
     const bearers = bearersOf(action, asking);
@@ -199,6 +199,7 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     const about = { name: action.name, by: asker, ...asked };
     const part = save.part(about, bearers);
     const { later, jobs } = enqueuedBy(world.checkJob, asker, number);
+    const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal })
       : await perform({ world, request, action, seen, values: structuredClone(values) }, part, {
