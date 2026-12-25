@@ -49,6 +49,14 @@ export interface OpenedDatabase extends AppKeys {
   /** For the seals of tokens and of sign-ins. */
   readonly tokenKey: Uint8Array;
 }
+/** The time that the app goes by. */
+export type AppClock = Pick<DatabaseClock, "isRight" | "now" | "ready">;
+/** What a server needs of it. Without `accountKeys`, nobody can sign in with a password. */
+export interface ServedDatabase
+  extends Pick<OpenedDatabase, "database" | "workspaceId" | "tokens" | "tokenKey" | "markKeys"> {
+  readonly clock: AppClock;
+  readonly accountKeys?: AppKeys["accountKeys"];
+}
 export type Opened =
   | { readonly ok: true; readonly open: OpenedDatabase }
   | { readonly ok: false; readonly problem: OpenProblem | MigrationProblem };

@@ -1,17 +1,22 @@
-// Calls the actions of an app, and reads its records, as somebody in one workspace (RFC 33 rules 14 to 16).
+// Calls the actions and the addresses of an app, and reads its records, as somebody in one workspace (RFC 33 rules 14 to 16).
 import { channel } from "node:diagnostics_channel";
 import type { ActionAnswer, ActionFailure, Asker, FoundRecord, Page, Question } from "@unpublished/contracts";
 import { MemberError } from "@unpublished/control-plane";
 import { DataError } from "@unpublished/data";
 import type { OpenApp } from "@unpublished/runtime";
+import { callerFor, isAddress, type Reached, type TestCaller } from "./caller.ts";
 
 export interface TestWorkspace {
   readonly id: string;
   /** It may do everything that a role can allow. Each restriction holds for it. */
   readonly system: TestClient;
   /** A new member with these roles of the app, or with `owner`. They may do what these allow, and nothing more. */
-  member(options: { readonly roles: readonly string[]; readonly name?: string }): Promise<TestClient>;
+  member(options: { readonly roles: readonly string[]; readonly name?: string }): Promise<TestMember>;
+  /** Somebody who is not signed in. */
+  readonly stranger: TestCaller;
 }
+/** `get` with an address calls it, and with a collection and an ID it reads a record. */
+export type TestMember = TestClient & TestCaller & { readonly member: string };
 export interface TestClient {
   /** The ID of the member who asks. Absent for `system`. */
   readonly member?: string;
@@ -62,7 +67,7 @@ const system: Asker = { kind: "system", role: "test.all" };
 
 export function workspaceIn(
   id: string,
-  { runner, addMember, find }: Pick<OpenApp, "runner" | "addMember" | "find">,
+  { runner, addMember, find, ...reached }: Pick<OpenApp, "runner" | "addMember" | "find"> & Reached,
 ): TestWorkspace {
   const clientOf = (asker: Asker): TestClient => {
     const tryRun: TestClient["tryRun"] = (action, input) =>
@@ -92,8 +97,15 @@ export function workspaceIn(
     system: clientOf(system),
     async member(options) {
       const member = await addMember(id, options).catch(refuse);
-      return { member, ...clientOf({ kind: "member", member }) };
+      const client = clientOf({ kind: "member", member });
+      const caller = callerFor(reached, { workspaceId: id, member }, heard);
+      const get = (...given: Parameters<TestClient["get"]> | Parameters<TestCaller["get"]>) =>
+        isAddress(given[0])
+          ? caller.get(...(given as Parameters<TestCaller["get"]>))
+          : client.get(...(given as Parameters<TestClient["get"]>));
+      return { ...client, ...caller, member, get: get as TestMember["get"] };
     },
+    stranger: callerFor(reached, { workspaceId: id }, heard),
   };
 }
 

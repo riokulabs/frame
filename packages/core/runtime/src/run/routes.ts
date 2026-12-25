@@ -45,7 +45,7 @@ import type { PreparedApp } from "../prepare/prepare.ts";
 import { countedAs } from "./counted-caller.ts";
 import { failureOf } from "./edge-context.ts";
 import { loggedRoute } from "./logged-route.ts";
-import type { OpenedDatabase } from "./open.ts";
+import type { ServedDatabase } from "./open.ts";
 import { asCompany } from "./queues.ts";
 import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
@@ -72,18 +72,20 @@ export interface RouteOptions {
   readonly runner: Runner | undefined;
   /** What `use` finds. */
   readonly services: AppServices;
+  /** In milliseconds, for limits on requests. Absent: by a counter that nobody can set. */
+  readonly countedAt?: (() => number) | undefined;
 }
 
 export function findRouteIn(
   app: PreparedApp,
-  open: OpenedDatabase | undefined,
+  open: ServedDatabase | undefined,
   options: RouteOptions,
 ): FindRoute<Asker> {
   const router = app.entries.of(routeKind);
   const { around } = app.entries.of(aroundKind);
   const rulesOf = new Map(router.routes.map((route) => [route, around(route)]));
   const keepingIgnored = onceForEach(options.warn);
-  const counts = makeRequestCounts(() => performance.now());
+  const counts = makeRequestCounts(options.countedAt ?? (() => performance.now()));
   const recordsFor = open === undefined || app.database === undefined ? undefined : recordsOn(app, open);
   const keys = new Map(router.routes.map((route) => [route, keyOf(route, app.secrets)]));
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
@@ -166,7 +168,7 @@ export interface RequestRecords extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
 
-function recordsOn(app: PreparedApp, { database, clock }: OpenedDatabase): () => RequestRecords {
+function recordsOn(app: PreparedApp, { database, clock }: ServedDatabase): () => RequestRecords {
   const { model, actions } = app;
   const options = {
     model,

@@ -1,0 +1,85 @@
+// Calls an address of an app under test, as a member or as somebody who is not signed in (RFC 33 rules 53 to 62).
+import type { OpenApp } from "@unpublished/runtime";
+
+export interface CallOptions {
+  readonly headers?: Readonly<Record<string, string>>;
+  /** A text or bytes are sent as they are, and any other value as JSON. */
+  readonly body?: unknown;
+  /** The address of the sender, for what is counted for each. */
+  readonly from?: string;
+}
+type Call = (address: `/${string}`, options?: CallOptions) => Promise<Response>;
+
+/**
+ * An address begins with `/`, and can have a query. The answer is the one that a program outside would get, so a refusal is
+ * an answer too, and is not thrown.
+ */
+export interface TestCaller {
+  readonly get: (address: `/${string}`, options?: Omit<CallOptions, "body">) => Promise<Response>;
+  readonly query: Call;
+  readonly post: Call;
+  readonly put: Call;
+  readonly patch: Call;
+  readonly delete: Call;
+}
+
+interface Asks {
+  readonly workspaceId: string;
+  /** Absent for a stranger. */
+  readonly member?: string;
+}
+/** What the kit has opened: the app, and the address at which it thinks it stands. */
+export interface Reached extends Pick<OpenApp, "fetch"> {
+  readonly origin: string;
+}
+
+/** One of those that are kept for examples, so it belongs to nobody. */
+const usualSender = "192.0.2.1";
+const identifying = ["authorization", "cookie"];
+
+export const isAddress = (text: unknown): text is `/${string}` => typeof text === "string" && text.startsWith("/");
+
+/** `heard` tells whoever runs the tests that a call begins and ends. */
+export function callerFor(
+  { fetch, origin }: Reached,
+  asks: Asks,
+  heard: <T>(work: () => Promise<T>) => Promise<T>,
+): TestCaller {
+  const call =
+    (method: string): Call =>
+    async (address, { headers = {}, body, from = usualSender } = {}) => {
+      if (!isAddress(address)) {
+        throw new TypeError(
+          `An address of the app begins with "/", such as "/projects". This one does not: ${address}`,
+        );
+      }
+      const named = asks.member === undefined ? undefined : Object.keys(headers).find(isIdentifying);
+      if (named !== undefined) {
+        throw new TypeError(`A member is signed in already, so the header ${named} cannot stand here. Use stranger.`);
+      }
+      const request = new Request(new URL(`${origin}${address}`), { method, ...sentAs(headers, body) });
+      return heard(() => fetch(request, { ...asks, from }));
+    };
+  return {
+    get: call("GET"),
+    query: call("QUERY"),
+    post: call("POST"),
+    put: call("PUT"),
+    patch: call("PATCH"),
+    delete: call("DELETE"),
+  };
+}
+
+const isIdentifying = (name: string) => identifying.includes(name.toLowerCase());
+
+function sentAs(given: Readonly<Record<string, string>>, body: unknown): Pick<RequestInit, "headers" | "body"> {
+  const headers = new Headers(given);
+  if (body === undefined || typeof body === "string" || body instanceof Uint8Array) {
+    // As bytes: for a text, a Request adds a type that nobody gave.
+    return { headers, ...(body !== undefined && { body: Buffer.from(body) }) };
+  }
+  if (!headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
+  return { headers, body: Buffer.from(JSON.stringify(body)) };
+}

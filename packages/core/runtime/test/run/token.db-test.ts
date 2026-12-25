@@ -8,7 +8,9 @@ import { makeTokenStore, readTokenKey, roleStore } from "@unpublished/data";
 import { type Session, stored } from "@unpublished/database";
 import { partsOn, tablesFor } from "../../src/open/open.ts";
 import { prepareApp } from "../../src/prepare/prepare.ts";
+import { openApp } from "../../src/run/opened-app.ts";
 import { ana, codeOf, joined, known, type Sent, started, tom } from "../support/app-with-rest.ts";
+import { atEnd } from "../support/at-end.ts";
 import { production } from "../support/example-app.ts";
 import { freePort, get, run } from "../support/started-app.ts";
 
@@ -43,6 +45,7 @@ async function desk(t: TestContext) {
   const prepared = await prepareApp(app.folder, { ...app.variables, ...inProduction });
   assert.ok(prepared.ok && prepared.value.database);
   const { database } = app;
+  const opened = { app: prepared.value, database: prepared.value.database };
   const { runner } = partsOn(database, prepared.value, tablesFor(prepared.value, prepared.value.database.engine), {
     principalsOf: roleStore.principalsOf,
     report: () => {},
@@ -56,7 +59,7 @@ async function desk(t: TestContext) {
     return { id: String(made.output["id"]), secret: String(made.output["secret"]) };
   };
   const change = (what: (session: Session) => Promise<unknown>) => database.transaction(app.workspace, what);
-  return { ...app, other, otherPort: port, ask, make, change };
+  return { ...app, opened, other, otherPort: port, ask, make, change };
 }
 
 test("S-061.4 a token works until it is stopped in another process, and the history names the member and the token", async (t) => {
@@ -166,4 +169,28 @@ test("(S) S-061.3 50 requests at once with one token: each is answered, with the
     answers.map(({ status, json }) => [status, json.records?.map(({ name }: { name: string }) => name)]),
     Array(50).fill([200, ["Door"]]),
   );
+});
+
+test("(S) somebody whom only openApp knows is nobody for an app that runs on the same database", async (t) => {
+  const { opened, ask, workspace } = await desk(t);
+  const { principalsOf } = roleStore;
+  const own = await openApp(opened.app, { database: opened.database, principalsOf, report: () => {} });
+  atEnd(t, () => own.close());
+  const member = await own.addMember(workspace, { roles: ["agent"] });
+  const address = new URL(tickets, opened.app.app.core.get<string>("publicUrl"));
+  const by = { workspaceId: workspace, from: "192.0.2.1" };
+
+  const set = t.mock.method(Headers.prototype, "set");
+  const answer = await own.fetch(new Request(address), { ...by, member });
+  const [, header = ""] = set.mock.calls.map((call) => call.arguments).find(([name]) => name === "authorization") ?? [];
+  set.mock.restore();
+  assert.equal(answer.status, 200);
+  assert.match(header, /^Bearer [\w-]{43}$/u);
+
+  const same = () => new Request(address, { headers: { authorization: header } });
+  assert.deepEqual(codeOf(await ask(header.slice("Bearer ".length))), [401, "auth.required"]);
+  // Whoever has read it gets in where it was made, and there in no other company.
+  assert.equal((await own.fetch(same(), by)).status, 200);
+  assert.equal((await own.fetch(same(), { ...by, workspaceId: randomUUIDv7() })).status, 401);
+  await assert.rejects(own.fetch(new Request(address), { ...by, member: randomUUIDv7() }), TypeError);
 });

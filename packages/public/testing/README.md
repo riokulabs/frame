@@ -32,6 +32,16 @@ test("a new ticket is open", async () => {
 - `run` gives the output, or throws an `ActionError` with the code. `tryRun` gives the answer, and does not throw for a refusal.
 - `get("ticket", id)` gives a record as this member may read it, and `find({ from: "ticket", sort: ["title"] })` a page of them. The
   answers are those of the REST API. A record that they may not see gives `data.not_found`, like one that is not there.
+- **A member calls an address:** `await ana.get("/projects/7/summary")`, and `query`, `post`, `put`, `patch` and `delete` in the
+  same way. The answer is the `Response` that a program outside would get: the real route, the rules around it, its limits and
+  its checks, and nothing listens on a port. A refusal is an answer too, and is not thrown.
+- `stranger` of a workspace calls an address without being signed in: `await acme.stranger.get("/hello")`.
+- `ana.post("/projects", { body: { name: "Harbor" } })` sends JSON. A text and bytes are sent as they are. `headers` and `from`,
+  the address of the sender, are optional.
+- Each workspace is the one company of the app there, so the address names none. Its requests are counted by themselves, and by
+  the clock of the test: after a limit is reached, `app.clock.set` makes room again.
+- What went wrong in a route is written to standard error, with its place. The answer says no more than in production.
+- A message that somebody has signed cannot be sent yet.
 - From `testApp` on, the test reaches nothing but its database: a connection, a datagram or looking up a name gives
   `test.outside_call`, also in the test file itself and for a server on the same computer. Put a plugin in the place of the real
   one that gives the answer without a network. This stops mistakes, and no code that wants to get out. It does not stop other
