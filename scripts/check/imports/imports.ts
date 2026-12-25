@@ -174,6 +174,9 @@ function checkImport(item: Import, packages: Packages, scope: string): string | 
   }
   const target = relativeTarget(file, from);
   if (target !== undefined) {
+    if (inTest && inShared(target)) {
+      return undefined;
+    }
     const other = packageOf(target);
     if (other?.folder === own.folder && !target.includes("/node_modules/")) {
       return file.startsWith(`${own.folder}/src/`) && !target.startsWith(`${own.folder}/src/`)
@@ -222,16 +225,35 @@ function checkOffered(from: string, other: Known): string | undefined {
 }
 
 const inTests = (file: string) => file.startsWith("tests/");
+/** Helpers for the tests of every package. */
+const inShared = (file: string) => file.startsWith("tests/shared/");
 const inScripts = (file: string) => file.startsWith("scripts/");
 
 function checkByPlace(item: Import, packages: Packages, scope: string): string | undefined {
   if (inScripts(item.file)) {
     return undefined;
   }
+  if (inShared(item.file)) {
+    return checkSharedImport(item);
+  }
   if (inComparison(item.file)) {
     return checkComparisonImport(item) ?? checkTestsImport(item, packages, scope);
   }
   return inTests(item.file) ? checkTestsImport(item, packages, scope) : checkImport(item, packages, scope);
+}
+
+/** Every package can reach these helpers, so through one of them a test could use what its own package may not. */
+function checkSharedImport(item: Import): string | undefined {
+  const { file, from } = item;
+  const loader = checkLoader(item);
+  if (loader !== undefined) {
+    return loader;
+  }
+  const target = from === undefined ? undefined : relativeTarget(file, from);
+  return from?.startsWith("node:") || (target !== undefined && inShared(target))
+    ? undefined
+    : "a helper for the tests of all packages imports only modules of Node.js and other files in tests/shared/ " +
+        "(shared helper rule). Move what needs more to tests/support/, or into the tests of one package.";
 }
 
 /** The tests over several packages may use each of them, in the way that somebody who installs it can. */

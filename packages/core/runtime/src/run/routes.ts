@@ -159,6 +159,7 @@ function callerOf({ workspaceId, asker }: RouteMember<Asker>, store: RequestReco
     find: (question, options) => ask(name, (collection) => collection.find(question, options)),
     findOne: (values, options) => ask(name, (collection) => collection.findOne(values, options)),
     exists: (values) => ask(name, (collection) => collection.exists(values)),
+    count: (...which) => ask(name, (collection) => collection.count(...which)),
   });
   return {
     mayOnlyRead: asker.kind === "token" && asker.scope !== "everything",

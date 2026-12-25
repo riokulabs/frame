@@ -2,12 +2,45 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import type { DataAccess, RecordValues } from "@unpublished/contracts";
+import {
+  all,
+  both,
+  contains,
+  type DataAccess,
+  empty,
+  gt,
+  gte,
+  lt,
+  lte,
+  notEmpty,
+  now,
+  oneOf,
+  type RecordValues,
+  startOf,
+  startsWith,
+  today,
+} from "@unpublished/contracts";
 import { makeRecordStore } from "@unpublished/data";
+import { stored } from "@unpublished/database";
 import { savesOf } from "../../src/save/save.ts";
 import { begun, idOf as idIn, model as saved } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
-import { accessFor, acme, ana, birch, desk, idOf, member, model, numbersOf, reads, readsOf } from "./support/desk.ts";
+import {
+  accessFor,
+  acme,
+  ana,
+  app,
+  birch,
+  collection,
+  desk,
+  free,
+  idOf,
+  member,
+  model,
+  numbersOf,
+  reads,
+  readsOf,
+} from "./support/desk.ts";
 
 const is = (field: string, value: unknown) => ({ field, op: "eq", value });
 const certain = { certain: true };
@@ -16,9 +49,9 @@ const fields = ["title", "team", "secret", "customer"];
 const system = (...roles: string[]): Principal => ({ kind: "system", roles });
 
 /** `asCode` runs code with these bearers, each time in a transaction of its own. */
-async function coding(t: TestContext, roles: Parameters<typeof desk>[1]) {
-  const { database, tables, saveIn } = await desk(t, roles, { foreignKeys: false });
-  const options = { model, tables, access: accessFor(roles), catalog: [] };
+async function coding(t: TestContext, roles: Parameters<typeof desk>[1], own = model) {
+  const { database, tables, saveIn } = await desk(t, roles, { foreignKeys: false, model: own });
+  const options = { model: own, tables, access: accessFor(roles, own), catalog: [] };
   const head = {
     ...{ id: idOf(900), now: "2026-12-23T10:00:00.000Z", newId: () => idOf(901), action: "ticket.look" },
     ...({ cause: "request", caller: "member:1" } as const),
@@ -43,6 +76,7 @@ test(`${engine}: rule 48: an action finds what it has just made and changed`, as
       { id, version: 1, title: "Printer" },
     ]);
     assert.equal(await data("ticket").exists({ title: "Printer" }), true);
+    assert.equal(await data("ticket").count({ title: "Printer" }), 1);
     assert.equal(await data("ticket").findOne({ id: idIn(999) }), undefined);
   });
 });
@@ -168,5 +202,58 @@ test(`${engine}: (S) rule 46: the code of a plugin finds with the role of the pl
   assert.deepEqual(await numbers(read(birch, plugin)), []);
   assert.equal((await before("ticket").findOne({ title: "a" }))?.id, idOf(1));
   await assert.rejects(before("ticket").exists({ title: "a" }), denied);
+  // Those of another company, and those that are hidden from the plugin, do not count.
+  await saveIn(birch, [[3, { title: "a", team: "red" }]]);
+  const counts = [read(acme, person), before, read(birch, person)].map((data) => data("ticket").count({ title: "a" }));
+  assert.deepEqual(await Promise.all(counts), [2, 1, 1]);
   assert.equal(await read(acme, person)("ticket").exists({ team: "blue" }), true);
+});
+
+test(`${engine}: each comparison finds and counts what it says`, async (t) => {
+  const visits = collection("visit", [
+    { ...app("fld_guest"), name: "guest", type: "string", max: 20, ...free },
+    { ...app("fld_people"), name: "people", type: "integer", ...free },
+    { ...app("fld_day"), name: "day", type: "date", ...free },
+    { ...app("fld_paid"), name: "paid", type: "datetime", ...free },
+    { ...app("fld_fee"), name: "fee", type: "money", required: false },
+  ]);
+  const role = { all: [readsOf("visit", ["guest", "people", "day", "paid", "fee"])] };
+  const { saveIn, asCode } = await coding(t, role, { ...model, collections: [visits] });
+  // The code runs on December 23, at ten.
+  const at = (text: string) => stored("datetime", text);
+  await saveIn(
+    acme,
+    [
+      [1, { guest: "Kim", people: 1, day: "2026-12-22", paid: at("2026-11-30T23:59:59Z") }],
+      [2, { guest: "Mia", people: 2, day: "2026-12-23", paid: at("2026-12-01T00:00:00Z") }],
+      [3, { guest: "José", people: 3, day: "2026-12-24", paid: at("2026-12-24T00:00:00Z") }],
+      [4, { fee_amount: "5", fee_currency: "EUR" }],
+    ],
+    "visit",
+  );
+  const cases: readonly [values: RecordValues, numbers: readonly number[]][] = [
+    [{ people: lt(2) }, [1]],
+    [{ people: lte(2) }, [1, 2]],
+    [{ people: gt(2) }, [3]],
+    [{ people: both(gte(2), lt(3)), guest: "Mia" }, [2]],
+    [{ people: oneOf([1, 3]) }, [1, 3]],
+    [{ people: oneOf([]) }, []],
+    [{ guest: empty() }, [4]],
+    [{ guest: notEmpty() }, [1, 2, 3]],
+    [{ guest: startsWith("K") }, [1]],
+    [{ guest: contains("os"), id: oneOf([idOf(1), idOf(3)]) }, [3]],
+    [{ day: today() }, [2]],
+    [{ day: gte(today(1)) }, [3]],
+    [{ paid: lt(now()) }, [1, 2]],
+    [{ paid: gte(startOf("month")) }, [2, 3]],
+    [{ fee: lte({ amount: "5", currency: "EUR" }) }, [4]],
+  ];
+  await asCode([member("all")], async (data) => {
+    for (const [at, [values, numbers]] of cases.entries()) {
+      assert.equal(await data("visit").count(values, certain), numbers.length, `case ${at}`);
+      const found = await data("visit").findOne(values);
+      assert.deepEqual(found && numbersOf([found])[0], numbers[0], `case ${at}`);
+    }
+    assert.deepEqual([await data("visit").count(), await data("visit").count(all(), certain)], [4, 4]);
+  });
 });
