@@ -111,10 +111,10 @@ function callFor(found: FoundRoute, { collections, nameInLog, records, show, rep
       const member = await reached(records.store.at(workspaceId, (at) => roleStore.memberOf(at, user)));
       return member === undefined ? undefined : { kind: "member", member };
     },
-    async answer(member): Promise<RouteOutcome> {
+    async answer(request, member): Promise<RouteOutcome> {
       try {
         const caller = member && records && callerOf(member, records.store);
-        return await runRoute(found, { life, collections, ...(caller && { caller }) });
+        return await runRoute(found, { request, life, collections, ...(caller && { caller }) });
       } catch (error) {
         const { failure, isFault, known } = whatFailed(error);
         if (isFault) {
