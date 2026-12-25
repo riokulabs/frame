@@ -121,7 +121,7 @@ test(
   inTime,
   async (t) => {
     const { ran, inProgress, endStream, request, caller } = await serving(t);
-    t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
     const long = await caller();
     long.socket.write(request("stream") + request("hang") + request("last"));
     await until(() => long.seen.text.includes("begin"), "the stream");
@@ -132,7 +132,7 @@ test(
     t.mock.timers.tick(29_999);
     await turn();
     assert.deepEqual(statusesIn(long.seen.text), [200]);
-    t.mock.timers.tick(1);
+    t.mock.timers.tick(1001); // One timer looks after all, so it is up to a second late.
     await until(() => long.seen.text.includes("<last>"), "the one behind it");
     assert.deepEqual([statusesIn(long.seen.text), long.seen.isClosed], [[200, 503, 200], false]);
 
