@@ -137,11 +137,12 @@ async function runRule(options: RuleRun): Promise<RuledOutcome> {
 
 /** Nothing if the request counts for its caller. */
 async function sharedByOf(
-  { rule: { by }, run: { workspace = "" } }: RuleRun,
+  { rule: { by }, run: { workspace } }: RuleRun,
   input: () => Promise<AroundInput>,
 ): Promise<string | undefined> {
   if (by === undefined || by === "company") {
-    return by && `company ${workspace}`;
+    // Nobody is signed in: all strangers together are no company, and one of them could use up what the others have.
+    return by && workspace && `company ${workspace}`;
   }
   const given = await by(await input());
   if (given === undefined || given === null || given === "") {

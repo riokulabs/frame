@@ -18,6 +18,7 @@ const report = route("GET /report", { handle });
 
 test("(S) a limit counts for each caller, and one that is shared for each company alone", async () => {
   const asked = limitedApp();
+  const [counts, open] = [makeRequestCounts(() => 0), route("GET /open", { from: "anyone", handle })];
   const each = [around("*", { limit: "1 per hour" })];
   const seen = [await asked(each, report), await asked(each, report), await asked(each, report, "tom")];
   assert.deepEqual(seen, [undefined, over, undefined]);
@@ -35,6 +36,12 @@ test("(S) a limit counts for each caller, and one that is shared for each compan
   assert.deepEqual(
     [await asked(texts, report, "ana", "w3"), await asked(texts, report, "tom", "w3")],
     [undefined, undefined],
+  );
+  // Where nobody is signed in, no company is known. One stranger must not use up what all others have.
+  const strangers = async (who: string) => (await ask(shared, open, { counts, who: () => who })).outcome.failure?.code;
+  assert.deepEqual(
+    [await strangers("1.2.3.4"), await strangers("1.2.3.4"), await strangers("1.2.3.5")],
+    [undefined, over, undefined],
   );
   const broken = [around("*", { limit: "1 per hour", by: () => 5 as never })];
   assert.equal(await asked(broken, report), "system.unexpected");
