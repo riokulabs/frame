@@ -60,8 +60,16 @@ test(`${engine}: only \`version\` rises, the text gets its folded form, and the 
     [entry?.record, entry?.kind, entry?.values],
     [ticket, "update", { "app.fld_secret": [null, "Émile"] }],
   );
-  const { cause, action, member: who, parts } = (sys_commit as Row[]).find(({ id }) => id === entry?.commit) ?? {};
+  const {
+    cause,
+    action,
+    member: who,
+    parts,
+    at: filledAt,
+  } = (sys_commit as Row[]).find(({ id }) => id === entry?.commit) ?? {};
   assert.deepEqual([cause, action, who, parts], ["migration", "core.migration.fill", null, [{ name: action }]]);
+  const inId = Number.parseInt(String(entry?.commit).slice(0, 13).replace("-", ""), 16);
+  assert.equal(inId, new Date(String(filledAt)).getTime(), "the time in the ID is that of the database");
 });
 
 test(`${engine}: whoever had the record open can still save, and hears of the fill value only if they replace it`, async (t) => {

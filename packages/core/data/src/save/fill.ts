@@ -1,7 +1,6 @@
 // Gives records that are there the fill value of a migration (RFC 19 rules 31 to 35, RFC 24 rule 45, RFC 28 rule 12).
-import { randomUUIDv7 } from "node:crypto";
 import type { Json } from "@unpublished/contracts";
-import type { Database, FillTask, Session, Table } from "@unpublished/database";
+import { type Database, type FillTask, newIdAt, type Session, type Table } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
 import { writeHistory } from "../history/history.ts";
 import { columnsOf } from "./columns.ts";
@@ -34,7 +33,6 @@ export async function fillRecords({ database, model, tables }: FillPlace, task: 
   }
   const table = tableIn(tables, collection);
   const filled = { field, value: asSaved(field, task.value) };
-  const id = randomUUIDv7();
   const work = async (session: Session) => {
     const { build, workspaceId } = session;
     // Only now, with a statement that begins after the lock: what the older release saved while this waited counts.
@@ -51,7 +49,9 @@ export async function fillRecords({ database, model, tables }: FillPlace, task: 
         .where("id", "in", ids),
     );
     await changeAllFolds(session, tables, { collection, ids, filled: [filled] });
-    const head = { id, now: await session.now(), newId: randomUUIDv7, action, cause: "migration", caller: "" } as const;
+    const now = await session.now();
+    const newId = () => newIdAt(new Date(now));
+    const head = { id: newId(), now, newId, action, cause: "migration", caller: "" } as const;
     const fields = [{ field, old: null, now: filled.value as Json }];
     await writeHistory(
       session,

@@ -5,7 +5,7 @@ import type { Runner } from "@unpublished/actions";
 import type { AppServices, Described, Failure, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
-import { newIdAt } from "@unpublished/database";
+import { type DatabaseClock, DatabaseError, newIdAt } from "@unpublished/database";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedOf } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
@@ -89,7 +89,7 @@ export function edgesOf(
       if (about === undefined) {
         throw new TypeError("This plugin answers no requests.");
       }
-      return contextFor(app, { ...parts, now, reading: reading() }, { ...about, at });
+      return contextFor(app, { ...parts, clock, reading: reading() }, { ...about, at });
     },
   };
   return { ways, runner: parts.runner };
@@ -117,10 +117,10 @@ function contextFor(
   {
     runner,
     finder,
-    now,
+    clock,
     reading,
   }: Pick<AppParts, "runner" | "finder"> & {
-    readonly now: () => Date;
+    readonly clock: DatabaseClock;
     readonly reading: ReadingRequest;
   },
   { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },
@@ -132,6 +132,8 @@ function contextFor(
     use: (capability) => own.use(capability),
     async run(action, input, repeatKey) {
       const request = { workspaceId, asker, cause: "request", action, input } as const;
+      // The clock can jump while the body arrives. Without an answer, the action itself says that nothing was saved.
+      await clock.ready()?.catch(() => {});
       try {
         return await runner.runAction(
           { ...request, ...(repeatKey !== undefined && { key: repeatKey }) },
@@ -143,8 +145,9 @@ function contextFor(
       }
     },
     async find(question): Promise<Page> {
+      await clock.ready();
       // A workspace has no setting for its zone yet.
-      const asking = { asker, bearers: reading.bearersOf(asker), now: now().toISOString(), zone: "UTC" };
+      const asking = { asker, bearers: reading.bearersOf(asker), now: clock.now().toISOString(), zone: "UTC" };
       return finder.find(reading.database, workspaceId, question, asking);
     },
   };
@@ -153,6 +156,10 @@ function contextFor(
 export function failureOf(error: unknown): Failure | undefined {
   if (error instanceof WorkspaceError) {
     return { code: error.code, message: error.message };
+  }
+  // The clock of the computer jumped, and the database has not said yet what time it is.
+  if (error instanceof DatabaseError && error.code === "database.busy") {
+    return { code: "system.busy", message: "Too much is going on at once. Try again." };
   }
   if (!(error instanceof DataError)) {
     return undefined;
