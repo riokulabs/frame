@@ -55,7 +55,7 @@ A leak test tries every collection, relation and action across two workspaces ([
 
 ## Who defines roles
 
-Developers define permissions and default roles in Git, in the code of the app, usually in the folder access/ (DEV-13). Workspace admins can create custom roles from the available permissions, stored as workspace data. A default role can be locked or offered as a copyable template.
+Developers define permissions and default roles in Git, in the folder access/ (DEV-13). Workspace admins can create custom roles from the available permissions, stored as workspace data. A default role can be locked or offered as a copyable template.
 
 A role made in a workspace does not cover a field that a later release adds, until somebody says yes to it (S-042.1).
 

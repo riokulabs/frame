@@ -221,9 +221,9 @@ The place ends in `must.not.field`, because the framework writes `ne` as "not eq
 A file that cannot hold a rule, such as `access/notes.md`, is a mistake as well. **But some rules are left out, and nothing tells you:**
 
 - one in a file or folder whose name begins with a dot
-- one that no file in `actions/`, `hooks/`, `jobs/`, `access/` or `routes/` exports or imports, such as one in `access.ts`
+- one outside the folder `access/`, such as in `access.ts`
 
-So after you add a restriction, ask for something that it has to refuse, as you did above. A rule counts from each of these five folders, and `access/` is only the usual place. So do not keep one for later in another of them. A function that several rules share stands outside of them, such as in `lib/`, because each export in there has to be a rule, an action or something else of the framework.
+So after you add a restriction, ask for something that it has to refuse, as you did above. A function that several rules share stands outside `access/`, because each export in there has to be a rule.
 
 Put it right again:
 
