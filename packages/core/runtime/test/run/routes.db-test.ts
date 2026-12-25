@@ -1,0 +1,181 @@
+// Routes of a whole app on a real database: each member gets what they may see, and a GET changes nothing.
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { type TestContext, test } from "node:test";
+import { addMember } from "@unpublished/control-plane";
+import { ana, codeOf, kim, started, stranger, tom } from "../support/app-with-rest.ts";
+import { get } from "../support/started-app.ts";
+
+const named = { name: "name", type: "string", required: true };
+const collection = (name: string, fields: readonly object[]) => ({
+  format: 1,
+  id: `col_${name}`,
+  name,
+  plural: `${name}s`,
+  scope: "workspace",
+  fields: fields.map((field) => ({ personal: false, ...field })),
+});
+const files = {
+  "schema/project.json": collection("project", [{ id: "fld_project_name", ...named }]),
+  "schema/invoice.json": collection("invoice", [
+    { id: "fld_invoice_name", ...named },
+    { id: "fld_invoice_project", name: "project", type: "relation", target: "project" },
+    { id: "fld_invoice_open", name: "open", type: "boolean" },
+    { id: "fld_invoice_margin", name: "margin", type: "integer" },
+  ]),
+  // Ana does the invoices, Tom works on projects, and Kim sees only what is hers.
+  "access/roles.ts": `import { allow, defineRole, except } from "@unpublished/sdk";
+    const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
+    export const accountant = defineRole("accountant", { grants: [
+      ...["project.create", "project.read", "invoice.create"].map((right) => allow(right)),
+      allow("invoice.read", { fields: except("margin") }) ] });
+    export const worker = defineRole("worker", { grants: [allow("project.read")] });
+    export const guest = defineRole("guest", { grants: [
+      allow("project.create"), allow("project.read", own) ] });`,
+  "routes/projects.ts": `import { id, route } from "@unpublished/sdk";
+    let kept: any;
+    export const summary = route("GET /projects/:project/summary", {
+      params: { project: id("project") },
+      async handle({ params, data }) {
+        const project = await data.project!.get(params.project);
+        const { records } = await data.invoice!.find({
+          where: { and: [{ field: "project", op: "eq", value: project.id }, { field: "open", op: "eq", value: true }] },
+          sort: ["name"],
+        });
+        return { name: project.name, unpaid: records.map((invoice) => invoice.name) };
+      },
+    });
+    export const twice = route("GET /twice", {
+      async handle({ data }) {
+        const names = async () => (await data.project!.find({ sort: ["name"] })).records.map(({ name }) => name);
+        const before = await names();
+        await new Promise((goOn) => setTimeout(goOn, 2));
+        return [before, await names()];
+      },
+    });
+    export const margins = route("GET /margins", {
+      handle: async ({ data }) => (await data.invoice!.find({})).records.map((invoice) => invoice.margin),
+    });
+    export const slow = route("GET /slow", {
+      async handle({ data }) {
+        const before = (await data.project!.find({})).records.length;
+        console.log("waiting");
+        await new Promise((goOn) => process.once("goOn" as never, goOn));
+        const again = async () => (await data.project!.find({})).records.length;
+        void again();
+        console.log("went on");
+        return [before, await again()];
+      },
+    });
+    export const accounts = route("GET /accounts", { roles: ["accountant"], handle: () => "accounts" });
+    export const tries = route("GET /tries/:project", {
+      async handle({ params, data }) {
+        const project = data.project as any;
+        const calls = [
+          () => project.create({ name: "No" }), () => project.update(params.project, { name: "No" }),
+          () => project.get(params.project, { lock: true }).then(() => "read"),
+        ];
+        return Promise.all(calls.map(async (call) => call()).map((one) => one.catch((error) => error.name)));
+      },
+    });
+    export const keeps = route("GET /keeps", { handle({ data }) { kept = data.project; return true; } });
+    export const uses = route("GET /uses", {
+      // Its own question is asked second and has its answer first, because the other one never gets any.
+      handle: ({ data }) => Promise.race([kept.find({}).then(() => "kept", () => "kept"), data.project!.find({}).then(() => ["nothing"])]),
+    });`,
+};
+const roles = { [ana]: "accountant", [tom]: "worker", [kim]: "guest" };
+
+async function company(t: TestContext) {
+  const app = await started(t, undefined, {}, files);
+  for (const [user, role] of Object.entries(roles)) {
+    await addMember(app.database, app.workspace, { user, roles: [role], known: Object.values(roles) });
+  }
+  const make = async (as: string, plural: string, body: object) => {
+    const { status, json } = await app.send("POST", `/api/v1/${plural}`, { as, body });
+    assert.equal(status, 201, JSON.stringify(json));
+    return String(json.id);
+  };
+  const harbor = await make(ana, "projects", { name: "Harbor" });
+  const own = await make(kim, "projects", { name: "Kim's" });
+  for (const [name, open] of [
+    ["B", true],
+    ["A", true],
+    ["Paid", false],
+  ] as const) {
+    await make(ana, "invoices", { name, open, project: harbor, margin: 7 });
+  }
+  return { ...app, harbor, own };
+}
+
+test("the summary of a project has what its caller may see", async (t) => {
+  const { send, harbor, own } = await company(t);
+  const summary = (project: string, as?: string) => send("GET", `/projects/${project}/summary`, { ...(as && { as }) });
+  assert.deepEqual((await summary(harbor, ana)).json, { name: "Harbor", unpaid: ["A", "B"] });
+  assert.deepEqual(codeOf(await summary(harbor, tom)), [403, "access.denied"]);
+  // A project that is hidden, one that nobody has, and one of another form.
+  assert.deepEqual(codeOf(await summary(harbor, kim)), [404, "data.not_found"]);
+  assert.deepEqual(codeOf(await summary(own.replace(/....$/u, "0000"), ana)), [404, "data.not_found"]);
+  assert.deepEqual(codeOf(await summary("harbor", ana)), [422, "input.invalid"]);
+  assert.deepEqual(codeOf(await summary(harbor, stranger)), [404, "workspace.not_found"]);
+  assert.deepEqual(codeOf(await send("GET", "/accounts", { as: tom })), [403, "access.denied"]);
+  assert.equal((await send("HEAD", `/projects/${harbor}/summary`, { as: ana })).body, "");
+  // Reading a field that is hidden is no empty value.
+  assert.deepEqual(codeOf(await send("GET", "/margins", { as: ana })), [403, "access.field_denied"]);
+});
+
+test("a route that reads changes nothing, and what it kept of a request is of no use later", async (t) => {
+  const { send, harbor, database, workspace, output } = await company(t);
+  const commits = () =>
+    database.read(workspace, ({ build, rows }) =>
+      rows(build.selectFrom("sys_commit").select("id").where("workspace_id", "=", workspace), { id: "id" }),
+    );
+  const before = await commits();
+  assert.deepEqual((await send("GET", `/tries/${harbor}`, { as: ana })).json, ["TypeError", "TypeError", "read"]);
+  assert.deepEqual(await commits(), before);
+  assert.equal((await send("GET", "/keeps", { as: ana })).json, true);
+  assert.deepEqual((await send("GET", "/uses", { as: kim })).json, ["nothing"]);
+  assert.match(
+    output.stderr,
+    /The route GET \/keeps asked for records after its answer, so nothing came back\.\n {2}Where: routes\/projects\.ts:/u,
+  );
+});
+
+test("two hundred requests of two members at once each get only what is theirs", async (t) => {
+  const { send } = await company(t);
+  await Promise.all(
+    Array.from({ length: 200 }, async (_, index) => {
+      const [as, names] = index % 2 === 0 ? [ana, ["Harbor", "Kim's"]] : [kim, ["Kim's"]];
+      const { json } = await send("GET", "/twice", { as });
+      assert.deepEqual(json, [names, names]);
+    }),
+  );
+});
+
+test("(S) a right that ends in the middle of a request is gone for the next question", async (t) => {
+  const { send, said, tell, database, workspace } = await company(t);
+  const answer = send("GET", "/slow", { as: tom });
+  await said("waiting", "stdout");
+  await database.transaction(workspace, ({ build, run }) =>
+    run(build.deleteFrom("sys_member_role").where("workspace_id", "=", workspace).where("role", "=", "worker")),
+  );
+  tell("goOn");
+  assert.deepEqual(codeOf(await answer), [403, "access.denied"]);
+});
+
+test("a caller who leaves is no fault of the route, whose code then gets no more records", async (t) => {
+  const { said, tell, port, output } = await company(t);
+  const caller = request({ host: "127.0.0.1", port, path: "/slow", headers: { Authorization: `Bearer ${ana}` } });
+  caller.on("error", () => {}).end();
+  await said("waiting", "stdout");
+  caller.destroy();
+  // These connections come after the end of that one, so the app has heard of it when they have their answers.
+  await get(port, "/.ready");
+  await get(port, "/.ready");
+  tell("goOn");
+  await said("went on", "stdout");
+  // An error that nobody catches would have ended the app by now.
+  assert.equal((await get(port, "/.ready")).status, 200);
+  assert.equal((await get(port, "/.ready")).status, 200);
+  assert.doesNotMatch(output.stderr, /GET \/slow (?:had|asked)/u);
+});

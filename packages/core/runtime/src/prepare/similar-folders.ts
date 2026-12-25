@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { closestName, type LoadProblem, safeText } from "@unpublished/contracts";
 import { quoted } from "@unpublished/kernel";
 
-const ours = ["access", "actions", "hooks", "jobs", "migrations", "schema"];
+const ours = ["access", "actions", "hooks", "jobs", "migrations", "routes", "schema"];
 
 const lookAt = (path: string): Stats | undefined => {
   try {

@@ -1,12 +1,13 @@
 // Turns the folder of an app into everything that a running app needs (RFC 20). It asks no database.
 import { resolve } from "node:path";
-import type { Access, AccessProblem } from "@unpublished/access";
-import type { LoadedApp } from "@unpublished/contracts";
+import type { Access, AccessProblem, AccessRead } from "@unpublished/access";
+import type { EntryProblem, LoadedApp } from "@unpublished/contracts";
 import type { History } from "@unpublished/database";
-import { type Environment, type LoadOptions, loadApp } from "@unpublished/kernel";
+import { type Environment, type LoadOptions, loadApp, type PreparedEntries } from "@unpublished/kernel";
 import { accessOf, rolesIn } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
+import { type EntriesResult, entriesOf, kinds } from "./entries.ts";
 import { readOwnCode } from "./own-code.ts";
 import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
@@ -22,6 +23,8 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
   readonly history: History;
   /** The names of the roles in `access/`. `owner` is a role of every app and does not stand here, nor does `test.all`. */
   readonly roles: readonly string[];
+  /** What the code of the app brings through the registry, such as its routes. */
+  readonly entries: PreparedEntries;
   /** What `openDatabase` takes. Absent for an app without a collection, and for one that is checked without an address. */
   readonly database?: AppDatabase;
   /** The steps that compared nothing, because the app is only checked and has nothing for them yet. */
@@ -31,8 +34,10 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
    * is there is not known.
    */
   readonly notFollowed: readonly string[];
-  /** Those of the model, then those of the access rules. */
-  readonly warnings: readonly (AppModel["warnings"][number] | AccessProblem)[];
+  /** What the entries say about themselves, such as which routes are open to anybody. Whoever starts the app names it. */
+  readonly notes: readonly EntryProblem[];
+  /** Those of the model, then those of the access rules, then `notes`. */
+  readonly warnings: readonly (AppModel["warnings"][number] | AccessProblem | EntryProblem)[];
 }
 
 export interface PrepareOptions {
@@ -80,7 +85,7 @@ export async function prepareApp(
   };
   const options = { read: read.app, required, outside, forMigrations, onMode, ...(onLoad && { onLoad }) };
   const loaded = await ran("plugins", () => loadApp(folder, environment, options));
-  const own = await ran("code", () => readOwnCode(folder, onLoad));
+  const own = await ran("code", () => readOwnCode(folder, kinds, onLoad));
   const stored =
     model.ok && past?.ok && loaded.ok
       ? await ran("tables", () => databaseOf(loaded.app, model.value.model, past.history, forMigrations))
@@ -105,14 +110,16 @@ export async function prepareApp(
   const actions = catalog.ok ? catalog.value.actions.catalog : catalog.withEveryYes;
   const access =
     actions &&
-    (await ran("access", () =>
-      accessOf({
+    (await ran("access", () => {
+      const rules = accessOf({
         ...{ model: model.value.model, catalog: actions, own: own.code.access },
         ...{ made: own.code.made, actions: own.code, testRole },
         ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
         areSecretsRead: outside,
-      }),
-    ));
+      });
+      const mode = outside ? loaded.app.mode.mode : "not known";
+      return withEntries(rules, entriesOf({ model: model.value.model, own: own.code, app: loaded.app, mode }));
+    }));
   if (!past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
     return failed([past, stored, catalog, access], ...(access === undefined ? ["access" as const] : []));
   }
@@ -120,13 +127,22 @@ export async function prepareApp(
   const { database } = stored;
   const value = {
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
+    ...{ entries: access.entries, notes: access.notes },
     roles: rolesIn(own.code.access),
     ...(database === undefined ? {} : { database }),
     notFollowed: loaded.notFollowed,
     notChecked: isCompared ? [] : ["migrations" as const],
-    warnings: [...model.value.warnings, ...access.warnings],
+    warnings: [...model.value.warnings, ...access.warnings, ...access.notes],
   };
   return { ok: true, value };
+}
+
+/** Who may call an entry is part of who may do what, so both belong to one step. All their problems come together. */
+function withEntries(rules: AccessRead, entries: EntriesResult) {
+  if (rules.ok && entries.ok) {
+    return { ...rules, entries: entries.entries, notes: entries.notes };
+  }
+  return { ok: false as const, problems: [rules, entries].flatMap((one) => (one.ok ? [] : one.problems)) };
 }
 
 type Ended = { readonly ok: true } | { readonly ok: false; readonly problems: readonly AppProblem[] } | undefined;

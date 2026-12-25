@@ -92,7 +92,8 @@ type Amounts<Name extends string> = [Name] extends [never] ? never : { readonly 
 type EntryOf<Name> = Name extends keyof Registry ? Registry[Name] : unknown;
 /** Asks first whether anything is listed, because the framework itself is compiled without a list. */
 type Known<Name, Typed, Other> = keyof Registry extends never ? Other : [EntryOf<Name>] extends [Entry] ? Typed : Other;
-type ReadOf<Name> = Known<Name, ReadFields<EntryOf<Name> & Entry>, ReadCollection>;
+/** What code reads of the collection with this name. */
+export type ReadOf<Name> = Known<Name, ReadFields<EntryOf<Name> & Entry>, ReadCollection>;
 type CollectionOf<Name> = Known<Name, Fields<EntryOf<Name> & Entry>, Collection>;
 
 /** Takes the whole name of a collection. Throws for a name that none has, and names those there are. */

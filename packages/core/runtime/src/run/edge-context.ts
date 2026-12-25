@@ -90,7 +90,7 @@ function contextFor(
 const away: readonly string[] = ["database.unavailable", "database.busy", "database.conflict", "database.too_slow"];
 
 /** Whoever asks can only try again later. Any other error is a fault of the app or of the framework. */
-async function reached<T>(work: Promise<T>): Promise<T> {
+export async function reached<T>(work: Promise<T>): Promise<T> {
   try {
     return await work;
   } catch (error) {
@@ -99,7 +99,7 @@ async function reached<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-function failureOf(error: unknown): Failure | undefined {
+export function failureOf(error: unknown): Failure | undefined {
   if (error instanceof WorkspaceError) {
     return { code: error.code, message: error.message };
   }

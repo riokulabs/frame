@@ -68,6 +68,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 61](./0061-count-and-sum.md): Counting and adding up in code                        | How does code get one number about many records?                                        |
 | [RFC 62](./0062-work-that-happens-later.md): Work that happens later                     | How does code react to an event, run in the background, or at fixed times?              |
 | [RFC 63](./0063-tables-that-can-grow.md): Tables that can grow                           | What happens to the history, the events and the list of servers when an app gets large? |
+| [RFC 64](./0064-fair-turns.md): Fair turns between companies                             | What happens when more is asked than a server can do?                                   |
 | [RFC 65](./0065-several-servers.md): Several servers of one app                          | What do they know of each other, and can that make them faster?                         |
 
 ## The example app

@@ -37,6 +37,7 @@
     "@unpublished/jobs": "workspace:*",
     "@unpublished/kernel": "workspace:*",
     "@unpublished/mail": "workspace:*",
+    "@unpublished/routes": "workspace:*",
     "@unpublished/runtime": "workspace:*",
     "@unpublished/schema": "workspace:*",
     "@unpublished/sdk": "workspace:*",

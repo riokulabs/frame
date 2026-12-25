@@ -119,7 +119,10 @@ test("RFC 16 rule 17: after a failed statement, none reaches the server before a
 });
 
 test("RFC 16 rule 18: only these errors of the server repeat, also while saving", async () => {
-  const cases = { again: ["40001", "40P01", "55P03", 1213, 1205, 1020], once: ["23505", "40002", 1062, "1213", 40001] };
+  const cases = {
+    again: ["40001", "40P01", "55P03", 1213, 1205, 1020, 1412],
+    once: ["23505", "40002", 1062, "1213", 40001],
+  };
   for (const text of ["a", "commit"]) {
     for (const code of cases.again) {
       const { arrived, call } = serverWith({ [text]: [serverError(code)] });
