@@ -28,7 +28,7 @@ import type { AppDatabase } from "../prepare/prepare.ts";
 import type { AppKeys } from "./page-key.ts";
 
 export interface OpenProblem {
-  readonly code: DatabaseError["code"] | ListElsewhereError["code"];
+  readonly code: DatabaseError["code"] | ListElsewhereError["code"] | "settings.invalid_value";
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
@@ -79,6 +79,14 @@ export interface OpenWatch {
   readonly onKeysFailure?: (code: string) => void;
 }
 
+/** The commands work already. Without this, the app would answer for one company alone and hide the others. */
+const manyNotServed: OpenProblem = {
+  code: "settings.invalid_value",
+  message: 'This release cannot serve several companies yet: "workspaces" of core is "many".',
+  where: ['settings["core"]["workspaces"]'],
+  fix: "start a release that can. If the app never had more than one company, write \"one\" there.",
+};
+
 /** To open the database, and to say that this release uses it. */
 export function attemptsToOpen(
   options: AppDatabase,
@@ -103,6 +111,9 @@ export function attemptsToOpen(
   let nightly: NightlyWork | undefined;
   return {
     async attempt() {
+      if (options.controlName !== undefined) {
+        return { ok: false, problem: manyNotServed };
+      }
       try {
         opening ??= openDatabase(options);
         const database = await opening.catch((error: unknown) => {

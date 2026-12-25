@@ -13,6 +13,7 @@ export {
   sealSignIn,
   userOf,
 } from "./accounts/accounts.ts";
+export { type CreateOutcome, createWorkspace } from "./create.ts";
 export { ListElsewhereError, makeDefaultWorkspace } from "./default-workspace.ts";
 export { type Workspace, WorkspaceError } from "./find.ts";
 export { type Caller, type Heard, type KnownCallers, knownCallers, WaitedTooLong } from "./known-callers.ts";

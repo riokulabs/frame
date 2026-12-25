@@ -7,6 +7,7 @@ export interface CoreValues {
   readonly databaseHost?: string;
   readonly databasePort?: number;
   readonly databaseName?: string;
+  readonly controlDatabaseName?: string;
   readonly host?: string;
 }
 
@@ -14,7 +15,10 @@ export interface CoreValues {
 export type Place = "variables" | ".env" | "settings file" | "app.config.json";
 export type Origins = Readonly<Partial<Record<keyof CoreValues, Place>>>;
 
-const target = ["databaseHost", "databasePort", "databaseName"] as const;
+const target = ["databaseHost", "databasePort", "databaseName", "controlDatabaseName"] as const;
+
+/** One of them says which database is meant. A port alone does not. */
+const names = ["databaseHost", "databaseName", "controlDatabaseName"] as const;
 
 export interface Mode {
   readonly mode: AppMode;
@@ -23,7 +27,7 @@ export interface Mode {
 
 /**
  * Every doubt is production, because a wrong "development" would open an app on a server. `because` names the setting
- * that keeps the app from being in development, the first of the word, host, port and name. It never holds a value.
+ * that keeps the app from being in development, the first of the word, host, port and the names. It never holds a value.
  */
 export function modeOf(core: CoreValues, from: Origins): Mode {
   const place = from.environment;
@@ -32,7 +36,7 @@ export function modeOf(core: CoreValues, from: Origins): Mode {
     return { mode: "production", because: "environment" };
   }
   const isSet = (setting: keyof CoreValues) => core[setting] !== undefined || from[setting] !== undefined;
-  if (!isSet("databaseHost") && !isSet("databaseName")) {
+  if (!names.some(isSet)) {
     return { mode: "development" };
   }
   const because = target.find((setting) => isSet(setting) && from[setting] !== place);

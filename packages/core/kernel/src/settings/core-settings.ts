@@ -70,6 +70,9 @@ const properties: Statement["properties"] = {
   databaseHost: text,
   databasePort: { type: "integer", minimum: 1, maximum: 65_535 },
   databaseName: text,
+  /** Whether the app serves one company or many. With many, the list of them stands in a database of its own. */
+  workspaces: { ...text, enum: ["one", "many"], default: "one" },
+  controlDatabaseName: text,
   databaseUser: text,
   databasePassword: secret,
   // For migrations under another account (RFC 26 rule 48).
@@ -207,6 +210,32 @@ export const saysProduction = (all: readonly Given[]): boolean =>
       "value" in checked.chosen &&
       checked.chosen.value === "production",
   );
+
+/** What an app with many companies needs besides, by the names of the settings. */
+export function neededForMany(chosen: ReadonlyMap<string, Chosen>): {
+  readonly missing: readonly string[];
+  readonly wrong: ReadonlyMap<string, SettingsProblem>;
+} {
+  const { workspaces, controlDatabaseName: control, databaseName } = Object.fromEntries(
+    [...chosen].flatMap(([setting, given]) => ("value" in given ? [[setting, given.value]] : [])),
+  );
+  if (workspaces !== "many") {
+    return { missing: [], wrong: new Map() };
+  }
+  if (control === undefined) {
+    return { missing: ["controlDatabaseName"], wrong: new Map() };
+  }
+  const isSame = control === databaseName;
+  return { missing: [], wrong: new Map(isSame ? [["controlDatabaseName", sameName]] : []) };
+}
+
+const sameName: SettingsProblem = {
+  code: "settings.invalid_value",
+  plugins: [noPackage],
+  message: '"controlDatabaseName" of core names the same database as "databaseName".',
+  where: ['settings["core"]["controlDatabaseName"]'],
+  fix: "make another database on the same server, empty, and write its name there. The list of companies stands in it.",
+};
 
 /** The problem without the framework among the plugins that it is about. */
 export const withoutCore = (problem: SettingsProblem): SettingsProblem => ({

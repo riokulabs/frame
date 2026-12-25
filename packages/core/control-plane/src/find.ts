@@ -52,15 +52,15 @@ interface Asked {
 }
 type Key = `id:${string}` | `name:${string}`;
 
-/** RFC 35 rule 4. */
-const isName = (value: unknown) => typeof value === "string" && /^[a-z][a-z0-9-]{0,62}$/.test(value);
+/** So that it fits into an address. */
+export const isWorkspaceName = (value: unknown) => typeof value === "string" && /^[a-z][a-z0-9-]{0,62}$/.test(value);
 
 /** Nothing, when no workspace can have this ID or name. Then the directory is not asked. */
 function keyOf(by: Exclude<By, "only">): Key | undefined {
   if ("id" in by) {
     return checkValue({ type: "id" }, by.id).ok ? `id:${by.id}` : undefined;
   }
-  return isName(by.name) ? `name:${by.name}` : undefined;
+  return isWorkspaceName(by.name) ? `name:${by.name}` : undefined;
 }
 
 export function makeFinder({ directory, workspaces, now }: FinderOptions): Finder {
