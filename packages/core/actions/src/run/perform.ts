@@ -88,7 +88,7 @@ export async function perform(
   // An action that it called and did not wait for ends with it.
   const over = new AbortController();
   const from = { action, bearers, level, signal: AbortSignal.any([signal, over.signal]) };
-  const { ctx, end } = contextFor({
+  const { ctx, collectionOf, end } = contextFor({
     ...{ action, data: part.data, collections, settings, now, newId, later, late },
     run: (name, input) => call(from, name, input),
   });
@@ -96,7 +96,7 @@ export async function perform(
   const work = () =>
     action.source === "code"
       ? code?.(ctx, inputOf(action, values) as never)
-      : ofModel(world, { action, values, seen }, part, ctx);
+      : ofModel(world, { action, values, seen }, part, collectionOf);
   // When the time is over, `end` closes `ctx`, so the code can change nothing more.
   const { ran, first, running } = await within(signal, () => closing(work, end), end).finally(() => over.abort());
   if (first !== undefined) {
@@ -125,16 +125,16 @@ async function ofModel(
   { model }: World,
   { action, values, seen }: Pick<Call, "action" | "values" | "seen">,
   part: PartAccess,
-  { data }: Context["ctx"],
+  collectionOf: Context["collectionOf"],
 ): Promise<Readonly<Record<string, unknown>>> {
   if (action.target === undefined) {
-    return data(action.creates[0] ?? "").create(values);
+    return collectionOf(action.creates[0] ?? "").create(values);
   }
   const { [action.target]: target, ...given } = values;
   const id = String(target);
   const collection = String(action.input[action.target]?.settings.collection);
   if (action.source === "collection") {
-    const { version } = await data(collection).update(id, given, seen);
+    const { version } = await collectionOf(collection).update(id, given, seen);
     return { id, version };
   }
   const { own } = splitName(action.name);

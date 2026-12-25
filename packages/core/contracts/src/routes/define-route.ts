@@ -1,7 +1,7 @@
 // How an app developer writes a route. Nothing here checks anything or throws: every mistake of all routes is reported
 // at once when the app is prepared.
 import type { Kinds } from "../action.ts";
-import type { CollectionName, ReadCollection, ReadOf, Registry } from "../data-access.ts";
+import type { ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
 import type { OutputOf, StandardSchema } from "./standard-schema.ts";
@@ -31,9 +31,7 @@ export type RouteValues<Fields extends RouteFields | undefined> = Fields extends
     : undefined;
 
 /** The records that the caller may see, by the name of the collection, such as `data.invoice`. */
-export type RouteData = keyof Registry extends never
-  ? { readonly [name: string]: ReadCollection }
-  : { readonly [Name in CollectionName]: ReadOf<Name> };
+export type RouteData = ReadData;
 
 /** The member of this company who is signed in. */
 export interface RouteVisitor {

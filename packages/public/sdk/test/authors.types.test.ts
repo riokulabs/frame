@@ -117,7 +117,7 @@ export const reply = defineAction("ticket.reply", {
   writes: ["message"],
   risk: ({ input }) => (input.internal ? "low" : "risky"),
   async run(ctx, input) {
-    const message = await ctx.data("message").create({ ticket: input.ticket, body: input.body });
+    const message = await ctx.data.message.create({ ticket: input.ticket, body: input.body });
     return { message: message.id, costs: { amount: Decimal.from("1.5").toString(), currency: "EUR" } };
   },
 });

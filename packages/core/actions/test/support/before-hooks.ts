@@ -25,7 +25,7 @@ export const add = defineAction("note.add", {
   input: { on: target("note"), title: string(), from: id("note"), also: id("note"), cost: money() },
   async run(ctx, input) {
     ran.push(input);
-    await ctx.data("note").create({ title: input.title ?? "none" });
+    await ctx.data.note.create({ title: input.title ?? "none" });
     return {};
   },
 });

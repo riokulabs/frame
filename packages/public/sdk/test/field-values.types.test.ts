@@ -14,8 +14,8 @@ declare module "@unpublished/sdk" {
   }
 }
 `;
-const head = `import { all, both, type DataAccess, empty, gte, lt, now, oneOf } from "@unpublished/sdk";
-declare const data: DataAccess;
+const head = `import { all, both, type Data, empty, gte, lt, now, oneOf } from "@unpublished/sdk";
+declare const data: Data;
 declare const status: string;
 `;
 const right = [
@@ -27,7 +27,7 @@ const wrong = [
   ...["undefined", "{ titel: 'a' }", "{ count: null }", "{ count: '5' }", "{ count: lt('5') }"],
   ...["{ title: { isEmpty: false } }", "{ title: ['a'] }", "{ fee: { amount: '5', currency: 'EUR' } }"],
 ];
-const fileOf = (uses: readonly string[]) => head + uses.map((use) => `void data("ticket").count(${use});`).join("\n");
+const fileOf = (uses: readonly string[]) => head + uses.map((use) => `void data.ticket.count(${use});`).join("\n");
 
 test("the editor takes a value or a comparison for each field, and nothing that would fail when it runs", async (t) => {
   const author = await makeAuthor({ "registry.d.ts": registry, "right.ts": fileOf(right), "wrong.ts": fileOf(wrong) });

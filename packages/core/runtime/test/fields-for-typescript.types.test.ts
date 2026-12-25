@@ -54,11 +54,11 @@ const further: readonly Field[] = [
     ...{ sizes: [], public: false, required: false },
   },
 ];
-const head = `import { type CollectionName, type DataAccess, Decimal, Money, type ReadAccess } from "@unpublished/sdk";
-declare const data: DataAccess;
-declare const read: ReadAccess;
+const head = `import { type Collection, type CollectionName, type Data, Decimal, Money, type ReadCollection, type ReadData } from "@unpublished/sdk";
+declare const data: Data;
+declare const read: ReadData;
 declare const either: "customer" | "ticket";
-const [tickets, customers, notes, lights, members] = [data("ticket"), data("customer"), data("note"), data("light"), data("core.member")];
+const [tickets, customers, notes, lights, members] = [data.ticket, data.customer, data.note, data.light, data["core.member"]];
 const ticket = await tickets.get("1");
 const some = await tickets.get("1", { select: ["subject", "createdAt"] });
 const good = { subject: "Printer", requester: "2" };
@@ -83,20 +83,20 @@ const right = [
   "await lights.create({});",
   'await tickets.update("1", {});',
   'const names = ["subject", "kind"] as const; await tickets.get("1", { select: names }).then(({ subject }) => subject.length);',
-  'const load = (name: CollectionName) => read(name).get("1"); await load("ticket").then(({ id, version }) => [id, version]);',
+  'const load = (name: CollectionName) => (read[name] as ReadCollection).get("1"); await load("ticket").then(({ id, version }) => [id, version]);',
   'await members.get("1").then((member) => [member.id.length, member.name?.length]);',
-  'await data(either).get("1").then(({ id, version, updatedAt }) => [id, version, updatedAt]);',
-  'await read("ticket").get("1", { select: ["kind"] }).then(({ kind }) => kind === "bug");',
+  'await (data[either] as Collection).get("1").then(({ id, version, updatedAt }) => [id, version, updatedAt]);',
+  'await read.ticket.get("1", { select: ["kind"] }).then(({ kind }) => kind === "bug");',
 ];
 /** One mistake in each line. */
 const wrong = [
   "ticket.subjekt;",
   "some.body;",
   'await tickets.get("1", { select: ["subjekt"] });',
-  'await read("ticket").get("1", { select: ["subjekt"] });',
+  'await read.ticket.get("1", { select: ["subjekt"] });',
   // A list that is only known when the code runs could have any name in it.
   'await tickets.get("1", { select: ["subject"] as string[] });',
-  'await read("ticket").create(good);',
+  "await read.ticket.create(good);",
   'await tickets.update("1", { subjekt: "Printer on fire" }, { version: 1 });',
   'await tickets.update("1", { kind: "bugs" });',
   'await tickets.create({ subject: "Printer" });',
@@ -131,7 +131,7 @@ const wrong = [
   'await members.update("1", { name: "a" });',
   'await members.add("1", { name: 1 });',
   'await lights.update("1", { anything: 1 });',
-  'await data(either).get("1").then(({ subject }) => subject);',
+  'await data[either].get("1").then(({ subject }) => subject);',
 ];
 
 test("RFC 46 rules 15 to 21: right uses of every kind of field compile, and each wrong one is refused at its line", async () => {

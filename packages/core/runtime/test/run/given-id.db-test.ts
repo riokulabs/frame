@@ -9,10 +9,8 @@ const note = { id: uuid("1"), code: "first" };
 const codeOf = (answer: ActionAnswer) => ("code" in answer ? answer.code : "ok");
 /** Goes on whatever happens, and makes another note. */
 const careless: Code = async ({ data }, id) => {
-  await data("note")
-    .create(note)
-    .catch(() => {});
-  await data("note").create({ id, code: "other" });
+  await data.note.create(note).catch(() => {});
+  await data.note.create({ id, code: "other" });
 };
 
 test(`${engine}: code that makes the same record again is refused, and nothing else of it is saved`, async (t) => {
@@ -30,7 +28,7 @@ test(`${engine}: while another action is still saving the ID, the answer is syst
   const { run, saved } = await appWith(t, {
     "note.careless": careless,
     "note.slow": async ({ data }) => {
-      await data("note").create(note);
+      await data.note.create(note);
       isMade.resolve();
       await isOver.promise;
     },
