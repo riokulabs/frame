@@ -87,7 +87,10 @@ for (const engine of engines) {
     assert.match(two.name, /^check_[0-9a-f]{16}$/);
     assert.notEqual(one.name, two.name);
     for (const { name } of [one, two]) {
-      const given = helpdesk(engine).map((table) => table.name);
+      // On PostgreSQL, the part for everything later of a table that is split by month is a table too.
+      const given = helpdesk(engine).flatMap(({ name: table, splitBy }) =>
+        engine === "postgres" && splitBy !== undefined ? [table, `${table}_rest`] : [table],
+      );
       assert.ok(given.includes("ticket"));
       assert.deepEqual(await tablesIn({ ...setup, name }), [...given, "sys_test"].toSorted());
     }
