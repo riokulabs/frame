@@ -43,7 +43,7 @@ const files = {
   "actions/ticket.ts": `import { defineAction } from "@unpublished/sdk"; import { lost, late } from "../lib/kinds.ts";
     const about = { summary: "A test", input: {}, output: {}, risk: "low", writes: ["ticket"] } as any;
     const action = (name: string, code: (tickets: any) => Promise<unknown>) => defineAction(\`ticket.\${name}\`, { ...about,
-      async run(ctx: any) { await ctx.data("ticket").create({ name }); await code(ctx.data("ticket")); return {}; } });
+      async run(ctx: any) { await ctx.data.ticket.create({ name }); await code(ctx.data.ticket); return {}; } });
     export const helper = action("helper", (tickets) => lost("helper", tickets));
     export const then = action("then", (tickets) => lost("then", tickets));
     export const mistake = action("mistake", (tickets) => lost("mistake", tickets));

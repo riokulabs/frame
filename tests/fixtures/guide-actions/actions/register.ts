@@ -7,7 +7,7 @@ export const register = defineAction("customer.register", {
   writes: ["customer"],
   risk: "low",
   async run(ctx, input) {
-    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    await ctx.data.customer.create({ name: input.name, email: input.email.toLowerCase() });
     return {};
   },
 });

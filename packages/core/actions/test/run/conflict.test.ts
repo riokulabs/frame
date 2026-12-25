@@ -79,7 +79,7 @@ const odd = (more: object) =>
   defineAction("note.odd", {
     ...{ summary: "Test", input: {}, output: {}, risk: "low", writes: ["note"], ...more },
     run: async (ctx) => {
-      await ctx.data("note").update(id, { title: "Mine" }, { version: 8 });
+      await ctx.data.note.update(id, { title: "Mine" }, { version: 8 });
       return {};
     },
   });

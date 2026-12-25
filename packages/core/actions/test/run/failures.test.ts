@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ActionContext, defineAction, string } from "@unpublished/contracts";
+import { type ActionContext, type CollectionName, defineAction, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { ana, appOf, tom } from "../support/runner.ts";
 
@@ -78,7 +78,7 @@ test("a dry run that fails has the same number as its report, under the same nam
 
 test("code that fails after it created a record saves nothing", async () => {
   const error = await failing(async (ctx) => {
-    await ctx.data("note").create({ title: "a" });
+    await ctx.data.note.create({ title: "a" });
     throw new Error("too late");
   });
   assert.equal(messageOf(error), "too late");
@@ -113,7 +113,7 @@ test("an error of `data` reaches the caller as it was thrown, and only if `data`
   };
   const changing: Code = async (ctx) => {
     try {
-      await ctx.data("note").create({ title: "a" });
+      await ctx.data.note.create({ title: "a" });
     } catch (error) {
       throw Object.assign(error as object, { message: "marked", code: "marked", fields: ["marked"] });
     }
@@ -132,7 +132,7 @@ test("an error of `data` reaches the caller as it was thrown, and only if `data`
 });
 
 test("a wrong value that the code gave to ctx is no fault of the caller (rule 34)", async () => {
-  const code: Code = async (ctx) => ctx.data("note").create({ title: "a", workspaceId: "B" });
+  const code: Code = async (ctx) => ctx.data.note.create({ title: "a", workspaceId: "B" });
   const hiding: Code = async (ctx, input) => {
     await code(ctx, input).catch((error) => Object.assign(error, { code: "changed", fields: [], stack: "" }));
     return {};
@@ -152,7 +152,7 @@ test("a wrong value that the code gave to ctx is no fault of the caller (rule 34
 
 test("the workspace never comes from the input or from the code", async () => {
   const app = appOf({
-    definitions: [actionOf(async (ctx) => ctx.data("note").create({ title: "a", workspaceId: "B" }))],
+    definitions: [actionOf(async (ctx) => ctx.data.note.create({ title: "a", workspaceId: "B" }))],
   });
   for (const [name, input] of [
     ["note.odd", {}],
@@ -185,8 +185,8 @@ test("a name that no collection has throws, also when the code hides it, and the
   ]) {
     const expected = `There is no collection ${JSON.stringify(name)}. These are the collections: "core.member", "csat.survey", "note", "task".`;
     const code: Code = async (ctx) => {
-      await ctx.data("note").create({ title: "a" });
-      ctx.data(name);
+      await ctx.data.note.create({ title: "a" });
+      ctx.data[name as CollectionName];
     };
     const hiding: Code = async (ctx, input) => {
       await code(ctx, input).catch(() => {});
@@ -195,22 +195,18 @@ test("a name that no collection has throws, also when the code hides it, and the
     assert.equal(messageOf(await failing(code)), expected);
     assert.equal(messageOf(await failing(hiding)), expected);
   }
-  assert.match(
-    messageOf(await failing(async (ctx) => ctx.data(undefined as never))),
-    /^There is no collection a value of the type undefined\. /,
-  );
 });
 
 test("a member can be read, and only the actions of the core change one (RFC 24 rule 42)", async () => {
   const code: Code = async (ctx) => {
-    await ctx.data("core.member").get("m1");
+    await ctx.data["core.member"].get("m1");
     return {};
   };
   assert.equal(messageOf(await failing(code)), "The data in memory cannot do this."); // So it gets to `data`.
   const changes: Code[] = [
-    async (ctx) => ctx.data("core.member").create({}),
-    async (ctx) => ctx.data("core.member").update("m1", {}),
-    async (ctx) => ctx.data("core.member").add("m1", {}),
+    async (ctx) => ctx.data["core.member"].create({}),
+    async (ctx) => ctx.data["core.member"].update("m1", {}),
+    async (ctx) => ctx.data["core.member"].add("m1", {}),
   ];
   for (const change of changes) {
     const error = await failing(change);
@@ -221,7 +217,7 @@ test("a member can be read, and only the actions of the core change one (RFC 24 
 
 test("a collection of a plugin has its whole name", async () => {
   const code: Code = async (ctx) => {
-    await ctx.data("csat.survey").create({ title: "a" });
+    await ctx.data["csat.survey"].create({ title: "a" });
     return {};
   };
   const app = appOf({ definitions: [actionOf(code, { writes: ["csat.survey"] })] });

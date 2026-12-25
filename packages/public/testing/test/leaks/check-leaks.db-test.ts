@@ -9,7 +9,7 @@ const nothing = "input: {}, output: { said: text() }";
 const renames = action(
   "ticket.rename",
   'input: { ticket: id("ticket", { required: true }), title: text({ required: true }) }, output: { title: text() }',
-  'await ctx.data("ticket").update(ticket, { title }); return { title };',
+  "await ctx.data.ticket.update(ticket, { title }); return { title };",
   "{ ticket, title }",
   'risk: "low", writes: ["ticket.title"]',
 );
