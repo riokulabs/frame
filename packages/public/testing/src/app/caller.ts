@@ -8,19 +8,23 @@ export interface CallOptions {
   /** The address of the sender, for what is counted for each. */
   readonly from?: string;
 }
-type Call = (address: `/${string}`, options?: CallOptions) => Promise<Response>;
+export interface SignedOptions extends CallOptions {
+  /** Signed for the signed route at this address, at the time of the test. `headers` can say its ID. */
+  readonly signed?: true;
+}
+type Call<Options> = (address: `/${string}`, options?: Options) => Promise<Response>;
 
 /**
  * An address begins with `/`, and can have a query. The answer is the one that a program outside would get, so a refusal is
  * an answer too, and is not thrown.
  */
-export interface TestCaller {
+export interface TestCaller<Options = CallOptions> {
   readonly get: (address: `/${string}`, options?: Omit<CallOptions, "body">) => Promise<Response>;
-  readonly query: Call;
-  readonly post: Call;
-  readonly put: Call;
-  readonly patch: Call;
-  readonly delete: Call;
+  readonly query: Call<Options>;
+  readonly post: Call<Options>;
+  readonly put: Call<Options>;
+  readonly patch: Call<Options>;
+  readonly delete: Call<Options>;
 }
 
 interface Asks {
@@ -44,10 +48,10 @@ export function callerFor(
   { fetch, origin }: Reached,
   asks: Asks,
   heard: <T>(work: () => Promise<T>) => Promise<T>,
-): TestCaller {
+): TestCaller<SignedOptions> {
   const call =
-    (method: string): Call =>
-    async (address, { headers = {}, body, from = usualSender } = {}) => {
+    (method: string): Call<SignedOptions> =>
+    async (address, { headers = {}, body, from = usualSender, signed = false } = {}) => {
       if (!isAddress(address)) {
         throw new TypeError(
           `An address of the app begins with "/", such as "/projects". This one does not: ${address}`,
@@ -57,8 +61,11 @@ export function callerFor(
       if (named !== undefined) {
         throw new TypeError(`A member is signed in already, so the header ${named} cannot stand here. Use stranger.`);
       }
+      if (signed && asks.member !== undefined) {
+        throw new TypeError("Another program signs its messages, and no member. Use stranger.");
+      }
       const request = new Request(new URL(`${origin}${address}`), { method, ...sentAs(headers, body) });
-      return heard(() => fetch(request, { ...asks, from }));
+      return heard(() => fetch(request, { ...asks, from, isSigned: signed }));
     };
   return {
     get: call("GET"),

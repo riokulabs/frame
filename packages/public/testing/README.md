@@ -41,7 +41,9 @@ test("a new ticket is open", async () => {
 - Each workspace is the one company of the app there, so the address names none. Its requests are counted by themselves, and by
   the clock of the test: after a limit is reached, `app.clock.set` makes room again.
 - What went wrong in a route is written to standard error, with its place. The answer says no more than in production.
-- A message that somebody has signed cannot be sent yet.
+- **A message that another program signs,** such as one of Stripe: `await acme.stranger.post("/webhooks/stripe", { body, signed: true })`.
+  It is signed for the route at this address, at the time of the test. The kit makes the secret of such a route of the app, so
+  nobody needs the real one. Without `signed`, the message is refused as in a running app.
 - The addresses below `/.auth/`, for signing up and in, are not there in a test: `member` makes somebody who is signed in already.
 - From `testApp` on, the test reaches nothing but its database: a connection, a datagram or looking up a name gives
   `test.outside_call`, also in the test file itself and for a server on the same computer. Put a plugin in the place of the real
