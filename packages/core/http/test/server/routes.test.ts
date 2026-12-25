@@ -34,7 +34,11 @@ async function withRoutes(
           members.push(member);
           return answer();
         },
-        end: () => events.push("end"),
+        end: () => {
+          if (events.at(-1) !== "end") {
+            events.push("end");
+          }
+        },
       }),
     };
   };
@@ -122,12 +126,21 @@ test("(S) a page of another site cannot call a route with the sign-in of a membe
 });
 
 test("a request that is broken off is closed at once, also while the code of its route still runs", async (t) => {
-  const code = Promise.withResolvers<void>();
-  const { ask, events } = await withRoutes(t, { limits: { answer: 50 } }, async () => {
-    await code.promise;
-    return text("too late");
-  });
+  const { ask, events } = await withRoutes(t, { limits: { answer: 50 } }, () => new Promise(() => {}));
   assert.equal(failure(await ask("GET /hello")).body.code, "system.busy");
   assert.deepEqual(events, ["answer", "end"]);
-  code.resolve();
+});
+
+test("a server stops at once although the code of a route still runs whose caller has left", {
+  timeout: 5_000,
+}, async (t) => {
+  const caller = new AbortController();
+  const { server, events } = await withRoutes(t, { limits: { closeDoor: 0 } }, () => {
+    caller.abort();
+    return new Promise(() => {}); // As code that waits for records after the end of its request.
+  });
+  const asked = new Request("http://localhost/hello", { signal: caller.signal });
+  assert.equal((await server.fetch(asked, { address: "127.0.0.1" })).status, 503);
+  await server.stop();
+  assert.deepEqual(events, ["answer", "end"]);
 });

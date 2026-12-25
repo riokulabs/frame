@@ -26,8 +26,8 @@ export interface RouteCall<Asker> {
   memberOf(user: string, workspaceId: string): Promise<Asker | undefined>;
   /** Without `member` for an open route, also if somebody is signed in. */
   answer(member?: RouteMember<Asker>): Promise<RouteOutcome>;
-  /** Nothing can be asked through it any more. */
-  end(): void;
+  /** Nothing can be asked through it any more. Only the first call counts: `left` if nobody waits for the answer. */
+  end(how: "answered" | "left"): void;
 }
 export type RouteMatch<Asker> =
   { readonly isOpen: boolean; begin(): RouteCall<Asker> } | { readonly allowed: readonly string[] };
@@ -118,7 +118,7 @@ async function inWorkspace<Asker>(
     return { routed: { call, member: { workspaceId, asker }, headers } };
   } finally {
     if (!isPassed) {
-      call.end();
+      call.end("answered");
     }
   }
 }

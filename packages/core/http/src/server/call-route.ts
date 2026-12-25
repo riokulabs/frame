@@ -15,20 +15,27 @@ export async function callRoute<Asker>(
   report: (entry: RouteFault) => void,
 ): Promise<void> {
   const { number, exchange } = running;
-  if (exchange.signal.aborted) {
-    call.end();
-    return; // Whoever asked is gone already.
-  }
-  // Also when nobody waits for the answer any more: the code of the route may go on, but it gets no more records.
-  exchange.signal.addEventListener("abort", () => call.end(), { once: true });
+  const { signal } = exchange;
+  // The code of the route may go on, or wait for ever for records that it does not get any more. Nothing waits for it.
+  const left = new Promise<RouteOutcome>((resolve) => {
+    const leave = () => {
+      call.end("left");
+      // Nobody reads it, but a program that ended its own request still waits until there is an answer.
+      resolve({ failure: { code: "system.busy" } });
+    };
+    if (signal.aborted) {
+      leave();
+    }
+    signal.addEventListener("abort", leave, { once: true });
+  });
   let outcome: RouteOutcome;
   try {
-    outcome = await call.answer(member);
+    outcome = await (signal.aborted ? left : Promise.race([call.answer(member), left]));
   } catch (error) {
     report({ event: "system.unexpected", request: number, error });
     outcome = { failure: { code: "system.unexpected" } };
   } finally {
-    call.end();
+    call.end("answered");
   }
   if (running.isBrokenOff) {
     return; // It has another answer already, or none.

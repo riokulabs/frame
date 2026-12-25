@@ -3,7 +3,14 @@ import type { Asker } from "@unpublished/access";
 import type { Failure, ReadAccess, ReadCollection } from "@unpublished/contracts";
 import { makeRecordStore, roleStore } from "@unpublished/data";
 import type { FindRoute, RouteCall, RouteMember, RouteOutcome } from "@unpublished/http";
-import { type FoundRoute, type RouteCaller, RouteRefusal, routeKind, runRoute } from "@unpublished/routes";
+import {
+  type FoundRoute,
+  type RequestLife,
+  type RouteCaller,
+  RouteRefusal,
+  routeKind,
+  runRoute,
+} from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
@@ -11,7 +18,7 @@ import { failureOf, reached } from "./edge-context.ts";
 import { loggedRoute } from "./logged-route.ts";
 import type { OpenedDatabase } from "./open.ts";
 import type { KnownCause } from "./reporter.ts";
-import { databaseForRequest, RequestEnded } from "./request-database.ts";
+import { databaseForRequest } from "./request-database.ts";
 
 export interface RouteFailure {
   /** As the log names it. */
@@ -50,6 +57,10 @@ export function findRouteIn(
   };
 }
 
+const askedLate: KnownCause = {
+  what: "asked for records after its answer, so nothing came back",
+  fix: "write await before each question to data. Never keep data for another request.",
+};
 const readsWithoutRights: KnownCause = {
   what: "is open to anybody and asked for records, but nobody's rights count there",
   fix: "add runsAs with a role that may read them, once a route can have one. Or let only members in.",
@@ -78,7 +89,20 @@ interface CallOptions extends RouteOptions {
 }
 
 function callFor(found: FoundRoute, { collections, nameInLog, records, show, report }: CallOptions): RouteCall<Asker> {
-  let hasEnded = false;
+  let ended: "answered" | "left" | undefined;
+  let isReported = false;
+  const life: RequestLife = {
+    get isOver() {
+      return ended !== undefined;
+    },
+    askedLate() {
+      // Whoever left could not wait until all questions were asked. That is no mistake of the author.
+      if (ended === "answered" && !isReported) {
+        isReported = true;
+        report({ route: nameInLog, error: show(new Error("asked late")), known: askedLate });
+      }
+    },
+  };
   return {
     async memberOf(user, workspaceId) {
       if (records === undefined) {
@@ -90,19 +114,17 @@ function callFor(found: FoundRoute, { collections, nameInLog, records, show, rep
     async answer(member): Promise<RouteOutcome> {
       try {
         const caller = member && records && callerOf(member, records.store);
-        return await runRoute(found, { collections, ...(caller && { caller }) });
+        return await runRoute(found, { life, collections, ...(caller && { caller }) });
       } catch (error) {
         const { failure, isFault, known } = whatFailed(error);
-        // Its code went on after the caller had left. That is no mistake, unless it used the data of another request.
-        const isLate = hasEnded && error instanceof RequestEnded;
-        if (isFault && !isLate) {
+        if (isFault) {
           report({ route: nameInLog, error: show(error), ...(known && { known }) });
         }
         return { failure };
       }
     },
-    end() {
-      hasEnded = true;
+    end(how) {
+      ended ??= how;
       records?.end();
     },
   };

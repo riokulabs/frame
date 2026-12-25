@@ -3,13 +3,6 @@
 // request may cost can be limited in this one place.
 import type { Database } from "@unpublished/database";
 
-/** The answer is sent, or whoever asked is gone. */
-export class RequestEnded extends TypeError {
-  constructor() {
-    super("This request has its answer already, so its data cannot be used any more.");
-  }
-}
-
 export interface RequestDatabase {
   readonly database: Database;
   /** From then on, each question rejects. Code can keep what it got, and nobody would check its rights any more. */
@@ -23,7 +16,7 @@ export function databaseForRequest(database: Database): RequestDatabase {
       engine: database.engine,
       async read(workspaceId, run, options) {
         if (hasEnded) {
-          throw new RequestEnded();
+          throw new TypeError("This request has its answer already, so its data cannot be used any more.");
         }
         return database.read(workspaceId, run, options);
       },

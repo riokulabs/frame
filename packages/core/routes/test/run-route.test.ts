@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { boolean, id, integer, type ReadCollection, type RouteDefinition, route } from "@unpublished/contracts";
-import { type RouteCaller, RouteRefusal, runRoute } from "@unpublished/routes";
+import { type RequestLife, type RouteCaller, RouteRefusal, runRoute } from "@unpublished/routes";
 import { foundIn, routerFor } from "./support/routed-app.ts";
 
 const collections = ["project"];
@@ -14,9 +14,16 @@ const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   ...changed,
 });
 
-function run(definition: RouteDefinition, [method = "", address = ""]: readonly string[], caller?: RouteCaller) {
+const running: RequestLife = { isOver: false, askedLate: none };
+
+function run(
+  definition: RouteDefinition,
+  [method = "", address = ""]: readonly string[],
+  caller?: RouteCaller,
+  life = running,
+) {
   const found = foundIn(routerFor(definition), method, address);
-  return runRoute(found, { collections, ...(caller && { caller }) });
+  return runRoute(found, { life, collections, ...(caller && { caller }) });
 }
 const refusedWith = (code: string) => (error: unknown) => error instanceof RouteRefusal && error.failure.code === code;
 
@@ -95,11 +102,17 @@ test("(S) the code of a route gets only what reads, and cannot lock a record", a
   assert.deepEqual(asked, [{ select: ["name"] }]);
 });
 
-test("(S) a question that nobody waits for cannot end the app when it is refused", async (t) => {
+/** The errors that would end an app. */
+function uncaughtIn(t: TestContext): readonly unknown[] {
   const uncaught: unknown[] = [];
   const note = (error: unknown) => uncaught.push(error);
   process.on("unhandledRejection", note);
   t.after(() => process.off("unhandledRejection", note));
+  return uncaught;
+}
+
+test("(S) a question that nobody waits for cannot end the app when it is refused", async (t) => {
+  const uncaught = uncaughtIn(t);
   const refuse = async () => Promise.reject(new Error("There is no such record."));
   const hidden = { get: refuse, find: refuse, findOne: refuse, exists: refuse };
   const code = {
@@ -113,4 +126,32 @@ test("(S) a question that nobody waits for cannot end the app when it is refused
   assert.equal((await run(route("GET /open", { from: "anyone", ...code }), ["GET", "/open"])).body, "4");
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(uncaught, []);
+});
+
+test("(S) after the end of its request, a route hears nothing more, also through a function of its own", async (t) => {
+  const uncaught = uncaughtIn(t);
+  const late: string[] = [];
+  const life = { isOver: false, askedLate: () => void late.push("late") };
+  const open = Promise.withResolvers<boolean>();
+  const heard: string[] = [];
+  const definition = route("GET /members", {
+    handle({ data }) {
+      const { project } = data as unknown as { project: ReadCollection };
+      const ask = async () => heard.push(String(await project.exists({})));
+      void ask(); // It is still open when the request ends.
+      setImmediate(ask);
+    },
+  });
+  const collection = { ...records, exists: () => open.promise };
+  await run(
+    definition,
+    ["GET", "/members"],
+    member({ data: (() => collection) as unknown as RouteCaller["data"] }),
+    life,
+  );
+  life.isOver = true;
+  open.reject(new Error("This request has ended."));
+  await new Promise((resolve) => setTimeout(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([heard, uncaught, late], [[], [], ["late"]]);
 });

@@ -61,8 +61,10 @@ const files = {
         const before = (await data.project!.find({})).records.length;
         console.log("waiting");
         await new Promise((goOn) => process.once("goOn" as never, goOn));
-        const after = await data.project!.find({}).catch((error) => { console.log("refused"); throw error; });
-        return [before, after.records.length];
+        const again = async () => (await data.project!.find({})).records.length;
+        void again();
+        console.log("went on");
+        return [before, await again()];
       },
     });
     export const accounts = route("GET /accounts", { roles: ["accountant"], handle: () => "accounts" });
@@ -78,7 +80,8 @@ const files = {
     });
     export const keeps = route("GET /keeps", { handle({ data }) { kept = data.project; return true; } });
     export const uses = route("GET /uses", {
-      handle: () => kept.find({}).then(() => "worked", (error: Error) => [error.name, error.message]),
+      // Its own question is asked second and has its answer first, because the other one never gets any.
+      handle: ({ data }) => Promise.race([kept.find({}).then(() => "kept", () => "kept"), data.project!.find({}).then(() => ["nothing"])]),
     });`,
 };
 const roles = { [ana]: "accountant", [tom]: "worker", [kim]: "guest" };
@@ -122,7 +125,7 @@ test("the summary of a project has what its caller may see", async (t) => {
 });
 
 test("a route that reads changes nothing, and what it kept of a request is of no use later", async (t) => {
-  const { send, harbor, database, workspace } = await company(t);
+  const { send, harbor, database, workspace, output } = await company(t);
   const commits = () =>
     database.read(workspace, ({ build, rows }) =>
       rows(build.selectFrom("sys_commit").select("id").where("workspace_id", "=", workspace), { id: "id" }),
@@ -131,10 +134,11 @@ test("a route that reads changes nothing, and what it kept of a request is of no
   assert.deepEqual((await send("GET", `/tries/${harbor}`, { as: ana })).json, ["TypeError", "TypeError", "read"]);
   assert.deepEqual(await commits(), before);
   assert.equal((await send("GET", "/keeps", { as: ana })).json, true);
-  assert.deepEqual((await send("GET", "/uses", { as: kim })).json, [
-    "TypeError",
-    "This request has its answer already, so its data cannot be used any more.",
-  ]);
+  assert.deepEqual((await send("GET", "/uses", { as: kim })).json, ["nothing"]);
+  assert.match(
+    output.stderr,
+    /The route GET \/keeps asked for records after its answer, so nothing came back\.\n {2}Where: routes\/projects\.ts:/u,
+  );
 });
 
 test("two hundred requests of two members at once each get only what is theirs", async (t) => {
@@ -169,7 +173,9 @@ test("a caller who leaves is no fault of the route, whose code then gets no more
   await get(port, "/.ready");
   await get(port, "/.ready");
   tell("goOn");
-  await said("refused", "stdout");
-  await get(port, "/.ready");
-  assert.doesNotMatch(output.stderr, /slow had an error/u);
+  await said("went on", "stdout");
+  // An error that nobody catches would have ended the app by now.
+  assert.equal((await get(port, "/.ready")).status, 200);
+  assert.equal((await get(port, "/.ready")).status, 200);
+  assert.doesNotMatch(output.stderr, /GET \/slow (?:had|asked)/u);
 });
