@@ -5,6 +5,7 @@ import type { Runner } from "@unpublished/actions";
 import type { AppServices, Described, Failure, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
+import { newIdAt } from "@unpublished/database";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedOf } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
@@ -59,13 +60,15 @@ export function edgesOf(
     };
     return { ways };
   }
-  const { database, workspaceId, markKeys, tokens } = open;
+  const { database, workspaceId, markKeys, tokens, clock } = open;
+  const now = () => clock.now();
   const { principalsOf } = roleStore;
   const tables = tablesFor(app, app.database.engine);
   const parts = partsOn(database, app, tables, {
-    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services },
+    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now },
+    newIds: () => () => newIdAt(now()),
   });
-  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog };
+  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now };
   const reading = perRequest((signal) => {
     const request = databaseForRequest(database, signal);
     return { ...request, store: makeRecordStore(request.database, ofRecords) };
@@ -86,7 +89,7 @@ export function edgesOf(
       if (about === undefined) {
         throw new TypeError("This plugin answers no requests.");
       }
-      return contextFor(app, { ...parts, reading: reading() }, { ...about, at });
+      return contextFor(app, { ...parts, now, reading: reading() }, { ...about, at });
     },
   };
   return { ways, runner: parts.runner };
@@ -111,7 +114,15 @@ function describedFor({ app, model, actions, byRoute }: PreparedApp, name: strin
 
 function contextFor(
   { app, actions, byRoute }: PreparedApp,
-  { runner, finder, reading }: Pick<AppParts, "runner" | "finder"> & { readonly reading: ReadingRequest },
+  {
+    runner,
+    finder,
+    now,
+    reading,
+  }: Pick<AppParts, "runner" | "finder"> & {
+    readonly now: () => Date;
+    readonly reading: ReadingRequest;
+  },
   { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },
 ): GivenContext {
   const { workspaceId, asker } = at;
@@ -133,7 +144,7 @@ function contextFor(
     },
     async find(question): Promise<Page> {
       // A workspace has no setting for its zone yet.
-      const asking = { asker, bearers: reading.bearersOf(asker), now: new Date().toISOString(), zone: "UTC" };
+      const asking = { asker, bearers: reading.bearersOf(asker), now: now().toISOString(), zone: "UTC" };
       return finder.find(reading.database, workspaceId, question, asking);
     },
   };

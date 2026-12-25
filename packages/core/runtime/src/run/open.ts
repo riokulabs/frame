@@ -5,7 +5,9 @@ import { ListElsewhereError, makeDefaultWorkspace } from "@unpublished/control-p
 import { makeTokenStore, readTokenKey, type TokenStore } from "@unpublished/data";
 import {
   announce,
+  clockOf,
   type Database,
+  type DatabaseClock,
   DatabaseError,
   fits,
   type History,
@@ -35,6 +37,8 @@ export interface OpenedDatabase extends AppKeys {
   readonly processId: string;
   /** They say so again and again, until the database is closed. */
   readonly signs: SignsOfLife;
+  /** The time for all that the app decides or saves by one. */
+  readonly clock: DatabaseClock;
   /** Makes the months of the history and deletes old repeat keys, until the database is closed. */
   readonly nightly: NightlyWork;
   /** The ID of the one workspace that the app has. */
@@ -68,10 +72,12 @@ export function attemptsToOpen(
   keys: AppKeys,
   onSignFailure: (code: string) => void = () => {},
   onNightProblem: (problem: NightProblem) => void = () => {},
+  onSlowClock: (tookMs: number) => void = () => {},
 ): Attempts {
   const processId = randomUUID();
   let opening: Promise<Database> | undefined;
   let announcing: Promise<void> | undefined;
+  let clock: DatabaseClock | undefined;
   let signs: SignsOfLife | undefined;
   let nightly: NightlyWork | undefined;
   return {
@@ -84,7 +90,9 @@ export function attemptsToOpen(
         });
         announcing = announce(database, history, processId);
         await announcing;
-        signs ??= startSigns(database, { history, processId, onFailure: onSignFailure });
+        clock ??= clockOf(database, onSlowClock);
+        await clock.start();
+        signs ??= startSigns(database, { history, processId, onFailure: onSignFailure, clock });
         const problem = await fits(database, history);
         if (problem !== undefined) {
           return { ok: false, problem };
@@ -94,7 +102,7 @@ export function attemptsToOpen(
         const tokens = makeTokenStore(database, tokenKey);
         const workspaceId = await makeWorkspace(options);
         nightly ??= startNightlyWork(database, onNightProblem);
-        const own = { database, processId, signs, nightly, workspaceId };
+        const own = { database, processId, clock, signs, nightly, workspaceId };
         return { ok: true, open: { ...own, ...keys, tokens, tokenKey } };
       } catch (error) {
         return { ok: false, problem: problemOf(error) };

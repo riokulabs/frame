@@ -5,7 +5,10 @@ import type { Database, Session } from "@unpublished/database";
 import { type BearersIn, findingIn } from "../find/find.ts";
 import { collectionIn, get, type savesOf } from "../save/save.ts";
 
-type Options = Parameters<typeof savesOf>[0];
+type Options = Parameters<typeof savesOf>[0] & {
+  /** Without it, the clock of this computer. */
+  readonly now?: (() => Date) | undefined;
+};
 type InSession = <T>(work: (session: Session) => Promise<T>) => Promise<T>;
 
 /** Each call is one `read` of `database`. Two of them can see two states, unless they share a transaction there. */
@@ -32,7 +35,7 @@ export const readFrom =
 function reading(options: Options, from: string, bearers: readonly Principal[], inSession: InSession): ReadCollection {
   const collection = collectionIn(options.model, from);
   return {
-    ...findingIn({ ...options, from, bearers, now: new Date().toISOString(), inSession }),
+    ...findingIn({ ...options, from, bearers, now: (options.now?.() ?? new Date()).toISOString(), inSession }),
     get: (id, asked = {}) => inSession((session) => get({ ...options, session }, { collection, bearers, id }, asked)),
   };
 }

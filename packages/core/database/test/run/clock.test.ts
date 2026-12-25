@@ -1,7 +1,7 @@
 // The time of the database on a server whose own clock is wrong, or is moved. The test has both clocks in its hands.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { DatabaseClock } from "../../src/run/clock.ts";
+import { DatabaseClock, newIdAt } from "../../src/run/clock.ts";
 
 const hour = 3_600_000;
 const noon = Date.parse("2026-12-25T12:00:00.000Z");
@@ -104,4 +104,15 @@ test("(S) after a jump of the clock, all wait for one answer, and without any no
   pass(1);
   await Promise.all(waiting);
   assert.throws(() => clock.now(), busy);
+});
+
+test("a new ID has the time that it was given, and nothing else in it is the same twice", () => {
+  const ids = [noon - hour, noon, noon + hour].map((moment) => newIdAt(new Date(moment)));
+  assert.deepEqual(ids.toReversed().toSorted(), ids);
+  for (const id of ids) {
+    assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
+  }
+  assert.equal(Number.parseInt(ids[1]?.slice(0, 13).replace("-", "") ?? "", 16), noon);
+  const same = Array.from({ length: 1000 }, () => newIdAt(new Date(noon)));
+  assert.equal(new Set(same).size, 1000);
 });

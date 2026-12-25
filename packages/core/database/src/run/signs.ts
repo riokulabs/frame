@@ -2,6 +2,7 @@
 import { type AppPool, type Database, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
 import { DatabaseError, unavailable } from "../transaction/transaction.ts";
+import type { DatabaseClock } from "./clock.ts";
 import { announceOver, fitsOver, type ServerAccess } from "./fits.ts";
 
 /** In milliseconds. A test makes them shorter. */
@@ -34,6 +35,8 @@ export interface SignOptions {
   readonly processId: string;
   /** Called once for each outage, with the code of the first error. */
   readonly onFailure: (code: string) => void;
+  /** With each sign it hears the time of the database again. */
+  readonly clock?: Pick<DatabaseClock, "renew">;
 }
 
 /** Call it after the first `announce`. The signs use a connection of their own, and do not keep the program alive. */
@@ -106,7 +109,7 @@ class Signs implements SignsOfLife {
       engine: this.#engine,
       pool: { use: (run) => this.#pool.useBeside(run, giveUp.signal) },
     };
-    const { history, processId, onFailure } = this.#options;
+    const { history, processId, onFailure, clock } = this.#options;
     try {
       await announceOver(beside, history, processId);
       const problem = this.#onTooOld && (await fitsOver(beside, history));
@@ -116,6 +119,7 @@ class Signs implements SignsOfLife {
       }
       this.#sinceSign = began;
       this.#sinceFailure = undefined;
+      await clock?.renew().catch(() => {}); // Then the last answer goes on.
     } catch (error) {
       const isFirst = this.#sinceFailure === undefined;
       this.#sinceFailure = new Elapsed();

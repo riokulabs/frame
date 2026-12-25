@@ -102,7 +102,8 @@ export function serve(
     signInCookies: [],
     whoAsks: whoAsks ?? byToken(open, entrance),
     whyRefused,
-    mayBegin: () => beginInLine(counts, strangers),
+    // After a jump of the clock, nothing is decided or saved before the database has said what time it is.
+    mayBegin: () => open?.clock.isRight !== false && beginInLine(counts, strangers),
     mayStream: beginStream,
     report(entry) {
       if (entry.event === "system.unexpected") {
@@ -119,7 +120,9 @@ export function serve(
         ({ error, ...entry }) => reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) }),
         () => {
           closeWith(request.closed);
-          return asStranger(run);
+          const ready = open?.clock.ready();
+          // Without an answer, `mayBegin` refuses it.
+          return ready === undefined ? asStranger(run) : ready.catch(() => {}).then(() => asStranger(run));
         },
       ),
     ...ways,

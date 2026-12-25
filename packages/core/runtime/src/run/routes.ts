@@ -92,6 +92,8 @@ export function findRouteIn(
       asksWho: found.route.asksWho,
       begin: () =>
         callFor(found, {
+          // Without a database, an app has no other clock than this computer's.
+          now: () => open?.clock.now() ?? new Date(),
           ...options,
           collections,
           rules: rulesOf.get(found.route) ?? [],
@@ -135,9 +137,15 @@ interface RequestRecords extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
 
-function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => RequestRecords {
+function recordsOn(app: PreparedApp, { database, clock }: OpenedDatabase): () => RequestRecords {
   const { model, actions } = app;
-  const options = { model, tables: tablesFor(app, database.engine), access: app, catalog: actions.catalog };
+  const options = {
+    model,
+    tables: tablesFor(app, database.engine),
+    access: app,
+    catalog: actions.catalog,
+    now: () => clock.now(),
+  };
   return perRequest((signal) => {
     const request = databaseForRequest(database, signal);
     return { ...request, store: makeRecordStore(request.database, options) };
@@ -147,6 +155,7 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
 interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored" | "counts"> {
   readonly ruleInLog: (rule: KnownRule) => string;
   readonly collections: readonly string[];
+  readonly now: () => Date;
   readonly nameInLog: string;
   /** Absent for an app without a database. It has no members, so only open routes get as far as this. */
   readonly records: RequestRecords | undefined;
@@ -154,7 +163,7 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
 
 function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
   const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
-  const { show, report, runsOn } = options;
+  const { show, report, runsOn, now } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
@@ -199,7 +208,7 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
           who: () => countedAs(member?.asker, () => request.sender()),
           ...(caller && { caller, workspace: member.workspaceId }),
           asRole: (role) => rightsOf(role, { records, request, ...(!found.route.isOpen && { member }) }),
-          now: new Date().toISOString(),
+          now: now().toISOString(),
           statusOf: (code) => statusOf(code).status,
           failed(error, rule) {
             const { failure, isFault, known } = whatFailed(error);

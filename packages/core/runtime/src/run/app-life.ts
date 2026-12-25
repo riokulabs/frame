@@ -130,6 +130,7 @@ export class AppLife {
       keys,
       (code) => reporter.signFailure(code),
       (problem) => reporter.nightProblem(problem),
+      (tookMs) => reporter.slowClock(tookMs),
     );
     return waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
   }
