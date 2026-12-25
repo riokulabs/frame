@@ -1,6 +1,6 @@
 // What a running app writes: its problems, and that it is running (RFC 11 rules 31 and 35, RFC 54).
 import { writeSync } from "node:fs";
-import { type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
+import { type EntryProblem, type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
 import type { ListenProblem } from "@unpublished/http";
 import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
 import type { AppProblem, PreparedApp, TypesProblem } from "../prepare/prepare.ts";
@@ -35,7 +35,7 @@ export type FixOf = (problem: { readonly code: string; readonly fix: string }) =
 
 const ownFix: FixOf = ({ fix }) => fix;
 
-export type Warning = LoadProblem | KeyWarning | TypesProblem | ReleaseWarning;
+export type Warning = LoadProblem | KeyWarning | TypesProblem | ReleaseWarning | EntryProblem;
 /** Why an app does not start or stop. */
 export type LifeProblem = AppProblem | OpenProblem | RunProblem | ListenProblem;
 

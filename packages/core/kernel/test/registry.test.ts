@@ -39,7 +39,12 @@ const shouts = defineKind<unknown, number, Known>({
   manifest: () => ({}),
   check: () => [],
   notes: (entries) =>
-    entries.map(({ name, file }) => ({ code: "shout.heard", message: name, where: [file], fix: "none." })),
+    entries.map(({ name, file }) => ({
+      code: "shout.heard",
+      message: name.slice(0, 200),
+      where: [file],
+      fix: "none.",
+    })),
   prepare: (entries) => entries.length,
 });
 const kinds = [greetings, shouts];
@@ -119,4 +124,20 @@ test("a problem with a secret in its text is told without the text", () => {
       fix: "take the secret out of this file. Then the problem is shown.",
     },
   ]);
+});
+
+test("(S) a note with a secret is told without its text, also if the text was cut inside of the secret", () => {
+  const secret = "hunter2".repeat(40);
+  const holdsSecret = (text: string) => text.includes(secret);
+  for (const name of [`a-${secret}`, `a-${secret}`.slice(0, -1)]) {
+    const result = prepareEntries({
+      kinds,
+      app,
+      entries: [entry("app", "a.ts", greeting(name, "Hello!"))],
+      holdsSecret,
+    });
+    assert.ok(result.ok);
+    assert.equal(JSON.stringify(result.notes).includes("hunter2"), !holdsSecret(name));
+    assert.deepEqual(result.notes[0]?.where, ["a.ts"]);
+  }
 });

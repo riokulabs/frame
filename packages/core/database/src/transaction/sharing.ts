@@ -5,6 +5,9 @@ import { tooSlow } from "./errors.ts";
 /** Sends a statement that may take at most `ms`, and never longer than the call allows. Absent: as long as that. */
 export type Ask = (text: string, values: readonly unknown[], ms?: number) => Promise<Answer>;
 
+/** How long each statement may take, if a call says nothing else. */
+export const usualMs = 5000;
+
 /** Its value goes into the text of a statement. Both servers take 0 for "no limit", and PostgreSQL has this highest one. */
 export function checkedMs(statementMs: number, name = "statementMs"): number {
   if (!(Number.isInteger(statementMs) && statementMs > 0 && statementMs < 2 ** 31)) {

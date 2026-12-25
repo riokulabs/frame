@@ -26,6 +26,8 @@ export interface About {
   readonly action?: string;
   readonly job?: string;
   readonly plugin?: string;
+  /** The method and the address, as the author of the route wrote them. */
+  readonly route?: string;
   readonly error?: ShownError;
   readonly values?: unknown;
 }
@@ -40,7 +42,9 @@ export interface Output {
 export interface LogOptions {
   readonly release: string;
   /** Every name that may stand in an entry. */
-  readonly names: Readonly<Record<"action" | "job" | "plugin", ReadonlySet<string>>>;
+  readonly names: Readonly<Record<"action" | "job" | "plugin", ReadonlySet<string>>> & {
+    readonly route?: ReadonlySet<string>;
+  };
   /** For tests. Without it, standard output. */
   readonly output?: Output;
   /** For tests, in milliseconds. */
@@ -112,6 +116,7 @@ function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>
       action: known(about.action, names.action),
       job: known(about.job, names.job),
       plugin: known(about.plugin, names.plugin),
+      route: known(about.route, names.route ?? new Set()),
       error: about.error,
       values: Object.keys(values).length === 0 ? undefined : values,
       leftOut: leftOut === 0 ? undefined : leftOut,

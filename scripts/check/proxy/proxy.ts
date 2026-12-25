@@ -31,7 +31,8 @@ const settingsPlace = "/settings/Caddyfile";
 
 /**
  * What must hold for every file of settings, so the file itself stays one that people can copy. Without `admin off`,
- * the administration would be open on port 2019 of this computer.
+ * the administration would be open on port 2019 of this computer. With the cleaning of its storage, Caddy sometimes removes the
+ * folder of its first certificate in the moment before it writes into it, and tries again only after a minute.
  */
 const ownSettings = (port: number) => `{
   admin off
@@ -41,6 +42,7 @@ const ownSettings = (port: number) => `{
   https_port ${port}
   local_certs
   skip_install_trust
+  storage_clean_interval off
 }
 import ${settingsPlace}
 `;

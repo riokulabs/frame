@@ -18,9 +18,9 @@ const design = `
   calls: contracts
   mail: contracts
   routes: contracts schema actions
-  runtime: contracts conditions schema kernel database access data actions jobs control-plane http calls mail
-  cli: contracts conditions schema kernel database access data actions jobs control-plane http calls mail runtime
-  testing: contracts conditions schema kernel database access data actions jobs control-plane http calls mail runtime
+  runtime: contracts conditions schema kernel database access data actions jobs control-plane http calls mail routes
+  cli: contracts conditions schema kernel database access data actions jobs control-plane http calls mail routes runtime
+  testing: contracts conditions schema kernel database access data actions jobs control-plane http calls mail routes runtime
   app: contracts runtime
 `;
 /** Which of these packages may import which. */
