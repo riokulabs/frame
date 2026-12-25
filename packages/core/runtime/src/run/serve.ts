@@ -7,13 +7,13 @@ import { refusedOfNow, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
 import { routeKind } from "@unpublished/routes";
 import { errorShower, type ShownError } from "../observe/observe.ts";
-import { type RunningServices, servicesOf } from "../open/open.ts";
+import { type OpenOptions, type RunningServices, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { addToAnswers } from "./added-answers.ts";
 import { edgesOf } from "./edge-context.ts";
 import { countRequests } from "./in-progress.ts";
-import type { OpenedDatabase } from "./open.ts";
+import type { OpenedDatabase, ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { Reporter } from "./reporter.ts";
 import { inRequest, outsideRequests } from "./request-context.ts";
@@ -78,34 +78,53 @@ export interface AppServer {
   readonly closeServices: RunningServices["close"];
 }
 
+/** What a server says while it answers. */
+export type ServerReporter = Pick<
+  Reporter,
+  "failure" | "mail" | "notAwaited" | "runsOn" | "unknownProxy" | "unknownSender" | "warnings"
+>;
+/** For whoever is no running app. `runApp` and `createApp` give nothing of it, and no setting leads here. */
+export interface ServeOptions {
+  /** Is given how a running app finds out who asks. */
+  readonly whoAsks?: (others: WhoAsks) => WhoAsks;
+  /** Absent: they are made here. Whoever gives them closes them. */
+  readonly services?: RunningServices;
+  readonly newIds?: NonNullable<OpenOptions["newIds"]>;
+  readonly countedAt?: () => number;
+  /** Absent: as the settings of the app say. */
+  readonly inDevelopment?: boolean;
+}
+
 export function serve(
   prepared: PreparedApp,
-  open: OpenedDatabase | undefined,
-  reporter: Reporter,
-  whoAsks?: WhoAsks,
+  open: ServedDatabase | undefined,
+  reporter: ServerReporter,
+  { whoAsks = (others) => others, services: given, newIds, countedAt, ...mode }: ServeOptions = {},
 ): AppServer {
   const { app } = prepared;
+  const { inDevelopment = app.mode.mode === "development" } = mode;
   const counts = countRequests(app.core.get<number>("requestsAtOnce"));
   const runsOn = onceAMinute((whose) => reporter.runsOn(whose));
   const entrance = { known: knownCallers(), counts };
   const signingIn = signingInOf(prepared, open, entrance, (mail) => reporter.mail(mail));
   const show = errorShower(app);
   const failed = (singleton: string, error: ShownError) => reporter.failure({ singleton }, error);
-  const services = servicesOf(prepared, { outsideRequests, failed });
+  const services = given ?? servicesOf(prepared, { outsideRequests, failed });
   const { ways, runner, reading } = edgesOf(
     prepared,
     open,
     services,
     ({ action, error }) => reporter.failure({ action }, error),
     runsOn,
+    newIds,
   );
   const report = ({ route, rule, error, known }: RouteFailure) =>
     reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known);
   const server = makeServer<Asker>({
     core: settingsOf(app),
-    inDevelopment: app.mode.mode === "development",
+    inDevelopment,
     signInCookies: [],
-    whoAsks: whoAsks ?? byToken(open, entrance),
+    whoAsks: whoAsks(byToken(open, entrance)),
     whyRefused,
     // After a jump of the clock, nothing is decided or saved before the database has said what time it is.
     mayBegin: () => open?.clock.isRight !== false && beginInLine(counts, strangers),
@@ -133,8 +152,8 @@ export function serve(
     ...ways,
     findRoute: findRouteIn(prepared, open, {
       ...{ show, runner, services, report },
-      runsOn,
-      warn: (warning) => app.mode.mode === "development" && reporter.warnings([warning]),
+      ...{ runsOn, countedAt },
+      warn: (warning) => inDevelopment && reporter.warnings([warning]),
     }),
     isTaken: (method, path) => prepared.entries.of(routeKind).changed.isTaken(method, path),
     ...(reading && { addTo: addToAnswers(prepared, { services, reading, show, report, runsOn }) }),

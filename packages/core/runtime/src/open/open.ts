@@ -1,8 +1,7 @@
-// Puts a prepared app and its database together, for `runApp` and for tests (RFC 33 rule 10).
+// What runs on the database of an app: its actions, its questions and its records.
 import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner, type RunnerOptions } from "@unpublished/actions";
-import type { AppServices, Fake, Page } from "@unpublished/contracts";
-import { type AddMember, addMember } from "@unpublished/control-plane";
+import type { AppServices, Fake } from "@unpublished/contracts";
 import {
   type At,
   changeRoleWith,
@@ -16,15 +15,12 @@ import {
   type Database,
   type DatabaseOptions,
   type Engine,
-  keyOf,
-  openDatabase,
   storedNames,
   type Table,
   tablesOf,
 } from "@unpublished/database";
 import { errorShower, type ShownError } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
-import { type RunningServices, servicesOf } from "./app-services.ts";
 
 export { type RunningServices, servicesOf } from "./app-services.ts";
 export type { CloseProblem } from "./singletons.ts";
@@ -59,43 +55,6 @@ export interface AppParts {
   readonly data: ReturnType<typeof makeRecordStore>;
   readonly finder: Finder;
 }
-export interface OpenApp {
-  /** Routes are not here: they run only at their address. */
-  readonly runner: Pick<Runner, "runAction" | "dryRun">;
-  /**
-   * Gives the ID of the new member, for a test. A role that the app does not have is a `MemberError` that names it, and
-   * then there is no member.
-   */
-  addMember(workspaceId: string, member: Pick<AddMember, "roles" | "name">): Promise<string>;
-  /**
-   * Answers a question of RFC 27 as an edge would. Which roles count for `asker` is worked out here, and nobody can say it.
-   * A refusal is a `DataError`.
-   */
-  find(request: { readonly workspaceId: string; readonly asker: Asker; readonly question: unknown }): Promise<Page>;
-  /** Lets every request that runs end, and then closes the database. A later request throws at once. */
-  close(): Promise<void>;
-}
-
-/** Throws a `DatabaseError` when the database cannot be used. Then nothing stays open. */
-export async function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp> {
-  const tables = tablesFor(app, options.database.engine);
-  const database = await openDatabase({
-    ...options.database,
-    keyOf: keyOf(tables),
-    ...(app.database?.max !== undefined && { max: app.database.max }),
-  });
-  try {
-    const failed = (name: string, error: ShownError) => options.report({ action: `The singleton ${name}`, error });
-    // Nobody asks over HTTP here, so there are no requests to be outside of.
-    const services = servicesOf(app, { outsideRequests: (run) => run(), failed }, options.fakes);
-    const parts = partsOn(database, app, tables, { ...options, services });
-    return closing({ ...parts, services }, database, app.roles, options);
-  } catch (error) {
-    await database.close();
-    throw error;
-  }
-}
-
 export function tablesFor({ model, history }: PreparedApp, engine: Engine): readonly Table[] {
   const outcome = tablesOf(engine, model, storedNames(history));
   if (!outcome.ok) {
@@ -170,59 +129,4 @@ function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["ap
     }
     return contextOf(name);
   };
-}
-
-/** A request asks the database several times, so the database has to stay open until the request ends. */
-function closing(
-  { runner, data, finder, services }: AppParts & { readonly services: RunningServices },
-  database: Database,
-  known: readonly string[],
-  { now, newIds, principalsOf }: Omit<OpenOptions, "database">,
-): OpenApp {
-  const running = new Set<Promise<unknown>>();
-  let closed: Promise<void> | undefined;
-  async function run<T>(begin: () => Promise<T>): Promise<T> {
-    if (closed !== undefined) {
-      throw new Error("This app is closed, so it takes no more requests. Open it again.");
-    }
-    const request = begin();
-    running.add(request);
-    return request.finally(() => running.delete(request));
-  }
-  /** Also after a problem, or the database of a test would stay. */
-  async function closeAll(): Promise<void> {
-    await Promise.allSettled(running);
-    const problems = await services.close(new AbortController().signal).finally(() => database.close());
-    if (problems.length > 0) {
-      throw new Error(problems.map(({ message }) => message).join("\n"));
-    }
-  }
-  return Object.freeze<OpenApp>({
-    runner: Object.freeze<OpenApp["runner"]>({
-      runAction: (request) => run(() => runner.runAction(request)),
-      dryRun: (request) => run(() => runner.dryRun(request)),
-    }),
-    // Whoever calls this chooses neither the ID nor the time: only the options of `openApp` do.
-    addMember: (workspaceId, { roles, name }) =>
-      run(() => {
-        const newId = newIds?.(workspaceId);
-        return addMember(database, workspaceId, {
-          ...{ roles, known },
-          ...(name !== undefined && { name }),
-          ...(now && { now: now() }),
-          ...(newId && { id: newId(), commit: newId() }),
-        });
-      }),
-    find: ({ workspaceId, asker, question }) =>
-      run(async () => {
-        const at = (now?.() ?? new Date()).toISOString();
-        const bearers = await data.at(workspaceId, (session) => principalsOf(session, asker));
-        // A workspace has no setting for its zone yet.
-        return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC" });
-      }),
-    close() {
-      closed ??= closeAll();
-      return closed;
-    },
-  });
 }

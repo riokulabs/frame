@@ -140,7 +140,8 @@ export class AppLife {
 
   async #serve(prepared: PreparedApp, reporter: Reporter): Promise<ListenProblem | undefined> {
     await reporter.openLog();
-    this.#server = serve(prepared, this.#database, reporter, this.#options.whoAsks);
+    const { whoAsks } = this.#options;
+    this.#server = serve(prepared, this.#database, reporter, whoAsks && { whoAsks: () => whoAsks });
     return this.#options.listensFirst ? this.listen() : undefined;
   }
 

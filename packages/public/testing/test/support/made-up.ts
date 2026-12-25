@@ -26,6 +26,7 @@ export function madeUp(answer: (sent: Sent) => ActionAnswer | undefined | Promis
     workspaces += 1;
     const id = `w${workspaces}`;
     const other = () => assert.fail("Only tryRun is expected.");
+    const caller = { get: other, query: other, post: other, put: other, patch: other, delete: other };
     const client = (by: string): TestClient => ({
       ...{ run: other, get: other, find: other },
       async tryRun(name, input) {
@@ -38,8 +39,9 @@ export function madeUp(answer: (sent: Sent) => ActionAnswer | undefined | Promis
       ...{ id, system: client("system") },
       async member() {
         const member = newId();
-        return { member, ...client(member) };
+        return { ...client(member), ...caller, member };
       },
+      stranger: caller,
     };
   };
   return { workspace, sent };

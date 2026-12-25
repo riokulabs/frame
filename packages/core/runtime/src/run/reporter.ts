@@ -106,7 +106,8 @@ function failureInWords(names: FailedCode, { code, at }: ShownError, known?: Kno
   return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix });
 }
 
-function whoseCode({ action, hook, plugin, route, rule, singleton }: FailedCode): string {
+/** Such as "route GET /projects of the app", for a sentence. */
+export function whoseCode({ action, hook, plugin, route, rule, singleton }: FailedCode): string {
   if (singleton !== undefined) {
     return `singleton ${safeText(singleton)}`;
   }
