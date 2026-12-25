@@ -43,6 +43,8 @@ export { type CoreValues, isSafe, type Mode, modeOf, type Origins, type Place } 
 export {
   type CoreRead,
   type Environment,
+  type Followed,
+  isSecretReference,
   type Network,
   plainAddress,
   readCore,

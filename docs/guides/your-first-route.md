@@ -470,7 +470,43 @@ curl --silent --cookie .env.ana "$APP/projects/harbor/summary"
 }
 ```
 
+<<<<<<< FR-1376
 **A route can show more than its caller may see.** Say that Ben should know how many invoices are open, and still not read them. Give the route a role of its own, with `runsAs: "reporter"`, and allow `invoice.read` in that role. Then `data` has what the role may see, and not what Ben may see. Who may call the route is another question: `roles` says it, as before. The project in the address still has to be there for Ben. So nobody can ask for one that is hidden from them. A route with `from: "anyone"` reads no records at all without such a role.
+=======
+## 8. Make something once for all routes
+
+A client for another program, such as one for search, is made once for the whole app. Write it into a file in `services/`:
+
+`services/search.ts`:
+
+```ts
+import { singleton } from "@unpublished/sdk";
+
+/** In your app, this class comes from the package of the other program. */
+class SearchClient {
+  readonly #url: string;
+  constructor(url: string) {
+    this.#url = url;
+  }
+  addressOf(words: string) {
+    return `${this.#url}/search?q=${encodeURIComponent(words)}`;
+  }
+  close() {}
+}
+
+export const search = singleton("search", {
+  secrets: { url: "env:SEARCH_URL" },
+  create: ({ url }) => new SearchClient(url.reveal()),
+  close: (client) => client.close(),
+});
+```
+
+- **A route, an action or a hook gets it with `use`,** as in `handle: ({ use }) => use(search).addressOf("harbor")`. It is made at the first use, and everybody gets the same one. So keep nothing in it that belongs to one caller.
+- **`secrets`** says where each secret is, here in the variable `SEARCH_URL`. `.env` works too. If it is missing, the app does not start and names it. In a text or in the log it shows as `[secret]`, and only `reveal()` gives it.
+- **If the client has to connect first,** make `create` an `async` function, and write `await use(search)`.
+- **`close`** runs when the app stops, after the last request.
+- **In a test,** `fake(search, { addressOf: () => "https://example.com" })` takes its place. Then nobody asks for the secret.
+>>>>>>> origin/FR-1375
 
 ## Clean up
 

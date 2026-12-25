@@ -2,6 +2,7 @@
 // anything or throws: every mistake is reported at once when the app is prepared.
 import type { Data } from "../data-access.ts";
 import { noteDefinition } from "../noted.ts";
+import type { SingletonDefinition } from "./define-singleton.ts";
 
 /** What a service gets: only what the piece of code that uses it may do itself. */
 export interface ServiceInput {
@@ -22,8 +23,13 @@ export interface ServiceDefinition<Methods extends object = object> {
   readonly create: (input: ServiceInput) => Methods;
 }
 
-/** Gives the service for the piece of code that asks, at once. It needs no `this`. */
-export type UseService = <Methods extends object>(service: ServiceDefinition<Methods>) => Methods;
+/** It needs no `this`. */
+export interface UseService {
+  /** Gives the service for the piece of code that asks, at once. */
+  <Methods extends object>(service: ServiceDefinition<Methods>): Methods;
+  /** Gives what is made once for the whole app: what its `create` returned, or the promise of it. */
+  <Given extends object>(singleton: SingletonDefinition<Given>): Given;
+}
 
 /**
  * `create` runs once for each piece of code that uses the service, such as one run of a route or one try of an action. So

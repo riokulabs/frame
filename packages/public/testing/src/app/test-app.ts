@@ -6,7 +6,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after } from "node:test";
-import type { ServiceDefinition, ServiceFake } from "@unpublished/contracts";
+import {
+  type Fake,
+  isSingleton,
+  type ServiceDefinition,
+  type ServiceFake,
+  type SingletonDefinition,
+  type SingletonFake,
+} from "@unpublished/contracts";
 import { roleStore } from "@unpublished/data";
 import {
   type DatabaseOptions,
@@ -36,14 +43,35 @@ export interface TestApp {
 
 export interface TestAppOptions {
   /** They count in this app alone. */
-  readonly fakes?: readonly ServiceFake[];
+  readonly fakes?: readonly Fake[];
 }
 
+/** Only what a test uses of it, also of an instance of a class. */
+type Stub<Real> =
+  Real extends Promise<infer Made>
+    ? Promise<Stub<Made>>
+    : Real extends (...given: never) => unknown
+      ? Real
+      : Real extends object
+        ? { readonly [Name in keyof Real]?: Stub<Real[Name]> }
+        : Real;
+
 /** Puts these methods in the place of a service, wherever the app uses it. Any other method of it is refused. */
-export const fake = <Methods extends object>(
+export function fake<Methods extends object>(
   service: ServiceDefinition<Methods>,
   methods: Partial<Methods>,
-): ServiceFake => ({ service, methods });
+): ServiceFake;
+/**
+ * `use` gives this in the place of a singleton: a promise if its `create` is `async`. The real one is never made, and nobody
+ * asks for its secrets.
+ */
+export function fake<Given extends object>(
+  singleton: SingletonDefinition<Given>,
+  given: Stub<NoInfer<Given>>,
+): SingletonFake;
+export function fake(real: ServiceDefinition | SingletonDefinition, standIn: object): Fake {
+  return isSingleton(real) ? { singleton: real, given: standIn } : { service: real, methods: standIn };
+}
 
 type Problems = Parameters<typeof inWords>[0][];
 
@@ -102,7 +130,11 @@ async function writeMigration(app: string, folder: string): Promise<void> {
   }
 }
 
-async function prepare(folder: string, engine: DatabaseOptions["engine"]): Promise<PreparedApp> {
+async function prepare(
+  folder: string,
+  engine: DatabaseOptions["engine"],
+  fakes: readonly Fake[],
+): Promise<PreparedApp> {
   const own = existsSync(join(folder, "migrations"));
   const migrationsIn = own ? undefined : await mkdtemp(join(tmpdir(), "test-app-"));
   try {
@@ -110,7 +142,8 @@ async function prepare(folder: string, engine: DatabaseOptions["engine"]): Promi
       await writeMigration(folder, migrationsIn);
     }
     const environment = { ...process.env, ...settingsFor(engine) };
-    const prepared = await prepareApp(folder, environment, { testRole: true, ...(migrationsIn && { migrationsIn }) });
+    const options = { testRole: true, fakes, ...(migrationsIn && { migrationsIn }) } as const;
+    const prepared = await prepareApp(folder, environment, options);
     if (!prepared.ok) {
       throw refusal(prepared.problems, prepared.warnings);
     }
@@ -142,7 +175,7 @@ export interface World extends TestApp {
   numbered(number: number): TestWorkspace;
 }
 
-async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly ServiceFake[]): Promise<World> {
+async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly Fake[]): Promise<World> {
   const made = await makeTestDatabase(setup, [], process.env["APP_TEST_RUN"]);
   try {
     const database = { ...setup, name: made.name };
@@ -183,7 +216,7 @@ export async function openWorld(folder: string, { fakes = [] }: TestAppOptions =
   const setup = chosenSetup(process.env);
   closeNetwork(setup); // Before any code of the app is loaded.
   await lookAt(setup);
-  return openIn(await prepare(place, setup.engine), setup, fakes);
+  return openIn(await prepare(place, setup.engine, fakes), setup, fakes);
 }
 
 const opened: TestApp[] = [];

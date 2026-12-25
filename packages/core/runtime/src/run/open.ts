@@ -208,6 +208,11 @@ export class StopTime {
     this.#timer = setTimeout(() => this.#over.abort(), Math.max(0, this.#end - performance.now()));
   }
 
+  /** Aborted when nothing is left of it. */
+  get over(): AbortSignal {
+    return this.#over.signal;
+  }
+
   close(open: OpenedDatabase): Promise<void> {
     return leave(open, this.#over.signal, stopBeside(open));
   }

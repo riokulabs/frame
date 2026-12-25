@@ -233,7 +233,10 @@ export class AppLife {
   /** Waits until somebody has asked for a stop and everything is closed. Gives what went wrong. */
   finish(): Promise<readonly LifeProblem[]> {
     this.#finished ??= (async () => {
-      const problems = (await this.#run?.ended) ?? [];
+      const ofRun = (await this.#run?.ended) ?? [];
+      // After the requests and the plugins, and before the database: an action that uses one may still be saving.
+      const ofServices = (await this.#server?.closeServices(this.#stopTime.over)) ?? [];
+      const problems = [...ofRun, ...ofServices];
       await this.#leave();
       return this.#tooOld === undefined ? problems : [this.#tooOld, ...problems];
     })();
