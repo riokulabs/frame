@@ -1,6 +1,7 @@
 // A release knows if the database is right for it, and says that it is in use (RFC 19 rules 36 to 41).
 import { type Database, type Engine, type Pool, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
+import { quoted } from "../tables/tables.ts";
 import { isOnlyChecking, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
 import { isLeased } from "./lease.ts";
 import { madeBefore } from "./months.ts";
@@ -128,7 +129,9 @@ export function announceOver(
 ): Promise<void> {
   const { now, ago, marks, since, onSame } = dialects[server.engine];
   const said = about && [about.release, form, about.role, nameThatFits(about.name), about.connections];
-  const columns = ["migration", ...(said === undefined ? [] : ["release", "form", "role", "name", "connections"])];
+  // Quoted, because `release` is a word of its own for MariaDB.
+  const ofAbout = ["release", "form", "role", "name", "connections"].map((name) => quoted(server.engine, name));
+  const columns = ["migration", ...(said === undefined ? [] : ofAbout)];
   const values = [processId, releaseOf(history), ...(said ?? [])];
   // `started_at` stays as it was written first. The counter of a process begins when it starts.
   const first = said === undefined ? [] : [{ name: "started_at", value: since }];

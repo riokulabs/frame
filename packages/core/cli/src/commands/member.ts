@@ -1,5 +1,4 @@
 // `member add`: a member with roles, for trying out an app in development (RFC 38 rule 25, RFC 50 rule 5).
-import { randomUUIDv7 } from "node:crypto";
 import type { Settings } from "@unpublished/contracts";
 import { addMember, MemberError, userOf, WorkspaceError } from "@unpublished/control-plane";
 import {
@@ -8,6 +7,7 @@ import {
   type DatabaseOptions,
   type DirectoryRow,
   fits,
+  newIdAt,
   openDatabase,
   openDirectory,
   readHistory,
@@ -129,9 +129,10 @@ async function addTo(options: DatabaseOptions, folder: string, known: readonly s
     if (problem !== undefined) {
       return failed<Added>([problem]);
     }
-    const id = randomUUIDv7();
+    const now = new Date(await database.read(workspace.id, (session) => session.now()));
+    const id = newIdAt(now);
     const member = await addMember(database, workspace.id, {
-      ...{ id, roles, known, ...person },
+      ...{ id, now, roles, known, ...person },
       ...(name === undefined ? {} : { name }),
     });
     // With another ID, it is the member that this person was before.

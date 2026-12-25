@@ -98,7 +98,10 @@ export function findRouteIn(
       begin: () =>
         callFor(found, {
           // Without a database, an app has no other clock than this computer's.
-          now: () => open?.clock.now() ?? new Date(),
+          async now() {
+            await open?.clock.ready();
+            return open?.clock.now() ?? new Date();
+          },
           ...options,
           collections,
           rules: rulesOf.get(found.route) ?? [],
@@ -181,7 +184,7 @@ function recordsOn(app: PreparedApp, { database, clock }: OpenedDatabase): () =>
 interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored" | "counts"> {
   readonly ruleInLog: (rule: KnownRule) => string;
   readonly collections: readonly string[];
-  readonly now: () => Date;
+  readonly now: () => Promise<Date>;
   readonly nameInLog: string;
   /** For signed messages. */
   readonly key: Uint8Array | undefined;
@@ -225,6 +228,12 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
           ...callerOf(member, records),
           changes: changesOf(runner, member, records, sent),
         };
+      let moment: Date;
+      try {
+        moment = await now();
+      } catch (error) {
+        return { failure: whatFailed(error).failure };
+      }
       const run = () =>
         runWithRules(found, {
           request,
@@ -238,10 +247,10 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
           ...(caller && { caller, workspace: member.workspaceId }),
           asRole: (role, company) =>
             rightsOf(role, { records, request, company, ...(!found.route.isOpen && { member }) }),
-          ...(key && { messages: messageContextFor(found, key, { records, request: sent, runner, now }) }),
+          ...(key && { messages: messageContextFor(found, key, { records, request: sent, runner, moment }) }),
           messageRefused: (why) =>
             report({ route: nameInLog, error: show(new Error("refused")), known: refusedMessage[why] }),
-          now: now().toISOString(),
+          now: moment.toISOString(),
           statusOf: (code) => statusOf(code).status,
           failed(error, rule) {
             const { failure, isFault, known } = whatFailed(error);
@@ -335,15 +344,15 @@ interface MessageContextIn {
   readonly records: RequestRecords | undefined;
   readonly request: RouteRequest;
   readonly runner: Runner | undefined;
-  readonly now: () => Date;
+  readonly moment: Date;
 }
 function messageContextFor(
   { route }: FoundRoute,
   key: Uint8Array,
-  { records, request, runner, now }: MessageContextIn,
+  { records, request, runner, moment }: MessageContextIn,
 ) {
   return {
-    ...{ key, now: now().getTime() },
+    ...{ key, now: moment.getTime() },
     async companyOf(id?: string) {
       if (records === undefined && id === undefined) {
         return undefined;

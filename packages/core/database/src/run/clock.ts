@@ -15,7 +15,7 @@ export interface ClockLimits {
   readonly waitMs: number;
 }
 export const usualClockLimits: ClockLimits = { answerMs: 500, driftMs: 1000, waitMs: 2000 };
-/** One alone could have been slow by chance. */
+/** At most so many: one alone could have been slow by chance. */
 const questions = 3;
 
 export interface ClockOptions {
@@ -58,7 +58,7 @@ export class DatabaseClock {
   /** With each sign of life. A slow answer is dropped, and the last one goes on. */
   async renew(): Promise<void> {
     const reading = await this.#read(false);
-    if (reading.tookMs <= this.#limits.answerMs) {
+    if (this.#isQuick(reading)) {
       this.#last = reading;
     }
   }
@@ -96,18 +96,18 @@ export class DatabaseClock {
     }
   }
 
-  /** One after the other, and the quickest answer counts, whatever it took: there is no last one that is right. */
+  /**
+   * One after the other. The first quick answer counts at once. If all are slow, the quickest of them counts, because there
+   * is no last one that is right. Until then nobody gets a time: the next answer may be better.
+   */
   async #askSeveral(): Promise<void> {
     let best: Reading | undefined;
     let failed: unknown;
     const isFirst = this.#last === undefined;
-    for (let count = 0; count < questions; count += 1) {
+    for (let count = 0; count < questions && !this.#isQuick(best); count += 1) {
       try {
         const reading = await this.#read(isFirst);
-        if (best === undefined || reading.tookMs < best.tookMs) {
-          best = reading;
-          this.#last = reading;
-        }
+        best = best === undefined || reading.tookMs < best.tookMs ? reading : best;
       } catch (error) {
         failed = error;
       }
@@ -115,9 +115,14 @@ export class DatabaseClock {
     if (best === undefined) {
       throw failed;
     }
-    if (best.tookMs > this.#limits.answerMs) {
+    this.#last = best;
+    if (!this.#isQuick(best)) {
       this.#options.onSlow(best.tookMs);
     }
+  }
+
+  #isQuick(reading: Reading | undefined): boolean {
+    return reading !== undefined && reading.tookMs <= this.#limits.answerMs;
   }
 
   async #read(isFirst: boolean): Promise<Reading> {

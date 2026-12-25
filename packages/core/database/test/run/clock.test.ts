@@ -51,14 +51,17 @@ test("(S) a server whose clock is an hour off has the time of the database, and 
   for (const wrong of [hour, -hour, 0]) {
     const { clock, seen, pass, off } = world(t, wrong, [20]);
     await clock.start();
-    assert.deepEqual([off(), seen.asked, seen.slow], [0, 3, []]);
+    assert.deepEqual([off(), seen.asked, seen.slow], [0, 1, []]);
     pass(14_000);
     assert.equal(clock.ready(), undefined);
-    assert.deepEqual([off(), seen.asked], [0, 3]);
+    assert.deepEqual([off(), seen.asked], [0, 1]);
   }
 });
 
-test("at the start the quickest of three answers counts, whatever it took, and a slow one is told", async (t) => {
+test("at the start the first quick answer counts, or else the quickest of three, and that is told", async (t) => {
+  const second = world(t, hour, [3000, 5, "never"]);
+  await second.clock.start();
+  assert.deepEqual([second.off(), second.seen.asked, second.seen.slow], [0, 2, []]);
   const { clock, seen, off } = world(t, hour, [3000, 700, "fails"]);
   await clock.start();
   assert.deepEqual([off(), seen.asked, seen.slow], [0, 3, [700]]);
@@ -93,10 +96,16 @@ test("(S) after a jump of the clock, all wait for one answer, and without any no
     seen.asked = 0;
     assert.throws(() => clock.now(), busy);
     await Promise.all([clock.ready(), clock.ready(), clock.ready()]);
-    assert.deepEqual([off(), seen.asked, clock.ready()], [0, 3, undefined]);
+    assert.deepEqual([off(), seen.asked, clock.ready()], [0, 1, undefined]);
   }
-  took[0] = "never";
+  // A slow answer gives nobody the time while a better one may still come.
+  took.splice(0, 1, 700, "never");
   move(hour);
+  const early = assert.rejects(Promise.resolve(clock.ready()), busy);
+  await turn();
+  assert.throws(() => clock.now(), busy);
+  pass(2000);
+  await early;
   const waiting = [clock.ready(), clock.ready()].map((one) => assert.rejects(Promise.resolve(one), busy));
   await turn();
   pass(1999);

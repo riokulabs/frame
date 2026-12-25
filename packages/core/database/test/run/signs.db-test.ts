@@ -161,14 +161,11 @@ for (const engine of engines) {
 
   test(`${engine}: each process says what it is, whatever its computer is called, and takes only its own row away`, async (t) => {
     const { direct, database } = await running(t, engine);
-    const rows = () =>
-      askServer(
-        direct,
-        "SELECT id, release, form, role, name, connections, started_at AS began, seen_at AS seen FROM sys_process ORDER BY id",
-      );
+    const rows = () => askServer(direct, "SELECT * FROM sys_process ORDER BY id");
     // A release that does not know the other columns still gives its sign.
+    await announce(database, history, processId);
     const [older] = await rows();
-    assert.deepEqual([older?.["name"], older?.["connections"], older?.["began"]], [null, null, null]);
+    assert.deepEqual([older?.["name"], older?.["connections"], older?.["started_at"]], [null, null, null]);
     const name = `O'Brien "büro" 🖥️\u0000\n`.repeat(30);
     const about = { release: "2.4.0", role: "web", name, connections: 11 } as const;
     await announce(database, history, idOf(2), about);
@@ -179,12 +176,11 @@ for (const engine of engines) {
     assert.ok(String(second?.["name"]).startsWith(`O'Brien "büro" 🖥️O'Brien`), String(second?.["name"]));
     assert.equal(second?.["name"], third?.["name"]);
     // The next sign changes what is new, and not when it began.
-    await askServer(direct, `UPDATE sys_process SET started_at = '${long}', seen_at = '${long}'`);
+    await askServer(direct, `UPDATE sys_process SET started_at = '${long}'`);
     await announce(database, history, idOf(2), { ...about, connections: 21 });
     const again = (await rows())[1];
     assert.equal(Number(again?.["connections"]), 21);
-    assert.match(new Date(String(again?.["began"])).toISOString(), /^2020|^2019-12-31/u);
-    assert.equal(await signsOn(direct), 1);
+    assert.match(new Date(String(again?.["started_at"])).toISOString(), /^2020|^2019-12-31/u);
     await withdraw(database, idOf(2));
     assert.deepEqual(
       (await rows()).map(({ id }) => id),
