@@ -48,6 +48,7 @@ export type MigrationCode =
   | "migration.too_early"
   | "migration.too_large"
   | "migration.too_slow"
+  | "migration.unknown_version"
   | "migration.unfinished"
   | "migration.unknown_change"
   | "migration.unknown_table"

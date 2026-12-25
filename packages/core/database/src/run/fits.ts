@@ -3,6 +3,7 @@ import { type Database, type Engine, type Pool, poolOf } from "../connect/connec
 import type { History, MigrationProblem } from "../plan/plan.ts";
 import { isOnlyChecking, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
 import { isLeased } from "./lease.ts";
+import { madeBefore } from "./months.ts";
 
 /** The hash of its last migration (rule 36). An app without one has no name that `contract` could know. */
 const releaseOf = ({ finished }: History): string => finished.at(-1)?.migration.hash ?? "";
@@ -21,6 +22,10 @@ export function fitsOver({ pool, engine }: ServerAccess, { finished }: History):
   return onServer(pool, engine, async (query) => {
     const names = await namesOnServer(query, engine);
     const isThere = names.has("sys_migration");
+    const before = await madeBefore(query, engine);
+    if (before !== undefined) {
+      return before;
+    }
     // Before the journal: a run that takes the lease after this looks for this process once it has written its beginning.
     const isRunning = names.has("sys_migration_lease") && (await isLeased(query, engine));
     const lines = isThere ? await readJournal(query) : [];

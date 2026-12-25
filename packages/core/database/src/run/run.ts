@@ -21,7 +21,7 @@ import {
   readJournal,
 } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
-import { makeMonths, makeProcedure } from "./months.ts";
+import { madeBefore, makeMonths, makeProcedure } from "./months.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export type { FillTask, RecordWork } from "./fill.ts";
@@ -99,6 +99,10 @@ async function runWith(
     await onServer(pool, engine, async (query) => {
       if ((await namesOnServer(query, engine)).has("sys_migration")) {
         refuseUnknown(await readJournal(query), finished);
+      }
+      const before = await madeBefore(query, engine);
+      if (before !== undefined) {
+        throw stop(before);
       }
     });
     await onServer(pool, engine, async (query) => {

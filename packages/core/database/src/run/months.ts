@@ -1,6 +1,7 @@
 // The tables of the history are split by month, so that an old month can go at once. The account of the app may not change
 // a table, so a procedure that runs with the rights of the account for migrations makes the months, and nothing else.
 import type { Engine } from "../connect/connect.ts";
+import type { MigrationProblem } from "../plan/plan.ts";
 import { literal, splitComment, splitTables, type Table } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import type { Query } from "./journal.ts";
@@ -104,6 +105,29 @@ const present: Readonly<Record<Engine, string>> = {
   mariadb: `SELECT routine_definition AS body FROM information_schema.routines
     WHERE routine_schema = DATABASE() AND routine_name = '${addMonth}'`,
 };
+
+const isSplit: Readonly<Record<Engine, string>> = {
+  postgres: `SELECT c.relkind = 'p' AS split FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = current_schema() AND c.relname = 'sys_commit'`,
+  mariadb: `SELECT create_options LIKE '%partitioned%' AS split FROM information_schema.tables
+    WHERE table_schema = DATABASE() AND table_name = 'sys_commit'`,
+};
+
+/**
+ * What is wrong with a database whose history was made in one piece, before the first release. Its tables cannot be split
+ * afterwards, and each change would fail in it.
+ */
+export async function madeBefore(query: Query, engine: Engine): Promise<MigrationProblem | undefined> {
+  const [found] = (await query(isSplit[engine], [])).rows;
+  return found === undefined || found.split
+    ? undefined
+    : {
+        code: "migration.unknown_version",
+        message: "This database was made before the first release, and its history has another form now.",
+        where: [{ place: "table sys_commit" }],
+        fix: 'Make an empty database, name it in the settings, and run "migrate expand". Nothing is moved over.',
+      };
+}
 
 /** Makes the procedure, or brings it to this release. `to` is the account of the app, as it stands in a statement. */
 export async function makeProcedure(query: Query, engine: Engine, to: string | undefined): Promise<void> {

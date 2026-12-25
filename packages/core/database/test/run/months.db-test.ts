@@ -2,14 +2,15 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { type DatabaseOptions, type Engine, openPool } from "../../src/connect/connect.ts";
-import { expand } from "../../src/run/run.ts";
+import { type DatabaseOptions, type Engine, openDatabase, openPool } from "../../src/connect/connect.ts";
+import { fits } from "../../src/run/fits.ts";
+import { contract, expand } from "../../src/run/run.ts";
 import { DatabaseError, isConflict } from "../../src/transaction/transaction.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, letLeaseEnd } from "../support/history.ts";
-import { askServer, goesAwayAt } from "../support/tables-on-server.ts";
+import { askServer, goesAwayAt, tablesOnServer } from "../support/tables-on-server.ts";
 
 const splitTables = ["sys_commit", "sys_change", "sys_change_values", "sys_change_large"];
 const [acme, one, two] = ["a", "1", "2"].map((last) => `019b0000-0000-7000-8000-00000000000${last}`);
@@ -80,6 +81,21 @@ for (const engine of engines) {
     for (const table of splitTables) {
       assert.equal(Object.keys(await rowsIn(database, table)).length, 8, table);
     }
+  });
+
+  test(`${engine}: a database whose history is in one piece is refused with what to do, and nothing in it changes`, async (t) => {
+    const database = await madeDatabase(t, engine);
+    const history = await historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
+    await askServer(database, "DROP TABLE sys_commit", "CREATE TABLE sys_commit (workspace_id uuid, id uuid)");
+    const before = await tablesOnServer(database);
+    const open = await openDatabase(database);
+    const answer = await fits(open, history).finally(() => open.close());
+    assert.equal(answer?.code, "migration.unknown_version");
+    assert.match(answer.fix, /^Make an empty database/);
+    for (const run of [expand, contract]) {
+      assert.deepEqual(await run({ database, history }), { ok: false, problems: [answer] });
+    }
+    assert.deepEqual(await tablesOnServer(database), before);
   });
 
   test(`${engine}: rows in the part for later move into their month when it is made, none twice and none lost`, async (t) => {
