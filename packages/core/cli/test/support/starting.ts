@@ -2,33 +2,17 @@
 // listener for it. In development, the process of the app does, once a file is there.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import { rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { freePort } from "../../../../../tests/shared/free-port.ts";
 
 /** On a server: in development, the window has a link that is another one each time. */
 export const production = {
   ...{ APP__CORE__HOST: "127.0.0.1", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
   ...{ APP__CORE__APP_KEY: "env:KEY_OF_THE_APP", KEY_OF_THE_APP: "a key for these tests alone, long" },
 };
-/** Below the ports that the system gives out by itself. One of those could go to another program before the app has it. */
-export async function freePort(): Promise<string> {
-  const port = randomInt(20_000, 32_000);
-  const other = createServer();
-  try {
-    await once(other.listen(port, "::"), "listening");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
-      return freePort();
-    }
-    throw error;
-  }
-  await new Promise((closed) => other.close(closed));
-  return String(port);
-}
 const main = fileURLToPath(new URL("../../dist/command.js", import.meta.url));
 const listener = `
   if (process.argv[1].endsWith("app-in-child.js")) {
@@ -81,7 +65,7 @@ export async function startAnywhere(
   app: string,
   variables: Readonly<Record<string, string>>,
   whileRunning?: () => void,
-  choose = freePort,
+  choose = async () => String(await freePort()),
 ) {
   for (let attempt = 1; ; attempt += 1) {
     const port = await choose();

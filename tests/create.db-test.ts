@@ -8,8 +8,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { freePort } from "./shared/free-port.ts";
 import { runIn } from "./support/guide.ts";
-import { freePort } from "./support/help-desk/client.ts";
 import { engine, install, packages, rightsOfApp, startDatabase, testSetup } from "./support/new-app.ts";
 
 /** The end of its input is Ctrl+C for the app. So nothing here sends a signal. */
