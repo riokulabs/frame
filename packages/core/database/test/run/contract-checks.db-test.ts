@@ -4,7 +4,8 @@ import { test } from "node:test";
 import type { Field } from "@unpublished/schema";
 import { type Database, type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
 import type { History } from "../../src/plan/plan.ts";
-import { announce, contract, expand, fits, withdraw } from "../../src/run/run.ts";
+import { usualWaits } from "../../src/run/carry-out.ts";
+import { announce, contract, contractWithin, expand, fits, withdraw } from "../../src/run/run.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { engines } from "../support/empty-database.ts";
@@ -128,6 +129,28 @@ for (const engine of engines) {
     assert.equal(await answer(database, old), "fits");
   });
 
+  test(`${engine}: a silent process may still live, so it counts as gone only after it was watched`, async (t) => {
+    const { database, history } = await expanded(t, engine, first, adding[0]);
+    await as(database, (one) => announce(one, release(history, 1), idOf(1)));
+    // As after an outage of the database: its row is old, and nobody knows yet whether it comes back.
+    await askServer(database, `UPDATE sys_process SET seen_at = ${ago[engine](120)}`);
+    await age(database, day, namesOf(history)[1] ?? "");
+    const rows = () => askServer(database, "SELECT id FROM sys_process");
+    const watching = (silentMs: number) => contractWithin({ database, history }, { ...usualWaits, silentMs });
+
+    const running = outcomeOf(watching(1500));
+    await new Promise((go) => setTimeout(go, 700));
+    assert.equal((await rows()).length, 1);
+    await as(database, (one) => announce(one, release(history, 1), idOf(1)));
+    assert.deepEqual(await running, ["migration.still_in_use"]);
+
+    await askServer(database, `UPDATE sys_process SET seen_at = ${ago[engine](120)}`);
+    const began = performance.now();
+    assert.deepEqual(await outcomeOf(watching(500)), namesOf(history).slice(1));
+    assert.ok(performance.now() - began >= 500);
+    assert.deepEqual(await rows(), []);
+  });
+
   test(`${engine}: RFC 19 rules 42, 44 and 50: of two migrations only the older one can go`, async (t) => {
     const { database, history, names } = await expanded(t, engine, first, ...adding);
     const [, older = "", newer = ""] = names;
@@ -174,7 +197,8 @@ for (const engine of engines) {
     assert.deepEqual(await everything(database), before);
     // It said nothing for a minute, so it is gone.
     await askServer(database, `UPDATE sys_process SET seen_at = ${ago[engine](60)}`);
-    assert.deepEqual(await outcomeOf(contract({ database, history })), [last]);
+    const watched = contractWithin({ database, history }, { ...usualWaits, silentMs: 1 });
+    assert.deepEqual(await outcomeOf(watched), [last]);
   });
 
   test(`${engine}: RFC 19 rules 3, 39 and 45: what the older release made is filled first, and it can go on`, async (t) => {

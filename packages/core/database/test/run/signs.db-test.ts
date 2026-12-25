@@ -1,0 +1,161 @@
+// What a running process says of itself on a real server, also while its pool is full, its database is away or it slept.
+import assert from "node:assert/strict";
+import { type TestContext, test } from "node:test";
+import { type Database, type DatabaseOptions, type Engine, openDatabase, poolOf } from "../../src/connect/connect.ts";
+import type { History, Migration } from "../../src/plan/plan.ts";
+import { announce, withdraw } from "../../src/run/fits.ts";
+import { makeJournal, onServer } from "../../src/run/journal.ts";
+import { type SignLimits, startSigns, usualSignLimits } from "../../src/run/signs.ts";
+import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { proxyTo } from "../support/proxy.ts";
+import { acme, idOf } from "../support/tables.ts";
+import { askServer } from "../support/tables-on-server.ts";
+
+const hash = `sha256:${"1".repeat(64)}`;
+const history: History = { finished: [{ name: "20260101000000-step", migration: { hash } as Migration }] };
+const processId = idOf(1);
+const often: SignLimits = { ...usualSignLimits, everyMs: 50, answerMs: 1000 };
+const long = "2020-01-01 00:00:00";
+const sleeping = { postgres: "SELECT pg_sleep(2)", mariadb: "SELECT SLEEP(2)" };
+
+/** Opened through a proxy, with a row that is very old, so each sign can be seen. */
+async function running(t: TestContext, engine: Engine, max = 2) {
+  let database: Database | undefined;
+  t.after(() => database?.close(AbortSignal.timeout(1000)));
+  const direct = await emptyDatabase(t, engine);
+  const proxy = await proxyTo(t, direct);
+  database = await openDatabase({ ...proxy.options, max });
+  await onServer(poolOf(database), engine, (query) => makeJournal(query, engine));
+  await announce(database, history, processId);
+  await makeOld(direct);
+  const failures: string[] = [];
+  const options = { history, processId, onFailure: (code: string) => failures.push(code) };
+  return { direct, proxy, database, options, failures };
+}
+const makeOld = (options: DatabaseOptions) => askServer(options, `UPDATE sys_process SET seen_at = '${long}'`);
+const signsOn = async (options: DatabaseOptions) =>
+  Number((await askServer(options, `SELECT count(*) AS n FROM sys_process WHERE seen_at > '${long}'`))[0]?.["n"]);
+async function until(isTrue: () => boolean | Promise<boolean>, what: string): Promise<void> {
+  const end = performance.now() + 8000;
+  while (!(await isTrue())) {
+    assert.ok(performance.now() < end, what);
+    await new Promise((go) => setTimeout(go, 20));
+  }
+}
+const contractNewer = (options: DatabaseOptions) => {
+  const at = "'2026-01-01 00:00:00'";
+  return askServer(
+    options,
+    `INSERT INTO sys_migration (migration, part, step, name, started_at, finished_at)
+      VALUES ('sha256:${"2".repeat(64)}', 'contract', 'end', '20260102000000-step', ${at}, ${at})`,
+  );
+};
+const ask = (database: Database) => database.read(acme, async () => "answered");
+const refused = { code: "database.unavailable" };
+
+for (const engine of engines) {
+  test(`${engine}: the sign arrives while every place of the pool is taken`, async (t) => {
+    const { direct, database, options } = await running(t, engine, 1);
+    let isFull = true;
+    const busy = poolOf(database)
+      .use((connection) => connection.query(sleeping[engine], []))
+      .finally(() => {
+        isFull = false;
+      });
+    const signs = startSigns(database, options, often);
+    await until(async () => (await signsOn(direct)) === 1, "No sign came.");
+    assert.equal(isFull, true, "The sign waited for a place in the pool.");
+    await busy;
+    await signs.stop();
+  });
+
+  test(`${engine}: a server that is away is reported once, and the row is right again after that`, async (t) => {
+    const { direct, proxy, database, options, failures } = await running(t, engine);
+    const signs = startSigns(database, options, { ...often, answerMs: 200 });
+    for (const outage of [1, 2]) {
+      proxy.plan({ at: /sys_process/, does: "hold" }); // It takes every connection, and says nothing.
+      await until(() => failures.length === outage, "The outage was not reported.");
+      const held = proxy.kept();
+      await new Promise((go) => setTimeout(go, 700));
+      assert.ok(proxy.kept() > held, "It did not try again.");
+      assert.equal(failures.length, outage);
+      proxy.plan(undefined);
+      await makeOld(direct);
+      await until(async () => (await signsOn(direct)) === 1, "No sign came after the outage.");
+      await new Promise((go) => setTimeout(go, 200)); // Until the answer has arrived too.
+    }
+    assert.deepEqual(failures, ["database.unavailable", "database.unavailable"]);
+    await signs.stop();
+  });
+
+  test(`${engine}: after a stop with a sign on its way, no row is left`, async (t) => {
+    const { direct, database, options } = await running(t, engine);
+    for (let round = 0; round < 100; round += 1) {
+      const signs = startSigns(database, options, { ...often, everyMs: 1 });
+      await new Promise((go) => setTimeout(go, 1 + (round % 5)));
+      await signs.stop();
+      await withdraw(database, processId);
+      assert.deepEqual(await askServer(direct, "SELECT id FROM sys_process"), [], `round ${round}`);
+    }
+  });
+
+  test(`${engine}: (S) a release that became too old is reported once, and no call reaches the database`, async (t) => {
+    const { direct, database, options } = await running(t, engine);
+    const signs = startSigns(database, options, often);
+    const problems: string[] = [];
+    signs.checkRelease(({ code }) => problems.push(code));
+    assert.equal(await ask(database), "answered");
+    await contractNewer(direct);
+    await until(() => problems.length > 0, "It was not reported.");
+    await assert.rejects(ask(database), refused);
+    await new Promise((go) => setTimeout(go, 200));
+    assert.deepEqual(problems, ["migration.release_too_old"]);
+    await signs.stop();
+    await withdraw(database, processId);
+    assert.deepEqual(await askServer(direct, "SELECT id FROM sys_process"), []);
+  });
+
+  test(`${engine}: (S) a process that slept asks about its release before its next call`, async (t) => {
+    const { direct, database, options } = await running(t, engine);
+    const signs = startSigns(database, options, { ...usualSignLimits, silentMs: 300 });
+    const problems: string[] = [];
+    signs.checkRelease(({ code }) => problems.push(code));
+    const sleep = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+    sleep();
+    assert.equal(await ask(database), "answered");
+    assert.equal(await signsOn(direct), 1);
+    await contractNewer(direct);
+    sleep();
+    await assert.rejects(ask(database), refused);
+    assert.deepEqual(problems, ["migration.release_too_old"]);
+    await signs.stop();
+  });
+
+  test(`${engine}: after a long outage, a call waits no longer than for a connection, and then works again`, async (t) => {
+    const { proxy, database, options } = await running(t, engine);
+    const signs = startSigns(database, options, {
+      ...usualSignLimits,
+      silentMs: 50,
+      waitMs: 300,
+      answerMs: 400,
+      againMs: 200,
+    });
+    signs.checkRelease(() => assert.fail("The release fits."));
+    proxy.plan({ at: /sys_process/, does: "hold" });
+    await new Promise((go) => setTimeout(go, 100));
+    const began = performance.now();
+    await assert.rejects(ask(database), refused);
+    const took = performance.now() - began;
+    assert.ok(took >= 290 && took < 2000, `${took} ms`);
+    proxy.plan(undefined);
+    await until(
+      () =>
+        ask(database).then(
+          () => true,
+          () => false,
+        ),
+      "It did not work again.",
+    );
+    await signs.stop();
+  });
+}

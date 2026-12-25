@@ -229,3 +229,21 @@ test("fails for a test file that holds no tests, which the runner counts as one 
   assert.deepEqual(problems, ["tests/a.test.ts holds no tests. Add one, or remove the file."]);
   assert.equal(checkTestRun("✔ tests/a.container.ts (90ms)\nℹ pass 1\n").problems.length, 1);
 });
+
+test("a test inside another server counts if CI runs it, and stands nowhere else", () => {
+  const servers = 'node --test "tests/servers/*.server-test.ts"';
+  const file = "tests/servers/hono.server-test.ts";
+  assert.deepEqual(checkTestFiles(["tests/a.test.ts", file], script, "", "", servers), {
+    problems: [],
+    note: "1 test files, and 1 that only test:servers runs",
+  });
+  for (const [name, runs] of [
+    [file, ""],
+    ["packages/core/http/test/hono.server-test.ts", servers],
+  ] as const) {
+    assert.match(
+      checkTestFiles(["tests/a.test.ts", name], script, "", "", runs).problems.join("\n"),
+      /nothing runs this/,
+    );
+  }
+});

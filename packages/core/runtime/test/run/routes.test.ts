@@ -36,17 +36,28 @@ async function appWithRoutes(code: string, settings: Readonly<Record<string, str
 }
 
 test("a route of one line answers in an app without a schema and without a database", async () => {
-  const folder = await appWithRoutes(`import { route } from "@unpublished/sdk";
+  const folder = await appWithRoutes(`import { integer, route } from "@unpublished/sdk";
 export const hello = route("GET /hello/:name", { from: "anyone", handle: ({ params }) => \`Hello \${params.name}\` });
+export const search = route("GET /search", { from: "anyone", query: { page: integer() }, handle: ({ query }) => query });
 export const members = route("GET /members", { handle: () => "never" });
 export const reads = route("GET /reads", { from: "anyone", handle: ({ data }) => (data as any)["core.member"].find({}) });
 export const circle = route("GET /circle", { from: "anyone", handle() { const one: any = {}; one.self = one; return one; } });`);
-  const addresses = ["/hello/Ana", "/hello/%3Cb%3E", "/members", "/reads", "/circle"];
+  const addresses = [
+    "/hello/Ana",
+    "/hello/%3Cb%3E",
+    "/search?page=2",
+    "/search?page=two",
+    "/members",
+    "/reads",
+    "/circle",
+  ];
   const { status, stderr, reports } = await program(asking(addresses), folder);
   assert.equal(status, 0, stderr);
   assert.deepEqual(reports, [
     [200, "Hello Ana"],
     [200, "Hello <b>"],
+    [200, '{"page":2}'],
+    [422, "input.invalid"],
     [401, "auth.required"],
     [403, "access.denied"],
     [500, "system.unexpected"],

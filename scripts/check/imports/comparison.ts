@@ -1,5 +1,6 @@
 // The comparison with Payload in comparisons/payload/. Payload is never installed here, so code that needs it stands in
 // with-payload/ alone. No type check of `check` reads that folder, and nothing outside of it may import from it.
+import { posix } from "node:path";
 import { type Import, isCode, relativeTarget } from "../source.ts";
 import { checkLoader, checkType } from "./module-loader.ts";
 import { sharedSettings } from "./package-settings.ts";
@@ -48,14 +49,16 @@ export function checkComparison(
     ...code
       .filter((file) => /\.c[jt]sx?$/u.test(file))
       .map((file) => `${file}:1: write a .ts file with imports ${rule}. No check sees what require() loads.`),
-    ...(code.some(mayUsePayload) || files[settingsFile] !== undefined ? checkStrict(files, json) : []),
+    ...(code.some(mayUsePayload) || files[settingsFile] !== undefined ? checkStrict(settingsFile, files, json) : []),
   ];
 }
 
-// `check` never runs the compiler with this file, so nobody would see that it is less strict than ours.
+// `check` never runs the compiler with such a file, so nobody would see that it is less strict than ours.
 const ownOptions = ["lib", "types", "noEmit", "skipLibCheck"];
 
-function checkStrict(
+/** `settingsFile` is the tsconfig.json of a folder that is installed on its own. */
+export function checkStrict(
+  settingsFile: string,
   files: Readonly<Record<string, string>>,
   json: (file: string) => Record<string, unknown>,
 ): string[] {
@@ -63,7 +66,7 @@ function checkStrict(
     return [`${settingsFile} is missing ${rule}. Without it, nobody checks the types of the code there.`];
   }
   const settings = json(settingsFile);
-  const base = `../../../${sharedSettings}`;
+  const base = posix.relative(posix.dirname(settingsFile), sharedSettings);
   const options = Object.keys((settings["compilerOptions"] ?? {}) as object);
   return [
     ...(settings["extends"] === base ? [] : [`${settingsFile}: "extends" must be "${base}" ${rule}.`]),
