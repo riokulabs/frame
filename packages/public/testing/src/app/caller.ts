@@ -74,12 +74,23 @@ const isIdentifying = (name: string) => identifying.includes(name.toLowerCase())
 
 function sentAs(given: Readonly<Record<string, string>>, body: unknown): Pick<RequestInit, "headers" | "body"> {
   const headers = new Headers(given);
-  if (body === undefined || typeof body === "string" || body instanceof Uint8Array) {
-    // As bytes: for a text, a Request adds a type that nobody gave.
-    return { headers, ...(body !== undefined && { body: Buffer.from(body) }) };
+  const bytes = bytesIn(body);
+  if (body === undefined || bytes !== undefined) {
+    return { headers, ...(bytes && { body: bytes }) };
   }
   if (!headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
   return { headers, body: Buffer.from(JSON.stringify(body)) };
+}
+
+/** Of a text too: for that, a Request adds a type that nobody gave. */
+function bytesIn(body: unknown): Buffer<ArrayBuffer> | undefined {
+  if (typeof body === "string") {
+    return Buffer.from(body);
+  }
+  if (ArrayBuffer.isView(body)) {
+    return Buffer.from(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
+  }
+  return body instanceof ArrayBuffer ? Buffer.from(new Uint8Array(body)) : undefined;
 }

@@ -41,7 +41,7 @@ export interface OfApp extends Place {
 }
 
 /** In the test for leaks, each entry of `untested` also needs its `leak.untested` in `found`. */
-export interface RunFacts extends Pick<TestReport, "test" | "tried" | "untested"> {
+export interface RunFacts extends Pick<TestReport, "test" | "tried" | "untested" | "routesNotTried"> {
   /** `counts`: when it was not tried, the result is untested. */
   readonly setups: readonly (TestedSetup & { readonly counts: boolean })[];
   readonly found: readonly (Difference | Leak | OfApp)[];
@@ -50,7 +50,8 @@ export interface RunFacts extends Pick<TestReport, "test" | "tried" | "untested"
 }
 
 /** The same facts in another order give the same report. */
-export function makeTestReport({ test, tried, untested, setups, found, secrets }: RunFacts): TestReport {
+export function makeTestReport(facts: RunFacts): TestReport {
+  const { test, tried, untested, setups, found, secrets, routesNotTried = 0 } = facts;
   const { text, value } = hiding(secrets);
   const problems = found
     .map((one) => ({ place: placeIn(one, text), problem: problemOf(one, { text, value }) }))
@@ -68,6 +69,7 @@ export function makeTestReport({ test, tried, untested, setups, found, secrets }
         ...{ owner: safeText(text(owner)), name: safeText(text(name)), why: oneLine(text(why)) },
       }))
       .sort((a, b) => byText(a.owner, b.owner) || byText(a.name, b.name) || byText(a.why, b.why)),
+    ...(routesNotTried > 0 && { routesNotTried }),
     problems,
   };
 }

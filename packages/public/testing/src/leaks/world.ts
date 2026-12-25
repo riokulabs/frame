@@ -220,6 +220,7 @@ async function run(world: World): Promise<void> {
   const actions = catalog.filter(({ owner, name }) => owner !== framework && !job.skipped.includes(name));
   const { samples, problems } = await readSamples(job.tests, catalog);
   tell({ samples: problems });
+  tell({ routes: world.prepared.entries.entries.filter(({ kind }) => kind === "route" || kind === "replace").length });
   if (actions.length === 0) {
     return; // Without a collection, there is not even a table for the members.
   }

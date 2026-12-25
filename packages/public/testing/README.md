@@ -42,6 +42,7 @@ test("a new ticket is open", async () => {
   the clock of the test: after a limit is reached, `app.clock.set` makes room again.
 - What went wrong in a route is written to standard error, with its place. The answer says no more than in production.
 - A message that somebody has signed cannot be sent yet.
+- The addresses below `/.auth/`, for signing up and in, are not there in a test: `member` makes somebody who is signed in already.
 - From `testApp` on, the test reaches nothing but its database: a connection, a datagram or looking up a name gives
   `test.outside_call`, also in the test file itself and for a server on the same computer. Put a plugin in the place of the real
   one that gives the answer without a network. This stops mistakes, and no code that wants to get out. It does not stop other
@@ -97,6 +98,8 @@ console.log(showTestReport(report));
   itself, such as `core.role.give`, are left out: the framework tests them.
 - The report says whose value stood in a request, and at which place the answers differ. It shows no value of a workspace.
 - It uses one server of the list: that of `APP_TEST_SETUP`.
+- It calls no route of the app, because no program can guess what one needs. The report says how many there are. Test them yourself,
+  with a member of two workspaces.
 - What an action still changes after its answer, it finds only by luck. It does not see how long an answer takes, what goes to a log or
   into a file, and what is mixed up only when two workspaces ask at the same moment.
 

@@ -36,6 +36,10 @@ const files = {
     export const rare = route("GET /rare", { roles: ["lead"], limit: "1 per minute", handle: () => "once" });
     export const hello = route("GET /hello", { from: "anyone", query: { to: text() },
       handle: ({ query }) => "hello " + (query.to ?? "all") });
+    export const once = route("GET /once", { from: "anyone", limit: "1 per minute", handle: () => "once" });
+    export const endless = route("GET /endless", { handle: () => new Response(new ReadableStream({
+      pull: (pieces) => pieces.enqueue(new Uint8Array(100)),
+    })) });
     export const broken = route("GET /broken", { handle() { throw new Error("The password is hunter2"); } });`,
 };
 
@@ -82,12 +86,18 @@ test("an answer is the one of a running app, also a refusal", async () => {
   assert.equal(await (await stranger.get("/hello?to=Tom")).text(), "hello Tom");
   assert.equal((await lead.patch(`/projects/${project}`, { body: { name: "Pier" } })).status, 200);
   assert.equal((await lead.get("project", project)).name, "Pier");
-  const json = { headers: { "content-type": "application/json" } };
+  const bytes = new TextEncoder().encode('{ "name": "Quay" }').buffer;
+  const asJson = { "content-type": "application/json" };
+  assert.equal((await lead.patch(`/projects/${project}`, { headers: asJson, body: bytes })).status, 200);
+  assert.equal((await lead.get("project", project)).name, "Quay");
   const refused = [
-    [await lead.patch(`/projects/${project}`, { ...json, body: '{ "name": ' }), 400],
+    [await lead.patch(`/projects/${project}`, { headers: asJson, body: '{ "name": ' }), 400],
     [await lead.patch(`/projects/${project}`, { body: {} }), 422],
     [await lead.get("/nowhere"), 404],
     [await stranger.post("/hello"), 405],
+    [await stranger.get("/once"), 200],
+    [await stranger.get("/once"), 429],
+    [await stranger.get("/once", { from: "192.0.2.9" }), 200],
   ] as const;
   assert.deepEqual(
     refused.map(([{ status }]) => status),
@@ -135,4 +145,13 @@ test("whoever writes a test hears what is wrong with the call, and where a route
   const headers = { Cookie: "a=b" };
   await assert.rejects(lead.get("/hello", { headers }), { name: "TypeError", message: /signed in already/u });
   assert.equal((await workspace.stranger.get("/hello", { headers })).status, 200);
+});
+
+test("the end of the app cuts an answer that has no end and that nobody has read", async () => {
+  const own = await testApp(folder);
+  const lead = await (await own.workspace()).member({ roles: ["lead"] });
+  const answer = await lead.get("/endless");
+  assert.equal(answer.status, 200);
+  await own.close();
+  await assert.rejects(answer.arrayBuffer());
 });
