@@ -94,7 +94,7 @@ async function desk(t: TestContext, more: Readonly<Record<string, string>> = {})
 }
 
 test("(S) without a right signature no code of the app runs, everybody hears the same, and only the log knows why", async (t) => {
-  const { message, event, calls, saved, output, workspace } = await desk(t);
+  const { message, event, calls, saved, output, said, workspace } = await desk(t);
   // A name that stands twice, spaces and another way to write é: it counts as it was signed.
   const body = `{ "type":"paid", "id": "m1","id" : "m1",  "company":"${workspace}", "name": "Ren\\u00e9" }`;
   const before = await saved();
@@ -109,6 +109,7 @@ test("(S) without a right signature no code of the app runs, everybody hears the
   assert.deepEqual(codeOf(refused[0] ?? assert.fail()), [401, "auth.required"]);
   assert.deepEqual([await calls(), await saved()], [{}, before]);
   for (const why of ["without a signature", "whose signature is wrong", "more than 5 minutes old"]) {
+    await said(why, "stderr"); // The app is another process, so its line can come after its answer.
     assert.match(output.stderr, new RegExp(`POST /webhooks/stripe refused a message.*${why}`, "u"));
   }
   assert.doesNotMatch(output.stderr, /Ren|secret-that/u);
@@ -193,13 +194,13 @@ test("(S) what fails or is refused saves nothing, and the next try with the same
 });
 
 test("(S) a message without a usable ID or for another company saves nothing, and what nobody needs asks no database", async (t) => {
-  const { event, message, saved, statements, output } = await desk(t);
+  const { event, message, saved, statements, said } = await desk(t);
   const before = await saved();
   for (const id of [undefined, "", "a".repeat(191), 7, { id: "m1" }, "fails"]) {
     const { status, json } = await event({ id });
     assert.deepEqual([status, json.code], [400, "request.invalid"], JSON.stringify(id));
   }
-  assert.match(output.stderr, /POST \/webhooks\/stripe had an error that nobody caught/u);
+  await said("POST /webhooks/stripe had an error that nobody caught", "stderr");
   assert.equal((await event({ id: "m1", company: undefined })).json.code, "request.invalid");
   const other = "019b0000-0000-7000-8000-0000000000ff";
   assert.deepEqual((await event({ id: "m1", company: other })).json.code, "data.not_found");
