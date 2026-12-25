@@ -1,0 +1,146 @@
+// What stands before a route of the app, and how its answer is sent.
+import assert from "node:assert/strict";
+import { type TestContext, test } from "node:test";
+import type { FindRoute, RouteMember, RouteOutcome } from "@unpublished/http";
+import { failure, running } from "../support/app.ts";
+
+const text = (body: string): RouteOutcome => ({ status: 200, headers: { "content-type": "text/plain" }, body });
+
+/** An app with an open route at `/hello` and one for members at `/list`. It notes what each request did. */
+async function withRoutes(
+  t: TestContext,
+  options: Parameters<typeof running>[1] = {},
+  answer = async () => text("ok"),
+  methods: readonly string[] = ["GET", "HEAD"],
+) {
+  const events: string[] = [];
+  const members: (RouteMember<string> | undefined)[] = [];
+  const findRoute: FindRoute<string> = (method, [first, ...others]) => {
+    if (others.length > 0 || (first !== "hello" && first !== "list")) {
+      return undefined;
+    }
+    if (!methods.includes(method)) {
+      return { allowed: methods };
+    }
+    return {
+      isOpen: first === "hello",
+      begin: () => ({
+        async memberOf(user, workspaceId) {
+          events.push("memberOf");
+          return user === "ada" && workspaceId === "ws-acme" ? "Ada" : undefined;
+        },
+        async answer(member) {
+          events.push("answer");
+          members.push(member);
+          return answer();
+        },
+        end: () => {
+          if (events.at(-1) !== "end") {
+            events.push("end");
+          }
+        },
+      }),
+    };
+  };
+  const app = await running(t, { findRoute, ...options }, { workspaces: "one" });
+  return { ...app, events, members };
+}
+
+test("an open route asks nobody who is there, whatever sign-in comes along", async (t) => {
+  const { ask, calls, events, members } = await withRoutes(t);
+  const { status, headers, body } = await ask("GET /hello", ["Cookie: s=ada", "Authorization: Bearer x"]);
+  assert.deepEqual([status, body], [200, "ok"]);
+  assert.deepEqual(headers, {
+    "cache-control": "no-store",
+    "content-type": "text/plain",
+    "x-content-type-options": "nosniff",
+  });
+  assert.deepEqual([calls, events, members], [[], ["answer", "end"], [undefined]]);
+});
+
+test("a route for members gets the member, and nobody else gets as far as its code", async (t) => {
+  const { ask, events, members } = await withRoutes(t, {
+    whoAsks: async ({ cookies }) =>
+      cookies.s === undefined ? { kind: "nobody", code: "auth.required" } : { kind: "user", user: cookies.s },
+  });
+  assert.deepEqual(failure(await ask("GET /list")).body.code, "auth.required");
+  assert.deepEqual(events, []);
+  const stranger = failure(await ask("GET /list", ["Cookie: s=eve"]));
+  assert.deepEqual([stranger.status, stranger.body.code], [404, "workspace.not_found"]);
+  assert.deepEqual(events, ["memberOf", "end"]);
+  assert.equal((await ask("GET /list", ["Cookie: s=ada"])).body, "ok");
+  assert.deepEqual(members, [{ workspaceId: "ws-acme", asker: "Ada" }]);
+});
+
+test("HEAD has the headers of GET and no body, and another method names those that there are", async (t) => {
+  const { ask, events } = await withRoutes(t);
+  const { status, headers, body } = await ask("HEAD /hello");
+  assert.deepEqual([status, headers["content-type"], body], [200, "text/plain", ""]);
+  events.length = 0;
+  const wrong = await ask("POST /hello");
+  assert.deepEqual([failure(wrong).status, failure(wrong).body.code], [405, "request.wrong_method"]);
+  assert.equal(wrong.headers.allow, "GET, HEAD");
+  assert.deepEqual(events, []);
+});
+
+test("an error of the code is a 500 without its text, and the request is closed", async (t) => {
+  const broken = new Error("The password is hunter2");
+  const { ask, events, reports } = await withRoutes(t, {}, async () => Promise.reject(broken));
+  const answer = await ask("GET /hello");
+  assert.deepEqual([failure(answer).status, failure(answer).body.code], [500, "system.unexpected"]);
+  assert.doesNotMatch(answer.body, /hunter2/);
+  assert.deepEqual(
+    reports.map((entry) => entry.event === "system.unexpected" && entry.error),
+    [broken],
+  );
+  assert.deepEqual(events, ["answer", "end"]);
+});
+
+test("in development, whoever has neither the link nor a sign-in learns of no route", async (t) => {
+  const { ask, events } = await withRoutes(t, { inDevelopment: true });
+  const nothing = await ask("GET /.ready");
+  for (const line of ["GET /hello", "GET /list", "POST /hello"]) {
+    const { status, headers, body } = await ask(line);
+    assert.deepEqual({ status, headers, body }, nothing, line);
+  }
+  assert.deepEqual(events, []);
+  assert.equal((await ask("GET /hello", ["Cookie: s=ada"])).body, "ok");
+});
+
+test("in development, nobody gets as far as a route while the app cannot say who they are", async (t) => {
+  const whoAsks = async () => ({ kind: "nobody", code: "system.busy" }) as const;
+  const { ask, events } = await withRoutes(t, { inDevelopment: true, whoAsks });
+  for (const line of ["GET /hello", "GET /list", "POST /hello"]) {
+    assert.equal(failure(await ask(line, ["Cookie: s=ada"])).body.code, "system.busy", line);
+  }
+  assert.deepEqual(events, []);
+});
+
+test("(S) a page of another site cannot call a route with the sign-in of a member", async (t) => {
+  const { ask, events } = await withRoutes(t, {}, undefined, ["POST"]);
+  const send = (site: string) => ask("POST /list", ["Cookie: s=ada", `Sec-Fetch-Site: ${site}`]);
+  const foreign = failure(await send("cross-site"));
+  assert.deepEqual([foreign.status, foreign.body.code], [403, "auth.cross_site"]);
+  assert.deepEqual(events, []);
+  assert.equal((await send("same-origin")).body, "ok");
+});
+
+test("a request that is broken off is closed at once, also while the code of its route still runs", async (t) => {
+  const { ask, events } = await withRoutes(t, { limits: { answer: 50 } }, () => new Promise(() => {}));
+  assert.equal(failure(await ask("GET /hello")).body.code, "system.busy");
+  assert.deepEqual(events, ["answer", "end"]);
+});
+
+test("a server stops at once although the code of a route still runs whose caller has left", {
+  timeout: 5_000,
+}, async (t) => {
+  const caller = new AbortController();
+  const { server, events } = await withRoutes(t, { limits: { closeDoor: 0 } }, () => {
+    caller.abort();
+    return new Promise(() => {}); // As code that waits for records after the end of its request.
+  });
+  const asked = new Request("http://localhost/hello", { signal: caller.signal });
+  assert.equal((await server.fetch(asked, { address: "127.0.0.1" })).status, 503);
+  await server.stop();
+  assert.deepEqual(events, ["answer", "end"]);
+});

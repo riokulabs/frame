@@ -5,6 +5,7 @@ import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/acco
 import { ConnectionExchange, type Exchange, problemOf } from "../answer/answer.ts";
 import {
   type Checked,
+  type FindRoute,
   makeFirstChecks,
   makeMeantWorkspace,
   sitesOf,
@@ -15,8 +16,11 @@ import {
 import { makeCountedSender, proxiesOf, watchProxies } from "../request/request.ts";
 import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
 import { type Answered, type CallOptions, type Edge, type EdgeFault, makeCallEdge } from "./call-edge.ts";
+import { callRoute, type RouteFault } from "./call-route.ts";
 import { makeFetch, type RequestFrom } from "./fetch.ts";
 import { type ListenProblem, listen } from "./listen.ts";
+import { type AppListener, makeListener } from "./listener.ts";
+import { makeHasAddress } from "./own-address.ts";
 import { type BrokenOff, type RunningRequest, RunningRequests } from "./running-requests.ts";
 import { type How, makeStop, stopLimits } from "./stop.ts";
 
@@ -25,6 +29,7 @@ export type HttpReport =
   | WorkspaceMismatch
   | Answered
   | EdgeFault
+  | RouteFault
   | BrokenOff
   /** A program in front of the app that `core.proxies` does not have. Once for each server. */
   | { readonly event: "server.unknown_proxy" }
@@ -69,6 +74,8 @@ export interface ServerOptions<Asker>
   readonly core: ServerSettings;
   readonly inDevelopment: boolean;
   readonly edges: readonly Edge[];
+  /** The routes that the code of the app brings. */
+  readonly findRoute?: FindRoute<Asker>;
   readonly whoAsks: WhoAsks<Asker>;
   /** Counts in development alone (RFC 45 rule 1). Without it, nobody can sign in with a password. */
   readonly signingIn?: { readonly accounts: Accounts; readonly sendMail: (mail: AccountMail) => Promise<void> };
@@ -79,6 +86,11 @@ export interface ServerOptions<Asker>
 export interface HttpServer {
   /** The same answer as over a connection. It never rejects. A signal of the request that is aborted ends the work behind it. */
   fetch(request: Request, from: RequestFrom): Promise<Response>;
+  /**
+   * The same answer, for a server that is not ours. With `next`, that gets each request for an address that the app does not
+   * have.
+   */
+  readonly listener: AppListener;
   /** Gives the problem if it cannot. Call it once, and not after `stop`. */
   listen(): Promise<ListenProblem | undefined>;
   /** In development: the text with the link. For the window of the developer, and for no log. */
@@ -159,9 +171,11 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     if (running.isBrokenOff) {
       return;
     }
-    running.headers = (checked.passed ?? checked.signingIn)?.headers ?? {};
+    running.headers = (checked.passed ?? checked.routed ?? checked.signingIn)?.headers ?? {};
     if (checked.passed !== undefined) {
       await callEdge(checked.passed, running);
+    } else if (checked.routed !== undefined) {
+      await callRoute(checked.routed, running, report);
     } else if (checked.signingIn !== undefined) {
       await signingIn?.answer(checked.signingIn, exchange, number);
     } else {
@@ -181,6 +195,14 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   return {
     ...(link && { window: link.window() }),
     fetch: makeFetch({ begin, report }),
+    listener: makeListener({
+      ...{ begin, closing: limits.closing },
+      hasAddress: makeHasAddress({
+        ...{ edges: options.edges, workspaces: core.workspaces, hasLink: link !== undefined },
+        signInAddresses: signingIn?.addresses ?? [],
+        findRoute: options.findRoute,
+      }),
+    }),
     async listen() {
       const listening = await listen({
         host: core.host,

@@ -83,7 +83,7 @@ export class AppLife {
     }
     const reporter = await this.#options.reporterFor(prepared.value);
     this.#reporter = reporter;
-    reporter.warnings(warnings);
+    reporter.warnings([...warnings, ...prepared.value.notes]);
     reporter.restingHooks(prepared.value.resting);
     const opened = await this.#openDatabase(prepared.value, reporter);
     if (opened?.ok === false) {
@@ -166,6 +166,12 @@ export class AppLife {
     const { server, reporter } = this.#started();
     reporter.answering(server);
     return server.fetch(request, from);
+  }
+
+  answer(...given: Parameters<HttpServer["listener"]>): void {
+    const { server, reporter } = this.#started();
+    reporter.answering(server);
+    server.listener(...given);
   }
 
   /** Gives the problem if it cannot. */

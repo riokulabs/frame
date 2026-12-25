@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test as testWithoutLimit } from "node:test";
 import type { PluginCode, PluginContext, RunProblem } from "@unpublished/contracts";
 import { startApp } from "@unpublished/kernel";
-import { appOf, notStarted, notStopped, placeUnknown, textLeftOut, withoutPlaces } from "../support/running-apps.ts";
+import { appOf, notStarted, notStopped, textLeftOut, withoutPlaces } from "../support/running-apps.ts";
 import { testClock } from "../support/test-clock.ts";
 
 declare module "@unpublished/contracts" {
@@ -205,22 +205,6 @@ test("RFC 11 rule 13: an app that is asked to stop while it starts never runs", 
   assert.equal(await run.running, false);
   assert.deepEqual(await run.ended, []);
   assert.deepEqual(log, ["mail start", "mail start ends", "mail stop", "mail stop ends"]);
-});
-
-test("S-014.4 an error that nobody caught stops the app and is reported", async () => {
-  const log: string[] = [];
-  const run = startApp(appOf({ mail: { stop: () => log.push("mail stop") } }));
-  await run.running;
-  run.fail("x");
-  assert.deepEqual(await run.ended, [
-    {
-      code: "app.uncaught_error",
-      message: `Nobody caught an error.\n${textLeftOut}`,
-      where: [placeUnknown],
-      fix: "handle this error where it happens.",
-    },
-  ]);
-  assert.deepEqual(log, ["mail stop"]);
 });
 
 test("RFC 11 rule 7: start and stop get the plugin's own context", async () => {

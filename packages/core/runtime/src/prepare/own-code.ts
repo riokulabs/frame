@@ -1,4 +1,4 @@
-// The code of the app itself: the files below `actions/`, `hooks/`, `jobs/` and `access/`.
+// The code of the app itself: the files below `actions/`, `hooks/`, `jobs/`, `access/` and `routes/`.
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -6,10 +6,12 @@ import {
   type AppCode,
   type Defined,
   type LoadProblem,
+  type RegistryEntry,
+  safeValue,
   watchDefinitions,
   watchRules,
 } from "@unpublished/contracts";
-import { type LoadOptions, loadFiles, shownPath } from "@unpublished/kernel";
+import { entriesIn, type LoadOptions, loadFiles, shownPath } from "@unpublished/kernel";
 
 interface Export {
   readonly file: string;
@@ -31,7 +33,9 @@ export interface OwnCode extends Definitions {
   readonly access: readonly Export[];
   /** Each role, restriction and attribute that was made while the file was loaded, exported or not. */
   readonly made: readonly { readonly file: string; readonly rule: AccessRule }[];
-  /** The same for each action, hook and job. */
+  /** What belongs to a kind of the registry, in whichever folder it stands. */
+  readonly entries: readonly RegistryEntry[];
+  /** The same for each action, hook, job and route. */
   readonly defined: readonly (Defined & { readonly file: string })[];
   /** All that a file exports, in whichever folder. */
   readonly exported: ReadonlySet<unknown>;
@@ -155,14 +159,29 @@ function misplacedRules(file: string, exports: readonly Export[]): LoadProblem[]
   return [problem("app.unexpected_file", file, message, "move that to a file in access/.")];
 }
 
+/** Only what belongs to a kind of the registry can stand in `routes/`. The rest would have no effect there. */
+function withoutEffect(others: readonly Export[]): LoadProblem[] {
+  const files = new Set(
+    others.flatMap(({ file, value }) => (file.startsWith("routes/") && !isRule(value) ? file : [])),
+  );
+  return [...files].map((file) => {
+    const names = others.flatMap((one) => (one.file === file && !isRule(one.value) ? one.name : []));
+    const message = `${shownPath(file)} exports ${names.map(safeValue).join(", ")}, and that is no route.`;
+    const fix =
+      "write it with route(...), or move it: actions belong in actions/, and code that files share outside of routes/.";
+    return problem("app.unexpected_file", file, message, fix);
+  });
+}
+
 /** The step `code`. `folder` is the full path of the folder of the app. `onLoad` is called before each file runs. */
 export async function readOwnCode(
   folder: string,
+  kinds: readonly { readonly kind: string }[],
   onLoad?: LoadOptions["onLoad"],
 ): Promise<{ ok: true; code: OwnCode } | { ok: false; problems: readonly LoadProblem[] }> {
   const problems = await checkUnsupported(folder);
   const files: string[] = [];
-  for (const name of ["actions", "hooks", "jobs", "access"]) {
+  for (const name of ["actions", "hooks", "jobs", "access", "routes"]) {
     const found = await findFiles(folder, name);
     problems.push(...found.problems);
     files.push(...found.files);
@@ -181,10 +200,12 @@ export async function readOwnCode(
     exports.push(...(loaded.ok ? loaded.exports : []));
     problems.push(...(loaded.ok ? misplacedRules(file, loaded.exports) : []));
   }
+  const { entries, others } = entriesIn(kinds, "app", exports);
+  problems.push(...withoutEffect(others));
   if (problems.length > 0) {
     return { ok: false, problems };
   }
-  const from = (name: string) => exports.filter(({ file }) => file.startsWith(`${name}/`));
+  const from = (name: string) => others.filter(({ file }) => file.startsWith(`${name}/`));
   const definitionsIn = (name: string): Definitions => ({
     definitions: from(name).map(({ value }) => value),
     places: from(name).map(({ file }) => file),
@@ -194,7 +215,7 @@ export async function readOwnCode(
     ...definitionsIn("actions"),
     jobs: definitionsIn("jobs"),
     hooks: from("hooks").map(({ file, value }) => ({ place: file, hook: value })),
-    ...{ access: from("access"), made, defined },
+    ...{ access: from("access"), made, defined, entries },
     exported: new Set(exports.map(({ value }) => value)),
   };
   return { ok: true, code };

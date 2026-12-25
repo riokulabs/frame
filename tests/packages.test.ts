@@ -21,11 +21,12 @@ const names = [
   "jobs",
   "kernel",
   "mail",
+  "routes",
   "runtime",
   "schema",
 ];
 
-test("the core is these fifteen packages", () => {
+test("the core is these sixteen packages", () => {
   assert.deepEqual(
     readdirSync(join(root, "packages/core"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())

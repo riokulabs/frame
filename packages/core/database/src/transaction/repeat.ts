@@ -33,8 +33,9 @@ class TryAgain extends Error {}
 /** Thrown by the function of a transaction, it makes the function run again from its start (rule 18). */
 export const tryAgain = (): Error => new TryAgain("This transaction has to begin again.");
 
-// PostgreSQL has texts, MariaDB has numbers.
-const conflicts: ReadonlySet<string | number> = new Set(["40001", "40P01", "55P03", 1213, 1205, 1020]);
+// PostgreSQL has texts, MariaDB has numbers. 1412: a migration rewrote a table after the first statement of a `read`, which
+// sees one moment, and MariaDB does not have the table of that moment any more.
+const conflicts: ReadonlySet<string | number> = new Set(["40001", "40P01", "55P03", 1213, 1205, 1020, 1412]);
 
 export const isConflict = (error: unknown): error is DatabaseError =>
   error instanceof DatabaseError && error.cause !== undefined && conflicts.has(error.cause.code);

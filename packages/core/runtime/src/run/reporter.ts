@@ -13,6 +13,7 @@ import {
   type WindowLog,
 } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import { loggedRoute } from "./logged-route.ts";
 import { releaseOf } from "./release.ts";
 import {
   type FixOf,
@@ -31,6 +32,15 @@ type WaitingProblem = Parameters<typeof sayWaiting>[0];
 export interface FailedCode {
   readonly action?: string;
   readonly plugin?: string;
+  /** The method and the address, as its author wrote them. */
+  readonly route?: string;
+}
+
+/** What the framework itself knows of an error. */
+export interface KnownCause {
+  /** Follows the name of whose code it is, such as "asked for records". */
+  readonly what: string;
+  readonly fix: string;
 }
 
 export interface Reporter {
@@ -43,7 +53,8 @@ export interface Reporter {
   signFailure(code: string): void;
   /** The app stops now because of it. */
   releaseTooOld(problem: LifeProblem): void;
-  failure(code: FailedCode, error: ShownError): void;
+  /** `known` stands in the text alone. */
+  failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
   unknownProxy(): void;
   unknownSender(): void;
   listening(server: HttpServer): void;
@@ -55,12 +66,14 @@ export interface Reporter {
 }
 
 /** The text of an error may hold anything, so only its code and its places are shown. */
-function writeFailure({ action, plugin }: FailedCode, { code, at }: ShownError): void {
-  const named = action === undefined ? undefined : `The action ${safeText(action)}`;
-  const subject = named ?? (plugin === undefined ? "The server" : `The plugin ${safeText(plugin)}`);
-  const message = `${subject} had an error that nobody caught${code === undefined ? "" : `: ${code}`}.`;
+function writeFailure({ action, plugin, route }: FailedCode, { code, at }: ShownError, known?: KnownCause): void {
+  const ofPlugin = plugin === undefined ? "The server" : `The plugin ${safeText(plugin)}`;
+  const named = route === undefined ? ofPlugin : `The route ${safeText(route)}`;
+  const subject = action === undefined ? named : `The action ${safeText(action)}`;
+  const what = known?.what ?? `had an error that nobody caught${code === undefined ? "" : `: ${code}`}`;
   const where = typeof at === "string" ? [] : at;
-  write(2, inWords({ code: "system.unexpected", message, where, fix: "look at these places. The app goes on." }));
+  const fix = known?.fix ?? "look at these places. The app goes on.";
+  write(2, inWords({ code: "system.unexpected", message: `${subject} ${what}.`, where, fix }));
 }
 
 function writeSignFailure(code: string): void {
@@ -69,12 +82,19 @@ function writeSignFailure(code: string): void {
   write(2, inWords({ code: "database.sign_failed", message, where: ['settings["core"]'], fix }));
 }
 
-async function logOptionsFor({ app, actions }: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
+async function logOptionsFor({
+  app,
+  actions,
+  entries,
+}: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
   const { release, warning } = await releaseOf(app.folder, app.mode.mode);
   const names = {
     action: new Set(actions.catalog.map(({ name }) => name)),
     job: new Set<string>(),
     plugin: new Set(app.plugins.map(({ key }) => key)),
+    route: new Set(
+      entries.entries.flatMap(({ kind, name, file }) => (kind === "route" ? [loggedRoute({ name, file }, app)] : [])),
+    ),
   };
   return { options: { release, names }, warnings: warning === undefined ? [] : [warning] };
 }
@@ -149,8 +169,8 @@ export class TerminalReporter implements Reporter {
     this.#log?.add("app.release_too_old");
   }
 
-  failure(code: FailedCode, error: ShownError): void {
-    writeFailure(code, error);
+  failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
+    writeFailure(code, error, known);
   }
 
   unknownProxy(): void {
@@ -296,9 +316,9 @@ export class ProgramReporter implements Reporter {
     }
   }
 
-  failure(code: FailedCode, error: ShownError): void {
+  failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
     if (this.#writesText) {
-      writeFailure(code, error);
+      writeFailure(code, error, known);
     }
     if (this.#hasTarget) {
       this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, error });

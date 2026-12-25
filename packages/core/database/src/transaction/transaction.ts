@@ -7,7 +7,7 @@ import { DatabaseError, isAway, isFull, notBegun, readOnly, unavailable } from "
 import { checkFor, type Keeping } from "./kept.ts";
 import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
-import { type Ask, checkedMs, limitsOf } from "./sharing.ts";
+import { type Ask, checkedMs, limitsOf, usualMs } from "./sharing.ts";
 
 export { forbiddenPart } from "./allowed.ts";
 export {
@@ -23,6 +23,7 @@ export {
   unavailable,
 } from "./errors.ts";
 export type { Keeping } from "./kept.ts";
+export { type Reading, readingOn } from "./reading.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
@@ -60,16 +61,18 @@ const settings = {
     `innodb_lock_wait_timeout = 3, idle_transaction_timeout = 10, max_statement_time = ${statementMs / 1000}`,
 };
 
-// READ COMMITTED each time, because MariaDB has another level, and a server can be set to any (rules 14 and 15).
+// Said each time, because a server can be set to any level. All statements of a `read` see the database at the moment of
+// the first one, so nobody gets a record that was written after their right had ended.
+const levels = { read: "REPEATABLE READ", transaction: "READ COMMITTED" };
 const access = { read: "READ ONLY", transaction: "READ WRITE" };
 const beginnings = {
   postgres: (kind: keyof Calls, statementMs: number) => [
-    `BEGIN ISOLATION LEVEL READ COMMITTED ${access[kind]}`,
+    `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}`,
     settings.postgres(statementMs),
   ],
   mariadb: (kind: keyof Calls, statementMs: number) => [
     settings.mariadb(statementMs),
-    "SET TRANSACTION ISOLATION LEVEL READ COMMITTED",
+    `SET TRANSACTION ISOLATION LEVEL ${levels[kind]}`,
     `START TRANSACTION ${access[kind]}`,
   ],
 };
@@ -118,7 +121,7 @@ export async function inTransaction<T>(
   pool: Pool,
   kind: keyof Calls,
   run: (query: Ask, work: Work) => Promise<T>,
-  { statementMs = 5000, signal }: CallOptions = {},
+  { statementMs = usualMs, signal }: CallOptions = {},
 ): Promise<T> {
   const beginning = beginnings[engine](kind, checkedMs(statementMs));
   const inside = outer.get(pool) ?? new AsyncLocalStorage();
