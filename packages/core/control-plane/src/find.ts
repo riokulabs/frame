@@ -77,7 +77,8 @@ export function makeFinder({ directory, workspaces, now }: FinderOptions): Finde
     } catch (error) {
       throw new WorkspaceError(error);
     }
-    const active = row?.state === "active" ? row : undefined;
+    // A newer release can have put it on a server that this one does not know.
+    const active = row?.state === "active" && row.placement === undefined ? row : undefined;
     kept.put(key, active, asked);
     return active;
   }

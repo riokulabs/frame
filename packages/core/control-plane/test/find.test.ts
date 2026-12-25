@@ -13,12 +13,15 @@ const hospital: DirectoryRow = {
 const begun: DirectoryRow = {
   ...{ id: "0193a1c0-0000-7000-8000-0000000000c3", name: "begun", state: "provisioning", epoch: 1 },
 };
+const elsewhere: DirectoryRow = {
+  ...{ id: "0193a1c0-0000-7000-8000-0000000000d4", name: "elsewhere", state: "active", epoch: 1, placement: "eu-2" },
+};
 const found = { id: acme.id, name: "acme", isolated: false, state: "active" };
 const nobody = "0193a1c0-0000-7000-8000-0000000000ff";
 
 /** A directory with a clock. `asked` has each question, and `seconds` moves the time on. */
 function setUp(workspaces: FinderOptions["workspaces"] = "many") {
-  const rows = new Set([acme, hospital, begun]);
+  const rows = new Set([acme, hospital, begun, elsewhere]);
   const asked: string[] = [];
   const state = { time: 1_000_000, isAway: false };
   const finder = makeFinder({
@@ -69,6 +72,8 @@ test("RFC 35 rules 8 and 11: unknown, not active and none named give the same an
     { name: "begun" },
     { id: nobody.replace("7000", "7001") },
     { id: begun.id },
+    { name: "elsewhere" },
+    { id: elsewhere.id },
   ];
   for (const by of all) {
     assert.equal(await find(by), undefined, JSON.stringify(by));

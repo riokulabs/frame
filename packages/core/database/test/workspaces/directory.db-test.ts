@@ -68,6 +68,22 @@ for (const engine of engines) {
     assert.ok(Math.abs(at - before) < 60_000, String(made?.at));
   });
 
+  test(`${engine}: a workspace lies on the main server, which is an empty value, and another one is not hidden`, async (t) => {
+    const { options, directory } = await open(t, engine);
+    const rows = [rowOf(1, "acme"), rowOf(2, "hospital", { database: "frame_hospital" })];
+    for (const row of rows) {
+      assert.equal(await directory.add(row), "added");
+    }
+    assert.equal(await directory.addOnly({ id: idOf(3), name: "default" }), "added");
+    assert.deepEqual(await directory.list(), [...rows, rowOf(3, "default")]);
+    const saved = () => askServer(options, "SELECT placement FROM sys_directory ORDER BY id");
+    assert.deepEqual(await saved(), Array(3).fill({ placement: null }));
+
+    // A newer release has written one. Whoever asks for it hears that it is not here.
+    await askServer(options, `UPDATE sys_directory SET placement = 'eu-2' WHERE id = '${idOf(1)}'`);
+    assert.deepEqual(await directory.find({ name: "acme" }), rowOf(1, "acme", { placement: "eu-2" }));
+  });
+
   test(`${engine}: RFC 35 rule 11: an ID or a name that nobody has gives nothing`, async (t) => {
     const { directory } = await open(t, engine);
     await directory.add(rowOf(1, "acme"));

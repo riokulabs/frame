@@ -52,6 +52,21 @@ test(`${engine}: rule 7: a request that names no workspace finds this one`, asyn
   assert.deepEqual(await placeOf(String(id), false), { epoch: 1 });
 });
 
+test(`${engine}: (S) an app whose workspace lies on a server that this release does not know does not start, and writes nothing`, async (t) => {
+  const { directory } = await open(t);
+  await makeDefaultWorkspace(directory, "one");
+  const moved: Pick<Directory, "find" | "addOnly"> = {
+    ...onlyReads(directory),
+    async find(by) {
+      const row = await directory.find(by);
+      return row && { ...row, placement: "eu-2" };
+    },
+  };
+  await assert.rejects(makeDefaultWorkspace(moved, "one"), { code: "workspace.unknown_placement" });
+  const { find } = makeFinder({ directory: { ...directory, ...moved }, workspaces: "one", now: () => 0 });
+  assert.equal(await find("only"), undefined);
+});
+
 test(`${engine}: rule 8: with many workspaces, a start makes none`, async (t) => {
   const { directory } = await open(t);
   assert.equal(await makeDefaultWorkspace(directory, "many"), undefined);

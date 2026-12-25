@@ -15,6 +15,18 @@ export class ListElsewhereError extends Error {
   }
 }
 
+/** Whoever looked for its records on the main server would find none, and save new ones where nobody finds them. */
+export class UnknownPlacementError extends Error {
+  readonly code = "workspace.unknown_placement";
+
+  constructor(placement: string) {
+    super(
+      `The workspace of this app lies on the server ${JSON.stringify(placement)}, and this release knows only one server.`,
+    );
+    this.name = "UnknownPlacementError";
+  }
+}
+
 /**
  * Runs at each start, once the database fits and before the plugins start. It gives the ID, the same for all processes
  * that start at once. With `many` there is no such workspace, and nothing is asked.
@@ -27,6 +39,9 @@ export async function makeDefaultWorkspace(
     return undefined;
   }
   const before = await directory.find({ name: defaultName });
+  if (before?.placement !== undefined) {
+    throw new UnknownPlacementError(before.placement);
+  }
   if (before !== undefined) {
     return before.id;
   }
