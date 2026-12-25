@@ -4,6 +4,7 @@ import { foldNumber } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Table } from "@unpublished/database";
 import { type AnyCollection, collectionIn, hashOf, type Model } from "@unpublished/schema";
+import { LastUsed } from "../last-used.ts";
 import { behind, type Condition, type Step } from "./behind.ts";
 import { columnsOf } from "./columns.ts";
 import type { LastRecord } from "./mark.ts";
@@ -56,14 +57,26 @@ interface Found extends Step {
 /** The number of the order of texts by their characters (RFC 21 rule 18). Another order gets another number. */
 const textOrder = 1;
 
+/** Whoever asks chooses the sort, so only the last ones are kept. A model never changes. */
+const kept = new WeakMap<Model, LastUsed<string>>();
+const mostKept = 1_000;
+
 /** Another one as soon as a place in the list could mean something else (rule 24). */
-export const orderMark = (model: Model, { collection, sort }: Pick<ReadQuestion, "collection" | "sort">): string => {
+export function orderMark(model: Model, asked: Pick<ReadQuestion, "collection" | "sort">): string {
+  const marks = kept.get(model) ?? new LastUsed(mostKept);
+  kept.set(model, marks);
+  // In one model, these names say which fields they are.
+  const key = JSON.stringify([asked.collection.owner, asked.collection.id, ...asked.sort.map(({ name }) => name)]);
+  return marks.get(key, () => madeMark(model, asked));
+}
+
+function madeMark(model: Model, { collection, sort }: Pick<ReadQuestion, "collection" | "sort">): string {
   const own = collectionIn(model, collection);
   const ranks = sort.map(
     ({ field, over }) => ranksOf(over ? collectionIn(model, over.collection) : own, field) ?? null,
   );
   return hashOf(JSON.stringify([textOrder, foldNumber, ranks]));
-};
+}
 
 /** They have the order of the server in every index, and are never empty. */
 const plainNames = ["id", "createdAt", "updatedAt"];

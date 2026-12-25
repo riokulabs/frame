@@ -1,7 +1,9 @@
 // The mark for the next page (RFC 27 rules 23 to 25).
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
+import type { Model } from "@unpublished/schema";
 import { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "../../src/find/mark.ts";
+import { orderMark } from "../../src/find/order.ts";
 
 const appWide = async (mark: string, hex: string): Promise<MarkKey> => {
   const key = await crypto.subtle.importKey("raw", Buffer.from(hex, "hex"), "HKDF", false, ["deriveKey"]);
@@ -113,4 +115,60 @@ test("RFC 27 rule 24: a mark that is too long is refused before anything decrypt
   await refused(`bb4326ca.${"A".repeat(1_000_000)}`, {}, [unused]);
   await refused(`bb4326ca.${"A".repeat(65_528)}`, {}, [unused]);
   await assert.rejects(readMark([unused], about, `bb4326ca.${"A".repeat(65_527)}`), { name: "TypeError" });
+});
+
+/** Each key that is made from here on, by hand and not from what is kept. */
+const derivations = (t: TestContext) => t.mock.method(crypto.subtle, "deriveKey").mock;
+const workspace = (index: number) => `018f2f6e-0000-7000-8000-${String(index).padStart(12, "0")}`;
+
+test("(S) the key of a workspace is kept for the key of the app that it comes from, and never for another one", async (t) => {
+  const [mine, others] = [await appWide("bb4326ca", "33".repeat(32)), await appWide("bb4326ca", "44".repeat(32))];
+  const made = derivations(t);
+  const marks = await Promise.all([mine, mine, others, others].map((key) => writeMark([key], about, last)));
+  // Two that ask at the same moment make one.
+  assert.equal(made.callCount(), 2);
+  for (const [index, key] of [mine, mine, others, others].entries()) {
+    assert.deepEqual(await readMark([key], about, marks[index] ?? ""), last);
+    await refused(marks[index] ?? "", {}, [key === mine ? others : mine]);
+  }
+  assert.equal(made.callCount(), 2);
+});
+
+test("(S) only the last 1,000 keys are kept, and a failure is none of them", async (t) => {
+  const key = await appWide("bb4326ca", "55".repeat(32));
+  const made = derivations(t);
+  const markOf = (index: number) => writeMark([key], { ...about, workspaceId: workspace(index) }, last);
+  const first = await markOf(0);
+  for (let index = 1; index <= 1_000; index += 1) {
+    await markOf(index);
+  }
+  await markOf(1);
+  assert.equal(made.callCount(), 1_001);
+  // The first one had to go, and its mark is still good. Now the second one, which was used since, stays.
+  assert.deepEqual(await readMark([key], { ...about, workspaceId: workspace(0) }, first), last);
+  await markOf(1);
+  assert.equal(made.callCount(), 1_002);
+  made.mockImplementationOnce(() => Promise.reject(new Error("no power")));
+  await assert.rejects(markOf(2_000), { message: "no power" });
+  assert.ok(await markOf(2_000));
+});
+
+test("(S) the order of the options in one model says nothing about another one", () => {
+  const field = { owner: "app", id: "fld_risk" };
+  const modelWith = (...options: string[]) =>
+    ({
+      core: [],
+      collections: [{ owner: "app", id: "col_ticket", fields: [{ ...field, type: "enum", options }] }],
+    }) as unknown as Model;
+  const asked = {
+    collection: { owner: "app", id: "col_ticket" },
+    sort: [{ name: "risk", field, type: "enum", descending: false }],
+  } as unknown as Parameters<typeof orderMark>[1];
+  const [one, other] = [modelWith("low", "high"), modelWith("high", "low")];
+  const [before, changed] = [orderMark(one, asked), orderMark(other, asked)];
+  assert.notEqual(before, changed);
+  assert.deepEqual([orderMark(one, asked), orderMark(other, asked)], [before, changed]);
+  assert.equal(orderMark(modelWith("low", "high"), asked), before);
+  const byId = { ...asked, sort: [{ ...asked.sort[0], name: "id", field: { system: "id" } }] } as typeof asked;
+  assert.notEqual(orderMark(one, byId), before);
 });
