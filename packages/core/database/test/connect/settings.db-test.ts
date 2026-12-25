@@ -87,6 +87,8 @@ const wrong: Record<Engine, readonly string[]> = {
     "SET extra_float_digits = 0",
     "SET search_path = elsewhere",
     "SET client_encoding = 'LATIN1'",
+    "CREATE TEMPORARY TABLE IF NOT EXISTS desk (LIKE public.desk)",
+    `INSERT INTO pg_temp.desk (workspace_id, id, name) VALUES ('${acme}', 99, 'not')`,
   ],
   mariadb: [
     "SET time_zone = '-05:00'",
@@ -118,7 +120,8 @@ for (const engine of engines) {
     t.after(() => {
       process.env["TZ"] = zone;
     });
-    const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 1 });
+    const options = await emptyDatabase(t, engine);
+    const pool = await openPool({ ...options, max: 1 });
     // Within the call, because the pool cleans a connection between two of them.
     const useAfter: (texts: readonly string[]) => Pool["use"] = (texts) => (run) =>
       pool.use(async (connection) => {
@@ -153,6 +156,15 @@ for (const engine of engines) {
         ),
       );
       assert.deepEqual(found, rows);
+      // Somebody else finds them too: they were not written into a table that only this connection has.
+      const other = await openPool({ ...options, max: 1 });
+      const seen = await other
+        .use(({ query }) => query("SELECT id FROM desk ORDER BY id", []))
+        .finally(() => other.close());
+      assert.deepEqual(
+        seen.rows.map(({ id }) => Number(id)),
+        [1, 2],
+      );
 
       const [now] = await transaction(acme, async ({ build, run, rows: read }) => {
         await run(build.insertInto("desk").values({ workspace_id: acme, id: 4 }));
