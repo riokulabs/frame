@@ -10,6 +10,7 @@ import { freePort } from "../../../../../tests/shared/free-port.ts";
 import { AppLife } from "../../src/run/app-life.ts";
 import { OpenedApp } from "../../src/run/create-app.ts";
 import { ProgramReporter } from "../../src/run/reporter.ts";
+import { atEnd } from "../support/at-end.ts";
 import { envFile } from "../support/opened-app.ts";
 import { addressFor } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
@@ -25,9 +26,6 @@ const welcome = `import { reply, route } from "@unpublished/sdk";
 
 /** The app of a program, with Ana as a user, and the link that lets a developer in. */
 async function opened(t: TestContext) {
-  // Before the database goes: what runs first here is what was registered first.
-  const closing: { close(): Promise<unknown> }[] = [];
-  t.after(() => Promise.all(closing.map((one) => one.close())));
   const folder = await appOf(undefined, undefined, { "routes/welcome.ts": welcome });
   const { variables, name } = await addressFor(t, folder);
   const port = await freePort();
@@ -45,9 +43,9 @@ async function opened(t: TestContext) {
   });
   assert.deepEqual(await life.start(), { state: "running" });
   const app = new OpenedApp(life);
-  closing.push(app);
+  atEnd(t, () => app.close());
   const database = await openDatabase({ ...setup, name });
-  closing.push(database);
+  atEnd(t, () => database.close());
   const accounts = accountsOf(database);
   const user = await accounts.addUser(ana);
   await accounts.setPassword(user, createHash("sha256").update(password).digest("hex"));

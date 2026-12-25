@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { type Database, openDatabase } from "@unpublished/database";
+import { atEnd } from "./at-end.ts";
 import { appWith, example, migrated } from "./example-app.ts";
 import { addressFor, development, freePort, get, run } from "./started-app.ts";
 import { setup } from "./watched-server.ts";
@@ -126,7 +127,7 @@ export async function started(
   const app = await start();
   const [workspace = assert.fail("no workspace")] = (await workspaces()).map(({ id }) => id);
   const database = await openDatabase({ ...setup, name });
-  t.after(() => database.close());
+  atEnd(t, () => database.close());
 
   async function send(method: string, path: string, { as, body, headers }: Sent = {}) {
     const all = {
