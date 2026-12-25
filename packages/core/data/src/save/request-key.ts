@@ -14,16 +14,29 @@ type Claimed = Awaited<ReturnType<Session["claim"]>>;
 const oldest = ({ now }: RequestKey) => stored("datetime", new Date(Date.parse(now) - keptMs).toISOString());
 
 export async function claimKey(session: Session, key: RequestKey, inputHash: string): Promise<Claimed> {
-  const { build, workspaceId } = session;
+  const { build, rows, run, workspaceId } = session;
   if (!key.ofJob) {
+    // Reading waits for nobody. On MariaDB, deleting also waits for a new row that another request is saving, and longer
+    // than `claim` does.
     const old = build
-      .deleteFrom(table)
+      .selectFrom(table)
+      .select("key")
       .where("workspace_id", "=", workspaceId)
       .where("caller", "=", key.caller)
       .where("action", "=", key.action)
       .where("key", "=", key.key)
       .where("saved_at", "<=", oldest(key));
-    await session.run(old);
+    if ((await rows(old, { key: "text" })).length > 0) {
+      await run(
+        build
+          .deleteFrom(table)
+          .where("workspace_id", "=", workspaceId)
+          .where("caller", "=", key.caller)
+          .where("action", "=", key.action)
+          .where("key", "=", key.key)
+          .where("saved_at", "<=", oldest(key)),
+      );
+    }
   }
   return session.claim(table, {
     ...{ workspace_id: workspaceId, caller: key.caller, action: key.action, key: key.key },

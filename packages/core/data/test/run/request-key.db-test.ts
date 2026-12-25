@@ -38,7 +38,7 @@ test("(S) a key counts for one workspace, caller and action, and for 24 hours un
   assert.deepEqual([await answerOf(acme, nextDay, true), await save(nextDay, "second")], [undefined, "new"]);
 });
 
-test("(S) while a request is saving a key, another one waits, and hears that it is busy or what became of it", async (t) => {
+test("(S) while a request is saving a key, another one waits once, and hears that it is busy or what became of it", async (t) => {
   const { database, tables } = await databaseFor(t, model);
   const { attempt, answerOf } = makeRecordStore(database, { model, tables, access, catalog });
   const [claimed, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
@@ -53,10 +53,22 @@ test("(S) while a request is saving a key, another one waits, and hears that it 
     never,
   );
   const failed = assert.rejects(saving, /It failed/u);
+  let tries = 0;
+  const claim = () =>
+    attempt(
+      acme,
+      ({ claimKey }) => {
+        tries += 1;
+        return claimKey(key, "hash");
+      },
+      never,
+    );
   await claimed.promise;
   assert.equal(await answerOf(acme, key, false), undefined);
   assert.equal(await answerOf(acme, key, true), "busy");
+  // As a collision it would run again, and wait again, until the time of the action is over.
+  assert.deepEqual([await claim(), tries], ["busy", 1]);
   goOn.resolve();
   await failed;
-  assert.equal(await attempt(acme, ({ claimKey }) => claimKey(key, "hash"), never), "new");
+  assert.equal(await claim(), "new");
 });
