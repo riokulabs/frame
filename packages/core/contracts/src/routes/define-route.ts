@@ -6,7 +6,8 @@ import type { Data, ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
 import type { UseService } from "../services/services.ts";
-import type { OutputOf, StandardSchema } from "./standard-schema.ts";
+import type { SignedBy } from "./signed.ts";
+import type { OutputOf, StandardSchema, Unchecked } from "./standard-schema.ts";
 
 /** The types of the framework, or a schema of another library. */
 export type RouteFields = Shapes | StandardSchema;
@@ -48,14 +49,18 @@ export interface RouteTypes {
   readonly params: RouteFields;
   readonly query: RouteFields | undefined;
   readonly body: RouteFields | undefined;
-  readonly from: "anyone" | undefined;
+  readonly from: "anyone" | SignedBy | undefined;
   readonly who: "optional" | undefined;
   readonly writes: readonly string[] | undefined;
   readonly runsAs: string | undefined;
 }
 type Changes<Of extends RouteTypes, Then, Otherwise> = Of["writes"] extends readonly string[] ? Then : Otherwise;
 /** An open route has no caller whose rights could count. So it reads records only with a role. */
-type MayRead<Of extends RouteTypes> = Of["from"] extends "anyone" ? (Of["runsAs"] extends string ? true : false) : true;
+type MayRead<Of extends RouteTypes> = Of["from"] extends "anyone" | SignedBy
+  ? Of["runsAs"] extends string
+    ? true
+    : false
+  : true;
 type Reading = `GET ${string}` | `QUERY ${string}`;
 
 /** What is saved with an answer has to be known before it is sent, and nobody knows that of a `Response`. */
@@ -90,12 +95,38 @@ export interface RouteInput<Of extends RouteTypes> {
   readonly who: Of["who"] extends "optional" ? RouteVisitor | undefined : undefined;
 }
 
+/** What a signed message says. No header, no part of the address: whoever sends it again could change them. */
+export interface SignedMessage<Body> {
+  readonly body: Body;
+  /** That of the scheme, if it has one. */
+  readonly id: string | undefined;
+}
+type ForSigned<Of extends RouteTypes, Then> = Of["from"] extends SignedBy ? Then : never;
+
 /** How often, such as "60 per minute". */
 export type RequestLimitText = `${number} per ${"minute" | "hour" | "day"}`;
 
 export interface RouteCode<Of extends RouteTypes> {
-  /** Who may call it. Without it, only members of the workspace. */
+  /**
+   * Who may call it: `"anyone"`, or whoever signs with a secret, with `signed`. Without it, only members of the workspace.
+   * Only the body is signed, never the address: whoever sends a message again can change `params` and `query`.
+   */
   readonly from?: Of["from"];
+  /** Of the signed messages, those that nobody needs. They get 204, and nothing else runs. Nobody has checked the body yet. */
+  readonly ignore?: ForSigned<
+    Of,
+    (message: SignedMessage<Of["body"] extends Unchecked<infer Body> ? Body : unknown>) => boolean
+  >;
+  /** The ID of the company that a signed message is for. Without it, the one of the address. */
+  readonly workspace?: ForSigned<Of, (message: SignedMessage<RouteValues<Of["body"]>>) => string | null | undefined>;
+  /**
+   * The ID of a signed message, of 1 to 190 characters. A second one with the same ID changes nothing and gets the first
+   * answer. `false`: each message counts by itself. A signed route with `writes` has to say one of the two.
+   */
+  readonly once?: ForSigned<
+    Of,
+    Changes<Of, false | ((message: SignedMessage<RouteValues<Of["body"]>>) => string | null | undefined), never>
+  >;
   /** For an open page with GET that greets whoever is signed in. */
   readonly who?: Of["who"] &
     (Of["from"] extends "anyone" ? (Of["address"] extends `GET ${string}` ? unknown : never) : never);
@@ -119,7 +150,7 @@ export interface RouteCode<Of extends RouteTypes> {
   /** The jobs that it enqueues with `later`. */
   readonly later?: Changes<Of, readonly string[], never>;
   /** Only members with one of these roles. One for members needs it if its method is not GET or QUERY, unless it has `writes`. */
-  readonly roles?: Of["from"] extends "anyone" ? never : readonly [string, ...string[]];
+  readonly roles?: Of["from"] extends "anyone" | SignedBy ? never : readonly [string, ...string[]];
   /**
    * For each member, each token by itself, and each sender where nobody is signed in. Without it, a route that is open to
    * anybody has "60 per minute".
@@ -158,7 +189,7 @@ export function route<
   const Params extends RouteFields = Record<never, never>,
   const Query extends RouteFields | undefined = undefined,
   const Body extends RouteFields | undefined = undefined,
-  const From extends "anyone" | undefined = undefined,
+  const From extends "anyone" | SignedBy | undefined = undefined,
   const Who extends "optional" | undefined = undefined,
   const Writes extends readonly string[] | undefined = undefined,
   const RunsAs extends string | undefined = undefined,

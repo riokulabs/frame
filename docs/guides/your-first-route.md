@@ -506,6 +506,43 @@ export const search = singleton("search", {
 - **`close`** runs when the app stops, after the last request.
 - **In a test,** `fake(search, { addressOf: () => "https://example.com" })` takes its place. Then nobody asks for the secret.
 
+## 9. Take a message that another program has signed
+
+Your payment service tells you when somebody has paid. It has no account, and it signs each message with a secret that only the two of you know.
+
+`routes/paid.ts`:
+
+```ts
+import { route, signed, stripe, unchecked } from "@unpublished/sdk";
+
+interface PaymentEvent {
+  id: string;
+  type: string;
+  data: { object: { metadata: { invoice: string } } };
+}
+
+export const paid = route("POST /webhooks/stripe", {
+  from: signed(stripe, { secret: "env:STRIPE_SECRET" }),
+  body: unchecked<PaymentEvent>(),
+  ignore: ({ body }) => body.type !== "invoice.paid",
+  once: ({ body }) => body.id,
+  runsAs: "payments",
+  action: "invoice.receivePayment",
+  writes: ["invoice"],
+  async handle({ body, data }) {
+    const { invoice } = body.data.object.metadata;
+    await data.invoice.get(invoice, { lock: true });
+    await data.invoice.update(invoice, { status: "paid" });
+  },
+});
+```
+
+- **None of your code runs before the signature is right,** and the message is not older than 5 minutes. Everybody else hears 401, and the log says what was wrong. Only the body is signed, and not the address. So take nothing that matters from `params` or `query`.
+- **`once`** gives the ID of the message. Such services send a message again if they get no answer. The second one changes nothing and gets the same status with an empty body, also if both come at the same moment. Of your answer, only the status is kept, because it could hold personal data. The ID belongs to the `action`: you can move the route to another address, but with another name for the action, old messages count again. If `handle` fails, nothing is saved, and the next try counts.
+- **`ignore`** answers 204 to what you do not need, and asks no database.
+- **`runsAs`** is needed here, because nobody is signed in. Define the role `payments` and allow `invoice.read`, `invoice.update` and `invoice.receivePayment` in it. Without the last one, or without the secret, the app does not start.
+- **For other senders,** take `standardWebhooks`, or describe the signature: `signature({ header: "x-hub-signature-256", prefix: "sha256=", encoding: "hex" })` is the one of GitHub, which signs no time. So the app never forgets the ID of such a message.
+
 ## Clean up
 
 Stop the app with Ctrl+C. This removes the database with everything in it, and both folders:

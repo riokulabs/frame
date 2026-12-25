@@ -7,9 +7,10 @@ import { roleStore } from "@unpublished/data";
 import { DatabaseError, newSignIns, strangers } from "@unpublished/database";
 import { sealed } from "../../src/run/accounts.ts";
 import { type Counts, countRequests } from "../../src/run/in-progress.ts";
-import { asStranger, enterQueue, heardOfCaller } from "../../src/run/queues.ts";
+import { asCompany, asStranger, enterQueue, heardOfCaller } from "../../src/run/queues.ts";
 import { inRequest } from "../../src/run/request-context.ts";
 import { databaseForRequest } from "../../src/run/request-database.ts";
+import { beginInLine } from "../../src/run/request-place.ts";
 import { byToken, whyRefused } from "../../src/run/serve.ts";
 
 const workspaceId = "019b0000-0000-7000-8000-00000000000a";
@@ -183,6 +184,19 @@ test("(S) the place goes to the line of whoever asks, as soon as that is known",
       assert.deepEqual([places.at(-1)?.[0], places.at(-1)?.at(-1)], [newSignIns, line], secret);
     });
   }
+});
+
+test("(S) a signed message leaves the strangers before its company is looked for", async () => {
+  const { places, counts } = linesOf();
+  await asRequest(async () => {
+    beginInLine(counts, strangers);
+    const found = await asCompany(async () => {
+      assert.deepEqual(places, [[strangers, newSignIns]]);
+      return workspaceId;
+    });
+    assert.equal(found, workspaceId);
+  });
+  assert.deepEqual(places, [[strangers, newSignIns, workspaceId]]);
 });
 
 test("(S) whoever gets no place hears the limit that is full, and whose fault it is", async () => {

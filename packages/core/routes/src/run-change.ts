@@ -15,6 +15,8 @@ export interface RouteChanges {
   savedFor(action: string, input: object): Promise<ActionAnswer | undefined>;
   /** Whether the request has a repeat key, so that its answer is saved. */
   readonly isRepeatable: boolean;
+  /** Of an answer for a signed message, only the status is kept: that is long, and the rest could hold personal data. */
+  readonly keepsStatusAlone?: boolean;
   /** Throws for an answer that the server cannot send. */
   check(answer: RouteAnswer): void;
 }
@@ -38,15 +40,17 @@ export async function runChange(
   const names = {
     params: [...placeholdersOf(route.address.parts), ...fieldsOf(route.params)],
     query: fieldsOf(route.query.form),
-    body: route.body && fieldsOf(route.body),
+    body: route.body && !isUnchecked(route) ? fieldsOf(route.body) : undefined,
   };
+  const unchecked = isUnchecked(route) ? JSON.stringify(inputs.body) : undefined;
   const change: RouteFunction = async (ctx, values) => {
     [answer, unsendable] = [undefined, undefined];
     const { data, use, now, run, later, emit, newId } = ctx;
     const given = {
       params: partOf(names.params, values),
       query: partOf(names.query, values),
-      body: names.body && partOf(names.body, values),
+      // An unchecked one is made from its text, so each try gets it anew as well.
+      body: unchecked === undefined ? names.body && partOf(names.body, values) : JSON.parse(unchecked),
     };
     const value = await route.handle(Object.freeze({ ...given, data, use, now, run, later, emit, newId }));
     try {
@@ -57,15 +61,14 @@ export async function runChange(
       if (made.status >= 400) {
         return { ok: false, code: saidNo, message: "" };
       }
-      // A cookie can be a secret, such as a sign-in, and no secret is kept.
-      const isKept = changes.isRepeatable && made.headers["set-cookie"] === undefined;
-      return { ok: true, ...(isKept && { answer: JSON.stringify(made) }) };
+      const kept = changes.isRepeatable ? keptOf(made, changes) : undefined;
+      return { ok: true, ...(kept && { answer: JSON.stringify(kept) }) };
     } catch (error) {
       unsendable = { error };
       return { ok: false, code: "system.unexpected", message: "" }; // Nobody hears this: the error itself is thrown below.
     }
   };
-  const ended = await changes.run(action, inputOf(inputs), change);
+  const ended = await changes.run(action, inputOf(route, inputs), change);
   if (ended.ok && ended.repeated) {
     return answerOfRepeat(ended);
   }
@@ -77,16 +80,25 @@ export async function runChange(
     : unsendable.error;
 }
 
+/** Nothing with a cookie: it can be a secret, such as a sign-in, and no secret is kept. */
+function keptOf(answer: RouteAnswer, { keepsStatusAlone }: RouteChanges): RouteAnswer | undefined {
+  if (keepsStatusAlone) {
+    return { status: answer.status, headers: {} };
+  }
+  return answer.headers["set-cookie"] === undefined ? answer : undefined;
+}
+
 /**
  * For a repeat of a request that is saved or still runs: what it gets, without running anything. Nothing for every other
  * request, also if it could not run at all.
  */
 export async function savedChange(
+  route: KnownRoute,
   action: string,
   changes: RouteChanges,
   inputs: CheckedInputs,
 ): Promise<RouteAnswer | RouteRefusal | undefined> {
-  const ended = await changes.savedFor(action, inputOf(inputs));
+  const ended = await changes.savedFor(action, inputOf(route, inputs));
   if (ended?.ok) {
     return answerOfRepeat(ended);
   }
@@ -94,7 +106,15 @@ export async function savedChange(
   return isThere ? new RouteRefusal(ended) : undefined;
 }
 
-const inputOf = ({ params, query, body }: CheckedInputs): object => Object.assign({}, params, query, body);
+const isUnchecked = ({ body }: KnownRoute): boolean =>
+  body !== undefined && "schema" in body && body.isUnchecked === true;
+
+/**
+ * A body that nobody checks is not in it: the types of an action have limits, such as the length of a text. They would refuse
+ * a message that is signed and right.
+ */
+const inputOf = (route: KnownRoute, { params, query, body }: CheckedInputs): object =>
+  Object.assign({}, params, query, isUnchecked(route) ? {} : body);
 /** This file wrote it. */
 const answerOfRepeat = ({ output }: Extract<ActionAnswer, { readonly ok: true }>): RouteAnswer =>
   JSON.parse(String(output["answer"]));

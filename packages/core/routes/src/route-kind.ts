@@ -4,6 +4,7 @@ import {
   closestName,
   defineKind,
   type EntryProblem,
+  type FoundSecret,
   type RegistryEntry,
   type RouteDefinition,
   safeText,
@@ -23,8 +24,11 @@ export interface RoutedApp {
   readonly edges: readonly { readonly plugin: string; readonly address: string }[];
   /** `not known` for an app that is only checked: nobody knows where it will run, so its routes answer nothing. */
   readonly mode: AppMode | "not known";
-  /** Whether some role may do this action. */
-  readonly isAllowed: (action: string) => boolean;
+  /** Whether this role, or some role, may do this action. */
+  readonly isAllowed: (action: string, role?: string) => boolean;
+  readonly isSecretReference: (text: unknown) => boolean;
+  /** By their references. What is not here was not looked for, because the app is only checked. */
+  readonly secrets?: ReadonlyMap<string, FoundSecret>;
 }
 
 type Entries = readonly RegistryEntry<RouteDefinition>[];
@@ -40,13 +44,14 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
       ...problems,
       ...routes.flatMap((route) => unknownRoles({ ...route, what: "route" }, app.roles)),
       ...routes.flatMap((route) => unknownRunsAs(route, app.roles)),
+      ...routes.flatMap((route) => [...withoutKey(route, app), ...withoutRight(route, app)]),
       ...takenTwice(routes),
       ...routes.flatMap((route) => takenByPlugin(route, app.edges)),
     ];
   },
   notes(entries, app) {
     const { routes } = readAll(entries, app);
-    const open = routes.filter(({ isOpen }) => isOpen);
+    const open = routes.filter(({ isOpen, signed }) => isOpen && signed === undefined);
     const forMembers = routes.filter(
       ({ isOpen, roles, action }) => !isOpen && roles === undefined && action === undefined,
     );
@@ -124,6 +129,46 @@ const unknownRunsAs = ({ name, file, runsAs, action }: KnownRoute, known: readon
           message: `The route ${safeText(name)} runs as ${safeValue(runsAs)}, and that is no role of the app that code can have.`,
           where: [safeText(file)],
           fix: "name a role that the app defines with defineRole.",
+        },
+      ];
+
+/** It names the route and the place of the secret, and never its text. */
+function withoutKey({ name, file, signed }: KnownRoute, { secrets, isSecretReference }: RoutedApp): EntryProblem[] {
+  if (signed !== undefined && !isSecretReference(signed.secret)) {
+    return [
+      {
+        code: "route.invalid",
+        message: `The route ${safeText(name)} does not name the place of its secret.`,
+        where: [safeText(file)],
+        fix: 'write { secret: "env:STRIPE_SECRET" } with the name of your variable, or "file:" with a full path.',
+      },
+    ];
+  }
+  const found = signed && secrets?.get(signed.secret);
+  if (signed === undefined || found === undefined || (found.ok && signed.scheme.keyFrom(found.secret.reveal()))) {
+    return [];
+  }
+  const why = found.ok ? "it cannot be a key for this signature" : found.reason;
+  return [
+    {
+      code: "route.invalid",
+      message: `The secret of the route ${safeText(name)} cannot be used: ${why}.`,
+      where: [safeText(file)],
+      fix: found.ok ? `copy the whole secret from the sender into ${safeText(signed.secret)}.` : found.fix,
+    },
+  ];
+}
+
+/** Nobody is signed in, so it is the role that has to be allowed to do the action. */
+const withoutRight = ({ name, file, signed, action, runsAs }: KnownRoute, { isAllowed }: RoutedApp): EntryProblem[] =>
+  signed === undefined || action === undefined || runsAs === undefined || isAllowed(action, runsAs)
+    ? []
+    : [
+        {
+          code: "route.invalid",
+          message: `The role ${safeValue(runsAs)} may not do ${safeText(action)}, so the route ${safeText(name)} could change nothing.`,
+          where: [safeText(file)],
+          fix: `write allow(${safeValue(action)}) in this role.`,
         },
       ];
 

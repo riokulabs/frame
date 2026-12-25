@@ -1,6 +1,7 @@
 // The rows of repeat keys: how long one counts, and what somebody hears while another request is saving it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { stored } from "@unpublished/database";
 import { makeRecordStore } from "../../src/run/run.ts";
 import type { RequestKey } from "../../src/save/save.ts";
 import { access, acme, birch, catalog, model } from "../save/support/desk.ts";
@@ -36,6 +37,24 @@ test("(S) a key counts for one workspace, caller and action, and for 24 hours un
   const ofJob = { ...nextDay, ofJob: true };
   assert.deepEqual([await answerOf(acme, ofJob, false), await save(ofJob, "second")], [first, "there"]);
   assert.deepEqual([await answerOf(acme, nextDay, true), await save(nextDay, "second")], [undefined, "new"]);
+});
+
+test("(S) the ID of a message counts for 30 days or for good, and does not look old to whoever deletes old keys", async (t) => {
+  const { database, tables } = await databaseFor(t, model);
+  const { attempt } = makeRecordStore(database, { model, tables, access, catalog });
+  const claimAfter = (days: number, keptFor: "30 days" | "always") => {
+    const now = new Date(Date.parse(day) + days * 86_400_000).toISOString();
+    return attempt(acme, ({ claimKey }) => claimKey({ ...key, key: keptFor, keptFor, now }, "message"), never);
+  };
+  assert.deepEqual([await claimAfter(0, "30 days"), await claimAfter(0, "always")], ["new", "new"]);
+  assert.deepEqual([await claimAfter(29.9, "30 days"), await claimAfter(10_000, "always")], ["there", "there"]);
+  const old = await database.read(acme, ({ build, rows }) => {
+    const before = stored("datetime", new Date(Date.parse(day) + 29 * 86_400_000 - 1).toISOString());
+    const query = build.selectFrom("sys_request_key").select("key").where("workspace_id", "=", acme);
+    return rows(query.where("saved_at", "<", before), { key: "text" });
+  });
+  assert.deepEqual(old, []);
+  assert.equal(await claimAfter(30, "30 days"), "new");
 });
 
 test("(S) while a request is saving a key, another one waits once, and hears that it is busy or what became of it", async (t) => {

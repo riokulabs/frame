@@ -2,7 +2,20 @@
 // check fails.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { around, html, id, integer, redirect, reply, route, type StandardSchema, string } from "@unpublished/contracts";
+import {
+  around,
+  html,
+  id,
+  integer,
+  redirect,
+  reply,
+  route,
+  type StandardSchema,
+  signed,
+  string,
+  stripe,
+  unchecked,
+} from "@unpublished/contracts";
 
 test("the compiler knows the parts of an address, and refuses what a route cannot state", () => {
   const lines = route("GET /projects/:project/lines/:line/:word", {
@@ -109,4 +122,39 @@ test("the compiler lets only a route with writes change records, and knows that 
   for (const value of ["", 1, true, null, undefined, { id: 1 }, [1], html`<p>`, reply(1), redirect("/")]) {
     route("POST /projects", { ...change, handle: () => value });
   }
+});
+
+test("the compiler lets code see a signed body only as far as it is checked, and only read as a role", () => {
+  const from = signed(stripe, { secret: "env:STRIPE_SECRET" });
+  const paid = route("POST /webhooks/stripe", {
+    from,
+    body: { invoice: string({ required: true }) },
+    // @ts-expect-error: nobody has checked it yet.
+    ignore: ({ body }) => body.invoice === "",
+    workspace: ({ body }) => body.invoice,
+    once: ({ body }) => body.invoice,
+    runsAs: "payments",
+    action: "project.pay",
+    writes: ["project"],
+    handle: ({ body, data }) => [body.invoice, data.project.update],
+  });
+  assert.equal(paid.name, "POST /webhooks/stripe");
+  route("POST /webhooks/stripe", {
+    from,
+    body: unchecked<{ type: string }>(),
+    ignore: ({ body }) => body.type === "ping",
+    handle: () => "",
+  });
+  // @ts-expect-error: the secret itself never stands in the code.
+  signed(stripe, { secret: "whsec_1" });
+  // @ts-expect-error: only a signed message has a company of its own.
+  route("POST /hello", { from: "anyone", workspace: () => "", handle: () => "" });
+  route("GET /numbers", {
+    from: "anyone",
+    runsAs: "reporter",
+    handle({ data }) {
+      // @ts-expect-error: a role reads here, and changes nothing.
+      return [data.project.find, data.project.create];
+    },
+  });
 });

@@ -10,10 +10,11 @@ import {
   loadApp,
   type PreparedEntries,
 } from "@unpublished/kernel";
+import { secretNamedBy } from "@unpublished/routes";
 import { accessOf, rolesIn } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
-import { type EntriesResult, entriesOf, kindsOfApp, singletonsIn, withDerived } from "./entries.ts";
+import { type EntriesResult, entriesOf, kindsOfApp, routesIn, singletonsIn, withDerived } from "./entries.ts";
 import { readOwnCode } from "./own-code.ts";
 import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
@@ -161,13 +162,20 @@ export async function prepareApp(
 /** One that is no reference is a problem of its entry, and nobody looks for it. */
 function secretsNamedIn(entries: PreparedEntries["entries"], fakes: readonly Fake[]) {
   const faked = new Set(fakes.map((fake) => ("singleton" in fake ? fake.singleton : undefined)));
-  return singletonsIn(entries)
+  const ofRoutes = routesIn(entries).flatMap(({ name, definition }) => {
+    const reference = secretNamedBy(definition);
+    return reference !== undefined && isSecretReference(reference)
+      ? [{ reference, place: `route ${name}: from.secret` }]
+      : [];
+  });
+  const ofSingletons = singletonsIn(entries)
     .filter(({ definition }) => !faked.has(definition))
     .flatMap(({ name, definition: { secrets } }) =>
       Object.entries(typeof secrets === "object" ? (secrets ?? {}) : {}).flatMap(([secret, reference]) =>
         isSecretReference(reference) ? [{ reference, place: `singleton ${name}: secrets.${secret}` }] : [],
       ),
     );
+  return [...ofRoutes, ...ofSingletons];
 }
 
 /** Who may call an entry is part of who may do what, so both belong to one step. All their problems come together. */

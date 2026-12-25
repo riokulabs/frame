@@ -26,6 +26,11 @@ export interface ActionRequest {
   readonly action: string;
   readonly input: unknown;
   readonly key?: string;
+  /**
+   * `key` is the ID of a signed message. It counts for this long and whoever asks, and also if the rest of the message is
+   * another one: some senders change a count in it when they send it again.
+   */
+  readonly once?: "30 days" | "always";
   readonly cause: "request" | "job" | "import" | "command";
 }
 

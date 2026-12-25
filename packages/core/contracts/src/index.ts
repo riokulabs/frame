@@ -188,6 +188,7 @@ export {
   around,
   Html,
   html,
+  type ReceivedRequest,
   Redirect,
   type RedirectOptions,
   Reply,
@@ -205,9 +206,19 @@ export {
   redirect,
   reply,
   route,
+  type SignatureForm,
+  type SignatureScheme,
+  type SignedBy,
+  type SignedMessage,
   type StandardIssue,
   type StandardResult,
   type StandardSchema,
+  signature,
+  signed,
+  standardWebhooks,
+  stripe,
+  type Unchecked,
+  unchecked,
 } from "./routes/routes.ts";
 export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
