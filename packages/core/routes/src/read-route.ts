@@ -22,6 +22,7 @@ import {
 import { type AddressResult, placeholdersOf, type RouteAddress, readingMethods, readRouteAddress } from "./address.ts";
 import type { InputForm, InputPlace, QueryRules } from "./input.ts";
 import { limitForm, type RequestLimit, readRequestLimit } from "./limits/limits.ts";
+import { type KnownLoad, readLoads } from "./load.ts";
 import { isSignedBy, type KnownSigned, ofMessage, readSigned } from "./signed/signed.ts";
 
 /** The merged schema of the app. */
@@ -31,6 +32,8 @@ export type RoutedModel = Parameters<typeof makeCatalog>[0];
 export interface KnownRoute {
   readonly name: string;
   readonly file: string;
+  /** The key of the plugin that brings it. Absent for a route of the app. */
+  readonly plugin?: string;
   readonly address: RouteAddress;
   /** Anybody may call it, also without a sign-in. */
   readonly isOpen: boolean;
@@ -48,6 +51,8 @@ export interface KnownRoute {
   readonly query: QueryRules;
   /** Without it, the route takes no body. */
   readonly body?: InputForm;
+  /** What runs before `handle` and gives it more. Absent for a route without any. */
+  readonly loads?: readonly KnownLoad[];
   readonly handle: (input: object) => unknown;
   /** The role that reads in place of the caller. With `writes`, the action has it. */
   readonly runsAs?: string;
@@ -107,6 +112,7 @@ const forms = {
   calls: { expected: "a list of actions", fits: Array.isArray },
   emits: { expected: "a list of events", fits: Array.isArray },
   later: { expected: "a list of jobs", fits: Array.isArray },
+  load: { expected: "a list of what load gave", fits: Array.isArray },
   handle: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
 } satisfies Record<string, Form>;
 const formNames = Object.keys(forms);
@@ -124,6 +130,7 @@ export function readRoute(entry: Entry, model: RoutedModel): RouteResult {
 
 const isReplacing = ({ definition }: Entry) => definition.kind === "replace";
 const inPlaceOf = (entry: Entry) => (isReplacing(entry) ? { replaces: true as const } : {});
+const ofPlugin = ({ owner }: Entry) => (owner === "app" ? {} : { plugin: owner });
 
 function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteResult {
   const { name, file } = entry;
@@ -159,13 +166,16 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
   checkParts(asWritten);
   checkChange(asWritten);
   checkNamesRecords(asWritten);
-  checkWhoMayCall({
-    report,
-    address,
-    isOpen,
-    hasRoles: entriesOf(written)?.has("roles") === true,
-    isChange: entriesOf(written)?.has("writes") === true,
-    place: at("roles"),
+  const has = (part: string) => entriesOf(written)?.has(part) === true;
+  const mayCall = { report, address, isOpen, hasRoles: has("roles"), isChange: has("writes"), place: at("roles") };
+  if (entry.owner === "app") {
+    checkWhoMayCall(mayCall);
+  } else {
+    checkOfPlugin({ ...mayCall, writes: at("writes") });
+  }
+  const loads = readLoads(report, at("load"), {
+    list: (good.get("load") ?? []) as readonly unknown[],
+    parts: address === undefined ? undefined : placeholdersOf(address.parts),
   });
   const roles = good.get("roles") as readonly string[] | undefined;
   if (report.found.length > 0 || address === undefined) {
@@ -179,11 +189,13 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     ...(signed && { signed }),
     asksWho: good.has("who"),
     ...inPlaceOf(entry),
+    ...ofPlugin(entry),
     ...(roles && { roles: [...roles] }),
     ...limitIn(good.get("limit")),
     params: params ?? { fields: {} },
     query: { form: query, ignoresOthers: good.has("otherQuery") },
     ...(body && { body }),
+    ...(loads.length > 0 && { loads }),
     handle: good.get("handle") as KnownRoute["handle"],
     ...(good.has("writes") && { action: String(good.get("action")) }),
     ...(good.has("runsAs") && { runsAs: String(good.get("runsAs")) }),
@@ -337,6 +349,21 @@ interface WhoMayCall extends Pick<CheckedTexts, "report" | "address"> {
   readonly isChange: boolean;
   /** Where the roles stand, or would stand. */
   readonly place: ReturnType<typeof inside>;
+}
+
+/** It does not know the roles of the app. So the app says who may call it, with a rule around it or by the right to its action. */
+function checkOfPlugin({ report, address, isOpen, hasRoles, isChange, place, writes }: OfPlugin): void {
+  if (hasRoles) {
+    const fix = "take it out. The app can write a rule around the address of the route";
+    report.refuse(place, "stands in a plugin, which does not know the roles of the app", fix);
+  }
+  if (address !== undefined && !readingMethods.includes(address.method) && !isOpen && !isChange) {
+    const what = "is missing. A route with this method may do something outside of the app, and nobody said who may";
+    report.refuse(writes, what, "name its action and what it writes, also if the list is empty");
+  }
+}
+interface OfPlugin extends WhoMayCall {
+  readonly writes: ReturnType<typeof inside>;
 }
 
 function checkWhoMayCall({ report, address, isOpen, hasRoles, isChange, place }: WhoMayCall): void {

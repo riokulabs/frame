@@ -129,7 +129,7 @@ async function runTests(settings: Settings, servers: Running[], file: string): P
 
 async function runBroken({ program, secondsToStart, report }: Settings, broken: BrokenServer): Promise<boolean> {
   const { name, kind, reason } = broken;
-  const started = await start(program, kind, secondsToStart);
+  const started = await start(program, kind, secondsToStart, report);
   const isGone = await stop(program, started);
   const { result } = started;
   const said = "problem" in result ? `${result.problem}\n${result.output}`.trim() : "it was accepted";
@@ -189,7 +189,7 @@ export async function testOnDatabases(settings: Settings): Promise<boolean> {
       return false;
     }
   }
-  const started = await Promise.all(kinds.map((kind) => start(program, kind, settings.secondsToStart)));
+  const started = await Promise.all(kinds.map((kind) => start(program, kind, settings.secondsToStart, report)));
   let failed: string[] = [];
   try {
     failed = await runAll(settings, started);

@@ -21,8 +21,19 @@ export interface AppConfig extends AppPlugins {
   mayUse?: Record<string, readonly string[]>;
   /** The collections of others whose records a plugin may keep from being deleted, in the same form (RFC 13 rule 90). */
   mayHold?: Record<string, readonly string[]>;
+  /**
+   * What the app opens of the routes of a plugin, by the name of its package and then by method and address, such as
+   * "GET /surveys/:id". It has to say the same as the route.
+   */
+  mayOpen?: Record<string, Readonly<Record<string, Opened>>>;
   /** By the key of a plugin, or `core` for the framework, as they are written there: other places can give other values. */
   settings?: Record<string, unknown>;
+}
+
+/** What is allowed at an address: who may call it, and whether it reads with the role of its plugin. */
+export interface Opened {
+  readonly from?: "anyone" | "signed";
+  readonly runsAs?: true;
 }
 
 export type LoadCode =

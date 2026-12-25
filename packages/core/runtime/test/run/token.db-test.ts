@@ -18,7 +18,31 @@ const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
 const tickets = "/api/v1/tickets";
 const files = {
   "package.json": { type: "module", version: "2027.1.3" },
-  "app.config.json": { app: "helpdesk", plugins: ["@unpublished/edge-rest"] },
+  "app.config.json": {
+    app: "helpdesk",
+    plugins: ["@unpublished/edge-rest", "notes"],
+    mayUse: { notes: ["ticket.read"] },
+  },
+  "node_modules/notes/package.json": { type: "module" },
+  "node_modules/notes/plugin.manifest.json": {
+    ...{ format: 1, key: "notes", module: "./index.js", routes: [{ name: "GET /twice" }, { name: "GET /go-on" }] },
+    runsAs: { role: "notes.system", grants: ["ticket.read"] },
+  },
+  "node_modules/notes/index.js": `import { definePlugin, route } from "@unpublished/sdk";
+    const names = ({ ticket }) => ticket.find({}).then(({ records }) => records.map(({ name }) => name), ({ code }) => code);
+    let goOn;
+    export default definePlugin({ key: "notes", contributes: [
+      route("GET /twice", { async handle({ data }) {
+        const first = await names(data);
+        const told = new Promise((resolve) => { goOn = resolve; });
+        console.log("waiting");
+        await told;
+        // The transaction of the first question stays open for 20 ms, with the rights of its beginning.
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return [first, await names(data)];
+      } }),
+      route("GET /go-on", { handle: () => { goOn(); return true; } }),
+    ] });`,
   "routes/refund.ts": `import { route } from "@unpublished/sdk";
     export const refund = route("POST /refund", { roles: ["agent"], handle: () => true });`,
   "access/attributes.ts": `import { defineAttribute } from "@unpublished/sdk";
@@ -89,8 +113,13 @@ test("S-061.4 a token works until it is stopped in another process, and the hist
   const inAddress = await get(otherPort, `${tickets}?token=${secret}&access_token=${secret}`);
   assert.deepEqual(codeOf({ ...inAddress, json: JSON.parse(inAddress.body) }), [401, "auth.required"]);
 
+  const held = ask(secret, "GET", "/twice");
+  await other.said("waiting\n");
   const stopped = await send("POST", "/api/v1/core/token/stop", { as: ana, body: { token: id } });
   assert.equal(stopped.status, 204, stopped.body);
+  // (S) A request that has begun reads nothing more, also not through a plugin that may read it.
+  assert.equal((await ask((await make(member)).secret, "GET", "/go-on")).json, true);
+  assert.deepEqual((await held).json, [["Door"], "access.denied"]);
   assert.deepEqual(codeOf(await ask(secret)), [401, "auth.token_ended"]);
   for (const text of [output.stdout, output.stderr, other.output.stdout, other.output.stderr]) {
     assert.equal(text.includes(secret.slice(4, 24)), false);
@@ -98,7 +127,7 @@ test("S-061.4 a token works until it is stopped in another process, and the hist
 });
 
 test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async (t) => {
-  const { ask, make, workspace, database, rows, change } = await desk(t);
+  const { ask, make, workspace, database, rows, change, other } = await desk(t);
   const anaId = await joined(database, workspace, ana, "agent");
   const tomId = await joined(database, workspace, tom, "agent");
   const create = (secret: string) => ask(secret, "POST", tickets, { body: { name: "Door" } });
@@ -122,6 +151,8 @@ test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async 
   assert.deepEqual(codeOf(await create(ended.secret)), [401, "auth.token_ended"]);
 
   const ofTom = await make(tomId);
+  const held = ask(ofTom.secret, "GET", "/twice");
+  await other.said("waiting\n");
   await change(({ build, run: write, workspaceId }) =>
     write(
       build
@@ -132,6 +163,8 @@ test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async 
     ),
   );
   assert.deepEqual(codeOf(await create(ofTom.secret)), [401, "auth.principal_inactive"]);
+  assert.equal((await ask((await make(anaId)).secret, "GET", "/go-on")).json, true);
+  assert.deepEqual((await held).json, [[], "access.denied"]);
 
   const { secret } = await make(anaId);
   assert.equal((await ask(secret)).status, 200);

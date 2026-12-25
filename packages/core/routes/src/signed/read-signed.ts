@@ -104,6 +104,10 @@ function schemeOf({ scheme, form }: SignedBy["scheme"]): { readonly scheme: Know
     : { what: `has the unknown scheme ${safeValue(scheme)}`, fix: "take stripe, standardWebhooks or signature" };
 }
 
+/** By which its secret is found. Two plugins can have a setting of the same name. */
+export const secretKey = (plugin: string | undefined, secret: string): string =>
+  plugin === undefined ? secret : `${plugin}:${secret}`;
+
 /** Where the secret of a route is, if it takes signed messages. */
 export function secretNamedBy({ written }: RouteDefinition): string | undefined {
   const from = isPlain(written) && "from" in written ? written.from : undefined;

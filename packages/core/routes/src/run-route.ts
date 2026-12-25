@@ -16,6 +16,7 @@ import {
 import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type InputForm, type QueryPart } from "./input.ts";
+import { loadAll, withoutLock } from "./load.ts";
 import type { FoundRoute } from "./router.ts";
 import { type CheckedInputs, type RouteChanges, runChange } from "./run-change.ts";
 import type { TakenMessage } from "./signed/signed.ts";
@@ -30,6 +31,8 @@ export interface RouteCaller {
   visitor(): Promise<RouteVisitor | undefined>;
   /** The records that they may see. */
   readonly data: ReadAccess;
+  /** The records that they may see and that the role of this plugin may see too. */
+  heldTo(plugin: string): ReadAccess;
   /** For a route with `writes`. */
   readonly changes: RouteChanges;
 }
@@ -81,13 +84,24 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   const changes = run.message?.changes ?? (route.isOpen ? undefined : await checkCaller(route, caller));
   const { params, query, body } = run.message?.inputs ?? (await checkedInputs(found, request));
   if (route.action !== undefined && changes !== undefined) {
-    return runChange(route, route.action, changes, { params, query, body });
+    const { loads, plugin } = route;
+    const services = plugin === undefined ? run.services : run.services.of(plugin);
+    return runChange(route, route.action, changes, {
+      params,
+      query,
+      body,
+      ...(loads && {
+        // Its questions belong to the transaction, which ends by itself also if whoever asked is gone.
+        load: (records: ReadAccess, values: unknown) =>
+          loadAll(loads, values, readingWith(records, { ...run, services, life: endless }, withoutLock)),
+      }),
+    });
   }
   const role = route.runsAs === undefined ? undefined : await run.asRole(route.runsAs, run.message?.company);
   if (role !== undefined) {
     await checkNamed(route, role, { params, query, body });
   }
-  const { data, use } = role ? readingWith(role.data, run) : readingFor(route, run);
+  const { data, use } = readingOf(route, role, run);
   const who = route.asksWho ? await caller?.visitor() : undefined;
   if (run.life.isOver) {
     return never(run.life); // Whoever asked was told that nothing had begun.
@@ -95,8 +109,13 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   if (!readingMethods.includes(route.address.method)) {
     request.beginOutside();
   }
-  const given = Object.freeze({ params, query, body, data, use, who });
-  const answer = routeAnswerFrom(await orRefusal(() => route.handle(given)));
+  const { loads } = route;
+  const answer = routeAnswerFrom(
+    await orRefusal(async () => {
+      const loaded = loads && (await loadAll(loads, params, readingOf(route, role, run, withoutLock)));
+      return route.handle(Object.freeze({ params, query, body, data, use, who, ...loaded }));
+    }),
+  );
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
 }
@@ -126,17 +145,35 @@ async function checkNamed({ params, query, body }: FoundRoute["route"], role: Ro
 
 type Reading = Omit<RouteRun, "request" | "asRole">;
 
+/**
+ * What the code of the route itself gets. That of a plugin is held to the rights of its plugin too, and finds only the
+ * services of its plugin. A rule of the app around it is not: it uses `readingFor`.
+ */
+function readingOf(route: FoundRoute["route"], role: RoleRights | undefined, run: Reading, as = asItIs) {
+  const { plugin, isOpen } = route;
+  if (plugin === undefined) {
+    return readingWith(role?.data ?? (isOpen ? undefined : run.caller?.data), run, as);
+  }
+  const data = role?.data ?? (isOpen ? undefined : run.caller?.heldTo(plugin));
+  return readingWith(data, { ...run, services: run.services.of(plugin) }, as);
+}
+
 /** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */
 export const readingFor = ({ isOpen }: FoundRoute["route"], run: Reading) =>
   readingWith(isOpen ? undefined : run.caller?.data, run);
+
+const asItIs = (collection: ReadCollection): ReadCollection => collection;
+const endless: RequestLife = { isOver: false, askedLate() {}, heldForGood() {} };
 
 /** Without anything to read with, each question is refused. */
 export function readingWith(
   read: ReadAccess | undefined,
   { collections, life, services }: Pick<RouteRun, "collections" | "life" | "services">,
+  as = asItIs,
 ): { readonly data: object; readonly use: UseService } {
   const asked = askedIn(life);
-  const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
+  const collectionOf = read ? (name: string) => onlyReading(read(name), asked) : noRecords(asked);
+  const data = dataOf(collections, (name) => as(collectionOf(name)));
   return { data, use: makeUse(services, data as Data) }; // Its type can also change records. What a route gets cannot.
 }
 

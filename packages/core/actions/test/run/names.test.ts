@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { type CatalogAction, defineAction, id, target } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { inputChecker } from "../../src/input/input.ts";
-import { namesIn } from "../../src/run/names.ts";
+import { bearersOf, namesIn } from "../../src/run/names.ts";
 import type { MemoryOptions } from "../support/memory-data.ts";
 import { appOf, codeOf, tom } from "../support/runner.ts";
 
@@ -179,4 +179,13 @@ test("(S) the right to an action holds for its target with the rights of whoever
   const askers = [{ kind: "member", member: "ana", roles: ["writer"] }];
   const once = [open, hidden].map((record) => [record, { name: "note.close", askers }]);
   assert.deepEqual(seen, [...once, ...once]); // Never for the field that is not the target.
+});
+
+test("(S) the action of a route of a plugin counts the rights of both, and nobody's if nobody asks any more", () => {
+  const asking = [{ kind: "member", member: "m1", roles: ["agent"] }] as const;
+  const [plugin, robot] = ["survey.system", "robot"].map((role) => ({ kind: "system", roles: [role] }));
+  assert.deepEqual(bearersOf({ heldTo: "survey.system" }, asking), [...asking, plugin]);
+  assert.deepEqual(bearersOf({ heldTo: "survey.system" }, []), []);
+  assert.deepEqual(bearersOf({ runsAs: "robot", heldTo: "survey.system" }, asking), [robot]);
+  assert.deepEqual(bearersOf({}, asking), asking);
 });

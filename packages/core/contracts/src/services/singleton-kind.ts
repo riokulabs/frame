@@ -4,7 +4,7 @@ import { safeText, safeValue } from "../safe-text.ts";
 import type { Secret } from "../settings.ts";
 import type { ServiceDefinition } from "./define-service.ts";
 import type { SingletonDefinition } from "./define-singleton.ts";
-import { nameForm, takenTwice } from "./service-kind.ts";
+import { broughtByOthers, byOwner, nameForm, takenTwice } from "./service-kind.ts";
 
 type Entry = RegistryEntry<SingletonDefinition>;
 
@@ -21,25 +21,30 @@ export interface AppWithSecrets {
   readonly secrets: ReadonlyMap<string, FoundSecret>;
 }
 export interface KnownSingletons {
-  has(singleton: SingletonDefinition): boolean;
+  /** Nothing if this owner has none. `app`, or the key of a plugin. */
+  find(owner: string, singleton: SingletonDefinition): SingletonDefinition | undefined;
 }
 
 export const singletonKind = defineKind<SingletonDefinition, KnownSingletons, AppWithSecrets>({
   kind: "singleton",
-  fromPlugins: false, // Until a plugin has a place in its code for them.
+  fromPlugins: true, // Its manifest says what stands in `pluginKinds`.
   derive: () => [],
   manifest: () => ({}),
   check: (entries, app) => {
     // Two services with one name are named by their own kind.
     const services = app.services.filter(({ name }) => entries.some((entry) => entry.name === name));
-    return [...entries.flatMap((entry) => problemsOf(entry, app)), ...takenTwice([...services, ...entries])];
+    return [
+      ...entries.flatMap((entry) => problemsOf(entry, app)),
+      ...takenTwice([...services, ...entries]),
+      ...broughtByOthers(entries),
+    ];
   },
   notes: () => [],
-  prepare: (entries) => new Set(entries.map(({ definition }) => definition)),
+  prepare: (entries) => ({ find: byOwner(entries) }),
 });
 
 function problemsOf(
-  { file, definition }: Entry,
+  { file, definition, owner }: Entry,
   { isSecretReference, secrets }: Omit<AppWithSecrets, "services">,
 ): EntryProblem[] {
   const { name, create, close, secrets: references = {} } = definition;
@@ -53,11 +58,19 @@ function problemsOf(
     const what = typeof create === "function" ? "close" : "create";
     return [invalid(`The singleton ${name} has no function ${what}.`, `write ${what} as a function.`)];
   }
+  if (owner !== "app" && definition.secrets !== undefined) {
+    const message = `The singleton ${name} of the plugin ${safeText(owner)} names secrets, and only the app can do that.`;
+    return [invalid(message, "take them out. It gets the settings of its plugin: create: ({ settings }) => ...")];
+  }
   if (typeof references !== "object" || references === null) {
     return [invalid(`The secrets of the singleton ${name} are no object.`, 'write { url: "env:NAME" }.')];
   }
   return Object.entries(references).flatMap(([secret, reference]): EntryProblem[] => {
     const which = `its secret ${safeValue(secret)}`;
+    if (secret === "settings") {
+      const fix = "give it another name.";
+      return [invalid(`The singleton ${name} has a secret with the name settings, which a plugin finds there.`, fix)];
+    }
     if (!isSecretReference(reference)) {
       // The text itself is not shown: it can be the secret.
       const fix = 'write "env:" and the name of a variable, or "file:" and a full path.';

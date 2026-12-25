@@ -11,6 +11,8 @@ const partBytes = 16_384;
 /** So often within the time it is looked whether the other side takes something. */
 const looks = 6;
 
+const isSmallBody = (body: NonNullable<Answer["body"]>) => isWhole(body) && Buffer.byteLength(body) <= partBytes;
+
 /** Any piece that is not larger goes on as it came. */
 const inSmallParts = () =>
   new Transform({
@@ -112,7 +114,10 @@ export class ConnectionExchange implements Exchange {
     const begin = (more: Readonly<Record<string, string>>) =>
       response.writeHead(status, { ...headers, ...more, ...(incoming.complete ? {} : { connection: "close" }) });
     const isEmpty = isWithoutBody(this.method, status);
-    this.#watch();
+    const isSmall = isEmpty || isSmallBody(body);
+    if (!isSmall) {
+      this.#watch();
+    }
     if (isWhole(body)) {
       begin(lengthOf(status, body));
     } else if (isEmpty) {
@@ -125,11 +130,19 @@ export class ConnectionExchange implements Exchange {
     if (!incoming.complete) {
       this.#closeSoon();
     }
-    if (isWhole(body) && !isEmpty && Buffer.byteLength(body) > partBytes) {
+    if (isWhole(body) && !isSmall) {
       this.#isGiven = true;
       void this.#sendInParts(Buffer.from(body));
     } else {
       response.end(isWhole(body) && !isEmpty ? body : undefined);
+      this.#watchIfWaiting(isSmall);
+    }
+  }
+
+  /** Nearly always, the system has taken all of a small answer by now, and nobody has to be watched. */
+  #watchIfWaiting(isSmall: boolean): void {
+    if (isSmall && this.#response.writableLength > 0) {
+      this.#watch();
     }
   }
 

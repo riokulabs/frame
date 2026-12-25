@@ -36,6 +36,7 @@ import {
   type RuledRun,
   routeKind,
   runWithRules,
+  secretKey,
   UnsendableAnswer,
   type WhyNotSigned,
 } from "@unpublished/routes";
@@ -117,8 +118,8 @@ export function findRouteIn(
 }
 
 /** The start has looked whether there is one, and whether it can be a key. */
-function keyOf({ signed }: KnownRoute, secrets: PreparedApp["secrets"]): Uint8Array | undefined {
-  const found = signed && secrets.get(signed.secret);
+function keyOf({ plugin, signed }: KnownRoute, secrets: PreparedApp["secrets"]): Uint8Array | undefined {
+  const found = signed && secrets.get(secretKey(plugin, signed.secret));
   return found?.ok ? signed?.scheme.keyFrom(found.secret.reveal()) : undefined;
 }
 
@@ -431,6 +432,16 @@ function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRe
     visitor: async () =>
       asker.kind === "member" ? reached(visitorIn(records.database, workspaceId, asker.member)) : undefined,
     data: readingAs(workspaceId, bearers, records),
+    heldTo(plugin) {
+      // A record fits only if each of them may see it.
+      const ofPlugin = { kind: "system", roles: [`${plugin}.system`] } as const;
+      const both: BearersIn = async (session) => {
+        const asking = await bearers(session);
+        // Nobody is left if the member was removed or the token stopped meanwhile. The plugin alone would read more than they may.
+        return asking.length === 0 ? [] : [...asking, ofPlugin];
+      };
+      return readingAs(workspaceId, both, records);
+    },
   };
 }
 

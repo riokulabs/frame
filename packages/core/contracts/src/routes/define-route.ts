@@ -6,6 +6,7 @@ import type { Data, ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
 import type { UseService } from "../services/services.ts";
+import type { Load, Loaded } from "./define-load.ts";
 import type { SignedBy } from "./signed.ts";
 import type { OutputOf, StandardSchema, Unchecked } from "./standard-schema.ts";
 
@@ -53,6 +54,7 @@ export interface RouteTypes {
   readonly who: "optional" | undefined;
   readonly writes: readonly string[] | undefined;
   readonly runsAs: string | undefined;
+  readonly load: readonly Load[];
 }
 type Changes<Of extends RouteTypes, Then, Otherwise> = Of["writes"] extends readonly string[] ? Then : Otherwise;
 /** An open route has no caller whose rights could count. So it reads records only with a role. */
@@ -165,6 +167,12 @@ export interface RouteCode<Of extends RouteTypes> {
   readonly query?: Of["query"];
   /** `ignore`: values behind the `?` that `query` does not name are no mistake. The code does not see them. */
   readonly otherQuery?: "ignore";
+  /**
+   * What `load` gave, such as `project`. Each one runs right before this code, in this order, and its result stands beside
+   * `params` under its name. In a route with `writes`, that is inside the transaction, and again with each try.
+   */
+  readonly load?: Of["load"] &
+    (Of["load"][number]["params"][number] extends Placeholder<Of["address"]> ? unknown : never);
   /** What the body has to be, which is JSON. Without it, a request with a body is refused. */
   readonly body?: Of["body"] & (Of["address"] extends `GET ${string}` ? never : unknown);
   /**
@@ -173,7 +181,7 @@ export interface RouteCode<Of extends RouteTypes> {
    * describe the body are sent. For more of them, make a `Response` of your own. With `writes`, it cannot be a `Response`,
    * and an answer with a status from 400 on saves nothing.
    */
-  handle(input: RouteInput<Of>): Changes<Of, NoResponse | Promise<NoResponse>, unknown>;
+  handle(input: RouteInput<Of> & Loaded<Of["load"]>): Changes<Of, NoResponse | Promise<NoResponse>, unknown>;
 }
 
 /** What `route` returns. Whoever prepares the app checks what stands in `written`. */
@@ -194,6 +202,7 @@ export function route<
   const Who extends "optional" | undefined = undefined,
   const Writes extends readonly string[] | undefined = undefined,
   const RunsAs extends string | undefined = undefined,
+  const Loads extends readonly Load[] = readonly [],
 >(
   address: Address,
   code: RouteCode<{
@@ -205,6 +214,7 @@ export function route<
     who: Who;
     writes: Writes;
     runsAs: RunsAs;
+    load: Loads;
   }>,
 ): RouteDefinition {
   return noteDefinition("route", address, { kind: "route", name: address, written: code });

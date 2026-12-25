@@ -33,6 +33,7 @@ const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   roles: async () => ["accountant"],
   visitor: async () => ({ id: "1", name: "Ada" }),
   data: (() => records) as unknown as RouteCaller["data"],
+  heldTo: () => assert.fail(),
   changes: { refusalFor: none, run: none, savedFor: none, isRepeatable: false, check: () => {} },
   ...changed,
 });

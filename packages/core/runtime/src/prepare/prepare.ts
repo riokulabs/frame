@@ -16,6 +16,7 @@ import { type Catalog, catalogOf } from "./catalog.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
 import { type EntriesResult, entriesOf, kindsOfApp, routesIn, singletonsIn, withDerived } from "./entries.ts";
 import { readOwnCode } from "./own-code.ts";
+import { secretsOfPlugins } from "./plugin-secrets.ts";
 import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
 
@@ -32,7 +33,7 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
   readonly roles: readonly string[];
   /** What the code of the app brings through the registry, such as its routes. */
   readonly entries: PreparedEntries;
-  /** Those of the singletons, by their references. */
+  /** Those of the singletons by their references, and those of signed routes by `secretKey`. */
   readonly secrets: ReadonlyMap<string, FoundSecret>;
   /** What `openDatabase` takes. Absent for an app without a collection, and for one that is checked without an address. */
   readonly database?: AppDatabase;
@@ -122,7 +123,10 @@ export async function prepareApp(
   }
   const catalog = await ran("actions", () => catalogOf(model.value.model, own.code, read.app, loaded.app));
   const named = secretsNamedIn(own.code.entries, fakes);
-  const secrets = await loaded.follow(named.map(({ reference }) => reference));
+  const secrets = new Map([
+    ...(await loaded.follow(named.map(({ reference }) => reference))),
+    ...secretsOfPlugins(read.app, loaded.app, outside),
+  ]);
   const actions = catalog.ok ? catalog.value.actions.catalog : catalog.withEveryYes;
   const access =
     actions &&

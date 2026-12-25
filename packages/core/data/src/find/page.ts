@@ -5,30 +5,43 @@ import type { Values, Wanted } from "./statement.ts";
 
 /** One row more than the limit was read. It only says that there are more. */
 export function pageOf(wanted: readonly Wanted[], rows: readonly Values[], limit: number): Page {
-  return { records: rows.slice(0, limit).map((row) => recordOf(wanted, row)), more: rows.length > limit };
+  const recordOf = recordsFor(wanted);
+  return { records: rows.slice(0, limit).map(recordOf), more: rows.length > limit };
 }
 
-function recordOf(wanted: readonly Wanted[], row: Values): FoundRecord {
-  // Only a clear yes counts.
-  const isShown = ({ needs }: Wanted) => needs.every((grants) => grants.some((grant) => row[grant] === true));
-  const restricted = wanted.filter((one) => !isShown(one)).map(({ name }) => name);
-  return {
-    ...{ id: row.id, version: row.version },
-    ...Object.fromEntries(wanted.filter(isShown).map((one) => [one.name, valueIn(one, row)])),
-    ...(restricted.length === 0 ? {} : { restricted }),
-  } as FoundRecord;
+/** What is the same for every row is worked out here, once. Who may see a field is asked in each row. */
+function recordsFor(wanted: readonly Wanted[]): (row: Values) => FoundRecord {
+  const fields = wanted.map((one) => ({ name: one.name, needs: one.needs, valueIn: readerOf(one) }));
+  return (row) => {
+    const record: Record<string, unknown> = { id: row["id"], version: row["version"] };
+    const restricted: string[] = [];
+    for (const { name, needs, valueIn } of fields) {
+      // Only a clear yes counts.
+      if (needs.every((grants) => grants.some((grant) => row[grant] === true))) {
+        record[name] = valueIn(row);
+      } else {
+        restricted.push(name);
+      }
+    }
+    if (restricted.length > 0) {
+      record["restricted"] = restricted;
+    }
+    return record as FoundRecord;
+  };
 }
 
-/** In the form that a question and an action take (RFC 14 rule 45). */
-function valueIn({ field, columns, target }: Wanted, row: Values) {
-  const [first = null, second = null] = columns.map((column) => row[column] ?? null);
+/** Gives the value in the form that a question and an action take (RFC 14 rule 45). */
+function readerOf({ field, columns, target }: Wanted): (row: Values) => Json {
+  const at = (column: string | undefined) => (row: Values) => (column === undefined ? null : (row[column] ?? null));
+  const [first, second] = [at(columns[0]), at(columns[1])];
   switch (field?.type) {
     case "relation":
-      return isLinkShown(field, first, target === undefined ? null : row[target]) ? first : { unavailable: true };
+      return (row) =>
+        isLinkShown(field, first(row), target === undefined ? null : row[target]) ? first(row) : { unavailable: true };
     case "state":
-      return stateOf(field, first);
+      return (row) => stateOf(field, first(row));
     default:
-      return valueFrom(field?.type, first, second);
+      return (row) => valueFrom(field?.type, first(row), second(row));
   }
 }
 
