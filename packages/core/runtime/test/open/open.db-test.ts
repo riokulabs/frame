@@ -10,6 +10,7 @@ import { type Database, type DatabaseOptions, expand, makeTestDatabase, openData
 import * as runtime from "@unpublished/runtime";
 import { type AppReport, type OpenOptions, openApp, type PreparedApp, prepareApp } from "@unpublished/runtime";
 import { partsOn, tablesFor } from "../../src/open/open.ts";
+import { atEnd } from "../support/at-end.ts";
 import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
@@ -64,12 +65,12 @@ const optionsFor = (name: string, reports: AppReport[] = []): OpenOptions => ({
 /** The app on a database of its own, which its migrations made. */
 async function opened(t: TestContext, app: PreparedApp, more: Partial<OpenOptions> = {}) {
   const made = await makeTestDatabase({ ...server, name: { postgres: "postgres", mariadb: "mysql" }[server.engine] });
-  t.after(made.remove);
+  atEnd(t, made.remove);
   const run = await expand({ database: { ...server, name: made.name }, history: app.history });
   assert.ok(run.ok, JSON.stringify(run));
   const reports: AppReport[] = [];
   const open = await openApp(app, { ...optionsFor(made.name, reports), ...more });
-  t.after(() => open.close());
+  atEnd(t, () => open.close());
   const teams = async () => {
     const database = await openDatabase({ ...server, name: made.name });
     try {

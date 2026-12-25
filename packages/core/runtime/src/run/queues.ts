@@ -1,7 +1,9 @@
 // In which queue for the database a request waits, from its first look at the sign-in to its end (RFC 64).
 import { type Caller, type Heard, type KnownCallers, WaitedTooLong } from "@unpublished/control-plane";
 import { refuseNow, standIn, strangers, withPlace } from "@unpublished/database";
+import type { Counts } from "./in-progress.ts";
 import { isInRequest, perRequest } from "./request-context.ts";
+import { beginInLine, movePlaceTo } from "./request-place.ts";
 
 /** Until more is known, whoever asks is a stranger. */
 export const asStranger = <T>(run: () => T): T =>
@@ -21,7 +23,9 @@ const turnOfRequest = perRequest((signal) => {
     entered = undefined;
     done(answer);
     if (answer !== undefined) {
-      standIn(answer === "counts" ? workspaceId : strangers);
+      const line = answer === "counts" ? workspaceId : strangers;
+      standIn(line);
+      movePlaceTo(line);
     }
   };
   return {
@@ -48,6 +52,7 @@ const turnOfRequest = perRequest((signal) => {
       }
       entered = { workspaceId: caller.workspaceId, done };
       standIn(queue, performance.now() - began);
+      movePlaceTo(queue);
       return true;
     },
     heard,
@@ -59,12 +64,22 @@ const turnOfRequest = perRequest((signal) => {
   };
 });
 
+/** What one server knows and counts, for all its requests. */
+export interface Entrance {
+  readonly known: KnownCallers;
+  readonly counts: Counts;
+}
+/** So many that wait for one secret count for the line of the one that asks, and any more for the strangers. */
+const mostWaiting = 20;
+
 /**
  * Before the database is asked who this is. It can wait for another request with the same secret. If that takes too long, it
- * gives `false`, and whoever asks has to hear that the server is busy. `known` is what this server remembers.
+ * gives `false`, and whoever asks has to hear that the server is busy. It gives that too if the server has no place for one more.
  */
-export const enterQueue = (known: KnownCallers, caller: Caller): Promise<boolean> =>
-  turnOfRequest().enter(known, caller);
+export async function enterQueue({ known, counts }: Entrance, caller: Caller): Promise<boolean> {
+  const { queue, waiting } = known.lineOf(caller);
+  return beginInLine(counts, waiting < mostWaiting ? queue : strangers) && turnOfRequest().enter(known, caller);
+}
 
 /** What the database said of whoever asks. Nothing: it gave no answer. Outside of a request nobody waits for it. */
 export function heardOfCaller(heard: Heard | undefined): void {

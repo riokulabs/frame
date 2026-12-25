@@ -14,6 +14,8 @@ export interface RequestFrom {
 interface FetchOptions {
   /** Has to answer the exchange, or to cut it. */
   readonly begin: (exchange: Exchange) => void;
+  /** In milliseconds, until an answer is cut of which the program takes nothing. */
+  readonly taking: number;
   readonly report: (entry: {
     readonly event: "system.unexpected";
     readonly request: string;
@@ -27,7 +29,7 @@ function refused(failure: Failure, number: string): Response {
 }
 
 /** It never rejects, because no program expects that of the code that answers its requests. */
-export function makeFetch({ begin, report }: FetchOptions) {
+export function makeFetch({ begin, report, taking }: FetchOptions) {
   return async (request: Request, from: RequestFrom): Promise<Response> => {
     try {
       if (request.signal.aborted) {
@@ -38,7 +40,7 @@ export function makeFetch({ begin, report }: FetchOptions) {
         throw Object.assign(new TypeError(message), { code: "request.body_used" });
       }
       // A program in JavaScript can leave out `from`.
-      const exchange = new RequestExchange(request, usableAddress((from as RequestFrom | undefined)?.address));
+      const exchange = new RequestExchange(request, usableAddress((from as RequestFrom | undefined)?.address), taking);
       begin(exchange);
       return await exchange.response;
     } catch (error) {

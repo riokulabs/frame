@@ -1,6 +1,6 @@
 // Lets an edge answer one request, for the workspace and the asker that the checks found (RFC 36 rules 26 to 30 and 32).
 import type { EdgeAnswer, EdgeContext, EdgeRequest, Failure, PluginCode } from "@unpublished/contracts";
-import { checkAnswer, makeLinkTo, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
+import { checkAnswer, isStream, makeLinkTo, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
 import type { EdgeAddresses, Passed } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import type { RunningRequest } from "./running-requests.ts";
@@ -52,9 +52,18 @@ export interface CallOptions<Asker> {
   readonly addTo?: (request: ExtendedRequest<Asker>) => AddToAnswer | undefined;
   readonly report: (entry: Answered | EdgeFault) => void;
   readonly whyRefused?: WhyRefused;
+  readonly mayStream?: () => boolean;
 }
 
-export function makeCallEdge<Asker>({ signInCookies, body, contextOf, addTo, report, whyRefused }: CallOptions<Asker>) {
+export function makeCallEdge<Asker>({
+  signInCookies,
+  body,
+  contextOf,
+  addTo,
+  report,
+  whyRefused,
+  mayStream,
+}: CallOptions<Asker>) {
   async function withAdded(
     answer: EdgeAnswer,
     { base, path, request, workspaceId, asker }: Passed<Asker, Edge>,
@@ -102,7 +111,8 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, addTo, rep
       };
       given = contextOf(edge.key, { workspaceId, asker, request: number });
       const context = contextFor(given, { state, running, failed, linkTo: makeLinkTo(passed.base) });
-      await send(await withAdded(await edge.answer(context, request), passed, failed));
+      const answer = await withAdded(await edge.answer(context, request), passed, failed);
+      await send(sendable(answer, running, mayStream) ?? failed({ code: "system.busy" }));
     } catch (error) {
       const known = failureIn(given, error);
       if (known === undefined && !isGone(error, signal)) {
@@ -117,6 +127,15 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, addTo, rep
       state.isOver = true;
     }
   };
+}
+
+/** Nothing for a stream that has no place. Nobody asks for one if the request has another answer already. */
+function sendable(
+  answer: EdgeAnswer,
+  { isBrokenOff }: RunningRequest,
+  mayStream: (() => boolean) | undefined,
+): EdgeAnswer | undefined {
+  return isStream(answer.body) && !isBrokenOff && mayStream?.() === false ? undefined : answer;
 }
 
 interface Own extends Pick<EdgeContext, "failed" | "linkTo"> {

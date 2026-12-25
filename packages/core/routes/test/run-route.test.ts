@@ -36,7 +36,7 @@ const bodyOf = (value: unknown): ReceivedByRoute => ({
   hasBody: async () => true,
   json: async () => ({ value }),
 });
-const running: RequestLife = { isOver: false, askedLate: none };
+const running: RequestLife = { isOver: false, heldForGood: () => {}, askedLate: none };
 
 function run(
   definition: RouteDefinition,
@@ -72,7 +72,7 @@ test("each part of the address is checked and has its type, and a refusal never 
 });
 
 test("no code of a route begins once its request is over, such as after a body that took too long", async () => {
-  const life = { isOver: false, askedLate: none };
+  const life = { isOver: false, heldForGood: () => {}, askedLate: none };
   const handle = () => assert.fail("the code of the route ran");
   const pay = route("POST /pay", { roles: ["accountant"], body: { amount: integer() }, handle });
   const json = async () => {
@@ -259,7 +259,7 @@ test("(S) a question that nobody waits for cannot end the app when it is refused
 test("(S) after the end of its request, a route hears nothing more, also through a function of its own", async (t) => {
   const uncaught = uncaughtIn(t);
   const late: string[] = [];
-  const life = { isOver: false, askedLate: () => void late.push("late") };
+  const life = { isOver: false, heldForGood: () => {}, askedLate: () => void late.push("late") };
   const open = Promise.withResolvers<boolean>();
   const heard: string[] = [];
   const definition = route("GET /members", {

@@ -63,6 +63,7 @@ test("RFC 20 rule 28: each setting has its value or its default, and the secrets
       bodyLimit: 1_048_576,
       port: 3000,
       workspaceHeader: false,
+      requestsAtOnce: 1000,
       signUp: false,
       failuresPerNetwork: 100,
       signUpsPerNetwork: 5,
