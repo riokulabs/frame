@@ -5,6 +5,7 @@ import { type Answer, type Exchange, isWhole, isWithoutBody, lengthOf } from "./
 import { begunPieces } from "./pieces.ts";
 
 export class RequestExchange implements Exchange {
+  readonly #taking: number;
   readonly method: string;
   /** Without the name of the host, as it comes over a connection. */
   readonly url: string;
@@ -21,7 +22,9 @@ export class RequestExchange implements Exchange {
   /** Shows whoever reads the pieces of the answer that something is missing. */
   #breakPieces: (() => void) | undefined;
 
-  constructor(request: Request, address: string | undefined) {
+  /** `taking`: after how many milliseconds an answer is cut of which the program takes nothing. */
+  constructor(request: Request, address: string | undefined, taking: number) {
+    this.#taking = taking;
     const { host, pathname, search } = new URL(request.url);
     const headers = Object.fromEntries(request.headers);
     headers["host"] ??= host; // A program can leave it out, because the address has it.
@@ -126,6 +129,13 @@ export class RequestExchange implements Exchange {
   #streamOf(pieces: Readable): { readonly stream: ReadableStream<Uint8Array>; readonly finished: Promise<void> } {
     const { promise: finished, resolve, reject } = Promise.withResolvers<void>();
     const iterator = pieces.iterator();
+    // Whoever wants more always waits for a piece, also while there is none. So nobody takes anything between two of them.
+    let late: NodeJS.Timeout | undefined;
+    const wait = () => {
+      late = setTimeout(() => this.cut(), this.#taking).unref();
+    };
+    void finished.catch(() => {}).then(() => clearTimeout(late));
+    wait();
     const leave = () => {
       this.#gone.abort();
       pieces.destroy();
@@ -140,6 +150,7 @@ export class RequestExchange implements Exchange {
           };
         },
         async pull(controller) {
+          clearTimeout(late);
           try {
             const { done, value } = await iterator.next();
             if (done) {
@@ -147,6 +158,7 @@ export class RequestExchange implements Exchange {
               resolve();
             } else {
               controller.enqueue(bytesOf(value));
+              wait();
             }
           } catch (error) {
             controller.error(new Error("The answer was broken off.")); // The text of the other one may hold anything.

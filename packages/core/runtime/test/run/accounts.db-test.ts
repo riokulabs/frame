@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { accountsOf, openDatabase } from "@unpublished/database";
+import { atEnd } from "../support/at-end.ts";
 import { listening, production } from "../support/example-app.ts";
 import { addressFor, development, freePort, get, isRunning, plainStart, run } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
@@ -111,7 +112,7 @@ test("somebody signs up with the code from the window, and is this user until th
 
   const [{ id: workspace } = assert.fail()] = await place.workspaces();
   const database = await openDatabase({ ...setup, name });
-  t.after(() => database.close());
+  atEnd(t, () => database.close());
   const member = await addMember(database, workspace, { user, roles: ["agent"], known: ["agent"] });
   assert.equal((await browser.post(door))[0], 201);
   const authors = await database.read(workspace, ({ build, rows }) =>
@@ -159,7 +160,7 @@ test("(S) an address that is taken gets the same answer, and the window shows no
   const browser = await browserAt(place.port, app);
   // Not by asking: that counts for this mail too, which goes out once in an hour (RFC 52 rule 13).
   const database = await openDatabase({ ...setup, name: place.name });
-  t.after(() => database.close());
+  atEnd(t, () => database.close());
   await accountsOf(database).addUser(ana);
   const before = app.output.stderr.length;
   assert.deepEqual(await browser.post("/.auth/sign-up", { address: ana }), [200, { sent: true }]);

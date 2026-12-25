@@ -44,5 +44,9 @@ export const isWithoutBody = (method: string, status: number): boolean =>
 export const lengthOf = (status: number, body: string | Uint8Array): Readonly<Record<string, string>> =>
   status === 204 || status === 304 ? {} : { "content-length": String(Buffer.byteLength(body)) };
 
+/** An answer in pieces, which can last as long as it likes. */
+export const isStream = (body: unknown): boolean =>
+  body !== undefined && typeof body !== "string" && !(body instanceof Uint8Array);
+
 export const isWhole = (body: NonNullable<Answer["body"]>): body is string | Uint8Array =>
   typeof body === "string" || body instanceof Uint8Array;

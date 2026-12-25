@@ -135,6 +135,23 @@ test("200 requests of two people at once: each gets only their own tickets, over
   assert.ok(seen.open === 3 || seen.open === 4, String(seen.open));
 });
 
+test("whoever gets no connection of the pool hears that the app is busy, and each another time to come back", async (t) => {
+  const { send, workspace, database, holdAt } = await started(t, known, { APP__CORE__DATABASE_CONNECTIONS: "1" });
+  await joined(database, workspace, ana, "agent");
+  const held = holdAt("sys_member_role");
+  const first = send("GET", "/api/v1/tickets", { as: ana });
+  const letGo = await held;
+  const refused = await Promise.all(Array.from({ length: 12 }, () => send("GET", "/api/v1/tickets", { as: ana })));
+  letGo();
+  assert.equal((await first).status, 200);
+  // Without the word of the pool, it would be `workspace.unavailable`, and one second for all.
+  for (const answer of refused) {
+    assert.deepEqual(codeOf(answer), [503, "system.busy"]);
+  }
+  const seconds = refused.map(({ headers }) => Number(headers["retry-after"]));
+  assert.ok(seconds.every((after) => after >= 1 && after <= 5) && new Set(seconds).size > 1, String(seconds));
+});
+
 test("(S) an edge finds neither the asker nor the workspace, and its context is of no use after the answer", async (t) => {
   const { send, workspace, database, rows } = await started(t);
   const member = await joined(database, workspace, ana, "agent");

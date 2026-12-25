@@ -2,7 +2,7 @@
 import type { Server } from "node:http";
 import type { Socket } from "node:net";
 import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
-import { ConnectionExchange, type Exchange, problemOf } from "../answer/answer.ts";
+import { ConnectionExchange, type Exchange, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
 import {
   type Checked,
   type FindRoute,
@@ -48,6 +48,8 @@ const defaults = {
   closing: 2_000,
   /** Until a request without an answer is broken off. */
   answer: 30_000,
+  /** Until an answer is cut of which the other side takes nothing. Shorter, it would hit an ordinary phone with a bad line. */
+  taking: 120_000,
   ...stopLimits,
 };
 
@@ -79,6 +81,15 @@ export interface ServerOptions<Asker>
   /** Counts in development alone (RFC 45 rule 1). Without it, nobody can sign in with a password. */
   readonly signingIn?: { readonly accounts: Accounts; readonly sendMail: (mail: AccountMail) => Promise<void> };
   readonly report: (entry: HttpReport) => void;
+  /** Why the request that runs now got no connection to the database. */
+  readonly whyRefused?: WhyRefused;
+  /**
+   * Whether there is a place for one more request in progress. It is asked after the first checks, and before the body is
+   * read or any code runs.
+   */
+  readonly mayBegin?: () => boolean;
+  /** The same for an answer that is a stream, right before its first byte. */
+  readonly mayStream?: () => boolean;
   /** Runs everything for one request, from its checks to its answer. `signal` is aborted when nobody waits any more. */
   readonly around?: (request: AroundRequest, run: () => Promise<void>) => Promise<void>;
   /** For tests. */
@@ -87,6 +98,8 @@ export interface ServerOptions<Asker>
 export interface AroundRequest {
   readonly number: string;
   readonly signal: AbortSignal;
+  /** Fulfilled when nothing more is sent, whether all of the answer was or not. */
+  readonly closed: Promise<void>;
 }
 export interface HttpServer {
   /** The same answer as over a connection. It never rejects. A signal of the request that is aborted ends the work behind it. */
@@ -123,7 +136,7 @@ function entranceOf<Asker>(
     inDevelopment && options.signingIn
       ? makeSigningIn({
           ...{ ...options.signingIn, mode: "development", port: core.port },
-          ...{ signUp: core.signUp ?? false, body, report },
+          ...{ signUp: core.signUp ?? false, body, report, whyRefused: options.whyRefused },
           senderOf,
         })
       : undefined;
@@ -184,10 +197,33 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
       return;
     }
     running.headers = (checked.passed ?? checked.routed ?? checked.signingIn)?.headers ?? {};
+    if (checked.passed !== undefined && exchange.signal.aborted) {
+      // Whoever asked has left since. The code of the edge would run for nobody, and count nowhere. A route sees to that
+      // itself. Nobody reads this answer, but a program that ended its own request still waits until there is one.
+      const { headers, ...answer } = problemOf({ code: running.codeIfOver }, { request: number });
+      await exchange.send({ ...answer, headers: { ...headers, ...running.headers } });
+      return;
+    }
+    await passOn(checked, running);
+  }
+
+  async function passOn(checked: Checked<Asker, Edge>, running: RunningRequest): Promise<void> {
+    const { number, exchange } = running;
+    if (!("answer" in checked) && options.mayBegin?.() === false) {
+      const full = problemOf(withReason({ code: "system.busy" }, options.whyRefused), { request: number });
+      await exchange.send({ ...full, headers: { ...full.headers, ...running.headers } });
+      return;
+    }
     if (checked.passed !== undefined) {
       await callEdge(checked.passed, running);
     } else if (checked.routed !== undefined) {
-      await callRoute(checked.routed, running, { limits: body, signInCookies, senderOf });
+      await callRoute(checked.routed, running, {
+        limits: body,
+        signInCookies,
+        senderOf,
+        whyRefused: options.whyRefused,
+        mayStream: options.mayStream,
+      });
     } else if (checked.signingIn !== undefined) {
       await signingIn?.answer(checked.signingIn, exchange, number);
     } else {
@@ -198,7 +234,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     seeProxy(exchange);
     const { around = (_, run) => run() } = options;
     requests.begin(exchange, (running) =>
-      around({ number: running.number, signal: exchange.signal }, () => respond(running)),
+      around({ number: running.number, signal: exchange.signal, closed: exchange.closed }, () => respond(running)),
     );
   }
   const servers: Server[] = [];
@@ -209,9 +245,9 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   const stop = makeStop({ servers, sockets, requests, limits, closesAtOnce, onClosed });
   return {
     ...(link && { window: link.window() }),
-    fetch: makeFetch({ begin, report }),
+    fetch: makeFetch({ begin, report, taking: limits.taking }),
     listener: makeListener({
-      ...{ begin, closing: limits.closing },
+      ...{ begin, limits },
       hasAddress: makeHasAddress({
         ...{ edges: options.edges, workspaces: core.workspaces, hasLink: link !== undefined },
         signInAddresses: signingIn?.addresses ?? [],
@@ -224,7 +260,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
         port: core.port,
         inDevelopment,
         answer(incoming, response) {
-          begin(new ConnectionExchange(incoming, response, limits.closing));
+          begin(new ConnectionExchange(incoming, response, limits));
         },
         onConnection: (socket) => sockets.add(socket.once("close", () => sockets.delete(socket))),
         onError: (error) => report({ event: "system.unexpected", error }),

@@ -1,31 +1,34 @@
 // Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2, 4 and 9).
 import type { Asker } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
-import { type KnownCallers, knownCallers } from "@unpublished/control-plane";
+import { knownCallers } from "@unpublished/control-plane";
 import { readSecret } from "@unpublished/data";
+import { refusedOfNow, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
 import { errorShower, type ShownError } from "../observe/observe.ts";
 import { type RunningServices, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { edgesOf } from "./edge-context.ts";
+import { countRequests } from "./in-progress.ts";
 import type { OpenedDatabase } from "./open.ts";
-import { asStranger, enterQueue, heardOfCaller } from "./queues.ts";
+import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { Reporter } from "./reporter.ts";
 import { inRequest, outsideRequests } from "./request-context.ts";
+import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, refusalIn } from "./routes.ts";
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
 export const byToken =
-  (open: Pick<OpenedDatabase, "tokens" | "tokenKey"> | undefined, known: KnownCallers): WhoAsks =>
+  (open: Pick<OpenedDatabase, "tokens" | "tokenKey"> | undefined, entrance: Entrance): WhoAsks =>
   async ({ bearer }) => {
     if (open === undefined || bearer === undefined) {
       return { kind: "nobody", code: "auth.required" };
     }
     // An invented one waits in no queue, and nothing is remembered of it.
     const workspaceId = readSecret(bearer, open.tokenKey)?.workspaceId;
-    if (workspaceId !== undefined && !(await enterQueue(known, { secret: bearer, workspaceId, seal: "token" }))) {
+    if (workspaceId !== undefined && !(await enterQueue(entrance, { secret: bearer, workspaceId, seal: "token" }))) {
       return { kind: "nobody", code: "system.busy" };
     }
     const answer = await open.tokens.whoAsks(bearer).catch((error: unknown) => {
@@ -39,6 +42,29 @@ export const byToken =
     heardOfCaller("counts");
     return answer;
   };
+
+const requestsAtOnce = "core.requestsAtOnce";
+/** No place among those in progress, or no connection to the database. */
+export function whyRefused() {
+  const refusal = refusedPlace();
+  return refusal === undefined
+    ? refusedOfNow()
+    : { isShort: false, takesTooMuch: refusal === "share", limit: requestsAtOnce };
+}
+
+const minuteMs = 60_000;
+/** Each request could say it again. */
+function onceAMinute(tell: (whose: RunsOn) => void): (whose: RunsOn) => void {
+  const told = new Map<string, number>();
+  return (whose) => {
+    const name = `${whose.route ?? ""} ${whose.plugin ?? ""}`;
+    const now = performance.now();
+    if (now - (told.get(name) ?? -minuteMs) >= minuteMs) {
+      told.set(name, now);
+      tell(whose);
+    }
+  };
+}
 
 export interface AppServer {
   /** It does not listen yet. */
@@ -56,19 +82,28 @@ export function serve(
   whoAsks?: WhoAsks,
 ): AppServer {
   const { app } = prepared;
-  const known = knownCallers();
-  const signingIn = signingInOf(prepared, open, known, (mail) => reporter.mail(mail));
+  const counts = countRequests(app.core.get<number>("requestsAtOnce"));
+  const runsOn = onceAMinute((whose) => reporter.runsOn(whose));
+  const entrance = { known: knownCallers(), counts };
+  const signingIn = signingInOf(prepared, open, entrance, (mail) => reporter.mail(mail));
   const show = errorShower(app);
   const failed = (singleton: string, error: ShownError) => reporter.failure({ singleton }, error);
   const services = servicesOf(prepared, { outsideRequests, failed });
-  const { ways, runner } = edgesOf(prepared, open, services, ({ action, error }) =>
-    reporter.failure({ action }, error),
+  const { ways, runner } = edgesOf(
+    prepared,
+    open,
+    services,
+    ({ action, error }) => reporter.failure({ action }, error),
+    runsOn,
   );
   const server = makeServer<Asker>({
     core: settingsOf(app),
     inDevelopment: app.mode.mode === "development",
     signInCookies: [],
-    whoAsks: whoAsks ?? byToken(open, known),
+    whoAsks: whoAsks ?? byToken(open, entrance),
+    whyRefused,
+    mayBegin: () => beginInLine(counts, strangers),
+    mayStream: beginStream,
     report(entry) {
       if (entry.event === "system.unexpected") {
         reporter.failure("edge" in entry ? { plugin: entry.edge } : {}, show(entry.error));
@@ -82,11 +117,15 @@ export function serve(
       inRequest(
         request,
         ({ error, ...entry }) => reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) }),
-        () => asStranger(run),
+        () => {
+          closeWith(request.closed);
+          return asStranger(run);
+        },
       ),
     ...ways,
     findRoute: findRouteIn(prepared, open, {
       ...{ show, runner, services },
+      runsOn,
       warn: (warning) => app.mode.mode === "development" && reporter.warnings([warning]),
       report: ({ route, rule, error, known }) =>
         reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known),

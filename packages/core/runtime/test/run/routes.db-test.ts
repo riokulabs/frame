@@ -249,3 +249,48 @@ test("a caller who leaves is no fault of the route, whose code then gets no more
   assert.equal((await get(port, "/.ready")).status, 200);
   assert.doesNotMatch(output.stderr, /GET \/slow (?:had|asked)/u);
 });
+
+async function until(isSo: () => boolean | Promise<boolean>): Promise<void> {
+  const end = performance.now() + 10_000;
+  while (!(await isSo())) {
+    assert.ok(performance.now() < end, "it never came");
+    await pause(20);
+  }
+}
+
+test("(S) a server that is full of slow calls takes no other one, and all places are free once they have ended", async (t) => {
+  const app = await started(t, undefined, { APP__CORE__REQUESTS_AT_ONCE: "10" }, files);
+  await addMember(app.database, app.workspace, { user: ana, roles: ["accountant"], known: Object.values(roles) });
+  const waiting = () => app.output.stdout.split("waiting\n").length - 1;
+  for (const round of [1, 2]) {
+    // One more than ten: a line with fewer than 20 still gets in, until there are a tenth more.
+    const slow = Array.from({ length: 11 }, () => app.send("GET", "/slow", { as: ana }));
+    await until(() => waiting() === 11 * round);
+    const { status, json } = await app.send("GET", "/twice", { as: ana });
+    assert.deepEqual([status, json.code], [503, "system.busy"]);
+    app.tell("goOn");
+    assert.deepEqual(
+      (await Promise.all(slow)).map((one) => one.status),
+      Array.from({ length: 11 }, () => 200),
+    );
+  }
+  // Whoever hangs up keeps the place as long as the code runs. Once it asks for records, it never hears anything again.
+  const callers = Array.from({ length: 11 }, () => {
+    const caller = request({
+      host: "127.0.0.1",
+      port: app.port,
+      path: "/slow",
+      headers: { Authorization: `Bearer ${ana}` },
+    });
+    caller.on("error", () => {}).end();
+    return caller;
+  });
+  await until(() => waiting() === 33);
+  for (const caller of callers) {
+    caller.destroy();
+  }
+  await pause(100);
+  assert.equal((await app.send("GET", "/twice", { as: ana })).status, 503, "their code still runs");
+  app.tell("goOn");
+  await until(async () => (await app.send("GET", "/twice", { as: ana })).status === 200);
+});

@@ -46,6 +46,7 @@ import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
 import { nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
+import { duringRequest, holdForGood, type RunsOn } from "./request-place.ts";
 
 export interface RouteFailure {
   /** As the log names it. */
@@ -56,6 +57,8 @@ export interface RouteFailure {
   readonly known?: KnownCause;
 }
 export interface RouteOptions {
+  /** Its code still runs 30 seconds after the end of the answer. */
+  readonly runsOn: (whose: RunsOn) => void;
   /** Something that its author should know, in development. */
   readonly warn: (warning: EntryProblem) => void;
   readonly show: (error: unknown) => ShownError;
@@ -128,7 +131,7 @@ function onceForEach(warn: RouteOptions["warn"]): RuledRun["keepingIgnored"] {
 
 /** What one request reaches in the database. */
 interface RequestRecords extends RequestDatabase {
-  readonly read: ReturnType<typeof makeRecordStore>["read"];
+  readonly store: ReturnType<typeof makeRecordStore>;
 }
 
 function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => RequestRecords {
@@ -136,7 +139,7 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
   const options = { model, tables: tablesFor(app, database.engine), access: app, catalog: actions.catalog };
   return perRequest((signal) => {
     const request = databaseForRequest(database, signal);
-    return { ...request, read: makeRecordStore(request.database, options).read };
+    return { ...request, store: makeRecordStore(request.database, options) };
   });
 }
 
@@ -150,13 +153,14 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
 
 function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
   const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
-  const { show, report } = options;
+  const { show, report, runsOn } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
     get isOver() {
       return ended !== undefined;
     },
+    heldForGood: holdForGood,
     askedLate() {
       // Whoever left could not wait until all questions were asked. That is no mistake of the author.
       if (ended === "answered" && !isReported) {
@@ -169,30 +173,42 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
     memberOf: async (user, workspaceId) => records?.memberOf(user, workspaceId),
     async answer(request, member): Promise<RouteOutcome> {
       nameRequest({ route: nameInLog });
+      // `http` begins no action any more for whoever has left, and never answers this.
+      const runUntilLeft: RouteRequest["run"] = (action, begin) => {
+        if (ended === "left") {
+          holdForGood();
+        }
+        return request.run(action, begin);
+      };
       const caller = member &&
         records &&
-        runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
-      return runWithRules(found, {
-        request,
-        life,
-        collections,
-        services,
-        rules,
-        keepingIgnored,
-        counts,
-        who: () => countedAs(member?.asker, () => request.sender()),
-        ...(caller && { caller, workspace: member.workspaceId }),
-        now: new Date().toISOString(),
-        statusOf: (code) => statusOf(code).status,
-        failed(error, rule) {
-          const { failure, isFault, known } = whatFailed(error);
-          if (isFault) {
-            const name = rule && { rule: ruleInLog(rule) };
-            report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
-          }
-          return failure;
-        },
-      });
+        runner && {
+          ...callerOf(member, records),
+          changes: changesOf(runner, member, records, { ...request, run: runUntilLeft }),
+        };
+      const run = () =>
+        runWithRules(found, {
+          request,
+          life,
+          collections,
+          services,
+          rules,
+          keepingIgnored,
+          counts,
+          who: () => countedAs(member?.asker, () => request.sender()),
+          ...(caller && { caller, workspace: member.workspaceId }),
+          now: new Date().toISOString(),
+          statusOf: (code) => statusOf(code).status,
+          failed(error, rule) {
+            const { failure, isFault, known } = whatFailed(error);
+            if (isFault && !records?.isBecauseLeft(error)) {
+              const name = rule && { rule: ruleInLog(rule) };
+              report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
+            }
+            return failure;
+          },
+        });
+      return duringRequest(run, () => runsOn({ route: nameInLog }));
     },
     failed(error) {
       report({ route: nameInLog, error: show(error), ...(error instanceof RefusedAnswer && { known: error }) });
@@ -241,17 +257,14 @@ function changesOf(
   { repeatKey: key, check, run }: Pick<RouteRequest, "repeatKey" | "check" | "run">,
 ): RouteChanges {
   const from = { workspaceId, asker, cause: "request" } as const;
+  // The right, the key and the named records are asked for in the transaction that the request has already.
+  const before = records.beforehand(records.store, { workspaceId, asker });
   return {
-    async refusalFor(action) {
-      // The runner takes a connection of its own. A request holds only one at a time.
-      await records.renew();
-      return runner.refusalFor({ ...from, action });
-    },
+    refusalFor: (action) => runner.refusalFor({ ...from, action }, before),
     run: (action, input, change) =>
-      run(action, () => runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change)),
+      run(action, () => runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change, before)),
     async savedFor(action, input) {
-      await records.renew(); // As for the right.
-      const saved = await runner.savedFor({ ...from, action, input, ...(key !== undefined && { key }) });
+      const saved = await runner.savedFor({ ...from, action, input, ...(key !== undefined && { key }) }, before);
       // As at every repeat: whoever is broken off after this must not hear that nothing was saved.
       return saved?.ok ? run(action, async () => saved) : saved;
     },
@@ -263,7 +276,7 @@ function changesOf(
 function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): Omit<RouteCaller, "changes"> {
   const bearers = records.bearersOf(asker);
   const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> =>
-    reached(question(records.read(workspaceId, bearers)(name)));
+    reached(question(records.store.read(workspaceId, bearers)(name)));
   const collectionOf = (name: string): ReadCollection => ({
     get: (id, options) => ask(name, (collection) => collection.get(id, options)),
     find: (question, options) => ask(name, (collection) => collection.find(question, options)),

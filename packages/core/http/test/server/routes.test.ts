@@ -285,3 +285,55 @@ test("(S) a page that asks who is signed in hears of a member of this company, a
   assert.deepEqual(members.at(-1), { workspaceId: "ws-acme", asker: "Ada" });
   assert.equal(events.filter((event) => event === "end").length, 5);
 });
+
+test("a request that got no connection hears whose fault it is, when to come back, and nothing of others", async (t) => {
+  let why: { isShort: boolean; takesTooMuch: boolean } | undefined;
+  const { ask } = await withRoutes(t, { whyRefused: () => why }, async () => ({
+    failure: { code: "system.busy", message: "A" },
+  }));
+  const refused = async (from: string) => {
+    const { status, headers, body } = await ask(from);
+    const { request: _, title: _title, fix: _fix, ...shown } = JSON.parse(body);
+    return { ...shown, status, after: Number(headers["retry-after"]) };
+  };
+  for (const [isShort, takesTooMuch, code, [least, most]] of [
+    [false, false, "system.busy", [1, 5]],
+    [true, false, "system.busy", [2, 10]],
+    [false, true, "limit.exceeded", [1, 5]],
+    [true, true, "limit.exceeded", [2, 10]],
+  ] as const) {
+    why = { isShort, takesTooMuch };
+    const seen = new Set<number>();
+    for (let time = 0; time < 40; time += 1) {
+      const { after, ...shown } = await refused("GET /hello");
+      const status = takesTooMuch ? 429 : 503;
+      assert.deepEqual(shown, { code, status, retry: true, ...(takesTooMuch && { limit: "core.turns" }) });
+      assert.ok(after >= least && after <= most, `${after}`);
+      seen.add(after);
+    }
+    assert.ok(seen.size > 1, "not all at the same moment");
+  }
+  // It had its connections, so something else was in the way.
+  why = undefined;
+  assert.deepEqual(await refused("GET /hello"), { code: "system.busy", status: 503, retry: true, after: 1 });
+});
+
+test("(S) whoever may have caused something outside of the app is never told to send it again for want of a connection", async (t) => {
+  for (const code of ["system.busy", "workspace.unavailable"]) {
+    for (const why of [undefined, { isShort: false, takesTooMuch: false }, { isShort: true, takesTooMuch: true }]) {
+      let hasBegun = true;
+      const answer = async (request: RouteRequest): Promise<RouteOutcome> => {
+        if (hasBegun) {
+          request.beginOutside(); // Such as taking money at another service. A GET never says so.
+        }
+        return { failure: { code } };
+      };
+      const { ask } = await withRoutes(t, { whyRefused: () => why }, answer, ["POST"]);
+      const paid = await ask("POST /hello");
+      const { code: heard, retry } = JSON.parse(paid.body);
+      assert.deepEqual([heard, retry, paid.headers["retry-after"]], ["system.outcome_unknown", false, undefined]);
+      hasBegun = false; // Refused before its first line, or a GET.
+      assert.equal(JSON.parse((await ask("POST /hello")).body).retry, true);
+    }
+  }
+});

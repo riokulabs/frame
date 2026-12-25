@@ -129,7 +129,7 @@ export class AppLife {
       history,
       keys,
       (code) => reporter.signFailure(code),
-      (few) => reporter.fewMonths(few),
+      (problem) => reporter.nightProblem(problem),
     );
     return waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
   }
