@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { DataError, roleStore } from "@unpublished/data";
 import { openApp, prepareApp } from "@unpublished/runtime";
 import { ana, joined, started, tom } from "../support/app-with-rest.ts";
+import { atEnd } from "../support/at-end.ts";
 import { setup } from "../support/watched-server.ts";
 
 const byName = { sort: ["name"] };
@@ -27,7 +28,7 @@ test("RFC 33 rule 16: find answers like REST, field by field, with the roles tha
   const app = await openApp(prepared.value, {
     ...{ database: { ...setup, name }, principalsOf: roleStore.principalsOf, report: () => {} },
   });
-  t.after(() => app.close());
+  atEnd(t, () => app.close());
   const find = (member: string, question: object) =>
     app.find({ workspaceId, asker: { kind: "member", member }, question: { from: "ticket", ...question } });
 

@@ -4,6 +4,7 @@ import { type TestContext, test } from "node:test";
 import { expand, makeTestDatabase, readHistory } from "@unpublished/database";
 import { attemptsToOpen } from "../../src/run/open.ts";
 import { waitUntilOpen } from "../../src/run/wait.ts";
+import { atEnd } from "../support/at-end.ts";
 import { appWith, example, migrated } from "../support/example-app.ts";
 import { engine, first, server, setup, watched } from "../support/watched-server.ts";
 
@@ -13,7 +14,7 @@ async function databaseAndHistory(t: TestContext) {
   const read = await readHistory(await migrated(await appWith(example)));
   assert.ok(read.ok);
   const { name, remove } = await makeTestDatabase({ ...setup, name: first }, []);
-  t.after(remove);
+  atEnd(t, remove);
   const { history } = read;
   return {
     name,

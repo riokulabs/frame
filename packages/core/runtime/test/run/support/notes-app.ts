@@ -16,6 +16,7 @@ import {
   tryAgain,
 } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
+import { atEnd } from "../../support/at-end.ts";
 
 const { TEST_DATABASE: text } = process.env;
 if (text === undefined) {
@@ -71,9 +72,9 @@ async function openFor(t: TestContext): Promise<Database> {
     name: engine === "postgres" ? "postgres" : "mysql",
   };
   const { name, remove } = await makeTestDatabase(options, tables);
-  t.after(remove);
+  atEnd(t, remove);
   const database = await openDatabase({ ...options, name, max: 3, keyOf: keyOf(tables) });
-  t.after(() => database.close(AbortSignal.timeout(2000)));
+  atEnd(t, () => database.close(AbortSignal.timeout(2000)));
   return database;
 }
 const built = tablesOf(engine, model);
