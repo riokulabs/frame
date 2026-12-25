@@ -90,6 +90,10 @@ function readBytes(request: BodySource, limits: BodyLimits, goOn?: () => void): 
       reject(used()); // By the program that handed in the request. It would never end again.
       return;
     }
+    if (request.readableEnded) {
+      resolve(new Uint8Array()); // Read before as well, and there was nothing in it.
+      return;
+    }
     if (Number(request.headers["content-length"] ?? 0) > limits.bytes) {
       reject(tooLarge());
       return;

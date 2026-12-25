@@ -23,6 +23,9 @@ class GuestExchange extends ConnectionExchange {
   }
 
   override closeAfterAnswer(): void {}
+
+  /** Node.js has done it already, before it hands on the request. */
+  override goOn(): void {}
 }
 
 /** Express cuts `url` where the app is mounted, and keeps the whole address beside it. */
