@@ -1,6 +1,6 @@
 // `member add`: a member with roles, for trying out an app in development (RFC 38 rule 25, RFC 50 rule 5).
 import type { Settings } from "@unpublished/contracts";
-import { addMember, MemberError, userOf, WorkspaceError } from "@unpublished/control-plane";
+import { addMember, MemberError, UnknownPlacementError, userOf, WorkspaceError } from "@unpublished/control-plane";
 import {
   accountsOf,
   type Database,
@@ -12,7 +12,7 @@ import {
   openDirectory,
   readHistory,
 } from "@unpublished/database";
-import { quoted, readApp } from "@unpublished/kernel";
+import { quoted } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
 import { checkValue, coreMember } from "@unpublished/schema";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
@@ -21,7 +21,7 @@ import { forAppCode, has, inChild, isTexts } from "../child.ts";
 import { databaseProblem } from "../database-problem.ts";
 import type { Command } from "../options.ts";
 import { program } from "../program.ts";
-import { targetOf } from "../target.ts";
+import { targetOfApp } from "../target.ts";
 
 /** In the form that `--as` takes. */
 type Added = {
@@ -67,7 +67,8 @@ function wantedIn({ roles, name, address, workspace }: Readonly<Record<string, u
 }
 
 /** `addMember` does not look whether there is such a workspace, so this has to come before it. */
-function workspaceIn(
+/** Exported for its test. */
+export function workspaceIn(
   rows: readonly DirectoryRow[],
   wanted: string | undefined,
 ): { readonly id: string } | { readonly problem: CliProblem } {
@@ -89,6 +90,10 @@ function workspaceIn(
     const message = `The app has no workspace${wanted === undefined ? " that is ready" : ` ${quoted(wanted)}`}.`;
     const fix = 'look at the name. If the app has only one workspace, leave "--workspace" out.';
     return { problem: { code, where: ["command line: --workspace"], message, fix } };
+  }
+  if (one.placement !== undefined) {
+    const { code, message } = new UnknownPlacementError(one);
+    return { problem: { code, where: [], message, fix: "run this with a newer release of the app." } };
   }
   return { id: one.id };
 }
@@ -197,12 +202,7 @@ export const memberAdd: Command<Added> = {
     },
   },
   async run({ folder, options }) {
-    const app = await readApp(folder);
-    if (!app.ok) {
-      return failed(app.problems);
-    }
-    const { settings = {} } = app.app.config;
-    const read = await targetOf({ folder, settings, needed: ["databaseUser"] }, process.env);
+    const read = await targetOfApp(folder);
     if (!read.ok) {
       return failed(read.problems);
     }

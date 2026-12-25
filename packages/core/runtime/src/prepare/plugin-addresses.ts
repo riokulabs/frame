@@ -42,14 +42,20 @@ function described(app: LoadedApp, name: string, describe: () => Description | u
         ),
       };
     }
+    if (result !== undefined && !result.routes.every(({ address }) => isWithMethod.test(address))) {
+      throw new TypeError("An address has another form."); // Told below, without what the plugin gave.
+    }
     return { routes: result?.routes, problems: [] };
   } catch (error) {
     const { at } = errorShower(app)(error);
     const where = typeof at === "string" ? [plugin] : at;
-    const message = `The function describe of ${plugin} gave an error, so nobody knows its addresses.`;
+    const message = `The function describe of ${plugin} gave an error or a wrong form, so nobody knows its addresses.`;
     return { problems: [problem("plugin.describe_failed", message, where, "tell the author of the plugin.")] };
   }
 }
+
+/** Such as "GET /api/v1/tickets/{id}". */
+const isWithMethod = /^[A-Z]+ \/\S*$/u;
 
 /** `address` has the method in front. */
 const isAt = (above: string, address: string): boolean => {

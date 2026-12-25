@@ -147,6 +147,13 @@ test("(S) nobody reaches the old address in another way, and what is left is nam
       "POST /api/v1/projects/.query is closed, and whoever has the right project.read still gets there by: GET /api/v1/projects.",
     ],
   );
+  // A route that calls the old action is no other way to the address where it stands.
+  const calling = { writes: [], action: "project.clean", calls: ["project.delete"], handle } as const;
+  const inPlace = changed(replace(`DELETE ${one}`, calling));
+  assert.deepEqual(
+    routeKind.notes(inPlace.own, inPlace.known).filter(({ code }) => code === "route.other_ways"),
+    [],
+  );
   // Files can be loaded in any order.
   const adding = changed(extend(`GET ${one}`, { after }), extend("GET /api/v1/projects/:other", { after })).known;
   const late = routeKind.prepare([], { ...adding, changes: adding.changes.toReversed() }).changed;

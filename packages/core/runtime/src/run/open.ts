@@ -1,7 +1,7 @@
 // Opens the database of an app before its plugins start, and closes it after they stopped (RFC 20 rules 36, 38 and 45).
 import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
-import { ListElsewhereError, makeDefaultWorkspace } from "@unpublished/control-plane";
+import { ListElsewhereError, makeDefaultWorkspace, UnknownPlacementError } from "@unpublished/control-plane";
 import { makeTokenStore, TokenKeyRing, type TokenKeys, type TokenStore } from "@unpublished/data";
 import {
   announce,
@@ -28,7 +28,7 @@ import type { AppDatabase } from "../prepare/prepare.ts";
 import type { AppKeys } from "./page-key.ts";
 
 export interface OpenProblem {
-  readonly code: DatabaseError["code"] | ListElsewhereError["code"] | "settings.invalid_value";
+  readonly code: (DatabaseError | ListElsewhereError | UnknownPlacementError)["code"] | "settings.invalid_value";
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
@@ -84,7 +84,7 @@ const manyNotServed: OpenProblem = {
   code: "settings.invalid_value",
   message: 'This release cannot serve several companies yet: "workspaces" of core is "many".',
   where: ['settings["core"]["workspaces"]'],
-  fix: "start a release that can. If the app never had more than one company, write \"one\" there.",
+  fix: 'start a release that can. If the app never had more than one company, write "one" there.',
 };
 
 /** To open the database, and to say that this release uses it. */
@@ -207,6 +207,10 @@ function problemOf(error: unknown): OpenProblem {
   const where = ['settings["core"]'];
   if (error instanceof ListElsewhereError) {
     const fix = 'do that, or name the database of another app in "databaseName".';
+    return { code: error.code, message: error.message, where, fix };
+  }
+  if (error instanceof UnknownPlacementError) {
+    const fix = 'start a newer release, or name the database of another app in "databaseName".';
     return { code: error.code, message: error.message, where, fix };
   }
   if (!(error instanceof DatabaseError)) {

@@ -24,6 +24,18 @@ export class WorkspaceError extends Error {
   }
 }
 
+/** Whoever looked for its records on the main server would find none, and save new ones where nobody finds them. */
+export class UnknownPlacementError extends Error {
+  readonly code = "workspace.unavailable";
+
+  constructor({ name, placement }: Pick<DirectoryRow, "name" | "placement">) {
+    super(
+      `The workspace ${JSON.stringify(name)} lies on the server ${JSON.stringify(placement)}, and this release knows only one server.`,
+    );
+    this.name = "UnknownPlacementError";
+  }
+}
+
 export interface FinderOptions {
   readonly directory: Pick<Directory, "home" | "find">;
   /** The setting of RFC 35 rule 1. */
@@ -93,7 +105,16 @@ export function makeFinder({ directory, workspaces, now }: FinderOptions): Finde
     return answer;
   }
 
+  /** Not as one that is missing: whoever runs the app would look for a mistake in the name. */
   async function rowOf(key: Key | undefined, fresh: boolean): Promise<DirectoryRow | undefined> {
+    const row = await lastRowOf(key, fresh);
+    if (row?.placement !== undefined) {
+      throw new WorkspaceError(new UnknownPlacementError(row));
+    }
+    return row;
+  }
+
+  async function lastRowOf(key: Key | undefined, fresh: boolean): Promise<DirectoryRow | undefined> {
     if (key === undefined) {
       return undefined;
     }

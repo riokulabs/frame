@@ -153,6 +153,10 @@ const inTheWay = (placed: readonly { readonly entry: ChangeEntry; readonly addre
       fix: "keep one of them. Only extend can stand several times at one address, and only beside others of its kind.",
     }));
 
+/** That of the route in the place of the old one. It stands at this address, so it is no other way. */
+const actionIn = ({ definition }: ChangeEntry): unknown =>
+  definition.kind === "replace" && "action" in definition.written ? definition.written.action : undefined;
+
 /** Whoever closes an address may believe that nobody can run the action any more. */
 export function notesOnChanges(app: ChangedApp): EntryProblem[] {
   const routes = pluginRoutesIn(app.edges);
@@ -168,7 +172,7 @@ export function notesOnChanges(app: ChangedApp): EntryProblem[] {
     const ways = [
       ...left.filter((route) => route.offers === offers).map(({ name }) => safeText(name)),
       ...app.actions
-        .filter(({ calls }) => offers !== undefined && calls.includes(offers))
+        .filter(({ name, calls }) => offers !== undefined && calls.includes(offers) && name !== actionIn(entry))
         .map(({ name }) => `the action ${safeText(name)}`),
     ];
     if (offers === undefined || ways.length === 0) {

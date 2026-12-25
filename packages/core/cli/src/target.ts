@@ -2,7 +2,8 @@
 import { isIP } from "node:net";
 import { join } from "node:path";
 import { type LoadProblem, type Settings, safeText, safeValue } from "@unpublished/contracts";
-import { type Environment, type Mode, readCore } from "@unpublished/kernel";
+import { type Environment, type Mode, readApp, readCore } from "@unpublished/kernel";
+import type { failed } from "./answer.ts";
 
 export interface Target {
   /** Such as `desk@localhost:5432`, always with the port. A name with letters that look like others is shown escaped. */
@@ -115,4 +116,18 @@ export async function targetOf(
       ...(list === undefined ? {} : { control: list }),
     },
   };
+}
+
+/** What is wrong can also be the lock file of the app. */
+type TargetOfApp =
+  Extract<TargetRead, { ok: true }> | { readonly ok: false; readonly problems: Parameters<typeof failed>[0] };
+
+/** That of the app in `folder`, as this process sees it. It runs no code of the app. */
+export async function targetOfApp(folder: string, { forMigrations = false } = {}): Promise<TargetOfApp> {
+  const app = await readApp(folder);
+  if (!app.ok) {
+    return app;
+  }
+  const { settings = {} } = app.app.config;
+  return targetOf({ folder, settings, forMigrations, needed: ["databaseUser"] }, process.env);
 }

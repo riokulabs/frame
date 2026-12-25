@@ -1,12 +1,11 @@
 // `key new tokens`: another key for the seals of tokens, so that nobody has to replace a token (RFC 63).
 import { type EndOfOldKeys, mayNotWrite, openTokenKeys } from "@unpublished/database";
-import { readApp } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
 import { databaseProblem } from "../database-problem.ts";
 import type { Command, CommandCall } from "../options.ts";
 import { program } from "../program.ts";
-import { type Target, targetOf } from "../target.ts";
+import { type Target, targetOfApp } from "../target.ts";
 
 type Made = {
   id: string;
@@ -130,15 +129,7 @@ export const keyNew: Command<Made> = {
     if (typeof oldEnds !== "string") {
       return failed([oldEnds]);
     }
-    const app = await readApp(call.folder);
-    if (!app.ok) {
-      return failed(app.problems);
-    }
-    const { settings = {} } = app.app.config;
-    const read = await targetOf(
-      { folder: call.folder, settings, forMigrations: true, needed: ["databaseUser"] },
-      process.env,
-    );
+    const read = await targetOfApp(call.folder, { forMigrations: true });
     if (!read.ok) {
       return failed(read.problems);
     }

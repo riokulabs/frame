@@ -30,7 +30,10 @@ export async function createWorkspace(
     return refused("workspace.unavailable", new UnknownPlacementError(row).message);
   }
   if (row.database !== undefined) {
-    return refused("workspace.unavailable", `The workspace "${name}" has a database of its own, which this release cannot make.`);
+    return refused(
+      "workspace.unavailable",
+      `The workspace "${name}" has a database of its own, which this release cannot make.`,
+    );
   }
   if (row.state !== "provisioning") {
     return refused("workspace.exists", `There is a workspace "${name}" already.`);

@@ -2,7 +2,7 @@
 import { type EdgeAnswer, type ReadAccess, Redirect, Reply } from "@unpublished/contracts";
 import type { AddressPart } from "../address.ts";
 import { placeholdersIn } from "../address-tree.ts";
-import { routeAnswerFrom, UnsendableAnswer } from "../answer.ts";
+import { routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
 import type { QueryPart } from "../input.ts";
 import { orRefusal, type RouteRun, readingWith } from "../run-route.ts";
 
@@ -51,9 +51,12 @@ const textsIn = (query: readonly QueryPart[]) =>
 const headersOf = ({ headers = {} }: EdgeAnswer) =>
   Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
 
+/** Also with a word about the letters behind it, as some plugins write it. */
+const isJson = /^application\/json\s*(?:;|$)/iu;
+
 function valueIn(answer: EdgeAnswer): unknown {
   const type = headersOf(answer)["content-type"];
-  if (typeof answer.body !== "string" || type !== "application/json") {
+  if (typeof answer.body !== "string" || !isJson.test(String(type ?? ""))) {
     return undefined;
   }
   return JSON.parse(answer.body);
@@ -74,10 +77,11 @@ function withValue(answer: EdgeAnswer, given: unknown): EdgeAnswer {
   const isKept = given instanceof Reply && given.value === undefined;
   const { body: before, ...others } = answer;
   const sent = isKept ? before : body;
-  return {
+  // Looked at as a whole: `reply` can call the value that the plugin gave a page.
+  return safeAsPage({
     ...others,
     status,
     headers: { ...headersOf(answer), ...headers },
     ...(sent !== undefined && !hasNoBody.includes(status) && { body: sent }),
-  };
+  });
 }

@@ -216,9 +216,11 @@ export function neededForMany(chosen: ReadonlyMap<string, Chosen>): {
   readonly missing: readonly string[];
   readonly wrong: ReadonlyMap<string, SettingsProblem>;
 } {
-  const { workspaces, controlDatabaseName: control, databaseName } = Object.fromEntries(
-    [...chosen].flatMap(([setting, given]) => ("value" in given ? [[setting, given.value]] : [])),
-  );
+  const {
+    workspaces,
+    controlDatabaseName: control,
+    databaseName,
+  } = Object.fromEntries([...chosen].flatMap(([setting, given]) => ("value" in given ? [[setting, given.value]] : [])));
   if (workspaces !== "many") {
     return { missing: [], wrong: new Map() };
   }

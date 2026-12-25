@@ -145,9 +145,15 @@ const risksIn = ({ mode, ...one }: Settled, values: ReadonlyMap<string, { value:
   mode !== undefined && (isStart || mode.mode === "development") ? risksOf({ ...one, mode }, values) : [];
 
 /** The values of one plugin, and by the names of its settings what is missing. */
-function finish({ plugin, chosen, missing, unused, wrong = new Map() }: Settled, followed: ReadonlyMap<string, Followed>) {
+function finish(
+  { plugin, chosen, missing, unused, wrong = new Map() }: Settled,
+  followed: ReadonlyMap<string, Followed>,
+) {
   const values = new Map<string, { value: unknown }>();
-  const problems = new Map([...missing.map((setting) => [setting, missingProblem(plugin, setting)] as const), ...wrong]);
+  const problems = new Map([
+    ...missing.map((setting) => [setting, missingProblem(plugin, setting)] as const),
+    ...wrong,
+  ]);
   for (const [setting, given] of chosen) {
     if ("value" in given) {
       values.set(setting, given);
