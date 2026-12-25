@@ -3,6 +3,7 @@ import type { Asker } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
 import { type KnownCallers, knownCallers } from "@unpublished/control-plane";
 import { readSecret } from "@unpublished/data";
+import { refusedOfNow } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
 import { errorShower } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
@@ -62,6 +63,7 @@ export function serve(
     inDevelopment: app.mode.mode === "development",
     signInCookies: [],
     whoAsks: whoAsks ?? byToken(open, known),
+    whyRefused: refusedOfNow,
     report(entry) {
       if (entry.event === "system.unexpected") {
         reporter.failure("edge" in entry ? { plugin: entry.edge } : {}, show(entry.error));

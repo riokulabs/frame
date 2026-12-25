@@ -4,6 +4,7 @@ import type { Said } from "./question.ts";
 
 const askMs = 1000;
 const giveUpMs = 2000;
+const shortMs = 200;
 
 export interface Turn {
   /** Aborted when the call waits no longer. Its reason is what the call throws. */
@@ -22,12 +23,20 @@ export interface Asking {
   readonly known: () => Said | undefined;
 }
 
-/** Whoever ends one of `stops` ends the waiting too. `waitedMs`: so much of its time is over already. */
-export function turnOf({ ask, known }: Asking, stops: readonly AbortSignal[], waitedMs = 0): Turn {
+/**
+ * Whoever ends one of `stops` ends the waiting too. `waitedMs`: so much of its time is over already. `isShort`: so many
+ * wait that it would hardly get a connection. Others just got theirs, so the server answers.
+ */
+export function turnOf(
+  { ask, known }: Asking,
+  stops: readonly AbortSignal[],
+  { waitedMs = 0, isShort = false }: { readonly waitedMs?: number; readonly isShort?: boolean } = {},
+): Turn {
+  const leftMs = Math.max(0, giveUpMs - waitedMs);
   const over = new AbortController();
   /** Of the question, as long as this call waits for its answer or counts on it. */
   let asking: Promise<Said> | undefined;
-  let said: Said = { answers: false };
+  let said: Said = { answers: isShort };
   let last: DatabaseError | undefined;
   let [isHeld, isDue, isLate] = [false, false, false];
 
@@ -71,7 +80,7 @@ export function turnOf({ ask, known }: Asking, stops: readonly AbortSignal[], wa
         askNoLonger();
       }
     },
-    Math.max(0, giveUpMs - waitedMs),
+    isShort ? Math.min(shortMs, leftMs) : leftMs,
   );
   const stop = () => {
     over.abort(stops.find(({ aborted }) => aborted)?.reason);
