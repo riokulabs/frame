@@ -88,7 +88,7 @@ const never = <Answer>(): Promise<Answer> => new Promise(() => {});
 
 /**
  * A question to the records, as the code of a route may ask it. After the end of its request, nothing comes back any more,
- * not even an error: nobody waits for it then, and an error that nobody catches would end the whole app.
+ * not even an error: nobody waits for it then, and an error that nobody catches would only fill the log.
  */
 const askedIn =
   (life: RequestLife) =>
