@@ -10,6 +10,8 @@ import { follow, Reader } from "./support/terminals.ts";
 
 const root = join(import.meta.dirname, "..");
 const start = { typed: "npx fw-dev start\n", program: join(root, "packages/core/cli/dist/command.js start") };
+/** The place of the test has no types of Node.js, and the page needs none. */
+const tsc = `'${join(root, "node_modules/.bin/tsc")}' --types ''`;
 const { blocks, unseen } = await readGuide("your-first-route.md");
 const at = (isIt: (block: Block) => boolean) => {
   const index = blocks.findIndex(isIt);
@@ -33,6 +35,9 @@ test(`${engine}: each command of the page gives what the page shows, and its cod
   t.after(() => first.terminal?.cut());
   assert.deepEqual(await follow(first, blocks.slice(1, creates)), []);
   await first.terminal?.stop();
+  // This app has no tsconfig.json, so these are the options of the one that `create` writes.
+  const strict = "--strict --noEmit --module nodenext --target es2024";
+  assert.deepEqual(await runIn(hello, `${tsc} ${strict} routes/hello.ts .types/app.d.ts`), { output: "", exitCode: 0 });
 
   const create = blocks[creates]?.content.replace("--engine=postgres", `--engine=${engine}`) ?? "";
   const made = await runIn(hello, create);
@@ -45,7 +50,5 @@ test(`${engine}: each command of the page gives what the page shows, and its cod
   assert.deepEqual(await follow(second, blocks.slice(startsDatabase + 1, -1)), []); // Before the cleaning up.
   await second.terminal?.stop();
 
-  // This place has no types of Node.js, and the page needs none.
-  const compiled = await runIn(invoices, `'${join(root, "node_modules/.bin/tsc")}' --project . --types ''`);
-  assert.deepEqual(compiled, { output: "", exitCode: 0 });
+  assert.deepEqual(await runIn(invoices, `${tsc} --project .`), { output: "", exitCode: 0 });
 });
