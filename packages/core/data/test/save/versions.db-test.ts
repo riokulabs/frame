@@ -128,6 +128,24 @@ test(`${engine}: (S) after two changes of one record at the same moment, the nex
   );
 });
 
+test(`${engine}: (S) after a change with an old version was refused and caught, the next action begins with the values of now`, async (t) => {
+  const { act, entries } = await changingDesk(t);
+  await act(code(), async ({ save, data }) => {
+    await data("ticket").get(ticket, { lock: true });
+    await data("ticket").update(ticket, { title: "b" });
+    await assert.rejects(data("ticket").update(ticket, { title: "x" }, { version: 1 }), conflict(2, []));
+    const called = save.part({ name: "ticket.close", by: ana, causedBy: 0 }, code().bearers ?? []);
+    await called.data("ticket").update(ticket, { title: "c" }, { version: 2 });
+  });
+  assert.deepEqual(
+    (await entries()).map(({ version, values }) => [version, values?.["app.fld_title"]]),
+    [
+      [2, ["a", "b"]],
+      [3, ["b", "c"]],
+    ],
+  );
+});
+
 test(`${engine}: (S) the ID of a ticket is that of no customer, also after the ticket was changed`, async (t) => {
   const { act } = await changingDesk(t);
   // Both roles together may read customers, so nothing but the collection can refuse them here.
