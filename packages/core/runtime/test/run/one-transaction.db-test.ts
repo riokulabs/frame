@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { DatabaseError } from "@unpublished/database";
 import { databaseForRequest } from "../../src/run/request-database.ts";
@@ -11,13 +12,23 @@ import { engine } from "../support/watched-server.ts";
 
 const agent = { user: ana, roles: ["agent"], known: ["agent"] };
 
+/** Waits until the app sends nothing any more: it saves and cleans its connection after the answer. */
+async function untilQuiet(statements: () => number): Promise<number> {
+  for (let before = statements(); ; before = statements()) {
+    await sleep(100);
+    if (statements() === before) {
+      return before;
+    }
+  }
+}
+
 /** The fewest of five times, because the app has something of its own to ask now and then. */
 async function fewest(statements: () => number, ask: (time: number) => Promise<void>): Promise<number> {
   const taken: number[] = [];
   for (let time = 1; time <= 5; time += 1) {
-    const before = statements();
+    const before = await untilQuiet(statements);
     await ask(time);
-    taken.push(statements() - before);
+    taken.push((await untilQuiet(statements)) - before);
   }
   return Math.min(...taken);
 }
