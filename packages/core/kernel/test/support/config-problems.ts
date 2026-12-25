@@ -51,7 +51,7 @@ export const unknown = (place: string, suggestion?: string, name = `"${place}"`)
     place,
     `${name} is no name in an app's configuration.`,
     suggestion === undefined
-      ? 'take it out. The names are "app", "plugins", "providers", "settings", "mayWrite", "mayUse", "mayHold" and "$schema".'
+      ? 'take it out. The names are "app", "plugins", "providers", "settings", "mayWrite", "mayUse", "mayHold", "mayOpen" and "$schema".'
       : `write "${suggestion}", or take it out.`,
   );
 export const forbidden = (name: string) =>

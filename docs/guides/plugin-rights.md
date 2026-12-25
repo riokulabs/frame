@@ -287,17 +287,35 @@ You cannot agree to a part. If the plugin asks for a right that you do not give,
 
 ## 4. Know which yes is for what
 
-| In `app.config.json` | You name               | Needed when                                                                                                        | It covers                                                                    |
-| -------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `mayWrite`           | a collection, `ticket` | an action of the plugin has a collection of yours in `writes`                                                      | creating, changing and deleting all its records, with every field            |
-| `mayUse`             | a right, `ticket.read` | the plugin's role asks for a right to something that is not its own, or has a condition that looks at such records | this right, for as many records and fields as the manifest says at that time |
+| In `app.config.json` | You name                       | Needed when                                                                                                        | It covers                                                                    |
+| -------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `mayWrite`           | a collection, `ticket`         | an action of the plugin has a collection of yours in `writes`                                                      | creating, changing and deleting all its records, with every field            |
+| `mayUse`             | a right, `ticket.read`         | the plugin's role asks for a right to something that is not its own, or has a condition that looks at such records | this right, for as many records and fields as the manifest says at that time |
+| `mayOpen`            | an address, `GET /surveys/:id` | a route of the plugin is open to anybody, takes signed messages, or reads with the plugin's role                   | this method at this address, for exactly what you wrote                      |
 
-Three things to know:
+Some things to know:
 
 - **A role in the manifest does not limit `writes`.** The action above changes tickets, although its role may only read them: its yes is `mayWrite`. To see what you agreed to, read `mayWrite` and `mayUse`, never one of them alone. What its code could do is more, as [said above](#whom-you-have-to-trust).
-- **Both go by the name of the package,** which can differ from the key, such as `@example/reminder` and `reminder`.
-- **A yes that no plugin asks for has no effect, and nothing tells you.** So when you take a plugin out, take its yes out too.
+- **All go by the name of the package,** which can differ from the key, such as `@example/reminder` and `reminder`.
+- **A yes in `mayWrite` or `mayUse` that no plugin asks for has no effect, and nothing tells you.** So when you take a plugin out, take its yes out too. In `mayOpen`, a yes for an address that an enabled plugin does not have, or that needs none, stops the start.
 - **The fields that a plugin added to your collections stay in the database when you take it out,** with their values. The app no longer shows them. Taking it out needs a migration, and so does putting it back. After that, the values are there again.
+
+### Routes and services of a plugin
+
+A plugin can bring routes, services and singletons. They stand in `contributes`, as `route("GET /reminders", { handle })` does in an app, and by their names in the manifest: `"routes": [{ "name": "GET /reminders" }]`, `"services": ["notes"]` and `"singletons": ["client"]`.
+
+- **A route reads only what both may read,** whoever calls it and the role of the plugin. With `runsAs: "reminder.system"` it is the role alone.
+- **You open it, not the plugin.** A route for anybody, or one with `runsAs`, is closed until `mayOpen` says the same as the route: `"mayOpen": { "reminder": { "GET /reminders": { "from": "anyone" } } }`. The other word is `"runsAs": true`. The start and the check name each closed route and the text to write. If an update opens it further, your old yes no longer fits, and it is closed again.
+- **`roles` cannot stand there,** because a plugin does not know your roles. Write a rule around the address: `around("/reminders", { roles: ["agent"] })`.
+- **To change it,** write `replace` or `remove` for its address, as in [Write your first route](./your-first-route.md).
+- **Its services and singletons are private.** Your code and other plugins cannot use them, also if they import them. The `create` of a singleton gets the `settings` of the plugin, and no secret of your app.
+
+A route that changes records names its `action` and what it `writes`, in the code and in the manifest. It is an action of the plugin, so all that you read above holds for it:
+
+- **Whoever calls it needs the right to its action,** which you give in a role, such as `allow("reminder.note.add")`. A route for members with `POST`, `PUT`, `PATCH` or `DELETE` always has one, also if its `writes` is empty.
+- **It needs `mayWrite` for your collections,** and inside the change, the rights of the caller and of the plugin both count.
+
+A route for signed messages, such as those of Stripe, needs `"from": "signed"` and `"runsAs": true` in `mayOpen`. Its secret is a setting of the plugin: `signed(stripe, { secret: "setting:webhookSecret" })` in the code, `"webhookSecret": { "type": "string", "secret": true }` in the manifest, and the place of its text under `settings` in your `app.config.json`. The role of the plugin needs the right to the action, because nobody is signed in.
 
 ## 5. See what an update changes
 

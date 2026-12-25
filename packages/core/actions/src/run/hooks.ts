@@ -234,7 +234,7 @@ function contextOf({ world, request, action, asking, now, readAs }: Before, hook
     id,
     read,
     collections: world.collections,
-    services: world.services ?? noServices,
+    services: (world.services ?? noServices).of(owner),
     settings,
     now,
     late,

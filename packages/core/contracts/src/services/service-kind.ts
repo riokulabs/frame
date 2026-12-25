@@ -11,14 +11,15 @@ export const nameForm = /^[a-z][A-Za-z0-9-]{0,63}$/u;
 
 export const serviceKind = defineKind<ServiceDefinition, AppServices, unknown>({
   kind: "service",
-  fromPlugins: false, // Until a plugin has a place in its code for them.
+  fromPlugins: true, // Its manifest says what stands in `pluginKinds`.
   derive: () => [],
   manifest: () => ({}),
-  check: (entries) => [...entries.flatMap(wrongForm), ...takenTwice(entries)],
+  check: (entries) => [...entries.flatMap(wrongForm), ...takenTwice(entries), ...broughtByOthers(entries)],
   notes: () => [],
   prepare(entries) {
-    const known = new Set(entries.map(({ definition }) => definition));
-    return { ...noServices, find: (service) => (known.has(service) ? service : undefined) };
+    const known = byOwner(entries);
+    const of = (owner: string): AppServices => ({ ...noServices, find: (service) => known(owner, service), of });
+    return of("app");
   },
 });
 
@@ -38,9 +39,40 @@ function wrongForm({ file, definition: { name, create } }: RegistryEntry<Service
     : [problem(`The service ${name} has no function.`, `write service("${name}", ({ data }) => ({ ... })).`)];
 }
 
-/** One name is one thing: it stands in the log and in tests. */
+/** The code of a plugin holds the original of its copy. So whoever asks with that gets the copy, which nobody can change. */
+export function byOwner<Definition extends object>(entries: readonly RegistryEntry<Definition>[]) {
+  const known = Map.groupBy(entries, ({ owner }) => owner);
+  const ofOwners = new Map(
+    [...known].map(([owner, own]) => [
+      owner,
+      new Map<unknown, Definition>(own.map(({ original, definition }) => [original ?? definition, definition])),
+    ]),
+  );
+  return (owner: string, asked: Definition): Definition | undefined => ofOwners.get(owner)?.get(asked);
+}
+
+/** Whoever passes on what a plugin keeps for itself would open it by accident. */
+export function broughtByOthers(entries: Entries): EntryProblem[] {
+  const same = Map.groupBy(entries, ({ original, definition }) => original ?? definition);
+  return [...same.values()].flatMap((all) => {
+    const others = all.filter(({ owner }) => owner !== all[0]?.owner);
+    const first = all[0];
+    return first === undefined || others.length === 0
+      ? []
+      : [
+          {
+            code: "service.not_offered",
+            message: `The ${first.kind} ${safeText(first.name)} stands in the code of several: ${[...new Set(all.map(({ owner }) => safeText(owner)))].join(", ")}. Those of a plugin are private to it.`,
+            where: [...new Set(all.map(({ file }) => safeText(file)))],
+            fix: "take it out where it was only imported, and ask the plugin for an action or a route in its place.",
+          },
+        ];
+  });
+}
+
+/** One name is one thing of its owner: it stands in the log and in tests. */
 export const takenTwice = (entries: Entries): EntryProblem[] =>
-  [...Map.groupBy(entries, ({ definition }) => definition.name).values()]
+  [...Map.groupBy(entries, ({ owner, definition }) => JSON.stringify([owner, definition.name])).values()]
     // One file can pass on what another one exports. That is the same service.
     .filter((same) => new Set(same.map(({ definition }) => definition)).size > 1)
     .map((same) => ({

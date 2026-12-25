@@ -132,19 +132,23 @@ const time = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
 const moment = /^(.{10}) (.{8})(?:\.(\d{1,3}))?(?:\+00)?$/;
 
 /** Turns what a driver gave into the form of the column. What has another one gives an error, and is never guessed. */
-export function fromDriver<F extends keyof Forms>(form: F, value: unknown): Forms[F] | null {
-  if (value === null) {
-    return null;
-  }
-  const found = readers[form](value);
-  if (found === undefined) {
-    throw new DatabaseError(
-      "database.failed",
-      `The database gave a value that is no ${form}. Look whether something else than the framework changed this table.`,
-    );
-  }
-  return found;
+export function readerOf<F extends keyof Forms>(form: F): (value: unknown) => Forms[F] | null {
+  const read = readers[form];
+  return (value) => {
+    if (value === null) {
+      return null;
+    }
+    const found = read(value);
+    if (found === undefined) {
+      throw new DatabaseError(
+        "database.failed",
+        `The database gave a value that is no ${form}. Look whether something else than the framework changed this table.`,
+      );
+    }
+    return found;
+  };
 }
+export const fromDriver = <F extends keyof Forms>(form: F, value: unknown): Forms[F] | null => readerOf(form)(value);
 
 /** What a driver knows of a column that no model names (rule 71). MariaDB has one type for both kinds of moments. */
 export type ColumnType = Exclude<Form, "integer" | "datetime" | "localDatetime"> | "moment";
@@ -185,7 +189,8 @@ const textLike = (pattern: RegExp) => (value: unknown) =>
   typeof value === "string" && pattern.test(value) ? value : undefined;
 const anyText = textLike(/^/);
 /** The driver of MariaDB gives a whole number as a `bigint`, and that of PostgreSQL as a text. */
-const wholeText = (value: unknown) => textLike(/^-?\d+$/)(typeof value === "bigint" ? String(value) : value);
+const digitsAlone = textLike(/^-?\d+$/);
+const wholeText = (value: unknown) => digitsAlone(typeof value === "bigint" ? String(value) : value);
 
 const readers: { readonly [F in Form]: (value: unknown) => Forms[F] | undefined } = {
   id: anyText,

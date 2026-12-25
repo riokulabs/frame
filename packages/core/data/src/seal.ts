@@ -1,12 +1,31 @@
 // Encrypts a text so that only this app can read it, and only where it belongs (RFC 27 rules 23 to 25).
 import type { webcrypto } from "node:crypto";
+import { LastUsed } from "./last-used.ts";
 
 const { subtle } = globalThis.crypto;
 const ivBytes = 12;
 const tagBytes = 16;
 
-/** For one workspace. `from` is good only for HKDF, and what comes out can be used, but not read. */
-export const sealKey = (from: webcrypto.CryptoKey, workspaceId: string): Promise<webcrypto.CryptoKey> =>
+/** By the key that they come from: the same workspace has another one for each key of an app, and for each app. */
+const kept = new WeakMap<webcrypto.CryptoKey, LastUsed<Promise<webcrypto.CryptoKey>>>();
+const mostKept = 1_000;
+
+/**
+ * For one workspace. `from` is good only for HKDF, and what comes out can be used, but not read. Making one costs more than
+ * all the rest of a mark, so the last ones are kept.
+ */
+export function sealKey(from: webcrypto.CryptoKey, workspaceId: string): Promise<webcrypto.CryptoKey> {
+  const keys = kept.get(from) ?? new LastUsed(mostKept);
+  kept.set(from, keys);
+  return keys.get(workspaceId, () => {
+    const key = derived(from, workspaceId);
+    // Otherwise one failure would last as long as the app runs.
+    key.catch(() => keys.forget(workspaceId, key));
+    return key;
+  });
+}
+
+const derived = (from: webcrypto.CryptoKey, workspaceId: string): Promise<webcrypto.CryptoKey> =>
   subtle.deriveKey(
     { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: new TextEncoder().encode(workspaceId) },
     from,

@@ -1,6 +1,7 @@
 // Runs a route with `writes` in the transaction of its action. What its code returns is made into the answer there, so what
 // cannot be sent is not saved. Whoever called gets the answer after that.
 import type { ActionAnswer, ActionFailure, RouteFunction } from "@unpublished/actions";
+import type { ReadAccess, ReadCollection } from "@unpublished/contracts";
 import { placeholdersOf } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom, UnsendableAnswer } from "./answer.ts";
 import type { InputForm } from "./input.ts";
@@ -33,7 +34,13 @@ export async function runChange(
   route: KnownRoute,
   action: string,
   changes: RouteChanges,
-  inputs: CheckedInputs,
+  {
+    load,
+    ...inputs
+  }: CheckedInputs & {
+    /** Runs what the route loads, with the records of this try. */
+    readonly load?: (records: ReadAccess, params: unknown) => Promise<object>;
+  },
 ): Promise<RouteAnswer> {
   let answer: RouteAnswer | undefined;
   let unsendable: { readonly error: unknown } | undefined;
@@ -52,7 +59,9 @@ export async function runChange(
       // An unchecked one is made from its text, so each try gets it anew as well.
       body: unchecked === undefined ? names.body && partOf(names.body, values) : JSON.parse(unchecked),
     };
-    const value = await route.handle(Object.freeze({ ...given, data, use, now, run, later, emit, newId }));
+    const records = data as unknown as Readonly<Record<string, ReadCollection>>;
+    const loaded = await load?.(((name: string) => records[name]) as ReadAccess, given.params);
+    const value = await route.handle(Object.freeze({ ...given, data, use, now, run, later, emit, newId, ...loaded }));
     try {
       const made = answerFrom(value);
       changes.check(made);

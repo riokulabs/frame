@@ -295,18 +295,7 @@ test("(S) a list of the old form stops the start with the new form in the text, 
 });
 
 test("(S) what a plugin may not bring stops the start", () => {
-  const kinds = [
-    "role",
-    "restriction",
-    "attribute",
-    "around",
-    "extend",
-    "replace",
-    "remove",
-    "route",
-    "service",
-    "singleton",
-  ];
+  const kinds = ["role", "restriction", "attribute", "around", "extend", "replace", "remove"];
   for (const kind of kinds) {
     assert.deepEqual(compare({ contributes: [{ kind, name: "agent" }] }, {}), [
       mismatch(
@@ -316,4 +305,65 @@ test("(S) what a plugin may not bring stops the start", () => {
       ),
     ]);
   }
+});
+
+test("(S) the manifest states what each route may do, and an update that opens one or lets it change more stops the start", () => {
+  const named = (kind: string, name: string) => ({ kind, name, create() {} });
+  const route = (written: Fields, name = "POST /surveys") => ({ kind: "route", name, written });
+  const written = { runsAs: "mail.system", action: "survey.answer", writes: ["survey"], handle() {} };
+  const { handle: _, ...said } = written;
+  const stated = { routes: [{ name: "POST /surveys", ...said }], services: ["pricing"], singletons: ["client"] };
+  const [service, client] = [named("service", "pricing"), named("singleton", "client")];
+  const same = { contributes: [route(written), service, client] };
+  assert.deepEqual(compare(same, stated), []);
+
+  const place = 'routes["POST /surveys"]';
+  const changed: [written: Fields, difference: LoadProblem][] = [
+    [{ from: "anyone" }, differs(`${place}.from`, "anyone", "nothing")],
+    [{ from: { scheme: {}, secret: "setting:key" } }, differs(`${place}.from`, "signed", "nothing")],
+    [{ runsAs: "mail.other" }, differs(`${place}.runsAs`, "mail.other", "mail.system")],
+    [{ writes: ["survey", "ticket"] }, differs(`${place}.writes`, "survey, ticket", "survey")],
+    [{ writes: [] }, differs(`${place}.writes`, "an empty list", "survey")],
+    [{ calls: ["ticket.close"] }, differs(`${place}.calls`, "ticket.close", "nothing")],
+  ];
+  for (const [more, difference] of changed) {
+    const code = { contributes: [route({ ...written, ...more }), service, client] };
+    assert.deepEqual(compare(code, stated), [difference]);
+  }
+  const hiding = Object.defineProperty({ ...written }, "from", { get: () => undefined });
+  assert.deepEqual(compare({ contributes: [route(hiding), service, client] }, stated), [
+    differs(`${place}.from`, "a getter", "nothing"),
+  ]);
+
+  const hidden = Object.defineProperty({ kind: "route", name: "POST /surveys" }, "written", { get: () => written });
+  assert.deepEqual(compare({ contributes: [hidden] }, { routes: [{ name: "POST /surveys" }] }), [
+    differs(`${place}.from`, "a getter", "nothing"),
+  ]);
+
+  const oneSide = (field: string, name: string, isInCode: boolean) => {
+    const what = field.slice(0, -1);
+    return isInCode
+      ? mismatch(
+          `${field}["${name}"]`,
+          `The code of mail has the ${what} ${name}, and its manifest does not name it.`,
+          `add "${name}" to "${field}" in plugin.manifest.json, or take it out of its code`,
+        )
+      : mismatch(
+          `${field}["${name}"]`,
+          `The manifest of mail names the ${what} ${name}, and its code does not have it.`,
+          `take "${name}" out of "${field}" in plugin.manifest.json, or add the ${what} to its code`,
+        );
+  };
+  const otherMethod = { contributes: [route(written, "PUT /surveys"), service, client] };
+  assert.deepEqual(compare(otherMethod, stated), [
+    oneSide("routes", "POST /surveys", false),
+    oneSide("routes", "PUT /surveys", true),
+  ]);
+  assert.deepEqual(compare({ contributes: [route(written)] }, { ...stated, singletons: undefined }), [
+    oneSide("services", "pricing", false),
+  ]);
+  assert.deepEqual(compare({ contributes: [client] }, {}), [oneSide("singletons", "client", true)]);
+  // Nobody writes a line of their own into the problem.
+  const [forged] = compare({ contributes: [route({}, "GET /a\nerror plugin.fine")] }, {});
+  assert.doesNotMatch(`${forged?.message}${forged?.where}${forged?.fix}`, /\n/u);
 });

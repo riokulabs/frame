@@ -26,6 +26,7 @@ export {
   remove,
   replace,
 } from "./define-change.ts";
+export { type Load, type Loaded, type LoadInput, load } from "./define-load.ts";
 export {
   type RequestLimitText,
   type RouteCode,

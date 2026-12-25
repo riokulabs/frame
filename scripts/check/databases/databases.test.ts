@@ -317,3 +317,49 @@ test("without podman nothing passes", async () => {
     });
   }
 });
+
+/** Says this in place of a start, for so many containers of PostgreSQL. */
+const refuses = (text: string, times: number) => `if (command === "run" && args.includes("127.0.0.1::5432")) {
+  const { readdirSync } = require("node:fs");
+  const before = readdirSync(${JSON.stringify(folder)}).filter((one) => one.startsWith(${JSON.stringify("refused-")} + process.argv[1].split("/").at(-1)));
+  if (before.length < ${times}) {
+    writeFileSync(process.argv[1].replace(/[^/]+$/, (own) => "refused-" + own + before.length), "");
+    console.error(${JSON.stringify(text)});
+    process.exit(126);
+  }
+}`;
+const taken = "Error: rootlessport listen tcp 127.0.0.1:46749: bind: address already in use";
+
+test("a server whose port was just taken by another program starts in another container", async () => {
+  const { program, calls } = standIn("taken-once", refuses(taken, 1));
+  const { passed, lines } = await run(program, [passes]);
+  assert.deepEqual([passed, lines.at(-1)], [true, "test:db passed"]);
+  assert.equal(lines.filter((line) => line === "again  postgres: another program has just taken its port").length, 1);
+  const names = starts(calls()).map(({ args }) => nameIn(args));
+  assert.deepEqual([names.length, new Set(names).size], [3, 3]);
+  const removed = calls().flatMap(({ args }) => (args[0] === "rm" ? [args.at(-1)] : []));
+  assert.deepEqual(new Set(removed), new Set(names), "nothing is left");
+});
+
+test("any other error at the start ends the run with its text, and so does a port that is taken each time", async () => {
+  const other = "Error: rootlessport listen tcp 127.0.0.1:80: bind: permission denied";
+  for (const [name, text, containers] of [
+    ["not-allowed", other, 1],
+    ["always-taken", taken, 3],
+    // What a server says of a port in its container.
+    ["in-container", "Bind on TCP/IP port: Address already in use", 1],
+  ] as const) {
+    const { program, calls } = standIn(name, refuses(text, 9));
+    const { passed, lines } = await run(program, [passes]);
+    assert.equal(passed, false);
+    assert.ok(lines.includes("FAILED postgres: the server ended before it answered"), lines.join("\n"));
+    assert.ok(lines.some((line) => line.includes(text)));
+    const ofPostgres = starts(calls()).filter(({ args }) => args.includes("127.0.0.1::5432"));
+    assert.equal(ofPostgres.length, containers, name);
+    const removed = calls().flatMap(({ args }) => (args[0] === "rm" ? [args.at(-1)] : []));
+    assert.ok(
+      ofPostgres.every(({ args }) => removed.includes(nameIn(args))),
+      "something is left",
+    );
+  }
+});

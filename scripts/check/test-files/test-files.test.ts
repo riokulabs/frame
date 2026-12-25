@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -50,6 +50,19 @@ for (const file of misplaced) {
 }
 
 const databases = 'node run.ts "tests/**/*.db-test.ts" "packages/*/*/test/**/*.db-test.ts"';
+
+test("the tests of an example run on the databases, and one that stands beside them is refused", () => {
+  const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const files = ["tests/a.test.ts", "examples/shop/routes/list.ts", "examples/shop/tests/roles.test.ts"];
+  assert.deepEqual(checkTestFiles(files, scripts.test, "", scripts["test:db"]), {
+    problems: [],
+    note: "1 test files, and 1 that only test:db runs",
+  });
+  const { problems } = checkTestFiles([...files, "examples/shop/roles.test.ts"], scripts.test, "", scripts["test:db"]);
+  assert.match(problems.join("\n"), /^examples\/shop\/roles\.test\.ts: no test run reads this file\.[^\n]*$/u);
+  const hidden = { "examples/shop/tests/roles.test-db.ts": 'import { test } from "node:test";\n' };
+  assert.equal(checkHiddenTests(hidden, `${scripts.test} ${scripts["test:db"]}`).length, 1);
+});
 
 test("knows the tests that need a database, and says that check leaves them out", () => {
   const files = ["tests/a.test.ts", "tests/b.db-test.ts", "packages/core/data/test/deep/read.db-test.ts"];

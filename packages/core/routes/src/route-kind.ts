@@ -11,10 +11,19 @@ import {
   safeValue,
 } from "@unpublished/contracts";
 import { actionOf } from "./action-of.ts";
-import { requestShapeOf } from "./address.ts";
-import { type ChangedApp, changedAddresses, isBelow, notesOnChanges, problemsOfChanges } from "./changes/changes.ts";
+import { readRouteAddress, requestShapeOf } from "./address.ts";
+import {
+  type ChangedApp,
+  changedAddresses,
+  isBelowEdge,
+  notesOnChanges,
+  problemsOfChanges,
+  replaceableIn,
+} from "./changes/changes.ts";
+import { isClosed, noteOnClosed, type OpenedByApp, uselessYes } from "./opened.ts";
 import { type KnownRoute, type RoutedModel, readRoute } from "./read-route.ts";
 import { makeRouter, type Router } from "./router.ts";
+import { secretKey } from "./signed/signed.ts";
 
 /** What is known of the app when its routes are checked. */
 export interface RoutedApp extends ChangedApp {
@@ -23,6 +32,8 @@ export interface RoutedApp extends ChangedApp {
   readonly roles: readonly string[];
   /** `not known` for an app that is only checked: nobody knows where it will run, so its routes answer nothing. */
   readonly mode: AppMode | "not known";
+  /** What the app has opened of the routes of its plugins. */
+  readonly opened: readonly OpenedByApp[];
   /** Whether this role, or some role, may do this action. */
   readonly isAllowed: (action: string, role?: string) => boolean;
   readonly isSecretReference: (text: unknown) => boolean;
@@ -34,30 +45,35 @@ type Entries = readonly RegistryEntry<RouteDefinition>[];
 
 export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
   kind: "route",
-  fromPlugins: false, // Until a plugin has a place in its code for them.
+  fromPlugins: true, // Its manifest says what stands in `pluginKinds`.
   derive: (entry) => actionOf(entry),
   manifest: () => ({}),
   check(entries, app) {
     const { routes, problems } = readAll(entries, app);
+    const { left, closed } = settled(routes, app);
     return [
       ...problems,
       ...routes.flatMap((route) => unknownRoles({ ...route, what: "route" }, app.roles)),
       ...routes.flatMap((route) => unknownRunsAs(route, app.roles)),
-      ...routes.flatMap((route) => [...withoutKey(route, app), ...withoutRight(route, app)]),
-      ...takenTwice(routes),
-      ...routes.flatMap((route) => takenByPlugin(route, app.edges)),
+      ...routes.flatMap((route) => wrongPlace(route, app)),
+      // A closed one is as if it were not there, so it needs neither.
+      ...left.flatMap((route) => [...withoutKey(route, app), ...withoutRight(route, app)]),
+      ...takenTwice(left),
+      ...left.flatMap((route) => takenByPlugin(route, app.edges)),
       ...problemsOfChanges(app, routes),
+      ...uselessYes(app.opened, { routes, inUse: [...left, ...closed] }),
     ];
   },
   notes(entries, app) {
-    const { routes } = readAll(entries, app);
+    const { left: routes, closed } = settled(readAll(entries, app).routes, app);
     const open = routes.filter(({ isOpen, signed }) => isOpen && signed === undefined);
     const forMembers = routes.filter(
       ({ isOpen, roles, action }) => !isOpen && roles === undefined && action === undefined,
     );
-    const closed = routes.filter(({ action }) => action !== undefined && !app.isAllowed(action));
+    const forNobody = routes.filter(({ action }) => action !== undefined && !app.isAllowed(action));
     return [
       ...notesOnChanges(app),
+      ...closed.map((route) => noteOnClosed(route, app.opened)),
       ...noteOn(open.map(withRole), {
         code: "route.open",
         message: "Anybody can call these routes, also without a sign-in:",
@@ -68,7 +84,7 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
         message: "Every member can call these routes:",
         fix: "name roles where only some members should get in. Which records they see is limited by their rights in any case.",
       }),
-      ...noteOn(closed, {
+      ...noteOn(forNobody, {
         code: "route.for_nobody",
         message: "Nobody can call these routes, because no role allows their action:",
         fix: 'allow the action in a role, such as allow("invoice.send").',
@@ -76,8 +92,8 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
     ];
   },
   prepare(entries, app) {
-    const { routes } = readAll(entries, app);
-    const router = makeRouter(routes, changedAddresses(app, routes));
+    const { left, closed, changes } = settled(readAll(entries, app).routes, app);
+    const router = makeRouter(left, changedAddresses({ ...app, changes }, left), closed);
     // Otherwise open routes, which production refuses, could answer there because nobody said that it is production.
     return app.mode === "not known" ? { ...router, find: refuseToAnswer } : router;
   },
@@ -101,6 +117,36 @@ function readAll(entries: Entries, { model }: RoutedApp) {
   return { routes, problems };
 }
 
+/**
+ * What is left once the app has replaced or removed routes that plugins bring. One that takes such a place is a route like
+ * any other from then on. `closed` are those that wait for a yes of the app. `changes` are those of addresses that a plugin
+ * answers by itself.
+ */
+function settled(routes: readonly KnownRoute[], { changes, opened, edges }: RoutedApp) {
+  const changed = new Set(
+    changes.filter(({ definition }) => definition.kind !== "extend").map(({ name }) => shapeOf(name)),
+  );
+  const brought = replaceableIn(routes, edges).map(({ address }) => requestShapeOf(address));
+  const gone = new Set(brought.filter((shape) => changed.has(shape)));
+  const left = routes.flatMap((route) => {
+    if (!gone.has(requestShapeOf(route.address))) {
+      return [route];
+    }
+    const { replaces, ...others } = route;
+    return replaces || route.plugin === undefined ? [others] : [];
+  });
+  const closed = left.filter((route) => isClosed(route, opened));
+  return {
+    left: left.filter((route) => !closed.includes(route)),
+    closed,
+    changes: changes.filter(({ name }) => !gone.has(shapeOf(name) ?? "")),
+  };
+}
+function shapeOf(name: string): string | undefined {
+  const result = readRouteAddress(name, true);
+  return "address" in result ? requestShapeOf(result.address) : undefined;
+}
+
 interface NamesRoles extends Pick<KnownRoute, "name" | "file" | "roles"> {
   readonly what: "route" | "rule";
 }
@@ -122,15 +168,20 @@ export function unknownRoles({ what, name, file, roles = [] }: NamesRoles, known
 }
 
 /** With `writes`, the check of the action says so. No code runs as an owner: it could hand out roles. */
-const unknownRunsAs = ({ name, file, runsAs, action }: KnownRoute, known: readonly string[]): EntryProblem[] =>
-  runsAs === undefined || action !== undefined || (runsAs !== "owner" && known.includes(runsAs))
+const unknownRunsAs = ({ name, file, runsAs, action, plugin }: KnownRoute, known: readonly string[]): EntryProblem[] =>
+  runsAs === undefined ||
+  action !== undefined ||
+  (plugin === undefined ? runsAs !== "owner" && known.includes(runsAs) : runsAs === `${plugin}.system`)
     ? []
     : [
         {
           code: "route.invalid",
-          message: `The route ${safeText(name)} runs as ${safeValue(runsAs)}, and that is no role of the app that code can have.`,
+          message: `The route ${safeText(name)} runs as ${safeValue(runsAs)}, and that is no role ${plugin === undefined ? "of the app that code" : "that this plugin"} can have.`,
           where: [safeText(file)],
-          fix: "name a role that the app defines with defineRole.",
+          fix:
+            plugin === undefined
+              ? "name a role that the app defines with defineRole."
+              : `write runsAs: ${safeValue(`${plugin}.system`)}. It has the grants in the manifest of the plugin.`,
         },
       ];
 
@@ -138,20 +189,40 @@ const unknownRunsAs = ({ name, file, runsAs, action }: KnownRoute, known: readon
 const withRole = (route: KnownRoute): KnownRoute =>
   route.runsAs === undefined ? route : { ...route, name: `${route.name} (with the role ${route.runsAs})` };
 
-/** It names the route and the place of the secret, and never its text. */
-function withoutKey({ name, file, signed }: KnownRoute, { secrets, isSecretReference }: RoutedApp): EntryProblem[] {
-  if (signed !== undefined && !isSecretReference(signed.secret)) {
-    return [
-      {
-        code: "route.invalid",
-        message: `The route ${safeText(name)} does not name the place of its secret.`,
-        where: [safeText(file)],
-        fix: 'write { secret: "env:STRIPE_SECRET" } with the name of your variable, or "file:" with a full path.',
-      },
-    ];
+/** A plugin could read every secret of the app if it named the place of one. So it can only name a setting of its own. */
+function wrongPlace({ name, file, plugin, signed }: KnownRoute, { isSecretReference }: RoutedApp): EntryProblem[] {
+  const fits = plugin === undefined ? isSecretReference : (text: string) => /^setting:./u.test(text);
+  if (signed === undefined || fits(signed.secret)) {
+    return [];
   }
-  const found = signed && secrets?.get(signed.secret);
-  if (signed === undefined || found === undefined || (found.ok && signed.scheme.keyFrom(found.secret.reveal()))) {
+  const [what, fix] =
+    plugin === undefined
+      ? [
+          "the place",
+          'write { secret: "env:STRIPE_SECRET" } with the name of your variable, or "file:" with a full path.',
+        ]
+      : [
+          "a setting of its plugin as the place",
+          'write { secret: "setting:webhookSecret" } with the name of the setting.',
+        ];
+  return [
+    {
+      code: "route.invalid",
+      message: `The route ${safeText(name)} does not name ${what} of its secret.`,
+      where: [safeText(file)],
+      fix,
+    },
+  ];
+}
+
+/** It names the route and the place of the secret, and never its text. */
+function withoutKey(route: KnownRoute, app: RoutedApp): EntryProblem[] {
+  const { name, file, plugin, signed } = route;
+  if (signed === undefined || wrongPlace(route, app).length > 0) {
+    return [];
+  }
+  const found = app.secrets?.get(secretKey(plugin, signed.secret));
+  if (found === undefined || (found.ok && signed.scheme.keyFrom(found.secret.reveal()))) {
     return [];
   }
   const why = found.ok ? "it cannot be a key for this signature" : found.reason;
@@ -166,7 +237,10 @@ function withoutKey({ name, file, signed }: KnownRoute, { secrets, isSecretRefer
 }
 
 /** Nobody is signed in, so it is the role that has to be allowed to do the action. */
-const withoutRight = ({ name, file, signed, action, runsAs }: KnownRoute, { isAllowed }: RoutedApp): EntryProblem[] =>
+const withoutRight = (
+  { name, file, plugin, signed, action, runsAs }: KnownRoute,
+  { isAllowed }: RoutedApp,
+): EntryProblem[] =>
   signed === undefined || action === undefined || runsAs === undefined || isAllowed(action, runsAs)
     ? []
     : [
@@ -174,11 +248,17 @@ const withoutRight = ({ name, file, signed, action, runsAs }: KnownRoute, { isAl
           code: "route.invalid",
           message: `The role ${safeValue(runsAs)} may not do ${safeText(action)}, so the route ${safeText(name)} could change nothing.`,
           where: [safeText(file)],
-          fix: `write allow(${safeValue(action)}) in this role.`,
+          fix:
+            plugin === undefined
+              ? `write allow(${safeValue(action)}) in this role.`
+              : `add ${safeValue(action)} to the grants of "runsAs" in plugin.manifest.json.`,
         },
       ];
 
-const namesOf = (routes: readonly KnownRoute[]) => routes.map(({ name }) => safeText(name)).join(", ");
+const namesOf = (routes: readonly KnownRoute[]) =>
+  routes
+    .map(({ name, plugin }) => `${safeText(name)}${plugin === undefined ? "" : ` of the plugin ${safeText(plugin)}`}`)
+    .join(", ");
 const filesOf = (routes: readonly KnownRoute[]) => [...new Set(routes.map(({ file }) => safeText(file)))];
 
 const takenTwice = (routes: readonly KnownRoute[]): EntryProblem[] =>
@@ -198,9 +278,6 @@ const takenTwice = (routes: readonly KnownRoute[]): EntryProblem[] =>
     }));
 
 /** Nothing is below `/`. */
-const isBelowEdge = (address: KnownRoute["address"], above: string) =>
-  above === "/" ? address.parts.length === 0 : isBelow(address, above);
-
 /** What stands below the address of a plugin always goes to the plugin. */
 function takenByPlugin({ name, file, address, replaces }: KnownRoute, edges: RoutedApp["edges"]): EntryProblem[] {
   if (replaces) {

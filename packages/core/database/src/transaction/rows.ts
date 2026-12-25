@@ -2,7 +2,7 @@
 import type { Json } from "@unpublished/contracts";
 import type { Answer, Forms } from "../connect/connect.ts";
 import { DatabaseError } from "./errors.ts";
-import { fromDriver, toOther } from "./values.ts";
+import { readerOf, toOther } from "./values.ts";
 
 /** The form of each column that a statement gives. */
 export type Shape = Readonly<Record<string, keyof Forms>>;
@@ -30,10 +30,15 @@ export function rowsOf<S extends Shape>({ rows, columns }: Answer, shape: S): re
   if (missing !== undefined) {
     refuse(`The form ${JSON.stringify(missing)} has no column`);
   }
-  const forms = Object.entries(shape);
-  const rowOf = (row: Answer["rows"][number]) =>
-    Object.fromEntries(forms.map(([column, form]) => [column, fromDriver(form, row[column])]));
-  return rows.map((row) => rowOf(row) as Row<S>);
+  // Once for the answer. For each row, only the values are left to read.
+  const readers = Object.entries(shape).map(([column, form]) => ({ column, read: readerOf(form) }));
+  return rows.map((given) => {
+    const row: Record<string, unknown> = {};
+    for (const { column, read } of readers) {
+      row[column] = read(given[column]);
+    }
+    return row as Row<S>;
+  });
 }
 
 /** The columns of `shape` as `rowsOf` gives them, and all others by what the server says of their type. */

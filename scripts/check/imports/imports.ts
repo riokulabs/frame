@@ -5,6 +5,7 @@ import type { Result } from "../result.ts";
 import { type Import, readImports, relativeTarget } from "../source.ts";
 import { checkComparison, checkComparisonImport, checkReach, inComparison } from "./comparison.ts";
 import { forbidden, hasTable, mayImport, mayList, table, tablePlace } from "./import-table.ts";
+import { checkReachOfExamples, inExamples } from "./in-examples.ts";
 import { checkReachOfServers, checkServerTests } from "./in-servers.ts";
 import { checkCommonJsFiles, checkLoader, checkType, isCommonJs } from "./module-loader.ts";
 import { checkPackageSettings, checkSharedSettings, sharedSettings } from "./package-settings.ts";
@@ -77,14 +78,19 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
   const read = readImports(
     Object.fromEntries(
       Object.entries(files).filter(
-        ([file]) => packageOf(file) !== undefined || inTests(file) || inComparison(file) || inScripts(file),
+        ([file]) =>
+          packageOf(file) !== undefined || inTests(file) || inExamples(file) || inComparison(file) || inScripts(file),
       ),
     ),
   );
   const imports = read.filter(({ file }) => !inScripts(file));
   problems.push(...checkCommonJsFiles(files), ...checkComparison(files, json), ...checkServerTests(files, json));
   for (const item of read.filter(({ file }) => !isCommonJs(file))) {
-    const problem = checkReach(item) ?? checkReachOfServers(item) ?? checkByPlace(item, packages, scope);
+    const problem =
+      checkReach(item) ??
+      checkReachOfServers(item) ??
+      checkReachOfExamples(item, packages, scope) ??
+      checkByPlace(item, packages, scope);
     if (problem !== undefined) {
       problems.push(`${item.file}:${item.line}: ${problem}`);
     }
@@ -240,7 +246,9 @@ function checkByPlace(item: Import, packages: Packages, scope: string): string |
   if (inComparison(item.file)) {
     return checkComparisonImport(item) ?? checkTestsImport(item, packages, scope);
   }
-  return inTests(item.file) ? checkTestsImport(item, packages, scope) : checkImport(item, packages, scope);
+  return inTests(item.file) || inExamples(item.file)
+    ? checkTestsImport(item, packages, scope)
+    : checkImport(item, packages, scope);
 }
 
 /** Every package can reach these helpers, so through one of them a test could use what its own package may not. */
@@ -257,7 +265,7 @@ function checkSharedImport(item: Import): string | undefined {
         "(shared helper rule). Move what needs more to tests/support/, or into the tests of one package.";
 }
 
-/** The tests over several packages may use each of them, in the way that somebody who installs it can. */
+/** The tests over several packages, and the examples, use a package in the way that somebody who installs it can. */
 function checkTestsImport({ file, from = "" }: Import, packages: Packages, scope: string): string | undefined {
   const target = relativeTarget(file, from);
   if (target !== undefined) {

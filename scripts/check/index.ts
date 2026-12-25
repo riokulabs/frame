@@ -43,6 +43,7 @@ const installedSteps: [name: string, step: (installed: InstalledSteps) => Result
   // After the build, because it reads the types that each package publishes.
   ["outside packages", (installed) => installed.outsidePackages()],
   ["types", (installed) => installed.types()],
+  ["examples", (installed) => installed.examples()],
   ["tests", (installed) => installed.tests()],
 ];
 
