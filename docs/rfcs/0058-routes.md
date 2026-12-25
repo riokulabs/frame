@@ -180,7 +180,7 @@ Looking up a cookie or a token is one statement more. So is each further questio
 | Who may call a route?                         | Without `from`, members only. `roles: ["accountant"]` narrows that. With `writes`: nobody, until a role allows the action. A route for members with another method than `GET` or `QUERY`, and without `writes`, has to state `roles`, because it may do something outside. For an open or signed route, `from` says who may. `check` lists every route that all members can call                                                                                                                   |
 | What may a token with the scope `read` do?    | Call `GET` and `QUERY`. Every other method gives `auth.missing_scope` before any code runs, also without `writes`: the route may do something outside of the app                                                                                                                                                                                                                                                                                                                                   |
 | What may an open or signed route do?          | What the role in `runsAs` may do. Without one, it reads no records. 60 requests a minute for each sender, if it is open                                                                                                                                                                                                                                                                                                                                                                            |
-| In which order is a signed message read?      | Signature on the raw bytes, `ignore`, validation, `workspace`, `once`, then the handler. So `ignore` sees a body that nobody has checked, and its type says so: `unknown`, unless the body is `unchecked`. What it ignores is answered with 204, and nothing else runs. If one of these functions throws, it is `request.invalid`, and the log has the error                                                                                                                                       |
+| In which order is a signed message read?      | Signature on the raw bytes, `ignore`, validation, `workspace`, `once`, the rules around the route, then the handler. So `ignore` sees a body that nobody has checked, and its type says so: `unknown`, unless the body is `unchecked`. What it ignores is answered with 204, and nothing else runs. If one of these functions throws, it is `request.invalid`, and the log has the error                                                                                                           |
 | Who is signed in, on an open page?            | Ignored, unless a `GET` route says `who: "optional"`. Then `who` has the ID and the name of the member of this company, never the ID of the account. Somebody of another company counts as nobody. It gives no rights: the records still follow `runsAs`. A token, or a sign-in that has ended, counts as nobody. No cache may keep the answer                                                                                                                                                     |
 | Validation                                    | Our field types, or any library with Standard Schema, such as Zod. Unknown input is refused. A route can say that other values behind the `?` are ignored, because mail programs add some                                                                                                                                                                                                                                                                                                          |
 | What can a handler return?                    | A value (JSON), a text, nothing (204), `reply(value, { status })`, `redirect(path)`, or a `Response`, also a stream. With `writes`, no `Response`. **Everything about the answer is checked before the change is saved,** also its status and its headers, so an answer that cannot be sent saves nothing. A page is written with `html`, which escapes every value. HTML may run no script unless the route sets its own `Content-Security-Policy`                                                |
@@ -196,10 +196,36 @@ Looking up a cookie or a token is one statement more. So is each further questio
 | How long may an answer take?                  | 30 seconds until it begins, or as the route says. Then as long as it needs                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | May a plugin open a route to everybody?       | Only after the app names the address in its configuration                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
+## Signed messages
+
+- **`signed(scheme, { secret })` takes one of three schemes.** `stripe` is the one of Stripe. `standardWebhooks` is that of [Standard Webhooks](https://www.standardwebhooks.com), which many senders use: HMAC-SHA-256 with a `whsec_` secret. For everybody else, `signature` describes it as data:
+
+  ```ts
+  export const slack = signature({
+    header: "x-slack-signature",
+    prefix: "v0=",
+    encoding: "hex",
+    time: "x-slack-request-timestamp",
+    signs: "v0:{time}:{body}",
+  });
+  export const github = signature({ header: "x-hub-signature-256", prefix: "sha256=", encoding: "hex" });
+  ```
+
+- **What `signature` can say:** the header, what stands before the value, `hex` or `base64`, and the headers of the `time` in seconds and of the `id`, if there are any. `signs` is the text that is signed, and `{body}` if it is absent. It is always HMAC-SHA-256 with the text of the secret as the key. `{body}` stands in `signs` exactly once, and `{time}` and `{id}` exactly if their headers are named. Otherwise the app does not start.
+- **A message with a time counts for 5 minutes,** before and after the time of the server, in every scheme. Nobody can change that. So a scheme covers the time if it names one. A sender that tries again signs again.
+- **The time has digits only, and an ID only letters, digits, `_` and `-`,** at most 190. So nobody can move a part of the body into them and keep the signature.
+- **Missing, wrong, too old and signed with another secret get the same answer,** 401 with `auth.required`. The log says which it was, without the secret and without the body.
+- **A signed route with `writes` has to say `once`,** or `once: false` if each message counts by itself. Without either, the app does not start.
+- **`once` gives a text of 1 to 190 characters.** Anything else is `request.invalid`, and nothing is saved. So a message without an ID is never taken for the one before it, and the sender sees that it did not arrive.
+- **`once` gets the `body` and the `id` of the scheme,** and no other header. What is not signed, such as the delivery number of GitHub, can be changed by whoever sends an old message again.
+- **The rules around a signed route run after `once`.** So they know the company, also for `by: "company"`, and none runs for a wrong signature or for what is ignored. They have no visitor. For a message that came before, they run again, as for every repeat: they see the saved answer, and the handler does not run.
+- **A record in the address is looked up with the rights of the caller, also with `runsAs`,** as for an action. A field with `asRole: true` is looked up with the role ([RFC 23](./0023-running-an-action.md) rule 13). An open or a signed route has no caller, so there it is always the role.
+
 ## What it costs
 
 - A role may read more than the caller. What such a route returns is the responsibility of its author.
 - An app can call other servers and write files. No right protects that.
+- A sender that signs in another way, such as with a public key, cannot be described yet. Nor can a second secret while one is replaced: a message that is signed with the other one in between is refused, and not every sender tries again by itself.
 
 ## Order of building
 
@@ -216,3 +242,7 @@ Looking up a cookie or a token is one statement more. So is each further questio
 | 8   | `listener`, and tests inside Hono, Express and Next.js                                                     |
 
 Each slice brings its part of the invoicing example and its test tools. **Not tried yet:** Hono, Express, Next.js, and how much time the limits for the database save. The types of `route` were compiled with TypeScript 7.
+
+## Changes
+
+- 2026-12-25, signed messages: the schemes, the 5 minutes, what `once` may give, when the rules run, and whose right counts for a record in the address.
