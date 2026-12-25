@@ -223,11 +223,20 @@ for (const engine of engines) {
       WHERE x.relname LIKE 'sys_ix_ticket%'`;
     const breakBuild = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
       WHERE datname = current_database() AND query LIKE 'CREATE INDEX%' AND pid <> pg_backend_pid()`;
-    /** The server drops the connection when the index is there, and not valid yet. */
-    async function leaveInvalid(t: TestContext, database: DatabaseOptions, build: () => Promise<unknown>) {
+    /**
+     * The server drops the connection when the index is there, and not valid yet. `before` runs right before that. A run
+     * that only loses its connection connects again, and drops the index itself.
+     */
+    async function leaveInvalid(
+      t: TestContext,
+      database: DatabaseOptions,
+      build: () => Promise<unknown>,
+      before = () => {},
+    ) {
       const letGo = await holding(t, database);
       const building = build();
       await until("the index is there", async () => (await askServer(database, indexes)).some(({ valid }) => !valid));
+      before();
       await askServer(database, breakBuild);
       await building;
       await letGo();
@@ -237,13 +246,9 @@ for (const engine of engines) {
       const { history, database } = await start(t, engine, ...onlyIndex);
       await recordsOf(database).add("ticket", acme, 1, { due_at: "2026-12-23 10:00:00" });
       const isValid = async () => (await askServer(database, indexes)).map(({ valid }) => valid);
-      await leaveInvalid(t, database, async () => {
-        const dead = await mortal(t, database);
-        const dying = assert.rejects(expand({ database: dead.options, history }), wasCut);
-        await until("the index is there", async () => (await isValid()).length > 0);
-        dead.kill();
-        await dying;
-      });
+      const dead = await mortal(t, database);
+      const dying = () => assert.rejects(expand({ database: dead.options, history }), wasCut);
+      await leaveInvalid(t, database, dying, dead.kill);
       assert.deepEqual(await isValid(), [false]);
       await askServer(database, letLeaseEnd);
       const next = await mortal(t, database);
