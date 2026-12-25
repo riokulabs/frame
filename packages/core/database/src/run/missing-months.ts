@@ -1,48 +1,25 @@
-// A running app makes the months of the history itself, so it does not matter how long nobody updates it (RFC 63).
+// Makes the months of the history that are missing, so it does not matter how long nobody updates the app (RFC 63).
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Database, type Engine, poolOf } from "../connect/connect.ts";
 import { splitTables } from "../tables/tables.ts";
-import { DatabaseError, isConflict } from "../transaction/transaction.ts";
-import { usualWaits } from "./carry-out.ts";
+import { isConflict } from "../transaction/transaction.ts";
 import { onServer, type Query } from "./journal.ts";
 import { addMonth, monthsAhead } from "./months.ts";
 
-/** With fewer, somebody has to look: making them has failed for months by then. */
-const enoughMonths = 3;
-const hourMs = 3_600_000;
-
-export interface FewMonths {
-  /** How many are there after the one of now. */
-  readonly months: number;
-  /** Why no more could be made, if the database said so. */
-  readonly code?: string;
-}
-export interface KeptMonths {
-  /** Lets the step that runs come to its end, and begins no other one. */
-  stop(): Promise<void>;
-}
-/** A test makes them shorter. */
-export interface MonthLimits {
-  /** Before each further try, when somebody holds the table. */
-  readonly pausesMs: readonly number[];
-  readonly untilNextMs: () => number;
+export interface MonthsMade {
+  /** How many are there after the one of now, without a gap. */
+  readonly ahead: number;
+  /** Why the first one that is missing could not be made. */
+  readonly error?: unknown;
 }
 
-/** Some time from 2 to 4 in the night, in UTC. Not at the same moment on each server. */
-const untilNightMs = () => 24 * hourMs - ((Date.now() - 2 * hourMs) % (24 * hourMs)) + Math.random() * 2 * hourMs;
-
-/**
- * Looks now and each night whether the months are there, and makes those that are missing. It does not keep the program
- * alive. `onFew` is called each time when too few are ahead. A database that is away is no reason: the signs say that.
- */
-export function keepMonths(
+/** `pausesMs`: before each further try, when somebody holds the table. */
+export async function makeMissingMonths(
   database: Database,
-  onFew: (few: FewMonths) => void,
-  { pausesMs, untilNextMs }: MonthLimits = { pausesMs: usualWaits.pausesMs, untilNextMs: untilNightMs },
-): KeptMonths {
+  pausesMs: readonly number[],
+  signal: AbortSignal,
+): Promise<MonthsMade> {
   const { engine } = database;
-  const stop = new AbortController();
-  const { signal } = stop;
   // No connection is held between two steps.
   const step = <T>(work: (query: Query) => Promise<T>) =>
     onServer({ use: (run) => poolOf(database).use(run, signal) }, engine, work);
@@ -61,46 +38,22 @@ export function keepMonths(
       }
     }
   };
-  const keep = async (): Promise<void> => {
-    let found = await step((query) => look(query, engine));
-    if (found.missing.length === 0) {
-      return;
+  const found = await step((query) => look(query, engine));
+  if (found.missing.length === 0) {
+    return { ahead: found.ahead };
+  }
+  // A table that somebody holds does not keep the others from their months.
+  const failed = new Map<string, unknown>();
+  for (const one of found.missing) {
+    signal.throwIfAborted();
+    if (!failed.has(one.table)) {
+      await add(one).catch((error: unknown) => failed.set(one.table, error));
     }
-    let code: string | undefined;
-    try {
-      for (const one of found.missing) {
-        signal.throwIfAborted();
-        await add(one);
-      }
-    } catch (error) {
-      signal.throwIfAborted();
-      code = error instanceof DatabaseError ? error.code : "system.unexpected";
-    }
-    found = await step((query) => look(query, engine));
-    if (found.ahead < enoughMonths) {
-      onFew({ months: found.ahead, ...(code !== undefined && { code }) });
-    }
-  };
-
-  let timer: NodeJS.Timeout | undefined;
-  let running = Promise.resolve();
-  const begin = () => {
-    running = keep()
-      .catch(() => {}) // The next night it looks again.
-      .then(() => {
-        if (!signal.aborted) {
-          timer = setTimeout(begin, untilNextMs()).unref();
-        }
-      });
-  };
-  begin();
-  return {
-    async stop() {
-      stop.abort();
-      clearTimeout(timer);
-      await running;
-    },
-  };
+  }
+  signal.throwIfAborted();
+  const { ahead } = await step((query) => look(query, engine));
+  const [error] = failed.values();
+  return { ahead, error };
 }
 
 interface Missing {

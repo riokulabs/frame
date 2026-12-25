@@ -1,7 +1,7 @@
 // Who hears what goes wrong in an app, and what it does: the terminal of the command `start`, or the program that opened
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
-import type { FewMonths } from "@unpublished/database";
+import type { NightProblem } from "@unpublished/database";
 import type { HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
@@ -66,8 +66,8 @@ export interface Reporter {
   restingHooks(hooks: PreparedApp["resting"]): void;
   /** Called once for each outage, with the code of its first error. */
   signFailure(code: string): void;
-  /** Called each night on which the history has too few months ahead. */
-  fewMonths(few: FewMonths): void;
+  /** The work of the night fails. Called once a day at most. */
+  nightProblem(problem: NightProblem): void;
   /** The app stops now because of it. */
   releaseTooOld(problem: LifeProblem): void;
   /** `known` stands in the text alone. */
@@ -126,15 +126,24 @@ function signFailureInWords(code: string): string {
   return inWords({ code: "database.sign_failed", message, where: ['settings["core"]'], fix });
 }
 
-function fewMonthsInWords({ months, code }: FewMonths): string {
-  const why = code === undefined ? "" : `: ${code}`;
-  const message = `The history of the app has only ${months} months ahead, and no more could be made${why}.`;
-  const fix = 'run "migrate expand". Until then the app goes on, and tries again each night.';
-  return inWords({ code: "database.few_months", message, where: ['settings["core"]'], fix });
+const nightEvents = { months: "database.few_months", old_keys: "database.old_keys_kept" } as const;
+const nightFixes: Readonly<Record<NightProblem["reason"], string>> = {
+  held: "look which program holds a table for so long, such as a backup, and let it run at another time or in pieces.",
+  not_allowed: 'the account of the app lacks a right. Run "migrate expand": it gives the rights that are missing.',
+  other: 'run "migrate expand", and look into the log of the database.',
+};
+function nightProblemInWords({ work, reason, code, months }: NightProblem): string {
+  const ahead = months === undefined ? "" : ` It has ${months} months ahead.`;
+  const message =
+    work === "months"
+      ? `No more months could be made for the history of the app: ${code}.${ahead}`
+      : `Old repeat keys, with the answers saved for them, could not be deleted: ${code}.`;
+  const fix = `${nightFixes[reason]} The app goes on, and tries again each hour.`;
+  return inWords({ code: nightEvents[work], message, where: ['settings["core"]'], fix });
 }
-const fewMonthsEntry = ({ months, code }: FewMonths) => ({
-  values: { months },
-  ...(code !== undefined && { error: { code, at: "not known" as const } }),
+const nightEntry = ({ reason, code, months }: NightProblem) => ({
+  values: { reason, ...(months !== undefined && { months }) },
+  error: { code, at: "not known" as const },
 });
 
 async function logOptionsFor({
@@ -223,11 +232,11 @@ export class TerminalReporter implements Reporter {
     }
   }
 
-  fewMonths(few: FewMonths): void {
+  nightProblem(problem: NightProblem): void {
     if (this.#log === undefined) {
-      this.#errors.write(fewMonthsInWords(few));
+      this.#errors.write(nightProblemInWords(problem));
     } else {
-      this.#log.add("database.few_months", fewMonthsEntry(few));
+      this.#log.add(nightEvents[problem.work], nightEntry(problem));
     }
   }
 
@@ -389,12 +398,12 @@ export class ProgramReporter implements Reporter {
     }
   }
 
-  fewMonths(few: FewMonths): void {
+  nightProblem(problem: NightProblem): void {
     if (this.#writesText) {
-      this.#errors.write(fewMonthsInWords(few));
+      this.#errors.write(nightProblemInWords(problem));
     }
     if (this.#hasTarget) {
-      this.#log.add("database.few_months", fewMonthsEntry(few));
+      this.#log.add(nightEvents[problem.work], nightEntry(problem));
     }
   }
 

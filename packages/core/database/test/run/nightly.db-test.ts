@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
-import { type FewMonths, keepMonths } from "../../src/run/keep-months.ts";
+import { type NightProblem, startNightlyWork } from "../../src/run/nightly.ts";
 import { expand } from "../../src/run/run.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
@@ -50,12 +50,16 @@ async function withMonths(t: TestContext, engine: Engine, ahead: number) {
   await askServer(database, ...splitTables.flatMap(drop));
   return { database, migrate };
 }
-const quick = { pausesMs: Array.from({ length: 20 }, () => 50), untilNextMs: () => 100 };
+const quick = {
+  pausesMs: Array.from({ length: 20 }, () => 50),
+  untilNextMs: () => 100,
+  ...{ againMs: 100, patienceMs: 3_600_000, sayMs: 100 },
+};
 
 for (const engine of engines) {
   test(`${engine}: four servers that start while somebody reads the history make each missing month once, and none complains`, async (t) => {
     const { database } = await withMonths(t, engine, 2);
-    const told: FewMonths[] = [];
+    const told: NightProblem[] = [];
     // It reads for longer than one try waits. The next night is far away, so they have to try again.
     const reader = await openDatabase(database);
     const isRead = Promise.withResolvers<void>();
@@ -65,9 +69,9 @@ for (const engine of engines) {
       await pause(1500);
     });
     await isRead.promise;
-    const night = { ...quick, untilNextMs: () => 3_600_000 };
+    const night = { ...quick, untilNextMs: () => 3_600_000, againMs: 3_600_000 };
     const servers = await Promise.all([1, 2, 3, 4].map(() => openDatabase({ ...database, max: 2 })));
-    const kept = servers.map((server) => keepMonths(server, (few) => told.push(few), night));
+    const kept = servers.map((server) => startNightlyWork(server, (problem) => told.push(problem), night));
     try {
       await reading;
       await until("every month", async () => {
@@ -84,15 +88,15 @@ for (const engine of engines) {
     assert.deepEqual(told, []);
   });
 
-  test(`${engine}: with too few months ahead it says so each night, changes go on, and they move once a month can be made`, async (t) => {
+  test(`${engine}: with too few months ahead it says so again and again, changes go on, and they move once a month can be made`, async (t) => {
     const { database, migrate } = await withMonths(t, engine, 1);
     await askServer(database, "DROP PROCEDURE sys_add_month");
-    const told: FewMonths[] = [];
+    const told: NightProblem[] = [];
     const server = await openDatabase({ ...database, max: 2 });
-    const kept = keepMonths(server, (few) => told.push(few), quick);
+    const kept = startNightlyWork(server, (problem) => told.push(problem), quick);
     try {
       await until("it was said twice", () => told.length >= 2);
-      assert.deepEqual(told[0], { months: 1, code: "database.failed" });
+      assert.deepEqual(told[0], { work: "months", reason: "other", code: "database.failed", months: 1 });
       await askServer(
         database,
         `INSERT INTO sys_commit (workspace_id, id, at, action, cause, parts, events, form)
@@ -108,5 +112,37 @@ for (const engine of engines) {
     const place = engine === "postgres" ? `sys_commit_${partOf(3)}` : `sys_commit PARTITION (p${partOf(3)})`;
     const [row] = await askServer(database, `SELECT COUNT(*) AS n FROM ${place}`);
     assert.equal(Number(row?.["n"]), 1);
+  });
+
+  test(`${engine}: a table that is held for too long is said after some days, and the other tables get their months`, async (t) => {
+    const { database } = await withMonths(t, engine, 4);
+    const told: NightProblem[] = [];
+    const reader = await openDatabase(database);
+    const isRead = Promise.withResolvers<void>();
+    const letGo = Promise.withResolvers<void>();
+    const reading = reader.read(acme, async ({ build, rows }) => {
+      await rows(build.selectFrom("sys_commit").select("id").where("workspace_id", "=", acme), { id: "id" });
+      isRead.resolve();
+      await letGo.promise;
+    });
+    await isRead.promise;
+    const server = await openDatabase({ ...database, max: 2 });
+    // A "night" fails after about a second, so this is said after a few of them.
+    const limits = { ...quick, pausesMs: [], patienceMs: 2500 };
+    const began = performance.now();
+    const nightly = startNightlyWork(server, (problem) => told.push(problem), limits);
+    try {
+      await until("it was said", () => told.length > 0);
+      assert.ok(performance.now() - began >= 2500, "not at once: four months are ahead");
+      assert.deepEqual(told[0], { work: "months", reason: "held", code: "database.failed", months: 4 });
+      assert.deepEqual(await monthsIn(database, "sys_change"), wholeYear);
+      letGo.resolve();
+      await until("every month", async () => (await monthsIn(database, "sys_commit")).length === wholeYear.length);
+    } finally {
+      letGo.resolve();
+      await reading;
+      await nightly.stop();
+      await Promise.all([reader.close(), server.close()]);
+    }
   });
 }
