@@ -96,7 +96,7 @@ Once it was applied, the app starts by itself.
 
 ### Actions of plugins
 
-19. The code of a plugin may have `actions`, a list of definitions. In RFC 9, rule 38 gets this name. Another value there gives `plugin.load_failed`.
+19. The code of a plugin may have `contributes`, one list with all that it brings, in any order ([RFC 59](./0059-services-and-the-registry.md)). In RFC 9, rule 38 gets this name. Another value there gives `plugin.load_failed`. A plugin that still has `actions`, `hooks` or `jobs` in its code does not start (`plugin.manifest_mismatch`), and the text shows the new form.
 20. The manifest may have `actions`, a list with one entry for each, no name twice. An entry is the name, or `{ "name": "csat.close", "writes": ["ticket.priority"], "calls": ["ticket.close"] }`. `writes` and `calls` name what does not belong to the plugin, in the form of the definition, and what is absent is empty. In RFC 9, rule 39 gets this name. Another form gives `plugin.invalid_manifest`.
 21. The names in both are the same, in any order, and so are `writes` and `calls` as far as they are not the plugin's own. A list that is absent equals an empty one. A difference gives `plugin.manifest_mismatch`. So the lock file shows a new action in the review, and nobody has to run the code for that.
 22. A definition without a readable name is left out of rule 21. It gets its problem in the step `actions`.
@@ -250,7 +250,7 @@ In `contracts`:
 ```ts
 // RFC 8 to 11, each with the fields that this RFC adds:
 export interface PluginCode {
-  actions?: readonly ActionDefinition[];
+  contributes?: readonly (ActionDefinition | HookDefinition | JobDefinition)[];
 }
 export interface PluginManifest {
   actions?: readonly string[];
@@ -366,3 +366,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-24, rule 30: `migrationsIn`. Rule 47: rights through a role, and the warning for a release that is not known.
 - 2026-12-24, by RFC 16 rule 81: `core.databaseConnections` has no default. Otherwise nobody can tell whether it was chosen.
 - 2026-12-24, by RFC 59, rules 11 and 15: every folder with code takes every kind, also `services/` and `features/`, and one search finds what would have no effect. Until now a role in `actions/` stopped the start, and a restriction in `features/` was lost without a word.
+- 2026-12-25, by RFC 59, rule 19: one list `contributes` in the code of a plugin. The manifest keeps a list for each kind.
