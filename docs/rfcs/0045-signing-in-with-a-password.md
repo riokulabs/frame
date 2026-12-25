@@ -138,7 +138,7 @@ If the operator wants to let in everybody who signs up, one more setting does it
 
 38. The four tables stand in the database of the directory (RFC 35 rule 2) and are reached only through functions of `database` with a name, as RFC 35 rule 39 says. No collection, question, grant or `ctx.data` can name them.
 39. The account of the app (RFC 19 rule 52) gets these rights: read and add in all four tables, change in `sys_user_password` and `sys_link`, and delete in `sys_sign_in` and `sys_link`. RFC 52 has those in `sys_try`. A user is never deleted by it.
-40. When an app goes from one workspace to many, the first `migrate expand` copies the four tables into the control database together with the row of `default`, and deletes the old ones after that (RFC 35 rule 9). The IDs stay, so each member still belongs to their user, and sign-ins go on.
+40. When an app goes from one workspace to many, the first `migrate expand` moves the four tables into the control database together with the row of `default` ([RFC 35](./0035-workspaces.md) rule 9). The tries of [RFC 52](./0052-counting-tries.md) are left behind and deleted: they count for a short time only. The IDs stay, so each member still belongs to their user, and sign-ins go on.
 41. `userOf(address)` of `control-plane` gives the ID of a user. Only code of the operator can call it, to make somebody a member. No action, edge or plugin gets it.
 
 ### Who comes in by signing up
@@ -351,3 +351,4 @@ On both databases, with a function in place of the mail:
 - 2026-12-23, by RFC 52: rules 1, 17 and 39, and "Not yet".
 - 2026-12-24, by S-089: rules 42 to 50, letting in whoever signs up. Nobody could use an app that they had signed up for before somebody added them by hand.
 - 2026-12-25, by RFC 64: rules 26 and 28. The secret of a sign-in has a seal.
+- 2026-12-25, rule 40: RFC 35 rule 9 says how the tables move.

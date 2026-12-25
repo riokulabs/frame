@@ -183,8 +183,9 @@ for (const engine of engines) {
     await pause(500);
     assert.equal(ended, 0, "somebody wrote while the rows were moved");
     proxy.plan(undefined);
-    proxy.letGo();
-    assert.deepEqual(await moving, []);
+    // It keeps back each later answer on this connection too.
+    const letting = setInterval(proxy.letGo, 20);
+    assert.deepEqual(await moving.finally(() => clearInterval(letting)), []);
     const [, , signedIn] = await settled;
     assert.equal(signedIn?.status, "rejected", "a sign-in of nobody");
     assert.equal(await codeOf(starting), "workspace.list_elsewhere");

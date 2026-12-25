@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { makeDefaultWorkspace } from "@unpublished/control-plane";
 import { accountsOf, openDatabase, openDirectory } from "@unpublished/database";
-import { addressOf, appAfter, engine, line, setup } from "./support/database-app.ts";
+import { addressOf, appAfter, engine, line, setup, switchedToMany } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
 
 const packages = join(import.meta.dirname, "../../../../node_modules/@unpublished");
@@ -55,7 +55,7 @@ async function open(t: TestContext) {
       ...{ ...addressOf(name), APP__CORE__ENVIRONMENT: "development" },
       ...more,
     });
-  return { add, name, user, directory, saved };
+  return { add, app, name, user, saved };
 }
 const empty = { members: [], roles: [], access: [] };
 const again = "This person was a member already. Nothing has changed: the roles are those from before.\n";
@@ -94,12 +94,14 @@ test("RFC 35 rule 32: two at the same moment make one member, and one of them sa
 });
 
 test("RFC 35 rule 32: a member of one workspace is a new one in another", async (t) => {
-  const { add, directory, saved } = await open(t);
+  const { add, app, name, saved } = await open(t);
   const first = resultIn(await add([`--address=${ana}`, "--roles=agent", "--json"]));
   const before = await saved();
-  await directory.add({ id: elsewhere, name: "acme", state: "provisioning", epoch: 1 });
-  await directory.activate(elsewhere);
-  const second = resultIn(await add([`--address=${ana}`, "--roles=lead", "--workspace=acme", "--json"]));
+  // Also the person has gone to the control database, with the same ID.
+  const { control, many } = await switchedToMany(t, app, name);
+  const directory = await openDirectory({ ...setup, name: control, max: 1 });
+  await directory.add({ id: elsewhere, name: "acme", state: "active", epoch: 1 }).finally(directory.close);
+  const second = resultIn(await add([`--address=${ana}`, "--roles=lead", "--workspace=acme", "--json"], many));
   assert.deepEqual([first.added, second.added, first.member === second.member], [true, true, false]);
   const { members, roles: given } = await saved(elsewhere);
   assert.deepEqual(

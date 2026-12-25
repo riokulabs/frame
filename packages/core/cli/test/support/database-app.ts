@@ -15,7 +15,7 @@ import {
 } from "@unpublished/database";
 import { lockApp } from "@unpublished/kernel";
 import { readModel } from "@unpublished/runtime";
-import { folderWith } from "./program.ts";
+import { folderWith, runBeside } from "./program.ts";
 
 const given = process.env["TEST_DATABASE"];
 assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
@@ -116,3 +116,12 @@ export const addressOf = (name: string, at = port): Record<string, string> => ({
   ...{ APP__CORE__DATABASE_PORT: String(at), APP__CORE__DATABASE_USER: user, APP__CORE__DATABASE_TLS: "false" },
   ...{ APP__CORE__DATABASE_PASSWORD: "env:DB_PASSWORD", DB_PASSWORD: password },
 });
+
+/** Gives an app that has one company many, with the command for it, and what a command of it needs from then on. */
+export async function switchedToMany(t: TestContext, app: string, name: string) {
+  const { name: control } = await appAfter(t);
+  const many = { APP__CORE__WORKSPACES: "many", APP__CORE__CONTROL_DATABASE_NAME: control };
+  const { status, stdout } = await runBeside(app, ["migrate", "expand"], { ...addressOf(name), ...many });
+  assert.equal(status, 0, stdout);
+  return { control, many };
+}

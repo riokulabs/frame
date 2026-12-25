@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { makeDefaultWorkspace } from "@unpublished/control-plane";
 import { openDatabase, openDirectory } from "@unpublished/database";
-import { addressOf, appAfter, engine, files, line, setup } from "./support/database-app.ts";
+import { addressOf, appAfter, engine, files, line, setup, switchedToMany } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
 import { running, startOnServer } from "./support/starting.ts";
 
@@ -143,9 +143,13 @@ test("(S) RFC 35 rule 11: a workspace that is not there gets no member", async (
 });
 
 test("RFC 38 rule 25: with several workspaces it has to be told which, and takes only one that is ready", async (t) => {
-  const { app, name, variables, saved } = await open(t);
-  const directory = await openDirectory({ ...setup, name, max: 1 });
-  t.after(directory.close);
+  const { app, name, variables: before, saved } = await open(t);
+  let directory: Awaited<ReturnType<typeof openDirectory>> | undefined;
+  // What is registered first runs first, and PostgreSQL drops no database that somebody uses.
+  t.after(() => directory?.close());
+  const { control, many } = await switchedToMany(t, app, name);
+  const variables = { ...before, ...many };
+  directory = await openDirectory({ ...setup, name: control, max: 1 });
   await directory.add({ id: elsewhere, name: "acme", state: "provisioning", epoch: 1 });
   const early = await add(app, variables, "--roles=agent", "--workspace=acme");
   assert.deepEqual([early.status, early.stdout.split("\n", 1)], [1, ["error workspace.not_found"]]);
