@@ -122,7 +122,7 @@ export async function perform(
     data: part.data,
     collections,
     stepsOf,
-    services: world.services ?? noServices,
+    services: (world.services ?? noServices).of(action.owner),
     settings,
     now,
     newId,

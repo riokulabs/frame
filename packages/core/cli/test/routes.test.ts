@@ -65,18 +65,36 @@ test("routes shows what is left of the addresses of a plugin, and check names th
       export const list = replace("GET /api/list", { handle: () => "" });
       export const none = remove("POST /api/list");`,
   };
-  const app = await appWith({ list: "" }, { ...edge(), ...changes });
+  const survey = `import { definePlugin, route } from "@unpublished/sdk";
+    export default definePlugin({ key: "survey", contributes: [
+      route("GET /survey", { handle: () => "" }), route("GET /survey/open", { from: "anyone", handle: () => "" }) ] });`;
+  const stated = {
+    "node_modules/survey/plugin.manifest.json": {
+      ...{ format: 1, key: "survey", module: "./index.js" },
+      routes: [{ name: "GET /survey" }, { name: "GET /survey/open", from: "anyone" }],
+    },
+  };
+  const app = await appWith({ list: "", survey }, { ...edge(), ...changes, ...stated });
   const { stdout, stderr } = await runBeside(app, ["routes"]);
   assert.deepEqual(
     stdout.trimEnd().split("\n"),
     [
+      "GET /survey of the plugin survey, for every member",
       "GET /api/list in routes/a.ts, for every member",
+      'GET /survey/open of the plugin survey, closed: the app has not opened it in "mayOpen"',
       "GET /api/list/:id of the plugin list, with more from routes/a.ts",
       "POST /api/list/:id of the plugin list",
     ],
     stderr,
   );
+  const one = await runBeside(app, ["routes", "GET /survey/open"]);
+  const line = 'GET /survey/open of the plugin survey, closed: the app has not opened it in "mayOpen"';
+  assert.deepEqual([one.status, one.stdout.trimEnd()], [0, line]);
   const checked = await runBeside(app, ["check"]);
+  assert.match(
+    checked.stdout + checked.stderr,
+    /GET \/survey\/open of the plugin survey is closed, because the app has not opened it/u,
+  );
   assert.match(
     checked.stdout + checked.stderr,
     /POST \/api\/list is closed, and whoever has the right note\.add still gets there by: POST \/api\/list\/:id/u,

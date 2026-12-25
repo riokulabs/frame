@@ -20,14 +20,14 @@ export const contributed = (code: object): readonly unknown[] => [
 
 export const contributionsOf = (key: string, code: object): Contributions =>
   entriesIn(
-    pluginKinds.filter(({ fromPlugins }) => fromPlugins),
+    pluginKinds,
     key,
-    contributed(code).map((value, index) => ({ file: `contributes[${index}]`, value: copyOf(value) })),
+    contributed(code).map((value, index) => ({ file: `contributes[${index}]`, value: copyOf(value), original: value })),
   );
 
 /**
- * A definition whose properties and lists its author cannot change any more. So the name that is checked is also the one
- * under which the function stands. Nothing for a proxy that throws.
+ * A definition whose properties and lists its author cannot change any more, also those of a route in `written`. So the name
+ * that is checked is also the one under which the function stands. Nothing for a proxy that throws.
  */
 export function copyOf(definition: unknown): unknown {
   try {
@@ -37,6 +37,9 @@ export function copyOf(definition: unknown): unknown {
     const properties = Object.getOwnPropertyDescriptors(definition) as PropertyDescriptorMap;
     for (const property of Object.values(properties).filter(({ value }) => Array.isArray(value))) {
       property.value = Object.defineProperties([], Object.getOwnPropertyDescriptors(property.value));
+    }
+    if (properties["written"]?.value !== undefined) {
+      properties["written"].value = copyOf(properties["written"].value);
     }
     return Object.create(Object.getPrototypeOf(definition), properties);
   } catch {

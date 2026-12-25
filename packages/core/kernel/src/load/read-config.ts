@@ -80,6 +80,14 @@ const outerNames = new Map<string, Expected>([
   ["mayUse", allowing("rights to what belongs to others that each plugin may use", "ticket.read")],
   ["mayHold", allowing("collections whose records each plugin may hold back", "ticket")],
   [
+    "mayOpen",
+    {
+      what: "An object with the routes that each plugin may open",
+      fix: 'write an object, such as { "mail-a": { "GET /surveys/:id": { "from": "anyone" } } }.',
+      fits: isObject,
+    },
+  ],
+  [
     "$schema",
     {
       what: "A text",
@@ -146,7 +154,7 @@ function checkOuterName(name: string, config: Record<string, unknown>): LoadProb
   }
   const absent = [...outerNames.keys()].filter((known) => !Object.hasOwn(config, known));
   const suggestion = closestName(name, absent);
-  const names = '"app", "plugins", "providers", "settings", "mayWrite", "mayUse", "mayHold" and "$schema"';
+  const names = '"app", "plugins", "providers", "settings", "mayWrite", "mayUse", "mayHold", "mayOpen" and "$schema"';
   return problemAt(
     [name],
     `${quoted(name)} is no name in an app's configuration.`,
@@ -168,6 +176,9 @@ function checkPlace(place: JsonPlace, config: Record<string, unknown>): LoadProb
   if (each !== undefined) {
     return checkAllowed(place, config[String(outer)] as Record<string, unknown>, each);
   }
+  if (outer === "mayOpen") {
+    return checkOpened(place, config[outer] as Record<string, unknown>);
+  }
   if (inner === undefined || (outer !== "plugins" && outer !== "providers")) {
     return undefined;
   }
@@ -175,6 +186,41 @@ function checkPlace(place: JsonPlace, config: Record<string, unknown>): LoadProb
     return problemAt(place, `${quoted(String(inner))} cannot be the name of a capability.`, "take it out.");
   }
   return checkValue(place, (config[outer] as Record<string | number, unknown>)[inner], aPackage);
+}
+
+/** Of a route that a plugin may open. The start says whether there is such a route. */
+const openedParts: ReadonlyMap<string, Expected> = new Map([
+  [
+    "from",
+    { what: '"anyone"', fix: 'write "anyone", or take it out.', isText: true, fits: (value) => value === "anyone" },
+  ],
+  ["runsAs", { what: "true", fix: "write true, or take it out.", fits: (value) => value === true }],
+]);
+const anOpenRoute: Expected = {
+  what: "An object that says what is allowed there",
+  fix: 'write an object, such as { "from": "anyone" } or { "runsAs": true }.',
+  fits: isObject,
+};
+
+/** A place inside `mayOpen`: the name of a package, an address, or what is allowed there. */
+function checkOpened(place: JsonPlace, byPackage: Record<string, unknown>): LoadProblem | undefined {
+  const [, name = "", address, part] = place.map(String);
+  if (forbiddenNames.includes(name) || !isPackageName(name)) {
+    return problemAt(place, `${quoted(name)} cannot be the name of a package.`, aPackage.fix);
+  }
+  const routes = byPackage[name];
+  if (address === undefined) {
+    const fix = 'write an object, such as { "GET /surveys/:id": { "from": "anyone" } }.';
+    return checkValue(place, routes, { what: "An object with addresses", fix, fits: isObject });
+  }
+  const opened = (routes as Record<string, unknown>)[address];
+  if (part === undefined) {
+    return checkValue(place, opened, anOpenRoute);
+  }
+  const expected = openedParts.get(part);
+  return expected === undefined
+    ? problemAt(place, `${quoted(part)} says nothing here.`, 'take it out. The names are "from" and "runsAs".')
+    : checkValue(place, (opened as Record<string, unknown>)[part], expected);
 }
 
 /** A place inside `mayWrite` and the like: the name of a package, or an entry of its list. */

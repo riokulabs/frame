@@ -70,6 +70,7 @@ export type {
   LoadCode,
   LoadedApp,
   LoadProblem,
+  Opened,
   SafetyCode,
   SettingsCode,
 } from "./app.ts";
@@ -172,7 +173,7 @@ export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
 export { type Defined, watchDefinitions } from "./noted.ts";
 export { definePlugin, type ManifestHook, type ManifestRead, type PluginCode, type PluginManifest } from "./plugin.ts";
 export { PluginError } from "./plugin-error.ts";
-export { type Contribution, pluginKinds } from "./plugin-kinds.ts";
+export { type Contribution, type PluginKind, pluginKinds } from "./plugin-kinds.ts";
 export type { Promises } from "./promises.ts";
 export { type JsonPlace, type JsonRead, readJson } from "./read-json.ts";
 export { RefusedByCode, refuse } from "./refuse.ts";
