@@ -30,3 +30,4 @@ Developer experience is what building with the framework feels like, for people 
 - Project and command line: project layout, first run, local databases, reload and commands
 - Types, SDK, errors and docs: generated types, the client, error catalog, debugging and documentation
 - Testing, plugins and import: the test kit, writing and publishing a plugin, and importing from other content systems
+- [What we test, and how much](./what-we-test.md): for whoever writes a test for the framework itself

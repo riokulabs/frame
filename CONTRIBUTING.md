@@ -49,7 +49,7 @@ The [README](./README.md) lists all commands. [CLAUDE.md](./CLAUDE.md) has the r
 
 - **Begin with an issue.** For anything larger than a correction, agree there on what should come out.
 - **One thing in each pull request.** Two small ones are read sooner than one large one.
-- **A test that fails without your change.** For a bug, write it first.
+- **A test that fails without your change.** For a bug, write it first. [What we test, and how much](./docs/branches/13-developer-experience/what-we-test.md) says the rest.
 - **The title** looks like `fix(http): close the connection after an error`, with at most 72 characters. It becomes the commit on `main`.
 - **A breaking change** has a `!` before the colon, and a line in the text that says what breaks and what to do.
 - **Run what you changed** before you send it. GitHub runs all checks and says for each problem how to repair it.
