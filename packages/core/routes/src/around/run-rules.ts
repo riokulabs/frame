@@ -157,7 +157,7 @@ async function runRule(options: RuleRun): Promise<RuledOutcome> {
 
 /** Nothing if the request counts for its caller. */
 async function sharedByOf(
-  { rule: { by }, run: { workspace }, rights }: RuleRun,
+  { rule: { by }, run: { workspace }, rights, limits }: RuleRun,
   input: () => Promise<AroundInput>,
 ): Promise<string | undefined> {
   // Where nobody is signed in, all strangers together are no company: one could use up what the others have.
@@ -168,7 +168,9 @@ async function sharedByOf(
   if (by === "company") {
     return `company ${workspace}`;
   }
-  const given = await by(await input());
+  const forCode = await input();
+  limits.codeBegins();
+  const given = await by(forCode);
   if (given === undefined || given === null || given === "") {
     return undefined;
   }
@@ -197,8 +199,9 @@ async function checkRoles(
 
 /** Throws what fails before `next`. */
 async function runCode(code: AroundCode, options: RuleRun, inputOf: () => Promise<AroundInput>): Promise<RuledOutcome> {
-  const { run, inner } = options;
+  const { run, inner, limits } = options;
   const input = await inputOf();
+  limits.codeBegins();
   let later: Promise<{ readonly outcome: RuledOutcome; readonly shown: AroundAnswer }> | undefined;
   let hasEnded = false;
   // It never throws by itself, only through its promise: called from a timer, an error would end the whole app.

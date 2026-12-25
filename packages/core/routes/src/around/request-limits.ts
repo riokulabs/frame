@@ -65,6 +65,14 @@ export class RequestLimits {
     this.#saved = saved;
   }
 
+  /**
+   * Before code of a rule runs, also a function in `by`. It can cost money, so what it may cost must not depend on whether a
+   * later limit refuses the request.
+   */
+  codeBegins(): void {
+    this.#places.keep();
+  }
+
   #refuse(retryAfterSeconds: number): never {
     this.#places.giveBack();
     throw new RouteRefusal({ code: "limit.exceeded", retryAfterSeconds });

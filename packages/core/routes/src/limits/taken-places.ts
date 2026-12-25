@@ -25,7 +25,7 @@ const short = (text: string) => (text.length > longest ? createHash("sha256").up
 
 export class TakenPlaces {
   readonly #request: LimitedRequest;
-  readonly #toGiveBack: (() => void)[] = [];
+  #toGiveBack: (() => void)[] = [];
 
   constructor(request: LimitedRequest) {
     this.#request = request;
@@ -42,6 +42,11 @@ export class TakenPlaces {
       this.#toGiveBack.push(counted.giveBack);
     }
     return counted.retryAfterSeconds;
+  }
+
+  /** From now on, those that are taken by now are never given back. */
+  keep(): void {
+    this.#toGiveBack = [];
   }
 
   /** For a request that a limit refuses: it counts nowhere, except in a place that is kept. */
