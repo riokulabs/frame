@@ -49,6 +49,9 @@
       "path": "../../core/mail"
     },
     {
+      "path": "../../core/routes"
+    },
+    {
       "path": "../../core/runtime"
     }
   ]
