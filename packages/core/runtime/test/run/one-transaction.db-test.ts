@@ -40,12 +40,22 @@ const ofProjects = {
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
     export const lead = defineRole("lead", { grants: [
-      allow("project.create"), allow("project.read"), allow("project.update")] });
+      allow("project.create"), allow("project.read"), allow("project.update"), allow("project.rename")] });
     export const guest = defineRole("guest", { grants: [
-      allow("project.create"), allow("project.read", own), allow("project.update", own)] });`,
+      allow("project.create"), allow("project.read", own), allow("project.update", own),
+      allow("project.rename")] });`,
+  "routes/rename.ts": `import { id, route, string } from "@unpublished/sdk";
+    export const rename = route("POST /projects/:project/rename", {
+      writes: ["project"], action: "project.rename",
+      params: { project: id("project") }, query: { name: string({ required: true }) },
+      async handle({ params, query, data }) {
+        await data.project.update(params.project, { name: query.name });
+        return ["renamed"];
+      },
+    });`,
 };
 
-test("a change of one record sends 18 statements in 2 transactions, also if each right has a condition", async (t) => {
+test("a change of one record sends 18 statements in 2 transactions, over REST and through a route, also if each right has a condition", async (t) => {
   const { send, database, workspace, statements } = await started(t, undefined, {}, ofProjects);
   for (const [user, role] of [
     [ana, "lead"],
@@ -61,7 +71,33 @@ test("a change of one record sends 18 statements in 2 transactions, also if each
       assert.deepEqual([status, json], [200, { id, version: time + 1 }]);
     });
     assert.ok(sent <= 18, `${role}: ${sent}`);
+    const throughRoute = await fewest(statements, async (time) => {
+      const { status, json } = await send("POST", `/projects/${id}/rename?name=Pier${time}`, { as: user });
+      assert.deepEqual([status, json], [200, ["renamed"]]);
+    });
+    assert.ok(throughRoute <= 18, `${role}, through a route: ${throughRoute}`);
   }
+});
+
+test("(S) whoever leaves before the action of their route begins changes nothing, and the log says nothing", async (t) => {
+  const { send, database, workspace, port, holdAt, output } = await started(t, undefined, {}, ofProjects);
+  await addMember(database, workspace, { user: ana, roles: ["lead"], known: ["lead", "guest"] });
+  const { id } = (await send("POST", "/api/v1/projects", { as: ana, body: { name: "Harbor" } })).json;
+  const before = output.stderr;
+  const held = holdAt("project"); // The question whether the named record is there.
+  const headers = { Authorization: `Bearer ${ana}` };
+  const path = `/projects/${id}/rename?name=Pier`;
+  const caller = request({ host: "127.0.0.1", port, path, headers, method: "POST" });
+  caller.on("error", () => {}).end();
+  const letGo = await held;
+  caller.destroy();
+  // These connections come after the end of that one, so the app has heard of it when they have their answers.
+  await get(port, "/.ready");
+  await get(port, "/.ready");
+  letGo();
+  const { json } = await send("GET", `/api/v1/projects/${id}`, { as: ana });
+  assert.deepEqual([json.name, json.version], ["Harbor", 1]);
+  assert.equal(output.stderr, before);
 });
 
 test("(S) roles are looked up once in a transaction, and again in each new one: after a conflict, an action or a second", async (t) => {
