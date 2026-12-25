@@ -49,7 +49,7 @@ A request that waits for something else, such as another server, holds no connec
 
 1. Each company has a line of its own for connections. All who are not signed in share one line, over all companies, and are treated like one company. So are all whose sign-in this server has not seen yet, in a third line.
 2. The line is chosen without the database. A token carries its company and a seal ([RFC 39](./0039-tokens.md) rules 1 and 2). One with a wrong seal is refused without a turn. A token that has ended counts for its company.
-3. For a sign-in in a browser, the server remembers for 10 minutes in which companies it was a member, as a hash and for at most 100,000. The secret in the cookie gets a seal, as a token has. So a made-up one is known without the database, and stands with those who are not signed in. One with a right seal that is not remembered stands in the line for new sign-ins.
+3. For a sign-in in a browser, the server remembers for 10 minutes in which companies it was a member, as a hash and for at most 100,000. The secret in the cookie gets a seal, as a token has. So a made-up one is known without the database, and stands with those who are not signed in. One with a right seal that is not remembered for this company stands in the line for new sign-ins, also if it is remembered for another one. So it never counts for a company before its membership is known.
 4. What is remembered chooses a line and nothing else. Who asks and what they may do is read from the database each time.
 5. If it turns out that somebody signed in is no member of the company, the connection counts for the line of those who are not signed in from then on, and so does the next request.
 6. A signed message counts for its company once the signature is right, and before that for those who are not signed in.
@@ -57,9 +57,9 @@ A request that waits for something else, such as another server, holds no connec
 ### Who is next
 
 7. A free connection goes to the line that has the fewest connections now. If two have equally few, it goes to the one that got its last turn longer ago. Within a line, first come, first served.
-8. A fifth of the connections, rounded up, is given only to a line that has none at the moment. This holds only while a second line asked for a connection within the last 60 seconds. Whoever is alone gets all of them. If a server has a single connection, there is no such part.
+8. A line that has a connection already gets another one only while fewer than four fifths of `max` are in use, rounded down. So with 10, the last two are only for lines that have none, and stand idle if there is no such line. It is `max` that counts, not how many are open at the moment. This holds only while a second line asked for a connection within the last 60 seconds. Whoever is alone gets all of them.
 9. A request that had a connection before goes to the front of its line, so that work that has begun is finished first.
-10. What the framework needs for itself, such as the sign of life, the switches and the counts, goes before all lines, with one connection at most.
+10. The sign of life, the time and the switches use the connection that stands beside the pool (RFC 63), and wait for nobody. The counts for limits go before all lines, with one connection at most.
 11. Nothing that runs is broken off for somebody who waits.
 
 ### When it is refused
@@ -73,14 +73,14 @@ A request that waits for something else, such as another server, holds no connec
 
 ### How much at once
 
-18. A server has at most `core.requestsAtOnce` requests in progress, from 10 to 100,000 and normally 1,000. The next one gets `system.busy` at once. This protects the memory, also from requests that need no database.
-19. While requests of a second line are in progress, one line has at most half of these. The next one gets `limit.exceeded` with the limit `core.requestsAtOnce`, or `system.busy` as in rule 15.
-20. `/.ready` is always answered, and does not count.
+18. A server has at most `core.requestsAtOnce` requests in progress, from 10 to 100,000 and normally 1,000. The next one gets `system.busy` at once. But a line with fewer than 20 in progress still gets in, until there are a tenth more in all. So nobody is shut out because another one filled the server first. This protects the memory, also from requests that need no database.
+19. While a second line asked for anything within the last 60 seconds, one line has at most half of these. The next one gets `limit.exceeded` with the limit `core.requestsAtOnce`, or `system.busy` as in rule 15.
+20. A request is in progress until the last byte of its answer is sent. An answer that is a stream, such as live updates, counts from its first byte on in a number of its own, ten times as large, and rules 18 and 19 hold there too. If that is full, the answer is `system.busy` in place of the stream. `/.ready` is always answered, and does not count.
 21. Rules 18 and 19 are checked as soon as the line is known, before who asks is looked up and before the body is read.
 
 ### Jobs, and the switch
 
-22. A job stands in the line of its company, behind the requests. If it gets no connection within 2 seconds, it is put back, and this does not count as a failed try.
+22. A job stands in the line of its company, behind the requests. While jobs wait there, every tenth turn of the line is for one of them. So they are slow and never stand still. If it gets no connection within 2 seconds, it is put back, and this does not count as a failed try.
 23. A company that is slowed down has one connection and 20 requests in progress on each server at most, and never one of those of rule 8. The switch is a row of `sys_switch` (RFC 63), so it works on every server within 5 seconds.
 
 ## What it costs
@@ -95,7 +95,7 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | Acme's own refusals                                     | After 2 seconds          | After 0.2 seconds                     |
 | Acme alone with 750 a second: finished, and the middle  | 251 a second, 2.0 s      | 252 a second, 0.23 s                  |
 
-- **The fifth that is kept free costs the busy company a fifth.** Beside Birch, Acme finished 192 requests a second in place of 240. Without it, a quarter of Birch's requests fail in the third case. This is the most expensive choice on this page, and only a full server pays it.
+- **The fifth that is kept free is a fifth less for the busy ones.** It stands idle as long as every company that asks has a connection, also with two busy companies. Beside Birch, Acme finished 192 requests a second in place of 240. Without it, a quarter of Birch's requests fail in the third case. This is the most expensive choice on this page, and only a full server pays it. Whoever wants it back sets `core.databaseConnections` from 10 to 12.
 - **A short wait hits a short wave as well.** After 2 seconds without a pause, a request is refused that would have had its turn after one second.
 - **Each server counts for itself.** With four servers, Acme has its share on each of them. To count together would cost a question for each request.
 - **Many small companies that all ask too much** share equally, and each is refused something. Fairness brings no more connections.
@@ -115,9 +115,10 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 
 ## What changes in other pages
 
+- [S-056.1](../specs/S-056-too-much-at-once.md): a request can be refused after 0.2 seconds and not only after 2 (rule 13). Somebody whom a server does not know yet has a line of their own, beside the strangers (rule 3). S-056.2: `core.turns` names no value that is allowed, because it depends on who else is there.
 - [RFC 16](./0016-connections-and-transactions.md) rule 5: the 2 seconds can be 200 milliseconds (rule 13).
 - [RFC 36](./0036-answering-requests.md) rule 12: step 9 is this page, and its limits for requests come before step 6. Rule 36: `Retry-After` is as in rule 16.
-- [RFC 45](./0045-signing-in-with-a-password.md) rule 26: the secret of a sign-in has a seal (rule 3), made with the key of the tokens. It is still found by its hash. Without the seal, whoever comes to a server for the first time would wait in the same line as a flood of strangers.
+- [RFC 45](./0045-signing-in-with-a-password.md) rule 26: the secret of a sign-in has a seal (rule 3), made with the key of the tokens. It is found by the hash of the rest. So if that key ended, the next answer brings the cookie with a new seal, and nobody has to sign in again. Without the seal, whoever comes to a server for the first time would wait in the same line as a flood of strangers.
 - An isolated company has its own connections, and [RFC 35](./0035-workspaces.md) rules 25 and 26 stay. Rules 9, 12 to 21 and 23 hold there too.
 - Limits by the minute are in [RFC 60](./0060-around.md). Who causes the load, and other limits for one company (S-056.3), come with the numbers of a running app. Limits for records (S-056.4) are a design of their own.
 
@@ -131,4 +132,4 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | 4   | The switch                                                                               | 2, RFC 63 (`sys_switch`)    |
 | 5   | Jobs: rule 22                                                                            | 1, the worker               |
 
-**How it is proven,** on both databases, with four servers: the first criterion of S-056.1; fifty changes of one record beside a quiet company; and three times too much for 60 seconds. There, 80 % of the best rate is still finished, refusals take less than 300 ms, and 5 seconds later everything is as before.
+**How it is proven,** on both databases, with four servers: the first criterion of S-056.1; fifty changes of one record beside a quiet company; and three times too much for 60 seconds. There, 95 % of what the server can do with these rules is still finished, refusals take less than 300 ms after the first 2 seconds, and 5 seconds later everything is as before. And a server that one company has filled with 1,000 calls that wait for another server: a second company, which had not asked before, is not refused.
