@@ -62,9 +62,9 @@ test(`${engine}: (S) an app whose workspace lies on a server that this release d
       return row && { ...row, placement: "eu-2" };
     },
   };
-  await assert.rejects(makeDefaultWorkspace(moved, "one"), { code: "workspace.unknown_placement" });
+  await assert.rejects(makeDefaultWorkspace(moved, "one"), { code: "workspace.unavailable" });
   const { find } = makeFinder({ directory: { ...directory, ...moved }, workspaces: "one", now: () => 0 });
-  assert.equal(await find("only"), undefined);
+  await assert.rejects(find("only"), { code: "workspace.unavailable" });
 });
 
 test(`${engine}: rule 8: with many workspaces, a start makes none`, async (t) => {

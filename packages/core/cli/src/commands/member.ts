@@ -1,7 +1,7 @@
 // `member add`: a member with roles, for trying out an app in development (RFC 38 rule 25, RFC 50 rule 5).
 import { randomUUIDv7 } from "node:crypto";
 import type { Settings } from "@unpublished/contracts";
-import { addMember, MemberError, userOf, WorkspaceError } from "@unpublished/control-plane";
+import { addMember, MemberError, UnknownPlacementError, userOf, WorkspaceError } from "@unpublished/control-plane";
 import {
   accountsOf,
   type Database,
@@ -67,7 +67,8 @@ function wantedIn({ roles, name, address, workspace }: Readonly<Record<string, u
 }
 
 /** `addMember` does not look whether there is such a workspace, so this has to come before it. */
-function workspaceIn(
+/** Exported for its test. */
+export function workspaceIn(
   rows: readonly DirectoryRow[],
   wanted: string | undefined,
 ): { readonly id: string } | { readonly problem: CliProblem } {
@@ -89,6 +90,10 @@ function workspaceIn(
     const message = `The app has no workspace${wanted === undefined ? " that is ready" : ` ${quoted(wanted)}`}.`;
     const fix = 'look at the name. If the app has only one workspace, leave "--workspace" out.';
     return { problem: { code, where: ["command line: --workspace"], message, fix } };
+  }
+  if (one.placement !== undefined) {
+    const { code, message } = new UnknownPlacementError(one);
+    return { problem: { code, where: [], message, fix: "run this with a newer release of the app." } };
   }
   return { id: one.id };
 }
