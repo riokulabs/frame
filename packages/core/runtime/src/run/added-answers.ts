@@ -6,7 +6,7 @@ import { type ExtendedAnswer, type Extension, extendAnswer, routeKind } from "@u
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { ReadingRequest } from "./edge-context.ts";
 import { nameRequest } from "./request-context.ts";
-import { duringRequest, holdForGood } from "./request-place.ts";
+import { duringRequest } from "./request-place.ts";
 import { callerOf, lateCause, type RouteOptions, whatFailed } from "./routes.ts";
 
 interface AddOptions extends Pick<RouteOptions, "show" | "report" | "runsOn"> {
@@ -30,7 +30,8 @@ export function addToAnswers(
       get isOver() {
         return isOver;
       },
-      heldForGood: holdForGood,
+      // Only a question after its end is never answered, and this code does not count any more then. Others may still run.
+      heldForGood: () => {},
       askedLate: () => report({ route, error: show(new Error("asked late")), known: lateCause }),
     };
     try {
@@ -53,12 +54,13 @@ export function addToAnswers(
     if (extensions.length === 0) {
       return undefined;
     }
-    return async (given, failed) => {
+    return async (given, { failed, signal }) => {
       const caller = callerOf({ workspaceId, asker }, reading());
       let answer = given;
       for (const extension of extensions) {
-        if (answer.status >= 400) {
-          break; // A refusal comes out as it was.
+        // A refusal comes out as it was. And for whoever has left, the place of the request may be gone already.
+        if (answer.status >= 400 || signal.aborted) {
+          break;
         }
         const added = await add(extension, answer, { path, query, collections, services, caller });
         answer = added.answer ?? failed(added.failure);

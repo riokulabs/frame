@@ -39,8 +39,13 @@ export interface ExtendedRequest<Asker> {
   readonly workspaceId: string;
   readonly asker: Asker;
 }
+interface AddedFor {
+  readonly failed: (failure: Failure) => EdgeAnswer;
+  /** Aborted when nobody waits for the answer any more. Then no more code may begin for it. */
+  readonly signal: AbortSignal;
+}
 /** Gives what is sent in place of the answer. It never rejects. */
-export type AddToAnswer = (answer: EdgeAnswer, failed: (failure: Failure) => EdgeAnswer) => Promise<EdgeAnswer>;
+export type AddToAnswer = (answer: EdgeAnswer, request: AddedFor) => Promise<EdgeAnswer>;
 export interface CallOptions<Asker> {
   readonly signInCookies: readonly string[];
   readonly body: BodyLimits;
@@ -67,14 +72,11 @@ export function makeCallEdge<Asker>({
   async function withAdded(
     answer: EdgeAnswer,
     { base, path, request, workspaceId, asker }: Passed<Asker, Edge>,
-    { failed, signal }: { readonly failed: (failure: Failure) => EdgeAnswer; readonly signal: AbortSignal },
+    { failed, signal }: AddedFor,
   ): Promise<EdgeAnswer> {
-    if (signal.aborted) {
-      return answer; // Nobody gets it any more, so no code of the app begins for it.
-    }
     const { method, query } = request;
     const add = addTo?.({ method, path: [...base.edge, ...path], query, workspaceId, asker });
-    return add === undefined ? answer : add(answer, failed);
+    return add === undefined ? answer : add(answer, { failed, signal });
   }
   return async (passed: Passed<Asker, Edge>, running: RunningRequest): Promise<void> => {
     const { exchange, number } = running;
