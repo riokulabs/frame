@@ -195,6 +195,11 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
       return;
     }
     running.headers = (checked.passed ?? checked.routed ?? checked.signingIn)?.headers ?? {};
+    await passOn(checked, running);
+  }
+
+  async function passOn(checked: Checked<Asker, Edge>, running: RunningRequest): Promise<void> {
+    const { number, exchange } = running;
     if (!("answer" in checked) && options.mayBegin?.() === false) {
       const full = problemOf(withReason({ code: "system.busy" }, options.whyRefused), { request: number });
       await exchange.send({ ...full, headers: { ...full.headers, ...running.headers } });

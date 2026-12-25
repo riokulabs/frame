@@ -89,8 +89,7 @@ export function makeCallEdge<Asker>({
       given = contextOf(edge.key, { workspaceId, asker, request: number });
       const context = contextFor(given, { state, running, failed, linkTo: makeLinkTo(passed.base) });
       const answer = await edge.answer(context, request);
-      const isFull = isStream(answer.body) && !running.isBrokenOff && mayStream?.() === false;
-      await send(isFull ? failed({ code: "system.busy" }) : answer);
+      await send(canBeSent(answer, running, mayStream) ? answer : failed({ code: "system.busy" }));
     } catch (error) {
       const known = failureIn(given, error);
       if (known === undefined && !isGone(error, signal)) {
@@ -106,6 +105,13 @@ export function makeCallEdge<Asker>({
     }
   };
 }
+
+/** A stream needs a place of its own. Nobody asks for one if the request has another answer already. */
+const canBeSent = (
+  { body }: Awaited<ReturnType<Edge["answer"]>>,
+  { isBrokenOff }: RunningRequest,
+  mayStream: (() => boolean) | undefined,
+): boolean => !isStream(body) || isBrokenOff || mayStream?.() !== false;
 
 interface Own extends Pick<EdgeContext, "failed" | "linkTo"> {
   readonly state: { readonly isOver: boolean };

@@ -47,7 +47,7 @@ import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
 import { nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
-import { duringRequest, type RunsOn } from "./request-place.ts";
+import { duringRequest, holdForGood, type RunsOn } from "./request-place.ts";
 
 export interface RouteFailure {
   /** As the log names it. */
@@ -162,6 +162,7 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
     get isOver() {
       return ended !== undefined;
     },
+    heldForGood: holdForGood,
     askedLate() {
       // Whoever left could not wait until all questions were asked. That is no mistake of the author.
       if (ended === "answered" && !isReported) {
@@ -174,9 +175,19 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
     memberOf: async (user, workspaceId) => records?.memberOf(user, workspaceId),
     async answer(request, member): Promise<RouteOutcome> {
       nameRequest({ route: nameInLog });
+      // `http` begins no action any more for whoever has left, and never answers this.
+      const runUntilLeft: RouteRequest["run"] = (action, begin) => {
+        if (ended === "left") {
+          holdForGood();
+        }
+        return request.run(action, begin);
+      };
       const caller = member &&
         records &&
-        runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
+        runner && {
+          ...callerOf(member, records),
+          changes: changesOf(runner, member, records, { ...request, run: runUntilLeft }),
+        };
       const run = () =>
         runWithRules(found, {
           request,
