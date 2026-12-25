@@ -2,6 +2,7 @@
 // by accident, because every folder finds what the root installs. For someone who installs only that package, it is missing.
 import { isBuiltin } from "node:module";
 import { comparisonManifest, inComparison, mayUsePayload } from "../imports/comparison.ts";
+import { inServerTests, serverTestManifest } from "../imports/in-servers.ts";
 import { type Package, packageOf, packagesOf } from "../packages.ts";
 import type { Result } from "../result.ts";
 import { type Import, readImports } from "../source.ts";
@@ -108,8 +109,11 @@ function checkUse(
   );
 }
 
-/** In the comparison with Payload, only the code in with-payload/ may use packages from outside: those that it lists. */
-function checkComparisonUse(imports: readonly Import[], lists: Manifest, scope: string): string[] {
+/**
+ * In a folder that is installed on its own, code may use the packages from outside that the folder lists. In the comparison
+ * with Payload, only the code in with-payload/ may.
+ */
+function checkOwnFolder(imports: readonly Import[], place: string, lists: Manifest, scope: string): string[] {
   return imports.flatMap(({ file, line, from = "." }) => {
     const used = outsidePackage(from, scope);
     if (leadsOut(from)) {
@@ -118,14 +122,14 @@ function checkComparisonUse(imports: readonly Import[], lists: Manifest, scope: 
     if (used === undefined || used === "node") {
       return [];
     }
-    if (!mayUsePayload(file)) {
+    if (inComparison(file) && !mayUsePayload(file)) {
       return [
         `${file}:${line}: "${used}" is not installed here (comparison rule). ` +
           "Code that needs a package from outside stands in comparisons/payload/with-payload/.",
       ];
     }
     return lists.dependencies?.[used] === undefined && lists.devDependencies?.[used] === undefined
-      ? [`${file}:${line}: ${comparisonManifest} does not list "${used}" (outside package rule). Add it there.`]
+      ? [`${file}:${line}: ${place} does not list "${used}" (outside package rule). Add it there.`]
       : [];
   });
 }
@@ -139,12 +143,23 @@ export function checkOutsidePackages(files: Record<string, string>, scope: strin
   const versions = manifest("package.json").devDependencies;
   const packages = packagesOf(Object.keys(files));
   const imports = readImports(
-    Object.fromEntries(Object.entries(files).filter(([file]) => packageOf(file) !== undefined || inComparison(file))),
+    Object.fromEntries(
+      Object.entries(files).filter(
+        ([file]) => packageOf(file) !== undefined || inComparison(file) || inServerTests(file),
+      ),
+    ),
   );
-  const problems = checkComparisonUse(
-    imports.filter(({ file }) => inComparison(file)),
-    manifest(comparisonManifest),
-    scope,
+  const ownFolders = [
+    [inComparison, comparisonManifest],
+    [inServerTests, serverTestManifest],
+  ] as const;
+  const problems = ownFolders.flatMap(([isIn, place]) =>
+    checkOwnFolder(
+      imports.filter(({ file }) => isIn(file)),
+      place,
+      manifest(place),
+      scope,
+    ),
   );
   const outside = new Set<string>();
   for (const item of packages) {

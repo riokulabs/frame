@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { readImports } from "../source.ts";
-import { checkPlaces, checkSettingsOfNpm, npmPackages } from "./comparison.ts";
+import { checkPlaces, checkSettingsOfNpm, npmFolders, npmPackages } from "./comparison.ts";
 import { checkPackageAge } from "./package-age.ts";
 
 const root = join(import.meta.dirname, "../../..");
@@ -264,4 +264,26 @@ test("(S) the age step loads only Node.js and files of the checks, because it ru
   visit("scripts/check/package-age/package-age.ts");
   assert.ok(seen.has("scripts/check/package-age/comparison.ts"));
   assert.ok([...seen.keys()].every((file) => file.startsWith("scripts/check/")));
+});
+
+test("(S) the folder for tests inside other servers follows the same rules", () => {
+  const [own, locked, settings] = ["package.json", "package-lock.json", ".npmrc"].map(
+    (file) => `tests/servers/${file}`,
+  );
+  const files = {
+    [own as string]: JSON.stringify(manifest),
+    [settings as string]: "ignore-scripts=true\nmin-release-age=7\n",
+  };
+  const problemsOf = (texts: Record<string, string>) =>
+    npmFolders(Object.keys(texts), (file) => texts[file] ?? assert.fail(file)).problems;
+  assert.deepEqual(problemsOf({ ...files, [locked as string]: lock() }), []);
+  assert.deepEqual(problemsOf(files), [`${locked} is missing. ${own}, ${locked}, ${settings} belong together.`]);
+  const elsewhere = lock({
+    "node_modules/payload": { ...entries["node_modules/payload"], resolved: "https://evil.example/p.tgz" },
+  });
+  assert.deepEqual(problemsOf({ ...files, [locked as string]: elsewhere }), [
+    `${locked}: "node_modules/payload": "resolved" must be https://registry.npmjs.org/payload/-/payload-3.95.0.tgz`,
+  ]);
+  assert.equal(problemsOf({ ...files, [locked as string]: lock(), "tests/servers/next/.npmrc": "" }).length, 1);
+  assert.equal(problemsOf({ "tests/other/package-lock.json": "" }).length, 1);
 });
