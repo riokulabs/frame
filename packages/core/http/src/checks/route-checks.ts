@@ -4,7 +4,7 @@ import type { OwnAnswer } from "../answer/answer.ts";
 import type { ReadRequest } from "../request/request.ts";
 import type { SiteRefusal } from "./cross-site.ts";
 import type { Who } from "./who.ts";
-import type { MeantWorkspace } from "./workspace.ts";
+import type { MeantWorkspace, NamedWorkspace } from "./workspace.ts";
 
 /** Who calls a route for members, and in which workspace. */
 export interface RouteMember<Asker> {
@@ -22,6 +22,8 @@ export interface RouteRequest extends Pick<EdgeRequest, "query"> {
    * outcome. For a request that is over, it begins nothing and never ends.
    */
   run<Answer extends ActionAnswer>(action: string, begin: () => Promise<Answer>): Promise<Answer>;
+  /** The one that the address names, for a route that is open to anybody. It asks the database. */
+  workspace(): Promise<NamedWorkspace>;
   /** The address that is counted. Throws if nobody can know it. */
   sender(): string;
   /** The code of a route begins that is no action, and may do something outside of the app. */
@@ -64,6 +66,7 @@ export interface PassedToRoute<Asker> {
   readonly request: ReadRequest;
   readonly call: RouteCall<Asker>;
   readonly member?: RouteMember<Asker>;
+  readonly namedWorkspace: RouteRequest["workspace"];
   readonly headers: Readonly<Record<string, string>>;
 }
 
@@ -81,13 +84,14 @@ export interface RouteChecks<Asker> {
     who: Exclude<Who<Asker>, { readonly kind: "nobody" }>,
     memberOf: RouteCall<Asker>["memberOf"],
   ) => Promise<MeantWorkspace<Asker>>;
+  readonly namedWorkspace: RouteRequest["workspace"];
 }
 
 type Checked<Asker> = { readonly routed: PassedToRoute<Asker> } | { readonly answer: OwnAnswer };
 
 /** `routed`, or the answer that the request gets in its place. */
 export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<Checked<Asker>> {
-  const { match, request, maybeStranger, ready, headers } = checks;
+  const { match, request, maybeStranger, ready, headers, namedWorkspace } = checks;
   const isOpen = "isOpen" in match && match.isOpen;
   // A stranger who is told of a sign-in or of a method would learn that there is an app.
   const isForMembers = "isOpen" in match && !match.isOpen;
@@ -100,7 +104,9 @@ export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<
     return { answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
   }
   if (isOpen) {
-    return match.asksWho ? withVisitor(checks, match.begin()) : { routed: { request, call: match.begin(), headers } };
+    return match.asksWho
+      ? withVisitor(checks, match.begin())
+      : { routed: { request, call: match.begin(), headers, namedWorkspace } };
   }
   return who === undefined || "refusal" in who
     ? checks.failed(who?.refusal ?? { code: "auth.required" })
@@ -131,8 +137,8 @@ async function knownFor<Asker>({
 
 /** Whoever is no member of this company, for whatever reason, gets the page as everybody else. So does a program with a token. */
 async function withVisitor<Asker>(checks: RouteChecks<Asker>, call: RouteCall<Asker>): Promise<Checked<Asker>> {
-  const { request, headers, checkSite, whoIs } = checks;
-  const nobody = { routed: { request, call, headers } };
+  const { request, headers, checkSite, whoIs, namedWorkspace } = checks;
+  const nobody = { routed: { request, call, headers, namedWorkspace } };
   let isPassed = false;
   try {
     const who = checkSite(request) === undefined ? await whoIs() : undefined;
@@ -152,7 +158,7 @@ async function withVisitor<Asker>(checks: RouteChecks<Asker>, call: RouteCall<As
 }
 
 async function inWorkspace<Asker>(
-  { request, headers, failed, meantWorkspace }: RouteChecks<Asker>,
+  { request, headers, failed, meantWorkspace, namedWorkspace }: RouteChecks<Asker>,
   call: RouteCall<Asker>,
   who: Known<Asker>,
 ): Promise<Checked<Asker>> {
@@ -164,7 +170,7 @@ async function inWorkspace<Asker>(
     }
     const { workspaceId, asker } = meant;
     isPassed = true;
-    return { routed: { request, call, member: { workspaceId, asker }, headers } };
+    return { routed: { request, call, member: { workspaceId, asker }, headers, namedWorkspace } };
   } finally {
     if (!isPassed) {
       call.end("answered");

@@ -470,6 +470,8 @@ curl --silent --cookie .env.ana "$APP/projects/harbor/summary"
 }
 ```
 
+**A route can show more than its caller may see.** Say that Ben should know how many invoices are open, and still not read them. Give the route a role of its own, with `runsAs: "reporter"`, and allow `invoice.read` in that role. Then `data` has what the role may see, and not what Ben may see. Who may call the route is another question: `roles` says it, as before. The project in the address still has to be there for Ben. So nobody can ask for one that is hidden from them. A route with `from: "anyone"` reads no records at all without such a role.
+
 ## Clean up
 
 Stop the app with Ctrl+C. This removes the database with everything in it, and both folders:

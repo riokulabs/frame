@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { id, money, type RouteDefinition, route, string, text } from "@unpublished/contracts";
+import { id, money, type RouteDefinition, route, type StandardSchema, string, text } from "@unpublished/contracts";
 import { routeKind } from "@unpublished/routes";
 import { app, entriesFor } from "./support/routed-app.ts";
 
@@ -123,6 +123,23 @@ test("the routes of an app that is only checked answer nothing, because nobody k
   const checked = { ...app, mode: "not known" } as const;
   assert.deepEqual(routeKind.check(entries, checked), []);
   assert.throws(() => routeKind.prepare(entries, checked).find("GET", ["hello"]), TypeError);
+});
+
+test("(S) a route runs as a role that the app defines, never as an owner or as the role of a plugin", () => {
+  for (const runsAs of ["owner", "mail.system", "acountant"]) {
+    assert.deepEqual(messagesOf(route("GET /x", { runsAs, handle })), [
+      ["route.invalid", `The route GET /x runs as "${runsAs}", and that is no role of the app that code can have.`],
+    ]);
+  }
+  const asRole = route("GET /x/:project", { params: { project: id("project", { asRole: true }) }, handle });
+  assert.deepEqual(messagesOf(asRole), [["route.invalid", "params.project says asRole, and the route has no role."]]);
+  // What names a record is only known of a field, and the caller has to be allowed to read that record.
+  const undescribed = route("QUERY /x/:project", { runsAs: "accountant", body: schema as StandardSchema, handle });
+  assert.deepEqual(messagesOf(undescribed), [
+    ["route.invalid", "params.project is missing, and the route reads as a role."],
+    ["route.invalid", "body is a schema of another library, and nobody knows which records it names."],
+  ]);
+  assert.deepEqual(messagesOf(route("GET /x/:page", { from: "anyone", runsAs: "accountant", handle })), []);
 });
 
 test("a route that changes records says what it changes and how that is called, and nothing can be read in two ways", () => {

@@ -23,6 +23,7 @@ export {
   type KnownAsker,
   type MeantWorkspace,
   makeMeantWorkspace,
+  makeNamedWorkspace,
   splitWorkspace,
   type WorkspaceMismatch,
   type WorkspaceWays,
