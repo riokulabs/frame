@@ -537,7 +537,7 @@ export const paid = route("POST /webhooks/stripe", {
 });
 ```
 
-- **None of your code runs before the signature is right,** and the message is not older than 5 minutes. Everybody else hears 401, and the log says what was wrong.
+- **None of your code runs before the signature is right,** and the message is not older than 5 minutes. Everybody else hears 401, and the log says what was wrong. Only the body is signed, and not the address. So take nothing that matters from `params` or `query`.
 - **`once`** gives the ID of the message. Such services send a message again if they get no answer. The second one changes nothing and gets the first answer, also if both come at the same moment. If `handle` fails, nothing is saved, and the next try counts.
 - **`ignore`** answers 204 to what you do not need, and asks no database.
 - **`runsAs`** is needed here, because nobody is signed in. Define the role `payments` and allow `invoice.read`, `invoice.update` and `invoice.receivePayment` in it. Without the last one, or without the secret, the app does not start.

@@ -107,7 +107,10 @@ type ForSigned<Of extends RouteTypes, Then> = Of["from"] extends SignedBy ? Then
 export type RequestLimitText = `${number} per ${"minute" | "hour" | "day"}`;
 
 export interface RouteCode<Of extends RouteTypes> {
-  /** Who may call it: `"anyone"`, or whoever signs with a secret, with `signed`. Without it, only members of the workspace. */
+  /**
+   * Who may call it: `"anyone"`, or whoever signs with a secret, with `signed`. Without it, only members of the workspace.
+   * Only the body is signed, never the address: whoever sends a message again can change `params` and `query`.
+   */
   readonly from?: Of["from"];
   /** Of the signed messages, those that nobody needs. They get 204, and nothing else runs. Nobody has checked the body yet. */
   readonly ignore?: ForSigned<
