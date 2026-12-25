@@ -204,12 +204,13 @@ test("nobody sees the projects of another company", async () => {
 55. **Only one answer is the kit's: which user a sign-in belongs to.** `member` gives each member a user of their own. For each user, `openApp` makes a sign-in of 32 random bytes, keeps it in memory, and sends it as `Authorization: Bearer`. Whether this user is a member, in which company and with which rights, the app then finds out as always. So a member who was removed is refused as in a running app.
 56. **Nobody can choose the caller in a running app.** The table of these sign-ins is made in `openApp` alone. `createApp`, `runApp` and the settings have no way to give one, no request can add to it, and the app does not look at a header, a setting or an environment variable to learn that it is a test. There, a request with such a sign-in is one with an unknown token: `auth.required`.
 57. A header `Authorization` or `Cookie` in a call of a member is a `TypeError`, so nobody wonders which of the two counted. A `stranger` may send both, and they are looked at as in a running app.
-58. **Each workspace of a test is the one company of the app.** It is given beside the request, as the app has it from its database, and never in it. Requests are counted for each workspace by itself, so one test uses up no limit of another. Singletons are made once for the whole test app, and stand-ins hold for routes too.
-59. The clock and the IDs of rules 11 and 12 hold for routes, also for the time in a signed message. Limits on requests and on how long a request may take go by real time.
+58. **Each workspace of a test is the one company of the app.** It is given beside the request, as the app has it from its database, and never in it. Requests are counted for each workspace by itself, so one test uses up no limit of another. The address says no company, and links in an answer have the form that they have in an app with one. The host is that of `core.publicUrl`, and without it `localhost`. Singletons are made once for the whole test app, and stand-ins hold for routes too.
+59. The clock and the IDs of rules 11 and 12 hold for routes, also for the time in a signed message. So do limits on requests: at a clock that stands still, a place becomes free only once the test sets the clock forward, and two runs give the same answers. Setting it back frees none. Only how long a request may take, and wait, goes by real time.
 60. The app answers as in production: to a stranger too, without the link of development (RFC 31), and with errors that say no more than there. What went wrong inside is written to standard error, as for an action.
 61. `body` is a text or bytes, which are sent as they are, so a test can sign them, or any other value, which is sent as JSON with its `Content-Type`. `from` is the address of the sender, by default `192.0.2.1`, for what is counted for each sender.
 62. The answer is the `Response` that `fetch` of `createApp` gives. A refusal is an answer too, and is not thrown. `close` cuts one that nobody has read to its end.
-63. The conformance test writes down each such call as in rule 28: the status, the `Content-Type` and the body, which is compared as JSON if it is JSON. The leak test does not call addresses yet, because no program can guess what a route needs. Its report says how many routes were not tried, and this does not change the result.
+63. **The secret of a signed route is made by the kit,** as `whsec_` and 32 random bytes in base64, which fits every scheme. Nobody asks for the real one, so tests run where it is missing. The same reference gives the same secret. With `signed: true`, a `stranger` sends a message that is signed for the route at this address, with the time of rule 11. What the scheme needs beside it, such as an ID, is made too, unless `headers` have it. An address without a signed route is a `TypeError`. `prepareApp` takes this as it takes stand-ins, from `testing` alone.
+64. The conformance test writes down each such call as in rule 28: the status, the `Content-Type` and the body, which is compared as JSON if it is JSON. The leak test does not call addresses yet, because no program can guess what a route needs. Its report says how many routes were not tried, and this does not change the result.
 
 ## Tables and types
 
@@ -237,7 +238,7 @@ export interface TestApp {
 export interface TestWorkspace {
   readonly id: string;
   readonly system: TestClient;
-  readonly stranger: TestCaller;
+  readonly stranger: TestCaller<SignedOptions>;
   member(options: { readonly roles: readonly string[]; readonly name?: string }): Promise<TestMember>;
 }
 export interface CallOptions {
@@ -245,14 +246,15 @@ export interface CallOptions {
   readonly body?: unknown; // rule 61. Not for `get`
   readonly from?: string;
 }
-type Call = (address: `/${string}`, options?: CallOptions) => Promise<Response>;
-export interface TestCaller { // rules 53 to 62
+type SignedOptions = CallOptions & { readonly signed?: true }; // rule 63
+type Call<Options = CallOptions> = (address: `/${string}`, options?: Options) => Promise<Response>;
+export interface TestCaller<Options = CallOptions> { // rules 53 to 63
   readonly get: (address: `/${string}`, options?: Omit<CallOptions, "body">) => Promise<Response>;
-  readonly query: Call;
-  readonly post: Call;
-  readonly put: Call;
-  readonly patch: Call;
-  readonly delete: Call;
+  readonly query: Call<Options>;
+  readonly post: Call<Options>;
+  readonly put: Call<Options>;
+  readonly patch: Call<Options>;
+  readonly delete: Call<Options>;
 }
 export type TestMember = TestClient & TestCaller & { readonly member: string };
 export interface TestClient {
@@ -380,7 +382,7 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 | 21 to 25 | An action without a sample that succeeds, and one that needs one. Two collections that require each other                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 26 to 36 | The ten mistakes of rule 50. An action that answers with a random number: untested. A file with three tests, and the second hangs: the third runs. Two times `rental.create` with a unique name at once: passed. An action that stores a hash of its ID: passed. A test that changes a title, with its history: passed, and with a wrong hash in one row: `conformance.different`. Two at once in an author's test. One that ends the process: failed, and the next one is tried. A plugin for PostgreSQL only. One setup |
 | 37 to 45 | One plugin for each leak: a title, a count over all workspaces, an ID that is refused differently, also in a setting that is not required, a sum of a field that is not required, a number that counts over all workspaces, a title kept in a variable of the module, the names of all workspaces, a ticket of Birch closed without an answer, a global record changed                                                                                                                                                    |
-| 53 to 63 | The example. The same request to an app of `createApp`: 401. A member who was removed between two calls. A signed message with a wrong and a right signature, and after `clock.set`. A limit that is used up in one workspace and not in the other. A stand-in that a route uses. No port is open                                                                                                                                                                                                                         |
+| 53 to 64 | The example. The same request to an app of `createApp`: 401. A member who was removed between two calls. A signed message with a wrong and a right signature, and after `clock.set`. The real secret of the route is not there. A limit that is used up in one workspace and not in the other, and free again after `clock.set`. A stand-in that a route uses. No port is open                                                                                                                                            |
 | 46 to 48 | Two runs, compared as text. A password and a secret in an answer                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datagrams stops `net`, `tls`, `http`, `http2`, `fetch` and `WebSocket`, and lets the one address through. Names need a guard of their own, before the first import. `--permission` stops other programs and workers. Without `--allow-net`, it also stops the connection to the database.
@@ -411,4 +413,4 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 - 2026-12-24, rules 4 and 5: databases of a killed process go at once.
 - 2026-12-24, rules 9, 16, 17 and 24: where counting begins, reading in a test, what stays open of looking up a name, and the input for a version and for `update`.
 - 2026-12-24, rules 44 and 46: what a report says, and in which form.
-- 2026-12-25, rules 53 to 63: a member of a test calls an address, over the way in of a running app.
+- 2026-12-25, rules 53 to 64: a member of a test calls an address, over the way in of a running app.
