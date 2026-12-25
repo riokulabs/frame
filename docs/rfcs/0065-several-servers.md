@@ -4,7 +4,7 @@ Status: accepted
 
 Stories: none of its own. It keeps the promise of S-042 and S-055 that a right that was taken away is gone with the next request, on every server
 
-Decisions used: OPS-02, TEN-01, AUT-02 (Agreed); AUT-10, SHR-04 (Recommended)
+Decisions used: OPS-02, TEN-01, AUT-01, AUT-02 (Agreed); SHR-04 (Recommended). AUT-10 is not used yet, see below
 
 ## What you see of it
 
@@ -29,32 +29,32 @@ In NestJS, a second server means Redis: for the queue, for the limits, for the c
 | `limit: "60 per minute"` over all?       | Each counts for itself, and they compare once a second ([RFC 60](./0060-around.md))                                                                                                          |
 | Live updates to people on other servers? | Each server asks once a second which companies have moved (RFC 63). It comes with their design                                                                                               |
 
-## Rights in memory
+## Finished rules in memory
 
-This is what makes each request faster. Today a server reads all roles of the member and puts their rules together, for every request. From now on it keeps the finished rules, and asks only whether they still hold:
+This is what makes each request faster. Today a server puts the rules of the member's roles together for every request. From now on it does that once for each set of roles, and keeps the result:
 
-- `sys_workspace` and `sys_member` each get a column `rights`. Whatever changes a role or a restriction of the company writes a new random ID into the first, in the same transaction. Whatever changes the state, the roles or the teams of a member does so in the second.
-- The statement that finds the member reads both IDs. If they are the ones in memory, the kept rules hold. Otherwise the roles are read after that, in the same transaction, and kept under the IDs that were read first. So a change in between can only make them newer than their ID says, and the next request reads them again. A change asks again in its own transaction, as now.
-- Kept are the rules, and with them the IDs of the member's teams, which the second ID covers. The time and what was asked for are filled in for each question. If a role or a team ends at a set time, what is kept ends then too, by the clock of the database. The release is part of the key, because roles also stand in code. At most 10,000 members are kept, for 10 minutes, and those that were quiet longest go first.
-- **Random, and not a number that rises:** after a backup was brought back, a number could come a second time and mean other rights. A change that is undone leaves nothing behind either: its ID never comes again.
+- **The names of the roles are read each time,** as today: one statement finds the member and the roles, in the transaction that also reads the records ([RFC 38](./0038-the-roles-of-a-member.md) rule 5). Nothing about a member is kept. So there is nothing that could be out of date, and no server has to tell another one.
+- **What the roles mean stands in the code,** and that does not change while a process runs. So the finished rules of "accountant and support" are the same for every member who has these two, in every company.
+- **No value is kept with them.** The member and the time are filled in for each question. "My teams" stays a condition on the records of the app, read in the same statement as the ticket ([RFC 22](./0022-access-rules.md) rule 33). Whoever loses a seat in a team loses its tickets with the next question.
+- **At most 1,000 sets of roles** are kept, and those that were not used for longest go first.
+
+Roles that an administrator makes in the app are not built yet. Their content is data and can change, so they need a mark that is read with the names. The number in `sys_access` (RFC 38 rule 4) rises with each change of roles and can be that mark. That is what AUT-10 is for.
 
 ## What we did not choose
 
 - **A message for each change,** through Redis or `NOTIFY`. MariaDB has no `NOTIFY`, and it does not work behind programs that share connections. One lost message would keep a right alive. A plugin can bring Redis later, to make what is only faster still faster.
 - **A row that all servers write to,** such as one counter for the whole app. Everybody would wait for it.
 - **Messages about what is out of date,** now. Nothing reads them yet. They come with the cache for ready answers, once a second for each server, and each answer there says how old it may be.
+- **Keeping the roles of each member,** with two marks that say whether they still hold. It saves no statement, because the member has to be looked up in any case. And it would need two columns that every change of a role, a member or a team has to remember.
 
 ## What it costs
 
-A change of a role lets every member of that company read their roles once more, on each server. Whoever changes roles with SQL by hand has to write a new ID too, or it takes up to 10 minutes. Two columns more, so they come before the first release.
+Some kilobytes of memory for each set of roles, and nothing in the database.
 
 ## Order of building
 
-|     | Slice                                                             | Needs         |
-| --- | ----------------------------------------------------------------- | ------------- |
-| 1   | The two columns, and a new ID with everything that changes rights | Nothing       |
-| 2   | Rights in memory                                                  | 1, RFC 58, 2b |
+One slice, after the one transaction for a reading request (RFC 58, 2b). No table changes.
 
-**Not measured yet:** how much time a request saves. Slice 2 measures first, with 200 roles, and is dropped if a list gains less than a tenth.
+**Not measured yet:** how much time a request saves. The slice measures first, with 200 roles, and is dropped if a list gains less than a tenth.
 
-**How it is proven:** with 1, 2 and 4 servers on both databases, a role is taken away on one, and the next request on another one is refused, 1,000 times in a row. The same for a member who is suspended, a team, a restriction, and a role that was changed while a request runs. A test looks at every action that changes one of the tables of rights, and fails if it writes no new ID.
+**How it is proven:** with 1, 2 and 4 servers on both databases, a role is taken away on one, and the next request on another one is refused, 1,000 times in a row. The same for a member who is suspended, and for a seat in a team that is deleted, also in the middle of a long export. Two members with the same roles never get each other's records, and neither do two companies.
