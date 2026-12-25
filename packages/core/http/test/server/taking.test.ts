@@ -79,3 +79,50 @@ test("(S) a program that hands in a request and takes no piece of the answer los
   await pause(1000);
   await assert.rejects(left.text(), /broken off/u);
 });
+
+test("(S) of callers who left before their answer, nothing goes on", async (t) => {
+  const running = new Set<unknown>();
+  let started = 0;
+  const { setInterval: begin, clearInterval: end } = globalThis;
+  t.mock.method(globalThis, "setInterval", (...given: Parameters<typeof begin>) => {
+    const timer = begin(...given);
+    running.add(timer);
+    started += 1;
+    return timer;
+  });
+  t.mock.method(globalThis, "clearInterval", (timer: NodeJS.Timeout) => {
+    running.delete(timer);
+    end(timer);
+  });
+  const goOn = Promise.withResolvers<void>();
+  const begun = Array.from({ length: 5 }, () => Promise.withResolvers<void>());
+  const closed: Promise<void>[] = [];
+  let calls = 0;
+  const slow = ping(async () => {
+    begun[calls]?.resolve();
+    calls += 1;
+    await goOn.promise;
+    return { status: 200, body: "late" };
+  });
+  const { port, server, ask } = await open(t, {
+    edges: [slow],
+    around(request, run) {
+      closed.push(request.closed);
+      return run();
+    },
+  });
+  server.running();
+  for (const one of begun) {
+    const socket = connect(port, "127.0.0.1", () => {
+      socket.write(`GET /w/acme/api/ping HTTP/1.1\r\nHost: localhost:${port}\r\nCookie: s=ada\r\n\r\n`);
+    });
+    await one.promise;
+    socket.destroy();
+  }
+  await Promise.all(closed);
+  goOn.resolve();
+  // Whoever asks after that gets an answer, and by then the five others have theirs, which nobody reads.
+  assert.equal((await ask("GET /w/acme/api/ping", ["Cookie: s=ada"])).body, "late");
+  await Promise.all(closed);
+  assert.deepEqual([running.size, started], [0, 1]);
+});

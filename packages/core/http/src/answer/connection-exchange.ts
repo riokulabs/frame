@@ -39,6 +39,7 @@ export class ConnectionExchange implements Exchange {
   readonly #taking: number;
   /** All of a large answer was handed over, and goes out part by part. */
   #isGiven = false;
+  #isClosed = false;
   readonly #gone = new AbortController();
 
   /**
@@ -59,6 +60,7 @@ export class ConnectionExchange implements Exchange {
     this.#taking = taking;
     this.closed = new Promise((resolve) => {
       response.once("close", () => {
+        this.#isClosed = true;
         if (!response.writableFinished) {
           this.#gone.abort();
         }
@@ -146,6 +148,9 @@ export class ConnectionExchange implements Exchange {
    * slowly is cut too.
    */
   #watch(): void {
+    if (this.#isClosed) {
+      return; // Whoever asked has left. That is not said again, so the timer would never end, and hold all of the request.
+    }
     const response = this.#response;
     const { socket } = this.incoming;
     const eachMs = Math.ceil(this.#taking / looks);
