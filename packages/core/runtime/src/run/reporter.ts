@@ -71,6 +71,8 @@ export interface Reporter {
   signFailure(code: string): void;
   /** The work of the night fails. Called once a day at most. */
   nightProblem(problem: NightProblem): void;
+  /** The database took this long to say what time it is, in milliseconds. */
+  slowClock(tookMs: number): void;
   /** The app stops now because of it. */
   releaseTooOld(problem: LifeProblem): void;
   /** `known` stands in the text alone. */
@@ -153,6 +155,13 @@ const nightEntry = ({ reason, code, months }: NightProblem) => ({
   values: { reason, ...(months !== undefined && { months }) },
   error: { code, at: "not known" as const },
 });
+
+function slowClockInWords(tookMs: number): string {
+  const message = `The database took ${Math.round(tookMs)} milliseconds to say what time it is. The times that the app saves can be wrong by half of that.`;
+  const fix = "look why the database or the network to it is so slow. The app asks again every 15 seconds.";
+  return inWords({ code: "database.slow_clock", message, where: ['settings["core"]'], fix });
+}
+const slowClockEntry = (tookMs: number) => ({ values: { duration_ms: Math.round(tookMs) } });
 
 function runsOnInWords({ route, plugin }: RunsOn): string {
   const whose = route === undefined ? `the plugin ${plugin}` : `the route ${route}`;
@@ -244,6 +253,14 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(signFailureInWords(code));
     } else {
       this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  slowClock(tookMs: number): void {
+    if (this.#log === undefined) {
+      this.#errors.write(slowClockInWords(tookMs));
+    } else {
+      this.#log.add("database.slow_clock", slowClockEntry(tookMs));
     }
   }
 
@@ -418,6 +435,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  slowClock(tookMs: number): void {
+    if (this.#writesText) {
+      this.#errors.write(slowClockInWords(tookMs));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.slow_clock", slowClockEntry(tookMs));
     }
   }
 

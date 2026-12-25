@@ -97,6 +97,11 @@ export function findRouteIn(
       asksWho: found.route.asksWho,
       begin: () =>
         callFor(found, {
+          // Without a database, an app has no other clock than this computer's.
+          async now() {
+            await open?.clock.ready();
+            return open?.clock.now() ?? new Date();
+          },
           ...options,
           collections,
           rules: rulesOf.get(found.route) ?? [],
@@ -161,9 +166,15 @@ interface RequestRecords extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
 
-function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => RequestRecords {
+function recordsOn(app: PreparedApp, { database, clock }: OpenedDatabase): () => RequestRecords {
   const { model, actions } = app;
-  const options = { model, tables: tablesFor(app, database.engine), access: app, catalog: actions.catalog };
+  const options = {
+    model,
+    tables: tablesFor(app, database.engine),
+    access: app,
+    catalog: actions.catalog,
+    now: () => clock.now(),
+  };
   return perRequest((signal) => {
     const request = databaseForRequest(database, signal);
     return { ...request, store: makeRecordStore(request.database, options) };
@@ -173,6 +184,7 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
 interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored" | "counts"> {
   readonly ruleInLog: (rule: KnownRule) => string;
   readonly collections: readonly string[];
+  readonly now: () => Promise<Date>;
   readonly nameInLog: string;
   /** For signed messages. */
   readonly key: Uint8Array | undefined;
@@ -182,7 +194,7 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
 
 function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
   const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
-  const { show, report, key, runsOn } = options;
+  const { show, report, key, runsOn, now } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
@@ -216,6 +228,12 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
           ...callerOf(member, records),
           changes: changesOf(runner, member, records, sent),
         };
+      let moment: Date;
+      try {
+        moment = await now();
+      } catch (error) {
+        return { failure: whatFailed(error).failure };
+      }
       const run = () =>
         runWithRules(found, {
           request,
@@ -229,10 +247,10 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
           ...(caller && { caller, workspace: member.workspaceId }),
           asRole: (role, company) =>
             rightsOf(role, { records, request, company, ...(!found.route.isOpen && { member }) }),
-          ...(key && { messages: messageContextFor(found, key, { records, request: sent, runner }) }),
+          ...(key && { messages: messageContextFor(found, key, { records, request: sent, runner, moment }) }),
           messageRefused: (why) =>
             report({ route: nameInLog, error: show(new Error("refused")), known: refusedMessage[why] }),
-          now: new Date().toISOString(),
+          now: moment.toISOString(),
           statusOf: (code) => statusOf(code).status,
           failed(error, rule) {
             const { failure, isFault, known } = whatFailed(error);
@@ -326,10 +344,15 @@ interface MessageContextIn {
   readonly records: RequestRecords | undefined;
   readonly request: RouteRequest;
   readonly runner: Runner | undefined;
+  readonly moment: Date;
 }
-function messageContextFor({ route }: FoundRoute, key: Uint8Array, { records, request, runner }: MessageContextIn) {
+function messageContextFor(
+  { route }: FoundRoute,
+  key: Uint8Array,
+  { records, request, runner, moment }: MessageContextIn,
+) {
   return {
-    ...{ key, now: Date.now() },
+    ...{ key, now: moment.getTime() },
     async companyOf(id?: string) {
       if (records === undefined && id === undefined) {
         return undefined;

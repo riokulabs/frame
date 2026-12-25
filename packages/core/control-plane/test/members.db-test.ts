@@ -91,7 +91,10 @@ const nothing = { members: [], roles: [], access: [] };
 test(`${engine}: RFC 35 rule 32: a member is there together with their roles, and nothing else but one entry is written`, async (t) => {
   const { database, add, saved, others } = await open(t);
   const before = Date.now();
+  // The clock of this computer is an hour behind, and that does not matter.
+  t.mock.timers.enable({ apis: ["Date"], now: before - 3_600_000 });
   const id = await add(["lead", "owner", "lead"], ana);
+  t.mock.timers.reset();
   assert.match(id, version7);
   assert.deepEqual(plain(await saved()), {
     ...{ members: [memberOf(id, ana)], roles: [roleOf(id, "lead"), roleOf(id, "owner")], access: [1] },
@@ -112,6 +115,7 @@ test(`${engine}: RFC 35 rule 32: a member is there together with their roles, an
   assert.equal(new Set(moments).size, 1);
   const at = Date.parse(String(moments[0]));
   assert.ok(before <= at && at <= Date.now(), String(moments[0]));
+  assert.equal(Number.parseInt(id.slice(0, 13).replace("-", ""), 16), at, "the time in the ID");
 });
 
 test(`${engine}: RFC 35 rule 32: without roles, or without a user, a member is made too`, async (t) => {

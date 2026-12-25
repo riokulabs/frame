@@ -29,6 +29,7 @@ function entriesIn(mode: string) {
   reporter.signFailure("database.unavailable");
   reporter.nightProblem({ work: "months", reason: "held", code: "database.failed", months: 2 });
   reporter.nightProblem({ work: "old_keys", reason: "not_allowed", code: "database.failed" });
+  reporter.slowClock(700.4);
   reporter.releaseTooOld({ ...waiting, code: "migration.release_too_old" } as never);
   reporter.unknownSender();
   return entries;
@@ -55,6 +56,7 @@ const all = [
     ...{ level: "warn", event: "database.old_keys_kept", release: "1" },
     ...{ values: { reason: "not_allowed" }, error: { code: "database.failed", at: "not known" } },
   },
+  { level: "warn", event: "database.slow_clock", release: "1", values: { duration_ms: 700 } },
   { level: "error", event: "app.release_too_old", release: "1" },
   { level: "error", event: "server.sender_unknown", release: "1" },
 ];

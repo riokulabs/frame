@@ -24,6 +24,7 @@ import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { madeBefore, makeMonths, makeProcedure } from "./months.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
+export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
 export type { FillTask, RecordWork } from "./fill.ts";
 export { announce, fits, withdraw } from "./fits.ts";
 export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";

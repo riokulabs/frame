@@ -35,7 +35,7 @@ export function sessionOf(at: At): Session {
 /** `transaction` repeats after a collision (RFC 16 rules 14 to 19). Each try gets an attempt of its own. */
 export function makeRecordStore(
   database: Database,
-  options: Parameters<typeof savesOf>[0],
+  options: Parameters<typeof readFrom>[1],
 ): Pick<RecordStore, "answerOf" | "attempt" | "at" | "missing"> & { readonly read: ReturnType<typeof readFrom> } {
   const begin = savesOf(options);
   const attemptOf = (session: Session): Attempt => ({
