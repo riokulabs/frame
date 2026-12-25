@@ -90,3 +90,21 @@ test("an open route stops a start in production, and a check alone only names it
     [["routes/hello.ts"]],
   );
 });
+
+test("an action cannot call the action of a route, which runs only at its address", async () => {
+  const outcome = await prepared({
+    "routes/close.ts": `export const close = route("POST /close", {
+      writes: ["ticket"], action: "ticket.shut", handle: () => {} });`,
+    "actions/all.ts": `import { defineAction } from "@unpublished/sdk";
+      export const all = defineAction("ticket.all", { summary: "A test", input: {}, output: {}, risk: "low",
+        calls: ["ticket.shut"], run: async (ctx) => ctx.run("ticket.shut", {}) });`,
+  });
+  assert.ok(!outcome.ok);
+  assert.deepEqual(shown(outcome.problems), [
+    [
+      "action.forbidden_call",
+      "ticket.all calls ticket.shut, which runs only at the address of its route.",
+      ["actions/all.ts"],
+    ],
+  ]);
+});

@@ -17,6 +17,8 @@ export interface Entry {
   readonly update: object;
   /** The names that `add` takes. */
   readonly numbers: string;
+  /** What each step of a state takes, by its name. */
+  readonly steps?: object;
 }
 
 export type RecordValues = Readonly<Record<string, unknown>>;
@@ -93,6 +95,10 @@ interface Fields<E extends Entry> extends ReadFields<E> {
   /** Adds to numbers, without a word about what was there. */
   add(id: string, amounts: Amounts<E["numbers"]>, seen?: Seen): Promise<{ readonly version: number }>;
 }
+/** `data.invoice.issue(id)` runs the action "invoice.issue", so whoever takes this step needs the right to it. */
+type Steps<Of> = {
+  readonly [Name in keyof Of]: (id: string, values?: Of[Name], seen?: Seen) => Promise<{ readonly version: number }>;
+};
 type Selected<E extends Entry, Name extends keyof E["record"]> = Pick<E["record"], Name> & Pick<Got, "id" | "version">;
 /** Without a name it is `never`, because an object without names would take every name. */
 type Amounts<Name extends string> = [Name] extends [never] ? never : { readonly [N in Name]?: number | string };
@@ -103,7 +109,11 @@ type EntryOf<Name> = Name extends keyof Registry ? Registry[Name] : unknown;
 type Known<Name, Typed, Other> = keyof Registry extends never ? Other : [EntryOf<Name>] extends [Entry] ? Typed : Other;
 /** What code reads of the collection with this name. */
 type ReadOf<Name> = Known<Name, ReadFields<EntryOf<Name> & Entry>, ReadCollection>;
-type CollectionOf<Name> = Known<Name, Fields<EntryOf<Name> & Entry>, Collection>;
+type CollectionOf<Name> = Known<
+  Name,
+  Fields<EntryOf<Name> & Entry> & Steps<(EntryOf<Name> & Entry)["steps"]>,
+  Collection
+>;
 
 /** The collections of an app as their code writes them, such as `data.invoice`. Until they are listed, any name is one. */
 type ByName<Listed, Any> = keyof Registry extends never ? { readonly [name: string]: Any } : Listed;

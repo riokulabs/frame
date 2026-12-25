@@ -2,7 +2,7 @@
 import { randomBytes, randomUUIDv7 } from "node:crypto";
 import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Json, Refusal } from "@unpublished/contracts";
-import type { Attempt } from "@unpublished/data";
+import type { Attempt, Emitted } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
 import {
   type ActionAnswer,
@@ -250,6 +250,8 @@ function tries(
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const about = { name: action.name, by: asker, ...asked };
     const part = save.part(about, bearers);
+    const events: Emitted[] = [];
+    const emit = (event: Emitted) => void events.push(event);
     const { later, jobs } = enqueuedBy(world.checkJob, asker, number);
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
@@ -258,14 +260,14 @@ function tries(
           { world, request, action, seen, values: structuredClone(values), ...(ofRoute && { ofRoute }) },
           part,
           {
-            ...{ bearers, now, newId, later, signal, level: 1 },
-            call: callerIn({ world, request, save, now, newId, later, once: nextTry(), watch }),
+            ...{ bearers, now, newId, later, emit, signal, level: 1 },
+            call: callerIn({ world, request, save, now, newId, later, emit, once: nextTry(), watch }),
           },
         );
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
-      await save.end([], jobs).catch((error: unknown) => refusedAtEnd(error, action));
+      await save.end(events, jobs).catch((error: unknown) => refusedAtEnd(error, action));
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
     const sight = sightOf(save, about, asking);

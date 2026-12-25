@@ -77,6 +77,7 @@ export interface RouteInput<Of extends RouteTypes> {
   /** With `writes`, as in the `ctx` of an action. */
   readonly run: Changes<Of, ActionContext["run"], undefined>;
   readonly later: Changes<Of, ActionContext["later"], undefined>;
+  readonly emit: Changes<Of, ActionContext["emit"], undefined>;
   readonly newId: Changes<Of, ActionContext["newId"], undefined>;
   /** When the request began. */
   readonly now: Changes<Of, string, undefined>;
@@ -103,6 +104,8 @@ export interface RouteCode<Of extends RouteTypes> {
   readonly runsAs?: Changes<Of, string, never>;
   /** The actions that it runs with `run`. */
   readonly calls?: Changes<Of, readonly string[], never>;
+  /** The events that it emits with `emit`, such as "invoice.sent". */
+  readonly emits?: Changes<Of, readonly string[], never>;
   /** The jobs that it enqueues with `later`. */
   readonly later?: Changes<Of, readonly string[], never>;
   /** Only members with one of these roles. One for members needs it if its method is not GET or QUERY, unless it has `writes`. */
@@ -121,7 +124,8 @@ export interface RouteCode<Of extends RouteTypes> {
   /**
    * What it returns is sent: a text as it is, nothing as 204, and any other value as JSON. `html`, `reply` and `redirect`
    * say more, and a `Response` is sent as it is. Of one that `fetch` gave, the status, the body and the headers that
-   * describe the body are sent. For more of them, make a `Response` of your own. With `writes`, it cannot be a `Response`.
+   * describe the body are sent. For more of them, make a `Response` of your own. With `writes`, it cannot be a `Response`,
+   * and an answer with a status from 400 on saves nothing.
    */
   handle(input: RouteInput<Of>): Changes<Of, NoResponse | Promise<NoResponse>, unknown>;
 }

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { type ActionContext, allow, defineAction, id, string } from "@unpublished/contracts";
+import { type ActionContext, allow, defineAction, id, refuse, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import type { MemoryOptions } from "../support/memory-data.ts";
 import { type AppOptions, appOf } from "../support/runner.ts";
@@ -288,5 +288,61 @@ test("a call without await fails the whole, and the other one can change nothing
   assert.deepEqual(
     app.reports.slice(1).map(({ action, error }) => [action, String(error)]),
     [1, 2].map(() => ["note.inner", late]),
+  );
+});
+
+test("whoever refuses gives their own sentence, also in a called action, and nothing is saved", async () => {
+  const message = "An invoice needs a line.";
+  const inner = actionOf("note.inner", async (ctx) => {
+    await ctx.data.note.create({ title: "a" });
+    refuse(message);
+  });
+  for (const [action, definitions] of [
+    ["note.inner", [inner]],
+    ["note.outer", [inner, hiding]],
+  ] as const) {
+    const { run, data } = appOf({ definitions });
+    assert.deepEqual(await run(action, {}), { ok: false, code: "action.refused", message, action: "note.inner" });
+    assert.deepEqual(data.saved, []);
+  }
+  // Too long for a caller, so it is a mistake of the code.
+  const { run } = appOf({ definitions: [actionOf("note.inner", async () => refuse("a".repeat(201)))] });
+  const answer = await run("note.inner", {});
+  assert.equal("code" in answer && answer.code, "action.failed");
+});
+
+test("code that catches a refusal goes on", async () => {
+  const catching = actionOf("note.inner", async (ctx) => {
+    await ctx.data.note.create({ title: "a" });
+    try {
+      refuse("No.");
+    } catch {}
+    return {};
+  });
+  const { run, data } = appOf({ definitions: [catching] });
+  assert.equal((await run("note.inner", {})).ok, true);
+  assert.equal(data.saved.length, 1);
+});
+
+test("(S) a helper that works for two requests at once refuses only the one that it is about", async () => {
+  const waiting: { readonly title: string; readonly end: (error?: unknown) => void }[] = [];
+  /** Answers both together, in the turn of whoever came second. */
+  const check = (title: string) =>
+    new Promise<void>((resolve, reject) => {
+      waiting.push({ title, end: (error) => (error === undefined ? resolve() : reject(error)) });
+      for (const one of waiting.length === 2 ? waiting : []) {
+        try {
+          one.end(one.title === "Kim" ? refuse("No.") : undefined);
+        } catch (error) {
+          one.end(error);
+        }
+      }
+    });
+  const checked = actionOf("note.inner", (_, { title }) => check(title), { input: { title: string() } });
+  const { run } = appOf({ definitions: [checked] });
+  const answers = await Promise.all(["Kim", "Ana"].map((title) => run("note.inner", { title })));
+  assert.deepEqual(
+    answers.map(({ ok }) => ok),
+    [false, true],
   );
 });

@@ -7,6 +7,7 @@ import {
   makeUse,
   type ReadAccess,
   type ReadCollection,
+  RefusedByCode,
   type RouteVisitor,
   safeValue,
 } from "@unpublished/contracts";
@@ -71,9 +72,19 @@ export async function runRoute(
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
   const use = makeUse(services, data as Data); // Its type can also change records. What a route gets cannot.
   const who = route.asksWho ? await caller?.visitor() : undefined;
-  const answer = routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data, use, who })));
+  const given = Object.freeze({ params, query, body, data, use, who });
+  const answer = routeAnswerFrom(await saidBy(() => route.handle(given)));
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
+}
+
+/** What the code gives, or its refusal with its own sentence. */
+async function saidBy(code: () => unknown): Promise<unknown> {
+  try {
+    return await code();
+  } catch (error) {
+    throw error instanceof RefusedByCode ? new RouteRefusal({ code: "action.refused", message: error.message }) : error;
+  }
 }
 
 async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRoute): Promise<unknown> {

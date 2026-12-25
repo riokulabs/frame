@@ -228,12 +228,12 @@ test("a collection of a plugin has its whole name", async () => {
   );
 });
 
-test("code reaches only what is built", async () => {
+test("code cannot use a plugin yet, and an event is about the ID of a record", async () => {
   const tries: [string, Code, object?][] = [
     ["The framework cannot do this yet: ctx.use.", async (ctx) => ctx.use("mail" as never)],
     [
-      "The framework cannot do this yet: ctx.emit.",
-      async (ctx) => ctx.emit("note.added", ""),
+      "The event note.added needs the ID of a record. Anybody who hears of it reads the record.",
+      async (ctx) => ctx.emit("note.added", { id: "1" } as never),
       { emits: ["note.added"] },
     ],
   ];

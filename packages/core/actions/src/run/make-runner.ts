@@ -10,6 +10,7 @@ import {
 } from "@unpublished/contracts";
 import type { At, ChangeRole, RecordStore } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
+import { splitName } from "../catalog/catalog.ts";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
@@ -111,6 +112,10 @@ export function makeRunner(
   if (!checked.ok) {
     return checked;
   }
+  const steps = Map.groupBy(
+    actions.catalog.filter(({ source }) => source === "transition").map(({ name }) => splitName(name)),
+    ({ collection }) => collection,
+  );
   const world = {
     ...options,
     run: new Map(run),
@@ -119,6 +124,7 @@ export function makeRunner(
     checkOutput: outputChecker(actions.catalog),
     before: (action: string) => checked.hooks.of("before", action),
     collections: [...model.core, ...model.collections].map(({ name }) => name).sort(),
+    stepsOf: (collection: string) => (steps.get(collection) ?? []).map(({ own }) => own),
   };
   return {
     ok: true,

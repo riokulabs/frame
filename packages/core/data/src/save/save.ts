@@ -76,6 +76,8 @@ export interface NewJob {
 }
 
 export interface PartAccess {
+  /** Its place among the parts of the action, for the events that it emits. */
+  readonly place: number;
   readonly data: DataAccess;
   /** After `create`: the same caller has made this record before (rule 28). */
   readonly repeated: boolean;

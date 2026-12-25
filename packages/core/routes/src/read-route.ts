@@ -80,11 +80,12 @@ const forms = {
     fits: (value) => value === "ignore",
   },
   body: { expected: fieldsOrSchema, fits: isFieldsOrSchema },
-  // Whoever checks the actions of the app looks into these five.
+  // Whoever checks the actions of the app looks into these six.
   writes: { expected: "a list of collections or fields", fits: Array.isArray },
   action: { expected: 'the name of an action, such as "invoice.send"', fits: isText },
   runsAs: { expected: "the name of a role", fits: isText },
   calls: { expected: "a list of actions", fits: Array.isArray },
+  emits: { expected: "a list of events", fits: Array.isArray },
   later: { expected: "a list of jobs", fits: Array.isArray },
   handle: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
 } satisfies Record<string, Form>;
@@ -178,7 +179,7 @@ interface Change {
 /** What only a route that changes records can have, and what such a route cannot be. */
 function checkChange({ report, address, good, at, parts }: Change): void {
   if (!good.has("writes")) {
-    for (const part of (["action", "runsAs", "calls", "later"] as const).filter((name) => good.has(name))) {
+    for (const part of (["action", "runsAs", "calls", "emits", "later"] as const).filter((name) => good.has(name))) {
       report.refuse(
         at(part),
         "is only for a route that changes records",
