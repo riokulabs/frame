@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { type ActionContext, allow, defineAction, id, string } from "@unpublished/contracts";
+import { type ActionContext, allow, defineAction, id, refuse, string } from "@unpublished/contracts";
 import { type Code, hidden, hook, open, other, shows, there } from "../support/before-hooks.ts";
 import { collision } from "../support/memory-data.ts";
 import { type AppOptions, appOf, codeOf } from "../support/runner.ts";
@@ -48,7 +48,7 @@ test("rule 23: a hook of a called action refuses the whole action, also if the c
   // The message was written for whoever asks, so a role of the code that called does not hide it.
   for (const more of [{}, { runsAs: "later" }]) {
     const definitions = [outer(hides, more), inner];
-    const { answer, titles, texts } = await outcomeOf((_, { refuse }) => refuse("Not today."), {
+    const { answer, titles, texts } = await outcomeOf(() => refuse("Not today."), {
       definitions,
       later: [allow("note.inner"), allow("note.create")],
     });

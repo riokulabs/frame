@@ -108,7 +108,7 @@ export default definePlugin({
 `,
   "actions.ts": `
 
-import { AmountError, Decimal, defineAction, defineHook, flag, id, money, state, target, text } from "@unpublished/sdk";
+import { AmountError, Decimal, defineAction, defineHook, flag, id, money, state, target, text, refuse } from "@unpublished/sdk";
 
 export const reply = defineAction("ticket.reply", {
   summary: "Answer a ticket",
@@ -124,7 +124,7 @@ export const reply = defineAction("ticket.reply", {
 export const noReply = defineHook("legal.no-reply", {
   on: "ticket.reply",
   at: "before",
-  async run(ctx, { refuse }) {
+  async run(ctx) {
     if (ctx.now > "2027") refuse("This ticket is under legal hold.");
   },
 });

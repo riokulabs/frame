@@ -19,7 +19,6 @@ import { bearersOf, type Name, namesIn } from "./names.ts";
 import { type ActionRequest, closing, Ended, failed, inputOf, type World, within } from "./perform.ts";
 import type { Watch } from "./watch.ts";
 
-const longestMessage = 200;
 const mostMs = 2_000;
 
 type Values = Checked["values"];
@@ -173,9 +172,19 @@ async function passingOver<T>(
 async function changedBy(around: Before, hook: Hook, given: Given): Promise<Values | undefined> {
   const { world, action, signal } = around;
   const { ctx, end } = contextOf(around, hook);
-  const { refuse, heard } = refusing(hook.id);
+  let old: Error | undefined;
+  /** Nothing checks the types of a hook when it runs. So an old one would be passed over if it is optional, and refuse nothing. */
+  const refuse = (): never => {
+    old ??= new Error(
+      `${hook.id} calls the refuse that it gets, which is gone. Import refuse from the SDK, like defineHook.`,
+    );
+    throw old;
+  };
   const limit = AbortSignal.timeout(mostMs);
-  const call: BeforeCall = { input: inputOf(action, structuredClone(given.values)), refuse };
+  const call: BeforeCall & { readonly refuse: () => never } = {
+    input: inputOf(action, structuredClone(given.values)),
+    refuse,
+  };
   const work = () => around.watch.hook(action.name, hook, () => hook.run(ctx as never, call as never));
   const outcome = await within(AbortSignal.any([signal, limit]), () => closing(work, end), end).catch(
     (reason: unknown) => {
@@ -190,9 +199,8 @@ async function changedBy(around: Before, hook: Hook, given: Given): Promise<Valu
   if (first !== undefined) {
     throw first.error;
   }
-  const { message, wrong } = heard();
-  if (message !== undefined) {
-    throw new Ended(refused("action.refused", message, { hook: hook.id }));
+  if (old !== undefined) {
+    throw new HookFailed(old, true);
   }
   if ("error" in ran && ran.error instanceof RefusedByCode) {
     throw new Ended(refused("action.refused", ran.error.message, { hook: hook.id }));
@@ -205,8 +213,8 @@ async function changedBy(around: Before, hook: Hook, given: Given): Promise<Valu
     const text = `${hook.id} ended while a call of ctx still ran: ${running.join(", ")}. Write await before each call.`;
     throw new Ended(failed(world, { name: action.name, hook: hook.id }, new Error(text)));
   }
-  if (wrong !== undefined || "error" in ran) {
-    throw new HookFailed(wrong ?? ("error" in ran ? ran.error : undefined));
+  if ("error" in ran) {
+    throw new HookFailed(ran.error);
   }
   try {
     return newInput(world, action, hook, given, ran.value);
@@ -231,24 +239,6 @@ function contextOf({ world, request, action, asking, now, readAs }: Before, hook
     now,
     late,
   });
-}
-
-/** `heard` says what counts, also if the hook caught what `refuse` throws. */
-function refusing(id: string) {
-  let message: string | undefined;
-  let wrong: Error | undefined;
-  const refuse = (given: unknown): never => {
-    const length = typeof given === "string" ? [...given].length : 0;
-    if (length === 0 || length > longestMessage) {
-      wrong ??= new TypeError(
-        `${id} refused with a wrong message. It has to be a text of 1 to ${longestMessage} characters.`,
-      );
-      throw wrong;
-    }
-    message ??= String(given);
-    throw new Error(`${id} refused the action.`);
-  };
-  return { refuse, heard: () => ({ message, wrong }) };
 }
 
 /** Rules 20 and 21. `checkInput` gives a copy, so what the hook does with its own later counts for nothing. */
