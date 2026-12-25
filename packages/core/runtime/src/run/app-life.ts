@@ -8,6 +8,7 @@ import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime }
 import { appKeysOf } from "./page-key.ts";
 import type { LifeProblem, Warning } from "./report.ts";
 import type { Reporter } from "./reporter.ts";
+import { outsideRequests } from "./request-context.ts";
 import { type AppServer, serve, type WhoAsks } from "./serve.ts";
 import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
@@ -68,7 +69,7 @@ export class AppLife {
   /** Call it once. Whatever it gives but "running", and also when it throws, nothing is open any more. */
   async start(): Promise<StartOutcome> {
     try {
-      return await this.#startAll();
+      return await outsideRequests(() => this.#startAll()); // Code of another app may be the one that asks.
     } catch (error) {
       await this.#leave();
       throw error;

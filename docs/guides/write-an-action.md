@@ -198,7 +198,9 @@ The action ended before the customer was there. The framework notices that and s
 **It does not always notice this for a function of your own.** Suppose that you write `addCustomer();` or `checkAddress();`, with no `await` in front, and the function is `async`:
 
 - The action may answer that all went well, although the customer was never added, or although your check would have refused.
-- If the function fails later, nobody is there to catch the error, and **the whole app stops, for everybody**.
+- If the function fails before the action is saved, the action fails with `action.failed`, and nothing is saved. If it fails later, **what is saved stays**, and the person never hears of it.
+
+Nobody else notices. The log has `app.not_awaited`, with the number of the request, the action and the place in your code.
 
 So write `await` before each call of an `async` function. The rule [`no-floating-promises`](https://typescript-eslint.io/rules/no-floating-promises/) of typescript-eslint finds the places where it is missing.
 

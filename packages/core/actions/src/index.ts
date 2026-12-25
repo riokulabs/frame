@@ -25,6 +25,7 @@ export {
   type ActionReport,
   type ActionRequest,
   byName,
+  CallFailed,
   checkHooks,
   type HookProblem,
   makeRunner,

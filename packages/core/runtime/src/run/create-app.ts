@@ -6,6 +6,7 @@ import { inWords, placeText } from "@unpublished/kernel";
 import { AppLife } from "./app-life.ts";
 import { type LifeProblem, report } from "./report.ts";
 import { type LogTarget, ProgramReporter } from "./reporter.ts";
+import { listenForRequests } from "./shared-listener.ts";
 
 export interface CreateAppOptions {
   /** The one with `app.config.json`. */
@@ -146,6 +147,7 @@ export class OpenedApp implements App {
 /** Loads the app, opens its database and starts its plugins. If that is not possible, nothing of it is left. */
 export async function createApp({ folder, log, signal }: CreateAppOptions): Promise<App> {
   signal?.throwIfAborted();
+  listenForRequests();
   const life = new AppLife(resolve(folder), {
     reporterFor: (prepared) => ProgramReporter.for(prepared, log),
     listensFirst: false,

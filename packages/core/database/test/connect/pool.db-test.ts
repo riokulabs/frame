@@ -1,5 +1,7 @@
 // RFC 16 rules 5, 6 and 51 with a real server, behind something that breaks or hangs.
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
@@ -58,6 +60,27 @@ for (const engine of engines) {
         // What hung was broken off, so the pool is whole again.
         proxy.plan(undefined);
         assert.deepEqual(await Promise.all([db.read(acme, read), db.read(acme, read)]), [[], []]);
+      }),
+      t.test("RFC 11 rule 49: what a request makes the pool open does not belong to this request", async (s) => {
+        await using desktop = await desk(s, engine);
+        const request = new AsyncLocalStorage<string>();
+        const openedIn: unknown[] = [];
+        const hear = () => openedIn.push(request.getStore());
+        subscribe("net.client.socket", hear);
+        s.after(() => unsubscribe("net.client.socket", hear));
+        const begun = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        const both = Promise.all(begun.map(({ promise }) => promise));
+        // Neither ends before the other has begun, so the pool needs a second connection.
+        const calls = begun.map(({ resolve }) => () => {
+          const work = () => {
+            resolve();
+            return both;
+          };
+          return desktop.db.read(acme, work);
+        });
+        await request.run("request", () => Promise.all(calls.map((call) => call())));
+        assert.ok(openedIn.length > 0);
+        assert.ok(openedIn.every((store) => store === undefined));
       }),
       t.test("RFC 16 rule 6: nobody notices a server that was restarted", async (s) => {
         const reports: unknown[] = [];
