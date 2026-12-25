@@ -19,8 +19,11 @@ export const usualClockLimits: ClockLimits = { answerMs: 500, driftMs: 1000, wai
 const questions = 3;
 
 export interface ClockOptions {
-  /** Asks the database, in milliseconds since 1970. It has to end by itself: the next question waits for it. */
-  readonly ask: () => Promise<number>;
+  /**
+   * Asks the database, in milliseconds since 1970. It has to end by itself: the next question waits for it.
+   * `isFirst`: it never had an answer, so the app is only starting.
+   */
+  readonly ask: (isFirst: boolean) => Promise<number>;
   /** The best answer that there was took longer than an answer should. So the time can be wrong by half of that. */
   readonly onSlow: (tookMs: number) => void;
 }
@@ -54,7 +57,7 @@ export class DatabaseClock {
 
   /** With each sign of life. A slow answer is dropped, and the last one goes on. */
   async renew(): Promise<void> {
-    const reading = await this.#read();
+    const reading = await this.#read(false);
     if (reading.tookMs <= this.#limits.answerMs) {
       this.#last = reading;
     }
@@ -97,9 +100,10 @@ export class DatabaseClock {
   async #askSeveral(): Promise<void> {
     let best: Reading | undefined;
     let failed: unknown;
+    const isFirst = this.#last === undefined;
     for (let count = 0; count < questions; count += 1) {
       try {
-        const reading = await this.#read();
+        const reading = await this.#read(isFirst);
         if (best === undefined || reading.tookMs < best.tookMs) {
           best = reading;
           this.#last = reading;
@@ -116,9 +120,9 @@ export class DatabaseClock {
     }
   }
 
-  async #read(): Promise<Reading> {
+  async #read(isFirst: boolean): Promise<Reading> {
     const [counter, clock] = [performance.now(), Date.now()];
-    const moment = await this.#options.ask();
+    const moment = await this.#options.ask(isFirst);
     const tookMs = performance.now() - counter;
     return { moment, counter: counter + tookMs / 2, clock: clock + tookMs / 2, tookMs };
   }
@@ -131,16 +135,22 @@ const questionOf: Readonly<Record<Engine, string>> = {
 };
 const longestQuestion = 10_000;
 
-/** Asks over the connection of the signs of life, so it also works while all others are taken. */
+/**
+ * At the start it asks over the first connection, which nobody else needs yet. After that over the one of the signs of
+ * life, so it also works while all others are taken.
+ */
 export const clockOf = (database: Database, onSlow: ClockOptions["onSlow"]): DatabaseClock =>
   new DatabaseClock({
     onSlow,
-    async ask() {
+    async ask(isFirst) {
       const giveUp = new AbortController();
       const limit = setTimeout(() => giveUp.abort(unavailable()), longestQuestion).unref();
-      const beside: ServerAccess["pool"] = { use: (run) => poolOf(database).useBeside(run, giveUp.signal) };
+      const pool = poolOf(database);
+      const way: ServerAccess["pool"] = {
+        use: (run) => (isFirst ? pool.use(run, giveUp.signal) : pool.useBeside(run, giveUp.signal)),
+      };
       try {
-        const { rows } = await onServer(beside, database.engine, (query) => query(questionOf[database.engine], []));
+        const { rows } = await onServer(way, database.engine, (query) => query(questionOf[database.engine], []));
         const now = Number(rows[0]?.["now"]);
         if (!Number.isSafeInteger(now)) {
           throw new TypeError("The database did not say what time it is.");
