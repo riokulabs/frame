@@ -80,13 +80,17 @@ for (const engine of engines) {
   });
 
   test(`${engine}: 1,000 go in one transaction, over all workspaces, until none is left, and a stop lets no other one begin`, async (t) => {
-    const { open, options, save, saveMany, count, keys } = await prepare(t, engine);
+    const { ask, open, options, save, saveMany, count, keys, name } = await prepare(t, engine);
     await saveMany(acme, 1200, 26 * hour);
     await saveMany(birch, 700, 26 * hour);
     await saveMany(cedar, 600, 25 * hour + 1);
     // One hour longer than a key counts, for a request that still waits.
     await save(birch, "just over a day", 24 * hour + 30);
     await save(cedar, "young", 23 * hour);
+    // The IDs of two signed messages that came 26 hours ago. One counts for 30 days, so it is written as saved 29 days later.
+    await save(acme, "message for 30 days", (26 - 29 * 24) * hour);
+    await save(acme, "message for good", 26 * hour);
+    await ask(`UPDATE sys_request_key SET saved_at = '9999-12-31 00:00:00' WHERE ${name} = 'message for good'`);
     const proxy = await proxyTo(t, options);
     const database = await open(proxy.options);
     proxy.plan({ at: /DELETE FROM sys_request_key/, does: "hold" });
@@ -95,9 +99,9 @@ for (const engine of engines) {
     await until("it deletes", () => proxy.kept() > 0);
     stop.abort();
     await letGoUntil(proxy, stopped);
-    assert.equal(await count(), 1502);
+    assert.equal(await count(), 1504);
     await Promise.all([deleteOldKeys(database, never), deleteOldKeys(await open(), never)]);
-    assert.deepEqual(await keys(), ["just over a day", "young"]);
+    assert.deepEqual(await keys(), ["just over a day", "message for 30 days", "message for good", "young"]);
   });
 
   test(`${engine}: the key of a job stays as long as the job, also with a part, and nobody else's`, async (t) => {

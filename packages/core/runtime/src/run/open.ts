@@ -91,7 +91,9 @@ export function attemptsToOpen(
         announcing = announce(database, history, processId);
         await announcing;
         clock ??= clockOf(database, onSlowClock);
-        await clock.start();
+        if (!clock.isRight) {
+          await clock.start(); // Once: the next attempt has the time already.
+        }
         signs ??= startSigns(database, { history, processId, onFailure: onSignFailure, clock });
         const problem = await fits(database, history);
         if (problem !== undefined) {

@@ -6,7 +6,8 @@ import { RouteRefusal } from "./answer.ts";
 
 /** The types of the framework, or a schema of another library. */
 export type InputForm =
-  { readonly fields: Readonly<Record<string, CatalogField>> } | { readonly schema: StandardSchema };
+  | { readonly fields: Readonly<Record<string, CatalogField>> }
+  | { readonly schema: StandardSchema; readonly isUnchecked?: true };
 
 export type InputPlace = "params" | "query" | "body";
 export type QueryPart = readonly [name: string, value: string];

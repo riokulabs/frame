@@ -127,6 +127,8 @@ export interface RequestKey {
   readonly key: string;
   /** The request has the cause `job`. Its key does not end after 24 hours, so that a job runs once (rule 52). */
   readonly ofJob: boolean;
+  /** For the ID of a signed message. Without it, a key counts for 24 hours. */
+  readonly keptFor?: "30 days" | "always";
   /** When the request came. */
   readonly now: string;
 }
