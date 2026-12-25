@@ -95,7 +95,7 @@ const leave = defineAction("reminder.note.leave", {
   },
 });
 
-export default definePlugin({ key: "reminder", actions: [leave] });
+export default definePlugin({ key: "reminder", contributes: [leave] });
 ```
 
 The name of an action begins with a collection of the plugin, here `reminder.note`. So a plugin needs a collection of its own before it can have an action.
@@ -159,7 +159,7 @@ const leave = defineAction("reminder.note.leave", {
   },
 });
 
-export default definePlugin({ key: "reminder", actions: [leave] });
+export default definePlugin({ key: "reminder", contributes: [leave] });
 ```
 
 ```sh
@@ -236,7 +236,7 @@ const leave = defineAction("reminder.note.leave", {
   },
 });
 
-export default definePlugin({ key: "reminder", actions: [leave] });
+export default definePlugin({ key: "reminder", contributes: [leave] });
 ```
 
 The manifest changed, so lock the app again before you check it:

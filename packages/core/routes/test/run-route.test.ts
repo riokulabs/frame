@@ -26,13 +26,13 @@ const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   roles: async () => ["accountant"],
   visitor: async () => ({ id: "1", name: "Ada" }),
   data: (() => records) as unknown as RouteCaller["data"],
-  changes: { refusalFor: none, run: none, isRepeatable: false, check: () => {} },
+  changes: { refusalFor: none, run: none, savedFor: none, isRepeatable: false, check: () => {} },
   ...changed,
 });
 
-const nothingSent: ReceivedByRoute = { query: [], hasBody: async () => false, json: none };
+const nothingSent: ReceivedByRoute = { query: [], beginOutside: () => {}, hasBody: async () => false, json: none };
 const bodyOf = (value: unknown): ReceivedByRoute => ({
-  query: [],
+  ...nothingSent,
   hasBody: async () => true,
   json: async () => ({ value }),
 });
@@ -69,6 +69,22 @@ test("each part of the address is checked and has its type, and a refusal never 
     assert.doesNotMatch(JSON.stringify(error.failure), /secret|012|yes/);
     return true;
   });
+});
+
+test("no code of a route begins once its request is over, such as after a body that took too long", async () => {
+  const life = { isOver: false, askedLate: none };
+  const handle = () => assert.fail("the code of the route ran");
+  const pay = route("POST /pay", { roles: ["accountant"], body: { amount: integer() }, handle });
+  const json = async () => {
+    life.isOver = true;
+    return { value: { amount: 5 } };
+  };
+  let hasEnded = false;
+  void run(pay, ["POST", "/pay"], member(), { ...bodyOf(undefined), json }, life).finally(() => {
+    hasEnded = true;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([life.isOver, hasEnded], [true, false]);
 });
 
 test("no code runs for a caller without the right to the route", async () => {
@@ -149,7 +165,7 @@ test("a body is checked before the code of the route runs, and one that nobody a
     "id: no field with this name",
   ]);
   // Whoever may not call the route does not hear which fields it has, and nobody reads the body for them.
-  const wrong = { query: [["x", "1"]], hasBody: none, json: none } as const;
+  const wrong: ReceivedByRoute = { ...nothingSent, query: [["x", "1"]], hasBody: none };
   await assert.rejects(run(add, at, member(), wrong), refusedWith("access.denied"));
   assert.deepEqual(await faultsOf(run(add, at, owner, bodyOf(["secret"]))), [
     ": an object with the fields of this route",
@@ -280,14 +296,15 @@ test("(S) a route that changes records reads the body only for whoever may do th
   const project = "019b0000-0000-7000-8000-0000000000a1";
   const at = ["POST", `/p/${project}`];
   const denied = { ok: false, code: "access.denied", message: "No" } as const;
-  const wrong = { query: [], hasBody: none, json: none };
+  const wrong = { ...nothingSent, hasBody: none };
   const stranger = member({
-    changes: { refusalFor: async () => denied, run: none, isRepeatable: false, check: () => {} },
+    changes: { refusalFor: async () => denied, run: none, savedFor: none, isRepeatable: false, check: () => {} },
   });
   await assert.rejects(run(rename, at, stranger, wrong), refusedWith("access.denied"));
   let ended: ActionAnswer = { ok: true, output: {}, hidden: false, repeated: false };
   const changes: RouteCaller["changes"] = {
     refusalFor: async () => undefined,
+    savedFor: none,
     isRepeatable: false,
     check: () => {},
     async run(action, input, change) {
@@ -307,6 +324,7 @@ test("(S) for a repeat, the answer of a route is kept as it was sent, but never 
   const kept: unknown[] = [];
   const changes: RouteCaller["changes"] = {
     refusalFor: async () => undefined,
+    savedFor: none,
     isRepeatable: true,
     check: () => {},
     async run(_action, _input, change) {

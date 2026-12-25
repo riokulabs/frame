@@ -24,6 +24,8 @@ export interface RouteRequest extends Pick<EdgeRequest, "query"> {
   run<Answer extends ActionAnswer>(action: string, begin: () => Promise<Answer>): Promise<Answer>;
   /** The address that is counted. Throws if nobody can know it. */
   sender(): string;
+  /** The code of a route begins that is no action, and may do something outside of the app. */
+  beginOutside(): void;
   hasBody(): Promise<boolean>;
   json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
 }

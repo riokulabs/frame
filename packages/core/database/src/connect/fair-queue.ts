@@ -5,10 +5,20 @@
 export interface Place {
   readonly queue: string;
   readonly isFurther?: boolean;
+  /** For how long the request has waited for something else before. It is part of the time after which it is refused. */
+  readonly waitedMs?: number;
 }
 
-/** For this long, a queue that asked for something counts as one of those that share. */
+/** Every other queue is that of a workspace, with its ID as the name. */
+export const strangers = "strangers";
+export const newSignIns = "new sign-ins";
+/** For what the app does by itself, such as at its start. It takes turns like the others, and nobody has to share with it. */
+export const ownWork: Place = { queue: "" };
+
+/** For this long, a workspace that asked for something counts as one of those that share. */
 const sharingMs = 60_000;
+
+const visitors: readonly string[] = [strangers, newSignIns];
 
 interface Queue<Waiter> {
   /** Those with a connection before come first. */
@@ -44,13 +54,18 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   const withWaiters = new Set<Queue<Waiter>>();
   let inUse = 0;
   let turns = 0;
-  /** The queue that asked last, and the last one before it that is another one. */
+  /** The workspace that asked last, and the last one before it that is another one. */
   let [last, before]: (Queue<Waiter> | undefined)[] = [];
 
   const sizeOf = ({ further, others }: Queue<Waiter>) => further.size + others.size;
+  /** Somebody comes nearly every minute. If that counted for as long, a workspace that is alone would never get all. */
+  const isAtWork = (name: string, but: Queue<Waiter>) => {
+    const queue = queues.get(name);
+    return queue !== undefined && queue !== but && (queue.holds > 0 || sizeOf(queue) > 0);
+  };
   const isShared = (queue: Queue<Waiter>) => {
     const other = last === queue ? before : last;
-    return other !== undefined && now() - other.askedAt < sharingMs;
+    return (other !== undefined && now() - other.askedAt < sharingMs) || visitors.some((name) => isAtWork(name, queue));
   };
   const mayHave = (queue: Queue<Waiter>) => queue.holds === 0 || inUse < open || !isShared(queue);
 
@@ -72,7 +87,7 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
     queues.delete(name);
     queues.set(name, queue);
     queue.askedAt = now();
-    if (last !== queue) {
+    if (last !== queue && name !== ownWork.queue && !visitors.includes(name)) {
       [last, before] = [queue, last];
     }
     forgetOld();

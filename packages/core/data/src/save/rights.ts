@@ -77,16 +77,38 @@ export function refusalOf({ code, message, fields = [] }: Extract<Decision, { ok
  * The fields that each of them may read. Nothing if one of them may not read the record, or if only the database could
  * say so: the record is there by then, so whoever asks for it with `get` has the answer.
  */
-export function readableOf(access: Rules, readers: readonly Principal[], record: NewRecord): Filled[] | undefined {
+export function readableOf(access: Rules, readers: readonly Principal[], record: NextRecord): Filled[] | undefined {
+  const restricted = restrictedOf(access, readers, record);
+  return restricted === undefined || restricted === "not known"
+    ? undefined
+    : record.filled.filter(({ name }) => !restricted.has(name));
+}
+
+/**
+ * The names of the fields that one of them may not read. Nothing if one of them may not read the record, and "not known" if
+ * only the database can say so.
+ */
+export function restrictedOf(
+  access: Rules,
+  readers: readonly Principal[],
+  record: NextRecord,
+): ReadonlySet<string> | "not known" | undefined {
   const rule = access.ruleOf(readers, `${record.collection.name}.read`);
-  if (!isInMemory(record, wholeOf(rule))) {
+  if (rule.never) {
     return undefined;
   }
-  const loaded = loadedNext(record, rule, new Map());
+  const loaded = loadedIn(record, rule);
+  if (loaded === undefined) {
+    return "not known";
+  }
   const may = (fields: Filled["field"][]) =>
     decide({ rule, reading: "new record", record: loaded, after: "no change", fields }).ok;
-  return may([]) ? record.filled.filter(({ field }) => may([field])) : undefined;
+  return may([]) ? new Set(record.filled.flatMap(({ name, field }) => (may([field]) ? [] : [name]))) : undefined;
 }
+
+/** What a rule asks about the record, if the record itself is enough to answer. */
+export const loadedIn = (record: NextRecord, rule: Rule): Loaded | undefined =>
+  isInMemory(record, wholeOf(rule)) ? loadedNext(record, rule, new Map()) : undefined;
 
 /** A relation of the record that has a value. */
 export interface Link {
@@ -151,8 +173,11 @@ export function loadedNext(record: NextRecord, { params }: Pick<Rule, "params">,
 }
 
 /** Whether the record itself is enough to answer, without a statement. */
-function isInMemory(record: NewRecord, plain: Plain): boolean {
+function isInMemory(record: NextRecord, plain: Plain): boolean {
   return relatedIn(plain).every(({ relation, some }) => {
+    if ("from" in relation && record.wasThere === true) {
+      return false; // Others can point to it by now.
+    }
     const link = linkFor(record, relation);
     return link === undefined || (isItself(record, link) ? isInMemory(record, some) : "from" in relation);
   });

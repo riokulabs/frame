@@ -1,26 +1,42 @@
 // Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2, 4 and 9).
 import type { Asker } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
+import { type KnownCallers, knownCallers } from "@unpublished/control-plane";
+import { readSecret } from "@unpublished/data";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
 import { errorShower } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { edgesOf } from "./edge-context.ts";
 import type { OpenedDatabase } from "./open.ts";
+import { asStranger, enterQueue, heardOfCaller } from "./queues.ts";
 import type { Reporter } from "./reporter.ts";
 import { inRequest } from "./request-context.ts";
 import { findRouteIn, refusalIn } from "./routes.ts";
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
-const byToken =
-  (open: OpenedDatabase | undefined): WhoAsks =>
+export const byToken =
+  (open: Pick<OpenedDatabase, "tokens" | "tokenKey"> | undefined, known: KnownCallers): WhoAsks =>
   async ({ bearer }) => {
     if (open === undefined || bearer === undefined) {
       return { kind: "nobody", code: "auth.required" };
     }
-    const answer = await open.tokens.whoAsks(bearer);
-    return "code" in answer ? { kind: "nobody", code: answer.code } : answer;
+    // An invented one waits in no queue, and nothing is remembered of it.
+    const workspaceId = readSecret(bearer, open.tokenKey)?.workspaceId;
+    if (workspaceId !== undefined && !(await enterQueue(known, { secret: bearer, workspaceId, seal: "token" }))) {
+      return { kind: "nobody", code: "system.busy" };
+    }
+    const answer = await open.tokens.whoAsks(bearer).catch((error: unknown) => {
+      heardOfCaller(undefined);
+      throw error;
+    });
+    if ("code" in answer) {
+      heardOfCaller(answer.code === "system.busy" ? undefined : "ended");
+      return { kind: "nobody", code: answer.code };
+    }
+    heardOfCaller("counts");
+    return answer;
   };
 
 export interface AppServer {
@@ -34,17 +50,18 @@ export function serve(
   prepared: PreparedApp,
   open: OpenedDatabase | undefined,
   reporter: Reporter,
-  whoAsks: WhoAsks = byToken(open),
+  whoAsks?: WhoAsks,
 ): AppServer {
   const { app } = prepared;
-  const signingIn = signingInOf(prepared, open, (mail) => reporter.mail(mail));
+  const known = knownCallers();
+  const signingIn = signingInOf(prepared, open, known, (mail) => reporter.mail(mail));
   const show = errorShower(app);
   const { ways, runner } = edgesOf(prepared, open, ({ action, error }) => reporter.failure({ action }, error));
   const server = makeServer<Asker>({
     core: settingsOf(app),
     inDevelopment: app.mode.mode === "development",
     signInCookies: [],
-    whoAsks,
+    whoAsks: whoAsks ?? byToken(open, known),
     report(entry) {
       if (entry.event === "system.unexpected") {
         reporter.failure("edge" in entry ? { plugin: entry.edge } : {}, show(entry.error));
@@ -58,7 +75,7 @@ export function serve(
       inRequest(
         request,
         ({ error, ...entry }) => reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) }),
-        run,
+        () => asStranger(run),
       ),
     ...ways,
     findRoute: findRouteIn(prepared, open, {

@@ -129,6 +129,8 @@ export async function inRequest(
   }
 }
 
+export const isInRequest = (): boolean => moments.getStore() !== undefined;
+
 /** Gives the one of the request in which it is called. It is made at the first call, and ends with the request. */
 export function perRequest<T extends Ending>(make: (signal: AbortSignal) => T): () => T {
   const own = new WeakMap<RequestOfApp, T>();

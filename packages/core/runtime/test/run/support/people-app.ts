@@ -35,12 +35,13 @@ export default { key: "people", provides: { "core.auth": "1.0.0" }, services: { 
 export const chosen = { app: "helpdesk", plugins: ["people"], providers: { "core.auth": "people" } };
 const roles = `import { allow, defineRole } from "@unpublished/sdk";
   export const agent = defineRole("agent", { grants: [allow("ticket.create")] });`;
-export async function appOf(config: object = chosen, start?: string) {
+export async function appOf(config: object = chosen, start?: string, more: Readonly<Record<string, string>> = {}) {
   const app = await appWith({
     ...example,
     "app.config.json": config,
     "package.json": { type: "module", version: "2027.1.3" },
     "access/roles.ts": roles,
+    ...more,
     "node_modules/people/package.json": { type: "module", version: "1.0.0" },
     "node_modules/people/plugin.manifest.json": {
       ...{ format: 1, key: "people", module: "./index.js" },

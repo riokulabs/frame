@@ -40,6 +40,8 @@ export interface OpenedDatabase extends AppKeys {
   /** The ID of the one workspace that the app has. */
   readonly workspaceId: string;
   readonly tokens: TokenStore;
+  /** For the seals of tokens and of sign-ins. */
+  readonly tokenKey: Uint8Array;
 }
 export type Opened =
   | { readonly ok: true; readonly open: OpenedDatabase }
@@ -88,10 +90,12 @@ export function attemptsToOpen(
           return { ok: false, problem };
         }
         // With one workspace, the directory with the key stands in the database of the app.
-        const tokens = makeTokenStore(database, await readTokenKey(database));
+        const tokenKey = await readTokenKey(database);
+        const tokens = makeTokenStore(database, tokenKey);
         const workspaceId = await makeWorkspace(options);
         nightly ??= startNightlyWork(database, onNightProblem);
-        return { ok: true, open: { database, processId, signs, nightly, workspaceId, ...keys, tokens } };
+        const own = { database, processId, signs, nightly, workspaceId };
+        return { ok: true, open: { ...own, ...keys, tokens, tokenKey } };
       } catch (error) {
         return { ok: false, problem: problemOf(error) };
       }

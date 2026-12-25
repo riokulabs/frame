@@ -23,6 +23,8 @@ export interface EntryProblem {
 /** `App` is what the kind has to know of the app to check its entries. */
 export interface EntryKind<Definition, Prepared, App> {
   readonly kind: string;
+  /** The property of its definition that tells it from others of its kind: `name`, if nothing stands here. */
+  readonly namedBy?: "id";
   /** Whether a plugin may bring it. */
   readonly fromPlugins: boolean;
   /** More entries that follow from this one, also of another kind. */

@@ -17,7 +17,7 @@ export const accountant: RouteCaller = {
   roles: async () => ["accountant"],
   visitor: async () => ({ id: "1", name: "Ada" }),
   data: (() => ({ get: none, find: none, findOne: none, exists: none, count: none })) as unknown as RouteCaller["data"],
-  changes: { refusalFor: none, run: none, isRepeatable: false, check: none },
+  changes: { refusalFor: none, run: none, savedFor: none, isRepeatable: false, check: none },
 };
 interface Asked extends Partial<Pick<RuledRun, "counts" | "who" | "workspace" | "now">> {
   /** With the method in front. */
@@ -46,7 +46,7 @@ export async function ask(
   const errors: unknown[] = [];
   const ignored: KnownRule[] = [];
   const run: RuledRun = {
-    request: { query: [], hasBody: async () => false, json: none },
+    request: { query: [], beginOutside: () => {}, hasBody: async () => false, json: none },
     life: Object.assign(life, { askedLate: none }),
     collections: [],
     services: noServices,

@@ -16,7 +16,7 @@ import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type QueryPart } from "./input.ts";
 import type { FoundRoute } from "./router.ts";
-import { type RouteChanges, runChange } from "./run-change.ts";
+import { type CheckedInputs, type RouteChanges, runChange } from "./run-change.ts";
 
 /** A member who was found in the workspace of the request. */
 export interface RouteCaller {
@@ -36,6 +36,8 @@ export interface RouteCaller {
 export interface ReceivedByRoute {
   /** In the order of the address, each decoded. */
   readonly query: readonly QueryPart[];
+  /** The code of a route begins that is no action, and may do something outside of the app. */
+  beginOutside(): void;
   hasBody(): Promise<boolean>;
   /** Reads the body as JSON, and never more of it than is allowed. */
   json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
@@ -57,21 +59,34 @@ export interface RouteRun {
 }
 
 /** Throws a `RouteRefusal` before any code of the route has run if the caller may not call it, or something that came is wrong. */
-export async function runRoute({ route, parts }: FoundRoute, run: RouteRun): Promise<RouteAnswer> {
+export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteAnswer> {
+  const { route } = found;
   const { caller, request } = run;
   const changes = route.isOpen ? undefined : await checkCaller(route, caller);
-  const params = await checkedAddress(route.params, parts);
-  const query = await checkedQuery(route.query, request.query);
-  const body = await checkedBody(route, request);
+  const { params, query, body } = await checkedInputs(found, request);
   if (route.action !== undefined && changes !== undefined) {
     return runChange(route, route.action, changes, { params, query, body });
   }
   const { data, use } = readingFor(route, run);
   const who = route.asksWho ? await caller?.visitor() : undefined;
+  if (run.life.isOver) {
+    return never(); // Whoever asked was told that nothing had begun.
+  }
+  if (!readingMethods.includes(route.address.method)) {
+    request.beginOutside();
+  }
   const given = Object.freeze({ params, query, body, data, use, who });
   const answer = routeAnswerFrom(await orRefusal(() => route.handle(given)));
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
+}
+
+/** Throws a `RouteRefusal` for what is wrong. The body can be read only once. */
+export async function checkedInputs({ route, parts }: FoundRoute, request: ReceivedByRoute): Promise<CheckedInputs> {
+  const params = await checkedAddress(route.params, parts);
+  const query = await checkedQuery(route.query, request.query);
+  const body = await checkedBody(route, request);
+  return { params, query, body };
 }
 
 /** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */

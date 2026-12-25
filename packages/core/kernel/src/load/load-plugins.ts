@@ -9,6 +9,7 @@ import { showError } from "../show-error.ts";
 import { shownPath } from "../shown.ts";
 import { checkFile } from "./check-file.ts";
 import { comparePlugin } from "./compare-plugin.ts";
+import { type Contributions, contributionsOf } from "./contributions.ts";
 import { type HoldsSecret, knownSecrets, secretsUnknown } from "./holds-secret.ts";
 import { lostDefinitions } from "./lost-definitions.ts";
 import { isPlainObject } from "./plugin-entries.ts";
@@ -157,9 +158,10 @@ function pluginIn({ default: given }: Module): Outcome<PluginCode> {
   if (wrong !== undefined) {
     return { reason: wrongKind(wrong, "function") };
   }
-  const lists = ["actions", "hooks", "jobs"] as const;
-  const other = lists.find((name) => given[name] !== undefined && !Array.isArray(given[name]));
-  return other === undefined ? { value: given } : { reason: wrongKind(other, "list") };
+  // A list whose length throws is an error of the code. Otherwise it would count as empty, without a word.
+  return given.contributes === undefined || (Array.isArray(given.contributes) && given.contributes.length >= 0)
+    ? { value: given }
+    : { reason: wrongKind("contributes", "list") };
 }
 
 type Module = Readonly<Record<string, unknown>>;
@@ -235,8 +237,12 @@ export async function loadPlugins(
   holdsSecret: HoldsSecret | undefined,
   milliseconds = 10_000,
   onLoad: (next: Loading) => void = () => {},
-): Promise<{ ok: true; code: ReadonlyMap<string, PluginCode> } | { ok: false; problems: LoadProblem[] }> {
+): Promise<
+  | { ok: true; code: ReadonlyMap<string, PluginCode>; entries: ReadonlyMap<string, Contributions["entries"]> }
+  | { ok: false; problems: LoadProblem[] }
+> {
   const code = new Map<string, PluginCode>();
+  const entries = new Map<string, Contributions["entries"]>();
   const isSecret = holdsSecret ?? (() => false); // Of names in the code, which are no text of an error.
   const lost = lostDefinitions(isSecret);
   const problems: LoadProblem[] = [];
@@ -247,11 +253,13 @@ export async function loadPlugins(
       problems.push(loaded.problem);
       continue;
     }
-    problems.push(...comparePlugin({ ...plugin, code: loaded.value }, isSecret));
+    const brought = contributionsOf(plugin.manifest.key, loaded.value);
+    problems.push(...comparePlugin({ ...plugin, code: loaded.value, brought }, isSecret));
     code.set(plugin.name, loaded.value);
+    entries.set(plugin.name, brought.entries);
   }
   problems.push(...lost.problems());
-  return problems.length === 0 ? { ok: true, code } : { ok: false, problems };
+  return problems.length === 0 ? { ok: true, code, entries } : { ok: false, problems };
 }
 
 const exportedFrom: Readonly<Record<string, string>> = {

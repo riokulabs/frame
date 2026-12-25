@@ -30,7 +30,7 @@ const lost = (file: string, kind: string, name?: string) => ({
     : { code: kind === "hook" ? "action.invalid_hook" : "access.invalid_rule" }),
   message: `This file defines the ${kind}${name === undefined ? "" : ` "${name}"`}, and no file exports it, so it would have no effect.`,
   where: [file],
-  fix: "export it from a file in actions/, hooks/, jobs/, access/, routes/ or services/, or take it out. What several of them share is a plain object or a function, and no finished definition.",
+  fix: "export it from a file in actions/, hooks/, jobs/, access/, routes/, services/ or features/, or take it out. What several of them share is a plain object or a function, and no finished definition.",
 });
 
 test("RFC 20 rule 15: what a file defines and nobody exports is named, beside the other mistakes", async () => {

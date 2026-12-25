@@ -7,6 +7,7 @@ import type { LoadProblem } from "@unpublished/contracts";
 import { loadApp } from "@unpublished/kernel";
 import { checkKeys } from "../../src/load/check-keys.ts";
 import { comparePlugin } from "../../src/load/compare-plugin.ts";
+import { contributionsOf } from "../../src/load/contributions.ts";
 import { loadPlugins } from "../../src/load/load-plugins.ts";
 import { newFolder, plugin, writeFiles } from "../support/plugin-folders.ts";
 
@@ -14,12 +15,13 @@ const compare = (inCode: unknown, inManifest?: unknown) =>
   comparePlugin(
     {
       name: "mail",
-      code: { key: "mail", actions: inCode },
+      code: { key: "mail", contributes: inCode },
+      brought: contributionsOf("mail", { contributes: inCode }),
       manifest: { format: 1, key: "mail", module: "./index.js", actions: inManifest },
     },
     () => false,
   );
-const named = (...names: unknown[]) => names.map((name) => ({ name }));
+const named = (...names: unknown[]) => names.map((name) => ({ kind: "action", name }));
 const mismatch = (name: string, message: string, what: string): LoadProblem => ({
   code: "plugin.manifest_mismatch",
   plugins: ["mail"],
@@ -56,7 +58,7 @@ test("RFC 20 rule 21: the manifest and the code name the same actions, in any or
   }
 });
 
-test("RFC 20 rule 22: a definition without a readable name is no mismatch, and none of its code runs", () => {
+test("RFC 20 rule 22: a definition without a readable name is no mismatch, and what nobody made is refused", () => {
   let runs = 0;
   const get = () => {
     runs += 1;
@@ -64,22 +66,12 @@ test("RFC 20 rule 22: a definition without a readable name is no mismatch, and n
   };
   const closed = Proxy.revocable({}, {});
   closed.revoke();
-  const byGetter = Object.defineProperty({}, "name", { enumerable: true, get });
-  const inherited = Object.create({ name: "mail.send" }) as unknown;
-  function send() {}
-  assert.deepEqual(compare([...named(5, undefined), {}, null, 7, send, byGetter, inherited, closed.proxy]), []);
-  assert.deepEqual(compare(Object.defineProperty([], 0, { enumerable: true, get: () => ({ name: get() }) })), []);
+  const byGetter = Object.defineProperty({ kind: "action" }, "name", { enumerable: true, get });
+  assert.deepEqual(compare([...named(5, undefined), byGetter]), []);
+  const nobodyMade = [{ name: "mail.send" }, null, 7, () => {}, Object.create({ kind: "action" }), closed.proxy];
+  assert.equal(compare(nobodyMade).length, nobodyMade.length);
+  assert.equal(compare(Object.defineProperty([], 0, { enumerable: true, get: () => ({ name: get() }) })).length, 1);
   assert.equal(runs, 0);
-  const closedList = Proxy.revocable([], {});
-  closedList.revoke();
-  const noLength = new Proxy([], {
-    get() {
-      throw new Error("read");
-    },
-  });
-  for (const list of [closedList.proxy, noLength]) {
-    assert.deepEqual(compare(list), []);
-  }
 });
 
 test("RFC 20 rule 20: actions in the manifest are a list of names, none twice", () => {
@@ -125,17 +117,17 @@ test("RFC 20 rule 20: a wrong list in the manifest is refused before any code ru
   assert.equal(existsSync(join(folder, "ran")), false);
 });
 
-test("RFC 20 rule 19: actions in the code that are no list are not loaded", async () => {
-  for (const actions of ["null", "{}", '"mail.send"']) {
+test("what a plugin contributes is a list, or the plugin is not loaded", async () => {
+  for (const given of ["null", "{}", '"mail.send"']) {
     assert.deepEqual(
-      await loadPlugins([plugin(`export default { key: "survey", actions: ${actions} };`)], () => false),
+      await loadPlugins([plugin(`export default { key: "survey", contributes: ${given} };`)], () => false),
       {
         ok: false,
         problems: [
           {
             code: "plugin.load_failed",
             plugins: ["survey"],
-            message: '"actions" in the code is no list.',
+            message: '"contributes" in the code is no list.',
             where: ["survey: ./index.js"],
             fix: "the plugin's author has to write it as a list of definitions, or leave it out.",
           },
@@ -143,6 +135,6 @@ test("RFC 20 rule 19: actions in the code that are no list are not loaded", asyn
       },
     );
   }
-  const { ok } = await loadPlugins([plugin('export default { key: "survey", actions: [] };')], () => false);
+  const { ok } = await loadPlugins([plugin('export default { key: "survey", contributes: [] };')], () => false);
   assert.equal(ok, true);
 });

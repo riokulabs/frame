@@ -11,6 +11,8 @@ export interface RouteChanges {
   /** Before anybody reads what was sent. */
   refusalFor(action: string): Promise<ActionFailure | undefined>;
   run(action: string, input: object, change: RouteFunction): Promise<ActionAnswer>;
+  /** What an earlier request with the same repeat key has saved, without running anything. */
+  savedFor(action: string, input: object): Promise<ActionAnswer | undefined>;
   /** Whether the request has a repeat key, so that its answer is saved. */
   readonly isRepeatable: boolean;
   /** Throws for an answer that the server cannot send. */
@@ -63,10 +65,9 @@ export async function runChange(
       return { ok: false, code: "system.unexpected", message: "" }; // Nobody hears this: the error itself is thrown below.
     }
   };
-  const { params, query, body } = inputs;
-  const ended = await changes.run(action, Object.assign({}, params, query, body), change);
+  const ended = await changes.run(action, inputOf(inputs), change);
   if (ended.ok && ended.repeated) {
-    return JSON.parse(String(ended.output["answer"])); // This file wrote it.
+    return answerOfRepeat(ended);
   }
   if ((ended.ok || ended.code === saidNo) && answer !== undefined) {
     return answer;
@@ -75,6 +76,28 @@ export async function runChange(
     ? new RouteRefusal(ended.ok ? { code: "system.unexpected" } : ended)
     : unsendable.error;
 }
+
+/**
+ * For a repeat of a request that is saved or still runs: what it gets, without running anything. Nothing for every other
+ * request, also if it could not run at all.
+ */
+export async function savedChange(
+  action: string,
+  changes: RouteChanges,
+  inputs: CheckedInputs,
+): Promise<RouteAnswer | RouteRefusal | undefined> {
+  const ended = await changes.savedFor(action, inputOf(inputs));
+  if (ended?.ok) {
+    return answerOfRepeat(ended);
+  }
+  const isThere = ended?.code === "request.in_progress" || ended?.code === "request.replay_unavailable";
+  return isThere ? new RouteRefusal(ended) : undefined;
+}
+
+const inputOf = ({ params, query, body }: CheckedInputs): object => Object.assign({}, params, query, body);
+/** This file wrote it. */
+const answerOfRepeat = ({ output }: Extract<ActionAnswer, { readonly ok: true }>): RouteAnswer =>
+  JSON.parse(String(output["answer"]));
 
 const fieldsOf = (form: InputForm = { fields: {} }): readonly string[] =>
   "fields" in form ? Object.keys(form.fields) : [];

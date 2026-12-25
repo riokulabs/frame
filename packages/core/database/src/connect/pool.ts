@@ -10,7 +10,7 @@ import {
 } from "../transaction/transaction.ts";
 import type { PoolWithSpare } from "./app-pool.ts";
 import type { Connection, DatabaseOptions } from "./connect.ts";
-import { fairQueue, type Place } from "./fair-queue.ts";
+import { fairQueue, ownWork, type Place } from "./fair-queue.ts";
 import { type Connect, openerFor } from "./opener.ts";
 import { questionOver, saidBy } from "./question.ts";
 import { spareOver } from "./spare.ts";
@@ -53,9 +53,6 @@ function stateOf(onState: DatabaseOptions["onState"]) {
     },
   };
 }
-
-/** Until each request names its company, all stand in one queue. */
-const everybody: Place = { queue: "" };
 
 interface Waiting {
   readonly give: (connection: Connection) => void;
@@ -291,7 +288,7 @@ export function poolOver(
   ): Promise<T> => {
     const before = state.answers();
     const stops = signal === undefined ? [stop.signal] : [stop.signal, signal];
-    const turn = turnOf(asking, stops);
+    const turn = turnOf(asking, stops, place.waitedMs);
     try {
       return await withOne(run, turn, before, place);
     } catch (error) {
@@ -333,7 +330,7 @@ export function poolOver(
     signal?.removeEventListener("abort", breakAll);
   };
   return {
-    async use(run, signal, place = everybody) {
+    async use(run, signal, place = ownWork) {
       if (isClosed) {
         throw unavailable();
       }

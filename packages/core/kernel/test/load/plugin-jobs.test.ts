@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { defineJob, type PluginCode, type PluginManifest } from "@unpublished/contracts";
 import { checkKeys } from "../../src/load/check-keys.ts";
 import { comparePlugin } from "../../src/load/compare-plugin.ts";
+import { contributionsOf } from "../../src/load/contributions.ts";
 import { lostDefinitions } from "../../src/load/lost-definitions.ts";
 
 const module = "./index.js";
@@ -30,7 +31,11 @@ test("the manifest has a list of names, none twice", () => {
 test("the manifest and the code have the same jobs, in any order", () => {
   const compare = (code: unknown, manifest: unknown) =>
     comparePlugin(
-      { name: "mail", code: { key: "mail", jobs: code }, manifest: { format: 1, key: "mail", module, jobs: manifest } },
+      {
+        ...{ name: "mail", code: { key: "mail", contributes: code } },
+        ...{ brought: contributionsOf("mail", { contributes: code }) },
+        manifest: { format: 1, key: "mail", module, jobs: manifest },
+      },
       () => false,
     ).map(({ code: of, message, where, fix }) => [of, message, ...where, fix]);
   const [send, sort] = [job("mail.note.send"), job("mail.note.sort")];
@@ -62,7 +67,7 @@ test("a job that a plugin defines and does not hand over is named", async () => 
   const plugin = { name: "mail", manifest: { format: 1, key: "mail", module } as PluginManifest };
   await lost.watch(plugin, async () => {
     job("mail.note.sort");
-    return { value: { key: "mail", jobs: [job("mail.note.send")] } as PluginCode };
+    return { value: { key: "mail", contributes: [job("mail.note.send")] } as PluginCode };
   });
   assert.deepEqual(
     lost.problems().map(({ message }) => message),

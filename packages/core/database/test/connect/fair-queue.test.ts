@@ -1,7 +1,7 @@
 // Whose turn it is for a connection, with a clock that the test moves (RFC 64 rules 7 to 9).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fairQueue } from "../../src/connect/fair-queue.ts";
+import { fairQueue, newSignIns, ownWork, strangers } from "../../src/connect/fair-queue.ts";
 import { world } from "../support/pool-world.ts";
 
 function made(max: number) {
@@ -52,6 +52,42 @@ test("the last fifth of the connections is for queues that have none, as long as
     pass(1);
     assert.equal(handOut(max - whileShared).length, max - whileShared, `${max}: alone it gets all`);
   }
+});
+
+test("a company that is alone gets all, but while a stranger or a new sign-in waits or has a connection", () => {
+  const { queue, add, handOut } = made(5);
+  for (const visitor of [strangers, newSignIns]) {
+    add(visitor);
+    assert.deepEqual(handOut(1), [visitor]);
+    add("acme", 100);
+    assert.deepEqual(handOut(), ["acme", "acme", "acme"], `${visitor}: the last place is free`);
+    queue.release(visitor);
+    assert.deepEqual(handOut(2), ["acme", "acme"], `${visitor}: they are gone, so it gets all five`);
+    add(visitor);
+    queue.release("acme");
+    assert.deepEqual(handOut(), [visitor], "it waits for one that is given back, and not behind the others");
+    queue.release(visitor);
+    queue.clear();
+    for (let one = 0; one < 4; one += 1) {
+      queue.release("acme");
+    }
+  }
+  // Nor does what the app does by itself, such as at its start.
+  add(ownWork.queue);
+  assert.deepEqual(handOut(1), [ownWork.queue]);
+  add("acme", 100);
+  assert.deepEqual(handOut(4), ["acme", "acme", "acme", "acme"]);
+});
+
+test("strangers keep the last fifth free for the only company, for a minute after it asked", () => {
+  const { queue, add, handOut, pass } = made(5);
+  add("acme");
+  handOut(1);
+  queue.release("acme");
+  add(strangers, 100);
+  assert.equal(handOut().length, 4);
+  pass(60_000);
+  assert.equal(handOut(1).length, 1);
 });
 
 test("a free connection goes to the queue that has the fewest, and of two to the one whose turn is longer ago", () => {
@@ -148,4 +184,22 @@ test("whoever gives up in the moment in which a connection comes takes no place 
   await pass(50);
   await pool.use(nothing);
   assert.deepEqual([served, open.size], [1000, 1]);
+});
+
+test("what a request has waited before is part of its 2 seconds, and it hears that the server answers", async (t) => {
+  const { pool, pass, fill, end, nothing } = world(t, 1);
+  const busy = fill();
+  let isOver = false;
+  const waiting = assert.rejects(pool.use(nothing, undefined, { queue: "acme", waitedMs: 1500 }), {
+    code: "database.busy",
+  });
+  void waiting.then(() => {
+    isOver = true;
+  });
+  await pass(450);
+  assert.equal(isOver, false);
+  await pass(100);
+  assert.equal(isOver, true);
+  end();
+  await Promise.all([waiting, ...busy]);
 });

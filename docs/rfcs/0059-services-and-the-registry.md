@@ -61,6 +61,19 @@ export const search = singleton("search", {
   create: ({ url }) => new SearchClient(url.reveal()),
   close: (client) => client.close(),
 });
+// whoever uses it
+await use(search).indices.create({ index: "tickets" });
+```
+
+If it has to connect first, `create` is `async`, and whoever uses it waits for it:
+
+```ts
+export const search = singleton("search", {
+  secrets: { url: "env:SEARCH_URL" },
+  create: async ({ url }) => SearchClient.connect(url.reveal()),
+  close: (client) => client.close(),
+});
+const client = await use(search);
 ```
 
 **A service that a plugin offers.** Its package exports the name and the type, and any plugin or the app can provide it:
@@ -99,19 +112,28 @@ access/roles.ts                 features/invoices/roles.ts
 - **`use` is handed in, like `data`,** and never imported: only what a piece of code was given knows its rights. It needs no `this`. In an action, a job and a hook, `ctx.use("text.greeting")` stays beside it until slice 5.
 - **`use` gives it at once, and it is made at the first call of a method.** What the function returns has methods and nothing else. TypeScript refuses other values, and so does the first call. So two services can use each other, and nobody arranges an order. TypeScript then asks both to state what their methods return.
 - **Rights.** A service has the rights of the piece of code that uses it, and no others. In a route that only reads, it can only read. A provider in a plugin needs each right twice: for the caller, and for the role of the plugin, as today. One in the app has the rights of its caller. The same holds for a route that a plugin brings. Actions and hooks of a plugin keep the rights that they have today ([RFC 23](./0023-running-an-action.md) rules 2 and 3).
-- **`singleton` gets no caller and no records:** only the log and its `secrets`. Those are references, as in the configuration, so what stands in `.env` is found, and one that is missing stops the start. Each comes as a `Secret`, which shows its text only with `reveal()` ([RFC 10](./0010-settings-and-secrets.md) rule 32). **Only the app can write `secrets`.** The `singleton` of a plugin gets the `settings` of its plugin instead, so which secret it gets still stands in the configuration of the app. With `secrets` in it, the app does not start. Two apps in one process have one each, also in tests, and a `fake` holds for its own app alone. The secrets of something that is faked are not asked for. It is made at its first use, once also when two ask at the same time. If that fails, the next use tries again. At the stop it is closed after everything that could use it, the last one made first, with 5 seconds for each, like the `stop` of a plugin.
+- **`singleton` gets no caller and no records:** only its `secrets`, and the log once code can write to it. Those are references, as in the configuration, so what stands in `.env` is found. One that is missing stops the start with `settings.secret_missing`, and a text that is no reference with `service.invalid`. That problem names the singleton and the secret, and never the text: it may be the secret itself. Each comes as a `Secret`, which shows its text only with `reveal()` ([RFC 10](./0010-settings-and-secrets.md) rule 32). **Only the app can write `secrets`.** The `singleton` of a plugin gets the `settings` of its plugin instead, so which secret it gets still stands in the configuration of the app. With `secrets` in it, the app does not start. Two apps in one process have one each, also in tests, and a `fake` holds for its own app alone. The secrets of something that is faked are not asked for. It is made at its first use, once also when two ask at the same time.
+- **`use(search)` gives the client itself,** as `create` returned it, and no stand-in as for a service. So the client of any library works, also an instance of a class with objects in it. If `create` is `async`, it gives a promise of the client, the same one for everybody, and TypeScript notices a forgotten `await`. `create` has to return an object or a function, or a promise of one. Anything else is `service.invalid`.
+- **If `create` fails, everybody who waits for it hears that, and the next use tries again.** It has failed too if it has not finished after 10 seconds, like the `start` of a plugin (`service.too_slow`). What it gives after that is closed, and nobody gets it.
+- **A `create` that fails never stops the app,** also if nobody waits for it any more, or if it fails only after its 10 seconds. The app takes note of each such promise by itself, so RFC 11 rule 51 does not count for it. The log has the failure once. Otherwise a route that ends between `use(search)` and its `await`, such as for a page that is not there, would end the app for everybody while the other program is away.
+- **`create` and `close` belong to the app and not to the request that asks first.** So an error that the client throws later is one of the app ([RFC 11](./0011-starting-and-stopping.md)), and the end of that request ends nothing.
+- **At the stop, a singleton is closed after everything that could use it,** the last one made first, with 5 seconds for each, like the `stop` of a plugin. That is after the plugins have stopped and before the database is closed, within the 40 seconds of the whole stop. One that throws or takes longer is `service.close_failed`, and the next one is closed all the same. `close` gets the client itself, and never a promise. One that is still being made is closed as soon as it is there, within these 5 seconds. One that nobody has used is not made and not closed. A use after that is `service.closed`, and makes no second one.
+- **A `fake` of a singleton is what `use` would give:** `fake(search, { indices: { create: async () => ({}) } })`, and `Promise.resolve({ … })` if `create` is `async`. It needs only what the test uses. The real `create` and `close` never run.
 - **A plugin offers only what it `provide`s.** Its own `service` and `singleton` are private: `use` from the app or from another plugin throws `service.not_offered`, also for somebody who imported the thing. So a service gives a plugin no right that its own routes, actions and hooks do not have.
 - **Capabilities stay as they are:** a version, and exactly one provider, which is settled from data before any code runs. What changes is how they are written: the thing itself in place of a text and `declare module`.
 - **The app as a provider stands in the configuration:** `"providers": { "notify": "app" }`, and the lock file shows it. A `provide` in the app without this line is a problem that names it, and so is the line without a `provide`. So nobody takes over a capability, such as `core.auth`, without a change that a review sees.
 
 ### What can go wrong
 
-| Code                  | When                                                                                                                                     | What to do                                                       |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `service.taken`       | At the start: two services have one name                                                                                                 | Give each a name of its own                                      |
-| `service.invalid`     | At the start: a wrong name, or a service that no file exports. At the first call: the function returned something else than methods      | Export it, or return an object with methods                      |
-| `service.not_offered` | At `use`: something that the app does not have, such as the private service of a plugin, or a copy. In a test: a `fake` for one of these | Export it from a folder with code, or ask the plugin to offer it |
-| `service.circular`    | At the first call: two services call each other while they are being made                                                                | Call the other one inside a method                               |
+| Code                   | When                                                                                                                                                                                          | What to do                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `service.taken`        | At the start: two services or singletons have one name                                                                                                                                        | Give each a name of its own                                      |
+| `service.invalid`      | At the start: a wrong name, or a service that no file exports. At the first call: the function returned something else than methods. At `use`: the `create` of a singleton returned no object | Export it, or return what the text says                          |
+| `service.not_offered`  | At `use`: something that the app does not have, such as the private service of a plugin, or a copy. In a test: a `fake` for one of these                                                      | Export it from a folder with code, or ask the plugin to offer it |
+| `service.circular`     | At the first call: two services call each other while they are being made                                                                                                                     | Call the other one inside a method                               |
+| `service.too_slow`     | At `use`: the `create` of a singleton has not finished after 10 seconds                                                                                                                       | Look whether the other program answers                           |
+| `service.closed`       | At `use`: the app is stopping, and the singleton is closed already                                                                                                                            | Nothing, or wait for work that a request leaves behind           |
+| `service.close_failed` | At the stop: the `close` of a singleton threw, or had not finished after 5 seconds                                                                                                            | Look at the error, or close it faster                            |
 
 The log shows the code, as for each error of the framework ([RFC 11](./0011-starting-and-stopping.md) rule 41).
 
@@ -186,15 +208,20 @@ export default definePlugin({ contributes: [closeTicket, onHold, surveyRoute, by
 
 ## Order of building
 
-|     | Slice                                                                                                    | Needs |
-| --- | -------------------------------------------------------------------------------------------------------- | ----- |
-| 1   | The registry, with reading routes as its first kind (slice 2 of [RFC 58](./0058-routes.md))              |       |
-| 2   | Actions and hooks move over, then roles. The old lists in `PluginCode` go away, `contributes` takes over | 1     |
-| 3   | `service`, `use`, and `fake` in tests                                                                    | 1     |
-| 4   | `singleton`                                                                                              | 3     |
-| 5   | `capability` and `provide` in place of the texts                                                         | 2, 3  |
-| 6   | The folder `features`, and a command that writes the manifest                                            | 2     |
+|     | Slice                                                                                                                           | Needs |
+| --- | ------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | The registry, with reading routes as its first kind (slice 2 of [RFC 58](./0058-routes.md))                                     |       |
+| 2   | Actions and hooks move over, then roles. The old lists in `PluginCode` go away, `contributes` takes over. The folder `features` | 1     |
+| 3   | `service`, `use`, and `fake` in tests                                                                                           | 1     |
+| 4   | `singleton`                                                                                                                     | 3     |
+| 5   | `capability` and `provide` in place of the texts                                                                                | 2, 3  |
+| 6   | A command that writes the manifest                                                                                              | 7     |
+| 7   | Routes and services of plugins, each with what the manifest states of it. Until then, a plugin that brings one does not start   | 2, 3  |
 
 **Tried:** the types of `service`, `singleton`, `fake` and `capability` with TypeScript 7, also two services that use each other. **Not tried:** the registry, and how long a start takes with it.
 
 Rules around many routes (S-109.7) are the next design. They become one more kind.
+
+## Changes
+
+- 2026-12-25, singletons: `use` gives what `create` returned, and `create` may be `async`. How long it may take, what the stop does with one that is still being made, its `fake`, and what happens if its `close` fails.

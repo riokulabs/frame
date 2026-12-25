@@ -13,11 +13,12 @@ import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
+import { type Beforehand, reasonOf } from "./beforehand.ts";
 import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
 import { type JobInputs, jobInputChecker } from "./later.ts";
 import type { ActionRequest, RouteFunction } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
-import { dryRun, refusalFor, runAction } from "./run-action.ts";
+import { dryRun, refusalFor, runAction, savedFor } from "./run-action.ts";
 import type { TokenActions } from "./token-actions.ts";
 
 /** For whom and where the code of a plugin runs. */
@@ -43,11 +44,13 @@ export interface OwnContext {
 }
 
 export interface Runner {
-  runAction(request: ActionRequest): Promise<ActionAnswer>;
+  runAction(request: ActionRequest, before?: Beforehand): Promise<ActionAnswer>;
   /** Runs the action of a route with the function of that route. */
-  runRoute(request: ActionRequest, run: RouteFunction): Promise<ActionAnswer>;
+  runRoute(request: ActionRequest, run: RouteFunction, before?: Beforehand): Promise<ActionAnswer>;
   /** Why whoever asks may not run this action, before anybody reads what they sent. */
-  refusalFor(request: Omit<ActionRequest, "input" | "key">): Promise<ActionFailure | undefined>;
+  refusalFor(request: Omit<ActionRequest, "input" | "key">, before?: Beforehand): Promise<ActionFailure | undefined>;
+  /** The answer that an earlier request for this route saved with the same key, without running anything. */
+  savedFor(request: ActionRequest): Promise<ActionAnswer | undefined>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
 }
 
@@ -130,9 +133,10 @@ export function makeRunner(
     ok: true,
     resting: checked.resting,
     runner: Object.freeze<Runner>({
-      runAction: (request) => runAction(world, request),
-      runRoute: (request, ofRoute) => runAction(world, request, ofRoute),
-      refusalFor: (request) => refusalFor(world, request),
+      runAction: (request, before) => runAction(world, request, { before }).catch(reasonOf),
+      runRoute: (request, ofRoute, before) => runAction(world, request, { ofRoute, before }).catch(reasonOf),
+      refusalFor: (request, before) => refusalFor(world, request, before).catch(reasonOf),
+      savedFor: (request) => savedFor(world, request),
       dryRun: (request) => dryRun(world, request),
     }),
   };
