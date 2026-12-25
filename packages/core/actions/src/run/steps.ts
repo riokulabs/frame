@@ -11,10 +11,14 @@ import { type ActionRequest, Ended, type World } from "./perform.ts";
  * Deleting, restoring and the actions of the framework do not exist yet (rule 49), nor does the workspace that global
  * collections stand in.
  */
-export function find({ byName }: World, name: string): CatalogAction | undefined {
+export function find({ byName, byRoute }: World, name: string): CatalogAction | undefined {
   const action = byName.get(name);
+  // That of a route runs at its address alone, so for everybody else it is not there.
+  const isOfRoute = byRoute?.has(name) === true;
   const isOfLater = action?.source === "collection" && action.deletes.length + action.restores.length > 0;
-  return action === undefined || isOfLater || isOfCore(action) || action.systemWorkspaceOnly ? undefined : action;
+  return action === undefined || isOfRoute || isOfLater || isOfCore(action) || action.systemWorkspaceOnly
+    ? undefined
+    : action;
 }
 
 /** Only for the request itself: no `ctx.run` and no hook gets here (RFC 50 rule 13). */

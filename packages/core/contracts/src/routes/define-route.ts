@@ -1,7 +1,8 @@
 // How an app developer writes a route. Nothing here checks anything or throws: every mistake of all routes is reported
 // at once when the app is prepared.
 import type { Kinds } from "../action.ts";
-import type { ReadData } from "../data-access.ts";
+import type { ActionContext } from "../action-context.ts";
+import type { Data, ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
 import type { OutputOf, StandardSchema } from "./standard-schema.ts";
@@ -48,7 +49,22 @@ export interface RouteTypes {
   readonly body: RouteFields | undefined;
   readonly from: "anyone" | undefined;
   readonly who: "optional" | undefined;
+  readonly writes: readonly string[] | undefined;
 }
+type Changes<Of extends RouteTypes, Then, Otherwise> = Of["writes"] extends readonly string[] ? Then : Otherwise;
+type Reading = `GET ${string}` | `QUERY ${string}`;
+
+/** What is saved with an answer has to be known before it is sent, and nobody knows that of a `Response`. */
+type NoResponse =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  // biome-ignore lint/suspicious/noConfusingVoidType: a route that answers nothing has no return.
+  | void
+  // Without `then`, a promise of one would fit here.
+  | (object & { readonly bodyUsed?: never; readonly then?: never });
 
 export interface RouteInput<Of extends RouteTypes> {
   readonly params: RouteParams<Of["address"], Of["params"]>;
@@ -56,7 +72,13 @@ export interface RouteInput<Of extends RouteTypes> {
   readonly query: RouteValues<Of["query"]>;
   readonly body: RouteValues<Of["body"]>;
   /** An open route has no caller whose rights could count, so it reads no records. */
-  readonly data: Of["from"] extends "anyone" ? never : RouteData;
+  readonly data: Of["from"] extends "anyone" ? never : Changes<Of, Data, RouteData>;
+  /** With `writes`, as in the `ctx` of an action. */
+  readonly run: Changes<Of, ActionContext["run"], undefined>;
+  readonly later: Changes<Of, ActionContext["later"], undefined>;
+  readonly newId: Changes<Of, ActionContext["newId"], undefined>;
+  /** When the request began. */
+  readonly now: Changes<Of, string, undefined>;
   /** Nothing, if nobody of this company is signed in. It gives no rights. */
   readonly who: Of["who"] extends "optional" ? RouteVisitor | undefined : undefined;
 }
@@ -67,7 +89,20 @@ export interface RouteCode<Of extends RouteTypes> {
   /** For an open page with GET that greets whoever is signed in. */
   readonly who?: Of["who"] &
     (Of["from"] extends "anyone" ? (Of["address"] extends `GET ${string}` ? unknown : never) : never);
-  /** Only members with one of these roles. One for members needs it if its method is not GET or QUERY. */
+  /**
+   * The collections or fields that it changes. It is an action then: all of it is saved or nothing, the history says who did
+   * it, and nobody may call it until a role allows `action`. It can run up to three times, so it calls no other server.
+   */
+  readonly writes?: Of["writes"] & (Of["address"] extends Reading ? never : unknown);
+  /** The name of that action, such as "invoice.send". Roles and the history use it. */
+  readonly action?: Changes<Of, string, never>;
+  /** The role that reads and changes in place of the caller, who still needs the right to `action`. */
+  readonly runsAs?: Changes<Of, string, never>;
+  /** The actions that it runs with `run`. */
+  readonly calls?: Changes<Of, readonly string[], never>;
+  /** The jobs that it enqueues with `later`. */
+  readonly later?: Changes<Of, readonly string[], never>;
+  /** Only members with one of these roles. One for members needs it if its method is not GET or QUERY, unless it has `writes`. */
   readonly roles?: Of["from"] extends "anyone" ? never : readonly [string, ...string[]];
   /** What a part of the address has to be. */
   readonly params?: Of["params"] &
@@ -83,9 +118,9 @@ export interface RouteCode<Of extends RouteTypes> {
   /**
    * What it returns is sent: a text as it is, nothing as 204, and any other value as JSON. `html`, `reply` and `redirect`
    * say more, and a `Response` is sent as it is. Of one that `fetch` gave, the status, the body and the headers that
-   * describe the body are sent. For more of them, make a `Response` of your own.
+   * describe the body are sent. For more of them, make a `Response` of your own. With `writes`, it cannot be a `Response`.
    */
-  handle(input: RouteInput<Of>): unknown;
+  handle(input: RouteInput<Of>): Changes<Of, NoResponse | Promise<NoResponse>, unknown>;
 }
 
 /** What `route` returns. Whoever prepares the app checks what stands in `written`. */
@@ -103,9 +138,10 @@ export function route<
   const Body extends RouteFields | undefined = undefined,
   const From extends "anyone" | undefined = undefined,
   const Who extends "optional" | undefined = undefined,
+  const Writes extends readonly string[] | undefined = undefined,
 >(
   address: Address,
-  code: RouteCode<{ address: Address; params: Params; query: Query; body: Body; from: From; who: Who }>,
+  code: RouteCode<{ address: Address; params: Params; query: Query; body: Body; from: From; who: Who; writes: Writes }>,
 ): RouteDefinition {
   return noteDefinition("route", address, { kind: "route", name: address, written: code });
 }

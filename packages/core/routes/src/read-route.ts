@@ -42,6 +42,8 @@ export interface KnownRoute {
   /** Without it, the route takes no body. */
   readonly body?: InputForm;
   readonly handle: (input: object) => unknown;
+  /** With `writes`: the action that it is. */
+  readonly action?: string;
 }
 export type RouteResult = { readonly route: KnownRoute } | { readonly problems: readonly EntryProblem[] };
 
@@ -53,6 +55,10 @@ const isSchema = (value: unknown): value is StandardSchema =>
   ((typeof value === "object" && value !== null) || typeof value === "function") && "~standard" in value;
 function isFieldsOrSchema(value: unknown): boolean {
   return isPlain(value) || isSchema(value);
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string";
 }
 
 const forms = {
@@ -74,6 +80,12 @@ const forms = {
     fits: (value) => value === "ignore",
   },
   body: { expected: fieldsOrSchema, fits: isFieldsOrSchema },
+  // Whoever checks the actions of the app looks into these five.
+  writes: { expected: "a list of collections or fields", fits: Array.isArray },
+  action: { expected: 'the name of an action, such as "invoice.send"', fits: isText },
+  runsAs: { expected: "the name of a role", fits: isText },
+  calls: { expected: "a list of actions", fits: Array.isArray },
+  later: { expected: "a list of jobs", fits: Array.isArray },
   handle: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
 } satisfies Record<string, Form>;
 const formNames = Object.keys(forms);
@@ -122,7 +134,15 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     report.refuse(at("otherQuery"), what, "take it out, and let the schema pass them");
   }
   const isOpen = good.has("from");
-  checkWhoMayCall({ report, address, isOpen, hasRoles: entriesOf(written)?.has("roles") === true, place: at("roles") });
+  checkChange({ report, address, good, at, parts: { params, query, body } });
+  checkWhoMayCall({
+    report,
+    address,
+    isOpen,
+    hasRoles: entriesOf(written)?.has("roles") === true,
+    isChange: entriesOf(written)?.has("writes") === true,
+    place: at("roles"),
+  });
   if (good.has("who") && address !== undefined && (!isOpen || address.method !== "GET")) {
     const what = "is only for a route with GET that is open to anybody";
     report.refuse(at("who"), what, 'take it out, or write from: "anyone" beside it at a route with GET');
@@ -142,8 +162,69 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     query: { form: query, ignoresOthers: good.has("otherQuery") },
     ...(body && { body }),
     handle: good.get("handle") as KnownRoute["handle"],
+    ...(good.has("writes") && { action: String(good.get("action")) }),
   };
   return { route };
+}
+
+interface Change {
+  readonly report: Report;
+  readonly address: RouteAddress | undefined;
+  readonly good: ReadonlyMap<string, unknown>;
+  readonly at: (part: keyof typeof forms) => ReturnType<typeof inside>;
+  readonly parts: Readonly<Record<InputPlace, InputForm | undefined>>;
+}
+
+/** What only a route that changes records can have, and what such a route cannot be. */
+function checkChange({ report, address, good, at, parts }: Change): void {
+  if (!good.has("writes")) {
+    for (const part of (["action", "runsAs", "calls", "later"] as const).filter((name) => good.has(name))) {
+      report.refuse(
+        at(part),
+        "is only for a route that changes records",
+        'take it out, or write what it changes in "writes"',
+      );
+    }
+    return;
+  }
+  if (!good.has("action")) {
+    report.refuse(at("action"), "is missing", 'give the change a name, such as action: "invoice.send". Roles use it');
+  }
+  if (good.has("from")) {
+    report.refuse(
+      at("writes"),
+      "stands at a route that is open to anybody",
+      "take one of them out: this cannot be done yet",
+    );
+  }
+  if (address !== undefined && readingMethods.includes(address.method)) {
+    const fix = "take POST, PUT, PATCH or DELETE. A browser or a cache may repeat a request that only reads";
+    report.refuse(at("writes"), `stands at a route with ${address.method}`, fix);
+  }
+  checkNames({ report, address, at, parts });
+}
+
+/** All parts together are the input of the action, so a name can stand in one of them. */
+function checkNames({ report, address, at, parts }: Omit<Change, "good">): void {
+  const known = new Map<string, InputPlace>();
+  for (const place of ["params", "query", "body"] as const) {
+    const form = parts[place] ?? { fields: {} };
+    if ("schema" in form) {
+      const fix = "write the fields with the types of the framework, such as string()";
+      report.refuse(at(place), "is a schema of another library, and that cannot stand beside writes yet", fix);
+      continue;
+    }
+    const inAddress = place === "params" && address ? placeholdersOf(address.parts) : [];
+    const names = [...new Set([...Object.keys(form.fields), ...inAddress])];
+    for (const name of names) {
+      const other = known.get(name);
+      if (other !== undefined) {
+        const what = `has the same name as one in ${other}`;
+        report.refuse(inside(at(place), name, names), what, "give one of them another name");
+      }
+      known.set(name, place);
+    }
+  }
 }
 
 interface CheckedTexts {
@@ -168,15 +249,17 @@ function checkTexts({ report, fields, address }: CheckedTexts): void {
 interface WhoMayCall extends Pick<CheckedTexts, "report" | "address"> {
   readonly isOpen: boolean;
   readonly hasRoles: boolean;
+  /** Then a role has to allow its action. */
+  readonly isChange: boolean;
   /** Where the roles stand, or would stand. */
   readonly place: ReturnType<typeof inside>;
 }
 
-function checkWhoMayCall({ report, address, isOpen, hasRoles, place }: WhoMayCall): void {
+function checkWhoMayCall({ report, address, isOpen, hasRoles, isChange, place }: WhoMayCall): void {
   if (isOpen && hasRoles) {
     report.refuse(place, 'stands beside "from"', "keep one of them: whoever is not signed in has no role");
   }
-  if (address !== undefined && !readingMethods.includes(address.method) && !isOpen && !hasRoles) {
+  if (address !== undefined && !readingMethods.includes(address.method) && !isOpen && !hasRoles && !isChange) {
     const what = "is missing. A route with this method may do something outside of the app, and nobody said who may";
     report.refuse(place, what, 'name the roles that may call it, such as roles: ["accountant"]');
   }

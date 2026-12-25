@@ -87,9 +87,11 @@ function requestFor(
   limits: BodyLimits,
 ): RouteRequest {
   const { bytes, json } = bodyOf(exchange.incoming, limits, () => exchange.goOn());
-  const { "content-length": length, "transfer-encoding": pieces } = exchange.incoming.headers;
+  const { "content-length": length, "transfer-encoding": pieces, "idempotency-key": given } = exchange.incoming.headers;
+  const key = Array.isArray(given) ? given[0] : given; // The server refuses a request that has it twice.
   return {
     query,
+    ...(key !== undefined && { repeatKey: key }),
     async hasBody() {
       if (length !== undefined || pieces !== undefined) {
         return pieces !== undefined || Number(length) > 0;

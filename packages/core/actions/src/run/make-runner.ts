@@ -13,9 +13,9 @@ import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
 import { type JobInputs, jobInputChecker } from "./later.ts";
-import type { ActionRequest } from "./perform.ts";
+import type { ActionRequest, RouteFunction } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
-import { dryRun, runAction } from "./run-action.ts";
+import { dryRun, refusalFor, runAction } from "./run-action.ts";
 import type { TokenActions } from "./token-actions.ts";
 
 /** For whom and where the code of a plugin runs. */
@@ -42,6 +42,10 @@ export interface OwnContext {
 
 export interface Runner {
   runAction(request: ActionRequest): Promise<ActionAnswer>;
+  /** Runs the action of a route with the function of that route. */
+  runRoute(request: ActionRequest, run: RouteFunction): Promise<ActionAnswer>;
+  /** Why whoever asks may not run this action, before anybody reads what they sent. */
+  refusalFor(request: Omit<ActionRequest, "input" | "key">): Promise<ActionFailure | undefined>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
 }
 
@@ -61,6 +65,8 @@ export interface RunnerOptions {
   readonly plugins: readonly string[];
   /** The function of each action from code, by its name. */
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
+  /** The names of those that belong to a route. They have no function here: it comes with the request. */
+  readonly byRoute?: ReadonlySet<string>;
   readonly hooks: readonly GivenHook[];
   /** Those that an action can enqueue. */
   readonly jobs?: JobInputs;
@@ -91,8 +97,10 @@ export function makeRunner(
 ):
   | { readonly ok: true; readonly runner: Runner; readonly resting: readonly RestingHook[] }
   | { readonly ok: false; readonly problems: readonly HookProblem[] } {
-  const { actions, model, run, jobs = new Map() } = options;
-  const lost = actions.catalog.find((action) => action.source === "code" && !isOfCore(action) && !run.has(action.name));
+  const { actions, model, run, byRoute, jobs = new Map() } = options;
+  const lost = actions.catalog.find(
+    (action) => action.source === "code" && !isOfCore(action) && !run.has(action.name) && !byRoute?.has(action.name),
+  );
   if (lost !== undefined) {
     throw new TypeError(`The function of ${safeText(lost.name)} is missing.`);
   }
@@ -114,6 +122,8 @@ export function makeRunner(
     resting: checked.resting,
     runner: Object.freeze<Runner>({
       runAction: (request) => runAction(world, request),
+      runRoute: (request, ofRoute) => runAction(world, request, ofRoute),
+      refusalFor: (request) => refusalFor(world, request),
       dryRun: (request) => dryRun(world, request),
     }),
   };

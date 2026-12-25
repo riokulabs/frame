@@ -2,7 +2,7 @@
 // check fails.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { id, integer, route, type StandardSchema, string } from "@unpublished/contracts";
+import { html, id, integer, redirect, reply, route, type StandardSchema, string } from "@unpublished/contracts";
 
 test("the compiler knows the parts of an address, and refuses what a route cannot state", () => {
   const lines = route("GET /projects/:project/lines/:line/:word", {
@@ -28,7 +28,7 @@ test("the compiler knows the parts of an address, and refuses what a route canno
   route("GET /hello", { from: "anyone", roles: ["owner"], handle: () => "" });
   // @ts-expect-error: a list without a role lets nobody in.
   route("GET /hello", { roles: [], handle: () => "" });
-  // @ts-expect-error: a route cannot state this yet, so it must not look as if it could.
+  // @ts-expect-error: whoever reads changes nothing.
   route("GET /hello", { writes: ["project"], handle: () => "" });
 });
 
@@ -66,4 +66,37 @@ test("the compiler knows what comes in behind the ? and in the body, also from a
   route("GET /hello", { who: "optional", handle: () => "" });
   // @ts-expect-error: only a page is for whoever comes by.
   route("POST /hello", { from: "anyone", who: "optional", handle: () => "" });
+});
+
+test("the compiler lets only a route with writes change records, and knows that its answer is saved with them", () => {
+  const close = route("POST /projects/:project/close", {
+    writes: ["project"],
+    action: "project.close",
+    runsAs: "clerk",
+    calls: ["project.note"],
+    async handle({ params, data, run, newId, now }) {
+      await data.project.update(params.project, { closedAt: now });
+      await run("project.note", { note: newId() });
+      return { id: params.project };
+    },
+  });
+  assert.equal(close.name, "POST /projects/:project/close");
+  route("POST /projects", {
+    roles: ["owner"],
+    handle({ data, run }) {
+      const nothing: undefined = run;
+      // @ts-expect-error: without writes, records are only read.
+      return [nothing, data.project.create];
+    },
+  });
+  const change = { writes: ["project"], action: "project.close" } as const;
+  // @ts-expect-error: nobody knows what is in a Response before it is sent.
+  route("POST /projects", { ...change, handle: () => new Response("") });
+  // @ts-expect-error: the same, once somebody waited for it.
+  route("POST /projects", { ...change, handle: async () => new Response("") });
+  // @ts-expect-error: the name of the action is only for a change.
+  route("POST /projects", { roles: ["owner"], action: "project.close", handle: () => "" });
+  for (const value of ["", 1, true, null, undefined, { id: 1 }, [1], html`<p>`, reply(1), redirect("/")]) {
+    route("POST /projects", { ...change, handle: () => value });
+  }
 });

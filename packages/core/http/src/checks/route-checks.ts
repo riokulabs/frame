@@ -13,6 +13,8 @@ export interface RouteMember<Asker> {
 }
 /** What came behind the address. */
 export interface RouteRequest extends Pick<EdgeRequest, "query"> {
+  /** What stands in `Idempotency-Key`. */
+  readonly repeatKey?: string;
   hasBody(): Promise<boolean>;
   json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
 }

@@ -1,6 +1,6 @@
 // The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
 import type { Asker } from "@unpublished/access";
-import { CallFailed } from "@unpublished/actions";
+import { CallFailed, type Runner } from "@unpublished/actions";
 import type { Failure, ReadAccess, ReadCollection, RouteVisitor } from "@unpublished/contracts";
 import { makeRecordStore, roleStore } from "@unpublished/data";
 import type { Database } from "@unpublished/database";
@@ -9,6 +9,7 @@ import {
   type FoundRoute,
   type RequestLife,
   type RouteCaller,
+  type RouteChanges,
   RouteRefusal,
   routeKind,
   runRoute,
@@ -33,6 +34,8 @@ export interface RouteFailure {
 export interface RouteOptions {
   readonly show: (error: unknown) => ShownError;
   readonly report: (failure: RouteFailure) => void;
+  /** Absent for an app without a database. */
+  readonly runner: Runner | undefined;
 }
 
 export function findRouteIn(
@@ -94,7 +97,10 @@ interface CallOptions extends RouteOptions {
   readonly records: RequestRecords | undefined;
 }
 
-function callFor(found: FoundRoute, { collections, nameInLog, records, show, report }: CallOptions): RouteCall<Asker> {
+function callFor(
+  found: FoundRoute,
+  { collections, nameInLog, records, runner, show, report }: CallOptions,
+): RouteCall<Asker> {
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
@@ -120,7 +126,9 @@ function callFor(found: FoundRoute, { collections, nameInLog, records, show, rep
     async answer(request, member): Promise<RouteOutcome> {
       nameRequest({ route: nameInLog });
       try {
-        const caller = member && records && callerOf(member, records);
+        const caller = member &&
+          records &&
+          runner && { ...callerOf(member, records), changes: changesOf(runner, member, request.repeatKey) };
         return await runRoute(found, { request, life, collections, ...(caller && { caller }) });
       } catch (error) {
         const { failure, isFault, known } = whatFailed(error);
@@ -169,7 +177,20 @@ function whatFailed(error: unknown): Failed {
   return { failure: failure ?? { code: "system.unexpected" }, isFault: failure === undefined };
 }
 
-function callerOf({ workspaceId, asker }: RouteMember<Asker>, { store, database }: RequestRecords): RouteCaller {
+/** The way to the action of a route: with the same steps and the same rights as for any other. */
+function changesOf(runner: Runner, { workspaceId, asker }: RouteMember<Asker>, key: string | undefined): RouteChanges {
+  const from = { workspaceId, asker, cause: "request" } as const;
+  return {
+    refusalFor: (action) => runner.refusalFor({ ...from, action }),
+    run: (action, input, change) =>
+      runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change),
+  };
+}
+
+function callerOf(
+  { workspaceId, asker }: RouteMember<Asker>,
+  { store, database }: RequestRecords,
+): Omit<RouteCaller, "changes"> {
   const principals = () => reached(store.at(workspaceId, (at) => roleStore.principalsOf(at, asker)));
   /** The roles are looked up for each question, so a right that ended counts at once. */
   const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> => {
