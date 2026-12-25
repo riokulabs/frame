@@ -26,6 +26,8 @@ export interface Around {
   readonly newId: () => string;
   /** Runs another action. Its error is a `CallFailed`, unless it is one of the database. */
   readonly run: ActionContext["run"];
+  /** Checks a job and keeps it for the end of the action. */
+  readonly later: ActionContext["later"];
   /** Hears of a use of `ctx` after its end. Nobody may be waiting for that call. */
   readonly late: (error: Error) => void;
 }
@@ -57,7 +59,7 @@ export interface Context {
   end(): { readonly first: ContextError | undefined; readonly running: readonly string[] };
 }
 
-export function contextFor({ action, data, collections, settings, now, newId, run, late }: Around): Context {
+export function contextFor({ action, data, collections, settings, now, newId, run, later, late }: Around): Context {
   const watch = watching(action.name, late, (error) => firstOf(error, action));
   const open = <T>(value: () => T): T => watch.now(value);
   const ctx: ActionContext = {
@@ -82,6 +84,14 @@ export function contextFor({ action, data, collections, settings, now, newId, ru
     emit: (name) =>
       watch.now(
         () => notYet("ctx.emit", () => needs(action, "emits", [name])),
+        () => {},
+      ),
+    later: (name, input, options) =>
+      watch.now(
+        () => {
+          needs(action, "later", [name]);
+          later(name, input, options);
+        },
         () => {},
       ),
   };
@@ -114,7 +124,7 @@ export function readingContextFor({ id, read, collections, settings, now, late }
       ...{ create: no("create"), update: no("update"), add: no("add") },
     });
   };
-  const ctx: BeforeContext & Pick<ActionContext, "run" | "emit"> = {
+  const ctx: BeforeContext & Pick<ActionContext, "run" | "emit" | "later"> = {
     get now() {
       return watch.now(() => now);
     },
@@ -130,6 +140,11 @@ export function readingContextFor({ id, read, collections, settings, now, late }
     emit: () =>
       watch.now(
         () => refuse("ctx.emit"),
+        () => {},
+      ),
+    later: () =>
+      watch.now(
+        () => refuse("ctx.later"),
         () => {},
       ),
   };
@@ -225,10 +240,10 @@ function notYet(what: string, check: () => void = () => {}): never {
   throw new Error(`The framework cannot do this yet: ${what}.`);
 }
 
-function needs(action: CatalogAction, list: "writes" | "calls" | "emits", names: readonly string[]): void {
-  const missing = names.find((name) => !action[list].includes(name));
+function needs(action: CatalogAction, list: "writes" | "calls" | "emits" | "later", names: readonly string[]): void {
+  const missing = names.find((name) => !action[list]?.includes(name));
   if (missing !== undefined) {
-    const what = `${list} ${safeText(missing)}, and its definition does not say so`;
+    const what = `${list === "later" ? "enqueues" : list} ${safeText(missing)}, and its definition does not say so`;
     throw new Undeclared(`${action.name} ${what}. Add ${safeValue(missing)} to ${list}.`);
   }
 }

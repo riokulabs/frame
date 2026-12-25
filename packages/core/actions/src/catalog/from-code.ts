@@ -42,6 +42,8 @@ export interface Draft {
   readonly writes: readonly (string | undefined)[];
   readonly calls: readonly (string | undefined)[];
   readonly emits: readonly (string | undefined)[];
+  /** The jobs that it may enqueue. A hook cannot enqueue any yet. */
+  readonly later?: readonly (string | undefined)[];
   readonly runsAs?: string;
 }
 
@@ -76,6 +78,7 @@ const entries = {
   writes: list,
   calls: list,
   emits: list,
+  later: list,
   runsAs: { expected: "the name of a role", fits: text.fits },
 } satisfies Record<string, Form>;
 
@@ -153,7 +156,7 @@ function read(author: Author, index: number, definition: unknown): Draft {
       });
     }
   }
-  const textsIn = (entry: "writes" | "calls" | "emits") =>
+  const textsIn = (entry: "writes" | "calls" | "emits" | "later") =>
     readList(report, at(entry), (good.get(entry) ?? []) as readonly unknown[], text);
   const fieldsIn = (side: "input" | "output") => readFields(report, side, at(side), good.get(side) ?? {});
   const runsAs = good.get("runsAs");
@@ -167,6 +170,7 @@ function read(author: Author, index: number, definition: unknown): Draft {
     writes: textsIn("writes"),
     calls: textsIn("calls"),
     emits: textsIn("emits"),
+    later: textsIn("later"),
     ...(typeof runsAs === "string" ? { runsAs } : {}),
   };
 }
@@ -179,6 +183,7 @@ export function actionFromCode(name: string, draft: Draft, model: Model): Catalo
   const [target] = [...draft.input].find(([, { field }]) => field.settings.target === true) ?? [];
   const writes = sorted(draft.writes);
   const calls = sorted(draft.calls);
+  const later = sorted(draft.later ?? []);
   const risk = typeof draft.risk === "function" ? "by input" : draft.risk;
   return {
     ...{ name, owner: draft.author.owner, source: "code", version: 1, summary: draft.summary },
@@ -193,6 +198,7 @@ export function actionFromCode(name: string, draft: Draft, model: Model): Catalo
     ...effectsOf(writes, collections),
     calls,
     emits: sorted(draft.emits),
+    ...(later.length === 0 ? {} : { later }),
     permissions: [name, ...calls.filter((call) => call !== name)],
     risk: isGlobal && risk === "low" ? "risky" : risk,
   };

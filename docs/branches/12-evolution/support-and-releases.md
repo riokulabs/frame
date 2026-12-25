@@ -39,7 +39,7 @@ The recommendation is full fixes until the next major, and for at least 12 month
 | Months 12 to 24 | Security and data loss | All fixes              |
 | After month 24  | Ended                  | Security and data loss |
 
-The table assumes version 2 ships at month 12. If it ships later, version 1 keeps full fixes until then. Before 1.0, only the latest minor gets fixes. Fixes go to the newest minor of a supported major, not to every minor.
+The table assumes version 2 ships at month 12. If it ships later, version 1 keeps full fixes until then. Before 1.0, the next release is the fix. Fixes go to the newest minor of a supported major, not to every minor.
 
 The support length is confirmed before version 1.
 
@@ -58,8 +58,8 @@ Plugins get a ready CI template. It runs the plugin against the lowest and highe
 
 ## Experiments
 
-- An experimental feature is imported from `/experimental`, and its contract is 0.x (EVO-10).
-- The application must list it by name in `experimental`. A plugin that uses one cannot enable it for the application.
+- An experimental feature is imported from `/experimental`, and its contract is 0.x (EVO-10). A whole package that is an experiment has the version of all others (EVO-03), so it says so in its manifest and in the first sentence on npm.
+- The application must list it by name in `experimental`. Without that, it does not start. A plugin that uses one cannot enable it for the application.
 - It may change in any minor release, with an upgrade entry. Data it stores must still be migrated or exportable.
 - It has an expiry version. By then it becomes stable or is removed. It cannot stay experimental forever.
 
@@ -68,11 +68,12 @@ VS Code is stricter: [proposed APIs work only in its Insiders build](https://cod
 ## Release process
 
 1. Changes merge to one main branch with a change entry, a surface report and, if needed, an upgrade entry.
-2. A `next` build is published every week.
-3. A minor ships when ready, about every six to eight weeks. Patches ship as needed.
-4. A major ships at most once every 12 months, and preferably in November, after the October Node.js promotion. It has a release candidate for at least four weeks.
-5. The **upgrade rehearsal** must pass. It loads a seeded database from the previous release, upgrades it under traffic, compares every record and then rolls the code back before the contract step. It also imports a workspace archive from the previous major.
-6. Packages are published by CI, not from a laptop. Notes list upgrade entries first.
+2. There are five kinds of release: finished, release candidate, beta, alpha and experimental. Each is cut from `main`, made on a branch of its own and merged back (EVO-14). A repair of something released is cut from its tag, so that nothing half-done comes along. An experimental one needs no branch: it is built each night, or from a pull request, and promises nothing.
+3. Every release has all packages of ours, with the same version, also those without a change (EVO-03). So one number says what somebody runs.
+4. A minor ships when ready, about every six to eight weeks. Patches ship as needed.
+5. A major ships at most once every 12 months, and preferably in November, after the October Node.js promotion. It has a release candidate for at least four weeks.
+6. The **upgrade rehearsal** must pass. It loads a seeded database from the previous release, upgrades it under traffic, compares every record and then rolls the code back before the contract step. It also imports a workspace archive from the previous major.
+7. Packages are published by CI, not from a laptop. Notes list upgrade entries first.
 
 Within a major, skipping minors is supported. Between majors, the path is latest minor, then next major. Majors cannot be skipped.
 
@@ -81,6 +82,7 @@ Within a major, skipping minors is supported. Between majors, the path is latest
 - DAT-01: limits the matrix to two engines.
 - FND-01: fixes Node.js as the runtime.
 - EVO-03: gives one version to support.
+- EVO-14: says which kinds of release there are.
 - EVO-04: makes a yearly major tolerable.
 - UCS-01: supplies the test applications.
 

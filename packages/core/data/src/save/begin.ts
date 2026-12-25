@@ -10,6 +10,7 @@ import { type About, type Changing, update } from "./apply.ts";
 import { create } from "./create.ts";
 import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
+import { writeJobs } from "./jobs.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
 import { eventsOf } from "./outbox.ts";
@@ -83,7 +84,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         asked.forEach(finals.asked);
       },
       changed: (readers) => [...made.values()].flatMap((record) => changeFor(access, readers, record)),
-      async end(events) {
+      async end(events, jobs = []) {
         end();
         checkMany();
         await finals.check();
@@ -92,6 +93,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         if (runs.length + written.length > 0) {
           await writeHistory(session, head, parts, runs, written);
         }
+        await writeJobs(session, head.newId, jobs);
       },
     };
     return openToCore(save, {

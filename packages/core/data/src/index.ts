@@ -26,6 +26,7 @@ export {
   type FillPlace,
   fillRecords,
   type NamedRecord,
+  type NewJob,
   type PartAccess,
   type RecordStore,
   type RequestKey,

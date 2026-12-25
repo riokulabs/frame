@@ -1,4 +1,5 @@
-// Whether an action may write, call and emit what it says (RFC 14 rules 10, 18, 19, 22 to 25 and 27).
+// Whether an action may write, call and emit what it says, and enqueue the jobs that it names. All of it is checked at the
+// start, so that a wrong name is no surprise while a request runs.
 import { type ActionCodeName, safeText, safeValue } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Model } from "@unpublished/schema";
 import { oneOf } from "./check-names.ts";
@@ -35,10 +36,16 @@ interface Meant {
   readonly holdsSecret?: (text: string) => boolean;
   /** The actions that could be meant. Without them, those of the framework and the drafts. */
   readonly calls?: readonly string[];
+  /** Whose each job is. */
+  readonly jobs?: ReadonlyMap<string, string>;
 }
 
 /** Adds what is wrong to the report of each draft. */
-export function checkEffects(model: Model, drafts: readonly Draft[], { holdsSecret, calls }: Meant = {}): void {
+export function checkEffects(
+  model: Model,
+  drafts: readonly Draft[],
+  { holdsSecret, calls, jobs = new Map() }: Meant = {},
+): void {
   const collections: Collections = new Map([...model.collections, ...model.core].map((entry) => [entry.name, entry]));
   const actions = new Set([...actionsFromSchema(model).map(({ name }) => name), ...namesIn(drafts)]);
   const usable = new Set(
@@ -52,11 +59,11 @@ export function checkEffects(model: Model, drafts: readonly Draft[], { holdsSecr
   for (const draft of drafts) {
     const own = ownCollection(draft, collections);
     const check = (
-      entry: "writes" | "calls" | "emits",
+      entry: "writes" | "calls" | "emits" | "later",
       verb: string,
       mistakeIn: (text: string) => Mistake | undefined,
     ) => {
-      for (const [index, text] of draft[entry].entries()) {
+      for (const [index, text] of (draft[entry] ?? []).entries()) {
         const mistake = text === undefined ? undefined : mistakeIn(text);
         if (text !== undefined && mistake !== undefined) {
           const subject = draft.name === undefined ? draft.report.subject : safeText(draft.name);
@@ -83,8 +90,25 @@ export function checkEffects(model: Model, drafts: readonly Draft[], { holdsSecr
         : mistake;
     });
     check("emits", "emits", (text) => mistakeInEvent(text, draft.author.owner, collections, own));
+    check("later", "enqueues", (text) => mistakeInJob(text, draft.author.owner, jobs, holdsSecret));
     checkIds(draft, collections, own);
   }
+}
+
+function mistakeInJob(
+  text: string,
+  author: string,
+  jobs: ReadonlyMap<string, string>,
+  holdsSecret: Meant["holdsSecret"],
+): Mistake | undefined {
+  const owner = jobs.get(text);
+  const own = [...jobs].filter(([name, whose]) => whose === author && !holdsSecret?.(name)).map(([name]) => name);
+  const fix = oneOf(own, "there is no job that it may enqueue, so define one first");
+  if (owner === undefined) {
+    return { code: "job.unknown", what: "and no job has this name", fix };
+  }
+  const what = `a job of ${safeText(owner)}, and only the code of ${safeText(owner)} may enqueue that`;
+  return owner === author ? undefined : { code: "action.write_not_allowed", what, fix };
 }
 
 const noneToWrite = "there is no collection that it may write, so define one first";

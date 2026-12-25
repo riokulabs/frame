@@ -63,6 +63,18 @@ export interface Emitted {
   readonly part: number;
 }
 
+/** A job that the action enqueued. */
+export interface NewJob {
+  readonly name: string;
+  readonly input: Json;
+  /** In how many seconds it is due. */
+  readonly after: number;
+  /** Whoever began the request, also if the action runs with a role of its own. */
+  readonly asker: Asker;
+  /** The number of the request. */
+  readonly request: string;
+}
+
 export interface PartAccess {
   readonly data: DataAccess;
   /** After `create`: the same caller has made this record before (rule 28). */
@@ -102,7 +114,7 @@ export interface Save {
   /** Only the records and fields that each reader may read, and never a secret. */
   changed(readers: readonly Principal[]): readonly Change[];
   /** Step 11 of RFC 23. */
-  end(events: readonly Emitted[]): Promise<void>;
+  end(events: readonly Emitted[], jobs?: readonly NewJob[]): Promise<void>;
 }
 
 export interface RequestKey {

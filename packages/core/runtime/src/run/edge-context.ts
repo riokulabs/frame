@@ -9,13 +9,13 @@ import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedOf } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
-import type { OpenApp } from "./open.ts";
+import type { OpenedDatabase } from "./open.ts";
 
 type Ways = Pick<ServerOptions<Asker>, "edges" | "find" | "memberOf" | "contextOf">;
 type At = Parameters<Ways["contextOf"]>[1];
 
 /** Without a database an app has no workspace, so nobody gets as far as an edge. */
-export function edgesOf(app: PreparedApp, open: OpenApp | undefined, report: (entry: AppReport) => void): Ways {
+export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, report: (entry: AppReport) => void): Ways {
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
     return answers && answer ? [{ key, answers, answer: (ctx, request) => answer.call(code, ctx, request) }] : [];
@@ -65,7 +65,7 @@ function describedFor({ app, model, actions }: PreparedApp, name: string): Descr
 
 function contextFor(
   { app, actions }: PreparedApp,
-  { runner, data, finder, open }: AppParts & { readonly open: OpenApp },
+  { runner, data, finder, open }: AppParts & { readonly open: OpenedDatabase },
   { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },
 ): GivenContext {
   const { workspaceId, asker } = at;

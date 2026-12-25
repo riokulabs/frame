@@ -1,4 +1,4 @@
-// A plugin as its author writes it: the code and the manifest (RFC 8, 9, 11, 20 and 37).
+// A plugin as its author writes it: the code and the manifest.
 
 import type { HookDefinition, HookEffects } from "./actions/actions.ts";
 import type { AuthProvider } from "./auth-provider.ts";
@@ -6,6 +6,7 @@ import type { Capabilities, CapabilityName, PluginContext, Service } from "./cap
 import type { ActionDefinition } from "./define-action.ts";
 import type { Described, Description } from "./described.ts";
 import type { EdgeAnswer, EdgeContext, EdgeRequest } from "./edge.ts";
+import type { JobDefinition } from "./jobs/jobs.ts";
 import type { JsonMistake } from "./json-text.ts";
 
 declare global {
@@ -21,6 +22,7 @@ export interface PluginCode {
   requires?: Record<string, string>;
   actions?: readonly ActionDefinition[];
   hooks?: readonly HookDefinition[];
+  jobs?: readonly JobDefinition[];
   services?: { [N in CapabilityName]?: Service<Capabilities[N]> } & { "core.auth"?: AuthProvider };
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
   start?(ctx: PluginContext, signal: AbortSignal): unknown;
@@ -43,6 +45,8 @@ export interface PluginManifest {
   actions?: readonly string[];
   /** Each hook in the code, with what it says there. */
   hooks?: readonly ManifestHook[];
+  /** The name of each job in the code. */
+  jobs?: readonly string[];
   /** The role of the plugin, with its grants. It is checked with the access rules of the app (RFC 22 rules 17 to 19). */
   runsAs?: unknown;
   /** For an edge: the addresses that it answers, such as "/api/ping" (RFC 36 rule 24). */

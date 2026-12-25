@@ -12,6 +12,7 @@ import type { Model } from "@unpublished/schema";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
+import { type JobInputs, jobInputChecker } from "./later.ts";
 import type { ActionRequest } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
 import { dryRun, runAction } from "./run-action.ts";
@@ -55,6 +56,8 @@ export interface RunnerOptions {
   /** The function of each action from code, by its name. */
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
   readonly hooks: readonly GivenHook[];
+  /** Those that an action can enqueue. */
+  readonly jobs?: JobInputs;
   readonly access: Pick<Access, "ruleOf" | "everywhere">;
   readonly data: Pick<RecordStore, "attempt" | "at" | "missing" | "read">;
   /** Whoever asks, with the roles of now in the workspace of `at`. */
@@ -77,7 +80,7 @@ export function makeRunner(
 ):
   | { readonly ok: true; readonly runner: Runner; readonly resting: readonly RestingHook[] }
   | { readonly ok: false; readonly problems: readonly HookProblem[] } {
-  const { actions, model, run } = options;
+  const { actions, model, run, jobs = new Map() } = options;
   const lost = actions.catalog.find((action) => action.source === "code" && !isOfCore(action) && !run.has(action.name));
   if (lost !== undefined) {
     throw new TypeError(`The function of ${safeText(lost.name)} is missing.`);
@@ -90,6 +93,7 @@ export function makeRunner(
     ...options,
     run: new Map(run),
     byName: new Map(actions.catalog.map((action) => [action.name, action])),
+    checkJob: jobInputChecker(jobs),
     checkOutput: outputChecker(actions.catalog),
     before: (action: string) => checked.hooks.of("before", action),
     collections: [...model.core, ...model.collections].map(({ name }) => name).sort(),

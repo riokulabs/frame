@@ -1,5 +1,6 @@
 // Opens the database of an app before its plugins start, and closes it after they stopped (RFC 20 rules 36, 38 and 45).
 import { randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
 import { ListElsewhereError, makeDefaultWorkspace } from "@unpublished/control-plane";
 import { makeTokenStore, readTokenKey, type TokenStore } from "@unpublished/data";
 import {
@@ -22,8 +23,8 @@ export interface OpenProblem {
   readonly where: readonly string[];
   readonly fix: string;
 }
-/** The database of a running app. */
-export interface OpenApp extends AppKeys {
+/** The database of a running app, and what the app keeps with it. */
+export interface OpenedDatabase extends AppKeys {
   readonly database: Database;
   /** Under which it is known that this process uses the release. */
   readonly processId: string;
@@ -32,7 +33,7 @@ export interface OpenApp extends AppKeys {
   readonly tokens: TokenStore;
 }
 export type Opened =
-  | { readonly ok: true; readonly open: OpenApp }
+  | { readonly ok: true; readonly open: OpenedDatabase }
   | { readonly ok: false; readonly problem: OpenProblem | MigrationProblem };
 
 const wholeStop = 40_000; // Milliseconds, as for the plugins (RFC 11 rules 18 and 23).
@@ -42,19 +43,26 @@ const longestFarewell = 1_000;
 export interface Attempts {
   /** Gives the database only if it is right for this release (rule 36). Once open, it stays open for the next attempt. */
   attempt(): Promise<Opened>;
-  /** For when no attempt follows. It takes back what the attempts wrote, and closes the database. */
+  /**
+   * For when no attempt follows. It takes back what the attempts wrote, and closes the database. It does not wait long for
+   * a database that is still being opened. That one is closed as soon as it is open.
+   */
   giveUp(): Promise<void>;
 }
 
 /** To open the database, and to say that this release uses it. */
 export function attemptsToOpen(options: AppDatabase, history: History, keys: AppKeys): Attempts {
   const processId = randomUUID();
-  let database: Database | undefined;
+  let opening: Promise<Database> | undefined;
   let announcing: Promise<void> | undefined;
   return {
     async attempt() {
       try {
-        database ??= await openDatabase(options);
+        opening ??= openDatabase(options);
+        const database = await opening.catch((error: unknown) => {
+          opening = undefined;
+          throw error;
+        });
         announcing = announce(database, history, processId);
         await announcing;
         const problem = await fits(database, history);
@@ -70,16 +78,18 @@ export function attemptsToOpen(options: AppDatabase, history: History, keys: App
       }
     },
     async giveUp() {
-      if (database !== undefined) {
+      const left = opening?.then(
         // A row that is still being written is there first, and then taken away.
-        await leave({ database, processId }, AbortSignal.timeout(longestFarewell), announcing);
-      }
+        (database) => leave({ database, processId }, AbortSignal.timeout(longestFarewell), announcing),
+        () => {}, // It was never open.
+      );
+      await Promise.race([left, pause(longestFarewell, undefined, { ref: false })]);
     },
   };
 }
 
 /** For an app that was asked to stop before its first plugin started. */
-export const leaveSoon = (open: OpenApp): Promise<void> => leave(open, AbortSignal.timeout(longestFarewell));
+export const leaveSoon = (open: OpenedDatabase): Promise<void> => leave(open, AbortSignal.timeout(longestFarewell));
 
 /** The one of an app with a single customer is there from the first start (RFC 35 rule 6). No setting says "many" yet. */
 async function makeWorkspace(options: AppDatabase): Promise<string> {
@@ -97,7 +107,7 @@ async function makeWorkspace(options: AppDatabase): Promise<string> {
 
 /** What is not done in time is broken off when the process ends. A row that is left counts as gone after a minute. */
 async function leave(
-  { database, processId }: Pick<OpenApp, "database" | "processId">,
+  { database, processId }: Pick<OpenedDatabase, "database" | "processId">,
   signal: AbortSignal,
   before: Promise<void> = Promise.resolve(),
 ): Promise<void> {
@@ -157,13 +167,18 @@ export class StopTime {
     this.#limit(wholeStop);
   }
 
+  /** Nothing is left to close. Otherwise the timer would keep the process alive. */
+  finish(): void {
+    clearTimeout(this.#timer);
+  }
+
   #limit(ms: number): void {
     this.#end = Math.min(this.#end, performance.now() + ms);
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => this.#over.abort(), Math.max(0, this.#end - performance.now()));
   }
 
-  close(open: OpenApp): Promise<void> {
+  close(open: OpenedDatabase): Promise<void> {
     return leave(open, this.#over.signal);
   }
 }

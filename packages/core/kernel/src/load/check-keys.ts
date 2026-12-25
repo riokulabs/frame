@@ -1,7 +1,7 @@
-// The keys of plugins, the paths of their code, the names of their actions and their hooks, before any of that code
+// The keys of plugins, the paths of their code, the names of their actions and jobs, and their hooks, before any of that code
 // runs (RFC 9 rules 19 to 23, RFC 20 rule 20, RFC 23 rule 19).
 import { type LoadProblem, safeText, safeValue } from "@unpublished/contracts";
-import { isPlainObject } from "./compare-plugin.ts";
+import { isPlainObject } from "./plugin-entries.ts";
 
 export interface PluginToCheck {
   /** The name of its package. */
@@ -58,24 +58,26 @@ function checkModule(plugin: string, path: unknown): LoadProblem | undefined {
   return invalid(plugin, "module", message, fix);
 }
 
-function checkActions(plugin: string, actions: unknown): LoadProblem[] {
+/** The names of the actions, or of the jobs. */
+function checkNames(plugin: string, field: "actions" | "jobs", names: unknown): LoadProblem[] {
+  const one = field.slice(0, -1);
   const refuse = (place: string, message: string) =>
-    invalid(plugin, place, message, '"actions" is a list with the name of each action, none twice.');
-  if (actions === undefined) {
+    invalid(plugin, place, message, `"${field}" is a list with the name of each ${one}, none twice.`);
+  if (names === undefined) {
     return [];
   }
-  if (!Array.isArray(actions)) {
-    return [refuse("actions", `has the actions ${safeValue(actions)}, which are no list.`)];
+  if (!Array.isArray(names)) {
+    return [refuse(field, `has the ${field} ${safeValue(names)}, which are no list.`)];
   }
   const seen = new Set<unknown>();
-  return actions.flatMap((name: unknown, index) => {
-    const place = `actions[${index}]`;
+  return names.flatMap((name: unknown, index) => {
+    const place = `${field}[${index}]`;
     if (typeof name !== "string") {
-      return [refuse(place, `has the action ${safeValue(name)}, which is no name.`)];
+      return [refuse(place, `has the ${one} ${safeValue(name)}, which is no name.`)];
     }
     const isSecond = seen.has(name);
     seen.add(name);
-    return isSecond ? [refuse(place, `names the action ${safeText(name)} more than once.`)] : [];
+    return isSecond ? [refuse(place, `names the ${one} ${safeText(name)} more than once.`)] : [];
   });
 }
 
@@ -144,15 +146,18 @@ export function checkKeys(plugins: readonly PluginToCheck[]): LoadProblem[] {
       const key = ownEntry(manifest, "key");
       return {
         ...{ name, key, wrongKey: checkKey(name, key), wrongModule: checkModule(name, ownEntry(manifest, "module")) },
-        wrongActions: checkActions(name, ownEntry(manifest, "actions")),
+        wrongActions: checkNames(name, "actions", ownEntry(manifest, "actions")),
+        wrongJobs: checkNames(name, "jobs", ownEntry(manifest, "jobs")),
         wrongHooks: checkHooks(name, ownEntry(manifest, "hooks")),
       };
     })
     .sort((a, b) => (a.name < b.name ? -1 : 1));
   const usable = checked.filter(({ wrongKey }) => wrongKey === undefined);
-  return checked.flatMap(({ name, key, wrongKey, wrongModule, wrongActions, wrongHooks }) => {
+  return checked.flatMap(({ name, key, wrongKey, wrongModule, wrongActions, wrongHooks, wrongJobs }) => {
     const owners = usable.filter((other) => other.key === key).map((other) => other.name);
     const shared = owners.length > 1 && owners[0] === name ? duplicate(String(key), owners) : undefined;
-    return [wrongKey, shared, wrongModule, ...wrongActions, ...wrongHooks].filter((problem) => problem !== undefined);
+    return [wrongKey, shared, wrongModule, ...wrongActions, ...wrongHooks, ...wrongJobs].filter(
+      (problem) => problem !== undefined,
+    );
   });
 }

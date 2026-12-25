@@ -40,6 +40,6 @@ The admin is a static bundle that uses only the public API, so it can be served 
 
 | Area         | Choice                               | Main reason                                                                   |
 | ------------ | ------------------------------------ | ----------------------------------------------------------------------------- |
-| Server       | Fastify on Node.js                   | Encapsulated plugins and JSON Schema support                                  |
+| Server       | `node:http`, around a handler        | The app also runs inside Hono, Express or Next.js                             |
 | Queries      | Kysely with our own migration runner | Tables come from runtime schema data                                          |
 | Existing CMS | Build our own core                   | Capability swapping and Galera safety must be part of the core from the start |
