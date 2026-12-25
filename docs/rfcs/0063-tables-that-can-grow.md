@@ -76,6 +76,9 @@ A company has positions of its own. One count for all would be a row for which a
 - **What the database allows** is the smallest limit that holds for the account of the app: that of the server without the connections that are reserved for others, that of the database, and that of the account. A limit that the account may not read is left out. The warning names both numbers. It comes once, and again when it has become worse.
 - **Nobody is elected.** What has to happen once is a job, and a job has a token. Everything else may happen in each process. So each one that runs jobs looks for those that are due, as today (RFC 43 rules 29 and 30), and none is late because another process died.
 - **Tokens may have several keys.** `sys_token_key` gets an ID, `made_at` and `ends_at` for each. A new key seals from 60 seconds after it was made, when every server has read it. The old one ends 373 days later: a token lives for 365 days at most, a secret that was replaced for 7 more, and one day is to spare. So no customer has to replace a token. `--old-ends now` ends the old ones at once, and says before how many tokens stop. A token that is made within the next 60 seconds still has the old seal and stops too, so the command says when to make new ones. A key that leaked opens nothing: with it, a wrong token gets as far as the database, where its hash is missing. Only the account for migrations writes keys, and the app reads them.
+- **Each server reads the keys with every sign of life.** So `--old-ends now` holds on every server within 15 seconds, and the command says so. If the last reading is 60 seconds old or older, there may be a key that this server does not know. Then a seal that fits no key gives `system.busy` and not `auth.required`, because a program could throw away a good token. Before it makes a token, such a server reads the keys.
+- **No token is made with a key that has ended.** After `--old-ends now`, a server answers `system.busy` until the new key seals.
+- **The cookie of a sign-in has a seal with the same keys** ([RFC 64](./0064-fair-turns.md)). It is read with each key that counts. If its seal fits none, the secret in front of it still counts and nobody is signed out: they only wait among those whom the server does not know.
 - **The app key is not part of this.** How it is replaced, and when the old one ends, is for the design of S-078.
 
 ## 4. Switches
@@ -120,7 +123,7 @@ Two changes of one record can still have times in the other order, if the first 
 { "core": { "placements": { "eu-2": { "host": "db2.example.com", "database": "app" } } } }
 ```
 
-`isolated` stays: a database of its own, in that placement. Until several servers are built, any entry besides `main` is refused. Only the column, and `placement` when a company is created, come now. The accounts, the list of companies, the servers, the keys and the switches stay in `main`.
+`isolated` stays: a database of its own, in that placement. Until several servers are built, any entry besides `main` is refused. Only the column comes now. A company is refused another placement when it is created, and that is built together with creating one ([RFC 35](./0035-workspaces.md) rule 18). **A row that names a placement is never opened in `main`:** this release cannot reach that company, for requests, jobs and the work of the night alike. Otherwise it would find no records there, and save new ones in the wrong place. The accounts, the list of companies, the servers, the keys and the switches stay in `main`.
 
 ## What each choice costs
 
@@ -185,3 +188,4 @@ Slices 1, 3, 4 and 6 come before the first release, because they change tables t
 ## Changes
 
 - 2026-12-25, the servers: what counts as a connection, and what the database allows. The time of a change: the first answer, and what else goes by this clock.
+- 2026-12-25, the keys: how often they are read, what a server says that does not know the newest, and the cookies. A company in another placement is not opened.
