@@ -157,9 +157,15 @@ export {
   type RouteCode,
   type RouteData,
   type RouteDefinition,
+  type RouteFields,
   type RouteInput,
   type RouteParams,
+  type RouteTypes,
+  type RouteValues,
   route,
+  type StandardIssue,
+  type StandardResult,
+  type StandardSchema,
 } from "./routes/routes.ts";
 export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
