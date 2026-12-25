@@ -141,6 +141,9 @@ test("a body is checked before the code of the route runs, and one that nobody a
     "note: a text of at most 6 characters",
     "id: no field with this name",
   ]);
+  // Whoever may not call the route does not hear which fields it has, and nobody reads the body for them.
+  const wrong = { query: [["x", "1"]], hasBody: none, json: none } as const;
+  await assert.rejects(run(add, at, member(), wrong), refusedWith("access.denied"));
   assert.deepEqual(await faultsOf(run(add, at, owner, bodyOf(["secret"]))), [
     ": an object with the fields of this route",
   ]);
