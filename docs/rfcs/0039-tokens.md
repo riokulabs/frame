@@ -70,7 +70,7 @@ HTTP/1.1 200 OK
    | 5    | Do the token and this secret still count (rules 12, 16 and 20)?      | `auth.token_ended`        |
 
 7. Steps 3 to 5 are one statement, with the time of the database. It uses the pool and the limits of every other read. Both hashes and both seals are compared with `timingSafeEqual`.
-8. Nothing of it is kept for the next request, also not that a text was wrong. A token that could not be looked up is never treated as if there were none.
+8. Nothing of it is kept for the next request, also not that a text was wrong. The exception is what [RFC 64](./0064-fair-turns.md) rule 3 says, which decides about the queue for the database alone. A token that could not be looked up is never treated as if there were none.
 9. A workspace in a secret that the directory does not have gives `auth.required`.
 10. The asker is `{ kind: "token", token, member, scope }`, with the ID of the token and not of the secret. So the repeat key (RFC 23 rule 36) goes on after a replacement, and the history names both the member and the token.
 11. `principalsOf` (RFC 38 rule 5) gives the roles of the member, if the member is active and the token was not stopped. Otherwise it gives an empty list. It does not look at the end, so a request that began before it is finished. The asker of the kind `token` always has its `scope`, and without one `runAction` throws a `TypeError`. So nobody can forget to pass it on.
@@ -290,3 +290,4 @@ They come with a small change of their own, after this one is accepted.
 - 2026-12-24, rule 1: the first 16 bytes are a UUID of version 4, with a new example. MariaDB refused 149 of 600 random ones in a column of the type `uuid`.
 - 2026-12-24, rules 12, 15 and 16: the clock, and which lock the count uses.
 - 2026-12-24, the order of the errors: a version that is missing is seen before the token is read. The interface as it is built.
+- 2026-12-25, by RFC 64: rule 8.

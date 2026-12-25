@@ -4,6 +4,7 @@ import type { Asker, Principal } from "@unpublished/access";
 import { type Beforehand, CallerLeft } from "@unpublished/actions";
 import { atOf, type BearersIn, type makeRecordStore, roleStore } from "@unpublished/data";
 import { type Database, readingOn, type Session } from "@unpublished/database";
+import { heardOfCaller } from "./queues.ts";
 import { reached } from "./reached.ts";
 
 type Store = Pick<ReturnType<typeof makeRecordStore>, "answerOf" | "missing" | "read">;
@@ -55,6 +56,7 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
       reached(
         read(workspaceId, async (session) => {
           const found = await roleStore.memberOf(atOf(session), user);
+          heardOfCaller(found === undefined ? "not here" : "counts");
           if (found === undefined) {
             return undefined;
           }

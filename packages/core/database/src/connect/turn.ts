@@ -22,8 +22,8 @@ export interface Asking {
   readonly known: () => Said | undefined;
 }
 
-/** Whoever ends one of `stops` ends the waiting too. */
-export function turnOf({ ask, known }: Asking, stops: readonly AbortSignal[]): Turn {
+/** Whoever ends one of `stops` ends the waiting too. `waitedMs`: so much of its time is over already. */
+export function turnOf({ ask, known }: Asking, stops: readonly AbortSignal[], waitedMs = 0): Turn {
   const over = new AbortController();
   /** Of the question, as long as this call waits for its answer or counts on it. */
   let asking: Promise<Said> | undefined;
@@ -54,19 +54,25 @@ export function turnOf({ ask, known }: Asking, stops: readonly AbortSignal[]): T
     const { answers, cause } = known() ?? said;
     return answers ? busy() : unavailable(cause);
   };
-  const due = setTimeout(() => {
-    isDue = true;
-    if (!isHeld) {
-      askNow();
-    }
-  }, askMs);
-  const late = setTimeout(() => {
-    isLate = true;
-    if (!isHeld) {
-      over.abort(verdict());
-      askNoLonger();
-    }
-  }, giveUpMs);
+  const due = setTimeout(
+    () => {
+      isDue = true;
+      if (!isHeld) {
+        askNow();
+      }
+    },
+    Math.max(0, askMs - waitedMs),
+  );
+  const late = setTimeout(
+    () => {
+      isLate = true;
+      if (!isHeld) {
+        over.abort(verdict());
+        askNoLonger();
+      }
+    },
+    Math.max(0, giveUpMs - waitedMs),
+  );
   const stop = () => {
     over.abort(stops.find(({ aborted }) => aborted)?.reason);
     askNoLonger();

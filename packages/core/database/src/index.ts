@@ -16,7 +16,11 @@ export {
   type Engine,
   type Forms,
   type KeyUse,
+  newSignIns,
   openDatabase,
+  standIn,
+  strangers,
+  withPlace,
 } from "./connect/connect.ts";
 export { accountProblem } from "./database-account.ts";
 export {
