@@ -61,7 +61,7 @@ A request that waits for something else, such as another server, holds no connec
 
 4. What is remembered chooses a line and nothing else. Who asks and what they may do is read from the database each time.
 5. **As long as a server knows nothing about a token, or about a sign-in in this company, only one request of that token or sign-in asks the database at a time,** over all companies. The others wait for what that one hears, and then go into the line of rule 3. If it is refused without having heard anything, the next one asks at once. While they wait, up to 20 of them count for the line in which the first one stands (rules 18 and 19), and any more for those who are not signed in. So a member who comes to a new server gets in, however many strangers there are. And a token that was stopped, or a sign-in that has ended, takes one turn on each server and then none of its company or of the newcomers any more, however often it asks.
-6. A signed message counts for its company once the signature is right, and before that for those who are not signed in.
+6. A signed message counts for its company once the signature is right, and before that for those who are not signed in. A message with a right signature ([RFC 58](./0058-routes.md)) waits like a sign-in that is new here while its company is looked for, and then in the line of its company.
 
 ### Who is next
 
@@ -99,6 +99,12 @@ A request that waits for something else, such as another server, holds no connec
     So nobody fills the memory with slow calls that they hang up, one thousand after the other. An answer that is a stream, such as live updates, counts from its first byte on in a number of its own, ten times as large, and rules 18 and 19 hold there too. If that is full, there is no stream. The handler has run by then, so the last part of rule 15 gives the answer. `/.ready` is always answered, and does not count.
 21. Rules 18 and 19 are checked as soon as the line is known, before who asks is looked up and before the body is read. If the line changes later, such as when a new sign-in turns out to be of Acme, the place moves to that line and is not checked again.
 
+### Several requests on one connection
+
+24. **Of one connection, one request is in progress at a time.** HTTP/1.1 lets a program send the next request before it has its answer, and the answers have to come in the same order. One that comes while an answer before it is not over waits for its turn: it has no place, no line, and none of its code runs. It begins when the answer before it is over, and only then its times begin, such as the 30 seconds for an answer.
+25. **At most 10 requests of one connection wait.** With one more, the connection is cut, and with it the answer that runs. A refusal would not help: it had to wait behind the same answer, and would need memory for as long.
+26. This counts for the connections of our own server. Inside another server, such as Express, it counts for the requests that our app gets, also if the answer before them is not ours. With `fetch` there is no connection, and the program around the app has to see to it.
+
 ### Jobs, and the switch
 
 22. A job stands in the line of its company, behind the requests. While jobs wait there, every tenth turn of the line is for one of them. So they are slow and never stand still. If it gets no connection within 2 seconds, it is put back, and this does not count as a failed try.
@@ -128,21 +134,25 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 - **While strangers ask too much, it is hard to sign in.** Whoever is not signed in yet stands in the same line. An invented cookie is enough for that. Those who are signed in notice nothing.
 - **`limit.exceeded` tells a company** that another company used the same server within the last minute. It does not say which one.
 - **Many small companies that all ask too much** share equally, and each is refused something. Fairness brings no more connections.
+- **A program that sends several requests ahead on one connection** gets its answers one after the other, and no longer all at the time of the slowest. It loses the connection with more than 10. Such programs are mostly tools that measure.
 - **Code that computes for a long time** stops everybody on the server, whatever the lines say. JavaScript does one thing at a time. The warning for this comes with the logs and numbers.
 - **Memory:** a hash and a few numbers for each sign-in, about 20 MB at most.
 
 ## What we did not choose
 
-| Instead                                                                       | Why not                                                                                                                                                                         |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A small fixed number of requests in progress as the main limit                | It counts requests that only wait for another server. 50 slow calls to an AI service would close the app while the database has nothing to do. Here, 1,000 only protects memory |
-| "At most half for one company"                                                | With three busy companies, the first two would have everything. Fewest first gives half with two, a third with three                                                            |
-| A limit for those who wait for one record                                     | The record is known only in the middle of the transaction, and a counter for invoice numbers has the same effect. Rule 8 protects the others from both. Colleagues still wait   |
-| A line with a fixed length                                                    | The right length depends on how fast the database is today. Time does not                                                                                                       |
-| A short wait as soon as somebody waited at every moment of the last 2 seconds | Also true when everybody is served soon. With 200 callers who ask again at once, 42 of 100 were refused, and before nobody was                                                  |
-| A short wait once those who are served have waited for more than 1 second     | It ends itself, because short waits make the others short. With three times too much, half of those who were served still waited for 1.9 seconds                                |
-| To break off what runs                                                        | Work that is nearly done would be lost, and done again                                                                                                                          |
-| Redis for one count over all servers                                          | A second system that has to run, for a better number than anybody needs here                                                                                                    |
+| Instead                                                                       | Why not                                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A small fixed number of requests in progress as the main limit                | It counts requests that only wait for another server. 50 slow calls to an AI service would close the app while the database has nothing to do. Here, 1,000 only protects memory                                 |
+| "At most half for one company"                                                | With three busy companies, the first two would have everything. Fewest first gives half with two, a third with three                                                                                            |
+| A limit for those who wait for one record                                     | The record is known only in the middle of the transaction, and a counter for invoice numbers has the same effect. Rule 8 protects the others from both. Colleagues still wait                                   |
+| A line with a fixed length                                                    | The right length depends on how fast the database is today. Time does not                                                                                                                                       |
+| A short wait as soon as somebody waited at every moment of the last 2 seconds | Also true when everybody is served soon. With 200 callers who ask again at once, 42 of 100 were refused, and before nobody was                                                                                  |
+| A short wait once those who are served have waited for more than 1 second     | It ends itself, because short waits make the others short. With three times too much, half of those who were served still waited for 1.9 seconds                                                                |
+| Several requests of one connection at the same time                           | Somebody opens a stream and sends 1,000 requests behind it. Node.js begins them all, and each keeps its place for as long as the stream lasts, although it is done. Browsers, proxies and `fetch` never do this |
+| `maxRequestsPerSocket` of Node.js                                             | It counts all requests that a connection ever had, and not those at the same time. A proxy that uses one connection again and again would lose it, and the hole would stay                                      |
+| To give the place back once an answer is done but waits                       | Finished answers would pile up in the memory, and nobody would count them                                                                                                                                       |
+| To break off what runs                                                        | Work that is nearly done would be lost, and done again                                                                                                                                                          |
+| Redis for one count over all servers                                          | A second system that has to run, for a better number than anybody needs here                                                                                                                                    |
 
 ## What changes in other pages
 
@@ -160,6 +170,7 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | 1   | Lines in the pool: rules 7 to 12. All in one line until slice 2                          | The pool of RFC 16          |
 | 2   | The line of a request, the seal of a sign-in, and the answers: rules 1 to 6 and 13 to 17 | 1, RFC 58 (one transaction) |
 | 3   | Requests in progress: rules 18 to 21                                                     | 2                           |
+| 3b  | One request at a time on a connection: rules 24 to 26                                    | 3                           |
 | 4   | The switch                                                                               | 2, RFC 63 (`sys_switch`)    |
 | 5   | Jobs: rule 22                                                                            | 1, the worker               |
 
@@ -171,3 +182,4 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 - 2026-12-25, rules 13 and 14: the short wait depends on how long somebody would probably wait, and no longer on whether somebody was waiting at every moment. It begins only when the wait comes near the 2 seconds after which everybody is refused. A measurement with 200 callers who ask again at once showed 42 of 100 refused who had all been answered before. Both rules come with slice 2, because in one line for all, one company could shut out the others with them.
 - 2026-12-25, rule 1: the line of the app itself. Rule 15: when nobody hears that they may send it again. Rules 19 to 21: small numbers, code that goes on after its answer, and a line that changes. What is measured on a full processor.
 - 2026-12-25, rule 20: an answer that nobody takes is cut after 2 minutes, and no longer after 30 seconds. Measured with callers who read slowly.
+- 2026-12-25, rules 24 to 26: one request at a time on a connection. Rule 6: a message with a right signature.
