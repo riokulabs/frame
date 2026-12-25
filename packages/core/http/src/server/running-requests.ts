@@ -16,6 +16,9 @@ export interface Limits {
   readonly answer: number;
 }
 
+/** So many times within the limit, one timer looks at all requests. More often would cost more, and end them less late. */
+const looks = 32;
+
 const unknown = "system.outcome_unknown";
 
 export const newRequestNumber = (): string => randomBytes(16).toString("hex");
@@ -92,9 +95,14 @@ export class RunningRequest {
 }
 
 export class RunningRequests {
-  /** Each with the timer that breaks it off. */
-  readonly #all = new Map<RunningRequest, NodeJS.Timeout>();
+  readonly #all = new Set<RunningRequest>();
+  /**
+   * Those within the limit, the oldest first, each with the moment when it began. By `performance.now`, so that nothing
+   * changes if somebody sets the clock. To count the looks would be wrong: on a busy server each one comes late.
+   */
+  readonly #waiting = new Map<RunningRequest, number>();
   readonly #limits: Limits;
+  #timer: NodeJS.Timeout | undefined;
   readonly #report: (entry: BrokenOff) => void;
   #isStopping = false;
   #empty: (() => void) | undefined;
@@ -110,12 +118,9 @@ export class RunningRequests {
     if (this.#isStopping) {
       exchange.closeAfterAnswer();
     }
-    const timer = setTimeout(() => {
-      if (!exchange.hasBegun) {
-        this.#breakOff([request]);
-      }
-    }, this.#limits.answer);
-    this.#all.set(request, timer);
+    this.#all.add(request);
+    this.#waiting.set(request, performance.now());
+    this.#timer ??= setInterval(() => this.#endLate(), Math.ceil(this.#limits.answer / looks)).unref();
     const answered = answer(request).catch(() => {
       if (!request.isBrokenOff) {
         exchange.cut();
@@ -127,13 +132,13 @@ export class RunningRequests {
   /** From now on, each answer closes its connection. */
   stopping(): void {
     this.#isStopping = true;
-    for (const request of this.#all.keys()) {
+    for (const request of this.#all) {
       request.exchange.closeAfterAnswer();
     }
   }
 
   isOn(socket: Socket): boolean {
-    return [...this.#all.keys()].some(({ exchange }) => exchange.isOn(socket));
+    return [...this.#all].some(({ exchange }) => exchange.isOn(socket));
   }
 
   /** Fulfilled when none runs. One that was broken off does not count, whatever its code still does. */
@@ -147,9 +152,31 @@ export class RunningRequests {
 
   /** One whose answer was given to the connection as a whole is left alone. */
   breakOffAll(): void {
-    this.#breakOff([...this.#all.keys()].filter(({ exchange }) => !exchange.isAnswered));
-    for (const request of this.#all.keys()) {
+    this.#breakOff([...this.#all].filter(({ exchange }) => !exchange.isAnswered));
+    for (const request of this.#all) {
       this.#end(request);
+    }
+  }
+
+  #endLate(): void {
+    const now = performance.now();
+    for (const [request, began] of this.#waiting) {
+      if (now - began < this.#limits.answer) {
+        return; // All behind it began later.
+      }
+      this.#waitNoLonger(request);
+      if (!request.exchange.hasBegun) {
+        this.#breakOff([request]);
+      }
+    }
+  }
+
+  /** The last one takes the timer with it. */
+  #waitNoLonger(request: RunningRequest): void {
+    this.#waiting.delete(request);
+    if (this.#waiting.size === 0) {
+      clearInterval(this.#timer);
+      this.#timer = undefined;
     }
   }
 
@@ -159,7 +186,11 @@ export class RunningRequests {
       for (const action of new Set(request.actions)) {
         actions.set(action, (actions.get(action) ?? 0) + 1);
       }
-      request.breakOff();
+      try {
+        request.breakOff();
+      } catch {
+        request.exchange.cut(); // The others are broken off all the same.
+      }
       this.#end(request);
     }
     if (requests.length > 0) {
@@ -168,7 +199,7 @@ export class RunningRequests {
   }
 
   #end(request: RunningRequest): void {
-    clearTimeout(this.#all.get(request));
+    this.#waitNoLonger(request);
     this.#all.delete(request);
     if (this.#all.size === 0) {
       this.#empty?.();
