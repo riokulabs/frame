@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { freePort } from "./shared/free-port.ts";
 import { type Block, placeForApp, preparationOf, readGuide, runIn } from "./support/guide.ts";
-import { freePort } from "./support/help-desk/client.ts";
 import { engine, startDatabase } from "./support/new-app.ts";
 import { follow, Reader } from "./support/terminals.ts";
 

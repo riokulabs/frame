@@ -11,8 +11,8 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify } from "node:util";
 import { addMember } from "@unpublished/control-plane";
 import { type DatabaseOptions, makeTestDatabase, openDatabase, openDirectory } from "@unpublished/database";
+import { freePort } from "./shared/free-port.ts";
 import { placeForApp, preparationOf, readGuide, runIn } from "./support/guide.ts";
-import { freePort } from "./support/help-desk/client.ts";
 import { follow, Reader } from "./support/terminals.ts";
 
 const given = process.env["TEST_DATABASE"];

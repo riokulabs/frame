@@ -1,26 +1,9 @@
 // Speaks to the help desk as a program of somebody else would. For tests only.
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import { request } from "node:http";
-import { createServer } from "node:net";
 import { fixOf } from "@unpublished/contracts";
-
-/** Below the ports that the system gives out by itself. One of those could go to another test before it is opened again. */
-export async function freePort(): Promise<number> {
-  const port = randomInt(20_000, 32_000);
-  const other = createServer();
-  try {
-    await once(other.listen(port, "::"), "listening");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
-      return freePort();
-    }
-    throw error;
-  }
-  await new Promise((closed) => other.close(closed));
-  return port;
-}
+import { freePort } from "../../shared/free-port.ts";
 
 /**
  * Starts something at a port that `choose` gives. Until it listens, another program can take that port: then, and only
