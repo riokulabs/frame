@@ -1,7 +1,14 @@
 // The one place through which all goes that code brings to an app. It knows no kind by name: whoever prepares the app
 // gives it the kinds, and each of them checks and prepares its own entries.
 import { isDeepStrictEqual } from "node:util";
-import { type EntryKind, type EntryProblem, type RegistryEntry, safeText, safeValue } from "@unpublished/contracts";
+import {
+  type EntryKind,
+  type EntryProblem,
+  type RegistryEntry,
+  safeText,
+  safeValue,
+  someText,
+} from "@unpublished/contracts";
 
 type Kinds<App> = readonly EntryKind<unknown, unknown, App>[];
 
@@ -74,13 +81,14 @@ export function prepareEntries<App>(options: RegistryOptions<App>): RegistryResu
   const entries = withDerived(kinds, options.entries);
   const ofKind = ({ kind }: { readonly kind: string }) => entries.filter((entry) => entry.kind === kind);
   const problems = [...problemsOfPlugins(options, entries), ...kinds.flatMap((kind) => kind.check(ofKind(kind), app))];
+  const withoutSecrets = secretRemover(entries, holdsSecret);
   if (problems.length > 0) {
-    return { ok: false, problems: problems.map((problem) => withoutSecrets(problem, holdsSecret)) };
+    return { ok: false, problems: problems.map(withoutSecrets) };
   }
   const prepared = new Map(kinds.map((kind) => [kind.kind, kind.prepare(ofKind(kind), app)]));
   return {
     ok: true,
-    notes: kinds.flatMap((kind) => kind.notes(ofKind(kind), app)),
+    notes: kinds.flatMap((kind) => kind.notes(ofKind(kind), app)).map(withoutSecrets),
     prepared: {
       entries,
       of<Prepared>({ kind }: { readonly kind: string }): Prepared {
@@ -169,12 +177,22 @@ function differenceAt(
   };
 }
 
-function withoutSecrets(problem: EntryProblem, holdsSecret: (text: string) => boolean): EntryProblem {
-  return holdsSecret(problem.message) || holdsSecret(problem.fix)
-    ? {
-        ...problem,
-        message: "The text of the problem is left out, because it contains a secret.",
-        fix: "take the secret out of this file. Then the problem is shown.",
-      }
-    : problem;
+/**
+ * Leaves out the text of a problem or a note that has a secret in it. A long name is cut when it is shown, and half a
+ * secret is not found any more. So the text is left out too if there is a secret in an entry of the same file.
+ */
+function secretRemover(entries: readonly RegistryEntry[], holdsSecret: (text: string) => boolean) {
+  const files = new Set(
+    entries
+      .filter(({ name, definition }) => someText([name, definition], holdsSecret, { runs: false }))
+      .map(({ file }) => safeText(file)),
+  );
+  return (problem: EntryProblem): EntryProblem =>
+    holdsSecret(problem.message) || holdsSecret(problem.fix) || problem.where.some((file) => files.has(file))
+      ? {
+          ...problem,
+          message: "The text of the problem is left out, because it contains a secret.",
+          fix: "take the secret out of this file. Then the problem is shown.",
+        }
+      : problem;
 }
