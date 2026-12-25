@@ -6,6 +6,7 @@ import { type TestContext, test } from "node:test";
 import { type DatabaseOptions, expand, makeTestDatabase } from "@unpublished/database";
 import { openApp, type PreparedApp, prepareApp } from "@unpublished/runtime";
 import { ana, joined, known, started } from "../support/app-with-rest.ts";
+import { atEnd } from "../support/at-end.ts";
 import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const [workspaceId, member] = ["019b0000-0000-7000-8000-0000000000aa", "019b0000-0000-7000-8000-0000000000a1"];
@@ -67,7 +68,7 @@ async function opened(t: TestContext, change: (app: PreparedApp) => PreparedApp 
   assert.ok(prepared.ok, JSON.stringify(prepared));
   const app = change(prepared.value);
   const made = await makeTestDatabase({ ...server, name: { postgres: "postgres", mariadb: "mysql" }[server.engine] });
-  t.after(made.remove);
+  atEnd(t, made.remove);
   const database = { ...server, name: made.name };
   const run = await expand({ database, history: app.history });
   assert.ok(run.ok, JSON.stringify(run));
@@ -76,7 +77,7 @@ async function opened(t: TestContext, change: (app: PreparedApp) => PreparedApp 
     principalsOf: async () => [{ kind: "member", member, roles: ["agent"] }],
     report: () => {},
   });
-  t.after(close);
+  atEnd(t, close);
   heard.length = 0;
   return (action: string, input: object) =>
     runner.runAction({ workspaceId, asker: { kind: "member", member }, action, input, cause: "request" });

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { makeTestDatabase, openDatabase, readHistory, tablesOf } from "@unpublished/database";
 import { readModel } from "@unpublished/runtime";
+import { atEnd } from "./at-end.ts";
 import { engine, first, setup } from "./watched-server.ts";
 
 const workspace = "019b0000-0000-7000-8000-00000000000a";
@@ -41,7 +42,7 @@ export async function databaseWithJournal(t: TestContext, app: string) {
       keys: [{ kind: "pk", name: "pk_sys_process", columns: ["id"] }],
     },
   ]);
-  t.after(remove);
+  atEnd(t, remove);
   const insert = async (table: string, row: Readonly<Record<string, unknown>>) => {
     const database = await openDatabase({ ...setup, name });
     await database

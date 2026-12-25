@@ -6,6 +6,7 @@ import { networkInterfaces } from "node:os";
 import { type TestContext, test } from "node:test";
 import { makeTestDatabase } from "@unpublished/database";
 import { ana, codeOf, fromOutside, joined, known, secret, started } from "../support/app-with-rest.ts";
+import { atEnd } from "../support/at-end.ts";
 import { appWith, example, listening, migrated, production } from "../support/example-app.ts";
 import { addressFor, connected, freePort, get, run, variablesFor } from "../support/started-app.ts";
 import { first, server, setup, watched } from "../support/watched-server.ts";
@@ -158,7 +159,7 @@ test("told to stop while a request runs, it says so, the answer arrives, and the
 test("RFC 36 rule 2: while the database does not fit, nothing listens", async (t) => {
   const app = await patientApp();
   const { name, remove } = await makeTestDatabase({ ...setup, name: first }, []);
-  t.after(remove);
+  atEnd(t, remove);
   const between = await watched(t, server);
   const port = await freePort();
   const { ended, said, tell } = run(t, app, port, { ...inProduction, ...variablesFor(name, between.port) }, known);
@@ -175,7 +176,7 @@ test("RFC 36 rule 2: a port that is taken ends it with one problem, and no plugi
   const port = await freePort();
   const taken = createServer().listen(port, "127.0.0.1");
   await once(taken, "listening");
-  t.after(() => taken.close());
+  atEnd(t, () => taken.close());
   assert.deepEqual(await run(t, app, port, { ...inProduction, ...variables }, known).ended, {
     ...{ status: 1, stdout: "" },
     stderr: `error server.cannot_listen

@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import type { TestContext } from "node:test";
 import type { DatabaseOptions } from "@unpublished/database";
+import { atEnd } from "./at-end.ts";
 
 interface Server {
   readonly engine: DatabaseOptions["engine"];
@@ -132,7 +133,7 @@ export async function watched(t: TestContext, target?: Server, change = (answer:
   between.listen(0, "127.0.0.1");
   await once(between, "listening");
   const cutAll = () => destroyAll(sockets);
-  t.after(() => {
+  atEnd(t, () => {
     between.close();
     cutAll();
   });
