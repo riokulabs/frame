@@ -16,11 +16,26 @@ import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
 import { accessTables, accountTables, directoryTables, jobTables, savingTables, workspaceTable } from "./system.ts";
 
 export type { Column, StoredNames } from "./columns.ts";
-export { addForeignKey, columnText, createIndex, createStatements, listed, literal, quoted } from "./create.ts";
+export {
+  addForeignKey,
+  columnText,
+  createIndex,
+  createStatements,
+  listed,
+  literal,
+  partForLater,
+  quoted,
+  splitComment,
+} from "./create.ts";
 export { foldTableName, isFoldTableName } from "./folds.ts";
 export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
 export { jobIndexes, tokenKeyTable } from "./system.ts";
+
+/** The tables of the history, and the column by which each is split into months. */
+export const splitTables: readonly { readonly name: string; readonly column: string }[] = savingTables(
+  "postgres",
+).flatMap(({ name, splitBy }) => (splitBy === undefined ? [] : [{ name, column: splitBy }]));
 
 export interface DatabaseProblem {
   readonly code:

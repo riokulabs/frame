@@ -167,9 +167,8 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
     ...["sys_job", "sys_job_name", "sys_directory", "sys_token_key", "sys_workspace"],
   ];
   for (const engine of engines) {
-    const kinds = statements(engine, modelOf(post, thread)).map((text) =>
-      text.replace(/^(\w+ \w+) .(\w+).*$/s, "$1 $2"),
-    );
+    const made = statements(engine, modelOf(post, thread)).filter((text) => !text.includes(" PARTITION OF "));
+    const kinds = made.map((text) => text.replace(/^(\w+ \w+) .(\w+).*$/s, "$1 $2"));
     assert.deepEqual(
       kinds.map((text) => text.replace(/_[0-9a-f]{10}$/, "")),
       [

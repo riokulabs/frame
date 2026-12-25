@@ -5,7 +5,7 @@ import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.
 import { checkGiven, type History, type MigrationProblem, type Outcome } from "../plan/plan.ts";
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
-import { type Finished, hashOf, makeTable, usualWaits, type Waits } from "./carry-out.ts";
+import { type Finished, hashOf, makeTable, takeTurn, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { contractAll } from "./contract.ts";
 import type { RecordWork } from "./fill.ts";
@@ -21,7 +21,8 @@ import {
   readJournal,
 } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
-import { type AppAccount, type Give, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
+import { madeBefore, makeMonths, makeProcedure } from "./months.ts";
+import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export type { FillTask, RecordWork } from "./fill.ts";
 export { announce, fits, withdraw } from "./fits.ts";
@@ -99,6 +100,10 @@ async function runWith(
       if ((await namesOnServer(query, engine)).has("sys_migration")) {
         refuseUnknown(await readJournal(query), finished);
       }
+      const before = await madeBefore(query, engine);
+      if (before !== undefined) {
+        throw stop(before);
+      }
     });
     await onServer(pool, engine, async (query) => {
       await tryTables(query, engine);
@@ -107,7 +112,7 @@ async function runWith(
     const lease = await takeLease(pool, engine);
     try {
       await untilStill(lease, engine, waits.quietMs, signal);
-      return await run({ lease, engine, give: rightsFor(engine, app), signal, waits, work }, finished);
+      return await run({ lease, engine, app, give: rightsFor(engine, app), signal, waits, work }, finished);
     } finally {
       await lease.giveBack();
     }
@@ -187,6 +192,7 @@ export async function tryTables(query: Query, engine: Engine, nameOf: () => stri
 interface Means {
   readonly lease: Lease;
   readonly engine: Engine;
+  readonly app: AppAccount | undefined;
   readonly give: Give;
   readonly signal: AbortSignal | undefined;
   readonly waits: Waits;
@@ -246,7 +252,7 @@ async function giveOwn({ lease, engine, give }: Means, finished: Finished): Prom
 
 /**
  * What an earlier run could not do: the account of the app can be named later (rule 62), and a database can be older than
- * the table of the key for tokens.
+ * the table of the key for tokens. And the months of the history, which every run makes anew as far as they are missing.
  */
 async function finish(means: Means, finished: Finished): Promise<void> {
   const { lease, engine, give } = means;
@@ -262,7 +268,11 @@ async function finish(means: Means, finished: Finished): Promise<void> {
         query,
         made.map(({ name }) => name).filter((name) => names.has(name)),
       );
+      await makeProcedure(query, engine, means.app && nameOf(engine, means.app));
     });
+    for (const table of made.filter(({ splitBy }) => splitBy !== undefined)) {
+      await takeTurn(means, { name: `make-months ${table.name}` }, (query) => makeMonths(query, engine, table));
+    }
   }
 }
 

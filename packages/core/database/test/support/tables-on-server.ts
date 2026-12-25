@@ -60,7 +60,12 @@ export async function tablesOnServer(options: DatabaseOptions): Promise<Readonly
       }
       return found;
     });
-    const tables = Map.groupBy(lines, ([table]) => table);
+    // The months depend on the day of the test, so they are left out. Their own test looks at them.
+    const lasting = lines.filter(([table, line]) => !/_\d{6}$/.test(table) && !/^\(?PARTITION `p\d{6}`/.test(line));
+    const tables = Map.groupBy(
+      lasting.map(([table, line]): [string, string] => [table, line.replace(/^\((?=PARTITION)/, "")]),
+      ([table]) => table,
+    );
     return Object.fromEntries(
       [...tables].toSorted().map(([table, some]) => [table, some.map(([, line]) => line).toSorted()]),
     );

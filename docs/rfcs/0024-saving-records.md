@@ -241,7 +241,7 @@ CREATE TABLE "sys_made" ( -- rules 28 and 29
 CREATE INDEX ON "sys_made" ("workspace_id", "at", "record");
 ```
 
-None has a foreign key. The time of the change is in the keys of the history, so that a whole month can go at once. [RFC 63](./0063-tables-that-can-grow.md) says how the months are made and emptied.
+None has a foreign key. `sys_commit`, `sys_change` and `sys_change_values` are split by month by `at`, and `sys_change_large` by `month`, so that a whole month can go at once. [RFC 63](./0063-tables-that-can-grow.md) says how the months are made and emptied.
 
 In `contracts`:
 

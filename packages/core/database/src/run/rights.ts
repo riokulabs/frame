@@ -112,6 +112,9 @@ export function rightsFor(engine: Engine, app: AppAccount | undefined): Give {
   };
 }
 
+/** The account of the app as it stands in a statement. */
+export const nameOf = (engine: Engine, app: AppAccount): string => servers[engine](app).to;
+
 interface Server {
   /** Refuses an account that is not there, or lets the server do so. */
   readonly prepare: (query: Query) => Promise<void>;
@@ -135,7 +138,7 @@ const servers: Readonly<Record<Engine, (app: AppAccount) => Server>> = {
          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
          JOIN pg_catalog.pg_roles a ON a.rolname::text = $1::text
          CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS p (kind)
-         WHERE n.nspname = current_schema() AND c.relkind = 'r' AND has_table_privilege(a.oid, c.oid, p.kind)`,
+         WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p') AND has_table_privilege(a.oid, c.oid, p.kind)`,
         [user],
       );
       return new Set(rows.map(({ held }) => String(held)));

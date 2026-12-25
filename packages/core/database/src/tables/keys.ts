@@ -18,6 +18,8 @@ export interface Table {
   readonly collection: Ref;
   readonly columns: readonly Column[];
   readonly keys: readonly Key[];
+  /** Split by month, by the time or the day in this column. It is the last one of the primary key. */
+  readonly splitBy?: string;
   /** Only in a table of folded forms (RFC 28): the number of its table of characters. */
   readonly folds?: typeof foldNumber;
 }
