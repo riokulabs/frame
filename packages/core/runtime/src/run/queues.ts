@@ -1,6 +1,6 @@
 // In which queue for the database a request waits, from its first look at the sign-in to its end (RFC 64).
 import { type Caller, type Heard, type KnownCallers, WaitedTooLong } from "@unpublished/control-plane";
-import { refuseNow, standIn, strangers, withPlace } from "@unpublished/database";
+import { newSignIns, refuseNow, standIn, strangers, withPlace } from "@unpublished/database";
 import { isInRequest, perRequest } from "./request-context.ts";
 
 /** Until more is known, whoever asks is a stranger. */
@@ -10,8 +10,16 @@ export const asStranger = <T>(run: () => T): T =>
     return run();
   });
 
-/** For a message with a right signature: nobody is signed in, and still it is known for which company it came. */
-export const asCompany = (workspaceId: string): void => standIn(workspaceId);
+/**
+ * For a message with a right signature. While its company is looked for, it waits like a sign-in that is new here, and never
+ * with the strangers: they can be so many that a payment would get no connection.
+ */
+export async function asCompany(find: () => Promise<string>): Promise<string> {
+  standIn(newSignIns);
+  const workspaceId = await find();
+  standIn(workspaceId);
+  return workspaceId;
+}
 
 const turnOfRequest = perRequest((signal) => {
   let entered: { readonly workspaceId: string; readonly done: (heard: Heard | undefined) => void } | undefined;

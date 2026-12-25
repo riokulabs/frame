@@ -317,12 +317,11 @@ function messageContextFor({ route }: FoundRoute, key: Uint8Array, { records, re
       if (records === undefined && id === undefined) {
         return undefined;
       }
-      const company = await companyIn(request);
+      const company = await asCompany(() => companyIn(request));
       if (id !== undefined && id !== company) {
         // The address is not signed, so a message for one company never counts for another one.
         throw new RouteRefusal({ code: "data.not_found" });
       }
-      asCompany(company);
       return company;
     },
     changesIn(workspaceId: string, once: MessageId | undefined): RouteChanges {

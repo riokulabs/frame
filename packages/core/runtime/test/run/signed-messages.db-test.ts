@@ -24,6 +24,10 @@ const files = {
     const calls: Record<string, number> = {};
     const count = (name: string) => { calls[name] = (calls[name] ?? 0) + 1; };
     export const seen = route("GET /calls", { from: "anyone", limit: "1000 per minute", handle: () => calls });
+    export const page = route("GET /page", {
+      from: "anyone", runsAs: "payments",
+      handle: async ({ data }) => (await data.payment!.find({ where: { name: "asked by a stranger" } })).records,
+    });
     export const rule = around("/webhooks/*", async ({ workspace }, next) => {
       count(workspace === undefined ? "rule without a company" : "rule");
       await next();
@@ -59,11 +63,11 @@ const stamp = (body: string, { secret = ofStripe, ago = 0 } = {}) => {
   return `t=${time},v1=${createHmac("sha256", secret).update(`${time}.${body}`).digest("hex")}`;
 };
 
-async function desk(t: TestContext) {
+async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}) {
   const app = await started(
     t,
     undefined,
-    { STRIPE_SECRET: ofStripe, SHOP_SECRET: ofShop, APP__CORE__BODY_LIMIT: "2097152" },
+    { STRIPE_SECRET: ofStripe, SHOP_SECRET: ofShop, APP__CORE__BODY_LIMIT: "2097152", ...more },
     files,
   );
   const cookie = await app.link();
@@ -86,7 +90,7 @@ async function desk(t: TestContext) {
       const jobs = await rows(ofCompany("sys_job", "id"), { id: "id" });
       return { names: names.map(({ name }) => name), commits: commits.length, jobs: jobs.length };
     });
-  return { ...app, post, message, event, calls, saved };
+  return { ...app, cookie, post, message, event, calls, saved };
 }
 
 test("(S) without a right signature no code of the app runs, everybody hears the same, and only the log knows why", async (t) => {
@@ -222,4 +226,20 @@ test("(S) after 60 wrong signatures in a minute a sender hears that, and a right
   assert.equal(status, 429);
   assert.ok(Number(headers["retry-after"]) > 0);
   assert.equal((await event({ id: "m1" })).status, 200);
+});
+
+test("(S) while strangers ask for more than there is, a signed message still gets through", async (t) => {
+  const { event, holdAt, port, cookie: headers } = await desk(t, { APP__CORE__DATABASE_CONNECTIONS: "2" });
+  assert.equal((await event({ id: "m1" })).status, 200);
+  // One of the two connections is theirs until it is let go. The other one is kept free for whoever has none.
+  const held = holdAt("asked by a stranger");
+  const first = get(port, "/page", headers);
+  const letGo = await held;
+  const others = Array.from({ length: 12 }, () => get(port, "/page", headers));
+  assert.equal((await event({ id: "m2" })).status, 200);
+  for (const { status } of await Promise.all(others)) {
+    assert.equal(status, 503);
+  }
+  letGo();
+  assert.equal((await first).status, 200);
 });
