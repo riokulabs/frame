@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
 import { callsOf } from "../../src/transaction/transaction.ts";
@@ -136,6 +137,52 @@ for (const engine of engines) {
       );
     }
     await db.read(acme, ids, { statementMs: 2 ** 31 - 1 });
+  });
+}
+
+const idle = {
+  usual: { postgres: "'idle_in_transaction_session_timeout', '10000'", mariadb: "idle_transaction_timeout = 10" },
+  short: { postgres: "'idle_in_transaction_session_timeout', '1000'", mariadb: "idle_transaction_timeout = 1" },
+};
+
+for (const engine of engines) {
+  test(`${engine}: a transaction that sends nothing any more loses its locks, and one without a word for 4 seconds does not`, async (t) => {
+    await using db = await desk(t, engine);
+    await db.transaction(acme, (session) => add(session, 1));
+    const seen: string[] = [];
+    /** The limit is 10 seconds. Here it is one, so that nobody waits for that long. */
+    const use: Pool["use"] = (run) =>
+      db.pool.use((connection) =>
+        run({
+          ...connection,
+          query(text, values) {
+            seen.push(text);
+            return connection.query(text.replace(idle.usual[engine], idle.short[engine]), values);
+          },
+        }),
+      );
+    const held = Promise.withResolvers<void>();
+    const over = Promise.withResolvers<void>();
+    // Like a process that stands still, for example because its computer sleeps.
+    const still = callsOf(engine, { ...db.pool, use }).transaction(acme, async (session) => {
+      await touch(session, 1);
+      held.resolve();
+      await over.promise;
+      await add(session, 2);
+    });
+    const lost = assert.rejects(still, { name: "DatabaseError", code: "database.unavailable" });
+    await held.promise;
+    await db.transaction(acme, (session) => touch(session, 1));
+    over.resolve();
+    await lost;
+    assert.ok(seen.some((text) => text.includes(idle.usual[engine])));
+
+    await db.transaction(acme, async (session) => {
+      await touch(session, 1);
+      await pause(4000); // A service outside may take that long.
+      await add(session, 3);
+    });
+    assert.deepEqual(await db.read(acme, ids), [1, 3]);
   });
 }
 

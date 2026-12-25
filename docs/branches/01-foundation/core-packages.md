@@ -1,6 +1,6 @@
 # Core packages and boundaries
 
-The core is 12 packages in one repository with one version. Plugins never import them. They import only `@riokulabs/frame`, at the addresses that are meant for them, and contracts of others (FND-17).
+The core is 13 packages in one repository with one version. Plugins never import them. They import only `@riokulabs/frame`, at the addresses that are meant for them, and contracts of others (FND-17).
 
 ## Core packages
 
@@ -19,6 +19,7 @@ This refines the earlier package table. New here are `contracts`, `conditions`, 
 | jobs          | Outbox relay, jobs, timers, batches, budgets, SQL driver                                                                                                 | `contracts`, `database`, `data`, `actions`            |
 | control-plane | Workspace directory, placement, members, activation                                                                                                      | `contracts`, `schema`, `data`, `actions`              |
 | http          | The handler, our server, limits, health, mounting edges                                                                                                  | `contracts`, `kernel`                                 |
+| routes        | Routes in the code of an app: their addresses, who may call them, checked values, answers                                                                | `contracts`, `schema`, `actions`                      |
 | runtime       | Wires everything together for each role                                                                                                                  | All core packages                                     |
 
 Three boundaries need care:

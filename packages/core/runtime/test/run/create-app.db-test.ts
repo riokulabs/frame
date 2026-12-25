@@ -32,6 +32,14 @@ const probe = `${talking("probe")}, async answer(ctx, { path: [what], method }) 
     if (what === "throws") throw new Error("The password is hunter2");
     if (what === "slow") { globalThis.heard.push("slow begins"); await globalThis.slowMayEnd; }
     if (what === "leak") await ctx.run("ticket.leak", {});
+    if (what === "pieces") return { status: 200, body: (async function* () {
+      try {
+        while (true) {
+          const { records } = await ctx.find({ from: "ticket" }).catch(() => ({ records: ["none"] }));
+          yield Buffer.from(String(records.length));
+        }
+      } finally { globalThis.heard.push("pieces end"); }
+    })() };
     if (method === "POST") await ctx.run("ticket.create", { name: what });
     const { records } = await ctx.find({ from: "ticket" });
     return { status: 200, body: records.map(({ name }) => name).join() };
@@ -110,6 +118,22 @@ test("close, also when it is called again, lets a request that runs end with its
   await closing;
   assert.equal(heard.at(-1), "probe stops");
   await allClosed(where);
+});
+
+test("whoever stops reading an answer of fetch leaves no work and no connection behind", async (t) => {
+  const where = await place(t);
+  const { app } = await opened(t, where);
+  const request = new Request(`http://localhost:${where.port}/api/probe/pieces`, {
+    headers: { Authorization: `Bearer ${ana}` },
+  });
+  const { status, body } = await app.fetch(request, { address: "127.0.0.1" });
+  const reader = body?.getReader();
+  await reader?.read();
+  await reader?.cancel();
+  assert.equal(status, 200);
+  await app.close();
+  await allClosed(where);
+  assert.ok(heard.includes("pieces end"), String(heard));
 });
 
 test("(S) an error in the code of an action or a plugin is in the log without its text, and the program goes on", async (t) => {

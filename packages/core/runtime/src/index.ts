@@ -32,6 +32,7 @@ export {
   type CreateAppOptions,
   createApp,
   type LogTarget,
+  type RequestFrom,
   type RunOptions,
   runApp,
   runningInWords,

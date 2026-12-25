@@ -1,5 +1,4 @@
 // Hands out the connections of a database (RFC 16 rules 4 to 8 and 51).
-import { setTimeout as pause } from "node:timers/promises";
 import {
   beginningOf,
   DatabaseError,
@@ -9,13 +8,17 @@ import {
   type ServerCause,
   unavailable,
 } from "../transaction/transaction.ts";
-import type { Connection, DatabaseOptions, Pool } from "./connect.ts";
-import { placesFor } from "./places.ts";
-import { type Connect, questionOver } from "./question.ts";
+import type { PoolWithSpare } from "./app-pool.ts";
+import type { Connection, DatabaseOptions } from "./connect.ts";
+import { type Connect, openerFor } from "./opener.ts";
+import { questionOver, saidBy } from "./question.ts";
+import { spareOver } from "./spare.ts";
 import { type Turn, turnOf } from "./turn.ts";
 
-/** Between two tries to connect. */
-const betweenMs = 100;
+/** Nobody used it for this long, so the server gets it back for others. */
+const idleMs = 30_000;
+/** For this long, a connection that is being cleaned counts as one that comes in a moment. */
+const soonMs = 100;
 
 /** The server was not there, or cannot work now. Another try may go through. A password that is refused stays so. */
 const mayPass = (error: DatabaseError) =>
@@ -50,113 +53,43 @@ function stateOf(onState: DatabaseOptions["onState"]) {
   };
 }
 
-/** What a pool holds. */
-interface Held {
-  readonly connect: Connect;
-  readonly state: ReturnType<typeof stateOf>;
-  readonly idle: Connection[];
-  readonly used: Set<Connection>;
-  readonly calls: Set<Promise<unknown>>;
-  /** Aborted when the calls are broken off. Its reason is what they throw. */
-  readonly stop: AbortController;
-  readonly triesAgain: boolean;
+interface Waiting {
+  readonly give: (connection: Connection) => void;
+  readonly refuse: (error: unknown) => void;
 }
 
-/** Waits for the calls that run, or breaks them off when `signal` is aborted (rule 8). */
-async function closeAll({ idle, used, calls, stop }: Held, signal: AbortSignal | undefined): Promise<void> {
-  let breakAll = () => {};
-  const broken = new Promise<void>((resolve) => {
-    breakAll = () => {
-      stop.abort(unavailable());
-      for (const connection of used) {
-        connection.breakOff();
-      }
-      resolve();
-    };
-  });
-  if (signal?.aborted) {
-    breakAll();
-  }
-  signal?.addEventListener("abort", breakAll);
-  await Promise.race([Promise.allSettled(calls), broken]);
-  await Promise.all(idle.splice(0).map((connection) => connection.end()));
-  signal?.removeEventListener("abort", breakAll);
-}
-
-/** One that still works. The server may have closed the others meanwhile. */
-function takeIdle(idle: Connection[]): Connection | undefined {
-  let connection = idle.pop();
-  while (connection?.works() === false) {
-    connection = idle.pop();
-  }
-  return connection;
-}
-
-async function giveBack({ state, idle, used }: Held, connection: Connection): Promise<void> {
-  if (connection.works()) {
-    state.answered();
-    await connection.clean();
-  }
-  used.delete(connection);
-  if (connection.works()) {
-    idle.push(connection);
-  }
-}
-
-/** Connects, also when it takes several tries. `before` is what `answers` gave when the call began. */
-async function connected({ connect, state, used, triesAgain }: Held, turn: Turn, before: number): Promise<Connection> {
-  for (;;) {
-    turn.signal.throwIfAborted();
-    try {
-      return await connect(turn.signal);
-    } catch (error) {
-      turn.signal.throwIfAborted();
-      if (!(error instanceof DatabaseError && mayPass(error) && triesAgain && turn.retry(error))) {
-        // While others still work, only this one was refused.
-        if (error instanceof DatabaseError && used.size === 0) {
-          state.failed(before, error.cause);
+/** The connections that nobody uses. The one that was used last goes out first, so those that are not needed grow old. */
+function idleOnes(forget: (connection: Connection) => void) {
+  const idle = new Map<Connection, NodeJS.Timeout>();
+  const takeOut = (connection: Connection) => {
+    clearTimeout(idle.get(connection));
+    idle.delete(connection);
+  };
+  return {
+    add(connection: Connection) {
+      const close = () => {
+        idle.delete(connection);
+        forget(connection);
+      };
+      idle.set(connection, setTimeout(close, idleMs).unref());
+    },
+    /** One that still works. The server may have closed others meanwhile. */
+    take(): Connection | undefined {
+      for (const connection of [...idle.keys()].reverse()) {
+        takeOut(connection);
+        if (connection.works()) {
+          return connection;
         }
-        throw error;
+        forget(connection);
       }
-    }
-    await rest(turn);
-  }
-}
-
-/** The loop that calls this looks at the signal itself. */
-const rest = ({ signal }: Turn) => pause(betweenMs, undefined, { signal }).catch(() => {});
-
-/** Runs `run`, and again with another connection when one broke before its transaction began (rule 6). */
-async function withOne<T>(
-  held: Held,
-  run: (connection: Connection) => Promise<T>,
-  turn: Turn,
-  before: number,
-): Promise<T> {
-  for (;;) {
-    turn.signal.throwIfAborted();
-    const kept = takeIdle(held.idle);
-    const connection = kept ?? (await connected(held, turn, before));
-    held.used.add(connection);
-    turn.hold();
-    try {
-      return await run(connection);
-    } catch (error) {
-      const broke = beginningOf(error);
-      if (broke === undefined || !(error instanceof DatabaseError)) {
-        throw error;
-      }
-      if (broke === "hung" || !turn.retry(error)) {
-        held.state.failed(before, error.cause);
-        throw error;
-      }
-    } finally {
-      await giveBack(held, connection);
-    }
-    if (kept === undefined) {
-      await rest(turn);
-    }
-  }
+      return undefined;
+    },
+    takeAll(): Connection[] {
+      const all = [...idle.keys()];
+      all.forEach(takeOut);
+      return all;
+    },
+  };
 }
 
 /** `first` is a connection that works already. Without `triesAgain`, a call that cannot connect fails at once. */
@@ -164,24 +97,174 @@ export function poolOver(
   connect: Connect,
   first: Connection,
   { max = 10, onState, triesAgain = true }: Pick<DatabaseOptions, "max" | "onState"> & { triesAgain?: boolean },
-): Pool {
-  const [state, calls, stop] = [stateOf(onState), new Set<Promise<unknown>>(), new AbortController()];
-  const held: Held = { connect, state, idle: [first], used: new Set(), calls, stop, triesAgain };
-  // Whoever has a place may have one connection. So there are never more of them than places.
-  const places = placesFor(max);
-  const question = questionOver(connect);
+): PoolWithSpare {
+  const [state, stop] = [stateOf(onState), new AbortController()];
+  /** Every connection there is, but the one beside the pool. */
+  const held = new Set<Connection>();
+  /** Without those that broke while their caller is busy with something else, and has not noticed yet. */
+  const working = () => [...held].filter((connection) => connection.works()).length;
+  const used = new Set<Connection>();
+  /** The callers, in the order in which they came. */
+  const waiting = new Set<Waiting>();
+  /** What `close` waits for: the calls, and what happens to a connection after them. */
+  const running = new Set<Promise<unknown>>();
+  /** Opened, and no transaction began on it yet. */
+  const fresh = new WeakSet<Connection>();
+  /** How many are being cleaned, and most likely free in a moment. */
+  let soon = 0;
   let isClosed = false;
 
+  const track = <T>(work: Promise<T>): Promise<T> => {
+    running.add(work);
+    const end = () => running.delete(work);
+    work.then(end, end);
+    return work;
+  };
+  const drop = (connection: Connection) => {
+    held.delete(connection);
+    if (connection.works()) {
+      void track(connection.end());
+    } else if (working() === 0) {
+      opener.lost();
+    }
+    opener.look();
+  };
+  const idle = idleOnes(drop);
+  const give = (connection: Connection) => {
+    const [next] = waiting;
+    if (next === undefined) {
+      idle.add(connection);
+    } else {
+      waiting.delete(next);
+      next.give(connection);
+    }
+  };
+  const reportRefusal = ({ cause }: DatabaseError) => {
+    // While others still work, only a new connection was refused.
+    if (used.size === 0) {
+      state.failed(state.answers(), cause);
+    }
+  };
+  const opener = openerFor({
+    connect,
+    max,
+    triesAgain,
+    wanted: () => waiting.size - soon,
+    held: working,
+    onOpen(connection) {
+      held.add(connection);
+      fresh.add(connection);
+      give(connection);
+    },
+    onFail(error) {
+      if (!triesAgain || !mayPass(error)) {
+        reportRefusal(error);
+        for (const one of waiting) {
+          one.refuse(error);
+        }
+        waiting.clear();
+      }
+    },
+  });
+  held.add(first);
+  idle.add(first);
+
+  const take = async (signal: AbortSignal): Promise<Connection> => {
+    signal.throwIfAborted();
+    const failure = opener.failure();
+    const kept = idle.take();
+    if (kept !== undefined) {
+      return kept;
+    }
+    if (failure?.isPausing && !mayPass(failure.error)) {
+      reportRefusal(failure.error);
+      throw failure.error; // Without a try for each caller: a password that is refused stays so.
+    }
+    const { promise, resolve, reject } = Promise.withResolvers<Connection>();
+    const own = { give: resolve, refuse: reject };
+    const leave = () => {
+      waiting.delete(own);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", leave, { once: true });
+    waiting.add(own);
+    if (held.size > 0 && working() === 0) {
+      opener.lost(); // All broke, and no caller has noticed yet.
+    }
+    opener.look();
+    return promise.finally(() => signal.removeEventListener("abort", leave));
+  };
+
+  const clean = async (connection: Connection): Promise<void> => {
+    let counts = 1;
+    soon += counts;
+    const noLonger = () => {
+      soon -= counts;
+      counts = 0;
+    };
+    const late = setTimeout(() => {
+      noLonger();
+      opener.look();
+    }, soonMs).unref();
+    await connection.clean();
+    clearTimeout(late);
+    noLonger();
+  };
+  /** Its caller has the answer already, and does not wait for this. */
+  const giveBack = async (connection: Connection): Promise<void> => {
+    used.delete(connection);
+    if (connection.works()) {
+      state.answered();
+      await clean(connection);
+    }
+    if (connection.works()) {
+      give(connection);
+    } else {
+      drop(connection);
+    }
+  };
+
+  /** Runs `run`, and again with another connection when one broke before its transaction began (rule 6). */
+  const withOne = async <T>(run: (connection: Connection) => Promise<T>, turn: Turn, before: number): Promise<T> => {
+    for (;;) {
+      const connection = await take(turn.signal);
+      used.add(connection);
+      const isFresh = fresh.delete(connection);
+      try {
+        turn.signal.throwIfAborted(); // It gave up in the moment in which it got one.
+        turn.hold();
+        return await run(connection);
+      } catch (error) {
+        const broke = beginningOf(error);
+        if (broke === undefined || !(error instanceof DatabaseError)) {
+          throw error;
+        }
+        if (broke === "hung" || !turn.retry(error)) {
+          state.failed(before, error.cause);
+          throw error;
+        }
+        if (isFresh) {
+          opener.failed(error);
+        }
+      } finally {
+        void track(giveBack(connection));
+      }
+    }
+  };
+
+  const spare = spareOver(connect);
+  const asking = {
+    ask: questionOver(spare),
+    known: () => {
+      const failure = opener.failure();
+      return failure && saidBy(failure.error);
+    },
+  };
   const call = async <T>(run: (connection: Connection) => Promise<T>, signal: AbortSignal | undefined): Promise<T> => {
     const before = state.answers();
-    const turn = turnOf(question.ask, signal === undefined ? [stop.signal] : [stop.signal, signal]);
+    const turn = turnOf(asking, signal === undefined ? [stop.signal] : [stop.signal, signal]);
     try {
-      await places.take(turn.signal);
-      try {
-        return await withOne(held, run, turn, before);
-      } finally {
-        places.give();
-      }
+      return await withOne(run, turn, before);
     } catch (error) {
       leavePool(error);
       // Its time was over, and nobody stopped it.
@@ -198,19 +281,39 @@ export function poolOver(
       turn.end();
     }
   };
+
+  /** Waits for the calls that run, or breaks them off when `signal` is aborted (rule 8). */
+  const closeAll = async (signal: AbortSignal | undefined): Promise<void> => {
+    const broken = Promise.withResolvers<void>();
+    const breakAll = () => {
+      stop.abort(unavailable());
+      for (const connection of held) {
+        connection.breakOff();
+      }
+      broken.resolve();
+    };
+    if (signal?.aborted) {
+      breakAll();
+    }
+    signal?.addEventListener("abort", breakAll);
+    while (running.size > 0 && !stop.signal.aborted) {
+      await Promise.race([Promise.allSettled(running), broken.promise]);
+    }
+    opener.close();
+    await Promise.all([spare.close(), ...idle.takeAll().map((connection) => connection.end())]);
+    signal?.removeEventListener("abort", breakAll);
+  };
   return {
     async use(run, signal) {
       if (isClosed) {
         throw unavailable();
       }
-      const running = call(run, signal);
-      calls.add(running);
-      return running.finally(() => calls.delete(running));
+      return track(call(run, signal));
     },
+    spare,
     async close(signal) {
       isClosed = true;
-      await closeAll(held, signal);
-      await question.closed();
+      await closeAll(signal);
     },
   };
 }

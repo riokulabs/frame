@@ -155,7 +155,12 @@ test("S-043: without the database, the ticket is refused, and it is not there la
   const heard = await send({ body: { ...ticket, requester }, headers: ana });
   assert.deepEqual([heard.status, failureIn(heard.text).code], [503, "workspace.unavailable"]);
   line.mend();
-  assert.deepEqual(await rows(), before);
+  // Between two tries, the pool may pause for longer than a caller waits.
+  let after = await rows().catch(() => undefined);
+  for (let tries = 0; tries < 5 && after === undefined; tries += 1) {
+    after = await rows().catch(() => undefined);
+  }
+  assert.deepEqual(after, before);
   // The app needs no new start.
   assert.equal((await send({ body: { ...ticket, requester }, headers: ana })).status, 201);
   assert.equal((await rows())["ticket"]?.length, 1);

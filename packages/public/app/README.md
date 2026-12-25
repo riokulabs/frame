@@ -13,6 +13,17 @@ await app.listen();
 
 `listen` answers requests at the host and the port of the settings. `close` finishes the requests that run, stops the plugins and closes the database. After it, nothing of the app keeps your program alive.
 
+**Inside a server that you have already,** hand in each request, and give back the answer. There is no need for `listen`:
+
+```ts
+const answer = await app.fetch(request, { address });
+```
+
+- `address` is that of the connection. The app counts tries to sign in for each address, so never pass one that whoever asks could have written. Is there a proxy in front? Pass the address of the proxy, and name it in `core.proxies`: then its `X-Forwarded-For` counts.
+- Without an address, whatever is counted for each sender fails in production, and the log says `server.sender_unknown`. In development, the request counts as one from this computer.
+- `fetch` never rejects. After `close` it answers with 503. If the `signal` of the request is aborted, the work behind it ends.
+- In development, the app answers only requests for `localhost` with the port in `core.port`, so write the port of your server there. The first call of `fetch` writes the link that lets you in to standard error.
+
 **It leaves your process alone.** It never ends it, and never writes to standard output. Only `listen` handles SIGTERM and SIGINT: the first one closes the app or joins a `close` that runs, a second one does not wait any longer, and `close` takes these handlers away again. Your own handlers stay as they are.
 
 - **The log** goes to `log`, one line of JSON for each entry: `createApp({ folder, log: process.stdout })`. Without it, only warnings and errors are written, to standard error.
