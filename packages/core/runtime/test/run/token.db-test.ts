@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import { randomUUIDv7 } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { makeTokenStore, roleStore, TokenKeyRing } from "@unpublished/data";
-import { type Session, stored, tokenKeysOf } from "@unpublished/database";
+import { openTokenKeys, type Session, stored, tokenKeysOf } from "@unpublished/database";
 import { partsOn, tablesFor } from "../../src/open/open.ts";
 import { prepareApp } from "../../src/prepare/prepare.ts";
 import { ana, codeOf, joined, known, type Sent, started, tom } from "../support/app-with-rest.ts";
 import { production } from "../support/example-app.ts";
 import { freePort, get, run } from "../support/started-app.ts";
+import { setup } from "../support/watched-server.ts";
 
 const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
 const tickets = "/api/v1/tickets";
@@ -58,7 +59,7 @@ async function desk(t: TestContext) {
     return { id: String(made.output["id"]), secret: String(made.output["secret"]) };
   };
   const change = (what: (session: Session) => Promise<unknown>) => database.transaction(app.workspace, what);
-  return { ...app, other, otherPort: port, ask, make, change };
+  return { ...app, other, otherPort: port, ask, make, change, runner };
 }
 
 test("S-061.4 a token works until it is stopped in another process, and the history names the member and the token", async (t) => {
@@ -168,4 +169,32 @@ test("(S) S-061.3 50 requests at once with one token: each is answered, with the
     answers.map(({ status, json }) => [status, json.records?.map(({ name }: { name: string }) => name)]),
     Array(50).fill([200, ["Door"]]),
   );
+});
+
+test("(S) tokens go on while the key is replaced, and after its end at once they stop, and nobody gets one that is dead", async (t) => {
+  const { ask, make, runner, database, workspace, name, folder, variables } = await desk(t);
+  const member = await joined(database, workspace, ana, "agent");
+  const keys = await openTokenKeys({ ...setup, name });
+  t.after(() => keys.close());
+  const old = await make(member);
+  await keys.add("later");
+  // The servers have read the keys before that. In the first minute, a new token has the old seal, which all of them know.
+  const next = await make(member);
+  for (const { secret } of [old, next]) {
+    assert.equal((await ask(secret)).status, 200);
+  }
+  assert.equal(await keys.countTokens(), 2);
+
+  await keys.add("now");
+  const request = { workspaceId: workspace, asker: { kind: "member", member }, action: "core.token.create" } as const;
+  const refused = await runner.runAction({ ...request, input: { name: "shop", scope: "read" }, cause: "command" });
+  assert.equal(refused.ok || refused.code, "system.busy");
+  assert.equal(await keys.countTokens(), 2, "nothing was saved");
+  // A server that has read the keys after that.
+  const port = await freePort();
+  await run(t, folder, port, { ...variables, ...inProduction }).said("helpdesk is running\n");
+  for (const { secret } of [old, next]) {
+    const { status, body } = await get(port, tickets, { Authorization: `Bearer ${secret}` });
+    assert.deepEqual(codeOf({ status, json: JSON.parse(body) }), [401, "auth.required"]);
+  }
 });

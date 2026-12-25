@@ -96,7 +96,16 @@ export {
   type TestDatabase,
 } from "./test-database.ts";
 export { type TestServer, testServerOf } from "./test-server.ts";
-export { type FoundToken, findToken, tokenKeysOf } from "./tokens/tokens.ts";
+export {
+  type EndOfOldKeys,
+  type FoundToken,
+  findToken,
+  mayNotWrite,
+  type NewTokenKey,
+  openTokenKeys,
+  type TokenKeyTable,
+  tokenKeysOf,
+} from "./tokens/tokens.ts";
 export {
   type CallOptions,
   DatabaseError,
