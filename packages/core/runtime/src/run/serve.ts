@@ -44,7 +44,7 @@ export const byToken =
 
 const requestsAtOnce = "core.requestsAtOnce";
 /** No place among those in progress, or no connection to the database. */
-function whyRefused() {
+export function whyRefused() {
   const refusal = refusedPlace();
   return refusal === undefined
     ? refusedOfNow()

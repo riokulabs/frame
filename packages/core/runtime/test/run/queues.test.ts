@@ -4,13 +4,13 @@ import { createHmac } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { type KnownCallers, knownCallers, sealSignIn } from "@unpublished/control-plane";
 import { roleStore } from "@unpublished/data";
-import { DatabaseError, strangers } from "@unpublished/database";
+import { DatabaseError, newSignIns, strangers } from "@unpublished/database";
 import { sealed } from "../../src/run/accounts.ts";
 import { type Counts, countRequests } from "../../src/run/in-progress.ts";
 import { asStranger, enterQueue, heardOfCaller } from "../../src/run/queues.ts";
 import { inRequest } from "../../src/run/request-context.ts";
 import { databaseForRequest } from "../../src/run/request-database.ts";
-import { byToken } from "../../src/run/serve.ts";
+import { byToken, whyRefused } from "../../src/run/serve.ts";
 
 const workspaceId = "019b0000-0000-7000-8000-00000000000a";
 // Made with a key of 32 times 7: a change of how a token is written shows here.
@@ -122,29 +122,79 @@ test("(S) a server remembers of a sign-in whether it has a member here, and that
   });
 });
 
-test("(S) of those who wait for one secret, 20 count for its workspace, and any more for the strangers", async () => {
-  const lines: string[] = [];
+/** Counts that take everybody, and write down in which line each place is. */
+function linesOf() {
+  const places: string[][] = [];
   const counts: Counts = {
     begin(line) {
-      lines.push(line);
-      return { moveTo: () => {}, becomeStream: () => undefined, end: () => {} };
+      const lines = [line];
+      places.push(lines);
+      return { moveTo: (to) => lines.push(to), becomeStream: () => undefined, end: () => {} };
     },
   };
+  return { places, counts };
+}
+const asRequest = (run: () => Promise<void>) =>
+  inRequest(
+    { number: "1", signal: new AbortController().signal },
+    () => {},
+    () => asStranger(run),
+  );
+
+test("(S) of those who wait for one secret, 20 count for its workspace, and any more for the strangers", async () => {
+  const { places, counts } = linesOf();
   const entrance = { known: knownCallers(), counts };
   const caller = { secret: tokenText, workspaceId, seal: "token" } as const;
   const first = await entrance.known.enter(caller);
-  const others = Array.from({ length: 25 }, (_, index) =>
-    inRequest(
-      { number: String(index), signal: new AbortController().signal },
-      () => {},
-      () =>
-        asStranger(async () => {
-          await enterQueue(entrance, caller);
-          heardOfCaller("counts");
-        }),
-    ),
+  const others = Array.from({ length: 25 }, () =>
+    asRequest(async () => {
+      await enterQueue(entrance, caller);
+      heardOfCaller("counts");
+    }),
   );
   first.done("counts");
   await Promise.all(others);
-  assert.deepEqual(lines, [...Array(20).fill(workspaceId), ...Array(5).fill(strangers)]);
+  assert.deepEqual(
+    places.map(([begun]) => begun),
+    [...Array(20).fill(workspaceId), ...Array(5).fill(strangers)],
+  );
+});
+
+test("(S) the place goes to the line of whoever asks, as soon as that is known", async () => {
+  const { places, counts } = linesOf();
+  const entrance = { known: knownCallers(), counts };
+  const signIn = (secret: string) => ({ secret, workspaceId, seal: "sign-in" }) as const;
+  // It waits for the answer that another request gets about the same sign-in, and moves with that.
+  const first = await entrance.known.enter(signIn("one"));
+  const waiting = asRequest(async () => {
+    await enterQueue(entrance, signIn("one"));
+    assert.deepEqual(places, [[newSignIns, workspaceId]]);
+  });
+  first.done("counts");
+  await waiting;
+  // These two ask the database themselves.
+  for (const [secret, heard, line] of [
+    ["two", "counts", workspaceId],
+    ["three", "ended", strangers],
+  ] as const) {
+    await asRequest(async () => {
+      await enterQueue(entrance, signIn(secret));
+      heardOfCaller(heard);
+      assert.deepEqual([places.at(-1)?.[0], places.at(-1)?.at(-1)], [newSignIns, line], secret);
+    });
+  }
+});
+
+test("(S) whoever gets no place hears the limit that is full, and whose fault it is", async () => {
+  const caller = { secret: tokenText, workspaceId, seal: "token" } as const;
+  for (const [refusal, takesTooMuch] of [
+    ["share", true],
+    ["full", false],
+  ] as const) {
+    await asRequest(async () => {
+      assert.equal(whyRefused(), undefined);
+      assert.equal(await enterQueue({ known: knownCallers(), counts: { begin: () => refusal } }, caller), false);
+      assert.deepEqual(whyRefused(), { isShort: false, takesTooMuch, limit: "core.requestsAtOnce" });
+    });
+  }
 });
