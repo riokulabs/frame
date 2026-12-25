@@ -30,6 +30,9 @@ export interface App {
   /**
    * Finishes the requests that run, stops the plugins and closes the database. Every call waits for the same end. It rejects
    * if something could not stop in order. Also then, nothing is open any more.
+   *
+   * An app whose release became too old for its database stops by itself, and `close` rejects with that problem. A program
+   * that never calls it hears of it only in the log.
    */
   close(): Promise<void>;
 }

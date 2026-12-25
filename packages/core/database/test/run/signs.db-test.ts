@@ -56,10 +56,15 @@ const refused = { code: "database.unavailable" };
 for (const engine of engines) {
   test(`${engine}: the sign arrives while every place of the pool is taken`, async (t) => {
     const { direct, database, options } = await running(t, engine, 1);
-    const busy = poolOf(database).use((connection) => connection.query(sleeping[engine], []));
+    let isFull = true;
+    const busy = poolOf(database)
+      .use((connection) => connection.query(sleeping[engine], []))
+      .finally(() => {
+        isFull = false;
+      });
     const signs = startSigns(database, options, often);
     await until(async () => (await signsOn(direct)) === 1, "No sign came.");
-    assert.equal(await Promise.race([busy.then(() => "free"), "busy"]), "busy");
+    assert.equal(isFull, true, "The sign waited for a place in the pool.");
     await busy;
     await signs.stop();
   });
