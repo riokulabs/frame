@@ -1,10 +1,13 @@
 // Checks a provider against the promises of a capability, and helpers for tests.
 export {
   ActionError,
+  type CallOptions,
   fake,
   type TestApp,
   type TestAppOptions,
+  type TestCaller,
   type TestClient,
+  type TestMember,
   type TestSetup,
   type TestSetups,
   type TestWorkspace,

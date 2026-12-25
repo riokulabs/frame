@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { inOwnContext, inRequest, type NotAwaited, takeRejected } from "../../src/run/request-context.ts";
+import { requestOf } from "../support/request-of.ts";
 
 const reject = (error: string) => assert.ok(takeRejected(error, Promise.resolve()));
 /** Runs the code in a request, and gives what the log would get. */
-async function toldOf(run: () => Promise<void>, { signal } = new AbortController()) {
+async function toldOf(run: () => Promise<void>, caller = new AbortController()) {
   const told: NotAwaited[] = [];
-  const running = { number: "7", signal };
-  await inRequest(running, (entry) => told.push(entry), run);
+  await inRequest(requestOf("7", caller), (entry) => told.push(entry), run);
   await nextTurn();
   return told;
 }

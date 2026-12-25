@@ -45,21 +45,23 @@ interface Ending {
 }
 
 class RequestOfApp {
-  readonly #number: string;
   readonly #report: (entry: NotAwaited) => void;
   /** What the log has not got yet. */
   readonly #rejected = new Map<Promise<unknown>, Rejected>();
-  readonly signal: AbortSignal;
+  readonly #running: RunningIn;
   /** What `perRequest` made for it. */
   readonly made = new Set<Ending>();
   #isOver = false;
   #entries = 0;
   #lastEntry = 0;
 
-  constructor({ number, signal }: RunningIn, report: (entry: NotAwaited) => void) {
-    this.signal = signal;
-    this.#number = number;
+  constructor(running: RunningIn, report: (entry: NotAwaited) => void) {
+    this.#running = running;
     this.#report = report;
+  }
+
+  get signal(): AbortSignal {
+    return this.#running.signal;
   }
 
   add(promise: Promise<unknown>, moment: Moment, error: unknown): void {
@@ -91,7 +93,7 @@ class RequestOfApp {
     for (const [promise, { moment, error, isRipe }] of this.#rejected) {
       if (isRipe) {
         this.#rejected.delete(promise);
-        this.#write({ request: this.#number, ...moment.names, error });
+        this.#write({ request: this.#running.number, ...moment.names, error });
       }
     }
   }
@@ -108,8 +110,10 @@ class RequestOfApp {
 
 export interface RunningIn {
   readonly number: string;
-  /** Aborted when nobody waits for the answer any more. */
+  /** Aborted when nobody waits for the answer any more. Reading it makes it, so that is left to whoever needs one. */
   readonly signal: AbortSignal;
+  /** Called at that moment. */
+  onLeft(listener: () => void): void;
 }
 
 /** Runs all code for a request. `report` hears of each promise that nobody waited for, once that is certain. */
@@ -119,7 +123,7 @@ export async function inRequest(
   run: () => Promise<void>,
 ): Promise<void> {
   const request = new RequestOfApp(running, report);
-  running.signal.addEventListener("abort", request.over, { once: true });
+  running.onLeft(request.over);
   try {
     await moments.run({ request, names: {}, unhandled: 0 }, run);
   } finally {

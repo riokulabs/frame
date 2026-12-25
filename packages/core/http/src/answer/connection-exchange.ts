@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { CallerGone } from "./caller-gone.ts";
 import { type Answer, type Exchange, isWhole, isWithoutBody, lengthOf } from "./exchange.ts";
 import { begunPieces } from "./pieces.ts";
 
@@ -42,7 +43,7 @@ export class ConnectionExchange implements Exchange {
   /** All of a large answer was handed over, and goes out part by part. */
   #isGiven = false;
   #isClosed = false;
-  readonly #gone = new AbortController();
+  readonly #gone = new CallerGone();
 
   /**
    * In milliseconds, `closing`: how long a connection stays half open if its body was not read to the end. `taking`: after
@@ -64,7 +65,7 @@ export class ConnectionExchange implements Exchange {
       response.once("close", () => {
         this.#isClosed = true;
         if (!response.writableFinished) {
-          this.#gone.abort();
+          this.#gone.leave();
         }
         resolve();
       });
@@ -78,6 +79,14 @@ export class ConnectionExchange implements Exchange {
 
   get signal(): AbortSignal {
     return this.#gone.signal;
+  }
+
+  get hasLeft(): boolean {
+    return this.#gone.hasLeft;
+  }
+
+  onLeft(listener: () => void): void {
+    this.#gone.onLeft(listener);
   }
 
   get hasBegun(): boolean {
@@ -181,7 +190,7 @@ export class ConnectionExchange implements Exchange {
   }
 
   abort(): void {
-    this.#gone.abort();
+    this.#gone.leave();
   }
 
   cut(): void {

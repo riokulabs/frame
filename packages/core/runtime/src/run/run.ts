@@ -17,6 +17,7 @@ export {
   type CreateAppOptions,
   createApp,
 } from "./create-app.ts";
+export { type OpenApp, openApp } from "./opened-app.ts";
 export { runningInWords } from "./report.ts";
 export type { LogTarget } from "./reporter.ts";
 

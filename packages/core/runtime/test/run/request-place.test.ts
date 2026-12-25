@@ -12,8 +12,7 @@ import {
   holdForGood,
   movePlaceTo,
 } from "../../src/run/request-place.ts";
-
-const signal = new AbortController().signal;
+import { requestOf } from "../support/request-of.ts";
 
 /** A server with 10 places, and how many of them are free. */
 function server() {
@@ -21,7 +20,7 @@ function server() {
   /** One request, whose answer is over when `closed` is fulfilled. */
   const ask = (closed: Promise<void>, code: () => Promise<unknown>, tooLong = () => {}) =>
     inRequest(
-      { number: "1", signal },
+      requestOf(),
       () => {},
       async () => {
         closeWith(closed);
@@ -136,7 +135,7 @@ test("(S) whoever leaves before the place is taken leaves none behind", async ()
   for (let round = 0; round < 100; round += 1) {
     const closed = later();
     await inRequest(
-      { number: "1", signal },
+      requestOf(),
       () => {},
       async () => {
         closeWith(closed.promise);

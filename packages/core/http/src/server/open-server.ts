@@ -103,10 +103,23 @@ export interface ServerOptions<Asker>
 }
 export interface AroundRequest {
   readonly number: string;
+  /** Made when somebody reads it. */
   readonly signal: AbortSignal;
+  /** Called when nobody waits any more, and never if that was so before. */
+  onLeft(listener: () => void): void;
   /** Fulfilled when nothing more is sent, whether all of the answer was or not. */
   readonly closed: Promise<void>;
 }
+
+const aroundOf = ({ number, exchange }: RunningRequest): AroundRequest => ({
+  number,
+  get signal() {
+    return exchange.signal;
+  },
+  onLeft: (listener) => exchange.onLeft(listener),
+  closed: exchange.closed,
+});
+
 export interface HttpServer {
   /** The same answer as over a connection. It never rejects. A signal of the request that is aborted ends the work behind it. */
   fetch(request: Request, from: RequestFrom): Promise<Response>;
@@ -204,7 +217,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
       return;
     }
     running.headers = (checked.passed ?? checked.routed ?? checked.signingIn)?.headers ?? {};
-    if (checked.passed !== undefined && exchange.signal.aborted) {
+    if (checked.passed !== undefined && exchange.hasLeft) {
       // Whoever asked has left since. The code of the edge would run for nobody, and count nowhere. A route sees to that
       // itself. Nobody reads this answer, but a program that ended its own request still waits until there is one.
       const { headers, ...answer } = problemOf({ code: running.codeIfOver }, { request: number });
@@ -240,9 +253,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   function begin(exchange: Exchange): void {
     seeProxy(exchange);
     const { around = (_, run) => run() } = options;
-    requests.begin(exchange, (running) =>
-      around({ number: running.number, signal: exchange.signal, closed: exchange.closed }, () => respond(running)),
-    );
+    requests.begin(exchange, (running) => around(aroundOf(running), () => respond(running)));
   }
   const takeTurn = makeTurns({ waiting: limits.waiting, isStopping: () => isStopping });
   const servers: Server[] = [];
