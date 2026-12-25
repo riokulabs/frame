@@ -1,13 +1,14 @@
 // In which queue the code that runs now waits for a connection. A request takes its place along, so nothing between it and
 // the pool has to pass it on.
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { Place } from "./fair-queue.ts";
+import type { Place, Refused } from "./fair-queue.ts";
 
 interface Standing {
   queue: string | undefined;
   /** It had a connection already, so its work has begun. */
   isFurther: boolean;
   waitedMs: number;
+  refused?: Refused;
 }
 
 const standing = new AsyncLocalStorage<Standing>();
@@ -34,8 +35,16 @@ export function placeOfNow(): Place | undefined {
     return undefined;
   }
   const { queue, isFurther, waitedMs } = own;
-  return { queue, isFurther, waitedMs };
+  return {
+    ...{ queue, isFurther, waitedMs },
+    onRefused(refused) {
+      own.refused = refused;
+    },
+  };
 }
+
+/** Why the request that runs got no connection, if that was so. */
+export const refusedOfNow = (): Refused | undefined => standing.getStore()?.refused;
 
 /** The code that runs now has a connection. */
 export function hasBegun(): void {
@@ -43,5 +52,6 @@ export function hasBegun(): void {
   if (own !== undefined) {
     own.isFurther = true;
     own.waitedMs = 0;
+    delete own.refused;
   }
 }

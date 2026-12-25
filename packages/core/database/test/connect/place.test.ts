@@ -4,13 +4,15 @@ import { test } from "node:test";
 import { appPoolOver, type PoolWithSpare } from "../../src/connect/app-pool.ts";
 import type { Connection } from "../../src/connect/connect.ts";
 import type { Place } from "../../src/connect/fair-queue.ts";
-import { standIn, withPlace } from "../../src/connect/place.ts";
+import { refusedOfNow, standIn, withPlace } from "../../src/connect/place.ts";
 
 test("two requests at once each wait in their own queue, and further ahead once they had a connection", async () => {
   const seen: (Place | undefined)[] = [];
   const pool: PoolWithSpare = {
     async use(run, _, place) {
-      seen.push(place);
+      const { onRefused, ...shown } = place ?? {};
+      seen.push(place && (shown as Place));
+      onRefused?.({ isShort: true, takesTooMuch: false });
       return run({} as Connection);
     },
     ...{ spare: undefined as never, close: async () => {} },
@@ -36,5 +38,17 @@ test("two requests at once each wait in their own queue, and further ahead once 
     ],
     undefined,
   ]);
+  // Why it was refused stays with the request, until it gets a connection after all.
+  const refusing = appPoolOver({
+    ...pool,
+    use: async (_run, _signal, place) => place?.onRefused?.({ isShort: true, takesTooMuch: true }) as never,
+  });
+  await withPlace(async () => {
+    standIn("acme");
+    await refusing.use(async () => {});
+    assert.deepEqual(refusedOfNow(), { isShort: true, takesTooMuch: true });
+    await ask();
+    assert.equal(refusedOfNow(), undefined);
+  });
   assert.throws(() => standIn("acme"), TypeError);
 });

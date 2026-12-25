@@ -18,6 +18,8 @@ export {
   type KeyUse,
   newSignIns,
   openDatabase,
+  type Refused,
+  refusedOfNow,
   standIn,
   strangers,
   withPlace,
