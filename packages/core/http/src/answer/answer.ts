@@ -5,5 +5,6 @@ export type { Exchange } from "./exchange.ts";
 export { type LinkBase, makeLinkTo } from "./link-to.ts";
 export { headersOfAll, type OwnAnswer, problemOf } from "./problem.ts";
 export { asksWhetherReady, readyAnswer } from "./ready.ts";
+export { type WhyRefused, withReason } from "./refused.ts";
 export { RequestExchange } from "./request-exchange.ts";
 export { type CodeStatus, statusOf } from "./status.ts";

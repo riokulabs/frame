@@ -50,8 +50,7 @@ export function addToAnswers(
       return undefined;
     }
     return async (given, failed) => {
-      const records = reading();
-      const caller = callerOf({ workspaceId, asker }, { ...records, read: records.store.read });
+      const caller = callerOf({ workspaceId, asker }, reading());
       let answer = given;
       for (const extension of extensions) {
         if (answer.status >= 400) {

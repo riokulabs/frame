@@ -7,6 +7,8 @@ import {
   type OwnAnswer,
   problemOf,
   readyAnswer,
+  type WhyRefused,
+  withReason,
 } from "../answer/answer.ts";
 import { type RawRequest, type ReadRequest, readRequest } from "../request/request.ts";
 import type { Link, Visitor } from "../try-out/try-out.ts";
@@ -32,6 +34,7 @@ export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
   readonly signInAddresses?: readonly string[];
   readonly sites: Sites;
   readonly whoAsks: WhoAsks<Asker>;
+  readonly whyRefused?: WhyRefused;
   readonly meantWorkspace: FindMeantWorkspace<Asker>;
   /** In development alone. */
   readonly tryOut?: {
@@ -94,7 +97,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
     const { request, maybeStranger } = begun;
     const headers = sites.headersFor(request);
     const failed = (failure: Failure) => ({
-      answer: withHeaders(problemOf(failure, { request: moment.number }), headers),
+      answer: withHeaders(problemOf(withReason(failure, options.whyRefused), { request: moment.number }), headers),
     });
 
     const address = signInAddress(request, options.signInAddresses);

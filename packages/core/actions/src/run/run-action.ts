@@ -220,13 +220,17 @@ export async function refusalFor(
  * What an earlier request with the same key has saved, or that it still runs: steps 1 to 3, and then the key. Nothing runs,
  * and nothing is saved. Nothing comes back if nobody has used the key.
  */
-export async function savedFor(world: World, given: ActionRequest): Promise<ActionAnswer | undefined> {
+export async function savedFor(
+  world: World,
+  given: ActionRequest,
+  before?: Beforehand,
+): Promise<ActionAnswer | undefined> {
   const request = ownCopy(given);
   const action = actionOfRoute(world, request.action);
   if (action === undefined || request.key === undefined || wrongKey(request) !== undefined) {
     return undefined;
   }
-  const early = beforehandOf(world, request);
+  const early = before ?? beforehandOf(world, request);
   try {
     const { asking, ...checked } = await checkedFor(world, request, action, early);
     const repeat = repeatOf(request, checked, (world.now?.() ?? new Date()).toISOString());

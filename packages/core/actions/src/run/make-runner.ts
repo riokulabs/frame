@@ -50,7 +50,7 @@ export interface Runner {
   /** Why whoever asks may not run this action, before anybody reads what they sent. */
   refusalFor(request: Omit<ActionRequest, "input" | "key">, before?: Beforehand): Promise<ActionFailure | undefined>;
   /** The answer that an earlier request for this route saved with the same key, without running anything. */
-  savedFor(request: ActionRequest): Promise<ActionAnswer | undefined>;
+  savedFor(request: ActionRequest, before?: Beforehand): Promise<ActionAnswer | undefined>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
 }
 
@@ -136,7 +136,7 @@ export function makeRunner(
       runAction: (request, before) => runAction(world, request, { before }).catch(reasonOf),
       runRoute: (request, ofRoute, before) => runAction(world, request, { ofRoute, before }).catch(reasonOf),
       refusalFor: (request, before) => refusalFor(world, request, before).catch(reasonOf),
-      savedFor: (request) => savedFor(world, request),
+      savedFor: (request, before) => savedFor(world, request, before).catch(reasonOf),
       dryRun: (request) => dryRun(world, request),
     }),
   };

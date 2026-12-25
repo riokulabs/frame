@@ -1,6 +1,6 @@
 // Lets an edge answer one request, for the workspace and the asker that the checks found (RFC 36 rules 26 to 30 and 32).
 import type { EdgeAnswer, EdgeContext, EdgeRequest, Failure, PluginCode } from "@unpublished/contracts";
-import { checkAnswer, makeLinkTo, problemOf } from "../answer/answer.ts";
+import { checkAnswer, makeLinkTo, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
 import type { EdgeAddresses, Passed } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import type { RunningRequest } from "./running-requests.ts";
@@ -51,9 +51,10 @@ export interface CallOptions<Asker> {
   /** What the app adds at this address. For most, nothing. */
   readonly addTo?: (request: ExtendedRequest<Asker>) => AddToAnswer | undefined;
   readonly report: (entry: Answered | EdgeFault) => void;
+  readonly whyRefused?: WhyRefused;
 }
 
-export function makeCallEdge<Asker>({ signInCookies, body, contextOf, addTo, report }: CallOptions<Asker>) {
+export function makeCallEdge<Asker>({ signInCookies, body, contextOf, addTo, report, whyRefused }: CallOptions<Asker>) {
   async function withAdded(
     answer: EdgeAnswer,
     { base, path, request, workspaceId, asker }: Passed<Asker, Edge>,
@@ -70,7 +71,10 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, addTo, rep
     const rules = { signInCookies, added, routes: edge.routes ?? [] };
     const state = { isOver: false };
     const failed = (failure: Failure) =>
-      problemOf(failure, { request: number, everyActionHadKey: running.everyActionHadKey });
+      problemOf(withReason(failure, whyRefused, running.mayHaveActed), {
+        request: number,
+        everyActionHadKey: running.everyActionHadKey,
+      });
     const send = async (answer: Parameters<typeof checkAnswer>[0]) => {
       if (running.isBrokenOff) {
         return; // It has another answer already, or none.

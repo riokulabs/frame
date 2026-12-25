@@ -281,6 +281,14 @@ export function poolOver(
       return failure && saidBy(failure.error);
     },
   };
+  const gaveUp = (error: DatabaseError, before: number, refuse: () => void) => {
+    if (error.code === "database.unavailable") {
+      state.failed(before, error.cause);
+    } else {
+      state.answered();
+      refuse();
+    }
+  };
   const call = async <T>(
     run: (connection: Connection) => Promise<T>,
     signal: AbortSignal | undefined,
@@ -288,7 +296,8 @@ export function poolOver(
   ): Promise<T> => {
     const before = state.answers();
     const stops = signal === undefined ? [stop.signal] : [stop.signal, signal];
-    const turn = turnOf(asking, stops, place.waitedMs);
+    const isShort = waiting.isCrowded(place);
+    const turn = turnOf(asking, stops, { waitedMs: place.waitedMs ?? 0, isShort });
     try {
       return await withOne(run, turn, before, place);
     } catch (error) {
@@ -296,11 +305,7 @@ export function poolOver(
       // Its time was over, and nobody stopped it.
       const isGivenUp = turn.signal.aborted && !stop.signal.aborted && !signal?.aborted;
       if (isGivenUp && error === turn.signal.reason && error instanceof DatabaseError) {
-        if (error.code === "database.unavailable") {
-          state.failed(before, error.cause);
-        } else {
-          state.answered();
-        }
+        gaveUp(error, before, () => place.onRefused?.({ isShort, takesTooMuch: waiting.takesTooMuch(place.queue) }));
       }
       throw error;
     } finally {

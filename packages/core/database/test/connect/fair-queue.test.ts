@@ -203,3 +203,28 @@ test("what a request has waited before is part of its 2 seconds, and it hears th
   end();
   await Promise.all([waiting, ...busy]);
 });
+
+test("a short wait ends after 0.2 seconds, and says nothing against the server", async (t) => {
+  const { pool, pass, seen } = world(t, 1);
+  let isOver = false;
+  const loop = Array.from({ length: 60 }, async () => {
+    while (!isOver) {
+      await pool
+        .use(() => new Promise<void>((done) => setTimeout(done, 100)), undefined, { queue: "acme" })
+        .catch(() => {});
+    }
+  });
+  await pass(2500);
+  const asked = seen.asked;
+  const why: unknown[] = [];
+  const refused = assert.rejects(
+    pool.use(async () => {}, undefined, { queue: "acme", onRefused: (reason) => why.push(reason) }),
+    { code: "database.busy" },
+  );
+  await pass(250);
+  await refused;
+  assert.deepEqual([why, seen.asked], [[{ isShort: true, takesTooMuch: false }], asked]);
+  isOver = true;
+  await pass(4000);
+  await Promise.all(loop);
+});

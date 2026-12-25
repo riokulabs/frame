@@ -32,6 +32,8 @@ export type Failure = Pick<ActionFailure, "code"> &
   Partial<Omit<ActionFailure, "ok" | "code" | "request">> & {
     /** With `limit.exceeded`: when the same request can pass. It is said in the header `Retry-After`. */
     readonly retryAfterSeconds?: number;
+    /** With `limit.exceeded`: which limit, by the name of its setting. */
+    readonly limit?: string;
   };
 
 /** For one request. Whoever asks and the workspace are fixed, and the edge does not see them. */

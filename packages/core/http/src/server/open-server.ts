@@ -2,7 +2,7 @@
 import type { Server } from "node:http";
 import type { Socket } from "node:net";
 import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
-import { ConnectionExchange, type Exchange, problemOf } from "../answer/answer.ts";
+import { ConnectionExchange, type Exchange, problemOf, type WhyRefused } from "../answer/answer.ts";
 import {
   type Checked,
   type FindRoute,
@@ -81,6 +81,8 @@ export interface ServerOptions<Asker>
   /** Counts in development alone (RFC 45 rule 1). Without it, nobody can sign in with a password. */
   readonly signingIn?: { readonly accounts: Accounts; readonly sendMail: (mail: AccountMail) => Promise<void> };
   readonly report: (entry: HttpReport) => void;
+  /** Why the request that runs now got no connection to the database. */
+  readonly whyRefused?: WhyRefused;
   /** Runs everything for one request, from its checks to its answer. `signal` is aborted when nobody waits any more. */
   readonly around?: (request: AroundRequest, run: () => Promise<void>) => Promise<void>;
   /** For tests. */
@@ -125,7 +127,7 @@ function entranceOf<Asker>(
     inDevelopment && options.signingIn
       ? makeSigningIn({
           ...{ ...options.signingIn, mode: "development", port: core.port },
-          ...{ signUp: core.signUp ?? false, body, report },
+          ...{ signUp: core.signUp ?? false, body, report, whyRefused: options.whyRefused },
           senderOf,
         })
       : undefined;
@@ -189,7 +191,12 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     if (checked.passed !== undefined) {
       await callEdge(checked.passed, running);
     } else if (checked.routed !== undefined) {
-      await callRoute(checked.routed, running, { limits: body, signInCookies, senderOf });
+      await callRoute(checked.routed, running, {
+        limits: body,
+        signInCookies,
+        senderOf,
+        whyRefused: options.whyRefused,
+      });
     } else if (checked.signingIn !== undefined) {
       await signingIn?.answer(checked.signingIn, exchange, number);
     } else {
