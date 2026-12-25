@@ -73,7 +73,7 @@ Problem: 1 of 4 parts
 1. Each request, each job and each command that runs an action gets a number: 32 characters of `0-9a-f`, from `randomBytes` of Node.js. It is never taken from outside, or somebody could give two requests the same one. Whoever begins it makes the number, and hands it on as `request` in `ActionRequest` of RFC 23. `actions` makes none of its own, so all entries of one request have the same.
 2. A job also has the number of the request that promised it, in its row. Its entries have both: `request` is that of the request, `run` its own.
 3. Each answer that is a failure has the number as `request`, in `ActionFailure` of RFC 23. It takes the place of `number` there, so nobody has to read out one of two: the number of RFC 23 rule 34 is this one.
-4. The number, the workspace, the caller and the action of the moment stand in one `AsyncLocalStorage`, so the entry of a plugin's service has them too. Only the log reads them. Nothing that decides anything does.
+4. The number, the workspace, the caller and the action of the moment stand in one `AsyncLocalStorage`, so the entry of a plugin's service has them too. Only the log reads them, and [RFC 11](./0011-starting-and-stopping.md) rule 49, to see to which request an error belongs. Nothing else that decides anything does.
 
 ### The log
 
