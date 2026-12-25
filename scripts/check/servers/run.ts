@@ -5,12 +5,11 @@ import { existsSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 import { repositoryFiles } from "../files.ts";
 import { changedSince, isNeeded } from "./needed.ts";
+import { env, runFile } from "./run-file.ts";
 
 const root = join(import.meta.dirname, "../../..");
 const folder = join(root, "tests/servers");
 
-/** Next.js would send its maker how it is used. */
-const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", NODE_TEST_CONTEXT: undefined };
 function runs(name: string, program: string, args: readonly string[], cwd = root): boolean {
   const { status } = spawnSync(program, args, { cwd, env, stdio: "inherit" });
   console.log(`${status === 0 ? "ok    " : "FAILED"} ${name}`);
@@ -30,9 +29,12 @@ if (!existsSync(join(folder, "package.json"))) {
 } else if (files.length === 0) {
   throw new Error('No test file fits the patterns. Look at "test:servers" in package.json.');
 } else {
-  const passed =
+  const isReady =
     runs("install", "npm", ["ci"], folder) &&
-    runs("types", process.execPath, ["node_modules/typescript/lib/tsc.js", "--project", folder]) &&
-    runs("tests", process.execPath, ["--test", ...files]);
-  process.exitCode = passed ? 0 : 1;
+    runs("types", process.execPath, ["node_modules/typescript/lib/tsc.js", "--project", folder]);
+  const results = isReady ? files.map((file) => runFile(root, file)) : [];
+  for (const { report } of results) {
+    console.log(report);
+  }
+  process.exitCode = isReady && results.every(({ passed }) => passed) ? 0 : 1;
 }
