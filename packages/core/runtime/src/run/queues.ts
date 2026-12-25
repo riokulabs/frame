@@ -12,6 +12,7 @@ export const asStranger = <T>(run: () => T): T =>
 
 const turnOfRequest = perRequest((signal) => {
   let entered: { readonly workspaceId: string; readonly done: (heard: Heard | undefined) => void } | undefined;
+  let isOver = false;
   const heard = (answer: Heard | undefined): void => {
     if (entered === undefined) {
       return; // It has no sign-in, or the answer was there already.
@@ -25,13 +26,24 @@ const turnOfRequest = perRequest((signal) => {
   };
   return {
     async enter(known: KnownCallers, caller: Caller) {
+      if (entered !== undefined) {
+        return; // Its checks can ask twice who is there. It would wait for itself.
+      }
       const { queue, done } = await known.enter(caller, signal);
+      if (isOver) {
+        done(undefined); // It ended while it waited, and nobody else would give its turn back.
+        signal.throwIfAborted();
+        return;
+      }
       entered = { workspaceId: caller.workspaceId, done };
       standIn(queue);
     },
     heard,
     // Its caller left, or it needed no workspace: the next one with this secret asks.
-    end: async () => heard(undefined),
+    end: async () => {
+      isOver = true;
+      heard(undefined);
+    },
   };
 });
 

@@ -42,8 +42,8 @@ interface Kept {
 export function knownCallers(most = 100_000, now: () => number = () => performance.now()): KnownCallers {
   /** By hash. The one that was quiet longest comes first. */
   const kept = new Map<string, Kept>();
-  /** Fulfilled when whoever asks for this secret has heard something, or nothing. */
-  const asking = new Map<string, Promise<void>>();
+  /** The secrets for which somebody asks now, and who waits for that. */
+  const asking = new Map<string, Waiting>();
 
   const isFresh = (at: number | undefined) => at !== undefined && now() - at < keptMs;
   /** Whether it counts here. Nothing: that is not known. */
@@ -78,36 +78,106 @@ export function knownCallers(most = 100_000, now: () => number = () => performan
     dropFirst(kept, most);
   };
 
+  const goOn = (hash: string, workspaceId: string, heard: Heard | undefined) => {
+    const waiting: Waiting = asking.get(hash) ?? new Map();
+    // Of an invented secret nothing is kept, so there the next one has to ask as well.
+    const isKept = knownOf(hash, workspaceId) !== undefined;
+    const answered = heard === "ended" ? [...waiting.keys()] : [workspaceId];
+    if (!wakeThose(waiting, isKept ? answered : [])) {
+      asking.delete(hash);
+    }
+  };
+  const turnOf = (hash: string, caller: Caller, counts: boolean | undefined, asks: boolean): Turn => {
+    let isDone = false;
+    return {
+      queue: queueOf(caller, counts),
+      done(heard) {
+        if (isDone) {
+          return;
+        }
+        isDone = true;
+        if (heard !== undefined) {
+          keep(hash, caller, heard);
+        }
+        if (asks) {
+          goOn(hash, caller.workspaceId, heard);
+        }
+      },
+    };
+  };
+
   return {
     async enter(caller, signal) {
-      const hash = createHash("sha256").update(caller.secret).digest("base64");
-      for (;;) {
-        signal?.throwIfAborted();
-        const counts = knownOf(hash, caller.workspaceId);
-        const other = counts === undefined ? asking.get(hash) : undefined;
-        if (other === undefined) {
-          const over = Promise.withResolvers<void>();
-          const isFirst = counts === undefined;
-          if (isFirst) {
-            asking.set(hash, over.promise);
-          }
-          return {
-            queue: queueOf(caller, counts),
-            done(heard) {
-              if (heard !== undefined) {
-                keep(hash, caller, heard);
-              }
-              if (isFirst && asking.get(hash) === over.promise) {
-                asking.delete(hash);
-                over.resolve();
-              }
-            },
-          };
-        }
-        await unlessAborted(other, signal);
+      signal?.throwIfAborted();
+      const { secret, workspaceId } = caller;
+      const hash = createHash("sha256").update(secret).digest("base64");
+      const counts = knownOf(hash, workspaceId);
+      if (counts !== undefined) {
+        return turnOf(hash, caller, counts, false);
       }
+      const waiting = asking.get(hash);
+      if (waiting === undefined) {
+        asking.set(hash, new Map());
+        return turnOf(hash, caller, undefined, true);
+      }
+      const asks = (await waitIn(waiting, workspaceId, signal)) === "asks";
+      return turnOf(hash, caller, asks ? undefined : knownOf(hash, workspaceId), asks);
     },
   };
+}
+
+/** `asks`: it is this one's turn to ask the database. */
+type Wake = (why: "known" | "asks") => void;
+/** By workspace, because what is heard counts for one. */
+type Waiting = Map<string, Set<Wake>>;
+
+function waitIn(waiting: Waiting, workspaceId: string, signal: AbortSignal | undefined): Promise<"known" | "asks"> {
+  const { promise, resolve, reject } = Promise.withResolvers<"known" | "asks">();
+  const own = waiting.get(workspaceId) ?? new Set();
+  waiting.set(workspaceId, own);
+  own.add(resolve);
+  const leave = () => {
+    own.delete(resolve);
+    if (own.size === 0 && waiting.get(workspaceId) === own) {
+      waiting.delete(workspaceId);
+    }
+    reject(signal?.reason);
+  };
+  signal?.addEventListener("abort", leave, { once: true });
+  return promise.finally(() => signal?.removeEventListener("abort", leave));
+}
+
+/**
+ * All who wait for one of these workspaces, and one more, who asks next. The others hear nothing: with thousands of them,
+ * waking all each time would take seconds. Gives whether somebody asks.
+ */
+function wakeThose(waiting: Waiting, answered: readonly string[]): boolean {
+  for (const wake of answered.flatMap((workspaceId) => takeAll(waiting, workspaceId))) {
+    wake("known");
+  }
+  const next = takeFirst(waiting);
+  next?.("asks");
+  return next !== undefined;
+}
+
+function takeAll(waiting: Waiting, workspaceId: string): readonly Wake[] {
+  const all = [...(waiting.get(workspaceId) ?? [])];
+  waiting.delete(workspaceId);
+  return all;
+}
+
+function takeFirst(waiting: Waiting): Wake | undefined {
+  for (const [workspaceId, own] of waiting) {
+    const [first] = own;
+    if (first !== undefined) {
+      own.delete(first);
+      if (own.size === 0) {
+        waiting.delete(workspaceId);
+      }
+      return first;
+    }
+  }
+  return undefined;
 }
 
 function queueOf({ workspaceId, seal }: Caller, counts: boolean | undefined): string {
@@ -127,14 +197,4 @@ function dropFirst(map: Map<string, unknown>, most: number): void {
   if (map.size > most && first !== undefined) {
     map.delete(first);
   }
-}
-
-async function unlessAborted(promise: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
-  if (signal === undefined) {
-    return promise;
-  }
-  const { promise: aborted, reject } = Promise.withResolvers<never>();
-  const leave = () => reject(signal.reason);
-  signal.addEventListener("abort", leave, { once: true });
-  await Promise.race([promise, aborted]).finally(() => signal.removeEventListener("abort", leave));
 }

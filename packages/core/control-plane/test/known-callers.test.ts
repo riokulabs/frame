@@ -84,6 +84,28 @@ test("of 50 requests with a secret that nobody knows here, one asks at a time, a
   assert.equal((await other).queue, strangers);
 });
 
+test("(S) thousands of requests with one invented cookie are asked one by one, and cost no time while they wait", {
+  timeout: 5000,
+}, async () => {
+  const { known } = made();
+  let asked = 0;
+  let atOnce = 0;
+  const began = performance.now();
+  await Promise.all(
+    Array.from({ length: 5000 }, async (_, index) => {
+      const turn = await known.enter(invented.in(index % 2 === 0 ? acme : birch));
+      asked += 1;
+      atOnce += 1;
+      assert.deepEqual([turn.queue, atOnce], [strangers, 1]);
+      await Promise.resolve();
+      atOnce -= 1;
+      turn.done("ended");
+    }),
+  );
+  assert.equal(asked, 5000);
+  assert.ok(performance.now() - began < 1500, `${performance.now() - began} ms`);
+});
+
 test("invented secrets push out nobody, and what is kept has an end", async () => {
   const { ask } = made(100);
   await ask(token.in(acme), "ended");

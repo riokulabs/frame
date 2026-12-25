@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import type { KnownCallers } from "@unpublished/control-plane";
-import { asStranger } from "../../src/run/queues.ts";
+import { type KnownCallers, knownCallers } from "@unpublished/control-plane";
+import { asStranger, enterQueue } from "../../src/run/queues.ts";
 import { inRequest } from "../../src/run/request-context.ts";
 import { byToken } from "../../src/run/serve.ts";
 
@@ -46,4 +46,31 @@ test("(S) a server remembers what the database said of a token, and nothing of a
   ]);
   const invented = `${sealed.slice(0, -4)}AAAA`;
   assert.deepEqual(await heardOf(invented, async () => ({ code: "auth.required" })), []);
+});
+
+test("(S) a request whose checks ask twice who is there does not wait for itself, and gives its turn back", async () => {
+  const known = knownCallers();
+  const tokens = { whoAsks: async () => ({ code: "system.busy" }) } as never;
+  const whoAsks = byToken({ tokens, tokenKey }, known);
+  const caller = { secret: sealed, workspaceId, seal: "token" } as const;
+  const request = { number: "1", signal: new AbortController().signal };
+  const report = () => {};
+  await inRequest(request, report, () =>
+    asStranger(async () => {
+      await enterQueue(known, caller);
+      await enterQueue(known, caller);
+      await whoAsks({ cookies: {}, bearer: sealed });
+    }),
+  );
+  // One that ends while it waits: the next one still gets its turn.
+  const first = await known.enter(caller);
+  let waiting: Promise<void> | undefined;
+  await inRequest(request, report, () =>
+    asStranger(async () => {
+      waiting = enterQueue(known, caller);
+    }),
+  );
+  first.done(undefined);
+  await waiting;
+  assert.equal((await known.enter(caller)).queue, workspaceId);
 });
