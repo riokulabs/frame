@@ -68,7 +68,7 @@ await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.0000"
 - **`count` is a number,** and exact.
 - **`sum` is a text with every digit,** also for whole numbers, because a sum may be larger than JavaScript can hold. It has as many digits after the point as the field, and a `money` has always 4, as when it is read. The database adds up, never as a `float`. To go on calculating, `Decimal.from(sum)` takes it ([RFC 34](./0034-exact-amounts-in-code.md)).
 - **It adds up `integer`, `bigint`, `decimal` and `money`.** A `float` is refused with `input.invalid`, because two databases could give two sums.
-- **Empty values do not count.** Over nothing at all, the sum is `"0"` with the digits of the field, such as `"0.00"`, as with `Decimal.sum`. For `money` it is an empty list, or 0 in the currency that was named.
+- **Empty values do not count.** Over nothing at all, the sum is 0 with the digits of the field, such as `"0.00"`. `Decimal.sum` gives `"0"` there, because it knows no field. For `money` it is an empty list, or 0 in the currency that was named.
 - **`money` gives one amount for each currency,** by its letters from A to Z. A currency that only hidden records have is not named. With `{ currency }`, only amounts in this one count. Something that is no currency, such as `"eur"`, is `input.invalid`, and naming a currency for a field that is no `money` throws a `TypeError`.
 
 ## At the same time
