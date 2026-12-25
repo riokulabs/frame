@@ -69,3 +69,24 @@ test("an open route reads no records, also if a member calls it", async () => {
     return error.failure.code === "access.denied";
   });
 });
+
+test("(S) the code of a route gets only what reads, and cannot lock a record", async () => {
+  const asked: unknown[] = [];
+  const whole = {
+    ...records,
+    get: async (_: string, options: unknown) => void asked.push(options),
+    create: none,
+    update: none,
+    delete: none,
+  };
+  const reading = route("GET /reading", {
+    async handle({ data }) {
+      const project = (data as unknown as { project: { get(id: string, options: object): unknown } }).project;
+      await project.get("1", { select: ["name"], lock: true });
+      return Object.keys(project).sort();
+    },
+  });
+  const caller = member({ data: (() => whole) as unknown as RouteCaller["data"] });
+  assert.equal((await run(reading, ["GET", "/reading"], caller)).body, '["exists","find","findOne","get"]');
+  assert.deepEqual(asked, [{ select: ["name"] }]);
+});
