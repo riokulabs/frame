@@ -2,7 +2,7 @@
 import type { Server } from "node:http";
 import type { Socket } from "node:net";
 import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
-import { ConnectionExchange, type Exchange, problemOf, type WhyRefused } from "../answer/answer.ts";
+import { ConnectionExchange, type Exchange, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
 import {
   type Checked,
   type FindRoute,
@@ -81,6 +81,13 @@ export interface ServerOptions<Asker>
   readonly report: (entry: HttpReport) => void;
   /** Why the request that runs now got no connection to the database. */
   readonly whyRefused?: WhyRefused;
+  /**
+   * Whether there is a place for one more request in progress. It is asked after the first checks, and before the body is
+   * read or any code runs.
+   */
+  readonly mayBegin?: () => boolean;
+  /** The same for an answer that is a stream, right before its first byte. */
+  readonly mayStream?: () => boolean;
   /** Runs everything for one request, from its checks to its answer. `signal` is aborted when nobody waits any more. */
   readonly around?: (request: AroundRequest, run: () => Promise<void>) => Promise<void>;
   /** For tests. */
@@ -89,6 +96,8 @@ export interface ServerOptions<Asker>
 export interface AroundRequest {
   readonly number: string;
   readonly signal: AbortSignal;
+  /** Fulfilled when nothing more is sent, whether all of the answer was or not. */
+  readonly closed: Promise<void>;
 }
 export interface HttpServer {
   /** The same answer as over a connection. It never rejects. A signal of the request that is aborted ends the work behind it. */
@@ -186,6 +195,11 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
       return;
     }
     running.headers = (checked.passed ?? checked.routed ?? checked.signingIn)?.headers ?? {};
+    if (!("answer" in checked) && options.mayBegin?.() === false) {
+      const full = problemOf(withReason({ code: "system.busy" }, options.whyRefused), { request: number });
+      await exchange.send({ ...full, headers: { ...full.headers, ...running.headers } });
+      return;
+    }
     if (checked.passed !== undefined) {
       await callEdge(checked.passed, running);
     } else if (checked.routed !== undefined) {
@@ -194,6 +208,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
         signInCookies,
         senderOf,
         whyRefused: options.whyRefused,
+        mayStream: options.mayStream,
       });
     } else if (checked.signingIn !== undefined) {
       await signingIn?.answer(checked.signingIn, exchange, number);
@@ -205,7 +220,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     seeProxy(exchange);
     const { around = (_, run) => run() } = options;
     requests.begin(exchange, (running) =>
-      around({ number: running.number, signal: exchange.signal }, () => respond(running)),
+      around({ number: running.number, signal: exchange.signal, closed: exchange.closed }, () => respond(running)),
     );
   }
   const servers: Server[] = [];

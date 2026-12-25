@@ -6,6 +6,7 @@ import { type KnownCallers, knownCallers, sealSignIn } from "@unpublished/contro
 import { roleStore } from "@unpublished/data";
 import { DatabaseError } from "@unpublished/database";
 import { sealed } from "../../src/run/accounts.ts";
+import { countRequests } from "../../src/run/in-progress.ts";
 import { asStranger, enterQueue } from "../../src/run/queues.ts";
 import { inRequest } from "../../src/run/request-context.ts";
 import { databaseForRequest } from "../../src/run/request-database.ts";
@@ -26,9 +27,10 @@ const tokenText = `fwt_${Buffer.concat([front, seal]).toString("base64url")}`;
 async function heardOf(bearer: string, answer: () => Promise<unknown>) {
   const seen: unknown[] = [];
   const known: KnownCallers = {
+    lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
     enter: async ({ workspaceId: at, seal: by }) => ({ queue: at, done: (heard) => seen.push([at, by, heard]) }),
   };
-  const whoAsks = byToken({ tokens: { whoAsks: answer } as never, tokenKey }, known);
+  const whoAsks = byToken({ tokens: { whoAsks: answer } as never, tokenKey }, { known, counts: countRequests(1000) });
   const request = { number: "1", signal: new AbortController().signal };
   await inRequest(
     request,
@@ -57,14 +59,14 @@ test("(S) a server remembers what the database said of a token, and nothing of a
 test("(S) a request whose checks ask twice who is there does not wait for itself, and gives its turn back", async () => {
   const known = knownCallers();
   const tokens = { whoAsks: async () => ({ code: "system.busy" }) } as never;
-  const whoAsks = byToken({ tokens, tokenKey }, known);
+  const whoAsks = byToken({ tokens, tokenKey }, { known, counts: countRequests(1000) });
   const caller = { secret: tokenText, workspaceId, seal: "token" } as const;
   const request = { number: "1", signal: new AbortController().signal };
   const report = () => {};
   await inRequest(request, report, () =>
     asStranger(async () => {
-      await enterQueue(known, caller);
-      await enterQueue(known, caller);
+      await enterQueue({ known, counts: countRequests(1000) }, caller);
+      await enterQueue({ known, counts: countRequests(1000) }, caller);
       await whoAsks({ cookies: {}, bearer: tokenText });
     }),
   );
@@ -73,7 +75,7 @@ test("(S) a request whose checks ask twice who is there does not wait for itself
   let waiting: Promise<boolean> | undefined;
   await inRequest(request, report, () =>
     asStranger(async () => {
-      waiting = enterQueue(known, caller);
+      waiting = enterQueue({ known, counts: countRequests(1000) }, caller);
     }),
   );
   first.done(undefined);
@@ -86,9 +88,10 @@ async function heardOfSignIn(t: TestContext, whoAsks: () => Promise<{ user: stri
   t.mock.method(roleStore, "memberOf", async () => member);
   const seen: unknown[] = [];
   const known: KnownCallers = {
+    lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
     enter: async ({ secret, seal: by }) => ({ queue: "new sign-ins", done: (heard) => seen.push([secret, by, heard]) }),
   };
-  const accounts = sealed({ whoAsks } as never, { tokenKey, workspaceId }, known);
+  const accounts = sealed({ whoAsks } as never, { tokenKey, workspaceId }, { known, counts: countRequests(1000) });
   const read = async (_: string, run: (session: object) => unknown) => Promise.resolve().then(() => run({}));
   const database = { engine: "postgres", read } as never;
   let answer: unknown;

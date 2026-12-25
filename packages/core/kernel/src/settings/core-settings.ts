@@ -94,6 +94,7 @@ const properties: Statement["properties"] = {
   bodyLimit: { type: "integer", minimum: 1, maximum: 16 * megabyte, default: megabyte },
   workspaceHost: { type: "string", maxLength: 253, form: workspaceHost },
   workspaceHeader: { type: "boolean", default: false },
+  requestsAtOnce: { type: "integer", minimum: 10, maximum: 100_000, default: 1000 },
   signUp: { type: "boolean", default: false },
   failuresPerNetwork: { type: "integer", minimum: 1, maximum: 100_000, default: 100 },
   signUpsPerNetwork: { type: "integer", minimum: 1, maximum: 100_000, default: 5 },

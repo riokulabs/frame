@@ -3,7 +3,6 @@
 import { safeText } from "@unpublished/contracts";
 import {
   type AccountMail,
-  type KnownCallers,
   makeAccounts,
   readSignIn,
   removeEndedTries,
@@ -15,7 +14,7 @@ import type { ServerOptions } from "@unpublished/http";
 import { authProviderOf } from "@unpublished/kernel";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
-import { enterQueue, heardOfCaller } from "./queues.ts";
+import { type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import { reached } from "./reached.ts";
 
 interface SigningIn extends NonNullable<ServerOptions<unknown>["signingIn"]> {
@@ -27,7 +26,7 @@ interface SigningIn extends NonNullable<ServerOptions<unknown>["signingIn"]> {
 export function signingInOf(
   { app }: PreparedApp,
   open: OpenedDatabase | undefined,
-  known: KnownCallers,
+  entrance: Entrance,
   tell: (mail: string) => void,
 ): SigningIn | undefined {
   const check = authProviderOf(app);
@@ -43,7 +42,7 @@ export function signingInOf(
   });
   return {
     end: removeEndedTries(tries),
-    accounts: { ...accounts, ...sealed(accounts, open, known) },
+    accounts: { ...accounts, ...sealed(accounts, open, entrance) },
     sendMail: async (mail) => tell(inWindow(app.config.app, mail)),
   };
 }
@@ -54,7 +53,7 @@ type Accounts = SigningIn["accounts"];
 export function sealed(
   { finish, signIn, signOut, whoAsks }: Accounts,
   { tokenKey: key, workspaceId }: Pick<OpenedDatabase, "tokenKey" | "workspaceId">,
-  known: KnownCallers,
+  entrance: Entrance,
 ): Pick<Accounts, "finish" | "signIn" | "signOut" | "whoAsks"> {
   const secretIn = (text: string | undefined) => (text === undefined ? undefined : readSignIn(text, key).secret);
   const withSeal = <Given extends { readonly secret: string }>(given: Given): Given => ({
@@ -74,7 +73,7 @@ export function sealed(
     async whoAsks(text) {
       const { secret, isSealed } = readSignIn(text, key);
       // The app has one workspace, whatever a request calls it.
-      if (!(await enterQueue(known, { secret, workspaceId, seal: isSealed ? "sign-in" : "none" }))) {
+      if (!(await enterQueue(entrance, { secret, workspaceId, seal: isSealed ? "sign-in" : "none" }))) {
         throw new WorkspaceError(undefined);
       }
       try {

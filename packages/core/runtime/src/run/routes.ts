@@ -47,6 +47,7 @@ import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
 import { nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
+import { duringRequest, type RunsOn } from "./request-place.ts";
 
 export interface RouteFailure {
   /** As the log names it. */
@@ -57,6 +58,8 @@ export interface RouteFailure {
   readonly known?: KnownCause;
 }
 export interface RouteOptions {
+  /** Its code still runs 10 minutes after the end of the answer. */
+  readonly runsOn: (whose: RunsOn) => void;
   /** Something that its author should know, in development. */
   readonly warn: (warning: EntryProblem) => void;
   readonly show: (error: unknown) => ShownError;
@@ -152,7 +155,7 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
 
 function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
   const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
-  const { show, report } = options;
+  const { show, report, runsOn } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
@@ -174,27 +177,29 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
       const caller = member &&
         records &&
         runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
-      return runWithRules(found, {
-        request,
-        life,
-        collections,
-        services,
-        rules,
-        keepingIgnored,
-        counts,
-        who: () => countedAs(member?.asker, () => request.sender()),
-        ...(caller && { caller, workspace: member.workspaceId }),
-        now: new Date().toISOString(),
-        statusOf: (code) => statusOf(code).status,
-        failed(error, rule) {
-          const { failure, isFault, known } = whatFailed(error);
-          if (isFault) {
-            const name = rule && { rule: ruleInLog(rule) };
-            report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
-          }
-          return failure;
-        },
-      });
+      const run = () =>
+        runWithRules(found, {
+          request,
+          life,
+          collections,
+          services,
+          rules,
+          keepingIgnored,
+          counts,
+          who: () => countedAs(member?.asker, () => request.sender()),
+          ...(caller && { caller, workspace: member.workspaceId }),
+          now: new Date().toISOString(),
+          statusOf: (code) => statusOf(code).status,
+          failed(error, rule) {
+            const { failure, isFault, known } = whatFailed(error);
+            if (isFault) {
+              const name = rule && { rule: ruleInLog(rule) };
+              report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
+            }
+            return failure;
+          },
+        });
+      return duringRequest(run, () => runsOn({ route: nameInLog }));
     },
     failed(error) {
       report({ route: nameInLog, error: show(error), ...(error instanceof RefusedAnswer && { known: error }) });
