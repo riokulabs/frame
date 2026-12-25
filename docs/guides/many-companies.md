@@ -1,0 +1,40 @@
+# One app for many companies
+
+An app has one company from its first start, and you never have to think about it. This page is for an app that serves several customers. Each of them is a **workspace**: it has its own records, members and history, and sees nothing of the others.
+
+**Not built yet:** the app does not start with many companies in this release. You can set it up, make companies and add members with the commands below.
+
+## Switch it on
+
+1. Make another database on the same server, and leave it empty. It gets the list of companies, the accounts of all people and the keys for tokens. The records stay where they are.
+2. Name it in the settings, beside the ones that you have:
+
+   ```sh
+   APP__CORE__WORKSPACES=many
+   APP__CORE__CONTROL_DATABASE_NAME=desk_control
+   ```
+
+3. **Stop every server of the app.** The next step refuses to run while one of them lives. One that was killed counts for a minute more.
+4. Run `migrate expand`. If your app had one company until now, its list, accounts and keys move over. The company keeps its ID and is called `default`. Nobody has to sign in again, and every token goes on.
+
+If step 4 is stopped, start it again. Until it has ended, the old state counts, and the app still works with one company.
+
+## Make a company
+
+```sh
+workspace create acme
+member add --workspace=acme --roles=owner
+```
+
+A name has small letters, digits and hyphens, begins with a letter, and has 63 characters at most. If the first command is stopped, run it again with the same name: it goes on where it was. In this release, `member add` works only with a database for development.
+
+## What you may meet
+
+| Code                       | What it means                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `migration.still_in_use`   | A server of the app still runs. Stop it, and run `migrate expand` again                              |
+| `workspace.list_elsewhere` | The app was switched to many companies, and the settings say `one`, or name another control database |
+| `workspace.other_app`      | Two apps name the same control database, or the database with the records had another name before    |
+| `workspace.moved_before`   | The database with the records comes from a backup of before the switch. Put back a later one         |
+
+**Back up both databases together.** The one with the records knows the people only by their IDs.
