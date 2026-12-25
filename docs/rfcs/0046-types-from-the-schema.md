@@ -10,7 +10,7 @@ Decisions used: DAT-04 (Agreed); DEV-05 (Recommended)
 
 ## Summary
 
-The framework writes the names of an app's collections, and later their fields, into one file for TypeScript. From then on, `ctx.data("custmer")` is an error in the editor, and not only when the action runs. An app without the file works as before. With it, only code changes that was not certain before: a name of a collection in a variable of the type `string` (rule 4), and in the second step a relation that may be hidden (rule 17).
+The framework writes the names of an app's collections, and later their fields, into one file for TypeScript. From then on, `ctx.data.custmer` is an error in the editor, and not only when the action runs. An app without the file works as before. With it, only code changes that was not certain before: a name of a collection in a variable of the type `string` (rule 4), and in the second step a relation that may be hidden (rule 17).
 
 It comes in two steps: names first (rules 1 to 14), fields second (rules 15 to 21).
 
@@ -33,14 +33,14 @@ declare module "@scope/sdk" {
 `tsconfig.json` of the app has `"include": ["**/*.ts", ".types/**/*"]`. Then the editor says about an action:
 
 ```
-ctx.data("custmer")
-Argument of type '"custmer"' is not assignable to parameter of type '"core.member" | "customer" | "ticket"'.
+ctx.data.custmer
+Property 'custmer' does not exist on type 'Data'. Did you mean 'customer'?
 ```
 
 After the second step, this does not compile either, because a ticket has no field `subjekt`:
 
 ```ts
-await ctx.data("ticket").update(id, { subjekt: "Printer on fire" }, { version });
+await ctx.data.ticket.update(id, { subjekt: "Printer on fire" }, { version });
 ```
 
 ## Rules
@@ -48,9 +48,9 @@ await ctx.data("ticket").update(id, { subjekt: "Printer on fire" }, { version })
 ### Names
 
 1. `Registry` is an empty interface in `contracts`, which `sdk` passes on. An app adds its collections to it with `declare module "@scope/sdk"`, as a plugin does with `Capabilities`.
-2. As long as `Registry` is empty, `ctx.data` takes every text, as today.
-3. Otherwise it takes only the names in `Registry`: in an action, in a before hook and in an inside hook.
-4. `sdk` gives the type `CollectionName`. Code that has a name in a variable uses it, because a `string` does not compile once `Registry` has a name.
+2. A collection is a property of `ctx.data`, such as `ctx.data.ticket`, and `ctx.data["csat.survey"]` for one of a plugin. As long as `Registry` is empty, every name is one.
+3. Otherwise only the names in `Registry` are: in an action, in a before hook and in an inside hook.
+4. `sdk` gives the type `CollectionName`. Code that has a name in a variable uses it, because a `string` does not compile once `Registry` has a name. If the name can be one of several, it says that any fields will do, `(ctx.data[name] as Collection).get(id)`, because the fields of each are different.
 5. This changes types alone. Nothing changes at run time: `ctx.data` tests the name as before, also in an app that nobody compiles.
 
 ### The file
@@ -81,8 +81,9 @@ await ctx.data("ticket").update(id, { subjekt: "Printer on fire" }, { version })
 // contracts, and through it sdk
 export interface Registry {}
 export type CollectionName = keyof Registry extends never ? string : keyof Registry & string;
-export type ReadAccess = <N extends CollectionName>(collection: N) => ReadOf<N>; // step 1: ReadCollection
-export type DataAccess = <N extends CollectionName>(collection: N) => CollectionOf<N>; // step 1: Collection
+// While `Registry` is empty, both are { readonly [name: string]: … } with a collection without fields.
+export type ReadData = { readonly [N in CollectionName]: ReadOf<N> };
+export type Data = { readonly [N in CollectionName]: CollectionOf<N> };
 
 // step 2
 export interface Entry {
@@ -155,6 +156,7 @@ Not tried: a collection from a real plugin, reading 500 schema files, and an edi
 ## Changes to other RFCs
 
 - **RFC 20:** `writeTypes`, rule 14 for `runApp`, and `mode?: AppMode` in both forms of `Prepared` for an app.
+- **RFC 23 and 43:** the code of an author gets `Data` or `ReadData`. `DataAccess` and `ReadAccess`, functions that take the name, stay inside the framework. Older examples still show `ctx.data("ticket")`, which is `ctx.data.ticket` since [RFC 58](./0058-routes.md).
 - **RFC 24:** the types of `ReadAccess` and `DataAccess`. Its example hands `ticket.customer` to `add`. From the second step on, it has to ask first whether that is a `string`.
 - **RFC 26:** `tsconfig.json` of a new app has the two entries of the example under `include`.
 - The page on types, SDK, errors and documentation says one file for each collection, and that plugins add to `Registry`. It changes in a PR of its own.
