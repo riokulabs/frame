@@ -1,15 +1,18 @@
 // `key new tokens` on each server: the real program, as a process of its own.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openDatabase, tokenKeysOf } from "@unpublished/database";
+import { type Database, openDatabase, tokenKeysOf } from "@unpublished/database";
 import { addressOf, appAfter, host, port, setup } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
 
 test("(S) it makes a key and never shows one, and ends the others only with a yes that names the database", async (t) => {
+  let database: Database | undefined;
+  // What is registered first runs first, and PostgreSQL drops no database that somebody uses.
+  t.after(() => database?.close());
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
-  const database = await openDatabase({ ...setup, name, max: 1 });
-  t.after(() => database.close());
-  const keys = () => tokenKeysOf(database, true);
+  const open = await openDatabase({ ...setup, name, max: 1 });
+  database = open;
+  const keys = () => tokenKeysOf(open, true);
   const shown: string[] = [];
   const run = async (...args: string[]) => {
     const { status, stdout, stderr } = await runBeside(app, ["key", "new", ...args], addressOf(name));

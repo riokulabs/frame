@@ -15,12 +15,16 @@ import { askServer } from "../support/tables-on-server.ts";
 const day = 86_400_000;
 
 async function open(t: TestContext, engine: Engine) {
+  const closing: (() => Promise<void>)[] = [];
+  // What is registered first runs first, and PostgreSQL drops no database that somebody uses.
+  t.after(() => Promise.all(closing.map((close) => close())));
   const options = await emptyDatabase(t, engine);
   const history = await historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
   assert.ok((await expand({ database: options, history })).ok);
   const keys = await openTokenKeys(options);
+  closing.push(keys.close);
   const database = await openDatabase({ ...options, max: 1 });
-  t.after(() => Promise.all([keys.close(), database.close()]));
+  closing.push(() => database.close());
   /** By their IDs, the newest first, with a mark for the one that seals. */
   const counting = async () =>
     (await tokenKeysOf(database, true)).map(({ id, canSeal }) => (canSeal ? `${id} seals` : id));

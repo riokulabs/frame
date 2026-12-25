@@ -9,6 +9,7 @@ import { openTokenKeys, type Session, stored, tokenKeysOf } from "@unpublished/d
 import { partsOn, tablesFor } from "../../src/open/open.ts";
 import { prepareApp } from "../../src/prepare/prepare.ts";
 import { ana, codeOf, joined, known, type Sent, started, tom } from "../support/app-with-rest.ts";
+import { atEnd } from "../support/at-end.ts";
 import { production } from "../support/example-app.ts";
 import { freePort, get, run } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
@@ -175,7 +176,7 @@ test("(S) tokens go on while the key is replaced, and after its end at once they
   const { ask, make, runner, database, workspace, name, folder, variables } = await desk(t);
   const member = await joined(database, workspace, ana, "agent");
   const keys = await openTokenKeys({ ...setup, name });
-  t.after(() => keys.close());
+  atEnd(t, keys.close);
   const old = await make(member);
   await keys.add("later");
   // The servers have read the keys before that. In the first minute, a new token has the old seal, which all of them know.
