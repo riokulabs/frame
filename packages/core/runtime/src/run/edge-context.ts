@@ -4,7 +4,7 @@ import type { Asker } from "@unpublished/access";
 import type { Runner } from "@unpublished/actions";
 import type { Described, Failure, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
-import { DataError, roleStore } from "@unpublished/data";
+import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedOf } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
@@ -20,6 +20,9 @@ export interface Edges {
   readonly runner?: Runner;
 }
 type At = Parameters<Ways["contextOf"]>[1];
+interface ReadingRequest extends RequestDatabase {
+  readonly store: ReturnType<typeof makeRecordStore>;
+}
 
 /** The log says whose code did not wait for something. */
 const named =
@@ -48,10 +51,15 @@ export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, repo
   }
   const { database, workspaceId, markKeys, tokens } = open;
   const { principalsOf } = roleStore;
-  const parts = partsOn(database, app, tablesFor(app, app.database.engine), {
+  const tables = tablesFor(app, app.database.engine);
+  const parts = partsOn(database, app, tables, {
     ...{ principalsOf, report, markKeys, tokens, inOwnContext },
   });
-  const reading = perRequest((signal) => databaseForRequest(database, signal));
+  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog };
+  const reading = perRequest((signal) => {
+    const request = databaseForRequest(database, signal);
+    return { ...request, store: makeRecordStore(request.database, ofRecords) };
+  });
   // Once for each edge: it may keep what it makes of this.
   const described = new Map(
     app.app.plugins
@@ -93,7 +101,7 @@ function describedFor({ app, model, actions, byRoute }: PreparedApp, name: strin
 
 function contextFor(
   { app, actions, byRoute }: PreparedApp,
-  { runner, finder, reading }: Pick<AppParts, "runner" | "finder"> & { readonly reading: RequestDatabase },
+  { runner, finder, reading }: Pick<AppParts, "runner" | "finder"> & { readonly reading: ReadingRequest },
   { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },
 ): GivenContext {
   const { workspaceId, asker } = at;
@@ -102,13 +110,14 @@ function contextFor(
     ...{ settings: own.settings, actions: forEdges({ actions, byRoute }), described, failureOf },
     use: (capability) => own.use(capability),
     async run(action, input, repeatKey) {
-      await reading.renew();
+      const request = { workspaceId, asker, cause: "request", action, input } as const;
       try {
-        return await runner.runAction({
-          ...{ workspaceId, asker, cause: "request", action, input },
-          ...(repeatKey === undefined ? {} : { key: repeatKey }),
-        });
+        return await runner.runAction(
+          { ...request, ...(repeatKey !== undefined && { key: repeatKey }) },
+          reading.beforehand(reading.store, at),
+        );
       } finally {
+        // The next question sees what was saved.
         await reading.renew();
       }
     },

@@ -8,14 +8,15 @@ import { findingIn } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
 import { type About, type Updating, update } from "./apply.ts";
 import { create } from "./create.ts";
-import { eventsOf } from "./events.ts";
+import { eventsOf, mostEvents } from "./events.ts";
 import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { writeJobs } from "./jobs.ts";
+import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
 import { changeableIn, collectionIn } from "./places.ts";
-import { type NewRecord, readableOf } from "./rights.ts";
+import { type NewRecord, type NextRecord, readableOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, Emitted, PartAccess, Save } from "./save.ts";
 import { type Move, moveOf } from "./transition.ts";
 import { type PartOf, sightings } from "./versions.ts";
@@ -28,13 +29,20 @@ interface Options {
   readonly catalog: readonly CatalogAction[];
 }
 
+interface WrittenRecord {
+  readonly kind: "create" | "update";
+  readonly record: NextRecord;
+}
+
 /** What one try has done so far, in memory. */
 interface Try extends Updating {
   readonly access: Options["access"];
-  /** By ID. One that was changed since is not here. */
-  readonly made: Map<string, NewRecord>;
+  /** By ID, each new and each changed record as it is now. */
+  readonly written: Map<string, WrittenRecord>;
   /** Everything that changes something goes through here, so that the history has all of it. */
   readonly during: <T>(work: () => Promise<T>) => Promise<T>;
+  /** Changes of one record come one after another, also if the code waits for none of them: each begins with the last. */
+  readonly inTurn: <T>(id: string, work: () => Promise<T>) => Promise<T>;
 }
 
 /** Begins each try with nothing in memory. `session` has to be that of a transaction. */
@@ -45,7 +53,8 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     const seen = sightings();
     const { checkMany, ...history } = counting(collect());
     const finals = finalsOf(place);
-    const made: Try["made"] = new Map();
+    const written: Try["written"] = new Map();
+    const known = knownIn(place);
     const parts: ChangePart[] = [];
     const bearersOf: (readonly Principal[])[] = [];
     /** Those of the transitions. */
@@ -53,7 +62,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     const { during, end } = untilEnd();
     const late = new Set<string>();
     const locks = seen.noting(locksOf(place));
-    const own: Try = { ...place, head, history, locks, seen, finals, made, during, late };
+    const own: Try = { ...place, head, history, locks, seen, finals, written, known, during, inTurn: turns(), late };
     const save: Save = {
       part(part, bearers): PartAccess {
         let repeated = false;
@@ -82,7 +91,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
       },
       async load(named) {
         const since = seen.now();
-        const loaded = await loadNamed(place, own.locks, head.action, named);
+        const loaded = await loadNamed({ ...place, known }, own.locks, head.action, named);
         const { locked, asked } = loaded;
         if (loaded.late !== undefined) {
           late.add(loaded.late);
@@ -90,15 +99,18 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         seen.loaded(locked, since);
         asked.forEach(finals.asked);
       },
-      changed: (readers) => [...made.values()].flatMap((record) => changeFor(access, readers, record)),
+      changed: (readers) => [...written.values()].flatMap((one) => changeFor(access, readers, one)),
       async end(events, jobs = []) {
         end();
         checkMany();
         await finals.check();
         const runs = history.runs();
-        const written = await eventsOf(place, { bearers: bearersOf, runs }, [...moved, ...events]);
-        if (runs.length + written.length > 0) {
-          await writeHistory(session, head, parts, runs, written);
+        if (moved.length + events.length > mostEvents) {
+          throw new RangeError(`One action names ${mostEvents} events at most, with those of its steps.`);
+        }
+        const told = await eventsOf(place, { bearers: bearersOf, runs }, [...moved, ...events]);
+        if (runs.length + told.length > 0) {
+          await writeHistory(session, head, parts, runs, told);
         }
         await writeJobs(session, head.newId, jobs);
       },
@@ -171,7 +183,7 @@ function recordsOf(
   part: PartOf,
   bearers: readonly Principal[],
 ): Records {
-  const { during, head, history, locks, made, seen, session } = own;
+  const { during, head, history, locks, written, seen, session } = own;
   return {
     // It does not count as reading a record, so a change of one needs its version (rule 14).
     ...findingIn({ ...own, from: collection.name, bearers, now: head.now, inSession: (work) => work(session) }),
@@ -193,7 +205,7 @@ function recordsOf(
           return created.repeated;
         }
         const { record } = created;
-        made.set(record.id, record);
+        written.set(record.id, { kind: "create", record });
         history.add(entryOf(record, part.place));
         return { id: record.id, version: 1 };
       }),
@@ -201,19 +213,40 @@ function recordsOf(
 }
 
 const changed = (own: Try, about: About, values: RecordValues, seen: Seen) =>
-  own.during(async () => {
-    const version = await update(own, about, values, seen);
-    // Whoever asks for it with `get` has the answer for what it is now.
-    own.made.delete(about.id);
-    return { version };
-  });
+  own.during(() =>
+    own.inTurn(about.id, async () => {
+      const version = await update(own, about, values, seen);
+      const current = own.known.afterChange(about);
+      if (current !== undefined) {
+        const { kind = "update" } = own.written.get(about.id) ?? {};
+        own.written.set(about.id, { kind, record: recordOf(about.collection, current) });
+      }
+      return { version };
+    }),
+  );
+
+function turns(): Try["inTurn"] {
+  const last = new Map<string, Promise<unknown>>();
+  return (id, work) => {
+    const own = (last.get(id) ?? Promise.resolve()).then(work);
+    last.set(
+      id,
+      own.catch(() => {}),
+    );
+    return own;
+  };
+}
 
 const entryOf = ({ collection, id, filled }: NewRecord, part: number): RecordChange => ({
   ...{ collection, id, kind: "create", version: 1, part },
   fields: filled.map(({ field, value }) => ({ field, old: null, now: value as Json })),
 });
 
-function changeFor(access: Options["access"], readers: readonly Principal[], record: NewRecord): Change[] {
+function changeFor(
+  access: Options["access"],
+  readers: readonly Principal[],
+  { kind, record }: WrittenRecord,
+): Change[] {
   const readable = readableOf(access, readers, record);
   if (readable === undefined) {
     return [];
@@ -226,5 +259,5 @@ function changeFor(access: Options["access"], readers: readonly Principal[], rec
       return [name, state ?? (field.type === "relation" && value !== null ? { unavailable: true } : value)];
     }),
   );
-  return [{ collection: { owner, id }, id: record.id, kind: "create", version: 1, after }];
+  return [{ collection: { owner, id }, id: record.id, kind, version: Number(record.system["version"]), after }];
 }

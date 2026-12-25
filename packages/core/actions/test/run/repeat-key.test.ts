@@ -106,6 +106,10 @@ test("(S) the answer of a route is given again only to whoever may still read ea
   // This one said that its answer is not to be kept.
   assert.equal((await ask("k2")).ok, true);
   assert.equal(codeOf(await ask("k2")), "request.replay_unavailable");
+  // 1 MB is kept, and one byte more is not.
+  const [largest, larger] = ["a".repeat(1_048_576), "a".repeat(1_048_577)];
+  assert.deepEqual([(await ask("k3", largest)).ok, (await ask("k3")).ok], [true, true]);
+  assert.deepEqual([(await ask("k4", larger)).ok, codeOf(await ask("k4"))], [true, "request.replay_unavailable"]);
   isHidden = true;
   const refused = await ask("k1");
   assert.equal(codeOf(refused), "request.replay_unavailable");

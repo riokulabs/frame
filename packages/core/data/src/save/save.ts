@@ -6,6 +6,7 @@ export { DataError, notYet } from "../error.ts";
 export type { About, Changing } from "./apply.ts";
 export { savesOf } from "./begin.ts";
 export { restrictedIn } from "./current.ts";
+export { mostEvents } from "./events.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
 export { loadedFor } from "./loaded.ts";
