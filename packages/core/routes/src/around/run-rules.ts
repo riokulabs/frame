@@ -1,9 +1,9 @@
 // Runs the rules around a route from the outside in, and the route in their middle.
 import type { AroundAnswer, AroundCode, AroundInput, Failure, RouteData, RouteVisitor } from "@unpublished/contracts";
 import { readingMethods } from "../address.ts";
-import { type RouteAnswer, RouteRefusal, routeAnswerFrom, UnsendableAnswer } from "../answer.ts";
+import { type RouteAnswer, RouteRefusal, routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
 import type { FoundRoute } from "../router.ts";
-import { type RouteRun, readingFor, runRoute } from "../run-route.ts";
+import { lacksScope, type RouteRun, readingFor, runRoute } from "../run-route.ts";
 import type { KnownRule } from "./read-rule.ts";
 import { covers } from "./rule-address.ts";
 
@@ -30,8 +30,8 @@ export interface RuledRun extends RouteRun {
 /** It never rejects. */
 export function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOutcome> {
   const { route, path } = found;
-  // Without a caller, a route for members refuses by itself, and no rule hears of it.
-  const isKnown = route.isOpen || run.caller !== undefined;
+  // Without a caller who may ask at all, a route for members refuses by itself, and no rule hears of it.
+  const isKnown = route.isOpen || (run.caller !== undefined && !lacksScope(route, run.caller));
   const rules = isKnown ? run.rules.filter(({ address }) => covers(address, route.address, path)) : [];
   let hasBegun = false;
   const handle = (input: object) => {
@@ -137,7 +137,8 @@ async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome
       throw thrown.error;
     }
     if (value === undefined || value === shown) {
-      return withoutKeeping({ ...outcome, headers: headersFrom(shown) }, outcome.headers ?? {}, options);
+      const passedOn = withoutKeeping({ ...outcome, headers: headersFrom(shown) }, outcome.headers ?? {}, options);
+      return passedOn.failure === undefined ? safeAsPage(passedOn) : passedOn;
     }
     const answer = withoutKeeping(routeAnswerFrom(value), {}, options);
     await letGo(outcome);
@@ -184,7 +185,7 @@ function headersFrom({ headers }: AroundAnswer): RouteAnswer["headers"] {
   return Object.fromEntries(entries.map(([name, value]) => [name.toLowerCase(), value]));
 }
 
-const saysHowLong = /(?:^|-)(?:cache|surrogate)-control$/u;
+const saysHowLong = /(?:^|-)(?:cache|surrogate|edge)-control$|(?:^|-)expires$/u;
 
 /** An answer that belongs to one caller must never be kept for others because of a rule that did not think of it. */
 function withoutKeeping<Outcome extends RuledOutcome>(

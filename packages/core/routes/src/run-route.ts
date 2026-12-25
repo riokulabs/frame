@@ -93,11 +93,16 @@ async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRou
   return checkedInput("body", body, read.value);
 }
 
-async function checkCaller({ address, roles }: FoundRoute["route"], caller: RouteCaller | undefined): Promise<void> {
+/** For a token that may only read, a route that may change something does not exist, and neither do the rules around it. */
+export const lacksScope = ({ address }: FoundRoute["route"], { mayOnlyRead }: RouteCaller): boolean =>
+  mayOnlyRead && !readingMethods.includes(address.method);
+
+async function checkCaller(route: FoundRoute["route"], caller: RouteCaller | undefined): Promise<void> {
+  const { roles } = route;
   if (caller === undefined) {
     throw new RouteRefusal({ code: "auth.required" });
   }
-  if (caller.mayOnlyRead && !readingMethods.includes(address.method)) {
+  if (lacksScope(route, caller)) {
     throw new RouteRefusal({ code: "auth.missing_scope", message: "This token may only read." });
   }
   if (roles !== undefined) {

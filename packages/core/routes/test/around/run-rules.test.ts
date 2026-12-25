@@ -14,7 +14,12 @@ const accountant: RouteCaller = {
 const statuses: Readonly<Record<string, number>> = { "access.denied": 403 };
 
 /** The rules stand in one file, in this order. `address` has the method in front. */
-async function ask(rules: readonly AroundDefinition[], definition: RouteDefinition, address = definition.name) {
+async function ask(
+  rules: readonly AroundDefinition[],
+  definition: RouteDefinition,
+  address = definition.name,
+  caller = accountant,
+) {
   const entries = rules.map((rule) => ({
     kind: "around",
     name: rule.name,
@@ -33,7 +38,7 @@ async function ask(rules: readonly AroundDefinition[], definition: RouteDefiniti
     collections: [],
     services: noServices,
     rules: aroundKind.prepare(entries, app).around(found.route),
-    ...(!found.route.isOpen && { caller: accountant, workspace: "w1" }),
+    ...(!found.route.isOpen && { caller, workspace: "w1" }),
     now: "2026-12-25T09:00:00.000Z",
     statusOf: (code) => statuses[code] ?? 500,
     failed(error) {
@@ -123,19 +128,39 @@ test("a rule that forgets next, calls it twice or fails after it: the caller hea
   }
 });
 
+test("no rule runs for a token that may only read, where the route may change something", async () => {
+  const caller = { ...accountant, mayOnlyRead: true };
+  const definition = route("POST /a", { roles: ["accountant"], handle: () => assert.fail("The route ran.") });
+  const { outcome } = await ask([around("*", () => "the rule ran")], definition, "POST /a", caller);
+  assert.equal(outcome.failure?.code, "auth.missing_scope");
+});
+
+test("an answer that a rule makes into a page cannot run scripts either", async () => {
+  const page = around("*", async (_, next) => {
+    const { headers } = await next();
+    headers["Content-Type"] = "text/html";
+    delete headers["content-security-policy"];
+  });
+  const { outcome } = await ask([page], open());
+  const policy = "script-src 'none'; object-src 'none'; base-uri 'none'";
+  assert.deepEqual(outcome.headers, { "content-type": "text/html", "content-security-policy": policy });
+});
+
 test("how long an answer may be kept is said by a rule only for open routes that do not ask who is there", async () => {
   const keep = around("*", async (_, next) => {
     (await next()).headers["Cache-Control"] = "public";
   });
-  const instead = around("*", () => reply("x", { headers: { "CDN-Cache-Control": "public" } }));
+  const kept = { "CDN-Cache-Control": "public", Expires: "0", "Edge-Control": "x", "X-Accel-Expires": "9" };
+  const instead = around("*", () => reply("x", { headers: kept }));
   const own = () => reply("x", { headers: { "cache-control": "private" } });
   const keptWith = async (rule: AroundDefinition, definition: RouteDefinition) => {
     const { outcome, ignored } = await ask([rule], definition);
-    return [outcome.headers?.["cache-control"], outcome.headers?.["cdn-cache-control"], ignored];
+    const names = Object.keys(outcome.headers ?? {}).filter((name) => name !== "content-type");
+    return [names, outcome.headers?.["cache-control"], ignored];
   };
-  assert.deepEqual(await keptWith(keep, open()), ["public", undefined, 0]);
-  assert.deepEqual(await keptWith(keep, route("GET /a", { handle: own })), ["private", undefined, 1]);
-  assert.deepEqual(await keptWith(instead, route("GET /a", { handle: own })), [undefined, undefined, 1]);
+  assert.deepEqual(await keptWith(keep, open()), [["cache-control"], "public", 0]);
+  assert.deepEqual(await keptWith(keep, route("GET /a", { handle: own })), [["cache-control"], "private", 1]);
+  assert.deepEqual(await keptWith(instead, route("GET /a", { handle: own })), [[], undefined, 1]);
   const asks = route("GET /a", { from: "anyone", who: "optional", handle: own });
-  assert.deepEqual(await keptWith(keep, asks), ["private, no-store", undefined, 1]);
+  assert.deepEqual(await keptWith(keep, asks), [["cache-control"], "private, no-store", 1]);
 });
