@@ -1,6 +1,7 @@
 // RFC 24 rules 10 to 17 and 56 on a server: nobody overwrites a change that they have not seen.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Seen } from "@unpublished/contracts";
 import { openDatabase } from "@unpublished/database";
 import { engine } from "../support/database.ts";
@@ -141,18 +142,36 @@ test(`${engine}: whoever has another version than that of now holds nobody up, a
       run(build.updateTable("ticket").set({ version }).where("workspace_id", "=", acme).where("id", "=", ticket)),
     );
   await change({ title: "b" }, { version: 1 });
-  // The first one is too old. The second one becomes right while it runs, and nobody has locked the record for it.
-  for (const [version, next, changed] of [
-    [1, 2, ["title"]],
-    [3, 3, []],
-  ] as const) {
+  const tries = async (version: number, next: number, changed: string[], loading = async () => {}) => {
     const late = act(asked(), async ({ save, data }) => {
-      await save.load(requested({ version }));
+      const loaded = save.load(requested({ version }));
+      await loading();
+      await loaded;
       await set(next); // It would wait for a lock, and then fail.
       return data("ticket").update(ticket, { title: "late" }, { version });
     });
     await assert.rejects(late, conflict(next, changed));
-  }
+  };
+  await tries(1, 2, ["title"]); // Too old from the beginning.
+  const isHeld = Promise.withResolvers<void>();
+  const mayEnd = Promise.withResolvers<void>();
+  const holder = elsewhere.transaction(acme, async (session) => {
+    await session.lock("ticket", [ticket]);
+    isHeld.resolve();
+    await mayEnd.promise;
+    const { build, run } = session;
+    await run(
+      build.updateTable("ticket").set({ version: 3 }).where("workspace_id", "=", acme).where("id", "=", ticket),
+    );
+  });
+  await isHeld.promise;
+  // Right when they came, and too old once whoever has the record is done with it.
+  await tries(2, 3, [], async () => {
+    await sleep(50);
+    mayEnd.resolve();
+    await holder;
+  });
+  await tries(4, 4, []); // It becomes right while they run, and nobody has locked the record for it.
   assert.equal((await row()).title, "b");
 });
 
