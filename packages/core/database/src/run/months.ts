@@ -76,11 +76,10 @@ END`,
       AND (partition_description = 'MAXVALUE' OR SUBSTRING(partition_description, 2, 10) > CAST(from_day AS char))
     ORDER BY partition_ordinal_position LIMIT 1;
   IF holding <> part THEN
-    -- Whoever divides a part waits three times for the table, and everybody else behind it. So a change of nothing waits
-    -- until it is free, once, and what follows does not wait at all.
+    -- Whoever divides a part and gives up has waited three times for the table, and everybody else behind it. So a change of
+    -- nothing finds out first whether somebody reads for long. The division waits too, for those who save in between.
     SET SESSION lock_wait_timeout = 1;
     EXECUTE IMMEDIATE CONCAT('ALTER TABLE \`', of_table, '\` COMMENT = ''${splitComment}''');
-    SET SESSION lock_wait_timeout = 0;
     EXECUTE IMMEDIATE CONCAT('ALTER TABLE \`', of_table, '\` REORGANIZE PARTITION \`', holding, '\` INTO (PARTITION \`',
       part, '\` VALUES LESS THAN (''', from_day + INTERVAL 1 MONTH, '''), PARTITION \`', holding,
       '\` VALUES LESS THAN (', its_end, '))');

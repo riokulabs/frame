@@ -10,6 +10,7 @@ import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, letLeaseEnd } from "../support/history.ts";
+import { idOf } from "../support/tables.ts";
 import { askServer, goesAwayAt, tablesOnServer } from "../support/tables-on-server.ts";
 
 const splitTables = ["sys_commit", "sys_change", "sys_change_values", "sys_change_large"];
@@ -147,6 +148,37 @@ for (const engine of engines) {
     }
     assert.deepEqual(await everything(), before);
     await askServer(database, "SELECT COUNT(*) AS n FROM ticket");
+  });
+
+  test(`${engine}: each month is made at the first try while eight connections save without a pause`, async (t) => {
+    const database = await madeDatabase(t, engine);
+    const pool = await openPool({ ...database, max: 9 });
+    let isOver = false;
+    let longest = 0;
+    // Each keeps its connection, so nearly always somebody has the table.
+    const saving = Array.from({ length: 8 }, (_, person) =>
+      pool.use(async ({ query }) => {
+        for (let turn = 0; !isOver; turn += 1) {
+          const begun = performance.now();
+          await query(engine === "postgres" ? "BEGIN" : "START TRANSACTION", []);
+          await query(commit(idOf(1000 + person * 100_000 + turn), zoned(`${month(0)} 12:00:00`)), []);
+          await pause(5);
+          await query("COMMIT", []);
+          longest = Math.max(longest, performance.now() - begun);
+        }
+      }),
+    );
+    try {
+      // Many, because one alone can be lucky. Those of the past are made in the same way.
+      for (let back = 1; back <= 30; back += 1) {
+        await pause(20);
+        await pool.use(({ query }) => query(add("sys_commit", month(-back)), []));
+      }
+    } finally {
+      isOver = true;
+      await Promise.all(saving).finally(() => pool.close());
+    }
+    assert.ok(longest < 1500, `A save waited for ${Math.round(longest)} ms.`);
   });
 
   test(`${engine}: while somebody reads the history for long, making a month gives up, and a save waits no longer`, async (t) => {
