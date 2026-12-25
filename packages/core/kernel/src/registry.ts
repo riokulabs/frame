@@ -49,22 +49,22 @@ function storedText(holder: unknown, name: string): string | undefined {
 
 /** Finds the entries among what files export. `others` are the exports that belong to none of these kinds. */
 export function entriesIn<Exported extends ExportedValue>(
-  kinds: readonly { readonly kind: string }[],
+  kinds: readonly Pick<EntryKind<unknown, unknown, never>, "kind" | "namedBy">[],
   owner: string,
   exports: readonly Exported[],
 ): { readonly entries: readonly RegistryEntry[]; readonly others: readonly Exported[] } {
-  const known = new Set(kinds.map(({ kind }) => kind));
+  const namedBy = new Map(kinds.map((kind) => [kind.kind, kind.namedBy ?? "name"]));
   const entries = new Map<unknown, RegistryEntry>();
   const others: Exported[] = [];
   for (const exported of exports) {
     const { file, value } = exported;
     const kind = storedText(value, "kind");
-    if (kind === undefined || !known.has(kind)) {
+    const property = kind && namedBy.get(kind);
+    if (!kind || !property) {
       others.push(exported);
     } else if (!entries.has(value)) {
       // One that two files export is still one.
-      // A hook has an ID in place of a name.
-      const name = storedText(value, "name") ?? storedText(value, "id") ?? "";
+      const name = storedText(value, property) ?? "";
       entries.set(value, { kind, name, owner, file, definition: value });
     }
   }

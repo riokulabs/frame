@@ -114,3 +114,11 @@ test("RFC 23 rule 19: no getter of a hook runs, and what it hides is a differenc
   );
   assert.equal(runs, 0);
 });
+
+test("(S) a hook is compared by the ID under which it runs, also if it hides another name", () => {
+  const two = Object.defineProperty(ofCode({ ...ask, id: "mail.other" }), "name", { value: "mail.ask" });
+  assert.deepEqual(
+    compare([two], [ask]).map(({ where }) => where),
+    [['mail: hooks["mail.ask"]'], ['mail: hooks["mail.other"]']],
+  );
+});

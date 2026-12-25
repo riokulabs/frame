@@ -19,7 +19,7 @@ export type Contribution = ActionDefinition | HookDefinition | JobDefinition;
 
 export const pluginKinds = [
   defineKind({ ...checkedByCatalog, kind: "action", manifest: () => ({}) }),
-  defineKind({ ...checkedByCatalog, kind: "hook", manifest: ({ definition }) => ofHook(definition) }),
+  defineKind({ ...checkedByCatalog, kind: "hook", namedBy: "id", manifest: ({ definition }) => ofHook(definition) }),
   defineKind({ ...checkedByCatalog, kind: "job", manifest: () => ({}) }),
 ];
 

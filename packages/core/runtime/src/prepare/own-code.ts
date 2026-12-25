@@ -130,7 +130,7 @@ async function findFiles(folder: string, name: string): Promise<{ files: string[
 /** The step `code`. `folder` is the full path of the folder of the app. `onLoad` is called before each file runs. */
 export async function readOwnCode(
   folder: string,
-  kinds: readonly { readonly kind: string }[],
+  kinds: Parameters<typeof entriesIn>[0],
   onLoad?: LoadOptions["onLoad"],
 ): Promise<{ ok: true; code: OwnCode } | { ok: false; problems: readonly LoadProblem[] }> {
   const problems = await checkUnsupported(folder);
