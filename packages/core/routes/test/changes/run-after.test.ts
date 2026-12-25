@@ -15,7 +15,7 @@ const run = {
   path: ["projects", "7"],
   collections: [],
   services: noServices,
-  life: { isOver: false, askedLate: () => assert.fail() },
+  life: { isOver: false, heldForGood: () => assert.fail(), askedLate: () => assert.fail() },
   query: [
     ["a", "1"],
     ["b", "2"],

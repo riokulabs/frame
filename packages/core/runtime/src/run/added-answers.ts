@@ -6,16 +6,17 @@ import { type ExtendedAnswer, type Extension, extendAnswer, routeKind } from "@u
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { ReadingRequest } from "./edge-context.ts";
 import { nameRequest } from "./request-context.ts";
+import { duringRequest, holdForGood } from "./request-place.ts";
 import { callerOf, lateCause, type RouteOptions, whatFailed } from "./routes.ts";
 
-interface AddOptions extends Pick<RouteOptions, "show" | "report"> {
+interface AddOptions extends Pick<RouteOptions, "show" | "report" | "runsOn"> {
   readonly services: AppServices;
   readonly reading: () => ReadingRequest;
 }
 
 export function addToAnswers(
   app: PreparedApp,
-  { services, reading, show, report }: AddOptions,
+  { services, reading, show, report, runsOn }: AddOptions,
 ): (request: ExtendedRequest<Asker>) => AddToAnswer | undefined {
   const { changed } = app.entries.of(routeKind);
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
@@ -29,13 +30,16 @@ export function addToAnswers(
       get isOver() {
         return isOver;
       },
+      heldForGood: holdForGood,
       askedLate: () => report({ route, error: show(new Error("asked late")), known: lateCause }),
     };
     try {
-      return { answer: await extendAnswer(extension, answer, { ...request, life }) };
+      // It counts as code of this request, also when it runs on after whoever asked has left.
+      const run = () => extendAnswer(extension, answer, { ...request, life });
+      return { answer: await duringRequest(run, () => runsOn({ route })) };
     } catch (error) {
       const { failure, isFault, known } = whatFailed(error);
-      if (isFault) {
+      if (isFault && !reading().isBecauseLeft(error)) {
         report({ route, error: show(error), ...(known && { known }) });
       }
       return { failure };

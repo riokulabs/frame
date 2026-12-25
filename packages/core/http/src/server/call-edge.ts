@@ -67,8 +67,11 @@ export function makeCallEdge<Asker>({
   async function withAdded(
     answer: EdgeAnswer,
     { base, path, request, workspaceId, asker }: Passed<Asker, Edge>,
-    failed: (failure: Failure) => EdgeAnswer,
+    { failed, signal }: { readonly failed: (failure: Failure) => EdgeAnswer; readonly signal: AbortSignal },
   ): Promise<EdgeAnswer> {
+    if (signal.aborted) {
+      return answer; // Nobody gets it any more, so no code of the app begins for it.
+    }
     const { method, query } = request;
     const add = addTo?.({ method, path: [...base.edge, ...path], query, workspaceId, asker });
     return add === undefined ? answer : add(answer, failed);
@@ -111,7 +114,7 @@ export function makeCallEdge<Asker>({
       };
       given = contextOf(edge.key, { workspaceId, asker, request: number });
       const context = contextFor(given, { state, running, failed, linkTo: makeLinkTo(passed.base) });
-      const answer = await withAdded(await edge.answer(context, request), passed, failed);
+      const answer = await withAdded(await edge.answer(context, request), passed, { failed, signal });
       await send(sendable(answer, running, mayStream) ?? failed({ code: "system.busy" }));
     } catch (error) {
       const known = failureIn(given, error);

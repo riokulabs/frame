@@ -133,7 +133,7 @@ export function serve(
       warn: (warning) => app.mode.mode === "development" && reporter.warnings([warning]),
     }),
     isTaken: (method, path) => prepared.entries.of(routeKind).changed.isTaken(method, path),
-    ...(reading && { addTo: addToAnswers(prepared, { services, reading, show, report }) }),
+    ...(reading && { addTo: addToAnswers(prepared, { services, reading, show, report, runsOn }) }),
     ...(signingIn && { signingIn }),
   });
   return { server, end: () => signingIn?.end(), closeServices: services.close };
