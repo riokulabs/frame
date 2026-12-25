@@ -84,6 +84,15 @@ const rowsOf = (all: readonly Sale[], first = 1) =>
     ] as const;
   });
 
+/** The digits after the point that each field has. */
+const digitsOf = { pieces: 0, large: 0, price: 2, exact: 4, fee: 4 } as const;
+/** Added up in code. `Decimal` leaves out zeros at the end, and a field keeps them. */
+function inCode(name: keyof typeof digitsOf, values: readonly (string | null)[]): string {
+  const [whole = "", part = ""] = String(Decimal.sum(values.filter((one) => one !== null))).split(".");
+  const digits = digitsOf[name];
+  return digits === 0 ? whole : `${whole}.${part.padEnd(digits, "0")}`;
+}
+
 async function shop(t: TestContext) {
   const { database, tables, save, saveIn } = await desk(t, roles, { foreignKeys: false, model: own });
   const options = { model: own, tables, access: accessFor(roles, own), catalog: [] };
@@ -104,7 +113,7 @@ test(`${engine}: a sum is that of Decimal in code, also beyond what a number of 
   for (const [name, total] of Object.entries(wanted) as [keyof typeof wanted, string][]) {
     assert.equal(await sum(name), total, name);
     const values = (saved as readonly Sale[]).flatMap((one) => (one[name] === undefined ? [] : [String(one[name])]));
-    assert.equal(String(Decimal.sum(values)), total, `${name} in code`);
+    assert.equal(inCode(name, values), total, `${name} in code`);
   }
   assert.deepEqual([await sum("price", { team: "red" }), await sum("price", { price: lt("1") })], ["0.30", "0.30"]);
   // Only an empty value fits, and then nothing at all does.
@@ -164,12 +173,21 @@ test(`${engine}: 500 values by chance, and 1,000 times the largest and the small
     }
   });
   const { sum } = as("everything", birch);
-  const inCode = (values: readonly (string | null)[]) => String(Decimal.sum(values.filter((one) => one !== null)));
   for (const name of ["pieces", "large", "price", "exact"] as const) {
-    assert.equal(await sum(name, { team: "chance" }), inCode(rows.map((one) => one[name])), name);
+    assert.equal(
+      await sum(name, { team: "chance" }),
+      inCode(
+        name,
+        rows.map((one) => one[name]),
+      ),
+      name,
+    );
   }
   const byCurrency = ["CHF", "EUR", "USD"].map((currency) => ({
-    amount: inCode(rows.filter((one) => one.currency === currency).map(({ fee }) => fee)),
+    amount: inCode(
+      "fee",
+      rows.filter((one) => one.currency === currency).map(({ fee }) => fee),
+    ),
     currency,
   }));
   assert.deepEqual(await sum("fee", { team: "chance" }), byCurrency);
