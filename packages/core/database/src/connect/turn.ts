@@ -3,6 +3,7 @@ import { busy, type DatabaseError, isAway, isFull, unavailable } from "../transa
 import type { Said } from "./question.ts";
 
 const askMs = 1000;
+const giveUpMs = 2000;
 
 export interface Turn {
   /** Aborted when the call waits no longer. Its reason is what the call throws. */
@@ -21,13 +22,12 @@ export interface Asking {
   readonly known: () => Said | undefined;
 }
 
-/** Whoever ends one of `stops` ends the waiting too. It waits for `limitMs` at most. */
-export function turnOf({ ask, known }: Asking, stops: readonly AbortSignal[], limitMs: number): Turn {
+/** Whoever ends one of `stops` ends the waiting too. */
+export function turnOf({ ask, known }: Asking, stops: readonly AbortSignal[]): Turn {
   const over = new AbortController();
   /** Of the question, as long as this call waits for its answer or counts on it. */
   let asking: Promise<Said> | undefined;
-  // A short limit is only for a server that has just answered others, and it is over before anybody asks.
-  let said: Said = { answers: limitMs < askMs };
+  let said: Said = { answers: false };
   let last: DatabaseError | undefined;
   let [isHeld, isDue, isLate] = [false, false, false];
 
@@ -66,7 +66,7 @@ export function turnOf({ ask, known }: Asking, stops: readonly AbortSignal[], li
       over.abort(verdict());
       askNoLonger();
     }
-  }, limitMs);
+  }, giveUpMs);
   const stop = () => {
     over.abort(stops.find(({ aborted }) => aborted)?.reason);
     askNoLonger();

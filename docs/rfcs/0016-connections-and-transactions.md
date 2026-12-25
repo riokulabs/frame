@@ -65,7 +65,7 @@ not repeated.
 2. A server other than PostgreSQL from 16 or MariaDB from 11.8 gives `database.unsupported_server`. So does a PostgreSQL database whose encoding is not UTF-8.
 3. The connection is encrypted and the certificate checked, unless `tls` is `false`.
 4. A pool holds at most `max` connections, 10 if it is absent.
-5. A call that gets no connection within 2 seconds, or within 0.2 while too much is asked ([RFC 64](./0064-fair-turns.md) rule 13), gives `database.busy` if the server answers, and `database.unavailable` if it does not. A full pool says nothing about that: a server that hangs fills it too. So once a call has waited 1 second, the pool asks
+5. A call that gets no connection within 2 seconds gives `database.busy` if the server answers, and `database.unavailable` if it does not. A full pool says nothing about that: a server that hangs fills it too. So once a call has waited 1 second, the pool asks
    the server over one more connection than `max`, one question for all who wait. An answer counts for 1 second. No answer by the end of the 2 seconds means that the server does not answer. Here, "too many connections" is an answer. This connection stays open for the next question. It does not belong to the pool: it takes no place, and rule 79 does not close it. So a process has at most `max` and one more.
 6. A connection that breaks before its transaction began is replaced by another one, within the 2 seconds of rule 5. The caller does not notice.
 7. After `close` was called, each new call gives `database.unavailable`.
@@ -397,4 +397,3 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-24, rules 73 to 83, and the connection of rule 5 stays open. RFC 20 rule 28: `databaseConnections` has no default any more. A slow server made every try to connect fail, and after an outage each waiting caller tried ten times a second. Not tried yet: the numbers in rules 74 and 77. The slice that builds them does, with 20 processes and room for 60 connections.
 - 2026-12-24, rule 77: the younger try is given up, and when "away" begins. With the older one given up, a server that needs 10 seconds to open a connection never got one through. And if all connections broke without a try that failed, each process began with `max`.
 - 2026-12-24, rule 18: 1412. MariaDB gives it to a `read` when a migration has rebuilt a table since the first statement, such as for a field that became required. The table is newer than the moment that the `read` sees (rule 15). The next try sees a newer moment and has its rows. At READ COMMITTED it could not happen. Tried on MariaDB 11.8, and PostgreSQL goes on without an error there.
-- 2026-12-25, by RFC 64, rule 5: 0.2 seconds in place of 2, while too much is asked.

@@ -1,4 +1,4 @@
-// Who gets the next free connection, when several companies want more than there are (RFC 64 rules 7 to 14). Each has a
+// Who gets the next free connection, when several companies want more than there are (RFC 64 rules 7 to 9). Each has a
 // queue of its own, and they take turns. Nothing here waits or knows a connection.
 
 /** Which queue somebody stands in. `isFurther`: they had a connection before, so work that has begun is finished first. */
@@ -9,12 +9,6 @@ export interface Place {
 
 /** For this long, a queue that asked for something counts as one of those that share. */
 const sharingMs = 60_000;
-/** Somebody waited at every moment of this time: then too much is asked. */
-const crowdedMs = 2000;
-/** A connection has to have come back within this time. Otherwise the database may be the cause. */
-const movingMs = 1000;
-/** How long whoever comes waits at most. */
-const [usualMs, shortMs] = [2000, 200];
 
 interface Queue<Waiter> {
   /** Those with a connection before come first. */
@@ -25,13 +19,9 @@ interface Queue<Waiter> {
   /** Rises with each turn, over all queues. */
   lastTurn: number;
   askedAt: number;
-  /** Since then, somebody waits at every moment. */
-  waitsSince: number | undefined;
 }
 
 export interface FairQueue<Waiter> {
-  /** How long whoever comes now waits at most. Call it before `add`. It says also that this queue asks. */
-  limitFor(place: Place): number;
   add(waiter: Waiter, place: Place): void;
   /** Whoever gives up. Nothing happens if it has had its turn. */
   remove(waiter: Waiter, place: Place): void;
@@ -39,8 +29,8 @@ export interface FairQueue<Waiter> {
   hasNext(): boolean;
   /** Takes out whoever gets it, and counts it for their queue. */
   next(): Waiter | undefined;
-  /** The connection of this queue is free again, or gone if it does not work any more. */
-  release(queue: string, works: boolean): void;
+  /** A connection of this queue is free again, or gone. */
+  release(queue: string): void;
   /** How many would get a connection if there were more. */
   wanted(): number;
   /** Takes out everybody who waits. */
@@ -54,7 +44,6 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   const withWaiters = new Set<Queue<Waiter>>();
   let inUse = 0;
   let turns = 0;
-  let returnedAt = Number.NEGATIVE_INFINITY;
   /** The queue that asked last, and the last one before it that is another one. */
   let [last, before]: (Queue<Waiter> | undefined)[] = [];
 
@@ -78,7 +67,7 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   const asking = (name: string): Queue<Waiter> => {
     const queue = queues.get(name) ?? {
       ...{ further: new Set<Waiter>(), others: new Set<Waiter>(), holds: 0, lastTurn: 0 },
-      ...{ askedAt: 0, waitsSince: undefined },
+      ...{ askedAt: 0 },
     };
     queues.delete(name);
     queues.set(name, queue);
@@ -91,10 +80,8 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   };
   const changed = (queue: Queue<Waiter>) => {
     if (sizeOf(queue) === 0) {
-      queue.waitsSince = undefined;
       withWaiters.delete(queue);
     } else {
-      queue.waitsSince ??= now();
       withWaiters.add(queue);
     }
   };
@@ -114,11 +101,6 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   };
 
   return {
-    limitFor({ queue: name, isFurther = false }) {
-      const { waitsSince } = asking(name);
-      const isCrowded = waitsSince !== undefined && now() - waitsSince >= crowdedMs;
-      return isCrowded && !isFurther && now() - returnedAt <= movingMs ? shortMs : usualMs;
-    },
     add(waiter, { queue: name, isFurther = false }) {
       const queue = asking(name);
       (isFurther ? queue.further : queue.others).add(waiter);
@@ -146,14 +128,11 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
       changed(queue);
       return waiter;
     },
-    release(name, works) {
+    release(name) {
       const queue = queues.get(name);
       if (queue !== undefined) {
         queue.holds -= 1;
         inUse -= 1;
-      }
-      if (works) {
-        returnedAt = now();
       }
     },
     wanted() {

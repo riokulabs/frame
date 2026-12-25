@@ -1,15 +1,14 @@
-// Whose turn it is for a connection, with a clock that the test moves (RFC 64 rules 7 to 14).
+// Whose turn it is for a connection, with a clock that the test moves (RFC 64 rules 7 to 9).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fairQueue } from "../../src/connect/fair-queue.ts";
-import { isGone, world } from "../support/pool-world.ts";
+import { world } from "../support/pool-world.ts";
 
 function made(max: number) {
   let now = 0;
   const queue = fairQueue<string>(max, () => now);
   const add = (name: string, count = 1, isFurther = false) => {
     for (let one = 0; one < count; one += 1) {
-      queue.limitFor({ queue: name, isFurther });
       queue.add(`${name}${isFurther ? " further" : ""} ${one}`, { queue: name, isFurther });
     }
   };
@@ -37,14 +36,16 @@ test("the last fifth of the connections is for queues that have none, as long as
   ];
   for (const [max, whileShared] of cases) {
     const { queue, add, handOut, pass } = made(max);
-    queue.limitFor({ queue: "birch" });
+    add("birch");
+    handOut(1);
+    queue.release("birch");
     add("acme", 100);
     assert.equal(queue.wanted(), whileShared, `${max}: opens no more than may be used`);
     assert.equal(handOut().length, whileShared, String(max));
     if (max > whileShared) {
       add("birch");
       assert.deepEqual(handOut(1), ["birch"], `${max}: at once`);
-      queue.release("birch", true);
+      queue.release("birch");
     }
     pass(59_999);
     assert.equal(queue.hasNext(), false, String(max));
@@ -67,7 +68,7 @@ test("a free connection goes to the queue that has the fewest, and of two to the
   const count = { acme: 3, birch: 2, cedar: 2 } as Record<string, number>;
   for (let turn = 0; turn < 60; turn += 1) {
     const back = holders.splice((turn * 5) % holders.length, 1)[0] ?? assert.fail();
-    queue.release(back, true);
+    queue.release(back);
     count[back] = (count[back] ?? 0) - 1;
     add(back);
     for (const name of handOut(1)) {
@@ -92,7 +93,7 @@ test("while there is only one connection, as after an outage, it goes from queue
   for (let turn = 0; turn < 9; turn += 1) {
     const [name = assert.fail()] = handOut(1);
     turns.push(name);
-    queue.release(name, true);
+    queue.release(name);
   }
   assert.deepEqual(turns, ["acme", "birch", "cedar", "acme", "birch", "cedar", "acme", "birch", "cedar"]);
 });
@@ -103,53 +104,6 @@ test("whoever had a connection before comes first in their own queue, and does n
   add("birch");
   add("acme", 1, true);
   assert.deepEqual(handOut(3), ["acme further", "birch", "acme"]);
-});
-
-test("after two seconds without a moment in which nobody waited, new ones wait shorter, while connections come back", () => {
-  const { queue, add, handOut, pass } = made(1);
-  const limit = (isFurther = false) => queue.limitFor({ queue: "acme", isFurther });
-  add("acme", 3);
-  handOut();
-  pass(1900);
-  queue.release("acme", true);
-  handOut();
-  assert.equal(limit(), 2000, "not yet two seconds");
-  pass(100);
-  assert.deepEqual([limit(), limit(true)], [200, 2000], "work that has begun has its time");
-  assert.equal(queue.limitFor({ queue: "birch" }), 2000, "another queue is not meant");
-  pass(901);
-  assert.equal(limit(), 2000, "none came back for more than a second: it may be the database");
-  queue.release("acme", false);
-  assert.equal(limit(), 2000, "nor does one count that broke");
-  handOut();
-  queue.release("acme", true);
-  assert.equal(limit(), 2000, "the last one has had its turn, so nobody waits any more");
-});
-
-test("while too much is asked, a refusal comes after 0.2 seconds and is no word about the server", async (t) => {
-  const { pool, pass, nothing, set } = world(t, 1);
-  let isOver = false;
-  /** It gives its connection back every 100 milliseconds, and asks again at once. */
-  const busy = Array.from({ length: 6 }, async () => {
-    while (!isOver) {
-      await pool.use(() => new Promise<void>((done) => setTimeout(done, 100))).catch(() => {});
-    }
-  });
-  await pass(2200);
-  const refused = assert.rejects(pool.use(nothing), { code: "database.busy" });
-  await pass(250);
-  await refused;
-  // The server hangs from now on. Then everybody has the usual time, and hears that it is gone.
-  isOver = true;
-  set("hangs");
-  const hanging = Promise.withResolvers<void>();
-  const last = pool.use(() => hanging.promise).catch(() => {});
-  await pass(1200);
-  const late = assert.rejects(pool.use(nothing), isGone);
-  await pass(2100);
-  hanging.resolve();
-  await pass(300);
-  await Promise.all([late, last, ...busy]);
 });
 
 test("a place that is kept free makes the pool open none, and whoever comes from another queue has it at once", async (t) => {

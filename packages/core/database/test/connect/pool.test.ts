@@ -98,7 +98,7 @@ test("RFC 16 rule 5: a call that finds no connection again and again asks once",
     asked += 1;
     return { answers: true };
   };
-  const turn = turnOf({ ask, known: () => undefined }, [], 2000);
+  const turn = turnOf({ ask, known: () => undefined }, []);
   t.mock.timers.tick(1000);
   for (const _ of [1, 2, 3]) {
     assert.equal(turn.retry(unavailable()), true);

@@ -101,12 +101,7 @@ function idleOnes(forget: (connection: Connection) => void) {
 export function poolOver(
   connect: Connect,
   first: Connection,
-  {
-    max = 10,
-    onState,
-    triesAgain = true,
-    now,
-  }: Pick<DatabaseOptions, "max" | "onState"> & { triesAgain?: boolean; now?: () => number },
+  { max = 10, onState, triesAgain = true }: Pick<DatabaseOptions, "max" | "onState"> & { triesAgain?: boolean },
 ): PoolWithSpare {
   const [state, stop] = [stateOf(onState), new AbortController()];
   /** Every connection there is, but the one beside the pool. */
@@ -115,7 +110,7 @@ export function poolOver(
   const working = () => [...held].filter((connection) => connection.works()).length;
   const used = new Set<Connection>();
   /** The callers. */
-  const waiting = fairQueue<Waiting>(max, now);
+  const waiting = fairQueue<Waiting>(max);
   /** What `close` waits for: the calls, and what happens to a connection after them. */
   const running = new Set<Promise<unknown>>();
   /** Opened, and no transaction began on it yet. */
@@ -240,7 +235,7 @@ export function poolOver(
       state.answered();
       await clean(connection);
     }
-    waiting.release(queue, connection.works());
+    waiting.release(queue);
     if (connection.works()) {
       give(connection);
     } else {
@@ -296,7 +291,7 @@ export function poolOver(
   ): Promise<T> => {
     const before = state.answers();
     const stops = signal === undefined ? [stop.signal] : [stop.signal, signal];
-    const turn = turnOf(asking, stops, waiting.limitFor(place));
+    const turn = turnOf(asking, stops);
     try {
       return await withOne(run, turn, before, place);
     } catch (error) {
