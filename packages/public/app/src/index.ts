@@ -4,6 +4,7 @@ export {
   AppError,
   type AppErrorCode,
   type AppErrorDetail,
+  type AppListener,
   type CreateAppOptions,
   createApp,
   type LogTarget,

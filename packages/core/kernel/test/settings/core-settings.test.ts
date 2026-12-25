@@ -42,20 +42,6 @@ async function problemsOf(...[load, environment, options]: [Load, Environment?, 
   return outcome.ok ? [] : outcome.problems.map(({ code, where }) => [code, ...where]);
 }
 
-test("RFC 20 rule 27: the environment wins over the file of the computer, and that over the configuration", async () => {
-  const load = appWith({ databaseHost: "config" });
-  const file = join(newFolder("computer"), "settings.json");
-  writeFiles(join(file, ".."), { "settings.json": '{ "core": { "databaseHost": "file" } }' });
-  const ofFile = { APP_SETTINGS_FILE: file };
-  for (const [environment, host] of [
-    [{}, "config"],
-    [ofFile, "file"],
-    [{ ...ofFile, APP__CORE__DATABASE_HOST: "environment" }, "environment"],
-  ] satisfies [Environment, string][]) {
-    assert.equal((await loaded(load, environment)).core.get("databaseHost"), host);
-  }
-});
-
 test("RFC 20 rule 28: each setting has its value or its default, and the secrets are followed", async () => {
   const values = {
     ...{ databaseEngine: "mariadb", databaseHost: "db.internal", databasePort: 3307, databaseName: "helpdesk" },

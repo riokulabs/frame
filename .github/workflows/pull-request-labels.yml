@@ -1,0 +1,60 @@
+# Gives a pull request its labels and one comment about what is missing, after pull-request.yml has checked it.
+#
+# It may write, so:
+# - It never runs code of a pull request, and checks nothing out. "workflow_run" always takes this file from main, and the
+#   script comes from the same commit of main.
+# - It takes only the ID of the finished run: the repository, the branch and the commit. All three have to fit before anything
+#   is written. Title and text are read again from GitHub, as data.
+# - No text from outside stands in a "run", because it would then be run as code.
+# This holds for forks too, whose own runs may never write.
+# scripts/check/workflows/workflows.test.ts fails when the events or the rights change.
+name: Pull request labels
+
+on:
+  workflow_run:
+    workflows: [Pull request]
+    types: [completed]
+  # Every change of main can bring a conflict to an open pull request.
+  push:
+    branches: [main]
+
+permissions: {}
+
+# Each run reads how things are now, so a waiting run can give way to a newer one.
+concurrency:
+  group: pull-request-labels-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  labels:
+    if: github.event_name == 'push' || github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Fetch main
+        env:
+          TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --header "Authorization: Bearer $TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_WORKFLOW_SHA" | tar --extract --gzip --strip-components=1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Set the labels and the comment
+        id: pulls
+        env:
+          TOKEN: ${{ github.token }}
+          WORK: ${{ github.event_name == 'push' && 'main' || 'after-check' }}
+        run: node scripts/triage/triage.ts "$WORK"
+      # The areas, by the files that change. It reads .github/labeler.yml from main.
+      - if: steps.pulls.outputs.numbers != ''
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          pr-number: ${{ steps.pulls.outputs.numbers }}
+          sync-labels: true

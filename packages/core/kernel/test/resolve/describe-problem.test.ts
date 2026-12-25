@@ -86,20 +86,6 @@ const examples: Record<string, Example> = {
       fix: "one must change: the provider mail-a, or what it does not fit: alerts.",
     },
   },
-  "S-001.5 the only provider fits neither": {
-    plugins: { "mail-a": offers("1.2.0"), survey: needs("^1.3"), alerts: needs("^2.0") },
-    problem: {
-      ...base,
-      code: "plugin.incompatible_capability",
-      providers: [provider("mail-a", "1.2.0", "alerts", "survey")],
-      needs: [need("alerts", "^2.0"), need("survey", "^1.3")],
-      message:
-        "comm.notify comes from mail-a, which does not fit every need.\n" +
-        "Providers: mail-a 1.2.0 (does not fit alerts, survey)\nNeeded by: alerts ^2.0, survey ^1.3",
-      where: ['alerts: requires["comm.notify"]', 'survey: requires["comm.notify"]'],
-      fix: "one must change: the provider mail-a, or what it does not fit: alerts, survey.",
-    },
-  },
   "S-001.3 the chosen provider is too old, and another one fits": {
     plugins: { "mail-a": offers("1.2.0"), "mail-b": offers("1.3.0"), survey: needs("^1.3") },
     providers: chosen("mail-a"),

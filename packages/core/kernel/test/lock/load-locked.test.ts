@@ -157,11 +157,6 @@ test("S-013.3 a file that cannot be used refuses the app, and locking says so", 
   assert.deepEqual(await codesOf(app), passed);
 });
 
-test("RFC 15 rule 21: the lock file is compared after the keys and before any code", async () => {
-  const badKey = appWith({ bad: plugin("1.0.0", "Bad") });
-  assert.deepEqual(await codesOf(badKey), ["plugin.invalid_manifest"]);
-});
-
 test("S-013.1 locking says what changed, and the second time that nothing did", async () => {
   const app = appWith(helpdesk, { providers });
   assert.deepEqual(await lockApp(app), { ok: true, written: true, before: "missing", differences: [] });

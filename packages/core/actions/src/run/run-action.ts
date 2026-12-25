@@ -189,7 +189,11 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     }
     const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, ...member });
     const sent = withTarget(readBy(names, action, asking), names, action, asking);
-    await loadNamed(save, [...sent, ...recordsOf(brought, action, asking)]).catch(refusedIn);
+    // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
+    // Code never compares the version, so its target is always locked.
+    const isSeen = (index: number) => action.source !== "code" && names[index]?.field === action.target;
+    const named = sent.map((record, index) => (seen !== undefined && isSeen(index) ? { ...record, seen } : record));
+    await loadNamed(save, [...named, ...recordsOf(brought, action, asking)]).catch(refusedIn);
     const bearers = bearersOf(action, asking);
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const about = { name: action.name, by: asker, ...asked };

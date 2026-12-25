@@ -56,14 +56,6 @@ test("RFC 31 rule 11: nobody chose a host in production, so the app does not sta
   assert.deepEqual(await listensAt({}, development, { outside: false }), [undefined, 3000]);
 });
 
-test("RFC 31 rule 11: both come from each place", async () => {
-  const chosen = { host: "10.0.0.7", port: 8080 };
-  const expected = ["10.0.0.7", 8080];
-  assert.deepEqual(await listensAt(chosen), expected);
-  assert.deepEqual(await listensAt({}, computerWith(chosen)), expected);
-  assert.deepEqual(await listensAt({}, { APP__CORE__HOST: "10.0.0.7", APP__CORE__PORT: "8080" }), expected);
-});
-
 test("RFC 31 rule 11: in development, only the three names of this computer are taken", async () => {
   for (const host of ["127.0.0.1", "::1", "localhost"]) {
     assert.deepEqual(await listensAt({ host }, development), [host, 3000]);

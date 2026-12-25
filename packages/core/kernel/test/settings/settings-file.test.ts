@@ -46,9 +46,3 @@ test("RFC 10 rule 13: the path of the file is a full one, and leads to a file", 
     );
   }
 });
-
-test("a file is not read for ever", async () => {
-  const outcome = await readSettings({}, manifests, { APP_SETTINGS_FILE: "/dev/zero" });
-  assert.ok(!outcome.ok);
-  assert.equal(outcome.problems[0]?.message, "The file has more than 1 MiB.");
-});

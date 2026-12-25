@@ -68,7 +68,7 @@ export async function read({ config, file, environment, plugins = manifests }: P
 }
 
 /** Each setting that has a value, with what the plugin gets. */
-export const valuesIn = (settings: Settings | undefined) =>
+const valuesIn = (settings: Settings | undefined) =>
   Object.fromEntries(
     Object.keys(JSON.parse(JSON.stringify(settings ?? {}))).map((name) => [name, { value: settings?.get(name) }]),
   );
