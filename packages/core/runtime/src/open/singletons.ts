@@ -52,8 +52,10 @@ export function makeSingletons({ known, secrets, fakes, outsideRequests, show, f
     throw new ServiceError("service.not_offered", message);
   }
   const current = new Map<SingletonDefinition, Made>();
-  /** In the order in which they were made, also one that is too late for whoever asked: it is closed too. */
+  /** In the order in which they were made. */
   const open = new Set<Made>();
+  /** Those that were too late for whoever asked. Nobody has them, and there can be many while the other program hangs. */
+  const late = new Set<Made>();
   let isClosing = false;
 
   function make(singleton: SingletonDefinition): Made {
@@ -74,9 +76,12 @@ export function makeSingletons({ known, secrets, fakes, outsideRequests, show, f
   };
   const closeWhenReady = async (made: Made) => {
     const finished = await made.ready.catch(() => undefined);
-    open.delete(made);
-    if (finished !== undefined) {
-      await made.singleton.close?.(finished.thing);
+    try {
+      if (finished !== undefined) {
+        await made.singleton.close?.(finished.thing);
+      }
+    } finally {
+      late.delete(made);
     }
   };
   const closeOne = (made: Made): Promise<void> => {
@@ -108,8 +113,9 @@ export function makeSingletons({ known, secrets, fakes, outsideRequests, show, f
         made.given.catch((error: unknown) => {
           failed(singleton.name, show(error));
           forget(made);
-          if (!isClosing) {
-            outsideRequests(() => closeOne(made)).catch((late: unknown) => failed(singleton.name, show(late)));
+          if (!isClosing && open.delete(made)) {
+            late.add(made);
+            outsideRequests(() => closeOne(made)).catch((again: unknown) => failed(singleton.name, show(again)));
           }
         });
       }
@@ -117,12 +123,15 @@ export function makeSingletons({ known, secrets, fakes, outsideRequests, show, f
     },
     async close(over) {
       isClosing = true;
-      const problems: CloseProblem[] = [];
+      const closeAll = (singleton: SingletonDefinition, all: readonly Made[]) =>
+        outsideRequests(() => closedInTime(singleton, () => Promise.all(all.map(closeOne)), over, show));
+      // All of these together and beside the others, or they would take the time of those that somebody used.
+      const lateOnes = Promise.all([...Map.groupBy(late, ({ singleton }) => singleton)].map((one) => closeAll(...one)));
+      const problems: (CloseProblem | undefined)[] = [];
       for (const made of [...open].reverse()) {
-        const problem = await outsideRequests(() => closedInTime(made.singleton, () => closeOne(made), over, show));
-        problems.push(...(problem === undefined ? [] : [problem]));
+        problems.push(await closeAll(made.singleton, [made]));
       }
-      return problems;
+      return [...problems, ...(await lateOnes)].filter((problem) => problem !== undefined);
     },
   };
 }
@@ -159,7 +168,7 @@ function inTime({ name }: SingletonDefinition, ready: Made["ready"]): Promise<ob
 
 async function closedInTime(
   { name }: SingletonDefinition,
-  close: () => Promise<void>,
+  close: () => Promise<unknown>,
   over: AbortSignal,
   show: SingletonOptions["show"],
 ): Promise<CloseProblem | undefined> {

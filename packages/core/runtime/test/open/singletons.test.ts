@@ -64,7 +64,7 @@ test("it is made once for everybody, and again at the next use if that failed", 
 test("after ten seconds, making it has failed, and what comes later is closed", async (t) => {
   withClock(t);
   const closed: unknown[] = [];
-  const answers = Array.from({ length: 3 }, () => Promise.withResolvers<object>());
+  const answers = [Promise.withResolvers<object>(), Promise.withResolvers<object>()];
   let made = 0;
   const slow = singleton("slow", {
     create: () => answers[made++]?.promise ?? assert.fail(),
@@ -86,14 +86,32 @@ test("after ten seconds, making it has failed, and what comes later is closed", 
   assert.equal(await third, good);
   await settle();
   assert.deepEqual([made, closed, failures], [2, [late], ["slow"]]);
-  // Another one is too late, and the app stops before it is there. It is closed once all the same.
-  const stopped = appWith([slow]);
-  const last = codeOf(() => stopped.give(slow));
-  t.mock.timers.tick(10_000);
-  assert.equal(await last, "service.too_slow");
+  // While the other program hangs, each ten seconds bring one more. At the stop they take no time from the others.
+  const answersAtLast = Promise.withResolvers<object>();
+  const attempts = [answersAtLast.promise, never(), never(), never(), never(), never(), never(), never(), never()];
+  const hangs = singleton("hangs", {
+    create: () => attempts.shift() ?? assert.fail(),
+    close: (client) => void closed.push(client),
+  });
+  const before = singleton("before", { create: () => ({ is: "before" }), close: (client) => void closed.push(client) });
+  const stopped = appWith([before, hangs]);
+  stopped.give(before);
+  while (attempts.length > 0) {
+    const attempt = codeOf(() => stopped.give(hangs));
+    t.mock.timers.tick(10_000);
+    assert.equal(await attempt, "service.too_slow");
+  }
+  closed.length = 0;
   const stop = stopped.close(over());
-  answers[2]?.resolve({ is: "last" });
-  assert.deepEqual([await stop, closed.slice(1)], [[], [{ is: "last" }]]);
+  await settle();
+  assert.deepEqual(closed, [{ is: "before" }]);
+  answersAtLast.resolve({ is: "there at last" });
+  await settle();
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(
+    [(await stop).map(({ code }) => code), closed.slice(1)],
+    [["service.close_failed"], [{ is: "there at last" }]],
+  );
 });
 
 test("at the stop, all are closed, the last one made first, and one that throws or hangs keeps none open", async (t) => {
