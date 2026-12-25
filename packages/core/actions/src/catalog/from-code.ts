@@ -141,7 +141,7 @@ function read(author: Author, index: number, definition: unknown): Draft {
     const shown = safeValue(isActionName(inner) ? inner : "ticket.reply");
     report.refuse(at("name"), "is missing", `write it first, before the object: defineAction(${shown}, { ... })`);
   } else if (given === undefined && own?.has("on") === true && own.has("at")) {
-    const fix = author.places === undefined ? 'put it in "hooks" of the plugin' : "move it to a file in hooks/";
+    const fix = author.places === undefined ? 'put it in "hooks" of the plugin' : "write it with defineHook";
     report.refuse(place, "has the form of a hook", fix);
   } else if (isPlain(definition)) {
     good = readObject(report, place, definition, { ...entries, name: nameForm(author.exports?.[index]) });
@@ -152,8 +152,8 @@ function read(author: Author, index: number, definition: unknown): Draft {
     } else {
       report.found.push({
         ...{ code: "action.invalid_definition", actions: [], places: [place] },
-        message: `The export ${safeText(exported)} is no action, and a file in actions/ may export nothing else.`,
-        fix: "write what defineAction gives, or move it to a file outside of actions/.",
+        message: `The export ${safeText(exported)} is no action.`,
+        fix: "write what defineAction gives.",
       });
     }
   }

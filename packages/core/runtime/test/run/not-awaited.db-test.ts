@@ -52,7 +52,7 @@ const files = {
     export const fault = action("fault", async () => {
       console.log("waiting"); await new Promise((goOn) => process.once("goOn" as never, goOn)); throw new Error("fault"); });`,
   "hooks/ticket.ts": `import { lost } from "../lib/kinds.ts";
-    export const hook = { id: "app.hook", on: "ticket.hooked", at: "before", run: () => lost("mistake", undefined) };`,
+    export const hook = { kind: "hook", id: "app.hook", on: "ticket.hooked", at: "before", run: () => lost("mistake", undefined) };`,
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const all = ["create", "read", "helper", "then", "mistake", "caught", "hooked", "fault"];
     export const agent = defineRole("agent", { grants: all.map((right) => allow(\`ticket.\${right}\`)) });`,

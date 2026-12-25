@@ -26,7 +26,7 @@ test("RFC 14 rules 2 and 3: nonsense throws nothing, and no getter runs", () => 
       assert.doesNotThrow(() => helper?.(nonsense, nonsense));
     }
   }
-  assert.deepEqual(define("a.b", null), { name: "a.b" });
+  assert.deepEqual(define("a.b", null), { kind: "action", name: "a.b" });
   let runs = 0;
   const trap = (key: string) => Object.defineProperty({}, key, { enumerable: true, get: () => (runs += 1) });
   const defined = define("a.b", trap("summary"));

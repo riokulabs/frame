@@ -169,7 +169,7 @@ function read(source: GivenHook, index: number, holdsSecret: HoldsSecret): HookD
     const fix = `write it first, before the object: defineHook(${example}, { ... })`;
     report.refuse(inside(place, "id", Object.keys(forms)), "is missing", fix);
   } else if (isAction(entries)) {
-    const fix = file === undefined ? 'put it in "actions" of the plugin' : "move it to a file in actions/";
+    const fix = file === undefined ? 'put it in "actions" of the plugin' : "write it with defineAction";
     report.refuse(place, "has the form of an action", fix);
   } else if (isPlain(hook)) {
     good = readObject(report, place, hook, forms);

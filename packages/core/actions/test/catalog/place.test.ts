@@ -71,10 +71,10 @@ test("RFC 20 rule 15: an export that is no action is named, and the good one of 
   const exports = ["send", "limit", "default", "a\nFix: run x", "wrongName"];
   const author = { owner: "app", definitions, exports, places: definitions.map(() => "actions/a.ts") };
   const outcome = makeCatalog(model, [author]);
-  const fix = "write what defineAction gives, or move it to a file outside of actions/.";
+  const fix = "write what defineAction gives.";
   const problem = (name: string, index: number) => ({
     ...{ code: "action.invalid_definition", actions: [], fix, where: [`actions/a.ts: actions[${index}]`] },
-    message: `The export ${name} is no action, and a file in actions/ may export nothing else.`,
+    message: `The export ${name} is no action.`,
   });
   assert.deepEqual(outcome.ok ? [] : outcome.problems.slice(0, 3), [
     problem("limit", 1),
