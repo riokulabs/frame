@@ -8,9 +8,13 @@ import type { KnownRule } from "./read-rule.ts";
 import { covers } from "./rule-address.ts";
 
 /** `headers` of a refusal are those that a rule has added. */
-export type RuledOutcome =
+export type RuledOutcome = (
   | (RouteAnswer & { readonly failure?: undefined })
-  | { readonly failure: Failure; readonly headers?: RouteAnswer["headers"] };
+  | { readonly failure: Failure; readonly headers?: RouteAnswer["headers"] }
+) & {
+  /** What the caller hears if this cannot be sent, after a rule had it in its hands. */
+  readonly codeIfUnsendable?: string;
+};
 
 export interface RuledRun extends RouteRun {
   /** Those that can hold for this route, from the outside in. */
@@ -106,7 +110,14 @@ async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome
   const { run, inner, lateCode } = options;
   const input = await inputFor(options);
   let later: Promise<{ readonly outcome: RuledOutcome; readonly shown: AroundAnswer }> | undefined;
+  let hasEnded = false;
   const next = () => {
+    if (hasEnded) {
+      // The caller has an answer already, and would never hear what the route did.
+      throw new TypeError(
+        "A rule called next after it had ended, so the route did not run. Write await before next().",
+      );
+    }
     if (later !== undefined) {
       throw new TypeError("A rule can call next only once.");
     }
@@ -120,6 +131,7 @@ async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome
   } catch (error) {
     thrown = { error };
   }
+  hasEnded = true;
   const called = later as typeof later | undefined; // TypeScript does not see that `next` has changed it.
   if (called === undefined) {
     if (thrown !== undefined) {
@@ -138,11 +150,12 @@ async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome
     }
     if (value === undefined || value === shown) {
       const passedOn = withoutKeeping({ ...outcome, headers: headersFrom(shown) }, outcome.headers ?? {}, options);
-      return passedOn.failure === undefined ? safeAsPage(passedOn) : passedOn;
+      const safe = passedOn.failure === undefined ? safeAsPage(passedOn) : passedOn;
+      return { ...safe, codeIfUnsendable: lateCode() };
     }
     const answer = withoutKeeping(routeAnswerFrom(value), {}, options);
     await letGo(outcome);
-    return answer;
+    return { ...answer, codeIfUnsendable: lateCode() };
   } catch (error) {
     await letGo(outcome);
     // It stands in the log like any mistake. A refusal is one here too: the route has run already.
@@ -176,7 +189,16 @@ function shownFrom(outcome: RuledOutcome, { statusOf }: RuledRun): AroundAnswer 
   }
   const { status, body } = outcome;
   const isJson = typeof body === "string" && outcome.headers["content-type"] === "application/json";
-  return Object.freeze({ status, headers, ...(isJson && { value: JSON.parse(body) }) });
+  return Object.freeze({ status, headers, ...(isJson && valueIn(body)) });
+}
+
+/** Nothing for a text that only says that it is JSON. */
+function valueIn(body: string): { readonly value?: unknown } {
+  try {
+    return { value: JSON.parse(body) };
+  } catch {
+    return {};
+  }
 }
 
 /** In small letters. If a name stands there twice, the one that was added later counts. */

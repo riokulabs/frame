@@ -39,7 +39,7 @@ export async function callRoute<Asker>(
     if (exchange.hasBegun && !running.isBrokenOff) {
       exchange.cut(); // So the other side sees that something is missing.
     } else if (!running.isBrokenOff) {
-      await refuse({ code: "system.unexpected" });
+      await refuse({ code: outcome?.codeIfUnsendable ?? "system.unexpected" });
     }
   } finally {
     call.end("answered");

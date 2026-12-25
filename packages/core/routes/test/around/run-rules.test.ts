@@ -62,7 +62,7 @@ test("rules run from the outside in, and the first one sees and marks the refusa
   const inner = around("/a/:one", { roles: ["owner"] }, () => log.push("never"));
   const definition = route("GET /a/:part", { handle: () => log.push("never") });
   const { outcome } = await ask([outer, inner], definition, "GET /a/secret");
-  assert.deepEqual(outcome, { failure: { code: "access.denied" }, headers: { "x-seen": "yes" } });
+  assert.deepEqual([outcome.failure, outcome.headers], [{ code: "access.denied" }, { "x-seen": "yes" }]);
   const called = { method: "GET", address: "/a/:part" };
   assert.deepEqual(log, [
     [{}, "object", { id: "1", name: "Ada" }, "w1", "2026-12-25T09:00:00.000Z", called],
@@ -87,6 +87,9 @@ test("what a rule returns takes the place of the answer, and nothing passes it o
   assert.equal(await bodyWith(around("*", () => "instead")), "instead");
   assert.equal(runs, 0);
   assert.equal(await bodyWith(around("*", (_, next) => next())), '{"sum":2}');
+  const noJson = open(() => reply("no JSON", { headers: { "content-type": "application/json" } }));
+  const passedOn = await ask([around("*", async (_, next) => void (await next()))], noJson);
+  assert.equal("body" in passedOn.outcome && passedOn.outcome.body, "no JSON");
   assert.equal(await bodyWith(around("*", (_, next) => void next())), '{"sum":2}');
   assert.equal(await bodyWith(around("*", async (_, next) => ({ was: (await next()).value }))), '{"was":{"sum":2}}');
   const pieces = new Response("in pieces").body;
@@ -126,6 +129,22 @@ test("a rule that forgets next, calls it twice or fails after it: the caller hea
     const { outcome, errors } = await ask([rule], definition);
     assert.deepEqual([outcome.failure?.code, runs, errors.length > 0], [code, times, true], `case ${index}`);
   }
+});
+
+test("a rule that forgets to wait for its own check never lets the route run after the caller has heard of a failure", async () => {
+  const check = Promise.withResolvers<void>();
+  let late: Promise<unknown> | undefined;
+  const forgets = around("*", (_, next) => {
+    late = check.promise.then(next);
+  });
+  const definition = route("POST /a", { roles: ["accountant"], handle: () => assert.fail("The route ran.") });
+  const { outcome } = await ask([forgets], definition);
+  assert.equal(outcome.failure?.code, "system.unexpected");
+  check.resolve();
+  await assert.rejects(late ?? Promise.resolve(), {
+    name: "TypeError",
+    message: /^A rule called next after it had ended/,
+  });
 });
 
 test("no rule runs for a token that may only read, where the route may change something", async () => {
