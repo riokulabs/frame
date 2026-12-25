@@ -188,15 +188,12 @@ test("S-011.3 loads TypeScript of the app, .mjs without a type, a linked folder 
     longest,
   );
   const code = { key: "survey" };
-  assert.deepEqual(result, {
-    ok: true,
-    code: new Map([
-      ["a", code],
-      ["b", code],
-      ["c", code],
-      ["d", code],
-    ]),
-  });
+  assert.deepEqual(result.ok && [...result.code], [
+    ["a", code],
+    ["b", code],
+    ["c", code],
+    ["d", code],
+  ]);
 });
 
 test("S-011.3 names each plugin that takes too long, and not the one after them", async (t) => {

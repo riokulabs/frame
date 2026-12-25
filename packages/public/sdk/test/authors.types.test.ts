@@ -60,7 +60,7 @@ export const invite = defineAction("survey.answer.invite", {
     return { mail: id };
   },
 });
-export default definePlugin({ key: "survey", requires: { "comm.notify": "^1.0" }, actions: [invite] });
+export default definePlugin({ key: "survey", requires: { "comm.notify": "^1.0" }, contributes: [invite] });
 `,
   "edge.ts": `
 

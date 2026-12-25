@@ -56,7 +56,7 @@ test("each folder can hold every kind, and what two files export is there once",
     export const own = { kind: "restriction", right: "ticket.read", written: { must, message: "Not your team" } };
     export const hello = { kind: "route", name: "GET /hello", written: { handle: () => "" } };
     export const names = { kind: "service", name: "names", create: () => ({ all() {} }) };`;
-  for (const folder of ["actions", "hooks", "jobs", "access", "routes", "services"]) {
+  for (const folder of ["actions", "hooks", "jobs", "access", "routes", "services", "features"]) {
     const app = await appWith({
       ...{ ...example, ...esModule, [`${folder}/all.js`]: all },
       "routes/again.js": `export * from "../${folder}/all.js";`,
@@ -150,28 +150,4 @@ test("S-057.4 an error of the app's own code that contains a secret is not shown
     ["The text of the error is left out, because it contains a secret.", "actions/reply.js"],
     ["the error says: no such server", "actions/send.js"],
   ]);
-});
-
-test("S-057.4 a name with a secret that a plugin takes back after it was compared is not shown", async () => {
-  const later = (list: string, inManifest: unknown, inCode: object) => ({
-    ...{ ...example, ...esModule },
-    "app.config.json": { app: "helpdesk", plugins: ["mail"], settings: { mail: { password: "env:MAIL_PASSWORD" } } },
-    "node_modules/mail/package.json": { type: "module" },
-    "node_modules/mail/plugin.manifest.json": {
-      ...{ format: 1, key: "mail", module: "./index.js", [list]: [inManifest] },
-      settings: { type: "object", properties: { password: { type: "string", secret: true } } },
-    },
-    "node_modules/mail/index.js": `const ${list} = [${JSON.stringify(inCode)}]; export default { key: "mail", ${list} };
-      globalThis.changePlugin = () => { ${list}.length = 0; };`,
-    // The files of the app are loaded after the plugins were compared.
-    "hooks/a.js": 'globalThis.changePlugin(); export const a = { kind: "hook", id: "app.a" };',
-  });
-  const hook = { id: "mail.hunter2", on: "ticket.close", at: "before" };
-  for (const app of [later("actions", "ticket.hunter2", { name: "ticket.hunter2" }), later("hooks", hook, hook)]) {
-    const prepared = await prepareApp(await migrated(await appWith(app)), { ...address, MAIL_PASSWORD: "hunter2" });
-    assert.deepEqual(
-      prepared.ok ? [] : prepared.problems.map(({ code, message, where }) => [code, message, ...where]),
-      [["plugin.manifest_mismatch", "The text of the problem is left out, because it contains a secret.", "mail"]],
-    );
-  }
 });

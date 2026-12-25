@@ -248,37 +248,6 @@ test("S-057.4 no problem of actions/ shows a secret that is used as a name", asy
   }
 });
 
-test("S-057.4 an action that a plugin adds late and calls like a secret is refused without its name", async () => {
-  const secret = "mail.note.xyzzy";
-  const files = withSecret({}, []);
-  const manifest = "node_modules/mail/plugin.manifest.json";
-  const folder = await app({
-    ...files,
-    [manifest]: { ...files[manifest], schema: ["mail.note"] },
-    "node_modules/mail/schema/note.json": {
-      ...{ format: 1, id: "col_note", name: "mail.note", plural: "notes", scope: "workspace" },
-      fields: [{ id: "fld_text", name: "text", type: "text" }],
-    },
-    "node_modules/mail/index.js": `const actions = []; const run = () => {};
-      const late = { kind: "action", name: "${secret}", summary: "Does it.", input: {}, output: {}, risk: "low", run };
-      setImmediate(() => setImmediate(() => actions.push(late)));
-      export default { key: "mail", actions };`,
-    "actions/slow.ts": `await new Promise((resolve) => setTimeout(resolve, 20));
-      export const a = { kind: "action", name: "ticket.reply", summary: "Does it.", input: {}, output: {}, risk: "low", run() {} };`,
-  });
-  const { problems } = await failed(folder, { MAIL_PASSWORD: secret });
-  assert.deepEqual(
-    problems.map(({ code, message, where }) => ({ code, message, where })),
-    [
-      {
-        code: "plugin.manifest_mismatch",
-        message: "The text of the problem is left out, because it contains a secret.",
-        where: ["mail"],
-      },
-    ],
-  );
-});
-
 test("RFC 20 rule 5: readModel runs no file of access/, also not a broken one", async () => {
   const folder = await app({ "access/a.ts": "globalThis.accessRan = true; throw 7;", "access/README.md": "" });
   assert.equal((await readModel(folder)).ok, true);

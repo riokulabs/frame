@@ -1,13 +1,17 @@
 // The code of a plugin against its manifest, once the code is loaded (RFC 9 rules 35 to 39, RFC 20 rule 21, RFC 23
 // rule 19, RFC 36 rule 25).
-import { type LoadProblem, type PluginManifest, safeText, safeValue, someText } from "@unpublished/contracts";
+import { type LoadProblem, pluginKinds, safeText, safeValue, someText } from "@unpublished/contracts";
+import type { ExportedValue } from "../registry.ts";
 import { quoted } from "../shown.ts";
-import { entriesOf, isPlainObject, storedList, storedValue, unreadable } from "./plugin-entries.ts";
+import { type Contributions, oldLists } from "./contributions.ts";
+import { entriesOf, isPlainObject, ownEntry, storedList, storedValue, unreadable } from "./plugin-entries.ts";
 
 export interface PluginToCompare {
   /** The name of its package. */
   name: string;
   code: object;
+  /** What stands in its `contributes`, read once. */
+  brought: Contributions;
   /** Its `actions`, `hooks` and `jobs`, if any, have the form that `checkKeys` asks for. */
   manifest: object;
 }
@@ -29,18 +33,7 @@ const manifestFile = "plugin.manifest.json";
 
 /** What only a plugin with `answers` in its manifest has. */
 const edgeFields = ["answer", "describe"];
-const codeFields = [
-  ...edgeFields,
-  "actions",
-  "hooks",
-  "jobs",
-  "key",
-  "provides",
-  "requires",
-  "services",
-  "start",
-  "stop",
-];
+const codeFields = [...edgeFields, "contributes", "key", "provides", "requires", "services", "start", "stop"];
 const manifestFields = [
   "actions",
   "answers",
@@ -150,8 +143,16 @@ function checkServices(code: object, manifest: object, plugin: string, report: R
   ];
 }
 
+/** Says the new form too. A guard in one of these lists would be gone otherwise, and nobody would notice. */
+function oldForm(lists: readonly string[], plugin: string, report: Report): LoadProblem {
+  const names = lists.map(quoted).join(", ");
+  const message = `The code of ${plugin} has the old form with ${names}. The framework no longer reads that, so nothing in it would have an effect.`;
+  const repair = `write all of its actions, hooks and jobs into one list: definePlugin({ key: ..., contributes: [closeTicket, onHold] })`;
+  return report(lists.join(", "), message, repair, []);
+}
+
 function checkFields(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
-  const inCode = inOrder(entriesOf(code).keys()).filter((field) => !codeFields.includes(field));
+  const inCode = inOrder(entriesOf(code).keys()).filter((field) => ![...codeFields, ...oldLists].includes(field));
   const inManifest = inOrder(entriesOf(manifest).keys()).filter(
     (field) => !(manifestFields.includes(field) || inCode.includes(field)),
   );
@@ -170,17 +171,6 @@ function checkFields(code: object, manifest: object, plugin: string, report: Rep
   ];
 }
 
-/** By the names that can be read. The start refuses a definition without one (RFC 20 rule 22). */
-function definitionsIn(code: object, field: "actions" | "hooks" | "jobs", name: "name" | "id"): Map<string, object> {
-  const definitions = storedList(entriesOf(code).get(field)).filter(isPlainObject);
-  return new Map(
-    definitions.flatMap((definition): [string, object][] => {
-      const own = storedValue(definition, name);
-      return typeof own === "string" ? [[own, definition]] : [];
-    }),
-  );
-}
-
 /** An action, a hook or a job that only the code has, or only the manifest. */
 function onOneSide({ field, name }: Required<Entry>, isInCode: boolean, plugin: string, report: Report): LoadProblem {
   const what = field.slice(0, -1);
@@ -193,15 +183,51 @@ function onOneSide({ field, name }: Required<Entry>, isInCode: boolean, plugin: 
   return report(placeOf(field, name), message, repair, [name]);
 }
 
-/** Actions and jobs, of which the manifest has the names. */
-const checkNamed =
-  (field: "actions" | "jobs") =>
-  (code: object, manifest: object, plugin: string, report: Report): LoadProblem[] => {
-    const inCode = definitionsIn(code, field, "name");
-    const inManifest = new Set((manifest as Partial<PluginManifest>)[field]);
-    const inOne = [...inCode.keys(), ...inManifest].filter((name) => !(inCode.has(name) && inManifest.has(name)));
-    return inOrder(inOne).map((name) => onOneSide({ field, name }, inCode.has(name), plugin, report));
-  };
+/** The manifest has a list for each kind: with names, or with an object that has an ID and says more. */
+function statedIn(manifest: object, kind: string): Map<string, unknown> {
+  const list = storedList(entriesOf(manifest).get(`${kind}s`));
+  return new Map(
+    list.flatMap((stated): [string, unknown][] => {
+      const name = isPlainObject(stated) ? storedValue(stated, "id") : stated;
+      return typeof name === "string" ? [[name, stated]] : [];
+    }),
+  );
+}
+
+/** The same of each kind in any order, and all that the kind wants to be stated. */
+function checkEntries({ entries, others }: Contributions, manifest: object, plugin: string, report: Report) {
+  const ofKinds = pluginKinds.flatMap((kind) => {
+    // The start refuses one without a name, and two of one name (RFC 20 rule 22).
+    const named = entries.filter((entry) => entry.kind === kind.kind && entry.name !== "");
+    const inCode = new Map(named.map((entry) => [entry.name, entry]));
+    const inManifest = statedIn(manifest, kind.kind);
+    const field = `${kind.kind}s`;
+    return inOrder([...inCode.keys(), ...inManifest.keys()]).flatMap((name) => {
+      const entry = inCode.get(name);
+      if (entry === undefined || !inManifest.has(name)) {
+        return [onOneSide({ field, name }, entry !== undefined, plugin, report)];
+      }
+      const ofEntry: Report = (place, message, repair, given) => report(place, message, repair, [name, ...given]);
+      const stated = kind.manifest({ ...entry, definition: inManifest.get(name) });
+      return Object.entries(kind.manifest(entry)).flatMap(([what, ours]) =>
+        difference({ field: `${placeOf(field, name)}.${what}` }, ours, stated[what], plugin, ofEntry),
+      );
+    });
+  });
+  return [...others.map((other) => refusedAt(other, plugin, report)), ...ofKinds];
+}
+
+/** Who may do what, and what stands around the code of others, is said by the app alone. */
+function refusedAt({ file, value }: ExportedValue, plugin: string, report: Report): LoadProblem {
+  const [kind, name] = ["kind", "name"].map((entry) => (isPlainObject(value) ? storedValue(value, entry) : undefined));
+  if (typeof kind !== "string") {
+    const message = `The code of ${plugin} brings something that no function of the framework gave. It would have no effect.`;
+    return report(file, message, `write in "contributes" only what defineAction, defineHook and defineJob give`, []);
+  }
+  const which = `${safeText(kind)}${typeof name === "string" ? ` ${safeValue(name)}` : ""}`;
+  const message = `The code of ${plugin} brings the ${which}, and a plugin cannot bring one.`;
+  return report(file, message, "take it out. If the app needs it, it stands in the code of the app", [kind, name]);
+}
 
 /** `answers` and the function `answer` belong together. `describe` tells more about them, and may be absent. */
 function checkAnswer(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
@@ -222,39 +248,12 @@ function checkAnswer(code: object, manifest: object, plugin: string, report: Rep
   });
 }
 
-/** The texts of a list as one, each once, or nothing for an empty list. */
-function textsIn(list: unknown): string | undefined {
-  const texts = inOrder(storedList(list).filter((text) => typeof text === "string"));
-  return texts.length === 0 ? undefined : texts.join(", ");
-}
-
-/** The same hooks in any order, each on the same thing, at the same place and with the same effects. */
-function checkHooks(code: object, manifest: object, plugin: string, report: Report): LoadProblem[] {
-  const inCode = definitionsIn(code, "hooks", "id");
-  const inManifest = definitionsIn(manifest, "hooks", "id");
-  return inOrder([...inCode.keys(), ...inManifest.keys()]).flatMap((name) => {
-    const [ours, theirs] = [inCode.get(name), inManifest.get(name)];
-    if (ours === undefined || theirs === undefined) {
-      return [onOneSide({ field: "hooks", name }, ours !== undefined, plugin, report)];
-    }
-    const ofHook: Report = (place, message, repair, given) => report(place, message, repair, [name, ...given]);
-    const compare = (entry: string, read: (value: unknown) => unknown) => {
-      const place = { field: `${placeOf("hooks", name)}.${entry}` };
-      return difference(place, read(storedValue(ours, entry)), read(storedValue(theirs, entry)), plugin, ofHook);
-    };
-    return [
-      ...["on", "at"].flatMap((entry) => compare(entry, (value) => value)),
-      ...["writes", "calls", "emits"].flatMap((entry) => compare(entry, textsIn)),
-    ];
-  });
-}
-
 /**
  * Every difference, by rule and then by name. It never throws, whatever the code holds. Those that would show a secret
  * are one problem without its text (RFC 11 rule 44).
  */
 export function comparePlugin(
-  { name, code, manifest }: PluginToCompare,
+  { name, code, brought, manifest }: PluginToCompare,
   holdsSecret: (text: string) => boolean,
 ): LoadProblem[] {
   const plugin = safeText(name);
@@ -268,10 +267,12 @@ export function comparePlugin(
     someText(given, holdsSecret)
       ? leftOut
       : problem(`${plugin}: ${place}`, message, typeof repair === "string" ? ifYours(repair) : repair.fix);
-  const checks = [
-    ...[differences, checkServices, checkFields, checkNamed("actions"), checkHooks, checkNamed("jobs")],
-    checkAnswer,
+  const checks = [differences, checkServices, checkFields, checkAnswer];
+  const old = oldLists.filter((list) => ownEntry(code, list) !== undefined);
+  const found = [
+    ...checks.flatMap((check) => check(code, manifest, plugin, report)),
+    // What the manifest names stands in the old lists then, and the problem about these says what to do.
+    ...(old.length > 0 ? [oldForm(old, plugin, report)] : checkEntries(brought, manifest, plugin, report)),
   ];
-  const found = checks.flatMap((check) => check(code, manifest, plugin, report));
   return [...new Set(found)];
 }

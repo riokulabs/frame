@@ -16,10 +16,9 @@ import {
   type LoadedApp,
   type LoadProblem,
   safeText,
-  safeValue,
 } from "@unpublished/contracts";
 import { type JobProblem, type KnownJob, makeJobs } from "@unpublished/jobs";
-import type { ReadApp } from "@unpublished/kernel";
+import { copyOf, type ReadApp } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
 import type { OwnCode } from "./own-code.ts";
 import { withoutEffect } from "./without-effect.ts";
@@ -66,12 +65,14 @@ export function catalogOf(
   { config, plugins }: ReadApp,
   loaded: Pick<LoadedApp, "plugins" | "holdsSecret">,
 ): { ok: true; value: Catalog } | NoCatalog {
-  const codeOf = new Map(loaded.plugins.map(({ name, code }) => [name, code]));
+  const broughtBy = new Map(loaded.plugins.map(({ name, entries }) => [name, entries]));
+  const ofPlugin = (name: string, kind: string) =>
+    (broughtBy.get(name) ?? []).filter((entry) => entry.kind === kind).map(({ definition }) => definition);
   const others = Object.keys(config.mayWrite ?? {}).filter((name) => plugins.every((plugin) => plugin.name !== name));
   const authors: Author[] = [
     ownOf(own, "action"),
     ...plugins.map(({ name, key }) => ({
-      ...{ owner: key, package: name, definitions: definitionsIn(codeOf.get(name), "actions") },
+      ...{ owner: key, package: name, definitions: ofPlugin(name, "action") },
       mayWrite: allowedFor(config.mayWrite, name),
       ...closeTo(name, others),
     })),
@@ -83,7 +84,7 @@ export function catalogOf(
       ...plugins.map(({ name, key }) => ({
         owner: key,
         package: name,
-        definitions: definitionsIn(codeOf.get(name), "jobs"),
+        definitions: ofPlugin(name, "job"),
       })),
     ],
     loaded.holdsSecret,
@@ -102,21 +103,15 @@ export function catalogOf(
   const hooks: OwnedHook[] = [
     ...ofApp.definitions.map((hook, index) => ({ owner: "app", place: ofApp.places[index] ?? "", hook })),
     ...plugins.flatMap(({ name, key }) =>
-      definitionsIn(codeOf.get(name), "hooks").map((hook) => ({
+      ofPlugin(name, "hook").map((hook) => ({
         ...{ owner: key, package: name, mayWrite: allowedFor(config.mayWrite, name), hook },
       })),
     ),
   ];
-  const { holdsSecret } = loaded;
   const byRoute = new Set(
     own.entries.flatMap(({ kind, isDerived, name }) => (kind === "action" && isDerived ? name : [])),
   );
-  const problems: NoCatalog["problems"][number][] = plugins.flatMap((plugin) => [
-    ...notNamed(plugin, "actions", actionsOf(plugin, made.actions.catalog), holdsSecret),
-    ...notNamed(plugin, "jobs", jobsOf(plugin, jobs.jobs), holdsSecret),
-    ...otherHooks(plugin, hooks, holdsSecret),
-  ]);
-  problems.push(...callsOfRoutes(made.actions.catalog, own, byRoute));
+  const problems = callsOfRoutes(made.actions.catalog, own, byRoute);
   if (problems.length > 0) {
     return { ok: false, problems: [...problems, ...useless.problems] };
   }
@@ -164,109 +159,8 @@ function ownOf({ entries }: OwnCode, kind: string) {
   const own = entries.filter((entry) => entry.kind === kind);
   return {
     owner: "app",
-    definitions: own.map(({ definition }) => readOnce(definition)),
+    definitions: own.map(({ definition }) => copyOf(definition)),
     places: own.map(({ file }) => file),
     exports: own.map(({ exportedAs }) => exportedAs),
   };
-}
-
-/** Runs no code of the plugin: a getter counts as nothing. */
-const storedValue = (holder: object, name: string | number): unknown =>
-  Object.getOwnPropertyDescriptor(holder, name)?.value;
-
-/** A list of its own, so that the plugin cannot change it any more. */
-function definitionsIn(code: object | undefined, field: "actions" | "hooks" | "jobs"): readonly unknown[] {
-  const list = storedValue(code ?? {}, field);
-  return Array.isArray(list)
-    ? Array.from({ length: list.length }, (_, index) => readOnce(storedValue(list, index)))
-    : [];
-}
-
-/**
- * So the name that is checked is also the one under which the function stands, and the lists that are compared are those
- * that count, even if the author gives a proxy or changes them later. Nothing for a proxy that throws.
- */
-function readOnce(definition: unknown): unknown {
-  try {
-    if (typeof definition !== "object" || definition === null || Array.isArray(definition)) {
-      return definition;
-    }
-    const properties = Object.getOwnPropertyDescriptors(definition) as PropertyDescriptorMap;
-    for (const property of Object.values(properties).filter(({ value }) => Array.isArray(value))) {
-      property.value = Object.defineProperties([], Object.getOwnPropertyDescriptors(property.value));
-    }
-    return Object.create(Object.getPrototypeOf(definition), properties);
-  } catch {
-    return undefined;
-  }
-}
-
-const leftOut = "The text of the problem is left out, because it contains a secret.";
-
-type Plugin = ReadApp["plugins"][number];
-const actionsOf = ({ key }: Plugin, catalog: Actions["catalog"]) =>
-  catalog.filter(({ owner, source }) => source === "code" && owner === key).map(({ name }) => name);
-const jobsOf = ({ key }: Plugin, jobs: Catalog["jobs"]) =>
-  [...jobs.values()].filter(({ owner }) => owner === key).map(({ name }) => name);
-
-/**
- * The lock file shows the actions that the manifest names. Loading compared these with the code already,
- * but since then the code could have changed its list, or have given another one than here (RFC 20 rule 21).
- * The same for jobs.
- */
-function notNamed(
-  { name: plugin, manifest }: Plugin,
-  field: "actions" | "jobs",
-  names: readonly string[],
-  holdsSecret: LoadedApp["holdsSecret"],
-): LoadProblem[] {
-  const what = field.slice(0, -1);
-  const inCatalog = new Set(names);
-  const inManifest = new Set(manifest[field]);
-  const shown = safeText(plugin);
-  const inOne = [...inCatalog, ...inManifest].filter((name) => !(inCatalog.has(name) && inManifest.has(name)));
-  return inOne.sort().map((name) => ({
-    ...{ code: "plugin.manifest_mismatch", plugins: [plugin] },
-    where: [holdsSecret(name) ? shown : `${shown}: ${field}[${safeValue(name)}]`],
-    message: holdsSecret(name)
-      ? leftOut
-      : inCatalog.has(name)
-        ? `The code of ${shown} has the ${what} ${safeText(name)}, and its manifest does not name it.`
-        : `The manifest of ${shown} names the ${what} ${safeText(name)}, and its code does not have it.`,
-    fix: `tell the author of ${shown}: "${field}" in the code is a plain list that never changes, and the manifest has the same names.`,
-  }));
-}
-
-/** The same for hooks, with all that the manifest says of each (RFC 23 rule 19). */
-function otherHooks(
-  { name: plugin, manifest }: ReadApp["plugins"][number],
-  hooks: readonly OwnedHook[],
-  holdsSecret: LoadedApp["holdsSecret"],
-): LoadProblem[] {
-  const inCode = new Map(hooks.filter((entry) => entry.package === plugin).flatMap(({ hook }) => shownAs(hook)));
-  const inManifest = new Map((manifest.hooks ?? []).flatMap(shownAs));
-  const shown = safeText(plugin);
-  const others = [...new Set([...inCode.keys(), ...inManifest.keys()])].filter(
-    (id) => inCode.get(id) !== inManifest.get(id),
-  );
-  return others.sort().map((id) => ({
-    ...{ code: "plugin.manifest_mismatch", plugins: [plugin] },
-    where: [holdsSecret(id) ? shown : `${shown}: hooks[${safeValue(id)}]`],
-    message: holdsSecret(id)
-      ? leftOut
-      : `The code of ${shown} and its manifest do not say the same about the hook ${safeText(id)}.`,
-    fix: `tell the author of ${shown}: "hooks" in the code is a plain list that never changes, and the manifest says the same.`,
-  }));
-}
-
-/** The ID of a hook, if it can be read, and one text for all that the manifest says of it. */
-function shownAs(hook: unknown): [id: string, said: string][] {
-  const read = (name: string) => (typeof hook === "object" && hook !== null ? storedValue(hook, name) : undefined);
-  const textsIn = (name: string) => {
-    const list = read(name);
-    return Array.isArray(list) ? [...new Set(list.filter((text) => typeof text === "string"))].sort() : [];
-  };
-  const [id, on, at] = [read("id"), read("on"), read("at")];
-  const said = JSON.stringify([`${on}`, `${at}`, textsIn("writes"), textsIn("calls"), textsIn("emits")]);
-  return typeof id === "string" ? [[id, said]] : [];
 }

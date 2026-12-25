@@ -39,54 +39,54 @@ flowchart LR
 `csat` sends a customer a short survey after a ticket closes, and keeps the score. It uses most kinds of extension:
 
 ```
-import { definePlugin, defineAction, id, integer, text } from "@scope/sdk";
+import { defineAction, defineHook, definePlugin, id, integer, text } from "@scope/sdk";
 import type {} from "@example/contract-notify"; // the types of comm.notify
+
+const createSurvey = defineHook("csat.create-survey", {
+  on: "ticket.close",
+  at: "inside",
+  async run(ctx, { target }) {
+    const ticket = await ctx.data.ticket.get(target.id, { select: ["csat_skip"] });
+    if (ticket.csat_skip) return;
+    // A ticket can be reopened and closed again, so check first.
+    const known = await ctx.data["csat.survey"].exists({ ticket: target.id });
+    if (!known) await ctx.data["csat.survey"].create({ ticket: target.id });
+  },
+});
+
+const submit = defineAction("csat.survey.submit", {
+  summary: "Record a customer's answer",
+  input: { survey: id("csat.survey"), score: integer({ min: 1, max: 5 }), comment: text() },
+  output: {},
+  writes: ["csat.survey"],
+  runsAs: "csat.system",
+  risk: "low",
+  async run(ctx, input) {
+    await ctx.data["csat.survey"].update(input.survey, {
+      score: input.score, comment: input.comment, answeredAt: ctx.now,
+    });
+    return {};
+  },
+});
 
 export default definePlugin({
   key: "csat",
   requires: { "comm.notify": "^1.0" },
   runsAs: { role: "csat.system", grants: ["csat.survey.read", "csat.survey.create", "csat.survey.update", "ticket.read"] },
-
-  hooks: [{
-    id: "csat.create-survey",
-    on: "ticket.close",
-    at: "inside",
-    async run(ctx, { target }) {
-      const ticket = await ctx.data("ticket").get(target.id, { select: ["csat_skip"] });
-      if (ticket.csat_skip) return;
-      // A ticket can be reopened and closed again, so check first.
-      const known = await ctx.data("csat.survey").exists({ ticket: target.id });
-      if (!known) await ctx.data("csat.survey").create({ ticket: target.id });
-    },
-  }],
+  contributes: [createSurvey, submit],
 
   subscribes: [{
     id: "csat.send-survey",
     event: "ticket.closed",
     delay: ({ settings }) => ({ hours: settings.delayHours }),
     async run(ctx, event) {
-      const ticket = await ctx.data("ticket").get(event.record, { select: ["status", "requester"] });
+      const ticket = await ctx.data.ticket.get(event.record, { select: ["status", "requester"] });
       if (ticket.status !== "closed") return;
       await ctx.use("comm.notify").send({
         to: ticket.requester, template: "csat.invite", key: ctx.job.id,
       });
     },
   }],
-
-  actions: [defineAction("csat.survey.submit", {
-    summary: "Record a customer's answer",
-    input: { survey: id("csat.survey"), score: integer({ min: 1, max: 5 }), comment: text() },
-    output: {},
-    writes: ["csat.survey"],
-    runsAs: "csat.system",
-    risk: "low",
-    async run(ctx, input) {
-      await ctx.data("csat.survey").update(input.survey, {
-        score: input.score, comment: input.comment, answeredAt: ctx.now,
-      });
-      return {};
-    },
-  })],
 });
 ```
 
@@ -187,3 +187,4 @@ Plugins are trusted code. These limits catch mistakes, not attacks.
 - 2026-12-22: the score stays in `csat.survey`, because the test of managed fields failed (DAT-46, ADR 3). The added field is now `skip`.
 - 2026-12-22: the example resolves and has the types it uses: `core.jobs` is gone, since what the core supplies is no capability to ask for, and the contract is imported.
 - 2026-12-22: the manifest has the form of RFC 9, and says which of its parts are still refused. The error has the form of RFC 8.
+- 2026-12-25, by RFC 59: actions and hooks stand in one list, `contributes`. The example has the form of `data` of today.

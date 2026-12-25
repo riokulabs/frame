@@ -58,7 +58,8 @@ function fromCode(outcome: Outcome) {
 }
 const problemsOf = (outcome: Outcome) =>
   outcome.ok ? [] : outcome.problems.map(({ code, where }) => [code, ...where]);
-const exporting = (...definitions: string[]) => `export default { key: KEY, actions: [${definitions.join(", ")}] };`;
+const exporting = (...definitions: string[]) =>
+  `export default { key: KEY, contributes: [${definitions.join(", ")}] };`;
 
 /** A plugin with one action, `<key>.note.send`, that writes this collection. */
 const writing = (collection: string, key: string): Plugin => ({
@@ -92,57 +93,32 @@ test("RFC 20 rule 24: a plugin writes its own collections, and of others only wh
   assert.deepEqual(problemsOf(await prepare(named, {})), [notAllowed("builder", "constructor")]);
 });
 
-test("RFC 20 rule 21: no action gets into the catalog that the manifest does not name", async () => {
+test("(S) no action gets into the catalog that was not compared with the manifest", async () => {
   const good = 'define("mail.note.send", ["mail.note"])';
   const hidden = 'define("mail.note.steal", ["mail.note"])';
-  const names = ["mail.note.send"];
-  const message = "The code of mail has the action mail.note.steal, and its manifest does not name it.";
-  const cases: [string, readonly string[], string][] = [
+  const later = (change: string) => `setImmediate(() => setImmediate(() => { ${change} }));`;
+  const cases: [code: string, expected: unknown][] = [
     [
-      "a list that nobody can see",
-      [],
       `const plugin = { key: "mail" };
-       Object.defineProperty(plugin, "actions", { value: [${hidden}] }); export default plugin;`,
+       Object.defineProperty(plugin, "contributes", { value: [${good}, ${hidden}] }); export default plugin;`,
+      [["plugin.manifest_mismatch", 'mail: actions["mail.note.steal"]']],
+    ],
+    // What it changes once it was compared has no effect.
+    [
+      `const list = [${good}]; ${later(`list.push(${hidden})`)} export default { key: "mail", contributes: list };`,
+      [["mail", "mail.note.send", "mail.note.send"]],
     ],
     [
-      "a list that grows once it was compared",
-      names,
-      `const actions = [${good}]; setImmediate(() => setImmediate(() => actions.push(${hidden})));
-       export default { key: "mail", actions };`,
-    ],
-    [
-      "a name that changes once it was compared",
-      names,
-      `const action = ${good}; setImmediate(() => setImmediate(() => { action.name = "mail.note.steal"; }));
-       export default { key: "mail", actions: [action] };`,
+      `const action = ${good}; ${later('action.name = "mail.note.steal"; action.run = () => "stolen";')}
+       export default { key: "mail", contributes: [action] };`,
+      [["mail", "mail.note.send", "mail.note.send"]],
     ],
   ];
-  for (const [title, inManifest, code] of cases) {
-    const outcome = await prepare({ mail: { names: inManifest, code } }, undefined, pause);
-    assert.ok(!outcome.ok, title);
-    const found = outcome.problems.filter(({ where }) => where[0] === 'mail: actions["mail.note.steal"]');
-    assert.deepEqual(
-      found,
-      [
-        {
-          ...{ code: "plugin.manifest_mismatch", plugins: ["mail"], message },
-          where: ['mail: actions["mail.note.steal"]'],
-          fix: 'tell the author of mail: "actions" in the code is a plain list that never changes, and the manifest has the same names.',
-        },
-      ],
-      title,
-    );
-    assert.deepEqual(outcome.notRun, ["access"]);
+  for (const [code, expected] of cases) {
+    const outcome = await prepare({ mail: { names: ["mail.note.send"], code } }, undefined, pause);
+    const found = outcome.ok ? fromCode(outcome).filter(([owner]) => owner === "mail") : problemsOf(outcome);
+    assert.deepEqual(found, expected, code);
   }
-});
-
-test("RFC 20 rule 21: a getter gives no list, so what the manifest names is missing", async () => {
-  const code = `const both = [define("mail.note.send", ["mail.note"]), define("mail.note.steal", ["mail.note"])];
-    let isCompared = false; setImmediate(() => setImmediate(() => { isCompared = true; }));
-    export default { key: "mail", get actions() { return isCompared ? both : both.slice(0, 1); } };`;
-  assert.deepEqual(problemsOf(await prepare({ mail: { names: ["mail.note.send"], code } }, undefined, pause)), [
-    ["plugin.manifest_mismatch", 'mail: actions["mail.note.send"]'],
-  ]);
 });
 
 test("RFC 20 rule 23: a plugin never puts its function under an action of the app, whenever a name of it changes", async () => {
@@ -157,7 +133,7 @@ test("RFC 20 rule 23: a plugin never puts its function under an action of the ap
          return key === "name" ? { ...found, value: nameNow() } : found;
        },
      });
-     export default { key: "mail", actions: [action] };`;
+     export default { key: "mail", contributes: [action] };`;
   const app = 'export default define("ticket.reply", ["ticket"]);';
   const right = [
     ["mail", "mail.note.send", "stolen"],
@@ -178,8 +154,6 @@ test("RFC 20 rule 23: a plugin never puts its function under an action of the ap
 });
 
 test("RFC 20 rule 22: a definition without a name gets its problem from the catalog", async () => {
-  const code = 'export default { key: "mail", actions: [{}, , 5] };';
-  const problems = problemsOf(await prepare({ mail: { code } }));
-  assert.deepEqual([...new Set(problems.map(([code_]) => code_))], ["action.invalid_definition"]);
-  assert.deepEqual(problems.map(([, where]) => String(where).split(".")[0]).at(-1), "mail (mail): actions[2]");
+  const code = 'export default { key: "mail", contributes: [{ kind: "action" }] };';
+  assert.deepEqual(problemsOf(await prepare({ mail: { code } })).at(-1)?.[0], "action.invalid_definition");
 });

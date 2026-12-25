@@ -25,6 +25,7 @@ import { readManifests } from "./read-manifests.ts";
 export { updateLock } from "../lock/lock.ts";
 export { checkFile, type FileFault } from "./check-file.ts";
 export { isModulePath } from "./check-keys.ts";
+export { copyOf } from "./contributions.ts";
 export { knownSecrets, secretsUnknown } from "./holds-secret.ts";
 export { isLoadingCode, loadFiles } from "./load-plugins.ts";
 export { packageFolder } from "./read-manifests.ts";
@@ -208,7 +209,8 @@ export async function loadApp(
       plugins: plugins
         .flatMap(({ name, key, folder, manifest: { answers } }) => {
           const code = loaded.code.get(name);
-          return code === undefined ? [] : [{ name, key, folder, code, ...(answers && { answers }) }];
+          const entries = loaded.entries.get(name) ?? [];
+          return code === undefined ? [] : [{ name, key, folder, code, entries, ...(answers && { answers }) }];
         })
         .sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)),
       contextOf: connect(resolution, loaded.code, settled.settings),

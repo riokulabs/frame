@@ -25,6 +25,7 @@ export {
   type Emitted,
   type FillPlace,
   fillRecords,
+  mostEvents,
   type NamedRecord,
   type NewJob,
   type PartAccess,

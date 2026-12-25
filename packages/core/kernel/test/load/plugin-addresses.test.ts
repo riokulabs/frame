@@ -98,7 +98,10 @@ test("RFC 36 rule 24: of three plugins, each two are named, once with all their 
 test("RFC 36 rule 25: addresses and the function that answers belong together", () => {
   const compare = (code: object, manifest: object) =>
     comparePlugin(
-      { name: "ping", code: { key: "ping", ...code }, manifest: { format: 1, key: "ping", ...manifest } },
+      {
+        ...{ name: "ping", code: { key: "ping", ...code }, brought: { entries: [], others: [] } },
+        manifest: { format: 1, key: "ping", ...manifest },
+      },
       () => false,
     );
   const mismatch = (name: string, message: string, repair: string): LoadProblem => ({

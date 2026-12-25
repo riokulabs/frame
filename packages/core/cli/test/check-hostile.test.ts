@@ -43,12 +43,11 @@ test("RFC 26 rule 24: the problems of the steps before are there when something 
   assert.deepEqual(codes, ["schema.invalid_value", "cli.internal_error"]);
 });
 
-test("RFC 26 rule 15: (S) a list of hooks that throws when somebody reads it is no crash", async () => {
-  const hooks = `new Proxy([], { get() { throw new Error("${password}"); } })`;
-  const code = `export default { key: "csat", hooks: ${hooks} };`;
+test("RFC 26 rule 15: (S) a list of a plugin that throws when somebody reads it is no crash, and does not count as empty", async () => {
+  const list = `new Proxy([], { get() { throw new Error("${password}"); } })`;
+  const code = `export default { key: "csat", contributes: ${list} };`;
   const { status, answer } = await checked(await appWith({ csat: code }));
-  assert.deepEqual([status, answer.problems.at(-1).code], [1, "cli.internal_error"]);
-  assert.match(answer.problems.at(-1).message, /^Something threw an error that nobody caught\./u);
+  assert.deepEqual([status, answer.problems.at(-1).code], [1, "plugin.load_failed"]);
   assert.doesNotMatch(JSON.stringify(answer), new RegExp(password, "u"));
 });
 

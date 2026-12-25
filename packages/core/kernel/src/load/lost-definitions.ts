@@ -4,19 +4,20 @@ import {
   type LoadProblem,
   type PluginCode,
   type PluginManifest,
+  pluginKinds,
   safeText,
   safeValue,
   watchDefinitions,
 } from "@unpublished/contracts";
+import { contributed, oldLists } from "./contributions.ts";
 import type { HoldsSecret } from "./holds-secret.ts";
-import { entriesOf, storedList } from "./plugin-entries.ts";
+import { ownEntry, storedList } from "./plugin-entries.ts";
 
 interface Plugin {
   readonly name: string;
   readonly manifest: PluginManifest;
 }
-/** What the code of a plugin has a list for. */
-const listed: readonly string[] = ["action", "hook", "job"];
+const fromPlugins: readonly string[] = pluginKinds.map(({ kind }) => kind);
 type Loaded = { value: PluginCode } | { problem: LoadProblem };
 
 export function lostDefinitions(holdsSecret: HoldsSecret) {
@@ -32,8 +33,9 @@ export function lostDefinitions(holdsSecret: HoldsSecret) {
       if ("problem" in loaded) {
         isComplete = false;
       } else {
-        const code = entriesOf(loaded.value);
-        for (const one of [code.get("actions"), code.get("hooks"), code.get("jobs")].flatMap(storedList)) {
+        const code = loaded.value;
+        const old = oldLists.flatMap((name) => storedList(ownEntry(code, name))); // Another problem says that these are lost.
+        for (const one of [...contributed(code), ...old]) {
           handedOver.add(one);
         }
       }
@@ -55,8 +57,8 @@ export function lostDefinitions(holdsSecret: HoldsSecret) {
       plugins: [plugin.name],
       message: `The code of ${shown} defines the ${kind}${which}, and does not hand it over. It would have no effect.`,
       where: [`${shown}: ${safeText(plugin.manifest.module)}`],
-      fix: listed.includes(kind)
-        ? `if the plugin is yours, add it to the list "${kind}s" of its code, or take it out. Otherwise tell its author.`
+      fix: fromPlugins.includes(kind)
+        ? `if the plugin is yours, add it to "contributes" in its code, or take it out. Otherwise tell its author.`
         : `a plugin cannot bring a ${kind}. If the plugin is yours, take it out. Otherwise tell its author.`,
     };
   }

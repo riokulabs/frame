@@ -3,11 +3,10 @@
 import type { HookDefinition, HookEffects } from "./actions/actions.ts";
 import type { AuthProvider } from "./auth-provider.ts";
 import type { Capabilities, CapabilityName, PluginContext, Service } from "./capabilities.ts";
-import type { ActionDefinition } from "./define-action.ts";
 import type { Described, Description } from "./described.ts";
 import type { EdgeAnswer, EdgeContext, EdgeRequest } from "./edge.ts";
-import type { JobDefinition } from "./jobs/jobs.ts";
 import type { JsonMistake } from "./json-text.ts";
+import type { Contribution } from "./plugin-kinds.ts";
 
 declare global {
   /** Node.js and browsers say what it has. The types of this package know only the language itself. */
@@ -20,9 +19,8 @@ export interface PluginCode {
   provides?: Record<string, string>;
   /** The range of versions of each capability. */
   requires?: Record<string, string>;
-  actions?: readonly ActionDefinition[];
-  hooks?: readonly HookDefinition[];
-  jobs?: readonly JobDefinition[];
+  /** All that it brings, in any order: what `defineAction`, `defineHook` and `defineJob` give. */
+  contributes?: readonly Contribution[];
   services?: { [N in CapabilityName]?: Service<Capabilities[N]> } & { "core.auth"?: AuthProvider };
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
   start?(ctx: PluginContext, signal: AbortSignal): unknown;

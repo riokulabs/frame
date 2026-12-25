@@ -186,14 +186,15 @@ export default definePlugin({ contributes: [closeTicket, onHold, surveyRoute, by
 
 ## Order of building
 
-|     | Slice                                                                                                    | Needs |
-| --- | -------------------------------------------------------------------------------------------------------- | ----- |
-| 1   | The registry, with reading routes as its first kind (slice 2 of [RFC 58](./0058-routes.md))              |       |
-| 2   | Actions and hooks move over, then roles. The old lists in `PluginCode` go away, `contributes` takes over | 1     |
-| 3   | `service`, `use`, and `fake` in tests                                                                    | 1     |
-| 4   | `singleton`                                                                                              | 3     |
-| 5   | `capability` and `provide` in place of the texts                                                         | 2, 3  |
-| 6   | The folder `features`, and a command that writes the manifest                                            | 2     |
+|     | Slice                                                                                                                           | Needs |
+| --- | ------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | The registry, with reading routes as its first kind (slice 2 of [RFC 58](./0058-routes.md))                                     |       |
+| 2   | Actions and hooks move over, then roles. The old lists in `PluginCode` go away, `contributes` takes over. The folder `features` | 1     |
+| 3   | `service`, `use`, and `fake` in tests                                                                                           | 1     |
+| 4   | `singleton`                                                                                                                     | 3     |
+| 5   | `capability` and `provide` in place of the texts                                                                                | 2, 3  |
+| 6   | A command that writes the manifest                                                                                              | 7     |
+| 7   | Routes and services of plugins, each with what the manifest states of it. Until then, a plugin that brings one does not start   | 2, 3  |
 
 **Tried:** the types of `service`, `singleton`, `fake` and `capability` with TypeScript 7, also two services that use each other. **Not tried:** the registry, and how long a start takes with it.
 

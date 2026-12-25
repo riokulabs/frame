@@ -2,10 +2,11 @@
 import type { AroundAnswer, AroundCode, AroundInput, Failure, RouteData, RouteVisitor } from "@unpublished/contracts";
 import { readingMethods } from "../address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
-import { type LimitedRequest, TakenPlaces } from "../limits/limits.ts";
+import type { LimitedRequest } from "../limits/limits.ts";
 import type { FoundRoute } from "../router.ts";
 import { checkCaller, lacksScope, never, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
 import type { KnownRule } from "./read-rule.ts";
+import { RequestLimits } from "./request-limits.ts";
 import { covers } from "./rule-address.ts";
 
 /** `headers` of a refusal are those that a rule has added. */
@@ -64,17 +65,23 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
       await checkCaller(route, run.caller);
     }
   });
-  const places = new TakenPlaces({ counts: run.counts, workspace: run.workspace, who: run.who });
+  const limits = new RequestLimits({ found, run, rights });
   const answerOfRoute = async (): Promise<RuledOutcome> => {
     try {
       if (route.limit !== undefined && !route.isOpen) {
-        places.take({ name: route.name, limit: route.limit });
+        await limits.take({ name: route.name, limit: route.limit });
       }
     } catch (error) {
       return { failure: run.failed(error) };
     }
-    const ruled = { ...found, route: { ...route, handle } };
-    const outcome = await runRoute(ruled, run).catch((error) => ({ failure: run.failed(error) }));
+    const { saved } = limits;
+    const answer = async () => {
+      if (saved instanceof RouteRefusal) {
+        throw saved;
+      }
+      return saved ?? runRoute({ ...found, route: { ...route, handle } }, run);
+    };
+    const outcome = await answer().catch((error) => ({ failure: run.failed(error) }));
     // At a repeat the code of the route does not run. Its change is saved all the same.
     hasBegun ||= !saysNo(outcome);
     return outcome;
@@ -93,7 +100,7 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
           run,
           visitor,
           rights,
-          places,
+          limits,
           inner: () => outcomeFrom(index + 1),
           // Whoever hears "unexpected" may take it for "nothing happened".
           lateCode: () => (hasBegun && !readingMethods.includes(route.address.method) ? unknown : "system.unexpected"),
@@ -102,7 +109,7 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
   if (route.isOpen) {
     // Before all rules, and for good, so that a stranger cannot keep the code of rules at work without end.
     try {
-      places.take({ name: route.name, limit: route.limit ?? limitOfOpenRoute, isKept: true });
+      await limits.take({ name: route.name, limit: route.limit ?? limitOfOpenRoute, isKept: true });
     } catch (error) {
       return { failure: run.failed(error) };
     }
@@ -125,7 +132,7 @@ interface RuleRun {
   visitor(): Promise<RouteVisitor | undefined>;
   /** Throws for whoever may not call the route, also because of a later rule. It asks only once. */
   rights(): Promise<void>;
-  readonly places: TakenPlaces;
+  readonly limits: RequestLimits;
   /** The later rules and the route. */
   inner(): Promise<RuledOutcome>;
   /** For an error of the rule after `next`. */
@@ -133,14 +140,14 @@ interface RuleRun {
 }
 
 async function runRule(options: RuleRun): Promise<RuledOutcome> {
-  const { found, run, inner, places, rule } = options;
+  const { found, run, inner, limits, rule } = options;
   const { roles, limit, code } = rule;
   const input = once(() => inputFor(options));
   try {
     await checkRoles(roles, found, run);
-    if (limit !== undefined) {
+    if (limit !== undefined && limits.saved === undefined) {
       const sharedBy = await sharedByOf(options, input);
-      places.take({ name: rule.id, limit, ...(sharedBy !== undefined && { sharedBy }) });
+      await limits.take({ name: rule.id, limit, ...(sharedBy !== undefined && { sharedBy }) });
     }
     return code === undefined ? inner() : await orRefusal(() => runCode(code, options, input));
   } catch (error) {
@@ -150,7 +157,7 @@ async function runRule(options: RuleRun): Promise<RuledOutcome> {
 
 /** Nothing if the request counts for its caller. */
 async function sharedByOf(
-  { rule: { by }, run: { workspace }, rights }: RuleRun,
+  { rule: { by }, run: { workspace }, rights, limits }: RuleRun,
   input: () => Promise<AroundInput>,
 ): Promise<string | undefined> {
   // Where nobody is signed in, all strangers together are no company: one could use up what the others have.
@@ -161,7 +168,9 @@ async function sharedByOf(
   if (by === "company") {
     return `company ${workspace}`;
   }
-  const given = await by(await input());
+  const forCode = await input();
+  limits.codeBegins();
+  const given = await by(forCode);
   if (given === undefined || given === null || given === "") {
     return undefined;
   }
@@ -190,8 +199,9 @@ async function checkRoles(
 
 /** Throws what fails before `next`. */
 async function runCode(code: AroundCode, options: RuleRun, inputOf: () => Promise<AroundInput>): Promise<RuledOutcome> {
-  const { run, inner } = options;
+  const { run, inner, limits } = options;
   const input = await inputOf();
+  limits.codeBegins();
   let later: Promise<{ readonly outcome: RuledOutcome; readonly shown: AroundAnswer }> | undefined;
   let hasEnded = false;
   // It never throws by itself, only through its promise: called from a timer, an error would end the whole app.

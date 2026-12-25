@@ -60,7 +60,7 @@ async function loaded(app: string): Promise<LoadedApp> {
   return result.app;
 }
 
-const withoutCode = ({ code: _, ...plugin }: LoadedApp["plugins"][number]) => plugin;
+const withoutCode = ({ code: _, entries: _e, ...plugin }: LoadedApp["plugins"][number]) => plugin;
 
 test("S-011.2 a step begins only when the one before it has no problem", async () => {
   const badKey = { key: "Survey" };

@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LoadProblem } from "@unpublished/contracts";
 import { comparePlugin } from "../../src/load/compare-plugin.ts";
+import { contributionsOf } from "../../src/load/contributions.ts";
 
 type Fields = Record<string, unknown>;
 /** So long that only its beginning would be shown. */
 const secret = "0123456789".repeat(300);
 const compare = (code: Fields, manifest: Fields, name = "mail") =>
   comparePlugin(
-    { name, code: { key: "mail", ...code }, manifest: { format: 1, key: "mail", module: "./index.js", ...manifest } },
+    {
+      ...{ name, code: { key: "mail", ...code }, brought: contributionsOf("mail", code) },
+      manifest: { format: 1, key: "mail", module: "./index.js", ...manifest },
+    },
     (text) => text.includes(secret),
   );
 
@@ -244,8 +248,8 @@ test("S-057.4 a secret that a plugin uses as a name or a value is not shown, and
   };
   const service = { send() {} };
   const cases: Readonly<Record<string, Fields>> = {
-    "the name of an action": { actions: [{ name: secret }] },
-    "two names of actions": { actions: [{ name: `a${secret}` }, { name: `b${secret}` }] },
+    "the name of an action": { contributes: [{ kind: "action", name: secret }] },
+    "two names of actions": { contributes: ["a", "b"].map((name) => ({ kind: "action", name: name + secret })) },
     "the name of a service": { services: { [secret]: service } },
     "a capability": { provides: { [secret]: "1.0.0" } },
     "a version": { provides: { "comm.notify": secret } },
@@ -253,17 +257,23 @@ test("S-057.4 a secret that a plugin uses as a name or a value is not shown, and
     "a value in place of a list": { provides: [secret] },
     "the key": { key: secret },
     "an unknown field": { [secret]: 1 },
-    "the ID of a hook": { hooks: [{ id: secret }] },
+    "the ID of a hook": { contributes: [{ kind: "hook", id: secret }] },
+    "a role": { contributes: [{ kind: "role", name: secret }] },
   };
   for (const [what, code] of Object.entries(cases)) {
     assert.deepEqual(compare(code, {}), [leftOut], what);
   }
   assert.deepEqual(compare({}, { [secret]: 1 }), [leftOut]);
   const [hook, wait] = [{ id: "mail.a", on: "ticket.close" }, { on: "ticket.wait" }];
-  assert.deepEqual(compare({ hooks: [{ ...hook, on: secret }] }, { hooks: [hook] }), [leftOut]);
-  assert.deepEqual(compare({ hooks: [{ ...hook, calls: ["a", secret] }] }, { hooks: [hook] }), [leftOut]);
-  assert.deepEqual(compare({ hooks: [{ ...hook, id: secret }] }, { hooks: [{ ...wait, id: secret }] }), [leftOut]);
-  assert.deepEqual(compare({ actions: [{ name: secret }, { name: "mail.send" }] }, {}), [
+  assert.deepEqual(compare({ contributes: [{ kind: "hook", ...hook, on: secret }] }, { hooks: [hook] }), [leftOut]);
+  assert.deepEqual(compare({ contributes: [{ kind: "hook", ...hook, calls: ["a", secret] }] }, { hooks: [hook] }), [
+    leftOut,
+  ]);
+  assert.deepEqual(
+    compare({ contributes: [{ kind: "hook", ...hook, id: secret }] }, { hooks: [{ ...wait, id: secret }] }),
+    [leftOut],
+  );
+  assert.deepEqual(compare({ contributes: [secret, "mail.send"].map((name) => ({ kind: "action", name })) }, {}), [
     leftOut,
     mismatch(
       'actions["mail.send"]',
@@ -271,4 +281,28 @@ test("S-057.4 a secret that a plugin uses as a name or a value is not shown, and
       'add "mail.send" to "actions" in plugin.manifest.json, or take it out of its code',
     ),
   ]);
+});
+
+test("(S) a list of the old form stops the start with the new form in the text, and with nothing else", () => {
+  const guard = { kind: "hook", id: "mail.guard", on: "ticket.close", at: "before", run() {} };
+  assert.deepEqual(compare({ hooks: [guard], jobs: [] }, { hooks: [{ ...guard, run: undefined }] }), [
+    mismatch(
+      "hooks, jobs",
+      'The code of mail has the old form with "hooks", "jobs". The framework no longer reads that, so nothing in it would have an effect.',
+      "write all of its actions, hooks and jobs into one list: definePlugin({ key: ..., contributes: [closeTicket, onHold] })",
+    ),
+  ]);
+});
+
+test("(S) what a plugin may not bring stops the start", () => {
+  const kinds = ["role", "restriction", "attribute", "around", "extend", "replace", "remove", "route", "service"];
+  for (const kind of kinds) {
+    assert.deepEqual(compare({ contributes: [{ kind, name: "agent" }] }, {}), [
+      mismatch(
+        "contributes[0]",
+        `The code of mail brings the ${kind} "agent", and a plugin cannot bring one.`,
+        "take it out. If the app needs it, it stands in the code of the app",
+      ),
+    ]);
+  }
 });

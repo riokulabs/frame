@@ -26,7 +26,7 @@ const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   roles: async () => ["accountant"],
   visitor: async () => ({ id: "1", name: "Ada" }),
   data: (() => records) as unknown as RouteCaller["data"],
-  changes: { refusalFor: none, run: none, isRepeatable: false, check: () => {} },
+  changes: { refusalFor: none, run: none, savedFor: none, isRepeatable: false, check: () => {} },
   ...changed,
 });
 
@@ -298,12 +298,13 @@ test("(S) a route that changes records reads the body only for whoever may do th
   const denied = { ok: false, code: "access.denied", message: "No" } as const;
   const wrong = { ...nothingSent, hasBody: none };
   const stranger = member({
-    changes: { refusalFor: async () => denied, run: none, isRepeatable: false, check: () => {} },
+    changes: { refusalFor: async () => denied, run: none, savedFor: none, isRepeatable: false, check: () => {} },
   });
   await assert.rejects(run(rename, at, stranger, wrong), refusedWith("access.denied"));
   let ended: ActionAnswer = { ok: true, output: {}, hidden: false, repeated: false };
   const changes: RouteCaller["changes"] = {
     refusalFor: async () => undefined,
+    savedFor: none,
     isRepeatable: false,
     check: () => {},
     async run(action, input, change) {
@@ -323,6 +324,7 @@ test("(S) for a repeat, the answer of a route is kept as it was sent, but never 
   const kept: unknown[] = [];
   const changes: RouteCaller["changes"] = {
     refusalFor: async () => undefined,
+    savedFor: none,
     isRepeatable: true,
     check: () => {},
     async run(_action, _input, change) {
