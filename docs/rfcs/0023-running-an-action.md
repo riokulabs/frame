@@ -178,7 +178,7 @@ export interface ActionContext {
   readonly asker: Asker; // rule 36: who asks, also when the code runs as a role
   refuse(message: string): never; // rule 23. Only for the code of an action: a hook has it in its call
   readonly settings: Settings;
-  readonly data: DataAccess; // RFC 24
+  readonly data: Data; // RFC 46
   use: PluginContext["use"];
   newId(): string;
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
@@ -214,7 +214,7 @@ export interface HookEffects {
   readonly emits?: readonly string[];
   readonly rounds?: Readonly<Record<string, Rounding>>; // RFC 34
 }
-export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadAccess };
+export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadData };
 interface Refusing {
   refuse(message: string): never;
 }
@@ -249,7 +249,7 @@ In `actions`:
 export interface PluginRun {
   readonly workspaceId: string;
   readonly bearers: readonly Principal[]; // rule 4
-  readonly data: DataAccess; // rule 53
+  readonly data: Data; // rule 53
 }
 export interface ActionRequest {
   readonly request: string; // the number of RFC 30 rule 1, from whoever begins the request

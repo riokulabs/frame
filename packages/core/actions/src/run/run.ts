@@ -1,5 +1,6 @@
 // The door of this folder: running an action (RFC 23).
 export type { ActionAnswer, ActionFailure } from "./answer.ts";
+export { CallFailed } from "./context.ts";
 export { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
 export {
   type ActionReport,
