@@ -142,6 +142,13 @@ const shapesOf: Readonly<Record<Engine, Readonly<Record<string, Shape>>>> = {
     "RawNode of a type": aText(/^(?:signed|decimal\(38, (?:[12]?\d|3[0-8])\))$/),
   },
 };
+/** Every kind of node that may stand in a statement, and every name of a part. */
+export const wordsOfNodes: readonly string[] = [
+  ...new Set(
+    Object.entries(shapesOf.mariadb).flatMap(([name, shape]) => [name.replace(/ .*/, ""), ...Object.keys(shape)]),
+  ),
+  ...["kind", "nulls"],
+];
 const statements = byKind(["SelectQueryNode", "InsertQueryNode", "UpdateQueryNode", "DeleteQueryNode"]);
 
 /**
