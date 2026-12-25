@@ -1,0 +1,490 @@
+<!-- A test runs the commands on this page, so review a change here like code. -->
+
+# Your first own route
+
+A **route** is an address with a function of yours behind it. You write one that says hello, in an empty folder and without a database. Then you write one that a real product needs: what is still unpaid in a project. It shows each person only what they may see, and you write no code for that.
+
+A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it stays true.
+
+## What does not work yet
+
+- **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names `@unpublished/…` and `fw-dev` will change.
+- **A route of your own only reads.** It gets the parts of its address and your records. What stands behind the `?`, a body, and a route that changes records come next.
+- **An open route runs only in development.** In production, the app does not start with one yet, because nothing limits how often it is called.
+- **There is no license.** You may read the code, but not use it ([README](../../README.md)).
+
+## Before you begin
+
+You need git, Node.js 26.15.1 or a later 26.x, and curl 7.82 or later. The second half also needs Docker. The commands are for the shell of Linux and macOS.
+
+```sh
+git clone https://github.com/riokulabs/frame.git
+cd frame
+npx --yes pnpm@12.29.0 install
+node --run build
+mkdir hello
+cd hello
+```
+
+## 1. Say hello
+
+An app is a folder. This one needs four small files.
+
+`package.json`:
+
+```json
+{
+  "name": "hello",
+  "private": true,
+  "type": "module"
+}
+```
+
+`app.config.json`:
+
+```json
+{
+  "app": "hello",
+  "plugins": []
+}
+```
+
+`.env` says that this is the computer of a developer. Keep it out of Git.
+
+`.env`:
+
+```ini
+APP__CORE__ENVIRONMENT=development
+```
+
+And the route:
+
+`routes/hello.ts`:
+
+```ts
+import { route } from "@unpublished/sdk";
+
+export const hello = route("GET /hello/:name", {
+  from: "anyone",
+  handle: ({ params }) => `Hello ${params.name}!`,
+});
+```
+
+- The method and the address stand in one text. `:name` is a part that can be anything, and your editor knows `params.name` from it.
+- `from: "anyone"` opens the route to people without an account. Without this line, only members of the app get in.
+- What `handle` returns is the answer: a text as it is, anything else as JSON.
+
+You name the file nowhere else. The app finds each route that a file in `routes/` exports.
+
+## 2. Start it
+
+The first command writes down what the app consists of. You need it again only when you add or change a plugin.
+
+```sh
+npx fw-dev resolve
+```
+
+```text
+The app is locked. Commit plugins.lock.json.
+```
+
+```sh
+npx fw-dev start
+```
+
+```text
+warning route.open
+  Anybody can call these routes, also without a sign-in: GET /hello/:name.
+  Where: routes/hello.ts
+  Fix: take out from: "anyone" where only members should get in. In production, the app does not start with them yet.
+This app runs in development. It answers only this computer, and only through this link:
+  http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
+hello is running at http://localhost:3000, after 0.4 seconds
+```
+
+The warning is there so that nobody opens a route by mistake. Here you want it.
+
+Open the link in your browser, and then `http://localhost:3000/hello/Tom`. Or stay in the terminal: leave the app running, and open a second one in the same folder. `LINK` is the link that your app shows:
+
+```sh
+LINK=http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
+APP=http://localhost:3000
+umask 077
+curl --silent --output /dev/null --cookie-jar .env.cookies "$LINK"
+curl --silent --cookie .env.cookies "$APP/hello/Tom"
+```
+
+```text
+Hello Tom!
+```
+
+The file `.env.cookies` remembers that you opened the link. Without it, an app in development only says `ready`.
+
+You wrote nothing for a wrong address or a wrong method, and both have an answer:
+
+```sh
+curl --silent --cookie .env.cookies --request POST "$APP/hello/Tom"
+```
+
+```json
+{
+  "title": "This address does not take this method.",
+  "status": 405,
+  "code": "request.wrong_method",
+  "fix": "Use a method that the header `Allow` names.",
+  "request": "4dcfd2e19f9a71d1361fcaeb7f81a8fb",
+  "retry": false
+}
+```
+
+Stop the app with Ctrl+C.
+
+## 3. Make an app with a database
+
+The second route belongs to a product that sends invoices. `create` makes an app with a database, a sign-in and a small example, which you take out:
+
+```sh
+cd ..
+npx fw-dev create invoices --engine=postgres
+cd invoices
+rm schema/ticket.json actions/report.ts migrations/*.json
+```
+
+`create` prints the commands that come next. This page has them too, in the order in which you need them here. With `--engine=mariadb`, all of it works the same.
+
+Two files say what the app keeps. A project has a name:
+
+`schema/project.json`:
+
+```json
+{
+  "format": 1,
+  "id": "col_project",
+  "name": "project",
+  "plural": "projects",
+  "scope": "workspace",
+  "title": "name",
+  "fields": [
+    { "id": "fld_project_name", "name": "name", "type": "string", "max": 120, "required": true, "personal": false }
+  ]
+}
+```
+
+An invoice belongs to a project:
+
+`schema/invoice.json`:
+
+```json
+{
+  "format": 1,
+  "id": "col_invoice",
+  "name": "invoice",
+  "plural": "invoices",
+  "scope": "workspace",
+  "fields": [
+    {
+      "id": "fld_invoice_project",
+      "name": "project",
+      "type": "relation",
+      "target": "project",
+      "required": true,
+      "onDelete": "restrict",
+      "personal": false
+    },
+    { "id": "fld_invoice_total", "name": "total", "type": "money", "required": true, "personal": false },
+    {
+      "id": "fld_invoice_status",
+      "name": "status",
+      "type": "enum",
+      "options": ["draft", "open", "paid"],
+      "default": "draft",
+      "personal": false
+    }
+  ]
+}
+```
+
+[Describe your data](./describe-your-data.md) explains each key. And who may do what: an accountant sees everything, a worker only the projects.
+
+`access/roles.ts`:
+
+```ts
+import { allow, defineRole } from "@unpublished/sdk";
+
+export const accountant = defineRole("accountant", {
+  grants: [allow("project.read"), allow("project.create"), allow("invoice.read"), allow("invoice.create")],
+});
+
+export const worker = defineRole("worker", {
+  grants: [allow("project.read")],
+});
+```
+
+## 4. Write the summary
+
+`routes/project-summary.ts`:
+
+```ts
+import { id, Money, type MoneyInput, route } from "@unpublished/sdk";
+
+export const summary = route("GET /projects/:project/summary", {
+  params: { project: id("project") },
+  async handle({ params, data }) {
+    const project = await data.project.get(params.project);
+    const { records, more } = await data.invoice.find({
+      where: {
+        and: [
+          { field: "project", op: "eq", value: project.id },
+          { field: "status", op: "eq", value: "open" },
+        ],
+      },
+      limit: 200,
+    });
+    const totals = records.map((invoice) => invoice["total"] as MoneyInput);
+    return { name: project.name, unpaid: records.length, sum: Money.sum(totals, "EUR"), more };
+  },
+});
+```
+
+- **`params`** says what a part of the address has to be, here the ID of a project. Anything else is refused before your code runs.
+- **`data`** has your collections by their names. It gives what the caller may see, and nothing else. A project that is hidden from them is as one that does not exist.
+- **There is no `from`,** so only members get in.
+- **`Money`** adds amounts exactly. `as MoneyInput` tells your editor what a total is, because `find` does not know the types of fields yet.
+- **`find`** gives at most 200 records. If there are more, `more` is true, and then the number and the sum are too small. Counting and adding up in the database is [designed](../rfcs/0061-count-and-sum.md) and not built yet.
+
+## 5. Start it with a database
+
+A **migration** is a file that says how the tables change. The first one makes them all:
+
+```sh
+npx fw-dev resolve
+```
+
+```text
+The app is locked. Commit plugins.lock.json.
+```
+
+```sh
+npx fw-dev migrate plan
+```
+
+```text
+Planned in migrations/next.json:
+  add invoice (app): instant
+  add project (app): instant
+```
+
+```sh
+npx fw-dev migrate finish --name=first
+```
+
+```text
+Finished: migrations/20261225033053-first.json. Commit it.
+```
+
+Start the database, and make the tables in it:
+
+```sh
+docker compose up --detach --wait
+```
+
+```sh
+npx fw-dev migrate expand
+```
+
+```text
+Brought to the database:
+  migrations/20261225033053-first.json
+```
+
+```sh
+npx fw-dev start
+```
+
+```text
+warning route.for_all_members
+  Every member can call these routes: GET /projects/:project/summary.
+  Where: routes/project-summary.ts
+  Fix: name roles where only some members should get in. Which records they see is limited by their rights in any case.
+This app runs in development. It answers only this computer, and only through this link:
+  http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
+invoices is running at http://localhost:3000, after 0.9 seconds
+```
+
+## 6. Ask as Ana
+
+Ana does the invoices. In the second terminal, go to the folder `invoices` and sign her up. The link is another one now:
+
+```sh
+LINK=http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
+APP=http://localhost:3000
+umask 077
+curl --silent --output /dev/null --cookie-jar .env.ana "$LINK"
+curl --silent --cookie .env.ana "$APP/.auth/sign-up" --json '{ "address": "ana@example.com" }'
+```
+
+```json
+{ "data": { "sent": true } }
+```
+
+No mail is sent in development. The code stands where the app runs:
+
+```text
+Mail to ana@example.com: Sign up for invoices
+  Your code: your-code-has-other-letters-than-this-one-x
+  It counts once, for 7 days.
+```
+
+```sh
+CODE=your-code-has-other-letters-than-this-one-x
+curl --silent --cookie .env.ana --cookie-jar .env.ana "$APP/.auth/finish" --json "{ \"link\": \"$CODE\", \"password\": \"choose-your-own-password-here\" }"
+```
+
+```json
+{ "data": { "user": "01a2ab40-72ac-7b12-b059-687f0bcd0ef0" } }
+```
+
+She has an account. You make her a member, with a role:
+
+```sh
+npx fw-dev member add --address=ana@example.com --roles=accountant
+```
+
+```text
+member:01a2ab40-78b1-7dd5-a156-69cb99d957eb
+```
+
+Now she needs a project with invoices. For creating and reading records, the app has [addresses already](./call-your-app-over-rest.md):
+
+```sh
+curl --silent --cookie .env.ana "$APP/api/v1/projects" --header "Origin: $APP" --json '{ "name": "Harbor" }'
+```
+
+```json
+{ "id": "01a2ab40-7938-7efc-9699-718abd2901b1", "version": 1 }
+```
+
+`PROJECT` is the ID that you got:
+
+```sh
+PROJECT=01a2ab40-7938-7efc-9699-718abd2901b1
+invoice() {
+  curl --silent --output /dev/null --cookie .env.ana "$APP/api/v1/invoices" --header "Origin: $APP" --json "{ \"project\": \"$PROJECT\", \"total\": { \"amount\": \"$1\", \"currency\": \"EUR\" }, \"status\": \"$2\" }"
+}
+invoice 120.00 open
+invoice 80.50 open
+invoice 10.00 paid
+curl --silent --cookie .env.ana "$APP/projects/$PROJECT/summary"
+```
+
+```json
+{ "name": "Harbor", "unpaid": 2, "sum": { "amount": "200.5", "currency": "EUR" }, "more": false }
+```
+
+That is your route. Two invoices are open, and the paid one does not count.
+
+## 7. Ask as somebody else
+
+Ben works on projects. He signs up in the same way, with cookies of his own:
+
+```sh
+curl --silent --output /dev/null --cookie-jar .env.ben "$LINK"
+curl --silent --cookie .env.ben "$APP/.auth/sign-up" --json '{ "address": "ben@example.com" }'
+```
+
+```json
+{ "data": { "sent": true } }
+```
+
+```text
+Mail to ben@example.com: Sign up for invoices
+  Your code: your-code-has-other-letters-than-this-one-x
+  It counts once, for 7 days.
+```
+
+```sh
+CODE=your-code-has-other-letters-than-this-one-x
+curl --silent --output /dev/null --cookie .env.ben --cookie-jar .env.ben "$APP/.auth/finish" --json "{ \"link\": \"$CODE\", \"password\": \"choose-your-own-password-here\" }"
+curl --silent --cookie .env.ben "$APP/projects/$PROJECT/summary"
+```
+
+```json
+{
+  "title": "There is no such workspace, or you do not belong to it.",
+  "status": 404,
+  "code": "workspace.not_found",
+  "fix": "Check the name of the workspace, and whether you belong to it.",
+  "request": "689035d1d0a9c39081bb93c60d1dd064",
+  "retry": false
+}
+```
+
+An account alone opens nothing. As a worker he gets in, and may read projects, but no invoices:
+
+```sh
+npx fw-dev member add --address=ben@example.com --roles=worker
+```
+
+```text
+member:01a2ab40-78b1-7dd5-a156-69cb99d957eb
+```
+
+```sh
+curl --silent --cookie .env.ben "$APP/projects/$PROJECT/summary"
+```
+
+```json
+{
+  "title": "There is no such collection, or you may not read it.",
+  "status": 403,
+  "code": "access.denied",
+  "fix": "Ask whoever manages the roles for the right to do this.",
+  "request": "41bbb767222456728640af5e0e10bdad",
+  "retry": false
+}
+```
+
+He does not get the number 0, which would be wrong and look right. Your route has no line about that: `data` knows who asks.
+
+And an address with something else in place of an ID never reaches your code:
+
+```sh
+curl --silent --cookie .env.ana "$APP/projects/harbor/summary"
+```
+
+```json
+{
+  "title": "This address has a wrong part: project.",
+  "status": 422,
+  "code": "input.invalid",
+  "fix": "Correct what `faults` or the message names, and send it again.",
+  "request": "0e2d8cb94483ff10f9e60e45e90b52ee",
+  "retry": false,
+  "faults": [
+    {
+      "field": "project",
+      "expected": "an ID of version 7: 8, 4, 4, 4 and 12 digits from 0 to f in small letters, with hyphens between"
+    }
+  ]
+}
+```
+
+## Clean up
+
+Stop the app with Ctrl+C. This removes the database with everything in it, and both folders:
+
+```sh
+docker compose down --volumes
+cd ..
+rm -r hello invoices
+```
+
+## Where to read on
+
+| What                             | Where                                                       |
+| -------------------------------- | ----------------------------------------------------------- |
+| All types of fields              | [Describe your data](./describe-your-data.md)               |
+| Roles that see only some records | [Say who may do what](./who-may-do-what.md)                 |
+| Changing records                 | [Write and run an action](./write-an-action.md)             |
+| What routes will be able to do   | [S-109](../specs/S-109-write-my-own-routes-and-services.md) |
+| The product that this grows into | [S-108](../specs/S-108-send-invoices-for-many-companies.md) |

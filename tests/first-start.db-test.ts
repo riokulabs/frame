@@ -2,7 +2,6 @@
 // and the ID from what the app says, as a reader does. Nothing here sends a signal: the app calls its own listeners when
 // the test says so.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { type AddressInfo, connect, createServer } from "node:net";
@@ -12,8 +11,9 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify } from "node:util";
 import { addMember } from "@unpublished/control-plane";
 import { type DatabaseOptions, makeTestDatabase, openDatabase, openDirectory } from "@unpublished/database";
-import { type Block, placeForApp, preparationOf, readGuide, runIn } from "./support/guide.ts";
+import { placeForApp, preparationOf, readGuide, runIn } from "./support/guide.ts";
 import { freePort } from "./support/help-desk/client.ts";
+import { follow, Reader } from "./support/terminals.ts";
 
 const given = process.env["TEST_DATABASE"];
 assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
@@ -61,145 +61,6 @@ async function between(t: TestContext) {
   return { seen, allClosed, port: (line.address() as AddressInfo).port };
 }
 
-/** The first terminal: `window` is what stands there. The app also stops when this test is gone, because its input ends. */
-class Terminal {
-  window = "";
-  readonly #child;
-  readonly #ended;
-  #isOver = false;
-
-  constructor(app: string) {
-    const listener = `process.stdin.resume().once("end", () => process.emit("SIGINT"));`;
-    const command = 'exec "$0" --import "$1" run.ts 2>&1';
-    const args = ["-c", command, process.execPath, `data:text/javascript,${encodeURIComponent(listener)}`];
-    this.#child = spawn("sh", args, { cwd: app, timeout: 60_000 });
-    this.#child.stdout.setEncoding("utf8").on("data", (text: string) => {
-      this.window += text;
-    });
-    this.#ended = once(this.#child, "close").then(([code]) => {
-      this.#isOver = true;
-      return code;
-    });
-  }
-
-  /** After a test that failed. */
-  cut(): void {
-    this.#child.kill();
-  }
-
-  /** What came after `from`, once it ends with one of `ends`, or the app has ended. */
-  async until(ends: readonly string[], from = 0): Promise<string> {
-    while (!this.#isOver && !(this.window.length > from && endsWithOne(this.window, ends))) {
-      await nextTurn();
-    }
-    return this.window.slice(from);
-  }
-
-  /** What Ctrl+C does. Nothing more may stand in the window after it. */
-  async stop(): Promise<void> {
-    const before = this.window;
-    this.#child.stdin.on("error", () => {}).end();
-    const code = await this.#ended;
-    assert.deepEqual([code, this.window], [endsWithOne(before, [isRunning, isWaiting, mailEnd]) ? 0 : 1, before]);
-  }
-}
-const isRunning = " seconds\n";
-const isWaiting = "Expand the database with the files of this release.\n";
-const mailEnd = "7 days.\n";
-const endsWithOne = (text: string, ends: readonly string[]) => ends.some((end) => text.endsWith(end));
-
-/** What is another one in each run gets the same name here and on the page. */
-const plain = (text = "") =>
-  text
-    .replaceAll(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gu, "<id>")
-    .replaceAll(/(?<=\/\.try\/|Your code: )[\w-]{43}/gu, "<secret>")
-    .replaceAll(/(?<="request":")[0-9a-f]{32}/gu, "<number>")
-    .replaceAll(/(?<=migrations\/)\d{14}/gu, "<time>")
-    .replaceAll(/(?<=localhost:)\d+/gu, "<port>")
-    .replaceAll(/(?<=, after )\d+\.\d(?= seconds$)/gmu, "<seconds>")
-    .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "<moment>")
-    .trimEnd();
-
-/** The page spreads JSON over several lines. The app sends it in one. */
-const shownBy = (block: Block | undefined) =>
-  block?.language === "json" ? JSON.stringify(JSON.parse(block.content)) : block?.content;
-
-/** Both terminals of the reader. */
-class Reader {
-  readonly app: string;
-  terminal: Terminal | undefined;
-  #seen = 0;
-  #last = "";
-
-  constructor(app: string) {
-    this.app = app;
-  }
-
-  /** A line such as `CODE=…` on the page is another one for each reader. */
-  #valueOf(name: string, onPage: string): string {
-    const window = this.terminal?.window ?? "";
-    const found = {
-      APP: /http:\/\/localhost:\d+/u.exec(window)?.[0],
-      LINK: /http:\/\/localhost:\d+\/\.try\/\S+/u.exec(window)?.[0],
-      CODE: [...window.matchAll(/Your code: (\S+)/gu)].at(-1)?.[1],
-      CUSTOMER: /"id":"([^"]+)"/u.exec(this.#last)?.[1],
-    }[name];
-    assert.ok(found, `nothing gives ${name}=${onPage}`);
-    return found;
-  }
-
-  async does(content: string): Promise<{ output: string; exitCode: number }> {
-    if (content === "node run.ts\n") {
-      await this.terminal?.stop();
-      this.terminal = new Terminal(this.app);
-      const output = await this.terminal.until([isRunning, isWaiting]);
-      this.#seen = output.length;
-      return { output, exitCode: endsWithOne(output, [isRunning, isWaiting]) ? 0 : 1 };
-    }
-    const lines = content.split("\n");
-    const others = lines.filter((line) => {
-      const [, name, value = ""] = /^([A-Z]+)=(.*)$/u.exec(line) ?? [];
-      if (name !== undefined) {
-        process.env[name] = this.#valueOf(name, value);
-      }
-      return name === undefined;
-    });
-    const { output, exitCode } = await runIn(this.app, others.join("\n"));
-    this.#last = output;
-    return { output, exitCode };
-  }
-
-  /** What the first terminal shows since it was looked at last. */
-  async news(): Promise<string> {
-    const text = (await this.terminal?.until([isRunning, mailEnd], this.#seen)) ?? "";
-    this.#seen += text.length;
-    return text;
-  }
-}
-
-/** Compares each output with the page. Gives each command that did not end with 0. */
-async function follow(reader: Reader, page: readonly Block[]): Promise<string[]> {
-  const failed: string[] = [];
-  let expected: Block | undefined;
-  for (const [index, block] of page.entries()) {
-    const { file, language, content } = block;
-    if (file !== undefined) {
-      await writeFile(join(reader.app, file), content);
-    } else if (language === "sh") {
-      const { output, exitCode } = await reader.does(content);
-      const next = page[index + 1];
-      expected = next?.language === "sh" || next?.file !== undefined ? undefined : next;
-      assert.equal(plain(output), plain(shownBy(expected)), content);
-      if (exitCode !== 0) {
-        failed.push(`${content.trim()}: ${output.split("\n")[0]}`);
-      }
-    } else if (block !== expected) {
-      assert.equal(plain(await reader.news()), plain(content));
-    }
-  }
-  return failed;
-}
-
 test("the page has no code block that this test does not see, and prepares the app as this test does", async () => {
   assert.deepEqual(unseen, []);
   const { content } = await preparationOf("help-desk");
@@ -239,7 +100,7 @@ test(`${engine}: each command of the page gives what the page shows, and nobody 
   t.after(remove);
   const line = await between(t);
   const app = await helpDesk(t, { PORT: line.port, NAME: name });
-  const reader = new Reader(app);
+  const reader = new Reader(app, { typed: "node run.ts\n", program: "run.ts" });
   t.after(() => reader.terminal?.cut());
 
   // With tables, but before the first start: an address that nobody has makes no workspace either.
