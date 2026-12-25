@@ -44,6 +44,9 @@ const files = {
     export const hidden = route("GET /hidden/:invoice", {
       runsAs: "reporter", params: { invoice: id("invoice") }, handle: () => "read",
     });
+    export const search = route("POST /search", {
+      runsAs: "reporter", roles: ["worker"], query: { near: id("invoice") }, body: { like: id("invoice") }, handle: () => ["read"],
+    });
     export const fails = route("GET /fails", {
       runsAs: "reporter", handle: ({ data }) => data.invoice!.find({ sort: ["margin"] }),
     });
@@ -93,11 +96,15 @@ test("(S) a route reads what its role may and nothing that only the caller may, 
   assert.deepEqual(codeOf(await send("GET", `/reports/${harbor}`, { as: ana })), [403, "access.denied"]);
 });
 
-test("(S) a record in the address has to be there for the caller, and with asRole for the role", async (t) => {
+test("(S) a record in the address or the body has to be there for the caller, and with asRole for the role", async (t) => {
   const { send, harbor, invoice, secret } = await company(t);
   const gone = [404, "data.not_found"];
   assert.deepEqual(codeOf(await send("GET", `/reports/${harbor}`, { as: kim })), gone);
   assert.deepEqual(codeOf(await send("GET", `/hidden/${invoice}`, { as: tom })), gone);
+  const search = (query: string, body: object) => send("POST", `/search${query}`, { as: tom, body });
+  assert.deepEqual((await search("", {})).json, ["read"]);
+  assert.deepEqual(codeOf(await search(`?near=${invoice}`, {})), gone);
+  assert.deepEqual(codeOf(await search("", { like: invoice })), gone);
   assert.deepEqual((await send("GET", `/invoices/${invoice}`, { as: tom })).json, ["First"]);
   // What the role met says nothing to the caller, not even the name of a field.
   const failed = await send("GET", "/fails", { as: tom });
