@@ -48,9 +48,11 @@ The code in the last line does not know where Hospital is. If the database of Ho
 8. With `many`, there is no default: a request that names none gets the same answer as one that names a workspace which does not exist.
 9. The first `migrate expand` with `many` moves what belongs to the directory from the database of `databaseName` to the control database: the row of `default` with its ID, all of `sys_token_key` with its times and also the keys that have ended (RFC 39 rule 2), and the tables of accounts (RFC 45 rule 40). No record changes, and nobody has to sign in again. The operator makes the control database, empty, as they made the first one.
    - **It refuses while the app runs,** with `migration.still_in_use`, as long as `sys_process` has a sign of the last 60 seconds. It names the process, and nothing has changed. A process never asks again which workspace is the only one, so it would go on to save accounts in the old tables.
-   - **It copies everything in one transaction,** together with the home of rule 36, in place of whatever an earlier try has left there. Then it deletes the old rows in one transaction.
-   - **Nothing can be written in between.** The transaction that reads the old rows locks them and their tables, looks for a running process once more, and is the one that deletes them, after the copy is saved.
-   - **As long as the old rows are there, they alone are true.** So after a stop, the app with `one` works as before, and the next run copies all of it anew. An app or a command with `many` that finds no `sys_directory` in the control database, or still a row in that of `databaseName`, waits with `migration.not_applied` (RFC 20 rule 37) and writes nothing.
+   - **It copies everything in one transaction,** together with the home of rule 36, in place of whatever an earlier try has left there.
+   - **Nothing can be written in between, and no app can start.** One transaction in the old database does all of it: it first closes `sys_process` and the old tables to everybody who wants to write, then looks for a running process, reads the old rows, waits until the copy is saved, and deletes them. An app writes its sign into `sys_process` before it reads anything else, so one that starts meanwhile waits there. After that it finds the rows gone, and ends with `workspace.list_elsewhere`.
+   - **`sys_directory_home` says how far the move is:** `moving` from the copy on, and `done` once the old rows are deleted. As long as it is absent or `moving` and the old rows are there, they alone are true. So after a stop, the app with `one` works as before, and the next run copies all of it anew. If it is `moving` and they are gone, the next run only writes `done`. An app with `many` from the beginning has `done` at once.
+   - **A move that is done is never made again.** If there are old rows all the same, the database of the records was put back from a backup of before the move. Then every app and command with `many` ends with `workspace.moved_before`, and nothing has changed: the companies and accounts in the control database are newer. The text says to put back a later backup.
+   - An app or a command with `many` that finds no `sys_directory` in the control database, or `moving`, waits with `migration.not_applied` (RFC 20 rule 37) and writes nothing.
 10. If an app with `one` finds local rows and no row in its directory, it ends with `workspace.list_elsewhere`: it was switched to `many` before. Otherwise it would make a second default beside the first. The same holds if its directory has rows and none is named `default`. `addOnly` looks and adds in one step, so two processes at the same moment make one row.
 
 ### Finding one
@@ -119,11 +121,20 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 ### In a running app
 
-42. With `many`, the app opens the control database with a pool of its own, of at most 5 connections beside `databaseConnections`. With `one`, it is the same database and the same pool. There, and nowhere else, are the directory, the keys for tokens, and what belongs to users: accounts, sign-ins and the counted tries. Members, tokens and everything else of a workspace are in the shared database. `sys_process` stands there too, and its number of connections counts both pools.
+42. With `many`, the app opens the control database with a pool of its own: at most 5 connections, and one beside them for what has to work when all are busy, as the other pool has one ([RFC 63](./0063-tables-that-can-grow.md)). Over that one, the keys for tokens are read with every sign of life. With `one`, it is the same database and the same pool. In the control database, and nowhere else, are the directory, the keys for tokens, and what belongs to users: accounts, sign-ins and the counted tries. Members, tokens and everything else of a workspace are in the shared database. `sys_process` stands there too, and its `connections` counts both pools: 17 with the setting 10.
 43. Nobody waits for a connection to one of the two while they hold one to the other. Otherwise two requests could wait for each other. What needs both asks one after the other, and hands on what it found as values. So the keys are read before the transaction that saves a token ([RFC 63](./0063-tables-that-can-grow.md)), and no transaction covers both databases.
-44. A question to the control database waits in the same line as its request does for the other one ([RFC 64](./0064-fair-turns.md)). That holds for the directory too, or strangers with invented names could keep everybody from it. What the app asks again in the background (rule 12) waits in its own line.
-45. The app starts once both databases fit (RFC 19). The tables of the framework in the control database are looked at like those in the other one: a database from before the first release is refused, and what a later release changes there is up to the RFC that says it for all of them. `controlDatabaseName` counts like `databaseName` when the app decides whether it may run in development (RFC 31). While the control database cannot be reached, whoever has a token goes on for 60 seconds (rule 13, and the keys). Looking up a sign-in gives `system.busy`.
-46. What a process keeps in memory for later requests is the same for all workspaces, or stands there under the ID of its workspace. The same for all: what roles allow, the texts of statements, and the keys. Under the ID: what is known of a sign-in, limits on requests, and marks of pages. What an app makes once ([RFC 59](./0059-services-and-the-registry.md)) belongs to all workspaces, so whoever keeps something of a customer in it has to do the same.
+44. Each question of a request to the control database waits in a line of [RFC 64](./0064-fair-turns.md), also one to the directory: that of its workspace once it is known, that of new sign-ins while the workspace of a sign-in or a signed message is looked for, and that of those who are not signed in for everybody else. What the app asks again in the background (rule 12) waits in its own line.
+45. The app starts once both databases fit (RFC 19). The tables of the framework in the control database are looked at like those in the other one: a database from before the first release is refused, and what a later release changes there is up to the RFC that says it for all of them. `controlDatabaseName` counts like `databaseName` when the app decides whether it may run in development (RFC 31). While the control database cannot be reached:
+
+    | Who asks                                                  | Hears                                                                                                 |
+    | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+    | With a sign-in                                            | `system.busy`: nobody can say who that is. It does not matter whether the workspace is known          |
+    | With a token whose seal fits a key                        | Goes on for 60 seconds after its workspace was last looked up (rule 13). Then `workspace.unavailable` |
+    | With a token whose seal fits none                         | `auth.required`, and `system.busy` once the keys were read 60 seconds ago or more (RFC 63)            |
+    | A signed message, or an open route that needs a workspace | As with a token: goes on for 60 seconds, then `workspace.unavailable`                                 |
+    | An open route that needs none                             | Goes on                                                                                               |
+
+46. What a process keeps in memory for later requests is the same for all workspaces, or stands there under the ID of its workspace. The same for all: what roles allow, the texts of statements, and the keys. Under the ID: what is known of a sign-in, limits on requests, and marks of pages. The one exception is the limit of an open route, which counts a sender for all workspaces together ([RFC 60](./0060-around.md)). What an app makes once ([RFC 59](./0059-services-and-the-registry.md)) belongs to all workspaces, so whoever keeps something of a customer in it has to do the same.
 47. Until rules 22 to 31 are built, `create` takes no `isolated`, and a row of the directory with a database of its own is treated like one with another `placement` (rule 3).
 48. With `one`, `workspace.list_elsewhere` comes before everything else that the app or a command asks the database, also before the keys. So `runApp`, `migrate expand`, `key new tokens`, `member add` and `workspace create` make no new key and no second `default` after an app was switched to `many`. It is the answer too if the directory has more than one row.
 
@@ -145,7 +156,8 @@ CREATE TABLE "sys_directory" (
 CREATE TABLE "sys_directory_home" (
   "one"       smallint                 NOT NULL PRIMARY KEY, -- always 1
   "directory" varchar(64) COLLATE "C"  NOT NULL,
-  "shared"    varchar(64) COLLATE "C"  NOT NULL
+  "shared"    varchar(64) COLLATE "C"  NOT NULL,
+  "move"      varchar(8) COLLATE "C"   NOT NULL  -- 'moving' or 'done': rule 9
 );
 CREATE TABLE "sys_workspace" (
   "workspace_id" uuid                     NOT NULL PRIMARY KEY,
@@ -253,6 +265,7 @@ export function addMember(
 | `workspace.only_one`        | Rule 21                | Set `workspaces` to `many`                                                                     |
 | `workspace.list_elsewhere`  | Rule 10                | Set `workspaces` back to `many`                                                                |
 | `workspace.storage_missing` | Rule 24                | Create it as shared                                                                            |
+| `workspace.moved_before`    | Rule 9                 | Put back a backup of the shared database from after the move                                   |
 | `workspace.other_app`       | Rule 37                | Another app: a control database of its own. The same app: the old name for the shared database |
 | `workspace.other_home`      | Rule 35                | Choose another name, or go on in the app that began it                                         |
 
