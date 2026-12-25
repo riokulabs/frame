@@ -25,6 +25,11 @@ const messages = {
   "access.last_owner": "The last owner cannot lose this role.",
   "auth.missing_scope": "This token may only read.",
   "auth.step_up_required": "This needs a fresh proof of who you are.",
+  "request.invalid": "A repeat key is a text of 1 to 190 characters.",
+  "request.in_progress": "The first request with this repeat key is still running.",
+  "request.key_reused": "This repeat key belongs to a request that sent something else.",
+  "request.replay_unavailable":
+    "This was done with the first request. Its answer had a secret, which is shown only once. The secret can be replaced.",
   "input.invalid": "The input does not fit the action.",
   "data.not_found": "There is no such record.",
   "data.version_required": "This replaces a value, so it needs the version that you have seen.",
@@ -130,6 +135,8 @@ const asInput = (output: CatalogAction["output"]) => ({
 export interface Sight {
   readonly changes: readonly Change[];
   readonly read: ReadAccess;
+  /** The output was cut when it was saved, and is shown again. A state in it may be a former one by now. */
+  readonly isSaved?: boolean;
 }
 
 export const sightOf = (save: Save, part: ChangePart, readers: readonly Principal[]): Sight => ({
@@ -188,7 +195,7 @@ async function isShown({ changes, read }: Sight, { collection, id }: Place): Pro
 async function isStateOf(
   { target, input, output: fields }: CatalogAction,
   { given, output }: Told,
-  { changes, read }: Sight,
+  { changes, read, isSaved = false }: Sight,
   { name, value }: { readonly name: string; readonly value: unknown },
 ): Promise<boolean> {
   const { collection, own } = splitName(name);
@@ -205,7 +212,7 @@ async function isStateOf(
   }
   const last = changes.findLast((change) => change.id === id && Object.hasOwn(change.after ?? {}, own));
   const record = last?.after ?? (await readFor(read, { collection, id }, [own]));
-  return record !== undefined && record[own] === value;
+  return record !== undefined && (isSaved || record[own] === value);
 }
 
 /** Undefined if the caller may not read it. An error of the database goes on, because it may lead to another try. */

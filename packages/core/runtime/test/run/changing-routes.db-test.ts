@@ -16,7 +16,7 @@ const files = {
   // Ana may do everything, Tom only reads, and Kim sees and changes only what is hers.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
-    const changes = ["project.close", "project.fail", "project.swap", "project.pay"];
+    const changes = ["project.close", "project.fail", "project.swap", "project.pay", "project.hold"];
     export const lead = defineRole("lead", { grants: [
       ...["project.create", "project.read", "project.update", "team.create", "team.read", ...changes].map((right) => allow(right)) ] });
     export const reader = defineRole("reader", { grants: [allow("project.read"), allow("project.stamp")] });
@@ -49,6 +49,16 @@ const files = {
         if (note !== null) return ["closed before"];
         await data.project.update(params.project, { note: body.note });
         return ["closed"];
+      },
+    });
+    export const hold = route("POST /projects/:project/hold", {
+      writes: ["project"], action: "project.hold", params: { project: id("project") },
+      async handle({ params, data }) {
+        const { note } = await data.project.get(params.project, { lock: true });
+        await data.project.update(params.project, { note: (note ?? "") + "held" });
+        console.log("holding");
+        await new Promise((goOn) => process.once("goOn" as never, goOn));
+        return ["held"];
       },
     });
     export const fail = route("POST /projects/:project/fail/:how", {
@@ -129,18 +139,51 @@ test("(S) a route with writes changes a record for whoever may do its action, an
   const harbor = await make(ana, "Harbor");
   const close = (as: string, id = harbor, more: object = {}) =>
     send("POST", `/projects/${id}/close`, { as, body: note, ...more });
-  // Before any of its code runs: without the right, with a wrong body, and with a key that would be ignored.
+  // Before any of its code runs: without the right, with a wrong body.
   assert.deepEqual(codeOf(await close(tom)), [403, "access.denied"]);
   assert.deepEqual(codeOf(await close(ana, harbor, { body: {} })), [422, "input.invalid"]);
-  assert.deepEqual(codeOf(await close(ana, harbor, { headers: { "Idempotency-Key": "a" } })), [
-    409,
-    "action.not_available",
-  ]);
   assert.doesNotMatch(output.stdout, /closing/u);
   // Two at once: the second one waits, and finds what the first one saved.
   const bodies = (await Promise.all([close(ana), close(ana)])).flatMap(({ json }) => json);
   assert.deepEqual(bodies.sort(), ["closed", "closed before"]);
   assert.deepEqual(await all(), { projects: [["Harbor", "done"]], commits: [["project.close", ana]] });
+});
+
+test("(S) the same request twice with one repeat key: one change and one answer, also at the same moment", async (t) => {
+  const { send, make, all } = await company(t);
+  const harbor = await make(ana, "Harbor");
+  const ask = (address: string, key: string, body: object = note) =>
+    send("POST", `/projects/${harbor}/${address}`, { as: ana, body, headers: { "Idempotency-Key": key } });
+  // What fails leaves its key free.
+  assert.deepEqual((await ask("close", "k1", {})).status, 422);
+  // Without the key, the second one would hear "closed before".
+  const answers = [...(await Promise.all([ask("close", '"k1"'), ask("close", "k1")])), await ask("close", "k1")];
+  assert.deepEqual(
+    answers.map(({ status, json, headers }) => [status, json, headers["content-type"]]),
+    Array.from({ length: 3 }, () => [200, ["closed"], "application/json"]),
+  );
+  assert.deepEqual(await all(), { projects: [["Harbor", "done"]], commits: [["project.close", ana]] });
+  assert.deepEqual(codeOf(await ask("close", "k1", { note: "other" })), [422, "request.key_reused"]);
+  assert.deepEqual(codeOf(await ask("close", "two words")), [400, "request.invalid"]);
+});
+
+test("(S) a request that is broken off while it saves, and sent again with its key, is saved once and gets the first answer", async (t) => {
+  const { send, make, all, port, said, tell } = await company(t);
+  const harbor = await make(ana, "Harbor");
+  const headers = { "Idempotency-Key": "k1" };
+  const leaving = new AbortController();
+  const first = fetch(`http://127.0.0.1:${port}/projects/${harbor}/hold`, {
+    ...{ method: "POST", signal: leaving.signal, headers: { ...headers, Authorization: `Bearer ${ana}` } },
+  });
+  const left = assert.rejects(first, { name: "AbortError" });
+  await said("holding");
+  leaving.abort();
+  await left;
+  const second = send("POST", `/projects/${harbor}/hold`, { as: ana, headers });
+  tell("goOn");
+  const { status, json } = await second;
+  assert.deepEqual([status, json], [200, ["held"]]);
+  assert.deepEqual(await all(), { projects: [["Harbor", "held"]], commits: [["project.hold", ana]] });
 });
 
 test("(S) what a before hook adds to the input reaches the code, also in a field that the caller left out", async (t) => {

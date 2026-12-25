@@ -57,16 +57,24 @@ test("(S) RFC 36 rule 26: what the settings of REST switch off has no address, a
   assert.equal((await send("GET", "/api/v1/tickets", { as: ana })).status, 200);
 });
 
+test("(S) a new ticket that is sent twice with one repeat key is saved once, and both answers are the same", async (t) => {
+  const { send, workspace, database, rows } = await started(t);
+  const member = await joined(database, workspace, ana, "agent");
+  const open = (name: string) =>
+    send("POST", "/api/v1/tickets", { as: ana, body: { name }, headers: { "Idempotency-Key": '"one"' } });
+  const [first, second] = [await open("Door"), await open("Door")];
+  assert.deepEqual([first.status, second.status, second.json], [201, 201, first.json]);
+  assert.equal(second.headers["location"], first.headers["location"]);
+  assert.deepEqual(codeOf(await open("Window")), [422, "request.key_reused"]);
+  assert.deepEqual(await rows(), { tickets: [{ name: "Door", by: member }], actions: ["ticket.create"] });
+});
+
 test("a request that is refused leaves no row, and a role that was taken away counts with the next one", async (t) => {
   const { send, link, workspace, database, rows } = await started(t);
   const member = await joined(database, workspace, ana, "agent");
   const ask = (more: Sent = {}) => send("POST", "/api/v1/tickets", { body: { name: "Door" }, ...more });
   const nothing = { tickets: [], actions: [] };
 
-  assert.deepEqual(codeOf(await ask({ as: ana, headers: { "Idempotency-Key": '"one"' } })), [
-    409,
-    "action.not_available",
-  ]);
   assert.deepEqual(codeOf(await ask({ headers: await link() })), [401, "auth.required"]);
   const notIn = await ask({ as: stranger });
   assert.deepEqual(codeOf(notIn), [404, "workspace.not_found"]);

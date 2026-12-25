@@ -13,7 +13,7 @@ export interface RouteMember<Asker> {
 }
 /** What came behind the address. */
 export interface RouteRequest extends Pick<EdgeRequest, "query"> {
-  /** What stands in `Idempotency-Key`. */
+  /** What stands in `Idempotency-Key`, without its quotes. An empty text is none that counts, and gets a refusal. */
   readonly repeatKey?: string;
   /** Throws for an answer that cannot be sent. A route that changes records has to know that before they are saved. */
   check(answer: EdgeAnswer): void;

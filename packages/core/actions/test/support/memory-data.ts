@@ -1,7 +1,7 @@
 // A `data` that keeps its records in memory. It has the forms of RFC 24, and only as much of its rules as an action needs.
 import type { Asker, Principal } from "@unpublished/access";
 import type { RunnerOptions } from "@unpublished/actions";
-import type { Collection, FoundRecord, RecordValues, Seen } from "@unpublished/contracts";
+import type { Collection, FoundRecord, Json, RecordValues, Seen } from "@unpublished/contracts";
 import {
   type Attempt,
   type Change,
@@ -49,6 +49,8 @@ export interface Memory extends Store {
   readonly jobs: NewJob[];
   /** How often a transaction began. */
   begun: number;
+  /** What was saved with a repeat key, by the key. */
+  readonly answers: Map<string, { readonly inputHash: string; readonly answer: Json }>;
 }
 
 export interface MemoryOptions {
@@ -72,6 +74,8 @@ export interface MemoryOptions {
   readonly moves?: Readonly<Record<string, RecordValues>>;
   /** Whether each of these may read this record, and it is there. Without it, `there` and `shows` say so. */
   readonly holds?: (record: NamedRecord) => boolean;
+  /** What happens in place of saving, once the answer is kept, such as a connection that breaks. */
+  readonly onSave?: () => void;
   /** How many tries end in a collision, once their work is done. */
   readonly collisions?: number;
 }
@@ -99,6 +103,8 @@ export function memoryData(options: MemoryOptions): Memory {
     loaded: [],
     jobs,
     begun: 0,
+    answers: new Map(),
+    answerOf: async (_, { key }) => memory.answers.get(key),
     at: (workspaceId, work) => work({ workspaceId }),
     read: (_, readers) => (collection) => ({
       ...finding(readers, collection),
@@ -112,19 +118,28 @@ export function memoryData(options: MemoryOptions): Memory {
         memory.begun += 1;
         const written: Saved[] = [];
         const enqueued: NewJob[] = [];
+        let kept: (() => void) | undefined;
+        let hash = "";
         try {
           const answer = await work({
             at: { workspaceId },
-            claimKey: notHere,
-            saveAnswer: notHere,
+            claimKey: async ({ key }, inputHash) => {
+              hash = inputHash;
+              return memory.answers.has(key) ? "there" : "new";
+            },
+            saveAnswer: async ({ key }, answer) => {
+              kept = () => memory.answers.set(key, { inputHash: hash, answer });
+            },
             begin: (head) => saveIn(options, memory, { workspaceId, head, written, enqueued }),
           } satisfies Attempt);
           signal.throwIfAborted();
           if (tried <= collisions) {
             throw collision();
           }
+          kept?.();
           jobs.push(...enqueued);
           saved.push(...written); // Only here, so everything that throws leaves nothing.
+          options.onSave?.();
           return answer;
         } catch (error) {
           const isCollision = error instanceof Error && "code" in error && error.code === "database.conflict";

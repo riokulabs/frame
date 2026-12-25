@@ -224,13 +224,12 @@ test("RFC 24 rule 57: a link that comes back as unavailable counts as not given"
   nothingAsked(app);
 });
 
-test("an agent, a risky command, a key and a dry run are refused as for a new record", async () => {
+test("an agent, a risky command and a dry run are refused as for a new record", async () => {
   const app = appOf({
     more: { principalsOf: async (): Promise<Principal[]> => [{ kind: "member", member: "ana", roles: ["writer"] }] },
   });
   const agent = { kind: "agent", agent: "helper", member: "ana" } as unknown as typeof ana;
   assert.equal(codeOf(await app.run("ticket.update", good, { asker: agent })), "approval.not_available");
-  assert.equal(codeOf(await app.run("ticket.update", good, { key: "k1" })), "action.not_available");
   assert.equal(codeOf(await app.dryRun("ticket.update", good)), "action.not_available");
   nothingAsked(app);
 

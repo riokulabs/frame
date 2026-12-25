@@ -1,9 +1,8 @@
 // The path of a request (RFC 23 rule 7). The first step that fails is the answer.
 import { randomBytes, randomUUIDv7 } from "node:crypto";
 import type { Principal } from "@unpublished/access";
-import type { CatalogAction, Json, Refusal } from "@unpublished/contracts";
+import type { CatalogAction, Refusal } from "@unpublished/contracts";
 import type { Attempt, Emitted } from "@unpublished/data";
-import { hashOf, plainForm } from "@unpublished/schema";
 import {
   type ActionAnswer,
   type ActionFailure,
@@ -28,6 +27,7 @@ import {
   type World,
   within,
 } from "./perform.ts";
+import { callerOf, keptOf, onlyOnce, type Repeat, repeatOf, savedAnswer, type Taken, wrongKey } from "./repeat-key.ts";
 import { changeRole, findOfRole, isOfRole, noSuchRole, notInPerson, notProven } from "./role-actions.ts";
 import { endIf, find, findOfMember, mayAsk, notBuilt, refusedAtEnd, refusedIn, tooRisky } from "./steps.ts";
 import {
@@ -61,39 +61,49 @@ const ownCopy = <R extends Omit<ActionRequest, "key">>(given: R): R => ({
 export async function runAction(world: World, given: ActionRequest, ofRoute?: RouteFunction): Promise<ActionAnswer> {
   const request = ownCopy(given);
   checkScope(request);
-  const makeId = world.newIds?.(request.workspaceId) ?? (() => randomUUIDv7());
+  const invalid = wrongKey(request);
+  if (invalid !== undefined) {
+    return invalid;
+  }
   const action = ofRoute === undefined ? findAsked(world, request.action) : actionOfRoute(world, request.action);
   if (action === undefined) {
     return failure("action.unknown");
   }
-  let time: AbortSignal | undefined;
+  const makeId = world.newIds?.(request.workspaceId) ?? (() => randomUUIDv7());
   try {
     const { asking, ...checked } = await checkedFor(world, request, action);
-    const signal = AbortSignal.timeout(mostMs);
-    time = signal;
     const now = (world.now?.() ?? new Date()).toISOString();
-    const call = {
-      world,
-      request,
-      action,
-      seen: checked.seen,
-      makeId,
-      now,
-      watch: makeWatch(world),
-      ...(ofRoute && { ofRoute }),
-    };
-    const prepared = await prepare(call, asking, checked, signal);
-    const oneTry = tries({ ...call, ...prepared }, signal);
+    const repeat = repeatOf(request, checked, now);
+    const call = { world, request, action, seen: checked.seen, makeId, now, watch: makeWatch(world) };
+    const run = () => runOnce({ ...call, ...(ofRoute && { ofRoute }), ...(repeat && { repeat }) }, asking, checked);
+    const { values } = checked;
+    return await onlyOnce(run, repeat && savedAnswer(world, { values, request, action, asking }, repeat));
+  } catch (error) {
+    return error instanceof Ended ? error.answer : outside(world, action, error);
+  }
+}
+
+/** Steps 5 to 11. */
+async function runOnce(
+  call: Omit<Ready, "values" | "names" | "brought">,
+  asking: readonly Principal[],
+  checked: Input,
+): Promise<ActionAnswer | Taken> {
+  const { world, request, action } = call;
+  const signal = AbortSignal.timeout(mostMs);
+  try {
+    const ready = { ...call, ...(await prepare(call, asking, checked, signal)) };
+    const oneTry = tries(ready, signal);
     const watched = (attempt: Attempt) => call.watch.attempt(action, (look) => oneTry(attempt, look));
     const answer = world.data.attempt(request.workspaceId, watched, signal);
     return await answer.catch(async (error: unknown) => {
       if (error instanceof Hidden) {
-        return within(signal, () => hiddenLater({ ...call, ...prepared }, error));
+        return within(signal, () => hiddenLater(ready, error));
       }
       throw error;
     });
   } catch (error) {
-    if (time?.aborted && error === time.reason) {
+    if (signal.aborted && error === signal.reason) {
       return failure("action.too_slow"); // `data` throws this reason too.
     }
     return error instanceof Ended ? error.answer : outside(world, action, error);
@@ -101,7 +111,13 @@ export async function runAction(world: World, given: ActionRequest, ofRoute?: Ro
 }
 
 /** A call whose hooks ran. `names` are those that the caller sent, and that are still in the input. */
-type Ready = Call & { readonly brought: readonly Brought[]; readonly now: string; readonly watch: Watch };
+type Ready = Call & {
+  readonly brought: readonly Brought[];
+  readonly now: string;
+  readonly watch: Watch;
+  /** Only for a request with a repeat key. */
+  readonly repeat?: Repeat;
+};
 
 /** Steps 5 to 7. */
 async function prepare(
@@ -111,10 +127,9 @@ async function prepare(
   signal: AbortSignal,
 ): Promise<Pick<Ready, "values" | "names" | "brought">> {
   const { workspaceId } = request;
-  const later = request.key === undefined ? notBuilt(action, checked.values) : notAvailable("a request with a key");
   const sent = namesIn(action, checked.values);
   const missing = () => missingFrom(world.data, workspaceId, sent, readBy(sent, action, asking));
-  const refusal = later ?? (await within(signal, missing));
+  const refusal = notBuilt(action, checked.values) ?? (await within(signal, missing));
   if (refusal !== undefined) {
     throw new Ended(refusal);
   }
@@ -202,6 +217,7 @@ async function checkedFor(world: World, request: ActionRequest, action: CatalogA
   return { asking, values: checked.values, seen: checked.seen };
 }
 
+type Done = Extract<ActionAnswer, { readonly ok: true }>;
 type InvalidInput = Extract<Refusal, { readonly code: "input.invalid" }>;
 
 /** What the caller hears of their input (RFC 37 rule 16). The check wrote these texts, and no value is in them. */
@@ -218,16 +234,16 @@ const wrongIn = ({ faults, more }: InvalidInput): Pick<ActionFailure, "fields" |
 function tries(
   call: Ready,
   signal: AbortSignal,
-): (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => Promise<ActionAnswer> {
-  const { world, request, action, names, brought, values, seen, makeId, now, watch, ofRoute } = call;
+): (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => Promise<ActionAnswer | Taken> {
+  const { world, request, action, names, brought, values, seen, makeId, now, watch, ofRoute, repeat } = call;
   const { asker, cause } = request;
   const id = makeId();
   const number = randomBytes(16).toString("hex");
   const ids: string[] = [];
   const nextTry = rememberHooks();
-  const caller = `${asker.kind}:${hashOf(plainForm(asker as unknown as Json)).replace("sha256:", "")}`;
+  const caller = callerOf(request);
   const member = "member" in asker ? { member: asker.member } : {};
-  return async (attempt, look) => {
+  const oneTry = async (attempt: Attempt, look: () => Promise<ActionFailure | undefined>): Promise<Done> => {
     let next = 0;
     const newId = (): string => {
       const own = ids[next] ?? makeId();
@@ -273,6 +289,19 @@ function tries(
     const sight = sightOf(save, about, asking);
     const cut = await cutFor(action, { given: values, output }, sight);
     return { ok: true, ...cut, repeated: part.repeated };
+  };
+  return async (attempt, look) => {
+    if (repeat === undefined) {
+      return oneTry(attempt, look);
+    }
+    // Before anything else, so whoever sent the same waits here.
+    const claimed = await attempt.claimKey(repeat.key, repeat.inputHash);
+    if (claimed !== "new") {
+      return claimed;
+    }
+    const answer = await oneTry(attempt, look);
+    await attempt.saveAnswer(repeat.key, keptOf(action, answer));
+    return answer;
   };
 }
 
