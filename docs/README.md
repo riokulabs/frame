@@ -13,6 +13,7 @@ Many pages name codes. `FND-21` is a decision, in the [register of decisions](./
 
 | Page                                                               | Answers                                                                                             |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| [Your first own route](./guides/your-first-route.md)               | How do I answer at an address with my own code?                                                     |
 | [A first app with plugins](./guides/first-app.md)                  | What works today, and how do I try it?                                                              |
 | [Describe your data](./guides/describe-your-data.md)               | How do I describe my data today, and check it?                                                      |
 | [Say who may do what](./guides/who-may-do-what.md)                 | How do I write roles and limits today, and see what they allow?                                     |
