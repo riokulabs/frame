@@ -37,10 +37,10 @@ async function prepared(secret = "not used", files: Readonly<Record<string, stri
   const folder = await appWith({
     ...{ ...example, "package.json": { type: "module" } },
     "actions/team.ts": `import { defineAction } from "@unpublished/contracts"; const shared = globalThis.openAppTest;
-      ${action("found", 'await ctx.data("team").create({ name: "Night" });')}
-      ${action("wait", 'await ctx.data("team").create({ name: "Late" }); shared.begun(); await shared.mayEnd;')}
+      ${action("found", 'await ctx.data.team.create({ name: "Night" });')}
+      ${action("wait", 'await ctx.data.team.create({ name: "Late" }); shared.begun(); await shared.mayEnd;')}
       ${action("leak", 'throw new Error("Cannot connect with " + shared.secret + " to it");')}
-      ${action("change", 'await ctx.data("team").update("x", { name: "Day" });')}`,
+      ${action("change", 'await ctx.data.team.update("x", { name: "Day" });')}`,
     "access/roles.ts": `import { allow, defineRole } from "@unpublished/contracts";
       export const agent = defineRole("agent", { grants: ${JSON.stringify(rights)}.map((right) => allow(right)) });`,
     ...files,
@@ -237,7 +237,7 @@ test("RFC 23 rules 20 and 23: a hook before an action reads a record, changes th
     if (input["name"] === "Evening") {
       refuse("There is no evening team.");
     }
-    return first.id === "" ? undefined : { input: { name: `After ${(await ctx.data("team").get(first.id))["name"]}` } };
+    return first.id === "" ? undefined : { input: { name: `After ${(await ctx.data.team.get(first.id))["name"]}` } };
   };
   const hook = { id: "app.named", on: "team.create", at: "before", run };
   const { runner, teams } = await opened(t, { ...app, hooks: [{ owner: "app", place: "hooks/team.ts", hook }] });

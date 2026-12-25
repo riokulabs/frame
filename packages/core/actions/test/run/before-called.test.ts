@@ -11,7 +11,7 @@ const inner = defineAction("note.inner", {
   ...{ summary: "Test", output: {}, risk: "low", writes: ["note"] },
   input: { title: string(), from: id("note") },
   async run(ctx, { title }) {
-    await ctx.data("note").create({ title: title ?? "none" });
+    await ctx.data.note.create({ title: title ?? "none" });
     return {};
   },
 });
@@ -41,7 +41,7 @@ async function outcomeOf(
 
 test("rule 23: a hook of a called action refuses the whole action, also if the code that called catches it", async () => {
   const hides: Calls = async (ctx) => {
-    await ctx.data("note").create({ title: "first" });
+    await ctx.data.note.create({ title: "first" });
     await calling(ctx).catch(() => {});
   };
   const refusal = { ok: false, code: "action.refused", message: "Not today.", hook: "app.a", action: "note.inner" };
@@ -83,10 +83,10 @@ test("(S) rule 7: the risk of a called action is worked out for the input that i
 test("rule 32: a hook of a called action sees what the transaction made", async () => {
   let made = "";
   const by: Calls = async (ctx) => {
-    made = (await ctx.data("note").create({ title: "just made" })).id;
+    made = (await ctx.data.note.create({ title: "just made" })).id;
     await calling(ctx);
   };
-  const reading: Code = async (ctx) => ({ input: { title: `after ${(await ctx.data("note").get(made))["title"]}` } });
+  const reading: Code = async (ctx) => ({ input: { title: `after ${(await ctx.data.note.get(made))["title"]}` } });
   assert.deepEqual((await outcomeOf(reading, { by })).titles, ["just made", "after just made"]);
 });
 
@@ -139,10 +139,7 @@ test("(S) rule 33: what a hook made with the rights of a role is not given to a 
   let runs = 0;
   const copying: Code = async (ctx) => {
     runs += 1;
-    const found = await ctx
-      .data("note")
-      .get(hidden)
-      .catch(() => ({ title: "not for Ana" }));
+    const found = await ctx.data.note.get(hidden).catch(() => ({ title: "not for Ana" }));
     return { input: { title: found["title"] } };
   };
   const { titles } = await outcomeOf(copying, {
@@ -175,7 +172,7 @@ test("rule 24: an optional hook out of time is passed over, but not while its re
     });
     const waits = Promise.withResolvers<never>();
     const slow: Code = async (ctx) => {
-      const read = ctx.data("note").get(open);
+      const read = ctx.data.note.get(open);
       await (isReading ? undefined : read);
       limits.get(2_000)?.abort(new DOMException("The time is over.", "TimeoutError"));
       await (isReading ? read : waits.promise);
@@ -217,11 +214,7 @@ test("rule 25: a collision in a hook leads to another try, also if the hook caug
     }
     return true;
   };
-  const catching: Code = async (ctx) =>
-    void (await ctx
-      .data("note")
-      .get(open)
-      .catch(() => {}));
+  const catching: Code = async (ctx) => void (await ctx.data.note.get(open).catch(() => {}));
   const { titles, texts, app } = await outcomeOf(catching, { shows: shown, optional: true });
   assert.deepEqual([titles, texts, app.data.begun], [["a"], [], 2]);
 });

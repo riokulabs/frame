@@ -35,7 +35,7 @@ test("the caller's rights cut the answer, never those of runsAs", async () => {
     action(
       output,
       async (ctx) => {
-        const { title, status } = await ctx.data("task").get(record);
+        const { title, status } = await ctx.data.task.get(record);
         read.push(title);
         return { task: record, status } as never;
       },
@@ -53,7 +53,7 @@ test("the caller's rights cut the answer, never those of runsAs", async () => {
 test("with runsAs, what the action itself made is cut for the caller too", async () => {
   const make = action(
     { made: id("note") },
-    async (ctx) => ({ made: (await ctx.data("note").create({ title: "marked" })).id }) as never,
+    async (ctx) => ({ made: (await ctx.data.note.create({ title: "marked" })).id }) as never,
     { runsAs: "robot", writes: ["note"] },
   );
   const app = appOf({ definitions: [make], shows, there });

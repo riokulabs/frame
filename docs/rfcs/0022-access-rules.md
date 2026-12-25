@@ -54,9 +54,11 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 
 ### What an app writes
 
-1. Each export of a file in `access/` is one attribute, role or restriction. The files are loaded as those of `actions/` (RFC 20 rules 11 to 14, 16 and 17), and an export that is something else gives `access.invalid_rule`.
+1. An attribute, a role or a restriction is an export of a file in any folder with code, usually in `access/`. RFC 20 rules 11 to 17 say how these files are loaded, and what an export that is something else gives. Only the app can bring one: a plugin that makes one does not start.
 
-   Nothing is lost without a word: if `defineRole`, `defineRestriction` or `defineAttribute` makes something while a file of `access/` is loaded, and no file there exports it, that file gives `access.invalid_rule`. The fix says to export it or to take it out. It counts also when a shared file outside `access/` made it. A shared file that offers a choice exports functions which make them.
+   Nothing is lost without a word: what `defineRole`, `defineRestriction` or `defineAttribute` makes and no file of these folders exports gives `access.invalid_rule` (RFC 20 rule 15). The fix says to export it or to take it out. It counts also when a shared file outside these folders made it. A shared file that offers a choice exports functions which make them.
+
+   Where this or another RFC speaks of a role, a restriction or an attribute "in `access/`", it means every one that the app exports, wherever it stands.
 2. The name of a role matches `^[a-z][a-z0-9-]*$`, that of an attribute `^[a-z][a-zA-Z0-9]*$`. Both have at most 40 characters. No name comes twice, and no attribute is called `member`. `owner` and `public` are no names for a role in `access/`: RFC 38 rule 9 says what `owner` is, and a later design gives `public` a meaning.
 3. A grant names a right: `<collection>.read`, or an action of the catalog (RFC 14). There is no sign for "all". `core.state.read` (RFC 30 rule 42), `core.description.read` (RFC 37 rule 28), `core.role.list` (RFC 38 rule 24) and `core.token.list` (RFC 39 rule 30) are rights too, without fields or a condition. So are `core.role.give`, `core.role.take`, `core.token.create` and `core.token.stop`, because these actions have no target that a condition could look at.
 4. A restriction names a right too. It has `must`, a condition, and `message`, a text of 1 to 200 characters.
@@ -315,3 +317,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-23: a role that says nothing about drafts gives none.
 - 2026-12-23, rules 8 and 11: a field that a plugin added is called `csat_skip` here too, as everywhere (RFC 49). With a dot, it could be taken for a field behind a relation.
 - 2026-12-24, rule 40: a warning for the field of a plugin that nobody can see (S-073.1).
+- 2026-12-24, by RFC 59, rule 1: every folder with code takes every kind. A plugin that makes a role, a restriction or an attribute stops the start, because only the app says who may do what.

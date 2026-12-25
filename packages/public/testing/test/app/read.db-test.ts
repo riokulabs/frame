@@ -15,7 +15,7 @@ const files = {
   "actions/fail.ts": `import { defineAction } from "@unpublished/sdk";
     export const fail = defineAction("ticket.fail", { summary: "Saves, and then fails", input: {}, output: {}, risk: "low",
       writes: ["ticket"], async run(ctx) {
-        await ctx.data("ticket").create({ title: "Lost" });
+        await ctx.data.ticket.create({ title: "Lost" });
         throw new Error("no");
       } });`,
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";

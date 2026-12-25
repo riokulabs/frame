@@ -59,7 +59,7 @@ const app = () =>
       export const adopt = defineAction("ticket.adopt", { summary: "Makes a ticket with this ID, or changes it", risk: "low",
         writes: ["ticket"], input: { ticket: text({ required: true }) }, output: {},
         async run(ctx, { ticket }) {
-          const tickets = ctx.data("ticket");
+          const tickets = ctx.data.ticket;
           if (!(await tickets.exists({ id: ticket }))) await tickets.create({ id: ticket, code: ctx.newId() });
           const { version } = await tickets.get(ticket);
           await tickets.update(ticket, { code: ctx.newId() }, { version });

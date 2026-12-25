@@ -17,21 +17,21 @@ function blocking(): Record<string, Code> {
   const take =
     (code: string, own: string, other: string): Code =>
     async ({ data }, id) => {
-      await data("note").get(own, { lock: true });
+      await data.note.get(own, { lock: true });
       holding += 1;
       if (holding === 2) {
         both.resolve();
       }
       await both.promise;
-      await data("note").get(other, { lock: true });
-      await data("note").create({ id, code });
+      await data.note.get(other, { lock: true });
+      await data.note.create({ id, code });
     };
   return {
     "note.left": take("of left", first, second),
     "note.right": take("of right", second, first),
     "note.prepare": async ({ data }) => {
-      await data("note").create({ id: first, code: "first" });
-      await data("note").create({ id: second, code: "second" });
+      await data.note.create({ id: first, code: "first" });
+      await data.note.create({ id: second, code: "second" });
     },
   };
 }
@@ -88,7 +88,7 @@ test(`${engine}: (S) a role that ends between two tries no longer counts, and th
 const makes =
   (code: string): Code =>
   ({ data }, id) =>
-    data("note").create({ id, code });
+    data.note.create({ id, code });
 
 test(`${engine}: an action that is blocked each time gives system.busy, and nothing is saved (rule 26)`, async (t) => {
   const { run, tries, saved } = await appWith(t, { "note.one": makes("one") }, { collisions: 4 });
@@ -120,10 +120,10 @@ test(`${engine}: (S) a write that still runs when the time is over is undone (ru
     {
       "note.late": async ({ data }, id) => {
         count += 1;
-        await data("note").create({ id, code: "late" });
+        await data.note.create({ id, code: "late" });
         if (count === 2) {
           // The other transaction has this code and is still open, so the server lets this one wait.
-          const writing = data("note").create({ code: "held" });
+          const writing = data.note.create({ code: "held" });
           waits.resolve();
           await writing;
         }

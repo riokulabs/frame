@@ -1,5 +1,5 @@
 // Routes that the code of an app brings: their addresses, who may call them, and what they answer.
-export { type RouteAnswer, RouteRefusal } from "./answer.ts";
+export { type RouteAnswer, RouteRefusal, UnsendableAnswer } from "./answer.ts";
 export type { KnownRoute } from "./read-route.ts";
 export { type RoutedApp, routeKind } from "./route-kind.ts";
 export type { FoundRoute, Router, WrongMethod } from "./router.ts";

@@ -56,7 +56,7 @@ const mark = defineAction("ticket.mark", {
   ...{ summary: "Mark a ticket", output: {}, writes: ["ticket.title"], risk: "low" },
   input: { ticket: target("ticket"), title: words({ required: true }) },
   async run(ctx, { ticket, title }) {
-    await ctx.data("ticket").update(ticket, { title });
+    await ctx.data.ticket.update(ticket, { title });
     return {};
   },
 });

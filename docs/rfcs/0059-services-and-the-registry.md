@@ -147,16 +147,16 @@ export default definePlugin({ contributes: [closeTicket, onHold, surveyRoute, by
 
 ## What we decided
 
-| Question                                        | Answer                                                                                                                                                       |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Classes and injection by the constructor?       | No. A function and `use` need no module, no decorator and no order, and the types come by themselves                                                         |
-| Why `use(pricing)` and not `pricing.totalOf()`? | The service has to know the caller. A plain call could only get that from hidden state, and a forgotten one would run without rights                         |
-| Two services with one name?                     | The app does not start. The name stands in the log and in tests                                                                                              |
-| Which folders are loaded?                       | `routes`, `actions`, `hooks`, `access`, `services` and `features`. Each may hold every kind. A code file elsewhere is only loaded if one of these imports it |
-| What if a file there exports something else?    | A problem, as today. Shared code stands outside, such as in `lib/`. So a guard in the wrong place is never silently missing                                  |
-| Can a plugin add a kind of its own?             | Not in version 1. It would become a promise to everybody, and we do not know yet which plugins need it                                                       |
-| Is the manifest still written by hand?          | A command writes it from the code. It stays a file that is reviewed and that nobody has to run code to read                                                  |
-| What becomes of `ctx.use("text.greeting")`?     | It goes away, together with `Capabilities` and `declare module`. Nothing is released yet                                                                     |
+| Question                                        | Answer                                                                                                                                                               |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Classes and injection by the constructor?       | No. A function and `use` need no module, no decorator and no order, and the types come by themselves                                                                 |
+| Why `use(pricing)` and not `pricing.totalOf()`? | The service has to know the caller. A plain call could only get that from hidden state, and a forgotten one would run without rights                                 |
+| Two services with one name?                     | The app does not start. The name stands in the log and in tests                                                                                                      |
+| Which folders are loaded?                       | `routes`, `actions`, `hooks`, `jobs`, `access`, `services` and `features`. Each may hold every kind. A code file elsewhere is only loaded if one of these imports it |
+| What if a file there exports something else?    | A problem, as today. Shared code stands outside, such as in `lib/`. So a guard in the wrong place is never silently missing                                          |
+| Can a plugin add a kind of its own?             | Not in version 1. It would become a promise to everybody, and we do not know yet which plugins need it                                                               |
+| Is the manifest still written by hand?          | A command writes it from the code. It stays a file that is reviewed and that nobody has to run code to read                                                          |
+| What becomes of `ctx.use("text.greeting")`?     | It goes away, together with `Capabilities` and `declare module`. Nothing is released yet                                                                             |
 
 ## What it costs
 

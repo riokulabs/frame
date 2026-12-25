@@ -54,7 +54,7 @@ const phone = defineAction("ticket.phone", {
   ...{ summary: "Open a ticket for somebody who called", output: {}, writes: ["ticket"], risk: "low" },
   input: { title: text({ required: true }), priority: text(), chosen: text() },
   async run(ctx, { title, priority, chosen: id }) {
-    await ctx.data("ticket").create({ title, ...(priority && { priority }), ...(id && { id }) });
+    await ctx.data.ticket.create({ title, ...(priority && { priority }), ...(id && { id }) });
     return {};
   },
 });

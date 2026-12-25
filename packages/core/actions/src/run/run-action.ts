@@ -29,6 +29,7 @@ import {
   missingScope,
   withoutVersion,
 } from "./token-actions.ts";
+import { makeWatch, type Watch } from "./watch.ts";
 
 /** For steps 5 to 11, all tries together (rule 10). */
 const mostMs = 5_000;
@@ -60,11 +61,10 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
     const signal = AbortSignal.timeout(mostMs);
     time = signal;
     const now = (world.now?.() ?? new Date()).toISOString();
-    const call = { world, request, action, seen: checked.seen, makeId, now };
+    const call = { world, request, action, seen: checked.seen, makeId, now, watch: makeWatch(world) };
     const prepared = await prepare(call, asking, checked, signal);
-    const { inTry = (_, run) => run(async () => true) } = world;
     const oneTry = tries({ ...call, ...prepared }, signal);
-    const watched = (attempt: Attempt) => inTry(action.name, (isClean) => oneTry(attempt, isClean));
+    const watched = (attempt: Attempt) => call.watch.attempt(action, (look) => oneTry(attempt, look));
     const answer = world.data.attempt(request.workspaceId, watched, signal);
     return await answer.catch(async (error: unknown) => {
       if (error instanceof Hidden) {
@@ -81,11 +81,11 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
 }
 
 /** A call whose hooks ran. `names` are those that the caller sent, and that are still in the input. */
-type Ready = Call & { readonly brought: readonly Brought[]; readonly now: string };
+type Ready = Call & { readonly brought: readonly Brought[]; readonly now: string; readonly watch: Watch };
 
 /** Steps 5 to 7. */
 async function prepare(
-  { world, request, action, now }: Pick<Ready, "world" | "request" | "action" | "now">,
+  { world, request, action, now, watch }: Pick<Ready, "world" | "request" | "action" | "now" | "watch">,
   asking: readonly Principal[],
   checked: Input,
   signal: AbortSignal,
@@ -100,7 +100,7 @@ async function prepare(
   }
   const { values, brought } = await runBefore(
     {
-      ...{ world, request, action, asking, now, signal },
+      ...{ world, request, action, asking, now, signal, watch },
       readAs: (bearers) => world.data.read(workspaceId, bearers),
       isMissing: (records) => within(signal, async () => (await world.data.missing(workspaceId, records)).length > 0),
     },
@@ -172,8 +172,8 @@ const wrongIn = ({ faults, more }: InvalidInput): Pick<ActionFailure, "fields" |
 function tries(
   call: Ready,
   signal: AbortSignal,
-): (attempt: Attempt, isClean: () => Promise<boolean>) => Promise<ActionAnswer> {
-  const { world, request, action, names, brought, values, seen, makeId, now } = call;
+): (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => Promise<ActionAnswer> {
+  const { world, request, action, names, brought, values, seen, makeId, now, watch } = call;
   const { asker, cause } = request;
   const id = makeId();
   const number = randomBytes(16).toString("hex");
@@ -181,7 +181,7 @@ function tries(
   const nextTry = rememberHooks();
   const caller = `${asker.kind}:${hashOf(plainForm(asker as unknown as Json)).replace("sha256:", "")}`;
   const member = "member" in asker ? { member: asker.member } : {};
-  return async (attempt, isClean) => {
+  return async (attempt, look) => {
     let next = 0;
     const newId = (): string => {
       const own = ids[next] ?? makeId();
@@ -210,10 +210,10 @@ function tries(
       ? await change(world, request, { action, values, seen, save, signal })
       : await perform({ world, request, action, seen, values: structuredClone(values) }, part, {
           ...{ bearers, now, newId, later, signal, level: 1 },
-          call: callerIn({ world, request, save, now, newId, later, once: nextTry() }),
+          call: callerIn({ world, request, save, now, newId, later, once: nextTry(), watch }),
         });
     const output = outputOf(world, action, checked);
-    await endUnlessClean(action, isClean);
+    endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
       await save.end([], jobs).catch((error: unknown) => refusedAtEnd(error, action));
     }
@@ -222,12 +222,6 @@ function tries(
     const cut = await cutFor(action, { given: values, output }, sight);
     return { ok: true, ...cut, repeated: part.repeated };
   };
-}
-
-/** A function that nobody waited for could have been the one that refuses. The log has what was rejected. */
-async function endUnlessClean({ source }: CatalogAction, isClean: () => Promise<boolean>): Promise<void> {
-  // For any other action, no code of the app or of a plugin runs in a try.
-  endIf(source === "code" && !(await isClean()) ? failure("action.failed") : undefined);
 }
 
 /** Something around the action failed. The report has the code of the database. */

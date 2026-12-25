@@ -61,7 +61,7 @@ const tell = defineAction("ticket.tell", {
   ...{ ...least, runsAs: "robot", input: { role: robots, report: id("report", { asRole: true }) } },
   output: { ticket, status, report: id("report") },
   async run(ctx, { role, report }) {
-    const record = await ctx.data("ticket").get(role);
+    const record = await ctx.data.ticket.get(role);
     return { ticket: role, status: record["status"], ...(report && { report }) } as never;
   },
 });
@@ -70,8 +70,8 @@ const give = defineAction("ticket.give", {
   ...{ ...least, output: { ticket, status }, writes: ["ticket.team"] },
   input: { ticket: target("ticket"), team: words({ required: true }) },
   async run(ctx, { ticket: record, team }) {
-    const { status: state } = await ctx.data("ticket").get(record);
-    await ctx.data("ticket").update(record, { team });
+    const { status: state } = await ctx.data.ticket.get(record);
+    await ctx.data.ticket.update(record, { team });
     return { ticket: record, status: state } as never;
   },
 });

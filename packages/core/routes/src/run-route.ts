@@ -1,5 +1,12 @@
 // Runs the code of a route for one request.
-import { type Failure, type ReadAccess, type ReadCollection, safeValue } from "@unpublished/contracts";
+import { byName } from "@unpublished/actions";
+import {
+  type Failure,
+  type ReadAccess,
+  type ReadCollection,
+  type RouteVisitor,
+  safeValue,
+} from "@unpublished/contracts";
 import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type QueryPart } from "./input.ts";
@@ -11,6 +18,8 @@ export interface RouteCaller {
   readonly mayOnlyRead: boolean;
   /** Their roles as they are now. */
   roles(): Promise<readonly string[]>;
+  /** Nothing for a token: that is a program, and no member who looks at a page. */
+  visitor(): Promise<RouteVisitor | undefined>;
   /** The records that they may see. */
   readonly data: ReadAccess;
 }
@@ -32,7 +41,7 @@ export interface RequestLife {
 interface RouteRun {
   readonly request: ReceivedByRoute;
   readonly life: RequestLife;
-  /** Absent on an open route, also if somebody is signed in. */
+  /** Absent on an open route that does not ask who is signed in. */
   readonly caller?: RouteCaller;
   /** The names of all collections. */
   readonly collections: readonly string[];
@@ -52,7 +61,10 @@ export async function runRoute(
   const asked = askedIn(life);
   const read = route.isOpen ? undefined : caller?.data;
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
-  return routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data })));
+  const who = route.asksWho ? await caller?.visitor() : undefined;
+  const answer = routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data, who })));
+  // It is different for each visitor, so nobody else may ever get it from a cache.
+  return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
 }
 
 async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRoute): Promise<unknown> {
@@ -117,23 +129,17 @@ const noRecords = (asked: AskedIn) => (): ReadCollection => {
   return { get: refuse, find: refuse, findOne: refuse, exists: refuse, count: refuse };
 };
 
-/** `data.invoice` in place of `data("invoice")`. It has nothing that could change a record. */
+/** `data.invoice`. It has nothing that could change a record. */
 function dataOf(names: readonly string[], collectionOf: (name: string) => ReadCollection): object {
   const known = new Map<string, ReadCollection>();
-  return new Proxy(Object.freeze({}), {
-    get(_, name) {
-      // JavaScript itself asks for these two, of anything that is returned or written as JSON.
-      if (typeof name !== "string" || name === "then" || name === "toJSON") {
-        return undefined;
-      }
-      if (!names.includes(name)) {
-        const there = names.map(safeValue).join(", ");
-        throw new TypeError(`There is no collection ${safeValue(name)}. These are the collections: ${there}.`);
-      }
-      const collection = known.get(name) ?? collectionOf(name);
-      known.set(name, collection);
-      return collection;
-    },
+  return byName((name) => {
+    if (!names.includes(name)) {
+      const there = names.map(safeValue).join(", ");
+      throw new TypeError(`There is no collection ${safeValue(name)}. These are the collections: ${there}.`);
+    }
+    const collection = known.get(name) ?? collectionOf(name);
+    known.set(name, collection);
+    return collection;
   });
 }
 

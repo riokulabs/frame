@@ -41,7 +41,8 @@ export interface OpenOptions {
   readonly markKeys?: Parameters<typeof makeFinder>[0]["markKeys"];
 }
 /** Without `tokens`, nobody can make or stop a token: `action.unknown`. */
-type PartOptions = Omit<OpenOptions, "database"> & Pick<RunnerOptions, "inTry"> & { readonly tokens?: TokenStore };
+type PartOptions = Omit<OpenOptions, "database"> &
+  Pick<RunnerOptions, "inOwnContext"> & { readonly tokens?: TokenStore };
 /** What runs on a database that is open already. Whoever opened it closes it. */
 export interface AppParts {
   readonly runner: Runner;
@@ -107,7 +108,7 @@ const unfit = (problems: readonly { readonly message: string; readonly fix: stri
   new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
 
 function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]): Runner {
-  const { now, newIds, principalsOf, report, tokens, inTry } = options;
+  const { now, newIds, principalsOf, report, tokens, inOwnContext } = options;
   const show = errorShower(app.app);
   const made = makeRunner({
     ...{
@@ -127,7 +128,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
     ...(tokens && { tokens: { create: tokens.create, stop: stopTokenWith(app) } }),
     ...(now && { now }),
     ...(newIds && { newIds }),
-    ...(inTry && { inTry }),
+    ...(inOwnContext && { inOwnContext }),
   });
   if (!made.ok) {
     throw unfit(made.problems); // Also for a hook that the framework cannot run yet: it may be there to refuse something.

@@ -64,7 +64,7 @@ Once it was applied, the app starts by itself.
    | `schema`     | Reads the schema files and merges them                                            | `app`                       |
    | `migrations` | Reads `migrations/` and compares it with the model: `readHistory`, `checkHistory` | `schema`                    |
    | `plugins`    | Settings, then the code of the plugins: `loadApp`                                 | `app`                       |
-   | `code`       | Loads the files in `actions/`                                                     |                             |
+   | `code`       | Loads the files in the folders of rule 11                                         |                             |
    | `tables`     | Makes the tables for the engine (rule 34)                                         | `migrations`, `plugins`     |
    | `actions`    | Makes the catalog                                                                 | `schema`, `plugins`, `code` |
 
@@ -85,11 +85,11 @@ Once it was applied, the app starts by itself.
 
 ### The app's own code
 
-11. The files of `actions/` are loaded, at any depth, one after another, ordered by their path with `<`.
+11. The files of `actions/`, `hooks/`, `jobs/`, `access/`, `routes/`, `services/` and `features/` are loaded, folder by folder in this order, at any depth, one after another, ordered by their path with `<`. Each file may export every kind of definition, and the names of the folders only help people ([RFC 59](./0059-services-and-the-registry.md)).
 12. A file or folder whose name starts with a dot is passed over.
-13. A file ends in `.ts`, `.js` or `.mjs`, and not in `.d.ts`. Anything else, a link too, gives `app.unexpected_file`. So a file that nobody loads is not taken for an action.
+13. A file ends in `.ts`, `.js` or `.mjs`, and not in `.d.ts`. Anything else, a link too, gives `app.unexpected_file`. So a file that nobody loads is not taken for one that counts.
 14. Rules 28, 29, 30, 32 and 33 of RFC 9 hold for each file, with the folder of the app in place of that of the plugin, and `app.load_failed` in place of `plugin.load_failed`. If the file ends the process, rule 34 holds in the same way.
-15. Each export of a file is one definition of an action, in the order of `Object.keys` of the module. An export that is something else gives `action.invalid_definition` (RFC 14). So does what `defineAction` makes while a file of `actions/` is loaded and no file there exports, at that file. The same holds for `defineHook` and `hooks/`, with `action.invalid_hook`. Otherwise the action or hook would be missing without a word. Code that several actions share stands outside `actions/`. A definition that only serves as a template for others is no exception: what they share is a plain object. A definition that the code of a plugin makes, and that is in the list of no enabled plugin, gives `plugin.manifest_mismatch` at the `module` of this plugin.
+15. Each export of a file is one definition, in the order of `Object.keys` of the module, and the function that made it, such as `defineAction` or `defineRole`, marks its kind. An export that is something else gives `app.unexpected_file`, once for each file. What such a function makes while a file is loaded, and no file exports, is a problem too, at that file: `action.invalid_definition`, `action.invalid_hook`, `job.invalid_definition`, `route.invalid`, or `access.invalid_rule` for a role, a restriction or an attribute. Otherwise it would be missing without a word. A definition that two files export is there once, with the first of them. Code that several files share stands outside these folders. A definition that only serves as a template for others is no exception: what they share is a plain object. A definition that the code of a plugin makes, and that is in the list of no enabled plugin, gives `plugin.manifest_mismatch` at the `module` of this plugin.
 16. A file without an export gives `app.load_failed`.
 17. The app's code is loaded after that of the plugins.
 18. A folder `collections/` with anything in it gives `app.unsupported_folder`, until a design says what it does. Otherwise somebody would write a restriction there and believe that it holds.
@@ -277,8 +277,8 @@ packages/core/runtime/src/
 
 | Code                          | When                                     | `where`                            | `fix`                                                                                  |
 | ----------------------------- | ---------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------- |
-| `app.load_failed`             | Rules 14 and 16                          | The file, from the app's folder    | By reason, as `plugin.load_failed`. For rule 16: export an action, or move the file    |
-| `app.unexpected_file`         | Rule 13                                  | The file                           | Move it out of `actions/`                                                              |
+| `app.load_failed`             | Rules 14 and 16                          | The file, from the app's folder    | By reason, as `plugin.load_failed`. For rule 16: export a definition, or move the file |
+| `app.unexpected_file`         | Rules 13 and 15                          | The file                           | Move it out of the folders of rule 11, or write it with the function for its kind      |
 | `app.unsupported_folder`      | Rule 18                                  | The folder                         | This version of the framework does not read it. Take it out                            |
 | `app.similar_folder`          | Rule 53, a warning. A problem by rule 54 | `<folder>/`                        | Rename it, or choose a name that is not so close                                       |
 | `app.release_missing`         | Rule 47, a warning                       | `package.json`                     | Give it a `version` that fits RFC 30 rule 7                                            |
@@ -316,7 +316,7 @@ All other codes come from the RFC of their step, unchanged.
 ## Left out
 
 - How an action runs. It gets `actions`, `run` and the open database.
-- What stands in `access/` (RFC 22) and `collections/`. `loadFiles` is made for them too.
+- What `collections/` holds.
 - The commands that plan and run migrations, lock an app and check one, with the way to check without values from outside (S-032).
 - The development database, which follows each change without a finished migration (DEV-06). Until then a migration has to be finished before the app starts.
 - Several roles of a process (FND-02), health over HTTP, and logs in a fixed form.
@@ -365,3 +365,4 @@ The times of rules 37, 41 and 43 are arguments of an inner function, so tests do
 - 2026-12-24, by RFC 54, rule 40: the reason comes again after 60 seconds.
 - 2026-12-24, rule 30: `migrationsIn`. Rule 47: rights through a role, and the warning for a release that is not known.
 - 2026-12-24, by RFC 16 rule 81: `core.databaseConnections` has no default. Otherwise nobody can tell whether it was chosen.
+- 2026-12-24, by RFC 59, rules 11 and 15: every folder with code takes every kind, also `services/` and `features/`, and one search finds what would have no effect. Until now a role in `actions/` stopped the start, and a restriction in `features/` was lost without a word.

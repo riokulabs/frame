@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { type ActionContext, defineAction, string } from "@unpublished/contracts";
+import { type ActionContext, type Collection, type CollectionName, defineAction, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { onlyFails } from "../support/memory-data.ts";
 import { type AppOptions, appOf, settings } from "../support/runner.ts";
@@ -27,8 +27,7 @@ const deniedFor = (title: string) => (_: unknown, values: object) =>
   "title" in values && values.title === title
     ? new DataError("access.field_denied", `Not ${title}.`, ["billing"])
     : undefined;
-const forgotten =
-  'note.odd ended while a call of ctx still ran: ctx.data("note").create. Write await before each call.';
+const forgotten = "note.odd ended while a call of ctx still ran: ctx.data.note.create. Write await before each call.";
 const closed = "note.odd has ended, so its ctx is closed. Write await before each call.";
 
 /** Whether it ends within the next turn. An error counts too. */
@@ -43,15 +42,9 @@ const settles = (work: Promise<unknown>) =>
 
 test("the first error of ctx is the answer, also when the code caught it (rule 29)", async () => {
   const hiding: Code = async (ctx) => {
-    await ctx.data("note").create({ title: "good" });
-    await ctx
-      .data("note")
-      .create({ title: "bad" })
-      .catch(() => {});
-    await ctx
-      .data("note")
-      .create({ title: "worse" })
-      .catch(() => {});
+    await ctx.data.note.create({ title: "good" });
+    await ctx.data.note.create({ title: "bad" }).catch(() => {});
+    await ctx.data.note.create({ title: "worse" }).catch(() => {});
     return {};
   };
   const refuse = (bearers: unknown, values: object) =>
@@ -72,10 +65,7 @@ test("the first error of ctx is the answer, also when the code caught it (rule 2
 test("an error of the database that the code caught still reaches `data` as it is", async () => {
   const error = Object.assign(new Error("collision"), { code: "database.conflict" });
   const code: Code = async (ctx) => {
-    await ctx
-      .data("note")
-      .create({ title: "a" })
-      .catch(() => {});
+    await ctx.data.note.create({ title: "a" }).catch(() => {});
     return {};
   };
   const { answer, app } = await refused(code, { refuse: () => error });
@@ -87,11 +77,11 @@ test("a call without await fails the action, and never the whole app (rule 31)",
   // An error that nobody waits for would end the process, and node:test fails for one too.
   const calls: Code[] = [
     async (ctx) => {
-      ctx.data("note").create({ title: "good" });
+      ctx.data.note.create({ title: "good" });
       return {};
     },
     async (ctx) => {
-      ctx.data("note").create({ title: "bad" });
+      ctx.data.note.create({ title: "bad" });
       return {};
     },
   ];
@@ -108,7 +98,7 @@ test("a function of the code that nobody waits for does not end the app (rule 31
   for (const title of ["good", "bad"]) {
     let hasGoneOn = false;
     const add = async (ctx: ActionContext) => {
-      await ctx.data("note").create({ title });
+      await ctx.data.note.create({ title });
       hasGoneOn = true;
     };
     const forgets: Code = async (ctx) => {
@@ -137,7 +127,7 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
     definitions: [
       actionOf(
         keep(async (ctx) => {
-          collections.push(ctx.data("note"));
+          collections.push(ctx.data.note);
           return {};
         }),
       ),
@@ -160,9 +150,9 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
     assert.match(String(await late(() => ctx.newId())), /^[0-9a-f-]{36}$/);
     assert.equal(await late(() => ctx.emit("note.added", "")), undefined);
     for (const name of ["note", "no such name"]) {
-      let note: ReturnType<ActionContext["data"]> | undefined;
+      let note: Collection | undefined;
       await late(() => {
-        note = ctx.data(name);
+        note = ctx.data[name as CollectionName];
       });
       await late(() =>
         settles(note?.create({ title: "late" }) ?? assert.fail()).then((ends) => assert.equal(ends, false)),
@@ -170,7 +160,7 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
     }
     await late(() => settles(ctx.run("note.create", {})).then((ends) => assert.equal(ends, false)));
   }
-  const [note] = collections as [ReturnType<ActionContext["data"]>];
+  const [note] = collections as [Collection];
   await late(() => settles(note.create({ title: "late" })).then((ends) => assert.equal(ends, false)));
   assert.equal(app.data.saved.length, 1);
   assert.deepEqual(app.data.saved[0]?.records, []);
@@ -179,10 +169,10 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
 test("what the definition does not name is refused, and the report says what is missing (rule 30)", async () => {
   const onlyTitle = { writes: ["note.title"] };
   const cases: [missing: string, code: Code, more?: object][] = [
-    ["writes task", async (ctx) => ctx.data("task").create({ title: "a" })],
-    ["writes note", async (ctx) => ctx.data("note").create({ title: "a" }), onlyTitle],
-    ["writes note.billing", async (ctx) => ctx.data("note").update("", { title: "a", billing: "b" }), onlyTitle],
-    ["writes note.billing", async (ctx) => ctx.data("note").add("", { billing: 1 }), onlyTitle],
+    ["writes task", async (ctx) => ctx.data.task.create({ title: "a" })],
+    ["writes note", async (ctx) => ctx.data.note.create({ title: "a" }), onlyTitle],
+    ["writes note.billing", async (ctx) => ctx.data.note.update("", { title: "a", billing: "b" }), onlyTitle],
+    ["writes note.billing", async (ctx) => ctx.data.note.add("", { billing: 1 }), onlyTitle],
     ["calls note.create", (ctx) => ctx.run("note.create", {})],
     ["emits note.added", async (ctx) => ctx.emit("note.added", "")],
   ];
@@ -239,7 +229,7 @@ test("what is checked is what `data` gets, also when the values change", async (
     definitions: [
       actionOf(
         async (ctx) => {
-          await ctx.data("note").update("n1", values);
+          await ctx.data.note.update("n1", values);
           return {};
         },
         { writes: ["note.title"] },
@@ -253,12 +243,9 @@ test("what is checked is what `data` gets, also when the values change", async (
 
 test("with runsAs the caller hears the code and the action, and the report has the rest (rule 29)", async () => {
   const code: Code = async (ctx) => {
-    await ctx
-      .data("note")
-      .create({ title: "bad" })
-      .catch((error) => {
-        Object.assign(error, { message: "changed", code: "changed" }); // The report has what `data` said.
-      });
+    await ctx.data.note.create({ title: "bad" }).catch((error) => {
+      Object.assign(error, { message: "changed", code: "changed" }); // The report has what `data` said.
+    });
     return {};
   };
   const { answer, app } = await refused(code, { refuse: deniedFor("bad"), more: { runsAs: "robot" } });
@@ -297,4 +284,17 @@ test("a connection lost while saving: nobody knows, and there is no second try (
   assert.equal(answer.code, "system.outcome_unknown");
   assert.equal(runs, 1);
   assert.deepEqual(app.reports, [{ action: "note.odd", error }]);
+});
+
+test("ctx.data can be awaited, returned and written as JSON, and asks for no collection then", async () => {
+  const code: Code = async (ctx) => {
+    const data = await ctx.data;
+    assert.equal(data, ctx.data);
+    assert.equal(JSON.stringify({ data }), '{"data":{}}');
+    await data.note.create({ title: "a" });
+    return {};
+  };
+  const app = appOf({ definitions: [actionOf(code)] });
+  assert.equal((await app.run("note.odd", {})).ok, true);
+  assert.deepEqual([app.data.saved.length, app.reports], [1, []]);
 });

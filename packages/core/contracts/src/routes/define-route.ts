@@ -1,7 +1,7 @@
 // How an app developer writes a route. Nothing here checks anything or throws: every mistake of all routes is reported
 // at once when the app is prepared.
 import type { Kinds } from "../action.ts";
-import type { CollectionName, ReadCollection, ReadOf, Registry } from "../data-access.ts";
+import type { ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
 import type { OutputOf, StandardSchema } from "./standard-schema.ts";
@@ -31,9 +31,14 @@ export type RouteValues<Fields extends RouteFields | undefined> = Fields extends
     : undefined;
 
 /** The records that the caller may see, by the name of the collection, such as `data.invoice`. */
-export type RouteData = keyof Registry extends never
-  ? { readonly [name: string]: ReadCollection }
-  : { readonly [Name in CollectionName]: ReadOf<Name> };
+export type RouteData = ReadData;
+
+/** The member of this company who is signed in. */
+export interface RouteVisitor {
+  readonly id: string;
+  /** Nothing, if they have none. */
+  readonly name?: string;
+}
 
 /** What stands between the brackets of `route`, as types. */
 export interface RouteTypes {
@@ -42,6 +47,7 @@ export interface RouteTypes {
   readonly query: RouteFields | undefined;
   readonly body: RouteFields | undefined;
   readonly from: "anyone" | undefined;
+  readonly who: "optional" | undefined;
 }
 
 export interface RouteInput<Of extends RouteTypes> {
@@ -51,11 +57,16 @@ export interface RouteInput<Of extends RouteTypes> {
   readonly body: RouteValues<Of["body"]>;
   /** An open route has no caller whose rights could count, so it reads no records. */
   readonly data: Of["from"] extends "anyone" ? never : RouteData;
+  /** Nothing, if nobody of this company is signed in. It gives no rights. */
+  readonly who: Of["who"] extends "optional" ? RouteVisitor | undefined : undefined;
 }
 
 export interface RouteCode<Of extends RouteTypes> {
   /** Who may call it. Without it, only members of the workspace. */
   readonly from?: Of["from"];
+  /** For an open page with GET that greets whoever is signed in. */
+  readonly who?: Of["who"] &
+    (Of["from"] extends "anyone" ? (Of["address"] extends `GET ${string}` ? unknown : never) : never);
   /** Only members with one of these roles. One for members needs it if its method is not GET or QUERY. */
   readonly roles?: Of["from"] extends "anyone" ? never : readonly [string, ...string[]];
   /** What a part of the address has to be. */
@@ -68,8 +79,12 @@ export interface RouteCode<Of extends RouteTypes> {
   /** `ignore`: values behind the `?` that `query` does not name are no mistake. The code does not see them. */
   readonly otherQuery?: "ignore";
   /** What the body has to be, which is JSON. Without it, a request with a body is refused. */
-  readonly body?: Of["body"];
-  /** What it returns is sent: a text as it is, nothing as 204, and any other value as JSON. */
+  readonly body?: Of["body"] & (Of["address"] extends `GET ${string}` ? never : unknown);
+  /**
+   * What it returns is sent: a text as it is, nothing as 204, and any other value as JSON. `html`, `reply` and `redirect`
+   * say more, and a `Response` is sent as it is. Of one that `fetch` gave, the status, the body and the headers that
+   * describe the body are sent. For more of them, make a `Response` of your own.
+   */
   handle(input: RouteInput<Of>): unknown;
 }
 
@@ -87,9 +102,10 @@ export function route<
   const Query extends RouteFields | undefined = undefined,
   const Body extends RouteFields | undefined = undefined,
   const From extends "anyone" | undefined = undefined,
+  const Who extends "optional" | undefined = undefined,
 >(
   address: Address,
-  code: RouteCode<{ address: Address; params: Params; query: Query; body: Body; from: From }>,
+  code: RouteCode<{ address: Address; params: Params; query: Query; body: Body; from: From; who: Who }>,
 ): RouteDefinition {
   return noteDefinition("route", address, { kind: "route", name: address, written: code });
 }
