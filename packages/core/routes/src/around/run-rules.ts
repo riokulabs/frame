@@ -24,12 +24,17 @@ export interface RuledRun extends RouteRun {
   /** When the request came. */
   readonly now: string;
   /** What the caller hears of this error. If it is a mistake in the code, it goes into the log too. */
-  failed(error: unknown): Failure;
+  failed(error: unknown, rule?: KnownRule): Failure;
   /** The status that goes with the code of a refusal. */
   statusOf(code: string): number;
   /** A rule has set how long an answer may be kept, and that does not count for this route. */
   keepingIgnored(rule: KnownRule): void;
 }
+
+/** Nobody may take this for "nothing has changed", as they may every other refusal. */
+const unknown = "system.outcome_unknown";
+const saysNo = (outcome: RuledOutcome): boolean =>
+  outcome.failure === undefined ? outcome.status >= 400 : outcome.failure.code !== unknown;
 
 /** It never rejects. */
 export function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOutcome> {
@@ -56,8 +61,7 @@ export function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOut
           visitor,
           inner: () => outcomeFrom(index + 1),
           // Whoever hears "unexpected" may take it for "nothing happened".
-          lateCode: () =>
-            hasBegun && !readingMethods.includes(route.address.method) ? "system.outcome_unknown" : "system.unexpected",
+          lateCode: () => (hasBegun && !readingMethods.includes(route.address.method) ? unknown : "system.unexpected"),
         });
   };
   return outcomeFrom(0);
@@ -91,7 +95,7 @@ async function runRule(options: RuleRun): Promise<RuledOutcome> {
     }
     return code === undefined ? inner() : await runCode(code, options);
   } catch (error) {
-    return { failure: run.failed(error) };
+    return { failure: run.failed(error, options.rule) };
   }
 }
 
@@ -107,7 +111,7 @@ async function checkRoles(roles: readonly string[], { found, run: { caller } }: 
 
 /** Throws what fails before `next`. */
 async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome> {
-  const { run, inner, lateCode } = options;
+  const { run, inner } = options;
   const input = await inputFor(options);
   let later: Promise<{ readonly outcome: RuledOutcome; readonly shown: AroundAnswer }> | undefined;
   let hasEnded = false;
@@ -140,11 +144,27 @@ async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome
     }
     if (value === undefined) {
       const fix = "write await next(), or return an answer.";
-      throw new UnsendableAnswer("has a rule that neither called next nor gave an answer", fix);
+      throw new UnsendableAnswer("neither called next nor gave an answer", fix);
     }
     return withoutKeeping(routeAnswerFrom(value), {}, options);
   }
-  const { outcome, shown } = await called; // Also if the rule forgot to wait: nobody answers while the route still runs.
+  // Also if the rule forgot to wait: nobody answers while the route still runs.
+  return outcomeAfter({ ...(await called), value, thrown }, options);
+}
+
+interface EndedRule {
+  /** Of the later rules and the route. */
+  readonly outcome: RuledOutcome;
+  /** The same as the rule has seen it, with its changes. */
+  readonly shown: AroundAnswer;
+  /** What the rule returned. */
+  readonly value: unknown;
+  readonly thrown: { readonly error: unknown } | undefined;
+}
+
+/** After `next`, the route may have changed something. So whatever goes wrong here, nobody hears that nothing happened. */
+async function outcomeAfter({ outcome, shown, value, thrown }: EndedRule, options: RuleRun): Promise<RuledOutcome> {
+  const { rule, run, lateCode } = options;
   try {
     if (thrown !== undefined) {
       throw thrown.error;
@@ -155,12 +175,16 @@ async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome
       return { ...safe, codeIfUnsendable: lateCode() };
     }
     const answer = withoutKeeping(routeAnswerFrom(value), {}, options);
+    if (answer.status >= 400 && lateCode() === unknown && !saysNo(outcome)) {
+      throw new UnsendableAnswer("said no after the route had run", "refuse before next(), not after it.");
+    }
     await letGo(outcome);
     return { ...answer, codeIfUnsendable: lateCode() };
   } catch (error) {
     await letGo(outcome);
     // It stands in the log like any mistake. A refusal is one here too: the route has run already.
-    run.failed(error instanceof UnsendableAnswer ? error : new Error("A rule failed after next.", { cause: error }));
+    const late = error instanceof UnsendableAnswer ? error : new Error("A rule failed after next.", { cause: error });
+    run.failed(late, rule);
     return { failure: { code: lateCode() } };
   }
 }

@@ -38,6 +38,8 @@ export interface FailedCode {
   readonly plugin?: string;
   /** The method and the address, as its author wrote them. */
   readonly route?: string;
+  /** The address of the rule around this route. It stands in the text alone. */
+  readonly rule?: string;
 }
 
 /** What the framework itself knows of an error. */
@@ -90,10 +92,11 @@ function failureInWords(names: FailedCode, { code, at }: ShownError, known?: Kno
   return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix });
 }
 
-function whoseCode({ action, hook, plugin, route }: FailedCode): string {
+function whoseCode({ action, hook, plugin, route, rule }: FailedCode): string {
   const ofPlugin = plugin === undefined ? "server" : `plugin ${safeText(plugin)}`;
   const ofRoute = route === undefined ? ofPlugin : `route ${safeText(route)}`;
-  const ofAction = action === undefined ? ofRoute : `action ${safeText(action)}`;
+  const ofRule = rule === undefined ? ofRoute : `rule around ${safeText(rule)} at the ${ofRoute}`;
+  const ofAction = action === undefined ? ofRule : `action ${safeText(action)}`;
   return hook === undefined ? ofAction : `hook ${safeText(hook)} of the ${ofAction}`;
 }
 

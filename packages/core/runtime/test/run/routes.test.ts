@@ -65,17 +65,25 @@ export const [top, list, deep] = [route("GET /:a", open), route("GET /:a/list", 
   ]);
 });
 
-test("a rule that calls next from a timer, after it has ended, does not end the app", async () => {
+test("the log names a rule that fails, and one that calls next from a timer does not end the app", async () => {
   const folder = await appWithRoutes(`import { around, route } from "@unpublished/sdk";
 export const timer = around("/timer", (_, next) => { setTimeout(next, 1); });
+export const broken = around("/after/broken", () => { throw new Error("hidden"); });
+export const never = route("GET /after/broken", { from: "anyone", handle: () => "never" });
 export const late = route("GET /timer", { from: "anyone", handle: () => "never" });
 export const after = route("GET /after", { from: "anyone", handle: () => new Promise((goOn) => setTimeout(goOn, 50, "goes on")) });`);
-  const { status, stderr, reports } = await program(asking(["/timer", "/after"]), folder);
+  const { status, stderr, reports } = await program(asking(["/timer", "/after/broken", "/after"]), folder);
   assert.equal(status, 0, stderr);
   assert.deepEqual(reports, [
     [500, "system.unexpected"],
+    [500, "system.unexpected"],
     [200, "goes on"],
   ]);
+  assert.match(stderr, /The rule around \/timer at the route GET \/timer neither called next nor gave an answer\./u);
+  assert.match(
+    stderr,
+    /The rule around \/after\/broken at the route GET \/after\/broken had an error that nobody caught\./u,
+  );
   assert.match(
     stderr,
     /^error app\.not_awaited\n.* the route GET \/timer did not wait for a promise that was rejected\.$/mu,

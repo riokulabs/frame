@@ -47,6 +47,8 @@ import { databaseForRequest, type RequestDatabase } from "./request-database.ts"
 export interface RouteFailure {
   /** As the log names it. */
   readonly route: string;
+  /** The rule around it that failed. */
+  readonly rule?: string;
   readonly error: ShownError;
   readonly known?: KnownCause;
 }
@@ -84,6 +86,7 @@ export function findRouteIn(
           services,
           rules: rulesOf.get(found.route) ?? [],
           keepingIgnored,
+          ruleInLog: (rule) => loggedRoute(rule, app.app),
           nameInLog: loggedRoute(found.route, app.app),
           records: recordsFor?.(),
         }),
@@ -131,6 +134,7 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
 }
 
 interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored"> {
+  readonly ruleInLog: (rule: KnownRule) => string;
   readonly services: AppServices;
   readonly collections: readonly string[];
   readonly nameInLog: string;
@@ -140,7 +144,7 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
 
 function callFor(
   found: FoundRoute,
-  { collections, services, rules, keepingIgnored, nameInLog, records, show, report }: CallOptions,
+  { collections, services, rules, keepingIgnored, ruleInLog, nameInLog, records, show, report }: CallOptions,
 ): RouteCall<Asker> {
   let ended: "answered" | "left" | undefined;
   let isReported = false;
@@ -171,10 +175,11 @@ function callFor(
         ...(caller && { caller, workspace: member.workspaceId }),
         now: new Date().toISOString(),
         statusOf: (code) => statusOf(code).status,
-        failed(error) {
+        failed(error, rule) {
           const { failure, isFault, known } = whatFailed(error);
           if (isFault) {
-            report({ route: nameInLog, error: show(error), ...(known && { known }) });
+            const name = rule && { rule: ruleInLog(rule) };
+            report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
           }
           return failure;
         },

@@ -155,6 +155,42 @@ test("a rule that forgets to wait for its own check never lets the route run aft
   ]);
 });
 
+test("a rule cannot say no after the route may have changed something, unless the route has said no itself", async () => {
+  const closed = around("*", async (_, next) => {
+    await next();
+    return reply("Closed", { status: 409 });
+  });
+  const posting = (handle: () => unknown) => route("POST /a", { roles: ["accountant"], handle });
+  const saidBy = async (rules: AroundDefinition[], definition: RouteDefinition) => {
+    const { outcome, errors } = await ask(rules, definition);
+    return [outcome.failure?.code ?? ("status" in outcome && outcome.status), errors.length];
+  };
+  const unknown = "system.outcome_unknown";
+  assert.deepEqual(
+    await saidBy(
+      [closed],
+      posting(() => "saved"),
+    ),
+    [unknown, 1],
+  );
+  // Also not after an inner rule has failed there.
+  assert.deepEqual(
+    await saidBy(
+      [closed, closed],
+      posting(() => "saved"),
+    ),
+    [unknown, 2],
+  );
+  assert.deepEqual(
+    await saidBy(
+      [closed],
+      posting(() => reply("no", { status: 422 })),
+    ),
+    [409, 0],
+  );
+  assert.deepEqual(await saidBy([closed], open()), [409, 0]);
+});
+
 test("no rule runs for a token that may only read, where the route may change something", async () => {
   const caller = { ...accountant, mayOnlyRead: true };
   const definition = route("POST /a", { roles: ["accountant"], handle: () => assert.fail("The route ran.") });
