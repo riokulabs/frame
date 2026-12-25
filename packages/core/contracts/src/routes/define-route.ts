@@ -11,7 +11,7 @@ import type { OutputOf, StandardSchema } from "./standard-schema.ts";
 export type RouteFields = Shapes | StandardSchema;
 
 /** The names behind a colon: `project` and `line` in "GET /projects/:project/lines/:line". */
-type Placeholder<Address extends string> = Address extends `${string}/:${infer Rest}`
+export type Placeholder<Address extends string> = Address extends `${string}/:${infer Rest}`
   ? Rest extends `${infer Name}/${infer More}`
     ? Name | Placeholder<`/${More}`>
     : Rest

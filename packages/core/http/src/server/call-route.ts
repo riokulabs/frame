@@ -18,9 +18,10 @@ export async function callRoute<Asker>(
 ): Promise<void> {
   const { number, exchange } = running;
   const { signal } = exchange;
-  const refuse = (failure: Failure) => {
+  const rules = { signInCookies, added, routes: [] };
+  const refuse = (failure: Failure, headers = {}) => {
     const problem = problemOf(failure, { request: number });
-    return exchange.send({ ...problem, headers: { ...problem.headers, ...added } });
+    return exchange.send(checkAnswer({ ...problem, headers: { ...headers, ...problem.headers } }, rules));
   };
   let outcome: RouteOutcome | undefined;
   try {
@@ -29,8 +30,8 @@ export async function callRoute<Asker>(
       return; // It has another answer already, or none.
     }
     await (outcome.failure === undefined
-      ? exchange.send(checkAnswer(outcome, { signInCookies, added, routes: [] }))
-      : refuse(outcome.failure));
+      ? exchange.send(checkAnswer(outcome, rules))
+      : refuse(outcome.failure, outcome.headers));
   } catch (error) {
     if (!isGone(error, signal)) {
       call.failed(error); // Only the route knows its name, and its author has to find the place.

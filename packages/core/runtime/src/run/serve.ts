@@ -62,6 +62,7 @@ export function serve(
     ...edgesOf(prepared, open, ({ action, error }) => reporter.failure({ action }, error)),
     findRoute: findRouteIn(prepared, open, {
       show,
+      warn: (warning) => app.mode.mode === "development" && reporter.warnings([warning]),
       report: ({ route, error, known }) => reporter.failure({ route }, error, known),
     }),
     ...(signingIn && { signingIn }),

@@ -23,7 +23,8 @@ export type RouteOutcome =
       readonly body?: string | ReadableStream<Uint8Array>;
       readonly failure?: undefined;
     }
-  | { readonly failure: Failure };
+  /** `headers` are those that the code around the route has added. */
+  | { readonly failure: Failure; readonly headers?: Readonly<Record<string, string | string[]>> };
 
 /** One request for a route. All that it asks of the database goes through this object. */
 export interface RouteCall<Asker> {

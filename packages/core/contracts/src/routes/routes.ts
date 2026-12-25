@@ -10,6 +10,14 @@ export {
   reply,
 } from "./answers.ts";
 export {
+  type AroundAnswer,
+  type AroundCode,
+  type AroundDefinition,
+  type AroundInput,
+  type AroundOptions,
+  around,
+} from "./define-around.ts";
+export {
   type RouteCode,
   type RouteData,
   type RouteDefinition,

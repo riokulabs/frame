@@ -2,7 +2,7 @@
 // check fails.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { id, integer, route, type StandardSchema, string } from "@unpublished/contracts";
+import { around, id, integer, route, type StandardSchema, string } from "@unpublished/contracts";
 
 test("the compiler knows the parts of an address, and refuses what a route cannot state", () => {
   const lines = route("GET /projects/:project/lines/:line/:word", {
@@ -30,6 +30,16 @@ test("the compiler knows the parts of an address, and refuses what a route canno
   route("GET /hello", { roles: [], handle: () => "" });
   // @ts-expect-error: a route cannot state this yet, so it must not look as if it could.
   route("GET /hello", { writes: ["project"], handle: () => "" });
+  around("/projects/:project/*", async ({ params, data, ...others }, next) => {
+    const project: string = params.project;
+    // @ts-expect-error: a rule may stand around an open route, which has no records.
+    data.project;
+    // @ts-expect-error: nothing gives code a log yet, so it must not look as if something did.
+    others.log;
+    return [project, (await next()).status];
+  });
+  // @ts-expect-error: a rule cannot limit how often yet.
+  around("*", { limit: "60 per minute" });
 });
 
 test("the compiler knows what comes in behind the ? and in the body, also from a schema of another library", () => {

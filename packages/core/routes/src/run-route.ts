@@ -9,6 +9,7 @@ import {
   type ReadCollection,
   type RouteVisitor,
   safeValue,
+  type UseService,
 } from "@unpublished/contracts";
 import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
@@ -41,7 +42,7 @@ export interface RequestLife {
   /** Called when the code of the route asks for records after that. */
   askedLate(): void;
 }
-interface RouteRun {
+export interface RouteRun {
   readonly request: ReceivedByRoute;
   readonly life: RequestLife;
   /** Absent on an open route that does not ask who is signed in. */
@@ -52,24 +53,30 @@ interface RouteRun {
 }
 
 /** Throws a `RouteRefusal` before any code of the route has run if the caller may not call it, or something that came is wrong. */
-export async function runRoute(
-  { route, parts }: FoundRoute,
-  { caller, collections, request, life, services }: RouteRun,
-): Promise<RouteAnswer> {
+export async function runRoute({ route, parts }: FoundRoute, run: RouteRun): Promise<RouteAnswer> {
+  const { caller, request } = run;
   if (!route.isOpen) {
     await checkCaller(route, caller);
   }
   const params = await checkedAddress(route.params, parts);
   const query = await checkedQuery(route.query, request.query);
   const body = await checkedBody(route, request);
-  const asked = askedIn(life);
-  const read = route.isOpen ? undefined : caller?.data;
-  const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
-  const use = makeUse(services, data as Data); // Its type can also change records. What a route gets cannot.
+  const { data, use } = readingFor(route, run);
   const who = route.asksWho ? await caller?.visitor() : undefined;
   const answer = routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data, use, who })));
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
+}
+
+/** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */
+export function readingFor(
+  { isOpen }: FoundRoute["route"],
+  { caller, collections, life, services }: Omit<RouteRun, "request">,
+): { readonly data: object; readonly use: UseService } {
+  const asked = askedIn(life);
+  const read = isOpen ? undefined : caller?.data;
+  const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
+  return { data, use: makeUse(services, data as Data) }; // Its type can also change records. What a route gets cannot.
 }
 
 async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRoute): Promise<unknown> {

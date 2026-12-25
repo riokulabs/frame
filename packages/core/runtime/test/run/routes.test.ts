@@ -22,7 +22,8 @@ const asking = (addresses: readonly string[]) => `const { write } = process.stde
   const opened = await fetch(link, { redirect: "manual" });
   const cookie = opened.headers.get("set-cookie").split(";", 1)[0];
   for (const address of ${JSON.stringify(addresses)}) {
-    const answer = await fetch(new URL(address, link), { headers: { cookie } });
+    const [path, method] = address.split(" ").reverse();
+    const answer = await fetch(link.origin + path, { method, headers: { cookie } });
     const body = await answer.text();
     report([answer.status, answer.ok ? body : JSON.parse(body).code]);
   }
@@ -35,6 +36,34 @@ async function appWithRoutes(code: string, settings: Readonly<Record<string, str
   symlinkSync(join(import.meta.dirname, "../../../../public/sdk"), join(folder, "node_modules/@unpublished/sdk"));
   return folder;
 }
+
+test("no spelling of an address gets past a rule, and those of the framework have none", async () => {
+  const folder = await appWithRoutes(`import { around, reply, route } from "@unpublished/sdk";
+export const internal = around("GET /internal/*", () => reply("covered", { status: 203 }));
+export const others = around("*", () => "not covered");
+const open = { from: "anyone", handle: () => "no rule" } as const;
+export const [top, list, deep] = [route("GET /:a", open), route("GET /:a/list", open), route("GET /:a/:b/:c/:d", open)];`);
+  const addresses = [
+    ...[
+      "/internal",
+      "/internal/list",
+      "/internal/a/b/c",
+      "/%69nternal/list",
+      "/internal/%6Cist",
+      "HEAD /internal/list",
+    ],
+    ...["/internal/", "//internal/list", "/internal%2Flist", "/Internal/list", "/.ready"],
+  ];
+  const { status, stderr, reports } = await program(asking(addresses), folder);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(reports, [
+    ...Array.from({ length: 5 }, () => [203, "covered"]),
+    [203, ""],
+    ...Array.from({ length: 3 }, () => [400, "request.invalid"]),
+    [200, "not covered"], // Another address: no route takes capital letters for small ones either.
+    [200, "ready"],
+  ]);
+});
 
 test("a route of one line answers in an app without a schema and without a database", async () => {
   const folder = await appWithRoutes(`import { integer, route } from "@unpublished/sdk";

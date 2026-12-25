@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type AroundDefinition, around, noServices, type RouteDefinition, reply, route } from "@unpublished/contracts";
+import { aroundKind, type KnownRule, type RouteCaller, type RuledRun, runWithRules } from "@unpublished/routes";
+import { app, foundIn, routerFor } from "../support/routed-app.ts";
+
+const none = async () => assert.fail();
+const accountant: RouteCaller = {
+  mayOnlyRead: false,
+  roles: async () => ["accountant"],
+  visitor: async () => ({ id: "1", name: "Ada" }),
+  data: (() => ({ get: none, find: none, findOne: none, exists: none, count: none })) as unknown as RouteCaller["data"],
+};
+const statuses: Readonly<Record<string, number>> = { "access.denied": 403 };
+
+/** The rules stand in one file, in this order. `address` has the method in front. */
+async function ask(rules: readonly AroundDefinition[], definition: RouteDefinition, address = definition.name) {
+  const entries = rules.map((rule) => ({
+    kind: "around",
+    name: rule.name,
+    owner: "app",
+    file: "routes/around.ts",
+    definition: rule,
+  }));
+  assert.deepEqual(aroundKind.check(entries, { ...app, edges: [] }), []);
+  const [method = "", path = ""] = address.split(" ");
+  const found = foundIn(routerFor(definition), method, path);
+  const errors: unknown[] = [];
+  const ignored: KnownRule[] = [];
+  const run: RuledRun = {
+    request: { query: [], hasBody: async () => false, json: none },
+    life: { isOver: false, askedLate: none },
+    collections: [],
+    services: noServices,
+    rules: aroundKind.prepare(entries, app).around(found.route),
+    ...(!found.route.isOpen && { caller: accountant, workspace: "w1" }),
+    now: "2026-12-25T09:00:00.000Z",
+    statusOf: (code) => statuses[code] ?? 500,
+    failed(error) {
+      errors.push(error);
+      return { code: error instanceof Error && "code" in error ? String(error.code) : "system.unexpected" };
+    },
+    keepingIgnored: (rule) => ignored.push(rule),
+  };
+  return { outcome: await runWithRules(found, run), errors, ignored: ignored.length };
+}
+const open = (handle: () => unknown = () => "route") => route("GET /a/:part", { from: "anyone", handle });
+
+test("rules run from the outside in, and the first one sees and marks the refusal of a later one", async () => {
+  const log: unknown[] = [];
+  const outer = around("*", async ({ params, data, who, workspace, now, route: called }, next) => {
+    log.push([params, typeof data, who, workspace, now, called]);
+    const { status, code, headers } = await next();
+    log.push([status, code]);
+    headers["X-Seen"] = "yes";
+  });
+  const inner = around("/a/:one", { roles: ["owner"] }, () => log.push("never"));
+  const definition = route("GET /a/:part", { handle: () => log.push("never") });
+  const { outcome } = await ask([outer, inner], definition, "GET /a/secret");
+  assert.deepEqual(outcome, { failure: { code: "access.denied" }, headers: { "x-seen": "yes" } });
+  const called = { method: "GET", address: "/a/:part" };
+  assert.deepEqual(log, [
+    [{}, "object", { id: "1", name: "Ada" }, "w1", "2026-12-25T09:00:00.000Z", called],
+    [403, "access.denied"],
+  ]);
+  // Its own part of the address, and on an open route no records.
+  const ofPart = around("/a/:one", ({ params, data, who }) => ({ params, hasData: data !== undefined, who }));
+  const heard = await ask([ofPart], open(), "GET /a/x");
+  assert.equal("body" in heard.outcome && heard.outcome.body, '{"params":{"one":"x"},"hasData":false}');
+});
+
+test("what a rule returns takes the place of the answer, and nothing passes it on", async () => {
+  let runs = 0;
+  const counted = open(() => {
+    runs += 1;
+    return { sum: 2 };
+  });
+  const bodyWith = async (...rules: AroundDefinition[]) => {
+    const { outcome } = await ask(rules, counted);
+    return "body" in outcome ? outcome.body : outcome.failure;
+  };
+  assert.equal(await bodyWith(around("*", () => "instead")), "instead");
+  assert.equal(runs, 0);
+  assert.equal(await bodyWith(around("*", (_, next) => next())), '{"sum":2}');
+  assert.equal(await bodyWith(around("*", (_, next) => void next())), '{"sum":2}');
+  assert.equal(await bodyWith(around("*", async (_, next) => ({ was: (await next()).value }))), '{"was":{"sum":2}}');
+  const pieces = new Response("in pieces").body;
+  const { outcome } = await ask(
+    [around("*", async (_, next) => void (await next()))],
+    open(() => new Response(pieces)),
+  );
+  assert.equal("body" in outcome && outcome.body, pieces);
+});
+
+test("a rule that forgets next, calls it twice or fails after it: the caller hears what may have happened", async () => {
+  let runs = 0;
+  const handle = () => {
+    runs += 1;
+  };
+  const reads = route("GET /a", { handle });
+  const mayChange = route("POST /a", { roles: ["accountant"], handle });
+  const denied = route("POST /a", { roles: ["owner"], handle });
+  const twice = around("*", async (_, next) => {
+    await next();
+    await next();
+  });
+  const fails = around("*", async (_, next) => {
+    await next();
+    throw new Error("late");
+  });
+  const cases: readonly (readonly [AroundDefinition, RouteDefinition, string, number])[] = [
+    [around("*", () => {}), mayChange, "system.unexpected", 0],
+    [around("*", () => assert.fail("early")), mayChange, "ERR_ASSERTION", 0],
+    [twice, mayChange, "system.outcome_unknown", 1],
+    [fails, mayChange, "system.outcome_unknown", 1],
+    [fails, reads, "system.unexpected", 1],
+    [fails, denied, "system.unexpected", 0],
+  ];
+  for (const [index, [rule, definition, code, times]] of cases.entries()) {
+    runs = 0;
+    const { outcome, errors } = await ask([rule], definition);
+    assert.deepEqual([outcome.failure?.code, runs, errors.length > 0], [code, times, true], `case ${index}`);
+  }
+});
+
+test("how long an answer may be kept is said by a rule only for open routes that do not ask who is there", async () => {
+  const keep = around("*", async (_, next) => {
+    (await next()).headers["Cache-Control"] = "public";
+  });
+  const instead = around("*", () => reply("x", { headers: { "CDN-Cache-Control": "public" } }));
+  const own = () => reply("x", { headers: { "cache-control": "private" } });
+  const keptWith = async (rule: AroundDefinition, definition: RouteDefinition) => {
+    const { outcome, ignored } = await ask([rule], definition);
+    return [outcome.headers?.["cache-control"], outcome.headers?.["cdn-cache-control"], ignored];
+  };
+  assert.deepEqual(await keptWith(keep, open()), ["public", undefined, 0]);
+  assert.deepEqual(await keptWith(keep, route("GET /a", { handle: own })), ["private", undefined, 1]);
+  assert.deepEqual(await keptWith(instead, route("GET /a", { handle: own })), [undefined, undefined, 1]);
+  const asks = route("GET /a", { from: "anyone", who: "optional", handle: own });
+  assert.deepEqual(await keptWith(keep, asks), ["private, no-store", undefined, 1]);
+});

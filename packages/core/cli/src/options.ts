@@ -18,6 +18,8 @@ export interface CommandCall {
   /** The folder of the app, or of the new one. */
   readonly folder: string;
   readonly options: Values;
+  /** The one behind the name of the command. */
+  readonly word?: string;
   /** Asks for a yes. Without a person there it is a no at once. */
   readonly agrees: (question: string) => Promise<boolean>;
 }
@@ -32,6 +34,8 @@ export interface Command<Result extends Json = Json> {
   readonly goesOn?: true;
   /** It makes a new app: the word behind its name is the folder, which this describes, and no app is looked for. */
   readonly makesApp?: string;
+  /** What a word behind its name stands for, if there can be one. */
+  readonly word?: string;
   run(call: CommandCall): Promise<CliAnswer<Result>>;
   /** The same as `result`, in lines for a person. `ok`: there is no problem. */
   inWords(result: Result, ok: boolean): readonly string[];
@@ -58,6 +62,8 @@ export type Read =
       readonly options: Values;
       /** Of the new app, as it was typed. */
       readonly folder?: string;
+      /** For a command that takes one. */
+      readonly word?: string;
     }
   | { readonly ok: false; readonly problem: CliProblem };
 
@@ -164,9 +170,10 @@ export function readCall(args: readonly string[], commands: readonly Command[]):
   }
   const words = tokens.filter((token) => token.kind === "positional").map(({ value }) => value);
   const [folder] = command.makesApp === undefined ? [] : words.splice(0, 1);
+  const [word] = command.word === undefined ? [] : words.splice(0, 1);
   if (words.length > 0) {
     return wrong("cli.invalid_value", `There is a word too many after "${command.name}".`, help);
   }
   const { values } = parseArgs({ args: rest, options, strict: true, allowPositionals: true });
-  return { ok: true, command, options: values, ...(folder ? { folder } : {}) };
+  return { ok: true, command, options: values, ...(folder ? { folder } : {}), ...(word ? { word } : {}) };
 }

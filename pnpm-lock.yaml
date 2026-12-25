@@ -319,6 +319,9 @@ importers:
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@unpublished/routes':
+        specifier: workspace:*
+        version: link:../routes
       '@unpublished/runtime':
         specifier: workspace:*
         version: link:../runtime
