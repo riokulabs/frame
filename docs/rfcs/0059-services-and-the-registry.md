@@ -203,7 +203,9 @@ Steps 2 and 3 know no kind by name. From step 4 on, each kind does its own part 
   }
   ```
 
-  **It has to say the same as the route,** no less and no more. If an update turns `signed` into `anyone`, or gives an open page `runsAs`, the old yes no longer fits and the route is closed. Until there is one that fits, the app starts, and the start and `check` name the route, what is different, and what to write (`route.closed`).
+  **It has to say the same as the route,** no less and no more. `writes` and `who` are not part of it. A route changes only what belongs to its plugin, and for everything else there is `mayWrite`. And `who` tells the code only who is asking, for the answer to this person. The manifest shows both.
+
+  If an update turns `signed` into `anyone`, or gives an open page `runsAs`, the old yes no longer fits and the route is closed. Until there is one that fits, the app starts, and the start and `check` name the route, what is different, and what to write (`route.closed`).
 
   **A closed route is as if the plugin did not bring it.** With `GET /files/:name` in the app and a closed `GET /files/new`, the app answers for `/files/new` as before. A route of the app at the same address is no conflict, until somebody opens the other one. Where nothing else fits, the answer is `request.unknown_address`, or `request.wrong_method` if another method is there. So an update of a plugin takes no address away.
 
@@ -211,7 +213,7 @@ Steps 2 and 3 know no kind by name. From step 4 on, each kind does its own part 
   A route for members with `writes` needs none, also with `runsAs`: whoever calls it needs the right to its action, and the app gives that.
 - **The secret of a signed route is a setting of the plugin:** `signed(stripe, { secret: "setting:webhookSecret" })`, and the manifest says that this setting is a secret. With `env:` or `file:` the app does not start: a plugin could read every secret of the app that way. In the app itself, `setting:` is refused.
 - **In the manifest,** each route stands with its name, and with `from`, `who`, `runsAs`, `writes`, `calls`, `emits`, `later` and `action` if it has them. Its action is not named a second time. Services and singletons stand there by their names, which give no right.
-- **`replace` and `remove` of the app** work there as at every address of a plugin. `extend` stops the start until slice 9 of [RFC 58](./0058-routes.md).
+- **`replace` and `remove` of the app** work there as at every address of a plugin, also at a closed one. A route that the app has replaced or removed needs no yes, and nobody is told that it is closed. So an update that turns such a page into an open one changes nothing for the app. `extend` stops the start until slice 9 of [RFC 58](./0058-routes.md).
 - **The `create` of its singletons** gets `{ settings }`. So no secret of an app can have the name `settings`.
 
 ```ts
