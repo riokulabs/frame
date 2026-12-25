@@ -62,6 +62,7 @@ export const send = route("POST /invoices/:invoice/send", {
   action: "invoice.send",
   runsAs: "sender",
   writes: ["invoice"],
+  emits: ["invoice.sent"],
   params: { invoice: target("invoice") },
   body: { note: string({ max: 500 }) },
   async handle({ params, body, data, emit }) {
@@ -72,7 +73,7 @@ export const send = route("POST /invoices/:invoice/send", {
 });
 ```
 
-`issue` is a step of the schema, from `draft` to `open`. A status changes only by its steps, and a step refuses when the invoice is not where it begins. So sending twice, also at the same moment, needs no line here. Only the role `sender` may take this step, and accountants may call this route. So nobody opens an invoice past it, and the history still names Ana. `refuse` is imported from the SDK, like `route`.
+`issue` is a step of the schema, from `draft` to `open`. A status changes only by its steps, and a step refuses when the invoice is not where it begins. So sending twice, also at the same moment, needs no line here. Only the role `sender` may take this step, and accountants may call this route. So nobody opens an invoice past it, and the history still names Ana. The step runs as the action `invoice.issue` inside this one, with its own right, before hooks and restrictions, and `writes` is enough to name it. No step can have the name of a method of `data.invoice`, such as `get` or `update`: the schema refuses it. `refuse` is imported from the SDK, like `route`.
 
 **A webhook.** The signature, the company, the repeat and the rights are one line each:
 
