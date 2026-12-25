@@ -72,23 +72,16 @@ test("what would have no effect is a problem, and wrong routes are named beside 
   );
 });
 
-test("an open route stops a start in production, and a check alone only names it", async () => {
+test("an open route is named in production too, and in a check", async () => {
   const files = {
     "routes/hello.ts": 'export const hello = route("GET /hello", { from: "anyone", handle: () => "" });',
   };
   const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
-  const refused = await prepared(files, inProduction);
-  assert.ok(!refused.ok);
-  assert.deepEqual(
-    refused.problems.map(({ code, where }) => [code, where]),
-    [["route.open_not_ready", ["routes/hello.ts"]]],
-  );
-  const checked = await prepared(files, {}, { outside: false });
-  assert.ok(checked.ok, JSON.stringify(checked));
-  assert.deepEqual(
-    checked.value.warnings.flatMap(({ code, where }) => (code === "route.open" ? [where] : [])),
-    [["routes/hello.ts"]],
-  );
+  for (const known of [await prepared(files, inProduction), await prepared(files, {}, { outside: false })]) {
+    assert.ok(known.ok, JSON.stringify(known));
+    const open = known.value.warnings.flatMap(({ code, where }) => (code === "route.open" ? [where] : []));
+    assert.deepEqual(open, [["routes/hello.ts"]]);
+  }
 });
 
 test("an action cannot call the action of a route, which runs only at its address", async () => {

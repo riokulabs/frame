@@ -18,6 +18,7 @@ export {
   around,
 } from "./define-around.ts";
 export {
+  type RequestLimitText,
   type RouteCode,
   type RouteData,
   type RouteDefinition,

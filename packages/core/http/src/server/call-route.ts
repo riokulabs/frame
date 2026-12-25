@@ -1,6 +1,6 @@
 // Lets a route of the app answer one request that passed the checks.
 import type { EdgeAnswer, Failure } from "@unpublished/contracts";
-import { checkAnswer, problemOf } from "../answer/answer.ts";
+import { checkAnswer, type Exchange, problemOf } from "../answer/answer.ts";
 import type { PassedToRoute, RouteOutcome, RouteRequest } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import { isGone } from "./call-edge.ts";
@@ -9,13 +9,15 @@ import type { RunningRequest } from "./running-requests.ts";
 interface RouteOptions {
   readonly limits: BodyLimits;
   readonly signInCookies: readonly string[];
+  readonly senderOf: (exchange: Exchange) => string;
 }
 
 export async function callRoute<Asker>(
   { request, call, member, headers: added }: PassedToRoute<Asker>,
   running: RunningRequest,
-  { limits, signInCookies }: RouteOptions,
+  options: RouteOptions,
 ): Promise<void> {
+  const { signInCookies } = options;
   const { number, exchange } = running;
   const { signal } = exchange;
   const rules = { signInCookies, added, routes: [] };
@@ -26,7 +28,8 @@ export async function callRoute<Asker>(
   };
   let outcome: RouteOutcome | undefined;
   try {
-    outcome = await untilLeft(call, running, () => call.answer(requestFor(request, running, limits, check), member));
+    const received = requestFor(request, running, { ...options, check });
+    outcome = await untilLeft(call, running, () => call.answer(received, member));
     if (running.isBrokenOff) {
       return; // It has another answer already, or none.
     }
@@ -85,8 +88,7 @@ async function giveUp(outcome: RouteOutcome | undefined): Promise<void> {
 function requestFor(
   { method, query }: PassedToRoute<unknown>["request"],
   running: RunningRequest,
-  limits: BodyLimits,
-  check: RouteRequest["check"],
+  { limits, senderOf, check }: RouteOptions & Pick<RouteRequest, "check">,
 ): RouteRequest {
   const { exchange } = running;
   const { bytes, json } = bodyOf(exchange.incoming, limits, () => exchange.goOn());
@@ -98,6 +100,7 @@ function requestFor(
     ...(key !== undefined && { repeatKey: withoutQuotes(key) }),
     run: (action, begin) =>
       exchange.signal.aborted ? new Promise(() => {}) : running.run(action, key !== undefined, begin),
+    sender: () => senderOf(exchange),
     async hasBody() {
       if (length !== undefined || pieces !== undefined) {
         return pieces !== undefined || Number(length) > 0;

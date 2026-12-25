@@ -61,10 +61,10 @@ const inWords = (edges: Edges) =>
   edges.map(({ plugin, address }) => `${safeText(pathOf(address))} (plugin ${safeText(plugin)})`).join(", ");
 
 /** The addresses of plugins are no routes, so no rule runs there. Somebody who relied on one would not notice. */
-function refusedAtPlugins({ name, file, address, roles }: KnownRule, edges: Edges): EntryProblem[] {
+function refusedAtPlugins({ name, file, address, roles, limit }: KnownRule, edges: Edges): EntryProblem[] {
   const missed = edges.filter((edge) => {
     const reach = reachOver(address, edge.address);
-    return reach === "inside" || (reach === "above" && roles !== undefined);
+    return reach === "inside" || (reach === "above" && (roles !== undefined || limit !== undefined));
   });
   return missed.length === 0
     ? []
@@ -73,7 +73,7 @@ function refusedAtPlugins({ name, file, address, roles }: KnownRule, edges: Edge
           code: "around.not_covered",
           message: `The rule around ${safeValue(name)} would not run for: ${inWords(missed)}.`,
           where: [safeText(file)],
-          fix: "name only addresses of routes. Who may use what a plugin answers is said by the grants in access/.",
+          fix: "name only addresses of routes. Who may use what a plugin answers is said by the grants in access/, and nothing limits yet how often.",
         },
       ];
 }

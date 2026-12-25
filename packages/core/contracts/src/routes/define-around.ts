@@ -2,7 +2,7 @@
 // reported at once when the app is prepared.
 import { noteDefinition } from "../noted.ts";
 import type { UseService } from "../services/services.ts";
-import type { Placeholder, RouteData, RouteVisitor } from "./define-route.ts";
+import type { Placeholder, RequestLimitText, RouteData, RouteVisitor } from "./define-route.ts";
 
 /** What a rule gets for each request. */
 export interface AroundInput<Address extends string = string> {
@@ -35,9 +35,16 @@ export interface AroundAnswer {
   readonly value?: unknown;
 }
 
-export interface AroundOptions {
+export interface AroundOptions<Address extends string = string> {
   /** Only members with one of these get past the rule. The rights of the route itself are checked after that. */
   readonly roles?: readonly [string, ...string[]];
+  /** For each member, each token by itself, and each sender where nobody is signed in. All routes of the rule count together. */
+  readonly limit?: RequestLimitText;
+  /**
+   * What has one count together, in place of each caller by itself: the whole company, or all requests of the company for
+   * which this gives the same text. If it gives nothing, the request counts for its caller.
+   */
+  readonly by?: "company" | ((input: AroundInput<Address>) => string | undefined | Promise<string | undefined>);
 }
 
 /**
@@ -65,9 +72,9 @@ let made = 0;
 export function around<const Address extends string>(
   address: Address,
   ...written:
-    | [options: AroundOptions]
+    | [options: AroundOptions<Address>]
     | [code: AroundCode<Address>]
-    | [options: AroundOptions, code: AroundCode<Address>]
+    | [options: AroundOptions<Address>, code: AroundCode<Address>]
 ): AroundDefinition {
   made += 1;
   return noteDefinition("around", address, { kind: "around", name: address, written, order: made });
