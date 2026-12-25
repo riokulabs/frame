@@ -3,7 +3,7 @@ import type { AroundAnswer, AroundCode, AroundInput, Failure, RouteData, RouteVi
 import { readingMethods } from "../address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
 import type { FoundRoute } from "../router.ts";
-import { lacksScope, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
+import { lacksScope, never, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
 import type { KnownRule } from "./read-rule.ts";
 import { covers } from "./rule-address.ts";
 
@@ -51,6 +51,10 @@ export function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOut
   const answerOfRoute = () =>
     runRoute({ ...found, route: { ...route, handle } }, run).catch((error) => ({ failure: run.failed(error) }));
   const outcomeFrom = (index: number): Promise<RuledOutcome> => {
+    if (run.life.isOver) {
+      // Whoever asked is gone, or was told to try again. A change that starts now would be made twice.
+      return never();
+    }
     const rule = rules[index];
     return rule === undefined
       ? answerOfRoute()

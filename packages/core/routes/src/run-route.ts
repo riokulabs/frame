@@ -134,7 +134,7 @@ async function checkCaller(route: FoundRoute["route"], caller: RouteCaller | und
   return caller.changes;
 }
 
-const never = <Answer>(): Promise<Answer> => new Promise(() => {});
+export const never = <Answer>(): Promise<Answer> => new Promise(() => {});
 
 /**
  * A question to the records, as the code of a route may ask it. After the end of its request, nothing comes back any more,

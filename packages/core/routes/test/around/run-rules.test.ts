@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import {
   type AroundDefinition,
   around,
@@ -35,6 +36,7 @@ async function ask(
   definition: RouteDefinition,
   address = definition.name,
   caller = accountant,
+  life = { isOver: false },
 ) {
   const entries = rules.map((rule) => ({
     kind: "around",
@@ -50,7 +52,7 @@ async function ask(
   const ignored: KnownRule[] = [];
   const run: RuledRun = {
     request: { query: [], hasBody: async () => false, json: none },
-    life: { isOver: false, askedLate: none },
+    life: Object.assign(life, { askedLate: none }),
     collections: [],
     services: noServices,
     rules: aroundKind.prepare(entries, app).around(found.route),
@@ -169,6 +171,34 @@ test("a rule that forgets to wait for its own check never lets the route run aft
     { status: "rejected", reason: error },
     { status: "rejected", reason: error },
   ]);
+});
+
+test("the route never starts for somebody who is gone, or was already told that it took too long", async () => {
+  let runs = 0;
+  const life = { isOver: false };
+  const slow = async () => {
+    await setImmediate();
+    life.isOver = true;
+    return ["accountant"];
+  };
+  const withCode = around("*", async (_, next) => {
+    await slow();
+    await next();
+  });
+  const definition = route("POST /a", {
+    roles: ["accountant"],
+    handle: () => {
+      runs += 1;
+    },
+  });
+  for (const rule of [withCode, around("*", { roles: ["accountant"] })]) {
+    life.isOver = false;
+    void ask([rule], definition, "POST /a", { ...accountant, roles: slow }, life);
+    for (let turn = 0; turn < 10; turn += 1) {
+      await setImmediate();
+    }
+    assert.deepEqual([life.isOver, runs], [true, 0]);
+  }
 });
 
 test("a rule refuses with its own sentence before the route has run, and not after it", async () => {
