@@ -15,7 +15,15 @@ import { isId, tableIn } from "./places.ts";
 import { afterRule, type Creating as Changer, hasCondition, type NextRecord, refusalOf, rightBy } from "./rights.ts";
 import type { CommitHead } from "./save.ts";
 import { checkEnd, checkStart, givenBy, type Move, refuseFixed } from "./transition.ts";
-import { checkSeen, hasVersion, openNames, type PartOf, type Sightings, versionNeeded } from "./versions.ts";
+import {
+  checkSeen,
+  hasVersion,
+  openNames,
+  type PartOf,
+  type Sightings,
+  versionConflict,
+  versionNeeded,
+} from "./versions.ts";
 import { writeChange } from "./write.ts";
 
 export interface Changing extends Place {
@@ -24,6 +32,11 @@ export interface Changing extends Place {
   readonly locks: Locks;
   readonly seen: Sightings;
   readonly finals: Finals;
+}
+
+export interface Updating extends Changing {
+  /** The IDs of records whose version was another one when the request wanted to lock them. */
+  readonly late: ReadonlySet<string>;
 }
 
 export interface About {
@@ -36,7 +49,7 @@ export interface About {
 }
 
 /** Gives the version of now. The order of the refusals is that of S-049: the first that applies is told. */
-export async function update(changing: Changing, about: About, values: RecordValues, seen: Seen): Promise<number> {
+export async function update(changing: Updating, about: About, values: RecordValues, seen: Seen): Promise<number> {
   const { access, tables, session, locks } = changing;
   const { collection, part, bearers, id, move } = about;
   const right = `${collection.name}.${move?.transition.action ?? "update"}`;
@@ -45,7 +58,11 @@ export async function update(changing: Changing, about: About, values: RecordVal
   if (!isId(id)) {
     throw notFound();
   }
-  await locks([{ collection, id }]);
+  // Whoever is late goes the same way without a lock, so that they are refused for the same reason as anybody else.
+  const isLate = part.asked && changing.late.has(id);
+  if (!isLate) {
+    await locks([{ collection, id }]);
+  }
   // Only now, with statements that begin after the lock.
   const restricted = await restrictedIn(changing, about);
   if (restricted === undefined) {
@@ -63,6 +80,10 @@ export async function update(changing: Changing, about: About, values: RecordVal
   await checkRights(changing, about, changer, change);
   refuseFixed(collection, current, move);
   await checkSeen(session, current, seen, openNames(collection, restricted));
+  if (isLate) {
+    // The version has become right since. Nobody has locked the record, so nothing may be saved.
+    throw versionConflict(current.version, []);
+  }
   if (move !== undefined) {
     checkStart(move, current, !restricted.has(nameIn(collection, move.field)));
     checkEnd(move, change.next.filled);

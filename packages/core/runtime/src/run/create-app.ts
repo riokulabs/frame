@@ -1,7 +1,7 @@
 // An app inside somebody else's program. It leaves the process alone: only `listen` handles signals, and nothing here ends
 // the process.
 import { resolve } from "node:path";
-import type { RequestFrom } from "@unpublished/http";
+import type { AppListener, RequestFrom } from "@unpublished/http";
 import { inWords, placeText } from "@unpublished/kernel";
 import { AppLife } from "./app-life.ts";
 import { type LifeProblem, report } from "./report.ts";
@@ -22,6 +22,11 @@ export interface App {
    * is an answer too. `address` is that of the connection, for what is counted for each sender.
    */
   fetch(request: Request, from: RequestFrom): Promise<Response>;
+  /**
+   * Does the same for a server of `node:http`, and as a handler of Express. There, a request for an address that the app
+   * does not have goes to the next handler. Put it before whatever reads the body, such as `express.json()`.
+   */
+  readonly listener: AppListener;
   /**
    * Answers requests at the host and the port of the settings. From then on, SIGTERM and SIGINT close the app. In
    * development, the link that lets a developer in is written to standard error.
@@ -77,6 +82,7 @@ export class OpenedApp implements App {
 
   /** Bound to the app, because a program may hand it on alone. */
   readonly fetch = (request: Request, from: RequestFrom): Promise<Response> => this.#life.fetch(request, from);
+  readonly listener: AppListener = (...given) => this.#life.answer(...given);
 
   async listen(): Promise<void> {
     if (this.#closing !== undefined) {

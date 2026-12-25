@@ -1,10 +1,12 @@
 // RFC 24 rules 10 to 17 and 56 on a server: nobody overwrites a change that they have not seen.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { Seen } from "@unpublished/contracts";
 import { openDatabase } from "@unpublished/database";
 import { engine } from "../support/database.ts";
 import { asked, changingDesk, code, conflict, later, needed, ticket } from "./support/changing.ts";
-import { acme, ana, anaId, begun, idOf } from "./support/desk.ts";
+import { acme, ana, anaId, begun, idOf, member } from "./support/desk.ts";
 
 test(`${engine}: RFC 24 rules 10, 12, 13 and 15: a change needs the version of now, and the refusal says what changed`, async (t) => {
   const { change, set, everything, row, entries } = await changingDesk(t);
@@ -124,6 +126,88 @@ test(`${engine}: of two at the same moment, one is saved and the other hears of 
   assert.ok(conflict(2, ["title"])(lost[0]?.reason));
   assert.equal((await row()).version, 2);
   assert.equal((await entries()).length, 1);
+});
+
+/** As a request does it: the record is loaded with the version that somebody has seen, and then changed. */
+const requested = (seen: Seen, id = ticket, readers = [member("editor")]) => [
+  { collection: "ticket", id, readers, seen },
+];
+
+test(`${engine}: whoever has another version than that of now holds nobody up, and never saves`, async (t) => {
+  const { act, change, row, options } = await changingDesk(t);
+  const elsewhere = await openDatabase(options);
+  t.after(() => elsewhere.close(AbortSignal.timeout(2000)));
+  const set = (version: number) =>
+    elsewhere.transaction(acme, ({ build, run }) =>
+      run(build.updateTable("ticket").set({ version }).where("workspace_id", "=", acme).where("id", "=", ticket)),
+    );
+  await change({ title: "b" }, { version: 1 });
+  const tries = async (version: number, next: number, changed: string[], loading = async () => {}) => {
+    const late = act(asked(), async ({ save, data }) => {
+      const loaded = save.load(requested({ version }));
+      await loading();
+      await loaded;
+      await set(next); // It would wait for a lock, and then fail.
+      return data("ticket").update(ticket, { title: "late" }, { version });
+    });
+    await assert.rejects(late, conflict(next, changed));
+  };
+  await tries(1, 2, ["title"]); // Too old from the beginning.
+  const isHeld = Promise.withResolvers<void>();
+  const mayEnd = Promise.withResolvers<void>();
+  const holder = elsewhere.transaction(acme, async (session) => {
+    await session.lock("ticket", [ticket]);
+    isHeld.resolve();
+    await mayEnd.promise;
+    const { build, run } = session;
+    await run(
+      build.updateTable("ticket").set({ version: 3 }).where("workspace_id", "=", acme).where("id", "=", ticket),
+    );
+  });
+  await isHeld.promise;
+  // Right when they came, and too old once whoever has the record is done with it.
+  await tries(2, 3, [], async () => {
+    await sleep(50);
+    mayEnd.resolve();
+    await holder;
+  });
+  await tries(4, 4, []); // It becomes right while they run, and nobody has locked the record for it.
+  assert.equal((await row()).title, "b");
+});
+
+test(`${engine}: (S) of a thousand changes with a version that others have too, one for each version is saved`, async (t) => {
+  const { row, entries, options, tables } = await changingDesk(t);
+  const [rounds, people] = [40, 25];
+  const everybody = await openDatabase({ ...options, max: people });
+  t.after(() => everybody.close(AbortSignal.timeout(2000)));
+  for (let version = 1; version <= rounds; version += 1) {
+    const all = Array.from({ length: people }, (_, index) =>
+      everybody.transaction(acme, async (session) => {
+        const number = 10_000 * version + 100 * index;
+        const head = { id: idOf(number), action: "ticket.update" };
+        const { save, data } = begun(session, tables, { ...asked(), head, from: number + 1 });
+        await save.load(requested({ version }));
+        await data("ticket").update(ticket, { title: `${version}-${index}` }, { version });
+        await save.end([]);
+      }),
+    );
+    const saved = (await Promise.allSettled(all)).filter(({ status }) => status === "fulfilled");
+    assert.equal(saved.length, 1, `version ${version}`);
+  }
+  assert.equal((await row()).version, rounds + 1);
+  assert.equal((await entries()).length, rounds);
+});
+
+test(`${engine}: (S) an old version of a hidden record gets the answer of one that nobody has`, async (t) => {
+  const { act, change } = await changingDesk(t);
+  await change({ title: "b" }, { version: 1 });
+  const answers = await Promise.allSettled(
+    [ticket, idOf(77)].map((id) =>
+      act(asked(), ({ save }) => save.load(requested({ version: 1 }, id, [member("nobody")]))),
+    ),
+  );
+  const refusals = answers.map((answer) => answer.status === "rejected" && [answer.reason.code, answer.reason.message]);
+  assert.deepEqual(refusals, Array(2).fill(["data.not_found", "There is no such record."]));
 });
 
 test(`${engine}: RFC 24 rule 14: code needs no version for what was locked before it read it`, async (t) => {

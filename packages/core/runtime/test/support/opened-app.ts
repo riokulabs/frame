@@ -1,17 +1,58 @@
 // Apps with plugins for tests that open them inside the process of the test, and programs that do the same.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { once } from "node:events";
-import { type AddressInfo, createServer } from "node:net";
+import { readFile, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { join } from "node:path";
 import { text } from "node:stream/consumers";
+import { AppError } from "@unpublished/runtime";
 import { appWith } from "./example-app.ts";
 
+/** Below the ports that the system gives out by itself. One of those could go to another program before the app has it. */
 export async function unusedPort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  await new Promise((closed) => server.close(closed));
+  const port = randomInt(20_000, 32_000);
+  const other = createServer();
+  try {
+    await once(other.listen(port, "::"), "listening");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
+      return unusedPort();
+    }
+    throw error;
+  }
+  await new Promise((closed) => other.close(closed));
   return port;
+}
+
+const isTaken = (error: unknown, port: number): boolean =>
+  error instanceof AppError &&
+  error.code === "server.cannot_listen" &&
+  error.message.includes(`, port ${port}: EADDRINUSE.`);
+
+/**
+ * `start` opens the app in `folder` and listens. Until it listens, another program can take its port: then, and only then,
+ * it starts again with the next port that `choose` gives. An attempt that fails has to close what it opened.
+ */
+export async function listeningIn<Started>(
+  folder: string,
+  start: () => Promise<Started>,
+  choose: () => Promise<number> = unusedPort,
+): Promise<{ readonly port: number; readonly started: Started }> {
+  const env = join(folder, ".env");
+  for (let attempt = 1; ; attempt += 1) {
+    const port = await choose();
+    const settings = await readFile(env, "utf8");
+    await writeFile(env, settings.replace(/^APP__CORE__PORT=.*$/mu, `APP__CORE__PORT=${port}`));
+    try {
+      return { port, started: await start() };
+    } catch (error) {
+      if (!isTaken(error, port) || attempt === 5) {
+        throw error;
+      }
+    }
+  }
 }
 
 /** What the plugins of a test say, in its process. */
