@@ -26,7 +26,7 @@ const files = {
     export const seen = route("GET /calls", { from: "anyone", limit: "1000 per minute", handle: () => calls });
     export const page = route("GET /page", {
       from: "anyone", runsAs: "payments",
-      handle: async ({ data }) => (await data.payment!.find({ where: { name: "asked by a stranger" } })).records,
+      handle: async ({ data }) => (await data.payment!.find({ where: { field: "name", op: "eq", value: "asked by a stranger" } })).records,
     });
     export const rule = around("/webhooks/*", async ({ workspace }, next) => {
       count(workspace === undefined ? "rule without a company" : "rule");
@@ -44,7 +44,7 @@ const files = {
         const { placeOfNow } = await import("${placeOfRequest}");
         count("in the queue of " + placeOfNow()?.queue);
         const { id } = await data.payment.create({ name: body.note ? "Note of " + body.note.length : body.name ?? body.id });
-        await later("payment.thank", {});
+        await later("payment.thank", {}, { after: 3600 }); // Late, so that it still waits when the test counts.
         if (body.type === "refused") refuse("Not this one.");
         if (body.type === "broken" && calls["handle"]! < 2) throw new Error("The first one fails.");
         return [id];
@@ -169,7 +169,8 @@ test("(S) a message that came before the route got another address is still a re
   await ended;
   const moved = files["routes/webhooks.ts"].replace("POST /webhooks/stripe", "POST /webhooks/payments");
   await writeFile(join(folder, "routes/webhooks.ts"), moved);
-  const { output } = await start();
+  const { output, said } = await start();
+  await said("/.try/", "stderr");
   const [link = ""] = /\/\.try\/\S+/u.exec(output.stderr) ?? [];
   const [Cookie = ""] = String((await get(port, link)).headers["set-cookie"]).split(";", 1); // Each start has its own.
   const body = JSON.stringify({ type: "paid", company: workspace, id: "m1" });
@@ -234,12 +235,15 @@ test("(S) while strangers ask for more than there is, a signed message still get
   // One of the two connections is theirs until it is let go. The other one is kept free for whoever has none.
   const held = holdAt("asked by a stranger");
   const first = get(port, "/page", headers);
-  const letGo = await held;
+  const letGo = await Promise.race([held, first.then((answer) => assert.fail(`It asked nothing: ${answer.body}`))]);
   const others = Array.from({ length: 12 }, () => get(port, "/page", headers));
-  assert.equal((await event({ id: "m2" })).status, 200);
-  for (const { status } of await Promise.all(others)) {
-    assert.equal(status, 503);
-  }
+  const paid = await event({ id: "m2" });
+  const heard = await Promise.all(others);
   letGo();
+  assert.equal(paid.status, 200);
+  assert.deepEqual(
+    heard.map(({ status }) => status),
+    others.map(() => 503),
+  );
   assert.equal((await first).status, 200);
 });
