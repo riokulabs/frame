@@ -9,8 +9,10 @@ export function lockStatement(
   engine: Engine,
   table: string,
   ids: readonly string[],
+  version?: number,
 ) {
-  const rows = build.selectFrom(table).select("id").where("workspace_id", "=", workspaceId).where("id", "in", ids);
+  const all = build.selectFrom(table).select("id").where("workspace_id", "=", workspaceId);
+  const rows = version === undefined ? all.where("id", "in", ids) : withVersion(all, ids, version);
   // The builder has no words for the rest. It comes after the check, which lets no name through that needs quoting.
   const { sql, parameters } = checkedStatement(rows.orderBy("id"), engine, workspaceId);
   return {
@@ -21,4 +23,19 @@ export function lockStatement(
     }[engine](),
     parameters,
   };
+}
+
+/**
+ * Only the row with this version. Whoever waited while somebody else changed it gets no lock, so the next one in line does
+ * not wait for them. MariaDB lets go of a row that does not fit only if it was found as a range, and not by its whole key.
+ */
+function withVersion<Query extends { where(column: string, operator: ">=" | "<=" | "=", value: unknown): Query }>(
+  rows: Query,
+  [id, ...others]: readonly string[],
+  version: number,
+): Query {
+  if (id === undefined || others.length > 0) {
+    throw new TypeError("A lock that asks for a version is for one row.");
+  }
+  return rows.where("id", ">=", id).where("id", "<=", id).where("version", "=", version);
 }

@@ -34,9 +34,10 @@ export interface Session {
   run(query: Compilable<unknown>): Promise<number>;
   /**
    * Locks the rows with these IDs in one table of the workspace, in the order of their IDs, and gives those that exist.
-   * Call it before you add a record that points to one of them (rule 35).
+   * Call it before you add a record that points to one of them (rule 35). With `version`, there is one ID, and
+   * its row is only locked and in the answer if it has this version.
    */
-  lock(table: string, ids: readonly string[]): Promise<readonly string[]>;
+  lock(table: string, ids: readonly string[], version?: number): Promise<readonly string[]>;
   /**
    * Inserts one row whose key only one can have, and waits up to 2 seconds for another transaction that is saving the same
    * one. After "there" and "busy" the transaction can only end, and nothing of it is saved (rule 70).
@@ -78,10 +79,10 @@ export function makeSession(engine: Engine, workspaceId: string, query: Ask, wor
     },
     rows: (statement, shape) => send(checked(statement), (answer) => rowsOf(answer, shape)),
     run: (statement) => send(checked(statement), ({ count }) => count),
-    lock: (table, ids) =>
+    lock: (table, ids, version) =>
       ids.length === 0
         ? Promise.resolve([])
-        : send(lockStatement(own, engine, table, ids), (answer) =>
+        : send(lockStatement(own, engine, table, ids, version), (answer) =>
             rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
           ),
     claim: (table, row) => {

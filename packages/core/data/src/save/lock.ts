@@ -19,15 +19,19 @@ export interface Place {
   readonly catalog: readonly CatalogAction[];
   readonly session: Session;
 }
-/** Gives the IDs of those that it has locked now. The others were locked before in this try. */
+/**
+ * Gives the IDs of those that it has locked now. The others were locked before in this try. With `version`, a record that
+ * has another one is not locked and not in the answer.
+ */
 export type Locks = (
   wanted: readonly { readonly collection: AnyCollection; readonly id: string }[],
+  version?: number,
 ) => Promise<readonly string[]>;
 
 /** By the name of the collection and then by ID, so that two actions with the same records do not block each other. */
 export function locksOf({ tables, session }: Pick<Place, "tables" | "session">): Locks {
   const held = new Set<string>();
-  return async (wanted) => {
+  return async (wanted, version) => {
     const locked: string[] = [];
     const byName = Map.groupBy(wanted, ({ collection }) => collection.name);
     for (const [name, records] of [...byName].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
@@ -35,11 +39,13 @@ export function locksOf({ tables, session }: Pick<Place, "tables" | "session">):
       const ids = [...new Set(records.map(({ id }) => id))].filter((id) => isId(id) && !held.has(`${name} ${id}`));
       const [first] = records;
       if (first !== undefined && ids.length > 0) {
-        await session.lock(tableIn(tables, first.collection).name, ids);
-        ids.forEach((id) => {
+        const found = await session.lock(tableIn(tables, first.collection).name, ids, version);
+        // Without a version, one that is not there counts as locked too: nobody asks for it again.
+        const now = version === undefined ? ids : ids.filter((id) => found.includes(id));
+        now.forEach((id) => {
           held.add(`${name} ${id}`);
         });
-        locked.push(...ids);
+        locked.push(...now);
       }
     }
     return locked;
@@ -51,6 +57,8 @@ type Named = Parameters<Save["load"]>[0];
 export interface Loading {
   /** The IDs of those that are locked, because the action changes them. */
   readonly locked: readonly string[];
+  /** The ID of the one that has another version than the caller has seen, or that is not there. It is not locked. */
+  readonly late?: string;
   readonly asked: readonly Tested[];
 }
 
@@ -58,7 +66,7 @@ export async function loadNamed(place: Place, locks: Locks, action: string, name
   const records = named.map((one) => ({ ...one, collection: readableIn(place.model, one.collection) }));
   const changes = changedBy(place.catalog, action);
   const changed = records.filter(({ collection }) => changes(collection.name));
-  await locks(changed);
+  const late = await lockOrLate(locks, changed);
   // Only now, with statements that begin after the lock: what somebody saved while this waited counts.
   if ((await outOfReach(place.session, place, named)).length > 0) {
     throw notFound(); // It does not say which one, nor why.
@@ -69,7 +77,27 @@ export async function loadNamed(place: Place, locks: Locks, action: string, name
       targets.push(await checkAsked(place, { collection, id, asked }));
     }
   }
-  return { locked: changed.map(({ id }) => id), asked: targets };
+  const locked = changed.map(({ id }) => id).filter((id) => id !== late);
+  return { locked, asked: targets, ...(late !== undefined && { late }) };
+}
+
+/**
+ * Locks what the action changes. If that is one record and the caller says which version they have seen, it is locked only
+ * with this version. Otherwise all who come too late would wait in line, one after the other, only to be refused.
+ */
+async function lockOrLate(
+  locks: Locks,
+  changed: readonly (Omit<Named[number], "collection"> & { readonly collection: AnyCollection })[],
+): Promise<string | undefined> {
+  const [first, ...others] = changed;
+  const version = first?.seen?.version;
+  // Several are locked in the order of their IDs, all in one statement. And a caller can send anything as a version.
+  if (first === undefined || others.length > 0 || !Number.isSafeInteger(version)) {
+    await locks(changed);
+    return undefined;
+  }
+  const locked = await locks([first], version);
+  return locked.length === 0 ? first.id : undefined;
 }
 
 /**
