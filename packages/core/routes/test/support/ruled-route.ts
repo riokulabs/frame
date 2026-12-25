@@ -19,7 +19,7 @@ export const accountant: RouteCaller = {
   data: (() => ({ get: none, find: none, findOne: none, exists: none, count: none })) as unknown as RouteCaller["data"],
   changes: { refusalFor: none, run: none, check: none },
 };
-interface Asked extends Partial<Pick<RuledRun, "counts" | "who" | "workspace">> {
+interface Asked extends Partial<Pick<RuledRun, "counts" | "who" | "workspace" | "now">> {
   /** With the method in front. */
   readonly address?: string;
   readonly caller?: RouteCaller;

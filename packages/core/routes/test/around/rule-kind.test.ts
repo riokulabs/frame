@@ -38,6 +38,7 @@ test("a rule that would do nothing at the address of a plugin is refused, and on
   }
   for (const name of ["*", "/api/*", "/:any/:version/*", "POST *"]) {
     assert.deepEqual(said(around(name, { roles: ["owner"] })), would(name));
+    assert.deepEqual(said(around(name, { limit: "100 per minute" })), would(name));
     assert.deepEqual(said(around(name, code)), would(name).slice(1));
   }
   assert.deepEqual([...said(around("/api", { roles: ["owner"] })), ...said(around("/apis/*", code))], []);

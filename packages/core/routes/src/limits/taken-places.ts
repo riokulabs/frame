@@ -10,6 +10,8 @@ export interface LimitedBy {
   readonly name: string;
   readonly limit: RequestLimit;
   readonly sharedBy?: string;
+  /** It counts also if another limit refuses the request. */
+  readonly isKept?: boolean;
 }
 export interface LimitedRequest {
   readonly counts: RequestCounts;
@@ -24,34 +26,27 @@ const short = (text: string) => (text.length > longest ? createHash("sha256").up
 
 export class TakenPlaces {
   readonly #request: LimitedRequest;
-  readonly #taken: { readonly giveBack: () => void; readonly isShared: boolean }[] = [];
+  readonly #toGiveBack: (() => void)[] = [];
 
   constructor(request: LimitedRequest) {
     this.#request = request;
   }
 
-  /** Throws a `RouteRefusal` over the limit. Then the request counts nowhere. */
-  take({ name, limit, sharedBy }: LimitedBy): void {
+  /** Throws a `RouteRefusal` over the limit. Then the request counts nowhere, except in a place that is kept. */
+  take({ name, limit, sharedBy, isKept = false }: LimitedBy): void {
     const { counts, workspace = "", who } = this.#request;
     const isShared = sharedBy !== undefined;
     // The company is in each key, so two of them never share a count, whatever the code gives.
     const key = JSON.stringify([name, workspace, isShared, short(isShared ? sharedBy : who())]);
     const counted = counts.count(key, limit);
     if (counted.giveBack === undefined) {
-      this.#giveBack(() => true);
+      for (const giveBack of this.#toGiveBack) {
+        giveBack();
+      }
       throw new RouteRefusal({ code: "limit.exceeded", retryAfterSeconds: counted.retryAfterSeconds });
     }
-    this.#taken.push({ giveBack: counted.giveBack, isShared });
-  }
-
-  /** For a caller without the right. So nobody uses up the count of a company in which they may not do this. */
-  giveBackShared(): void {
-    this.#giveBack(({ isShared }) => isShared);
-  }
-
-  #giveBack(which: (one: { readonly isShared: boolean }) => boolean): void {
-    for (const one of this.#taken.filter(which)) {
-      one.giveBack();
+    if (!isKept) {
+      this.#toGiveBack.push(counted.giveBack);
     }
   }
 }

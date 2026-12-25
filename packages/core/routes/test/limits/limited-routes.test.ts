@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type AroundDefinition, around, type RouteDefinition, route } from "@unpublished/contracts";
 import { makeRequestCounts } from "@unpublished/routes";
-import { ask } from "../support/ruled-route.ts";
+import { accountant, ask } from "../support/ruled-route.ts";
 
 /** One app that counts. Asking it gives the code of each refusal. Everybody belongs to the company `w1`, unless it says otherwise. */
 function limitedApp() {
@@ -47,7 +47,49 @@ test("(S) a limit counts for each caller, and one that is shared for each compan
   assert.equal(await asked(broken, report), "system.unexpected");
 });
 
-test("(S) a place is given back by another limit, and to a company by whoever has no right to the route", async () => {
+test("(S) whoever has no right holds no place of the company, also not while that is looked up", async () => {
+  const owners = ["owner"] as const;
+  const changes = route("POST /report", { writes: ["project"], action: "project.report", handle });
+  const ways: readonly (readonly [readonly AroundDefinition[], RouteDefinition])[] = [
+    [[], route("GET /report", { roles: owners, handle })],
+    [[around("*", { roles: owners })], report],
+    [[], changes],
+  ];
+  for (const [later, definition] of ways) {
+    const counts = makeRequestCounts(() => 0);
+    const asked: string[] = [];
+    const by = ({ now }: { readonly now: string }) => {
+      asked.push(now);
+      return "all";
+    };
+    const rules = [around("*", { limit: "1 per hour", by }), ...later];
+    const askAs = async (now: string, mayDoIt: Promise<boolean>) => {
+      const caller = {
+        ...accountant,
+        roles: async () => ((await mayDoIt) ? ["owner"] : ["accountant"]),
+        changes: {
+          refusalFor: async () =>
+            (await mayDoIt) ? undefined : ({ ok: false, code: "access.denied", message: "" } as const),
+          run: async () => ({ ok: false, code: "action.failed", message: "" }) as const,
+          check: () => {},
+        },
+      };
+      return (await ask(rules, definition, { counts, caller, now })).outcome.failure?.code;
+    };
+    const lookedUp = Promise.withResolvers<boolean>();
+    const ben = askAs("ben", lookedUp.promise);
+    await new Promise((resolve) => setImmediate(resolve)); // As far as he gets without the answer.
+    assert.notEqual(await askAs("ana", Promise.resolve(true)), over);
+    lookedUp.resolve(false);
+    assert.deepEqual([await ben, asked], ["access.denied", ["ana"]]);
+  }
+  // The roles of a rule come before its own limit.
+  const both = [around("*", { roles: owners, limit: "1 per hour" })];
+  const again = limitedApp();
+  assert.deepEqual([await again(both, report), await again(both, report)], ["access.denied", "access.denied"]);
+});
+
+test("(S) a place is given back by another limit, and a company loses none to whoever has no right to the route", async () => {
   const asked = limitedApp();
   const [outer, inner] = [around("*", { limit: "2 per hour" }), around("*", { limit: "1 per hour", by: "company" })];
   // The second request of Ana is over the inner limit, so it counts in the outer one neither.
@@ -78,5 +120,13 @@ test("(S) 60 per minute of an open route count before every rule, and its own li
   };
   const open = route("GET /open", { from: "anyone", handle });
   assert.deepEqual([await codes(open, 70, "1.2.3.4"), runs, await codes(open, 1, "1.2.3.5")], [60, 60, 1]);
+  // What the limit of a rule refuses still counts there. Or a stranger could keep the rules before it at work for ever.
+  runs = 0;
+  const few = route("GET /few", { from: "anyone", limit: "3 per hour", handle });
+  const inner = around("*", { limit: "1 per hour" });
+  for (const _ of [1, 2, 3, 4, 5]) {
+    await asked([rule, inner], few, "1.2.3.4");
+  }
+  assert.equal(runs, 3);
   assert.equal(await codes(route("GET /rare", { from: "anyone", limit: "2 per day", handle }), 5, "1.2.3.4"), 2);
 });

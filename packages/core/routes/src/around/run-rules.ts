@@ -4,7 +4,7 @@ import { readingMethods } from "../address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
 import { type LimitedRequest, TakenPlaces } from "../limits/limits.ts";
 import type { FoundRoute } from "../router.ts";
-import { lacksScope, never, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
+import { checkCaller, lacksScope, never, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
 import type { KnownRule } from "./read-rule.ts";
 import { covers } from "./rule-address.ts";
 
@@ -39,7 +39,6 @@ const unknown = "system.outcome_unknown";
 const saysNo = (outcome: RuledOutcome): boolean =>
   outcome.failure === undefined ? outcome.status >= 400 : outcome.failure.code !== unknown;
 const limitOfOpenRoute = { most: 60, milliseconds: 60_000 };
-const aboutRights = /^(?:auth|access)\./u;
 
 /** It never rejects. */
 export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOutcome> {
@@ -53,6 +52,14 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
     return route.handle(input);
   };
   const visitor = once(async () => run.caller?.visitor());
+  const rights = once(async () => {
+    for (const { roles } of rules) {
+      await checkRoles(roles, found, run);
+    }
+    if (!route.isOpen) {
+      await checkCaller(route, run.caller);
+    }
+  });
   const places = new TakenPlaces({ counts: run.counts, workspace: run.workspace, who: run.who });
   const answerOfRoute = async (): Promise<RuledOutcome> => {
     try {
@@ -61,9 +68,6 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
       }
       return await runRoute({ ...found, route: { ...route, handle } }, run);
     } catch (error) {
-      if (!hasBegun && error instanceof RouteRefusal && aboutRights.test(error.code)) {
-        places.giveBackShared();
-      }
       return { failure: run.failed(error) };
     }
   };
@@ -80,6 +84,7 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
           found,
           run,
           visitor,
+          rights,
           places,
           inner: () => outcomeFrom(index + 1),
           // Whoever hears "unexpected" may take it for "nothing happened".
@@ -87,9 +92,9 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
         });
   };
   if (route.isOpen) {
-    // Before all rules, so that one stranger cannot use up what a rule gives to a whole company.
+    // Before all rules, and for good, so that a stranger cannot keep the code of rules at work without end.
     try {
-      places.take({ name: route.name, limit: route.limit ?? limitOfOpenRoute });
+      places.take({ name: route.name, limit: route.limit ?? limitOfOpenRoute, isKept: true });
     } catch (error) {
       return { failure: run.failed(error) };
     }
@@ -110,6 +115,8 @@ interface RuleRun {
   readonly found: FoundRoute;
   readonly run: RuledRun;
   visitor(): Promise<RouteVisitor | undefined>;
+  /** Throws for whoever may not call the route, also because of a later rule. It asks only once. */
+  rights(): Promise<void>;
   readonly places: TakenPlaces;
   /** The later rules and the route. */
   inner(): Promise<RuledOutcome>;
@@ -118,13 +125,11 @@ interface RuleRun {
 }
 
 async function runRule(options: RuleRun): Promise<RuledOutcome> {
-  const { run, inner, places, rule } = options;
+  const { found, run, inner, places, rule } = options;
   const { roles, limit, code } = rule;
   const input = once(() => inputFor(options));
   try {
-    if (roles !== undefined) {
-      await checkRoles(roles, options);
-    }
+    await checkRoles(roles, found, run);
     if (limit !== undefined) {
       const sharedBy = await sharedByOf(options, input);
       places.take({ name: rule.id, limit, ...(sharedBy !== undefined && { sharedBy }) });
@@ -137,12 +142,16 @@ async function runRule(options: RuleRun): Promise<RuledOutcome> {
 
 /** Nothing if the request counts for its caller. */
 async function sharedByOf(
-  { rule: { by }, run: { workspace } }: RuleRun,
+  { rule: { by }, run: { workspace }, rights }: RuleRun,
   input: () => Promise<AroundInput>,
 ): Promise<string | undefined> {
-  if (by === undefined || by === "company") {
-    // Nobody is signed in: all strangers together are no company, and one of them could use up what the others have.
-    return by && workspace && `company ${workspace}`;
+  // Where nobody is signed in, all strangers together are no company: one could use up what the others have.
+  if (by === undefined || (by === "company" && workspace === undefined)) {
+    return undefined;
+  }
+  await rights(); // Before the place is taken: it is missing for others as long as somebody without the right holds it.
+  if (by === "company") {
+    return `company ${workspace}`;
   }
   const given = await by(await input());
   if (given === undefined || given === null || given === "") {
@@ -154,13 +163,19 @@ async function sharedByOf(
   return `text ${given}`;
 }
 
-async function checkRoles(roles: readonly string[], { found, places, run: { caller } }: RuleRun): Promise<void> {
-  if (caller === undefined || found.route.isOpen) {
+async function checkRoles(
+  roles: readonly string[] | undefined,
+  { route }: FoundRoute,
+  { caller }: RuledRun,
+): Promise<void> {
+  if (roles === undefined) {
+    return;
+  }
+  if (caller === undefined || route.isOpen) {
     throw new RouteRefusal({ code: "auth.required" }); // An open route has nobody whose roles could count.
   }
   const own = await caller.roles();
   if (!roles.some((role) => own.includes(role))) {
-    places.giveBackShared();
     throw new RouteRefusal({ code: "access.denied" });
   }
 }

@@ -112,8 +112,8 @@ async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRou
 export const lacksScope = ({ address }: FoundRoute["route"], { mayOnlyRead }: RouteCaller): boolean =>
   mayOnlyRead && !readingMethods.includes(address.method);
 
-/** Gives the way to change something, for whoever may call the route. */
-async function checkCaller(route: FoundRoute["route"], caller: RouteCaller | undefined): Promise<RouteChanges> {
+/** Throws for whoever may not call the route. For the others, it gives the way to change something. */
+export async function checkCaller(route: FoundRoute["route"], caller: RouteCaller | undefined): Promise<RouteChanges> {
   const { roles, action } = route;
   if (caller === undefined) {
     throw new RouteRefusal({ code: "auth.required" });
