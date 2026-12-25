@@ -57,16 +57,27 @@ test("(S) RFC 36 rule 26: what the settings of REST switch off has no address, a
   assert.equal((await send("GET", "/api/v1/tickets", { as: ana })).status, 200);
 });
 
-test("(S) a new ticket that is sent twice with one repeat key is saved once, and both answers are the same", async (t) => {
+test("(S) a new ticket that is sent twice with one repeat key is saved once, for each person and only with the right to it", async (t) => {
   const { send, workspace, database, rows } = await started(t);
   const member = await joined(database, workspace, ana, "agent");
-  const open = (name: string) =>
-    send("POST", "/api/v1/tickets", { as: ana, body: { name }, headers: { "Idempotency-Key": '"one"' } });
+  const other = await joined(database, workspace, tom, "agent");
+  const open = (name: string, as = ana) =>
+    send("POST", "/api/v1/tickets", { as, body: { name }, headers: { "Idempotency-Key": '"one"' } });
   const [first, second] = [await open("Door"), await open("Door")];
   assert.deepEqual([first.status, second.status, second.json], [201, 201, first.json]);
   assert.equal(second.headers["location"], first.headers["location"]);
   assert.deepEqual(codeOf(await open("Window")), [422, "request.key_reused"]);
-  assert.deepEqual(await rows(), { tickets: [{ name: "Door", by: member }], actions: ["ticket.create"] });
+  // Somebody else has the same key and the same ticket by chance.
+  const ofTom = await open("Door", tom);
+  assert.equal(ofTom.status, 201);
+  assert.notEqual(ofTom.json.id, first.json.id);
+  const { tickets, actions } = await rows();
+  assert.deepEqual(new Set(tickets.map(({ by }) => by)), new Set([member, other]));
+  assert.deepEqual(actions, ["ticket.create", "ticket.create"]);
+  await database.transaction(workspace, ({ build, run: change }) =>
+    change(build.deleteFrom("sys_member_role").where("workspace_id", "=", workspace).where("member_id", "=", member)),
+  );
+  assert.deepEqual(codeOf(await open("Door")), [403, "access.denied"]);
 });
 
 test("a request that is refused leaves no row, and a role that was taken away counts with the next one", async (t) => {
