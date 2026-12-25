@@ -96,20 +96,19 @@ export class RunningRequest {
 
 export class RunningRequests {
   readonly #all = new Set<RunningRequest>();
-  /** Those within the limit, the oldest first, each with the look at which it is over. */
+  /**
+   * Those within the limit, the oldest first, each with the moment when it began. By `performance.now`, so that nothing
+   * changes if somebody sets the clock. To count the looks would be wrong: on a busy server each one comes late.
+   */
   readonly #waiting = new Map<RunningRequest, number>();
-  readonly #eachMs: number;
-  /** Rounded up, and one more, because a request begins between two looks. So none is broken off too early. */
-  readonly #looksUntilOver: number;
-  #look = 0;
+  readonly #limits: Limits;
   #timer: NodeJS.Timeout | undefined;
   readonly #report: (entry: BrokenOff) => void;
   #isStopping = false;
   #empty: (() => void) | undefined;
 
   constructor(limits: Limits, report: (entry: BrokenOff) => void) {
-    this.#eachMs = Math.ceil(limits.answer / looks);
-    this.#looksUntilOver = Math.ceil(limits.answer / this.#eachMs) + 1;
+    this.#limits = limits;
     this.#report = report;
   }
 
@@ -120,8 +119,8 @@ export class RunningRequests {
       exchange.closeAfterAnswer();
     }
     this.#all.add(request);
-    this.#waiting.set(request, this.#look + this.#looksUntilOver);
-    this.#timer ??= setInterval(() => this.#endLate(), this.#eachMs).unref();
+    this.#waiting.set(request, performance.now());
+    this.#timer ??= setInterval(() => this.#endLate(), Math.ceil(this.#limits.answer / looks)).unref();
     const answered = answer(request).catch(() => {
       if (!request.isBrokenOff) {
         exchange.cut();
@@ -160,9 +159,9 @@ export class RunningRequests {
   }
 
   #endLate(): void {
-    this.#look += 1;
-    for (const [request, last] of this.#waiting) {
-      if (last > this.#look) {
+    const now = performance.now();
+    for (const [request, began] of this.#waiting) {
+      if (now - began < this.#limits.answer) {
         return; // All behind it began later.
       }
       this.#waitNoLonger(request);

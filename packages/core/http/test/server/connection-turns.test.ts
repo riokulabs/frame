@@ -12,9 +12,9 @@ const inTime = { timeout: 20_000 };
 
 /** Waits for something that comes over a connection. The clock of a test can stand still meanwhile. */
 async function until(isSo: () => boolean, what: string): Promise<void> {
-  const end = performance.now() + 5000;
+  const end = Date.now() + 5000;
   while (!isSo()) {
-    assert.ok(performance.now() < end, `This never came: ${what}.`);
+    assert.ok(Date.now() < end, `This never came: ${what}.`);
     await turn();
   }
 }
@@ -122,17 +122,23 @@ test(
   async (t) => {
     const { ran, inProgress, endStream, request, caller } = await serving(t);
     t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+    let now = performance.now();
+    t.mock.method(performance, "now", () => now);
+    const pass = (ms: number) => {
+      now += ms;
+      t.mock.timers.tick(ms);
+    };
     const long = await caller();
     long.socket.write(request("stream") + request("hang") + request("last"));
     await until(() => long.seen.text.includes("begin"), "the stream");
-    t.mock.timers.tick(40_000); // Without a body, it waits for as long as it takes.
+    pass(40_000); // Without a body, it waits for as long as it takes.
     endStream.resolve();
     await until(() => ran.includes("hang"), "its turn");
     assert.equal(inProgress.size, 1);
-    t.mock.timers.tick(29_999);
+    pass(29_999);
     await turn();
     assert.deepEqual(statusesIn(long.seen.text), [200]);
-    t.mock.timers.tick(1001); // One timer looks after all, so it is up to a second late.
+    pass(1001); // One timer looks after all, so it is up to a second late.
     await until(() => long.seen.text.includes("<last>"), "the one behind it");
     assert.deepEqual([statusesIn(long.seen.text), long.seen.isClosed], [[200, 503, 200], false]);
 
@@ -142,10 +148,10 @@ test(
     for (let count = 0; count < 50; count += 1) {
       await turn(); // Until the one with the body has come too.
     }
-    t.mock.timers.tick(9999);
+    pass(9999);
     await turn();
     assert.equal(sender.seen.isClosed, false);
-    t.mock.timers.tick(1);
+    pass(1);
     await until(() => sender.seen.isClosed && inProgress.size === 0, "the end of the connection");
     assert.deepEqual(ran, ["stream", "hang", "last", "hang"]);
   },

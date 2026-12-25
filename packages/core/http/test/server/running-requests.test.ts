@@ -7,6 +7,13 @@ import { type BrokenOff, RunningRequests } from "../../src/server/running-reques
 /** Requests whose code never ends. Those that were answered or cut are in `ended`. */
 function hanging(t: TestContext) {
   t.mock.timers.enable({ apis: ["setInterval"] });
+  let now = 5000;
+  t.mock.method(performance, "now", () => now);
+  /** All of it goes by at once, and then the timer hears of the last `heard` of it. */
+  const pass = (ms: number, heard = ms) => {
+    now += ms;
+    t.mock.timers.tick(heard);
+  };
   const timers = {
     begun: t.mock.method(globalThis, "setInterval").mock,
     ended: t.mock.method(globalThis, "clearInterval").mock,
@@ -32,26 +39,30 @@ function hanging(t: TestContext) {
     requests.begin(exchange as unknown as Exchange, () => closed.promise);
     return end;
   };
-  return { requests, begin, ended, reports, timers };
+  return { requests, begin, pass, ended, reports, timers };
 }
 
 test("(S) one timer ends each request after its 30 seconds, never earlier, and one that fails takes no other with it", (t) => {
-  const { begin, ended, reports } = hanging(t);
+  const { begin, pass, ended, reports } = hanging(t);
   const failing = () => {
     throw new Error("of a listener");
   };
   begin("first", { abort: failing });
   begin("second");
   begin("answering", { hasBegun: true });
-  t.mock.timers.tick(700);
+  pass(700);
   begin("later");
-  t.mock.timers.tick(29_299);
+  pass(29_299);
   assert.deepEqual(ended, []);
-  t.mock.timers.tick(1001);
+  pass(1001);
   assert.deepEqual(ended.slice(0, 2), ["first", "second"]);
-  t.mock.timers.tick(700);
+  pass(700);
   assert.deepEqual(ended, ["first", "second", "later"]);
-  assert.equal(reports.length, 3);
+  // The process stood still, so there is one look in place of 33.
+  begin("stuck");
+  pass(31_000, 1000);
+  assert.deepEqual(ended.slice(3), ["stuck"]);
+  assert.equal(reports.length, 4);
 });
 
 test("(S) no timer is left after the last request, and after a stop", async (t) => {
