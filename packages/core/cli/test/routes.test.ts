@@ -74,14 +74,17 @@ test("routes shows what is left of the addresses of a plugin, and check names th
   assert.deepEqual(
     stdout.trimEnd().split("\n"),
     [
-      "GET /api/list in routes/a.ts, for every member",
       "GET /survey of the plugin survey, for every member",
+      "GET /api/list in routes/a.ts, for every member",
       'GET /survey/open of the plugin survey, closed: the app has not opened it in "mayOpen"',
       "GET /api/list/:id of the plugin list, with more from routes/a.ts",
       "POST /api/list/:id of the plugin list",
     ],
     stderr,
   );
+  const one = await runBeside(app, ["routes", "GET /survey/open"]);
+  const line = 'GET /survey/open of the plugin survey, closed: the app has not opened it in "mayOpen"';
+  assert.deepEqual([one.status, one.stdout.trimEnd()], [0, line]);
   const checked = await runBeside(app, ["check"]);
   assert.match(
     checked.stdout + checked.stderr,

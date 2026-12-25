@@ -3,15 +3,18 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, kim, started, tom } from "../support/app-with-rest.ts";
+import { get } from "../support/started-app.ts";
 
 const collection = (name: string, more: readonly object[] = []) => ({
   ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace" },
   fields: [{ id: `fld_${name}_name`, name: "name", type: "string", required: true, personal: false }, ...more],
 });
-const plugin = (key: string, manifest: object, code: string) => ({
-  [`node_modules/${key}/package.json`]: { type: "module", exports: "./index.js" },
-  [`node_modules/${key}/plugin.manifest.json`]: { format: 1, key, module: "./index.js", ...manifest },
-  [`node_modules/${key}/index.js`]: code,
+/** The first has another name than its key. */
+const packages = { survey: "@example/survey", other: "other" };
+const plugin = (key: keyof typeof packages, manifest: object, code: string) => ({
+  [`node_modules/${packages[key]}/package.json`]: { type: "module", exports: "./index.js" },
+  [`node_modules/${packages[key]}/plugin.manifest.json`]: { format: 1, key, module: "./index.js", ...manifest },
+  [`node_modules/${packages[key]}/index.js`]: code,
 });
 const tried = `const tried = async (ask) => { try { return await ask(); } catch (error) { return error.code; } };`;
 const files = {
@@ -20,8 +23,14 @@ const files = {
     { id: "fld_invoice_margin", name: "margin", type: "integer", personal: false },
   ]),
   "app.config.json": {
-    ...{ app: "helpdesk", plugins: ["@unpublished/edge-rest", "survey", "other"] },
-    mayUse: { survey: ["invoice.read"] },
+    ...{ app: "helpdesk", plugins: ["@unpublished/edge-rest", "@example/survey", "other"] },
+    mayUse: { "@example/survey": ["invoice.read"] },
+    mayOpen: {
+      "@example/survey": {
+        "GET /survey/numbers": { runsAs: true },
+        "GET /survey/open": { from: "anyone", runsAs: true },
+      },
+    },
   },
   // Ana may do everything, Tom reads projects alone, and Kim her own invoices. The plugin reads invoices without the margin.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
@@ -35,7 +44,13 @@ const files = {
     {
       runsAs: { role: "survey.system", grants: [{ right: "invoice.read", fields: { except: ["margin"] } }] },
       hooks: [{ id: "survey.look", on: "invoice.create", at: "before" }],
-      routes: [{ name: "GET /survey" }, { name: "GET /survey/invoices/:invoice" }, { name: "GET /survey/hook" }],
+      routes: [
+        { name: "GET /survey" },
+        { name: "GET /survey/invoices/:invoice" },
+        { name: "GET /survey/hook" },
+        { name: "GET /survey/numbers", runsAs: "survey.system" },
+        { name: "GET /survey/open", from: "anyone", runsAs: "survey.system" },
+      ],
       ...{ services: ["reports"], singletons: ["counter"] },
     },
     `import { defineHook, definePlugin, id, route, service, singleton } from "@unpublished/sdk";
@@ -44,6 +59,10 @@ const files = {
     export const reports = service("reports", ({ data }) => ({ invoices: () => namesIn(data, "invoice") }));
     export const counter = singleton("counter", { create: () => ({ count: 0 }) });
     let inHook;
+    const all = async ({ data }) => ({
+      invoices: (await data.invoice.find({ sort: ["name"] })).records.map((one) => [one.name, "margin" in one]),
+      projects: await namesIn(data, "project"),
+    });
     export default definePlugin({ key: "survey", contributes: [
       reports, counter,
       defineHook("survey.look", { on: "invoice.create", at: "before", async run({ use }) {
@@ -57,13 +76,15 @@ const files = {
         params: { invoice: id("invoice") }, handle: async ({ params, data }) => data.invoice.get(params.invoice),
       }),
       route("GET /survey/hook", { handle: () => inHook }),
+      route("GET /survey/numbers", { runsAs: "survey.system", handle: all }),
+      route("GET /survey/open", { from: "anyone", runsAs: "survey.system", handle: all }),
     ] });`,
   ),
   ...plugin(
     "other",
     { routes: [{ name: "GET /other" }] },
     `import { definePlugin, route } from "@unpublished/sdk";
-    import { counter, reports } from "survey";
+    import { counter, reports } from "@example/survey";
     ${tried}
     export default definePlugin({ key: "other", contributes: [route("GET /other", { handle: async ({ use }) => [
       await tried(() => use(reports).invoices()), await tried(() => use(counter)), await tried(() => use({ ...reports }).invoices()),
@@ -71,7 +92,7 @@ const files = {
   ),
   "routes/app.ts": `import { route } from "@unpublished/sdk";
     // @ts-expect-error: it has no types.
-    import { counter, reports } from "survey";
+    import { counter, reports } from "@example/survey";
     ${tried.replace("(ask)", "(ask: () => unknown)").replace("(error)", "(error: any)")}
     export const own = route("GET /own", { handle: async ({ use }) => [
       await tried(() => use(reports as any)), await tried(() => use(counter as any)),
@@ -127,6 +148,22 @@ test("(S) a route of a plugin, and its service, read what both the caller and th
   ] as const) {
     assert.deepEqual(codeOf(await send("GET", `/survey/invoices/${id}`, { as })), [404, "data.not_found"]);
   }
+});
+
+test("(S) a route that the app has opened reads as the role of the plugin alone, for a member and for a stranger", async (t) => {
+  const { send, link, port } = await company(t);
+  const ofPlugin = {
+    invoices: [
+      ["First", false],
+      ["Kim's", false],
+    ],
+    projects: "access.denied",
+  };
+  // Tom may read projects and no invoices, and the plugin the other way round.
+  assert.deepEqual((await send("GET", "/survey/numbers", { as: tom })).json, ofPlugin);
+  const stranger = await link();
+  assert.deepEqual(JSON.parse((await get(port, "/survey/open", stranger)).body), ofPlugin);
+  assert.equal((await get(port, "/survey/numbers", stranger)).status, 401);
 });
 
 test("(S) only the code of a plugin finds what it keeps for itself, whoever else has imported it", async (t) => {

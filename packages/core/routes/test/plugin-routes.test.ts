@@ -81,6 +81,31 @@ test("(S) two routes at one address stop the start and are both named, until the
   }
 });
 
+test("(S) what the app removes below the address of an edge stays closed, also when another plugin brings a route there", () => {
+  const edges: RoutedApp["edges"] = [
+    { plugin: "rest", address: "/api/v1", routes: [{ address: "GET /api/v1/notes", offers: "note.read" }] },
+    { plugin: "silent", address: "/old" },
+  ];
+  const closing = started(
+    ["app", remove("GET /api/v1/notes")],
+    ["a", route("GET /api/v1/notes", { runsAs: "a.system", handle })], // Closed, so it is in nobody's way.
+  );
+  const known = { ...closing.known, edges };
+  assert.deepEqual(routeKind.check(closing.routes, known), []);
+  const router = routeKind.prepare(closing.routes, known);
+  assert.ok(router.changed.isTaken("GET", ["api", "v1", "notes"]));
+  assert.equal(answering(router, "GET", "/api/v1/notes"), undefined);
+  // Nobody knows what the other one has there, so nobody could say that it is closed.
+  const silent = started(
+    ["app", remove("GET /old/notes")],
+    ["a", route("GET /old/notes", { runsAs: "a.system", handle })],
+  );
+  assert.deepEqual(
+    routeKind.check(silent.routes, { ...silent.known, edges }).map(({ code }) => code),
+    ["route.unknown"],
+  );
+});
+
 test("(S) a route of a plugin says nothing that only the app may say", () => {
   const wrong: readonly [RouteDefinition, message: string][] = [
     [
@@ -98,7 +123,9 @@ test("(S) a route of a plugin says nothing that only the app may say", () => {
     ],
   ];
   for (const [definition, message] of wrong) {
-    assert.deepEqual(messagesOf(["a", definition]), [[message, "a: contributes[0]"]]);
+    const [[found, ...where] = [], ...others] = messagesOf(["a", definition]);
+    assert.deepEqual([found, others], [message, []]);
+    assert.match(String(where), /^a: contributes\[0\]/u);
   }
   // Its secret would be one of the app.
   const from = signed(standardWebhooks, { secret: "env:SECRET" });

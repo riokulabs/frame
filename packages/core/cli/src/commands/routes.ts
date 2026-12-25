@@ -72,11 +72,12 @@ const ruleInWords = ({ address, file, roles, hasCode, isForAll }: ShownRule, ind
 
 function oneOf(answer: CliAnswer<RoutesResult>, name: string): CliAnswer<RoutesResult> {
   const { result } = answer;
-  const found = result?.routes.filter((route) => route.name === name) ?? [];
-  if (result === null || found.length > 0) {
-    return { ...answer, result: result && { routes: found, closed: [], ofPlugins: [] } };
+  const routes = result?.routes.filter((route) => route.name === name) ?? [];
+  const closed = result?.closed.filter((route) => route.name === name) ?? [];
+  if (result === null || routes.length + closed.length > 0) {
+    return { ...answer, result: result && { routes, closed, ofPlugins: [] } };
   }
-  const names = result.routes.map((route) => route.name);
+  const names = [...result.routes, ...result.closed].map((route) => route.name);
   const close = closestName(name, names);
   return failed([
     {
@@ -112,7 +113,7 @@ export const routes: Command<RoutesResult> = {
   },
   inWords({ routes: all, closed, ofPlugins }) {
     return [
-      ...(all.length === 0 ? ["The app has no routes of its own."] : []),
+      ...(all.length === 0 && closed.length === 0 ? ["The app has no routes of its own."] : []),
       ...all.flatMap((route) => [
         `${safeText(route.name)} ${whereItIs(route)}, for ${whoMayCall(route)}${route.runsAs === null ? "" : `, runs as ${safeText(route.runsAs)}`}`,
         ...route.rules.map(ruleInWords),

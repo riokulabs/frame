@@ -59,6 +59,9 @@ function ofHook(definition: unknown): Readonly<Record<string, unknown>> {
 /** Whoever reads the manifest sees who may call it and what it may do. The code has that in `written`. */
 function ofRoute(definition: unknown): Readonly<Record<string, unknown>> {
   const route = stored(definition, "written") ?? definition;
+  if (route === "a getter") {
+    return { from: route }; // No manifest says that, so the difference is found.
+  }
   return {
     from: stored(route, "from"),
     who: stored(route, "who"),

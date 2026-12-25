@@ -44,11 +44,21 @@ export const changeKinds = [
   kindFor("remove", () => []),
 ];
 
+export const isBelowEdge = (address: RouteAddress, above: string): boolean =>
+  above === "/" ? address.parts.length === 0 : isBelow(address, above);
+
+/**
+ * The routes of plugins that the app can replace or remove. One below an address that a plugin answers by itself is none:
+ * a change there is for what already answers. Otherwise it would hit the wrong one, and what the app closed stayed open.
+ */
+export const replaceableIn = (routes: readonly KnownRoute[], edges: ChangedApp["edges"]): readonly PluginRoute[] =>
+  routes.flatMap(({ plugin, name, address }) =>
+    plugin === undefined || edges.some((edge) => isBelowEdge(address, edge.address)) ? [] : { plugin, name, address },
+  );
+
 export function problemsOfChanges(app: ChangedApp, routes: readonly KnownRoute[]): EntryProblem[] {
   // Those that a plugin brings as routes, and those that it answers by itself.
-  const brought = routes.flatMap(({ plugin, name, address }) =>
-    plugin === undefined ? [] : { plugin, name, address },
-  );
+  const brought = replaceableIn(routes, app.edges);
   const isBrought = new Set(brought.map(({ address }) => requestShapeOf(address)));
   const known = new Map(
     [...pluginRoutesIn(app.edges), ...brought].map((route) => [requestShapeOf(route.address), route]),
@@ -113,7 +123,7 @@ function notThere(
   );
 }
 
-export const isBelow = ({ parts }: Pick<RouteAddress, "parts">, above: string): boolean =>
+const isBelow = ({ parts }: Pick<RouteAddress, "parts">, above: string): boolean =>
   above
     .split("/")
     .filter(Boolean)

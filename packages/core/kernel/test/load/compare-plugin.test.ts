@@ -334,6 +334,11 @@ test("(S) the manifest states what each route may do, and an update that opens o
     differs(`${place}.from`, "a getter", "nothing"),
   ]);
 
+  const hidden = Object.defineProperty({ kind: "route", name: "POST /surveys" }, "written", { get: () => written });
+  assert.deepEqual(compare({ contributes: [hidden] }, { routes: [{ name: "POST /surveys" }] }), [
+    differs(`${place}.from`, "a getter", "nothing"),
+  ]);
+
   const oneSide = (field: string, name: string, isInCode: boolean) => {
     const what = field.slice(0, -1);
     return isInCode

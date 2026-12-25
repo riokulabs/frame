@@ -12,7 +12,14 @@ import {
 } from "@unpublished/contracts";
 import { actionOf } from "./action-of.ts";
 import { readRouteAddress, requestShapeOf } from "./address.ts";
-import { type ChangedApp, changedAddresses, isBelow, notesOnChanges, problemsOfChanges } from "./changes/changes.ts";
+import {
+  type ChangedApp,
+  changedAddresses,
+  isBelowEdge,
+  notesOnChanges,
+  problemsOfChanges,
+  replaceableIn,
+} from "./changes/changes.ts";
 import { isClosed, noteOnClosed, type OpenedByApp, uselessYes } from "./opened.ts";
 import { type KnownRoute, type RoutedModel, readRoute } from "./read-route.ts";
 import { makeRouter, type Router } from "./router.ts";
@@ -112,11 +119,11 @@ function readAll(entries: Entries, { model }: RoutedApp) {
  * any other from then on. `closed` are those that wait for a yes of the app. `changes` are those of addresses that a plugin
  * answers by itself.
  */
-function settled(routes: readonly KnownRoute[], { changes, opened }: RoutedApp) {
+function settled(routes: readonly KnownRoute[], { changes, opened, edges }: RoutedApp) {
   const changed = new Set(
     changes.filter(({ definition }) => definition.kind !== "extend").map(({ name }) => shapeOf(name)),
   );
-  const brought = routes.filter(({ plugin }) => plugin !== undefined).map(({ address }) => requestShapeOf(address));
+  const brought = replaceableIn(routes, edges).map(({ address }) => requestShapeOf(address));
   const gone = new Set(brought.filter((shape) => changed.has(shape)));
   const left = routes.flatMap((route) => {
     if (!gone.has(requestShapeOf(route.address))) {
@@ -242,9 +249,6 @@ const takenTwice = (routes: readonly KnownRoute[]): EntryProblem[] =>
     }));
 
 /** Nothing is below `/`. */
-const isBelowEdge = (address: KnownRoute["address"], above: string) =>
-  above === "/" ? address.parts.length === 0 : isBelow(address, above);
-
 /** What stands below the address of a plugin always goes to the plugin. */
 function takenByPlugin({ name, file, address, replaces }: KnownRoute, edges: RoutedApp["edges"]): EntryProblem[] {
   if (replaces) {
