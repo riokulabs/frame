@@ -50,8 +50,12 @@ const isResult = (value: unknown): value is RoutesResult =>
   has(value, { routes: listOf(isRoute), ofPlugins: listOf(isOfPlugin) });
 
 const namesIn = (roles: readonly string[]) => roles.map(safeText).join(", ");
-const whoMayCall = ({ isOpen, roles }: ShownRoute) =>
-  isOpen ? "anyone" : roles.length === 0 ? "every member" : `members with the role ${namesIn(roles)}`;
+const whoMayCall = ({ isOpen, roles, runsAs }: ShownRoute) =>
+  isOpen
+    ? `anyone${runsAs === null ? ", reads no records" : ""}`
+    : roles.length === 0
+      ? "every member"
+      : `members with the role ${namesIn(roles)}`;
 
 const ruleInWords = ({ address, file, roles, hasCode, isForAll }: ShownRule, index: number) =>
   [
