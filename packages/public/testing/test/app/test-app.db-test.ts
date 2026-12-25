@@ -7,10 +7,11 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { before, test } from "node:test";
 import { inspect } from "node:util";
+import type { ServiceDefinition } from "@unpublished/contracts";
 import { finishMigration, planMigration } from "@unpublished/database";
 import { inWords, lockApp } from "@unpublished/kernel";
 import { prepareApp, readModel } from "@unpublished/runtime";
-import { ActionError, type TestApp, testApp } from "@unpublished/testing";
+import { ActionError, fake, type TestApp, testApp } from "@unpublished/testing";
 import { folderWith, packages, setups, temporary } from "../support/folder.ts";
 import { databasesOfTheKit, line, setup } from "../support/relay.ts";
 
@@ -71,6 +72,32 @@ const errorOf = async (run: () => Promise<unknown>): Promise<Error & { code?: st
 let shared: TestApp;
 before(async () => {
   shared = await testApp(await appWith());
+});
+
+test("a stand-in takes the place of a service in its own app, and another app of the same folder keeps the real one", async (t) => {
+  const folder = await appWith({
+    "services/lateness.ts": `import { service } from "@unpublished/sdk";
+      export const lateness = service("lateness", ({ data }) => ({
+        async isLate(rental: string, today: string) { return (await data.rental.get(rental)).due as string < today; } }));
+      Object.assign(globalThis, { lateness });`,
+    "actions/late.ts": `import { boolean, defineAction, text } from "@unpublished/sdk"; import { lateness } from "../services/lateness.ts";
+      export const late = defineAction("rental.late", { summary: "Says whether a rental is late", risk: "low",
+        input: { rental: text({ required: true }) }, output: { late: boolean({ required: true }) },
+        async run(ctx, { rental }) { return { late: await ctx.use(lateness).isLate(rental, ctx.now.slice(0, 10)) }; } });`,
+  });
+  const isLate = async () => true;
+  for (const [fakes, expected] of [
+    [() => [], false],
+    // The first app has loaded the file, so the service is there.
+    [() => [fake((globalThis as unknown as { lateness: ServiceDefinition<object> }).lateness, { isLate })], true],
+    [() => [], false],
+  ] as const) {
+    const app = await testApp(folder, { fakes: fakes() });
+    t.after(() => app.close());
+    const { system } = await app.workspace();
+    const { id } = await system.run("rental.create", { name: "Zoé", due: "2999-01-05" });
+    assert.deepEqual(await system.run("rental.late", { rental: id }), { late: expected });
+  }
 });
 
 test("RFC 33 rules 13 and 15: system runs actions in a new workspace, and another one sees nothing of it", async () => {

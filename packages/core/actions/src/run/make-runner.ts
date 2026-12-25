@@ -3,6 +3,7 @@ import type { Access, Asker, Principal } from "@unpublished/access";
 import {
   type ActionDefinition,
   type Actions,
+  type AppServices,
   type DataAccess,
   type PluginContext,
   safeText,
@@ -70,6 +71,8 @@ export interface RunnerOptions {
   readonly hooks: readonly GivenHook[];
   /** Those that an action can enqueue. */
   readonly jobs?: JobInputs;
+  /** What `ctx.use` finds. Without it, the app has no services. */
+  readonly services?: AppServices;
   readonly access: Pick<Access, "ruleOf" | "everywhere">;
   readonly data: Pick<RecordStore, "attempt" | "at" | "missing" | "read">;
   /** Whoever asks, with the roles of now in the workspace of `at`. */

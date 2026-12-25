@@ -1,7 +1,7 @@
 // Puts a prepared app and its database together, for `runApp` and for tests (RFC 33 rule 10).
 import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner, type RunnerOptions } from "@unpublished/actions";
-import type { Page } from "@unpublished/contracts";
+import { type Page, type ServiceFake, serviceKind, withFakes } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
 import {
   type At,
@@ -37,6 +37,8 @@ export interface OpenOptions {
   /** Whoever asks, with the roles that they have now. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   readonly report: (entry: AppReport) => void;
+  /** Stand-ins for services, in a test. */
+  readonly fakes?: readonly ServiceFake[];
   /** For the marks of pages. Without them, no page says where the next one begins. */
   readonly markKeys?: Parameters<typeof makeFinder>[0]["markKeys"];
 }
@@ -109,7 +111,7 @@ const unfit = (problems: readonly { readonly message: string; readonly fix: stri
   new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
 
 function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]): Runner {
-  const { now, newIds, principalsOf, report, tokens, inOwnContext } = options;
+  const { now, newIds, principalsOf, report, tokens, inOwnContext, fakes = [] } = options;
   const show = errorShower(app.app);
   const made = makeRunner({
     ...{
@@ -119,6 +121,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
       byRoute: app.byRoute,
       hooks: app.hooks,
       jobs: app.jobs,
+      services: withFakes(app.entries.of(serviceKind), fakes),
       access: app,
       data,
       principalsOf,

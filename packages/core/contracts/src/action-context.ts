@@ -1,6 +1,7 @@
 // What the code of an action gets as `ctx` (RFC 23).
 import type { PluginContext } from "./capabilities.ts";
 import type { Data } from "./data-access.ts";
+import type { UseService } from "./services/services.ts";
 import type { Settings } from "./settings.ts";
 
 export interface ActionContext {
@@ -9,7 +10,8 @@ export interface ActionContext {
   /** Those of the plugin that the action belongs to. */
   readonly settings: Settings;
   readonly data: Data;
-  readonly use: PluginContext["use"];
+  /** Gives a service with the rights and inside the transaction of this action, or by its name what a plugin offers. */
+  readonly use: PluginContext["use"] & UseService;
   /** A new ID of version 7. Each try gets the same ones in the same order. */
   newId(): string;
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;

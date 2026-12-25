@@ -202,6 +202,20 @@ export {
 } from "./routes/routes.ts";
 export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
+export {
+  type AppServices,
+  isService,
+  makeUse,
+  noServices,
+  type ServiceDefinition,
+  ServiceError,
+  type ServiceFake,
+  type ServiceInput,
+  service,
+  serviceKind,
+  type UseService,
+  withFakes,
+} from "./services/services.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
 export type { AppMode } from "./state.ts";

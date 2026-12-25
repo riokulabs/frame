@@ -5,6 +5,7 @@ import type { ActionContext } from "../action-context.ts";
 import type { Data, ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
+import type { UseService } from "../services/services.ts";
 import type { OutputOf, StandardSchema } from "./standard-schema.ts";
 
 /** The types of the framework, or a schema of another library. */
@@ -79,6 +80,8 @@ export interface RouteInput<Of extends RouteTypes> {
   readonly newId: Changes<Of, ActionContext["newId"], undefined>;
   /** When the request began. */
   readonly now: Changes<Of, string, undefined>;
+  /** Gives a service that has the same `data` as this route. */
+  readonly use: UseService;
   /** Nothing, if nobody of this company is signed in. It gives no rights. */
   readonly who: Of["who"] extends "optional" ? RouteVisitor | undefined : undefined;
 }

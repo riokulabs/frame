@@ -27,7 +27,14 @@ const files = {
   "hooks/review.ts": `import { defineHook } from "@unpublished/sdk";
     export const review = defineHook("app.review", { on: "project.pay", at: "before",
       run: (ctx, { input }: any) => input.amount > 1000 ? { input: { ...input, review: true, reason: "large" } } : undefined });`,
-  "routes/projects.ts": `import { boolean, id, integer, reply, route, string } from "@unpublished/sdk";
+  "routes/projects.ts": `import { boolean, id, integer, reply, route, service, string } from "@unpublished/sdk";
+    export const runs = service("runs", ({ data }) => {
+      let count = 0;
+      return {
+        begin() { count += 1; },
+        end: (id: string, note: string) => data.project!.update(id, { note: note + count }),
+      };
+    });
     export const pay = route("POST /pay", {
       writes: ["project"], action: "project.pay",
       query: { reason: string() }, body: { amount: integer({ required: true }), review: boolean() },
@@ -71,13 +78,14 @@ const files = {
     export const swap = route("POST /swap/:one/:two", {
       writes: ["project"], action: "project.swap",
       body: { note: string() }, // The IDs are texts, so nobody has locked both of them in one order before.
-      async handle({ params, body, data }) {
+      async handle({ params, body, data, use }) {
+        use(runs).begin();
         await data.project.get(params.one, { lock: true });
         if (++holding === 2) both.resolve();
         await both.promise;
         const { note } = await data.project.get(params.two, { lock: true });
         body.note += "!";
-        await data.project.update(params.two, { note: (note ?? "") + body.note });
+        await use(runs).end(params.two, (note ?? "") + body.note);
         return holding;
       },
     });`,
@@ -184,7 +192,7 @@ test("(S) if its code fails in any way, nothing of it is saved, and the log says
   );
 });
 
-test("after a collision its code runs again from the start, with what was sent, and changes everything once", async (t) => {
+test("after a collision its code runs again from the start, with what was sent and services of its own, and changes everything once", async (t) => {
   const { send, make, all } = await company(t);
   const [one, two] = [await make(ana, "One"), await make(ana, "Two")];
   const swap = (from: string, to: string, body: object) => send("POST", `/swap/${from}/${to}`, { as: ana, body });
@@ -197,8 +205,8 @@ test("after a collision its code runs again from the start, with what was sent, 
   assert.ok(Math.max(...answers.map(({ json }) => json)) > 2);
   assert.deepEqual(await all(), {
     projects: [
-      ["One", "b!"],
-      ["Two", "a!"],
+      ["One", "b!1"],
+      ["Two", "a!1"],
     ],
     commits: [
       ["project.swap", ana],

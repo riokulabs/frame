@@ -35,13 +35,13 @@ export async function runChange(
   };
   const change: RouteFunction = async (ctx, values) => {
     [answer, unsendable] = [undefined, undefined];
-    const { data, now, run, later, newId } = ctx;
+    const { data, use, now, run, later, newId } = ctx;
     const given = {
       params: partOf(names.params, values),
       query: partOf(names.query, values),
       body: names.body && partOf(names.body, values),
     };
-    const value = await route.handle(Object.freeze({ ...given, data, now, run, later, newId }));
+    const value = await route.handle(Object.freeze({ ...given, data, use, now, run, later, newId }));
     try {
       const made = answerFrom(value);
       changes.check(made);

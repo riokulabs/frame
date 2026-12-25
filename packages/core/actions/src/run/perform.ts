@@ -1,7 +1,14 @@
 // Runs the code of an action once, inside a transaction (step 10 of RFC 23), and says what ends it.
 import { randomInt } from "node:crypto";
 import type { Asker, Principal } from "@unpublished/access";
-import { type ActionContext, type Actions, type CatalogAction, type Checked, safeValue } from "@unpublished/contracts";
+import {
+  type ActionContext,
+  type Actions,
+  type CatalogAction,
+  type Checked,
+  noServices,
+  safeValue,
+} from "@unpublished/contracts";
 import { DataError, type PartAccess } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
@@ -97,7 +104,15 @@ export async function perform(
   const over = new AbortController();
   const from = { action, bearers, level, signal: AbortSignal.any([signal, over.signal]) };
   const { ctx, collectionOf, end } = contextFor({
-    ...{ action, data: part.data, collections, settings, now, newId, later, late },
+    action,
+    data: part.data,
+    collections,
+    services: world.services ?? noServices,
+    settings,
+    now,
+    newId,
+    later,
+    late,
     run: (name, input) => call(from, name, input),
   });
   const code = ofRoute ?? world.run.get(action.name);

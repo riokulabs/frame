@@ -1,7 +1,14 @@
 // The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
 import type { Asker } from "@unpublished/access";
 import { CallFailed, type Runner } from "@unpublished/actions";
-import type { Failure, ReadAccess, ReadCollection, RouteVisitor } from "@unpublished/contracts";
+import {
+  type AppServices,
+  type Failure,
+  type ReadAccess,
+  type ReadCollection,
+  type RouteVisitor,
+  serviceKind,
+} from "@unpublished/contracts";
 import { makeRecordStore } from "@unpublished/data";
 import {
   type FindRoute,
@@ -51,6 +58,7 @@ export function findRouteIn(
   options: RouteOptions,
 ): FindRoute<Asker> {
   const router = app.entries.of(routeKind);
+  const services = app.entries.of(serviceKind);
   const recordsFor = open === undefined || app.database === undefined ? undefined : recordsOn(app, open);
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
   return (method, path) => {
@@ -65,6 +73,7 @@ export function findRouteIn(
         callFor(found, {
           ...options,
           collections,
+          services,
           nameInLog: loggedRoute(found.route, app.app),
           records: recordsFor?.(),
         }),
@@ -96,6 +105,7 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
 }
 
 interface CallOptions extends RouteOptions {
+  readonly services: AppServices;
   readonly collections: readonly string[];
   readonly nameInLog: string;
   /** Absent for an app without a database. It has no members, so only open routes get as far as this. */
@@ -104,7 +114,7 @@ interface CallOptions extends RouteOptions {
 
 function callFor(
   found: FoundRoute,
-  { collections, nameInLog, records, runner, show, report }: CallOptions,
+  { collections, services, nameInLog, records, runner, show, report }: CallOptions,
 ): RouteCall<Asker> {
   let ended: "answered" | "left" | undefined;
   let isReported = false;
@@ -128,7 +138,7 @@ function callFor(
         const caller = member &&
           records &&
           runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
-        return await runRoute(found, { request, life, collections, ...(caller && { caller }) });
+        return await runRoute(found, { request, life, collections, services, ...(caller && { caller }) });
       } catch (error) {
         const { failure, isFault, known } = whatFailed(error);
         if (isFault) {

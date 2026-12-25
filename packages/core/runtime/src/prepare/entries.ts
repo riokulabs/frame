@@ -1,14 +1,14 @@
 // The entries that the code of the app brings through the registry, checked and prepared. A new kind is added to the list
 // here, and no file that loads code changes.
 import type { Access } from "@unpublished/access";
-import type { EntryProblem, LoadedApp } from "@unpublished/contracts";
+import { type EntryProblem, type LoadedApp, serviceKind } from "@unpublished/contracts";
 import { type PreparedEntries, prepareEntries } from "@unpublished/kernel";
 import { type RoutedApp, routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
 import { rolesIn } from "./access.ts";
 import type { OwnCode } from "./own-code.ts";
 
-const kinds = [routeKind];
+const kinds = [routeKind, serviceKind];
 /** All that a file of the app can bring. The catalog and the access rules read theirs by themselves. */
 export const kindsOfApp = [
   ...["action", "hook", "job", "role", "restriction", "attribute"].map((kind) => ({ kind })),
@@ -31,7 +31,7 @@ export type EntriesResult =
 export function withDerived(entries: OwnCode["entries"]): OwnCode["entries"] {
   return entries.flatMap((entry) => {
     const kind = kinds.find((one) => one.kind === entry.kind);
-    const derived = kind?.derive(entry as Parameters<typeof kind.derive>[0]) ?? [];
+    const derived = kind?.derive(entry as never) ?? [];
     return [entry, ...derived.map((one) => ({ ...one, exportedAs: entry.exportedAs, isDerived: true as const }))];
   });
 }
