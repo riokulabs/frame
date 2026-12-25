@@ -16,7 +16,7 @@ export interface SingletonCode<Named extends References, Given extends object> {
    */
   readonly create: (secrets: { readonly [Name in keyof Named]: Secret }) => Given;
   /** Runs when the app stops, after everything that could use it. It gets the thing itself, and never a promise. */
-  readonly close?: (made: Awaited<NoInfer<Given>>) => unknown;
+  readonly close?: (made: Awaited<Given>) => unknown;
 }
 
 /** What `singleton` returns. Whoever prepares the app checks it. */

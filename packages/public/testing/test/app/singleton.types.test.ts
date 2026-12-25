@@ -23,16 +23,20 @@ const later = singleton("later", {
   create: async ({ url }) => new Client(url.reveal()),
   close: (client) => client.close(),
 });
+// `close` can stand elsewhere, with a type of its own.
+const close = (client: Client) => client.close();
+const elsewhere = singleton("elsewhere", { secrets, create: ({ url }) => new Client(url.reveal()), close });
 const plain = singleton("plain", { create: () => new Map<string, number>() });
 
 export async function used(use: UseService) {
   const length: number = await use(search).indices.create("tickets");
+  const same: number = await use(elsewhere).indices.create("tickets");
   const client = await use(later);
   const other: number = await client.indices.create("tickets");
   const number: number | undefined = use(plain).get("a");
   // @ts-expect-error: somebody forgot to wait.
   use(later).indices;
-  return [length, other, number];
+  return [length, same, other, number];
 }
 
 test("the client of a library keeps its type, and a stand-in needs only what the test uses", () => {

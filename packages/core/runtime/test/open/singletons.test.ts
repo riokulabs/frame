@@ -1,9 +1,12 @@
 // What an app makes once: when, how often, and when it is closed. The definitions are made up here, and the clock is moved.
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { type TestContext, test } from "node:test";
 import { type SecretReference, type SingletonDefinition, singleton } from "@unpublished/contracts";
 import { makeSingletons, type SingletonOptions } from "../../src/open/singletons.ts";
 
+/** Stands for a request that is running. */
+const request = new AsyncLocalStorage<string>();
 const never = () => new Promise<never>(() => {});
 const over = () => new AbortController().signal;
 const turn = () => new Promise((resolve) => process.nextTick(() => queueMicrotask(() => resolve(undefined))));
@@ -20,7 +23,7 @@ const appWith = (
 ) =>
   makeSingletons({
     failed,
-    ...{ known: new Set(known), secrets: new Map(), fakes, outsideRequests: (run) => run() },
+    ...{ known: new Set(known), secrets: new Map(), fakes, outsideRequests: (run) => request.exit(run) },
     show: () => ({ at: ["services/search.ts:1:1"] }),
   });
 const withClock = (t: TestContext) => t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -56,6 +59,16 @@ test("it is made once for everybody, and again at the next use if that failed", 
     assert.notEqual(await appWith([search]).give(search), await app.give(search));
     assert.equal(made, 2);
   }
+  // Whatever goes wrong in it later does not belong to the request that asked first.
+  const inside: unknown[] = [];
+  const seen = () => void inside.push(request.getStore());
+  const apart = singleton("apart", { create: () => ({ made: seen() }), close: seen });
+  const app = appWith([apart]);
+  await request.run("the first one", async () => {
+    app.give(apart);
+    await app.close(over());
+  });
+  assert.deepEqual(inside, [undefined, undefined]);
   const text = singleton("text", { create: () => "text" as unknown as object });
   assert.equal(await codeOf(() => appWith([text]).give(text)), "service.invalid");
   assert.equal(appWith([]).give(text), undefined);
