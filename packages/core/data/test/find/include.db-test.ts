@@ -136,7 +136,7 @@ test(`${engine}: rules 15 and 38: two relations come along, and a member needs t
   ]);
 });
 
-test(`${engine}: rule 38: a target that is hidden between the two statements is unavailable`, async (t) => {
+test(`${engine}: in an action, a target that is hidden between the two statements is unavailable`, async (t) => {
   const { database, find, saveIn, options } = await desk(t, roles);
   const elsewhere = await openDatabase(options);
   t.after(() => elsewhere.close(AbortSignal.timeout(2000)));
@@ -146,8 +146,9 @@ test(`${engine}: rule 38: a target that is hidden between the two statements is 
     elsewhere.transaction(acme, ({ build, run, workspaceId }) =>
       run(build.updateTable("customer").set({ name: "Red" }).where("workspace_id", "=", workspaceId)),
     );
+  // Outside of an action, both statements see the same moment.
   const { sent, result } = await counted(
-    database,
+    { read: database.transaction },
     (at) => find([member("blue")], { select: [], include: { customer: {} } }, { at }),
     rename,
   );
@@ -170,7 +171,7 @@ test(`${engine}: rules 15 and 18: a sorted page brings its targets along, with e
 
 /** How many statements a question sends, and the IDs that each one names. `after` runs once the first has its answer. */
 async function counted<T>(
-  database: Awaited<ReturnType<typeof desk>>["database"],
+  database: Pick<Awaited<ReturnType<typeof desk>>["database"], "read">,
   ask: (at: Session) => Promise<T>,
   after?: () => Promise<unknown>,
 ) {
