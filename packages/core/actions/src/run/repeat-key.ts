@@ -98,7 +98,11 @@ export const savedAnswer =
 
 /** Runs the action, unless an earlier request with the same key did. */
 export async function onlyOnce(run: () => Promise<ActionAnswer | Taken>, saved?: Saved): Promise<ActionAnswer> {
-  const answer = (await saved?.(false)) ?? (await run());
+  const first = await saved?.(false);
+  if (first !== undefined) {
+    return first;
+  }
+  const answer = await run();
   if (typeof answer !== "object") {
     return (answer === "there" ? await saved?.(false) : undefined) ?? failure("request.in_progress");
   }

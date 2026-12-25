@@ -26,7 +26,7 @@ export async function callRoute<Asker>(
   };
   let outcome: RouteOutcome | undefined;
   try {
-    outcome = await untilLeft(call, signal, () => call.answer(requestFor(request, running, limits, check), member));
+    outcome = await untilLeft(call, running, () => call.answer(requestFor(request, running, limits, check), member));
     if (running.isBrokenOff) {
       return; // It has another answer already, or none.
     }
@@ -52,14 +52,15 @@ export async function callRoute<Asker>(
  */
 function untilLeft(
   call: Pick<PassedToRoute<unknown>["call"], "end">,
-  signal: AbortSignal,
+  running: RunningRequest,
   answer: () => Promise<RouteOutcome>,
 ): Promise<RouteOutcome> {
+  const { signal } = running.exchange;
   return new Promise((resolve, reject) => {
     const leave = () => {
       call.end("left");
       // Nobody reads it, but a program that ended its own request still waits until there is an answer.
-      resolve({ failure: { code: "system.busy" } });
+      resolve({ failure: { code: running.codeIfOver } });
     };
     if (signal.aborted) {
       leave();
@@ -83,10 +84,11 @@ async function giveUp(outcome: RouteOutcome | undefined): Promise<void> {
 
 function requestFor(
   { method, query }: PassedToRoute<unknown>["request"],
-  { exchange }: RunningRequest,
+  running: RunningRequest,
   limits: BodyLimits,
   check: RouteRequest["check"],
 ): RouteRequest {
+  const { exchange } = running;
   const { bytes, json } = bodyOf(exchange.incoming, limits, () => exchange.goOn());
   const { "content-length": length, "transfer-encoding": pieces, "idempotency-key": given } = exchange.incoming.headers;
   const key = Array.isArray(given) ? given[0] : given; // The server refuses a request that has it twice.
@@ -94,6 +96,8 @@ function requestFor(
     query,
     check,
     ...(key !== undefined && { repeatKey: withoutQuotes(key) }),
+    run: (action, begin) =>
+      exchange.signal.aborted ? new Promise(() => {}) : running.run(action, key !== undefined, begin),
     async hasBody() {
       if (length !== undefined || pieces !== undefined) {
         return pieces !== undefined || Number(length) > 0;

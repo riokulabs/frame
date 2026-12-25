@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, kim, started, tom } from "../support/app-with-rest.ts";
+import { connected } from "../support/started-app.ts";
 
 const named = { name: "name", type: "string", required: true, personal: false };
 const files = {
@@ -56,7 +57,7 @@ const files = {
       async handle({ params, data }) {
         const { note } = await data.project.get(params.project, { lock: true });
         await data.project.update(params.project, { note: (note ?? "") + "held" });
-        console.log("holding");
+        console.log("waiting");
         await new Promise((goOn) => process.once("goOn" as never, goOn));
         return ["held"];
       },
@@ -176,7 +177,7 @@ test("(S) a request that is broken off while it saves, and sent again with its k
     ...{ method: "POST", signal: leaving.signal, headers: { ...headers, Authorization: `Bearer ${ana}` } },
   });
   const left = assert.rejects(first, { name: "AbortError" });
-  await said("holding");
+  await said("waiting");
   leaving.abort();
   await left;
   const second = send("POST", `/projects/${harbor}/hold`, { as: ana, headers });
@@ -260,6 +261,20 @@ test("after a collision its code runs again from the start, with what was sent a
       ["project.swap", ana],
     ],
   });
+});
+
+test("(S) whoever is broken off while a route changes a record hears that nobody knows the outcome, and not to send it again", async (t) => {
+  const { send, make, said, tell, port, ended } = await company(t);
+  const answer = send("POST", `/projects/${await make(ana, "Harbor")}/hold`, { as: ana });
+  await said("waiting\n");
+  tell("SIGTERM");
+  while ((await connected("127.0.0.1", port)) !== "ECONNREFUSED") {
+    // The process ends by itself after a while, so this ends too.
+  }
+  tell("SIGTERM"); // The second stop waits for nothing that still runs.
+  const { status, json } = await answer;
+  assert.deepEqual([status, json.code, json.retry], [503, "system.outcome_unknown", false]);
+  await ended; // Until then, it holds its transaction, and the database cannot go.
 });
 
 test("(S) the action of a route runs at its address alone", async (t) => {

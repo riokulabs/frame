@@ -1,6 +1,7 @@
 // What stands before a route of the app, and how its answer is sent.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import type { FindRoute, RouteMember, RouteOutcome, RouteRequest } from "@unpublished/http";
 import { RefusedAnswer } from "../../src/answer/answer.ts";
 import { failure, running } from "../support/app.ts";
@@ -148,6 +149,40 @@ test("a request that is broken off is closed at once, also while the code of its
   const { ask, events } = await withRoutes(t, { limits: { answer: 50 } }, () => new Promise(() => {}));
   assert.equal(failure(await ask("GET /hello")).body.code, "system.busy");
   assert.deepEqual(events, ["answer", "end"]);
+});
+
+test("whoever is broken off while a route changes something never hears that it can be sent again, and no change begins later", async (t) => {
+  const over = Promise.withResolvers<void>();
+  const begun: string[] = [];
+  const never = () => new Promise<never>(() => {});
+  const changing = async ({ run }: RouteRequest) => run("pay", never);
+  const { ask } = await withRoutes(t, { limits: { answer: 50 } }, changing);
+  const { code, retry } = failure(await ask("GET /hello")).body;
+  assert.deepEqual([code, retry], ["system.outcome_unknown", false]);
+  const late = await withRoutes(t, { limits: { answer: 50 } }, async ({ run }) => {
+    await over.promise;
+    return run("pay", () => {
+      begun.push("pay");
+      return never();
+    }).then(() => text("paid"));
+  });
+  assert.equal(failure(await late.ask("GET /hello")).body.code, "system.busy");
+  over.resolve();
+  await setImmediate();
+  assert.deepEqual(begun, []);
+});
+
+test("a program that ends its own request while a route changes something does not hear that it can be sent again", async (t) => {
+  const caller = new AbortController();
+  const { server } = await withRoutes(t, { limits: { closeDoor: 0 } }, async ({ run }) =>
+    run("pay", () => {
+      caller.abort();
+      return new Promise<never>(() => {});
+    }),
+  );
+  const asked = new Request("http://localhost/hello", { signal: caller.signal });
+  const answer = await server.fetch(asked, { address: "127.0.0.1" });
+  assert.equal(JSON.parse(await answer.text()).code, "system.outcome_unknown");
 });
 
 test("a server stops at once although the code of a route still runs whose caller has left", {
