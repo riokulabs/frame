@@ -1,6 +1,6 @@
 // `workspace create`: a new company in an app that serves many (RFC 35).
 import { createWorkspace } from "@unpublished/control-plane";
-import { fits, openDatabase, openDirectory, readHistory } from "@unpublished/database";
+import { fits, listFits, openDatabase, openDirectory, readHistory } from "@unpublished/database";
 import { addressOf } from "@unpublished/runtime";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
 import { databaseProblem } from "../database-problem.ts";
@@ -36,17 +36,25 @@ async function createAt(target: Target, folder: string, name: string): Promise<C
     return failed(connection.problems);
   }
   const address = addressOf(connection.core, false);
-  if (address?.controlName === undefined) {
+  if (address === undefined) {
     throw new TypeError("A setting of the database is missing, and nobody said so.");
   }
   const { controlName, ...records } = address;
   const database = await openDatabase({ ...records, max: 1 });
   try {
+    const list = controlName === undefined ? undefined : { ...records, name: controlName, max: 1 };
+    const elsewhere = await listFits(database, list);
+    if (elsewhere !== undefined) {
+      return failed([elsewhere]);
+    }
+    if (list === undefined) {
+      return failed([onlyOne]);
+    }
     const unfit = await fits(database, past.history);
     if (unfit !== undefined) {
       return failed([unfit]);
     }
-    const directory = await openDirectory({ ...records, name: controlName, max: 1 });
+    const directory = await openDirectory(list);
     const outcome = await createWorkspace(directory, database, name).finally(directory.close);
     if (!outcome.ok) {
       const { code, message } = outcome;
@@ -75,9 +83,6 @@ export const workspaceCreate: Command<Created> = {
     const read = await targetOfApp(folder);
     if (!read.ok) {
       return failed(read.problems);
-    }
-    if (read.target.control === undefined) {
-      return failed([onlyOne]);
     }
     try {
       return await createAt(read.target, folder, word);

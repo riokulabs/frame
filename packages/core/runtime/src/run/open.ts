@@ -12,6 +12,7 @@ import {
   DatabaseError,
   fits,
   type History,
+  listFits,
   type MigrationProblem,
   type NightlyWork,
   type NightProblem,
@@ -122,6 +123,11 @@ export function attemptsToOpen(
         });
         announcing = announce(database, history, processId, about);
         await announcing;
+        // Right behind the sign, and before anything is made: a list that is made here would hide the real one.
+        const elsewhere = await listFits(database, undefined);
+        if (elsewhere !== undefined) {
+          return { ok: false, problem: elsewhere };
+        }
         clock ??= clockOf(database, onSlowClock);
         if (!clock.isRight) {
           await clock.start(); // Once: the next attempt has the time already.

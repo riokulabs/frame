@@ -172,6 +172,23 @@ export async function releasesInUse(query: Query, engine: Engine): Promise<Reado
   return new Set((await query(text, [])).rows.map(({ migration }) => String(migration)));
 }
 
+export interface FoundProcess {
+  readonly id: string;
+  /** That of its computer, or its ID. */
+  readonly name: string;
+  /** It said nothing for a minute. It may still live. */
+  readonly isSilent: boolean;
+}
+
+/** All that did not take their row away. */
+export async function processesIn(query: Query, engine: Engine): Promise<readonly FoundProcess[]> {
+  const text = `SELECT id, name, CASE WHEN seen_at <= ${dialects[engine].ago(silentAfter)} THEN 1 ELSE 0 END AS silent
+    FROM sys_process`;
+  return (await query(text, [])).rows.map(({ id, name, silent }) => ({
+    ...{ id: String(id), name: String(name ?? id), isSilent: Number(silent) === 1 },
+  }));
+}
+
 export interface SilentProcess {
   readonly id: string;
   readonly release: string;

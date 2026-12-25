@@ -1,5 +1,12 @@
 // `key new tokens`: another key for the seals of tokens, so that nobody has to replace a token (RFC 63).
-import { type EndOfOldKeys, mayNotWrite, openTokenKeys } from "@unpublished/database";
+import {
+  type DatabaseOptions,
+  type EndOfOldKeys,
+  listFits,
+  mayNotWrite,
+  openDatabase,
+  openTokenKeys,
+} from "@unpublished/database";
 import { addressOf } from "@unpublished/runtime";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
 import { databaseProblem } from "../database-problem.ts";
@@ -65,6 +72,12 @@ const isAgreed = async ({ options, agrees }: CommandCall, target: Target, count:
     `This ends every key for tokens in ${target.name} but the new one. ${tokensIn(count)} will stop, and for 60 seconds nobody can make a new one.`,
   );
 
+/** Before anything is written: a key beside the wrong list would count for nobody. */
+async function listProblem(...[records, list]: [DatabaseOptions, DatabaseOptions | undefined]) {
+  const database = await openDatabase({ ...records, max: 1 });
+  return listFits(database, list).finally(() => database.close());
+}
+
 async function makeAt(call: CommandCall, target: Target, oldEnds: EndOfOldKeys): Promise<CliAnswer<Made>> {
   const connection = await target.connect();
   if (!connection.ok) {
@@ -74,7 +87,13 @@ async function makeAt(call: CommandCall, target: Target, oldEnds: EndOfOldKeys):
   if (address === undefined) {
     throw new TypeError("A setting of the database is missing, and nobody said so.");
   }
-  const table = await openTokenKeys(address);
+  const { controlName, ...records } = address;
+  const list = controlName === undefined ? undefined : { ...records, name: controlName };
+  const elsewhere = await listProblem(records, list);
+  if (elsewhere !== undefined) {
+    return failed([elsewhere]);
+  }
+  const table = await openTokenKeys(list ?? records, records);
   try {
     const stopped = oldEnds === "now" ? await table.countTokens() : null;
     if (stopped !== null && !(await isAgreed(call, target, stopped))) {

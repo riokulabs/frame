@@ -63,6 +63,7 @@ export {
   expand,
   type FillTask,
   fits,
+  listFits,
   type NightlyWork,
   type NightProblem,
   newIdAt,
