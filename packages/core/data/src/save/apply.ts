@@ -183,7 +183,7 @@ async function save(changing: Updating, about: About, { rule }: Changer, change:
     filled: compared.filter(({ differs }) => differs).map(({ filled }) => filled),
   });
   finals.changed({ collection, id, rule });
-  known.changed({
+  known.changed(collection, {
     ...{ ...current, version, editVersion: version },
     updated: { updatedAt: head.now, updatedBy: head.member ?? null },
     values: new Map(next.filled.map(({ field, value }) => [field, value as Json])),

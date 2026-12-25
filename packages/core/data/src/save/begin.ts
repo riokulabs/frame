@@ -41,6 +41,8 @@ interface Try extends Updating {
   readonly written: Map<string, WrittenRecord>;
   /** Everything that changes something goes through here, so that the history has all of it. */
   readonly during: <T>(work: () => Promise<T>) => Promise<T>;
+  /** Changes of one record come one after another, also if the code waits for none of them: each begins with the last. */
+  readonly inTurn: <T>(id: string, work: () => Promise<T>) => Promise<T>;
 }
 
 /** Begins each try with nothing in memory. `session` has to be that of a transaction. */
@@ -60,7 +62,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     const { during, end } = untilEnd();
     const late = new Set<string>();
     const locks = seen.noting(locksOf(place));
-    const own: Try = { ...place, head, history, locks, seen, finals, written, known, during, late };
+    const own: Try = { ...place, head, history, locks, seen, finals, written, known, during, inTurn: turns(), late };
     const save: Save = {
       part(part, bearers): PartAccess {
         let repeated = false;
@@ -211,15 +213,29 @@ function recordsOf(
 }
 
 const changed = (own: Try, about: About, values: RecordValues, seen: Seen) =>
-  own.during(async () => {
-    const version = await update(own, about, values, seen);
-    const current = own.known.afterChange(about.id);
-    if (current !== undefined) {
-      const { kind = "update" } = own.written.get(about.id) ?? {};
-      own.written.set(about.id, { kind, record: recordOf(about.collection, current) });
-    }
-    return { version };
-  });
+  own.during(() =>
+    own.inTurn(about.id, async () => {
+      const version = await update(own, about, values, seen);
+      const current = own.known.afterChange(about);
+      if (current !== undefined) {
+        const { kind = "update" } = own.written.get(about.id) ?? {};
+        own.written.set(about.id, { kind, record: recordOf(about.collection, current) });
+      }
+      return { version };
+    }),
+  );
+
+function turns(): Try["inTurn"] {
+  const last = new Map<string, Promise<unknown>>();
+  return (id, work) => {
+    const own = (last.get(id) ?? Promise.resolve()).then(work);
+    last.set(
+      id,
+      own.catch(() => {}),
+    );
+    return own;
+  };
+}
 
 const entryOf = ({ collection, id, filled }: NewRecord, part: number): RecordChange => ({
   ...{ collection, id, kind: "create", version: 1, part },

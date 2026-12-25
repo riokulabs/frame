@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Seen } from "@unpublished/contracts";
 import { openDatabase } from "@unpublished/database";
 import { engine } from "../support/database.ts";
-import { asked, changingDesk, code, conflict, later, needed, ticket } from "./support/changing.ts";
+import { asked, changingDesk, code, conflict, later, needed, refusedWith, ticket } from "./support/changing.ts";
 import { acme, ana, anaId, begun, idOf, member } from "./support/desk.ts";
 
 test(`${engine}: RFC 24 rules 10, 12, 13 and 15: a change needs the version of now, and the refusal says what changed`, async (t) => {
@@ -110,6 +110,34 @@ test(`${engine}: RFC 24 rules 17 and 35: a new record that the same action chang
     changes.map(({ kind, version, values }) => [kind, version, values?.["app.fld_title"]]),
     [["create", 1, [null, "b"]]],
   );
+});
+
+test(`${engine}: (S) after two changes of one record at the same moment, the next one begins with both of them`, async (t) => {
+  const { act, row, entries } = await changingDesk(t, { title: "a", team: "sales" });
+
+  await act(code(), async ({ data }) => {
+    const { update } = data("ticket");
+    await data("ticket").get(ticket, { lock: true });
+    await Promise.all([update(ticket, { title: "b" }), update(ticket, { team: "support" })]);
+    await update(ticket, { title: "a" });
+  });
+  const { title, team, version } = await row();
+  assert.deepEqual([title, team, version], ["a", "support", 2]);
+  assert.deepEqual(
+    (await entries()).map(({ values }) => values?.["app.fld_team"]),
+    [["sales", "support"]],
+  );
+});
+
+test(`${engine}: (S) the ID of a ticket is that of no customer, also after the ticket was changed`, async (t) => {
+  const { act } = await changingDesk(t);
+
+  const mixing = act(code(), async ({ data }) => {
+    await data("ticket").get(ticket, { lock: true });
+    await data("ticket").update(ticket, { title: "b" });
+    await data("customer").update(ticket, { name: "b" }, { version: 2 });
+  });
+  await assert.rejects(mixing, refusedWith("data.not_found"));
 });
 
 test(`${engine}: of two at the same moment, one is saved and the other hears of the version of now`, async (t) => {

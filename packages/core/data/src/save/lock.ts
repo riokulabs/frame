@@ -77,14 +77,16 @@ export async function loadNamed(
   const late = await lockOrLate(place, locks, changed);
   // Only now, with statements that begin after the lock: what somebody saved while this waited counts.
   const read = await readOnce(place, changed, late);
-  const others = named.filter((one) => one.id !== read?.id);
+  const isRead = ({ id, collection }: { readonly id: string; readonly collection: { readonly name: string } }) =>
+    id === read?.id && collection.name === read.collection.name;
+  const others = named.filter((_, index) => !isRead(records[index] as (typeof records)[number]));
   if ((await outOfReach(place.session, place, others)).length > 0) {
     throw notFound(); // It does not say which one, nor why.
   }
   const targets: Tested[] = [];
   for (const { collection, id, action: asked } of records) {
     if (asked !== undefined) {
-      targets.push(await checkAsked(place, { collection, id, asked }, id === read?.id ? read : undefined));
+      targets.push(await checkAsked(place, { collection, id, asked }, isRead({ id, collection }) ? read : undefined));
     }
   }
   const locked = changed.map(({ id }) => id).filter((id) => id !== late);
@@ -105,7 +107,7 @@ async function readOnce(
   if (first === undefined || collection === undefined || !isId(first.id) || first.id === late) {
     return undefined;
   }
-  if (changed.some(({ id }) => id !== first.id)) {
+  if (changed.some((one) => one.id !== first.id || one.collection.name !== collection.name)) {
     return undefined;
   }
   const current = await place.known.read({ collection, id: first.id });

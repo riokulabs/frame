@@ -17,28 +17,32 @@ export interface Known {
   /** Only for a record that is locked. Nothing if there is none with this ID. */
   read(about: About): Promise<Current | undefined>;
   /** What it is after a change that was written. */
-  changed(current: Current): void;
+  changed(collection: Collection, current: Current): void;
   /** What it is by now, if this try has changed it. */
-  afterChange(id: string): Current | undefined;
+  afterChange(about: About): Current | undefined;
 }
 
 export function knownIn({ tables, session }: Pick<Place, "tables" | "session">): Known {
+  /** With the collection: code can ask for a project with the ID of a ticket, and there is none. */
+  const nameOf = ({ collection, id }: About) => `${collection.name} ${id}`;
   const records = new Map<string, Current>();
   const changed = new Set<string>();
   return {
-    async read({ collection, id }) {
-      const current =
-        records.get(id) ?? (await currentOf({ session }, tableIn(tables, collection), id, collection.fields));
+    async read(about) {
+      const { collection, id } = about;
+      const known = records.get(nameOf(about));
+      const current = known ?? (await currentOf({ session }, tableIn(tables, collection), id, collection.fields));
       if (current !== undefined) {
-        records.set(id, current);
+        records.set(nameOf(about), current);
       }
       return current;
     },
-    changed(current) {
-      records.set(current.id, current);
-      changed.add(current.id);
+    changed(collection, current) {
+      const name = nameOf({ collection, id: current.id });
+      records.set(name, current);
+      changed.add(name);
     },
-    afterChange: (id) => (changed.has(id) ? records.get(id) : undefined),
+    afterChange: (about) => (changed.has(nameOf(about)) ? records.get(nameOf(about)) : undefined),
   };
 }
 
