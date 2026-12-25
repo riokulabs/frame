@@ -45,6 +45,8 @@ export interface SignOptions {
   /** The keys could not be read, although the sign was written. Called once for each time that this lasts. */
   readonly onKeysFailure?: (code: string) => void;
   readonly about?: ProcessAbout;
+  /** The database with the list of companies, if it is another one. No call reaches it either once the release is too old. */
+  readonly control?: Database;
   /** All processes together may open more connections than the database allows. Called once, and again if it gets worse. */
   readonly onManyConnections?: (found: ConnectionsFound) => void;
 }
@@ -73,6 +75,7 @@ const codeOf = (error: unknown): string => (error instanceof DatabaseError ? err
 
 class Signs implements SignsOfLife {
   readonly #pool: AppPool;
+  readonly #control: AppPool | undefined;
   readonly #engine: Database["engine"];
   readonly #options: SignOptions;
   readonly #limits: SignLimits;
@@ -88,6 +91,7 @@ class Signs implements SignsOfLife {
 
   constructor(database: Database, options: SignOptions, limits: SignLimits) {
     this.#pool = poolOf(database);
+    this.#control = options.control && poolOf(options.control);
     this.#engine = database.engine;
     this.#options = options;
     this.#limits = limits;
@@ -98,17 +102,20 @@ class Signs implements SignsOfLife {
 
   checkRelease(onTooOld: (problem: MigrationProblem) => void): void {
     this.#onTooOld = onTooOld;
-    this.#pool.checkBeforeUse(() => {
+    const check = () => {
       if (this.#isTooOld) {
         return Promise.reject(unavailable());
       }
       return this.#sinceSign.milliseconds < this.#limits.silentMs ? undefined : this.#signFirst();
-    });
+    };
+    this.#pool.checkBeforeUse(check);
+    this.#control?.checkBeforeUse(check);
   }
 
   async stop(): Promise<void> {
     clearInterval(this.#timer);
     this.#pool.checkBeforeUse(undefined);
+    this.#control?.checkBeforeUse(undefined);
     await this.#running?.catch(() => {});
   }
 
@@ -128,8 +135,9 @@ class Signs implements SignsOfLife {
       pool: { use: (run) => this.#pool.useBeside(run, giveUp.signal) },
     };
     const { history, processId, onFailure, clock, about } = this.#options;
+    const connections = this.#pool.mostConnections + (this.#control?.mostConnections ?? 0);
     try {
-      await announceOver(beside, history, processId, about && { ...about, connections: this.#pool.mostConnections });
+      await announceOver(beside, history, processId, about && { ...about, connections });
       const problem = this.#onTooOld && ((await this.#elsewhere(beside)) ?? (await fitsOver(beside, history)));
       if (problem !== undefined && endsProcess.has(problem.code) && !this.#isTooOld) {
         this.#isTooOld = true;

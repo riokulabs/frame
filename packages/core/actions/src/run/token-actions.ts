@@ -13,7 +13,12 @@ export interface ReplacedToken extends MadeToken {
 
 /** Each of them in the transaction that `save` began. The action of one that is missing stays closed. */
 export interface TokenActions {
-  readonly create?: (save: Save, by: Asker, token: NewToken) => Promise<MadeToken>;
+  readonly create?: (save: Save, by: Asker, token: NewToken, key: Uint8Array | undefined) => Promise<MadeToken>;
+  /**
+   * The key for the seal of a new token, if it stands in another database than the tokens. It is asked before the
+   * transaction: whoever holds a connection to one of the two never waits for the other.
+   */
+  readonly keyBefore?: () => Promise<Uint8Array | undefined>;
   /** Only for the member of the token, and only with its version of now (rules 17 and 18). */
   readonly replace?: (save: Save, by: Asker, change: TokenChange) => Promise<ReplacedToken>;
   /** Tests whether they may, once it has read whose token it is (rule 21). */
@@ -59,6 +64,18 @@ export const withoutVersion = ({ name }: CatalogAction, seen: Checked["seen"]): 
   name === "core.token.replace" && versionIn(seen) === undefined ? failure("data.version_required") : undefined;
 const versionIn = (seen: Checked["seen"]) => (seen !== undefined && "version" in seen ? seen.version : undefined);
 
+/** Nothing for every other action. */
+export async function tokenKeyBefore({ tokens }: World, action: CatalogAction): Promise<Uint8Array | undefined> {
+  if (kinds.get(action.name) !== "create" || tokens?.keyBefore === undefined) {
+    return undefined;
+  }
+  try {
+    return await tokens.keyBefore();
+  } catch (error) {
+    throw error instanceof DataError ? new Ended(failureOfData(error, action)) : error;
+  }
+}
+
 /** Step 10, in place of the code of an action. What the store refuses is said to whoever asks. */
 export async function changeToken(
   world: World,
@@ -73,6 +90,7 @@ export async function changeToken(
     readonly action: CatalogAction;
     readonly save: Save;
     readonly signal: AbortSignal;
+    readonly tokenKey?: Uint8Array | undefined;
   },
 ): Promise<OutputCheck> {
   try {
@@ -88,13 +106,17 @@ async function changed(
   by: Asker,
   { name }: CatalogAction,
   save: Save,
-  { values, seen }: Pick<Checked, "values"> & { readonly seen: Checked["seen"] },
+  {
+    values,
+    seen,
+    tokenKey,
+  }: Pick<Checked, "values"> & { readonly seen: Checked["seen"]; readonly tokenKey?: Uint8Array | undefined },
 ): Promise<object> {
   const { create, replace, stop } = tokens;
   const kind = kinds.get(name);
   if (kind === "create" && create !== undefined) {
     const token = values as unknown as NewToken;
-    return { ...(await create(save, by, token)), scope: token.scope };
+    return { ...(await create(save, by, token, tokenKey)), scope: token.scope };
   }
   const token = String(values["token"]);
   const version = versionIn(seen);

@@ -10,7 +10,7 @@ import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedFor, forEdges } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
-import type { OpenedDatabase } from "./open.ts";
+import type { ServedDatabase } from "./open.ts";
 import { inOwnContext, nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
 import { duringRequest, type RunsOn } from "./request-place.ts";
@@ -42,7 +42,7 @@ const named =
 /** Without a database an app has no workspace, so nobody gets as far as an edge. */
 export function edgesOf(
   app: PreparedApp,
-  open: OpenedDatabase | undefined,
+  open: ServedDatabase | undefined,
   services: AppServices,
   report: (entry: AppReport) => void,
   runsOn: (whose: RunsOn) => void,

@@ -36,7 +36,13 @@ export interface OpenProblem {
 }
 /** The database of a running app, and what the app keeps with it. */
 export interface OpenedDatabase extends AppKeys {
+  /** With the records, and with everything else of a company. */
   readonly database: Database;
+  /**
+   * With the list of companies, the keys for tokens, the accounts and the tries that are counted. In an app with one
+   * company it is the same as `database`. Nobody waits for one of the two while they hold a connection to the other.
+   */
+  readonly control: Database;
   /** Under which it is known that this process uses the release. */
   readonly processId: string;
   /** They say so again and again, until the database is closed. */
@@ -45,11 +51,20 @@ export interface OpenedDatabase extends AppKeys {
   readonly clock: DatabaseClock;
   /** Makes the months of the history and deletes old repeat keys, until the database is closed. */
   readonly nightly: NightlyWork;
-  /** The ID of the one workspace that the app has. */
-  readonly workspaceId: string;
+  /** The ID of the one workspace that the app has. Absent in an app with many. */
+  readonly workspaceId?: string;
   readonly tokens: TokenStore;
   /** For the seals of tokens and of sign-ins. */
   readonly tokenKeys: TokenKeys;
+}
+/** Until a request can say which company it is for, an app answers for one alone. */
+export type ServedDatabase = OpenedDatabase & Required<Pick<OpenedDatabase, "workspaceId">>;
+/** `attemptsToOpen` opens an app with many companies too, and no request reaches such a one yet. */
+export function servedOf({ workspaceId, ...open }: OpenedDatabase): ServedDatabase {
+  if (workspaceId === undefined) {
+    throw new TypeError("An app with many companies cannot answer requests yet.");
+  }
+  return { ...open, workspaceId };
 }
 export type Opened =
   | { readonly ok: true; readonly open: OpenedDatabase }
@@ -80,8 +95,11 @@ export interface OpenWatch {
   readonly onKeysFailure?: (code: string) => void;
 }
 
+/** For the few questions about who asks and in which company. One more stands beside them, as for the other database. */
+const controlConnections = 5;
+
 /** The commands work already. Without this, the app would answer for one company alone and hide the others. */
-const manyNotServed: OpenProblem = {
+export const manyNotServed: OpenProblem = {
   code: "settings.invalid_value",
   message: 'This release cannot serve several companies yet: "workspaces" of core is "many".',
   where: ['settings["core"]["workspaces"]'],
@@ -104,7 +122,13 @@ export function attemptsToOpen(
   }: OpenWatch = {},
 ): Attempts {
   const processId = randomUUID();
+  const { controlName, ...records } = options;
+  const ofControl =
+    controlName === undefined
+      ? undefined
+      : { ...records, name: controlName, max: Math.min(options.max ?? controlConnections, controlConnections) };
   let opening: Promise<Database> | undefined;
+  let openingControl: Promise<Database> | undefined;
   let announcing: Promise<void> | undefined;
   let clock: DatabaseClock | undefined;
   let signs: SignsOfLife | undefined;
@@ -112,19 +136,22 @@ export function attemptsToOpen(
   let nightly: NightlyWork | undefined;
   return {
     async attempt() {
-      if (options.controlName !== undefined) {
-        return { ok: false, problem: manyNotServed };
-      }
       try {
-        opening ??= openDatabase(options);
+        opening ??= openDatabase(records);
         const database = await opening.catch((error: unknown) => {
           opening = undefined;
           throw error;
         });
-        announcing = announce(database, history, processId, about);
+        openingControl ??= ofControl && openDatabase(ofControl);
+        const other = await openingControl?.catch((error: unknown) => {
+          openingControl = undefined;
+          throw error;
+        });
+        const control = other ?? database;
+        announcing = announce(database, history, processId, about, other);
         await announcing;
         // Right behind the sign, and before anything is made: a list that is made here would hide the real one.
-        const elsewhere = await listFits(database, undefined);
+        const elsewhere = await listFits(database, ofControl);
         if (elsewhere !== undefined) {
           return { ok: false, problem: elsewhere };
         }
@@ -132,25 +159,25 @@ export function attemptsToOpen(
         if (!clock.isRight) {
           await clock.start(); // Once: the next attempt has the time already.
         }
-        tokenKeys ??= new TokenKeyRing((isFirst) => tokenKeysOf(database, isFirst), onDamagedKey);
+        tokenKeys ??= new TokenKeyRing((isFirst) => tokenKeysOf(control, isFirst), onDamagedKey, other !== undefined);
         signs ??= startSigns(database, {
           ...{ history, processId, onFailure: onSignFailure, onKeysFailure, clock, tokenKeys },
           ...(about && { about }),
+          ...(other && { control: other }),
           ...(onManyConnections && { onManyConnections }),
         });
         const problem = await fits(database, history);
         if (problem !== undefined) {
           return { ok: false, problem };
         }
-        // With one workspace, the directory with the key stands in the database of the app.
         await tokenKeys.start();
         const tokens = makeTokenStore(database, tokenKeys);
-        const workspaceId = await makeWorkspace(options);
+        const workspaceId = other === undefined ? await makeWorkspace(records) : undefined;
         nightly ??= startNightlyWork(database, onNightProblem);
-        const own = { database, processId, clock, signs, nightly, workspaceId };
-        return { ok: true, open: { ...own, ...keys, tokens, tokenKeys } };
+        const own = { database, control, processId, clock, signs, nightly, tokens, tokenKeys };
+        return { ok: true, open: { ...own, ...keys, ...(workspaceId !== undefined && { workspaceId }) } };
       } catch (error) {
-        return { ok: false, problem: problemOf(error) };
+        return { ok: false, problem: problemOf(error, ofControl !== undefined) };
       }
     },
     async giveUp() {
@@ -160,7 +187,9 @@ export function attemptsToOpen(
           const lastSign = Promise.resolve(announcing)
             .catch(() => {})
             .then(() => Promise.all([signs?.stop(), nightly?.stop()]));
-          return leave({ database, processId }, AbortSignal.timeout(longestFarewell), lastSign);
+          // One that is still being opened is closed as soon as it is open, and nobody waits for that.
+          const control = openingControl?.catch(() => undefined);
+          return leave({ database, control, processId }, AbortSignal.timeout(longestFarewell), lastSign);
         },
         () => {}, // It was never open.
       );
@@ -176,7 +205,7 @@ export const leaveSoon = (open: OpenedDatabase): Promise<void> =>
 /** What goes on beside the requests. */
 const stopBeside = ({ signs, nightly }: OpenedDatabase) => Promise.all([signs.stop(), nightly.stop()]);
 
-/** The one of an app with a single customer is there from the first start (RFC 35 rule 6). No setting says "many" yet. */
+/** The one of an app with a single customer is there from the first start (RFC 35 rule 6). */
 async function makeWorkspace(options: AppDatabase): Promise<string> {
   const directory = await openDirectory({ ...options, max: 1 });
   try {
@@ -192,7 +221,13 @@ async function makeWorkspace(options: AppDatabase): Promise<string> {
 
 /** What is not done in time is broken off when the process ends. A row that is left counts as gone after a minute. */
 async function leave(
-  { database, processId }: Pick<OpenedDatabase, "database" | "processId">,
+  {
+    database,
+    control,
+    processId,
+  }: Pick<OpenedDatabase, "database" | "processId"> & {
+    readonly control: Database | Promise<Database | undefined> | undefined;
+  },
   signal: AbortSignal,
   lastSign: Promise<unknown>,
 ): Promise<void> {
@@ -205,11 +240,16 @@ async function leave(
   const isDone = lastSign
     .then(() => withdraw(database, processId))
     .catch(() => {})
-    .then(() => database.close(signal));
+    .then(() =>
+      Promise.all([
+        database.close(signal),
+        Promise.resolve(control).then((other) => (other === database ? undefined : other?.close(signal))),
+      ]),
+    );
   await Promise.race([isDone, isOver]);
 }
 
-function problemOf(error: unknown): OpenProblem {
+function problemOf(error: unknown, hasControl: boolean): OpenProblem {
   const where = ['settings["core"]'];
   if (error instanceof ListElsewhereError) {
     const fix = 'do that, or name the database of another app in "databaseName".';
@@ -226,7 +266,14 @@ function problemOf(error: unknown): OpenProblem {
   if (code === "database.unsupported_server") {
     return { code, message, where, fix: 'do that, or name another server in "databaseHost" and "databasePort".' };
   }
-  const settings = ["databaseHost", "databasePort", "databaseName", "databaseUser", "databasePassword"];
+  const settings = [
+    "databaseHost",
+    "databasePort",
+    "databaseName",
+    ...(hasControl ? ["controlDatabaseName"] : []),
+    "databaseUser",
+    "databasePassword",
+  ];
   return {
     code,
     message: `The database cannot be used now, so no plugin was started.${cause === undefined ? "" : ` The reason has the code ${cause.code}.`}`,

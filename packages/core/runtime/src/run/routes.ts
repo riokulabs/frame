@@ -45,7 +45,7 @@ import type { PreparedApp } from "../prepare/prepare.ts";
 import { countedAs } from "./counted-caller.ts";
 import { failureOf } from "./edge-context.ts";
 import { loggedRoute } from "./logged-route.ts";
-import type { OpenedDatabase } from "./open.ts";
+import type { ServedDatabase } from "./open.ts";
 import { asCompany } from "./queues.ts";
 import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
@@ -76,7 +76,7 @@ export interface RouteOptions {
 
 export function findRouteIn(
   app: PreparedApp,
-  open: OpenedDatabase | undefined,
+  open: ServedDatabase | undefined,
   options: RouteOptions,
 ): FindRoute<Asker> {
   const router = app.entries.of(routeKind);
@@ -166,7 +166,7 @@ export interface RequestRecords extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
 
-function recordsOn(app: PreparedApp, { database, clock }: OpenedDatabase): () => RequestRecords {
+function recordsOn(app: PreparedApp, { database, clock }: ServedDatabase): () => RequestRecords {
   const { model, actions } = app;
   const options = {
     model,
