@@ -74,8 +74,14 @@ A request that waits for something else, such as another server, holds no connec
 ### When it is refused
 
 12. Whoever waits 2 seconds for a connection is refused, as today. The time that a request waits by rule 5 is part of these 2 seconds.
-13. Whoever comes new waits 200 milliseconds at most if they would probably wait for more than 1 second. That is worked out when they come: how many wait in the line, divided by how many turns the line had in the last second. If somebody has been waiting in the line for less than a second, only that time counts, and in the first 200 milliseconds nobody waits shorter. Once it has begun, it goes on until the result is below 200 milliseconds or the line is empty. Jobs in the line do not count for this, and neither they nor requests of rule 9 wait shorter.
-14. Rule 13 needs three turns of the line within the last second. If there were fewer, the database may be the cause, or somebody who holds a connection for long. Then everybody waits 2 seconds, and [RFC 16](./0016-connections-and-transactions.md) rule 5 finds out.
+13. **Whoever comes new waits 200 milliseconds at most if they would probably wait for more than 1.5 seconds.** The probable wait is worked out when they come, from what happened since the line was last empty, and of that at most the last second:
+
+    ```
+    probable wait = how many wait in the line × that time ÷ connections that the line got in that time, at least 1
+    ```
+
+    Once the short wait has begun, it goes on until the probable wait is below 200 milliseconds or the line is empty. Jobs in the line do not count for this, and neither they nor requests of rule 9 wait shorter.
+14. Rule 13 needs that time to be 200 milliseconds or longer, and three connections in it that went to any lines, all counted together. If there were fewer, the database may be the cause. Then everybody waits 2 seconds, and [RFC 16](./0016-connections-and-transactions.md) rule 5 finds out. So a database that stands still for a moment gets nobody refused early, however much it did just before.
 15. The answer is `limit.exceeded` with the limit `core.turns` if another line asked within the last 60 seconds, and the own line has at least half of the connections, or more than another one that waits. It is the same for a company that is slowed down. Otherwise it is `system.busy`. For those who are not signed in and for new sign-ins, it is always `system.busy`. If the handler had begun already, it may have done something outside. Then the answer is `system.outcome_unknown`, unless the request is a `GET` or a `QUERY`, so that no program sends it again by itself.
 16. `Retry-After` is a random whole number from 1 to 5, and from 2 to 10 under rule 13. So not all come back at once.
 17. The answer names no other company and no number of one.
@@ -105,8 +111,9 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | Acme alone with 750 a second: finished, and the middle  | 251 a second, 2.0 s      | 252 a second, 0.23 s                  |
 
 - **The fifth that is kept free is a fifth less for the busy ones.** It stands idle as long as every company that asks has a connection, also with two busy companies. Beside Birch, Acme finished 192 requests a second in place of 240. Without it, a quarter of Birch's requests fail in the third case. This is the most expensive choice on this page, and only a full server pays it. Whoever wants it back sets `core.databaseConnections` from 10 to 13.
-- **A short wait hits a short wave as well.** For three seconds, three times too much is asked, and before and after it a few. Of all requests, 29 of 100 are refused, and 20 with a wait of 2 seconds for everybody.
-- **Programs that ask again at once hear "no" more often.** If 200 callers ask again as soon as they have their answer, each waits for less than half a second, and nobody is refused. With 1,000, the wait would be 2 seconds. Then 9 of 10 are refused after 0.2 seconds, and as many as before are finished. `Retry-After` tells them to wait.
+- **A short wait hits a short wave as well.** For three seconds, three times too much is asked, and before and after it a few. Of all requests, 30 of 100 are refused, and 21 with a wait of 2 seconds for everybody.
+- **Programs that ask again at once hear "no" more often.** If 600 callers ask again as soon as they have their answer, each waits for 1.2 seconds, and nobody is refused. With 1,000, the wait would be 2 seconds. Then 9 of 10 tries are refused after 0.2 seconds. 479 requests a second are finished in place of 510, and what the refusals themselves cost is not in this number. `Retry-After` tells such programs to wait.
+- **With very many companies, the short wait comes a little less often.** With three times too much from 250 companies, 13 of 100 refusals still take 2 seconds, because each line is often empty.
 - **Each server counts for itself.** With four servers, Acme has its share on each of them. To count together would cost a question for each request.
 - **While strangers ask too much, it is hard to sign in.** Whoever is not signed in yet stands in the same line. An invented cookie is enough for that. Those who are signed in notice nothing.
 - **`limit.exceeded` tells a company** that somebody else used the same server within the last minute. It does not say who, and strangers count too.
@@ -146,8 +153,8 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | 4   | The switch                                                                               | 2, RFC 63 (`sys_switch`)    |
 | 5   | Jobs: rule 22                                                                            | 1, the worker               |
 
-**How it is proven,** on both databases, with four servers: the first criterion of S-056.1; fifty changes of one record beside a quiet company; and three times too much for 60 seconds. There, 95 % of what the server can do with these rules is still finished, refusals take less than 300 ms after the first 2 seconds, and 5 seconds later everything is as before. And a server that one company has filled with 1,000 calls that wait for another server: a second company, which had not asked before, is not refused.
+**How it is proven,** on both databases, with four servers: the first criterion of S-056.1; fifty changes of one record beside a quiet company; and three times too much for 60 seconds, once from one company and once from 250. There, 95 % of what the server can do with these rules is still finished, after the first 2 seconds refusals take less than 300 ms, with 250 companies 8 of 10 of them, and 5 seconds later everything is as before. And a server that one company has filled with 1,000 calls that wait for another server: a second company, which had not asked before, is not refused. Of 500 callers who ask again at once, nobody is refused. And while a stranger keeps the line of those who are not signed in full, it is measured how often somebody can still sign in.
 
 ## Changes
 
-- 2026-12-25, rules 13 and 14: the short wait depends on how long somebody would probably wait, and no longer on whether somebody was waiting at every moment. A measurement with 200 callers who ask again at once showed 42 of 100 refused who had all been answered before. Both rules come with slice 2, because in one line for all, one company could shut out the others with them.
+- 2026-12-25, rules 13 and 14: the short wait depends on how long somebody would probably wait, and no longer on whether somebody was waiting at every moment. It begins above 1.5 seconds, because nobody has to be refused who gets a connection within 2. A measurement with 200 callers who ask again at once showed 42 of 100 refused who had all been answered before. Both rules come with slice 2, because in one line for all, one company could shut out the others with them.
