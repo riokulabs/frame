@@ -38,6 +38,11 @@ export const events = {
   "system.unexpected": { level: "error" },
   /** Something that does not keep the app from running. The code is in `error`. */
   "run.warning": { level: "warn" },
+  /**
+   * The code of a route or a plugin still runs 30 seconds after the end of its answer. From now on it does not count among
+   * the requests in progress any more, so the app takes more than `core.requestsAtOnce` says.
+   */
+  "request.runs_on": { level: "warn" },
   /** The app cannot use its database yet, and tries again. The code is in `error`. */
   "database.waiting": { level: "warn" },
   /** The app could not write that it is still running, and tries again. Once for each outage. The code is in `error`. */
