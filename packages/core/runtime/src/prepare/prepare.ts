@@ -88,7 +88,7 @@ export async function prepareApp(
   const own = await ran("code", () => readOwnCode(folder, kinds, onLoad));
   const stored =
     model.ok && past?.ok && loaded.ok
-      ? await ran("tables", () => databaseOf(loaded.app.core, model.value.model, past.history, forMigrations))
+      ? await ran("tables", () => databaseOf(loaded.app, model.value.model, past.history, forMigrations))
       : undefined;
   const failed = (steps: readonly Ended[], ...notRun: Step[]) => {
     const missed: Step[] = [

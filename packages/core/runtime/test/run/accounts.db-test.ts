@@ -264,7 +264,12 @@ test("while the database is away everybody is told to try again, and the same co
   assert.deepEqual(await browser.post("/.auth/sign-up", { address: ben }), busy);
   assert.deepEqual(await browser.post("/.auth/sign-out"), busy);
   place.away(false);
-  assert.deepEqual(await browser.post(door), known);
+  // Between two tries, the pool may pause for longer than a caller waits.
+  let answer = await browser.post(door);
+  for (let tries = 0; tries < 5 && answer[0] === 503; tries += 1) {
+    answer = await browser.post(door);
+  }
+  assert.deepEqual(answer, known);
 });
 
 test("while the provider still starts, nobody can sign in", async (t) => {

@@ -42,8 +42,11 @@ export interface Reporter {
   /** `known` stands in the text alone. */
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
   unknownProxy(): void;
+  unknownSender(): void;
   listening(server: HttpServer): void;
   running(server: HttpServer): void;
+  /** Somebody may ask now. Called for each request that a program hands in. */
+  answering(server: HttpServer): void;
   /** Waits until the log is written. */
   end(): Promise<void>;
 }
@@ -139,6 +142,9 @@ export class TerminalReporter implements Reporter {
     this.#log?.add("server.unknown_proxy");
   }
 
+  /** Every request comes over a connection here, and that has an address. */
+  unknownSender(): void {}
+
   listening({ window }: HttpServer): void {
     this.#log?.add("server.listening", portEntry(this.#prepared.app));
     if (window !== undefined && this.#window === undefined) {
@@ -161,6 +167,8 @@ export class TerminalReporter implements Reporter {
       this.#window.tell("app.running", start);
     }
   }
+
+  answering(): void {}
 
   async end(): Promise<void> {
     await Promise.all([this.#log?.end(), this.#window?.end()]);
@@ -199,6 +207,13 @@ function outputTo(target: LogTarget): Output {
   };
 }
 
+const senderUnknown = {
+  code: "server.sender_unknown",
+  message: "The app does not know from which address a request comes, so it cannot count what each sender does.",
+  where: ["app.fetch"],
+  fix: "hand in the address of the connection: app.fetch(request, { address }). Until then, such requests fail.",
+};
+
 /**
  * For a program that opened the app inside itself. Without a target for the log, only warnings and errors are written, to
  * standard error. Nothing goes to standard output.
@@ -209,6 +224,7 @@ export class ProgramReporter implements Reporter {
   readonly #hasTarget: boolean;
   /** Whether somebody reads standard error to see what is wrong. */
   readonly #writesText: boolean;
+  #hasLink = false;
 
   static async for(prepared: PreparedApp, target: LogTarget | undefined): Promise<ProgramReporter> {
     const { options, warnings } = await logOptionsFor(prepared);
@@ -260,9 +276,23 @@ export class ProgramReporter implements Reporter {
     this.#log.add("server.unknown_proxy");
   }
 
-  listening({ window }: HttpServer): void {
+  unknownSender(): void {
+    if (this.#writesText) {
+      write(2, inWords(senderUnknown));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("server.sender_unknown");
+    }
+  }
+
+  listening(server: HttpServer): void {
     this.#log.add("server.listening", portEntry(this.#app));
-    if (window !== undefined) {
+    this.answering(server);
+  }
+
+  answering({ window }: HttpServer): void {
+    if (window !== undefined && !this.#hasLink) {
+      this.#hasLink = true;
       write(2, `${window}\n`); // Without the link nobody gets in, and it must be in no log.
     }
   }

@@ -1,0 +1,57 @@
+# Keeps issues in order: labels from the form, one comment for what is missing, and "ready" or "blocked" from "Waits for".
+#
+# Once a day it looks at every open issue, and so repairs what an event has missed. Started by hand, it only prints what it
+# would change, unless you turn that off.
+#
+# It may write to issues. The text of an issue is read by the script and never stands in a "run".
+# scripts/check/workflows/workflows.test.ts fails when the events or the rights change.
+name: Issues
+
+on:
+  issues:
+    types: [opened, edited, reopened, closed, labeled, unlabeled]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      report:
+        description: Only print what it would change
+        type: boolean
+        default: true
+
+permissions: {}
+
+# A waiting run gives way to a newer one of the same kind, which reads the same issue. Each comment counts by itself.
+concurrency:
+  group: issues-${{ github.event.issue.number }}-${{ github.event.action }}-${{ github.event.comment.id }}
+  cancel-in-progress: false
+
+jobs:
+  issues:
+    # For GitHub, a comment on a pull request is one on an issue.
+    if: ${{ !github.event.issue.pull_request }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Fetch main
+        env:
+          TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --header "Authorization: Bearer $TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_WORKFLOW_SHA" | tar --extract --gzip --strip-components=1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Look at the issue, or at all of them
+        env:
+          TOKEN: ${{ github.token }}
+          REPORT: ${{ inputs.report && 'yes' || 'no' }}
+        run: node scripts/triage/triage.ts issue

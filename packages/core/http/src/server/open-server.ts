@@ -1,8 +1,8 @@
 // The server of an app: listens, checks each request, and hands on what passed (RFC 36 rules 1 to 6, 12 and 36).
-import type { IncomingMessage, Server } from "node:http";
+import type { Server } from "node:http";
 import type { Socket } from "node:net";
 import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
-import { problemOf, transmit } from "../answer/answer.ts";
+import { ConnectionExchange, type Exchange, problemOf } from "../answer/answer.ts";
 import {
   type Checked,
   type FindRoute,
@@ -13,10 +13,11 @@ import {
   type WorkspaceMismatch,
   type WorkspaceWays,
 } from "../checks/checks.ts";
-import { isProxy, proxiesOf, senderOf } from "../request/request.ts";
+import { makeCountedSender, proxiesOf, watchProxies } from "../request/request.ts";
 import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
 import { type Answered, type CallOptions, type Edge, type EdgeFault, makeCallEdge } from "./call-edge.ts";
 import { callRoute, type RouteFault } from "./call-route.ts";
+import { makeFetch, type RequestFrom } from "./fetch.ts";
 import { type ListenProblem, listen } from "./listen.ts";
 import { type BrokenOff, type RunningRequest, RunningRequests } from "./running-requests.ts";
 import { type How, makeStop, stopLimits } from "./stop.ts";
@@ -30,6 +31,11 @@ export type HttpReport =
   | BrokenOff
   /** A program in front of the app that `core.proxies` does not have. Once for each server. */
   | { readonly event: "server.unknown_proxy" }
+  /**
+   * A program handed in a request without the address of its sender, and something is counted for each sender. Once for each
+   * server. Each such request fails.
+   */
+  | { readonly event: "server.sender_unknown" }
   /** Nobody caught it. Without `request`, it is the server's own, such as a connection that the system could not accept. */
   | { readonly event: "system.unexpected"; readonly request?: string; readonly error: unknown };
 
@@ -76,6 +82,8 @@ export interface ServerOptions<Asker>
   readonly limits?: Partial<typeof defaults>;
 }
 export interface HttpServer {
+  /** The same answer as over a connection. It never rejects. A signal of the request that is aborted ends the work behind it. */
+  fetch(request: Request, from: RequestFrom): Promise<Response>;
   /** Gives the problem if it cannot. Call it once, and not after `stop`. */
   listen(): Promise<ListenProblem | undefined>;
   /** In development: the text with the link. For the window of the developer, and for no log. */
@@ -95,15 +103,12 @@ export type OpenedServer =
 function entranceOf<Asker>(options: ServerOptions<Asker>, body: CallOptions<Asker>["body"]) {
   const { core, inDevelopment, report } = options;
   const link = inDevelopment ? makeLink(core.port, core.allowOrigins) : undefined;
-  const proxies = proxiesOf(core.proxies ?? []);
   const signingIn =
     inDevelopment && options.signingIn
       ? makeSigningIn({
           ...{ ...options.signingIn, mode: "development", port: core.port },
           ...{ signUp: core.signUp ?? false, body, report },
-          // Without an address, the connection is gone. All of those count as one sender.
-          senderOf: ({ headers, socket }) =>
-            senderOf(socket.remoteAddress ?? "", headers["x-forwarded-for"]?.toString(), proxies),
+          senderOf: makeCountedSender({ proxies: proxiesOf(core.proxies ?? []), inDevelopment, report }),
         })
       : undefined;
   const signInCookies = [...options.signInCookies, ...(signingIn ? [signingIn.cookie] : [])];
@@ -128,25 +133,6 @@ function entranceOf<Asker>(options: ServerOptions<Asker>, body: CallOptions<Aske
   return { link, signingIn, signInCookies, check };
 }
 
-/**
- * Says once that a proxy is there which nobody named (RFC 47 rule 9). Until somebody does, everybody behind it has one
- * address, and a stranger with many wrong passwords would lock out all.
- */
-function watchProxies({ core, report }: Pick<ServerOptions<unknown>, "core" | "report">) {
-  const proxies = proxiesOf(core.proxies ?? []);
-  let isSaid = false;
-  return ({ headers, socket }: IncomingMessage): void => {
-    const { remoteAddress } = socket;
-    if (isSaid || headers["x-forwarded-for"] === undefined || remoteAddress === undefined) {
-      return;
-    }
-    if (!isProxy(remoteAddress, proxies)) {
-      isSaid = true;
-      report({ event: "server.unknown_proxy" });
-    }
-  };
-}
-
 /** A server that listens already. */
 export async function openServer<Asker>(options: ServerOptions<Asker>): Promise<OpenedServer> {
   const server = makeServer(options);
@@ -162,16 +148,16 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   const { link, signingIn, signInCookies, check } = entranceOf(options, body);
   let isRunning = false;
   let isStopping = false;
+  let isClosed = false;
   const callEdge = makeCallEdge<Asker>({ ...options, signInCookies, body });
   const requests = new RunningRequests(limits, report);
   const sockets = new Set<Socket>();
-  const seeProxy = watchProxies(options);
+  const seeProxy = watchProxies({ proxies: proxiesOf(core.proxies ?? []), report });
 
   async function respond(running: RunningRequest): Promise<void> {
     const { number, exchange } = running;
-    const { method = "", url = "", rawHeaders } = exchange.incoming;
-    const moment = { number, isRunning, isReady: isRunning && !isStopping };
-    const checked: Checked<Asker, Edge> = await check({ method, url, rawHeaders }, moment).catch((error: unknown) => {
+    const moment = { number, isRunning: isRunning && !isClosed, isReady: isRunning && !isStopping };
+    const checked: Checked<Asker, Edge> = await check(exchange, moment).catch((error: unknown) => {
       report({ event: "system.unexpected", request: number, error });
       return { answer: problemOf({ code: "system.unexpected" }, { request: number }) };
     });
@@ -186,22 +172,29 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     } else if (checked.signingIn !== undefined) {
       await signingIn?.answer(checked.signingIn, exchange, number);
     } else {
-      await transmit(exchange, checked.answer);
+      await exchange.send(checked.answer);
     }
+  }
+  function begin(exchange: Exchange): void {
+    seeProxy(exchange);
+    requests.begin(exchange, respond);
   }
   const servers: Server[] = [];
   const closesAtOnce = () => inDevelopment || !isRunning || servers.length === 0;
-  const stop = makeStop({ servers, sockets, requests, limits, closesAtOnce });
+  const onClosed = () => {
+    isClosed = true;
+  };
+  const stop = makeStop({ servers, sockets, requests, limits, closesAtOnce, onClosed });
   return {
     ...(link && { window: link.window() }),
+    fetch: makeFetch({ begin, report }),
     async listen() {
       const listening = await listen({
         host: core.host,
         port: core.port,
         inDevelopment,
         answer(incoming, response) {
-          seeProxy(incoming);
-          requests.begin(incoming, response, respond);
+          begin(new ConnectionExchange(incoming, response, limits.closing));
         },
         onConnection: (socket) => sockets.add(socket.once("close", () => sockets.delete(socket))),
         onError: (error) => report({ event: "system.unexpected", error }),

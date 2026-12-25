@@ -1,5 +1,5 @@
 // Lets a route of the app answer one request that passed the checks.
-import { headersOfAll, problemOf, transmit } from "../answer/answer.ts";
+import { headersOfAll, problemOf } from "../answer/answer.ts";
 import type { PassedToRoute, RouteOutcome } from "../checks/checks.ts";
 import type { RunningRequest } from "./running-requests.ts";
 
@@ -37,5 +37,5 @@ export async function callRoute<Asker>(
     outcome.failure === undefined
       ? { ...outcome, headers: { ...headersOfAll, ...outcome.headers } }
       : problemOf(outcome.failure, { request: number });
-  await transmit(exchange, { ...answer, headers: { ...answer.headers, ...headers } });
+  await exchange.send({ ...answer, headers: { ...answer.headers, ...headers } });
 }

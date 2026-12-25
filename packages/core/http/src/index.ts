@@ -11,6 +11,7 @@ export {
   makeServer,
   type OpenedServer,
   openServer,
+  type RequestFrom,
   type ServerOptions,
   type ServerSettings,
 } from "./server/server.ts";

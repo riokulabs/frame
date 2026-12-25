@@ -48,6 +48,8 @@ export function serve(
         reporter.failure("edge" in entry ? { plugin: entry.edge } : {}, show(entry.error));
       } else if (entry.event === "server.unknown_proxy") {
         reporter.unknownProxy();
+      } else if (entry.event === "server.sender_unknown") {
+        reporter.unknownSender();
       }
     },
     ...edgesOf(prepared, open, ({ action, error }) => reporter.failure({ action }, error)),

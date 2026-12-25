@@ -1,0 +1,97 @@
+// A program that has a server already hands its requests to the app: people sign in through it, and are counted by the
+// address that the program names.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { type TestContext, test } from "node:test";
+import { accountsOf, openDatabase } from "@unpublished/database";
+import { AppLife } from "../../src/run/app-life.ts";
+import { OpenedApp } from "../../src/run/create-app.ts";
+import { ProgramReporter } from "../../src/run/reporter.ts";
+import { envFile, unusedPort } from "../support/opened-app.ts";
+import { addressFor } from "../support/started-app.ts";
+import { setup } from "../support/watched-server.ts";
+import { appOf } from "./support/people-app.ts";
+
+const [ana, password] = ["ana@example.com", "the password of Ana"];
+const [office, home] = ["198.51.100.7", "2001:db8::7"];
+
+/** The app of a program, with Ana as a user, and the link that lets a developer in. */
+async function opened(t: TestContext) {
+  const folder = await appOf();
+  const { variables, name } = await addressFor(t, folder);
+  const port = await unusedPort();
+  const env = { APP__CORE__ENVIRONMENT: "development", APP__CORE__PORT: port, ...variables };
+  await writeFile(join(folder, ".env"), envFile(env));
+  assert.match(await readFile(join(folder, ".env"), "utf8"), /DATABASE_NAME/u);
+  const windows: string[] = [];
+  const life = new AppLife(folder, {
+    async reporterFor(prepared) {
+      const reporter = await ProgramReporter.for(prepared, { write: () => {} });
+      t.mock.method(reporter, "answering", ({ window = "" }) => windows.push(window));
+      return reporter;
+    },
+    listensFirst: false,
+  });
+  assert.deepEqual(await life.start(), { state: "running" });
+  const app = new OpenedApp(life);
+  t.after(() => app.close());
+  const database = await openDatabase({ ...setup, name });
+  t.after(() => database.close());
+  const accounts = accountsOf(database);
+  const user = await accounts.addUser(ana);
+  await accounts.setPassword(user, createHash("sha256").update(password).digest("hex"));
+  await app.fetch(new Request(`http://localhost:${port}/.ready`), { address: office });
+  const link = new URL(/http:\S+/u.exec(windows[0] ?? "")?.[0] ?? assert.fail("no link"));
+
+  /** Keeps its cookies like a browser. */
+  async function browser(address: string | undefined) {
+    const cookies = new Map<string, string>();
+    async function ask(path: string, body?: object) {
+      const headers = {
+        cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join("; "),
+        ...{ origin: link.origin, "content-type": "application/json" },
+      };
+      const init = body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) };
+      const answer = await app.fetch(new Request(`${link.origin}${path}`, init), { address });
+      for (const one of answer.headers.getSetCookie()) {
+        const [, key = "", value = ""] = /^([^=]+)=([^;]*)/u.exec(one) ?? [];
+        value === "" ? cookies.delete(key) : cookies.set(key, value);
+      }
+      const text = await answer.text();
+      const { data, code } = text.startsWith("{") ? JSON.parse(text) : {};
+      return [answer.status, data ?? code];
+    }
+    await ask(link.pathname);
+    return ask;
+  }
+  return { browser, user };
+}
+const signIn = "/.auth/sign-in";
+const door = "/api/door";
+const right = { address: ana, password };
+
+test("the cookie that signing in gives makes the next request somebody, and signing out ends it", async (t) => {
+  const { browser, user } = await opened(t);
+  const ask = await browser(office);
+  assert.deepEqual(await ask(door, {}), [401, "auth.required"]);
+  assert.deepEqual(await ask(signIn, right), [200, { user }]);
+  assert.deepEqual(await ask(door, {}), [404, "workspace.not_found"]); // Known, and no member of a workspace.
+  assert.deepEqual(await ask("/.auth/sign-out", {}), [200, { signedOut: true }]);
+  assert.deepEqual(await ask(door, {}), [401, "auth.required"]);
+});
+
+test("(S) too many wrong passwords close the address that the program names, and no other one", async (t) => {
+  const { browser, user } = await opened(t);
+  const [guesser, nobodyKnows, person] = [await browser(office), await browser(undefined), await browser(home)];
+  let answer: unknown[] = [];
+  let tries = 0;
+  for (; answer[0] !== 429 && tries < 200; tries += 1) {
+    answer = await guesser(signIn, { address: `person-${tries}@example.com`, password: "wrong" });
+  }
+  assert.deepEqual(answer, [429, "limit.exceeded"]);
+  assert.deepEqual(await guesser(signIn, right), [429, "limit.exceeded"]);
+  assert.deepEqual(await nobodyKnows(signIn, right), [200, { user }]); // It counts as this computer.
+  assert.deepEqual(await person(signIn, right), [200, { user }]);
+});

@@ -83,11 +83,11 @@ export {
   type CallOptions,
   DatabaseError,
   fromOther,
-  maximumValues,
   type Row,
   type Session,
   type Shape,
   stored,
+  TooManyValues,
   tryAgain,
   type Whole,
 } from "./transaction/transaction.ts";

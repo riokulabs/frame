@@ -1,70 +1,70 @@
-// What the printed commands of `create` need from outside: the packages, which nobody has published, and a database.
+// What the printed commands of `create` need from outside: the packages, which nobody can download yet, and a database.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
+import { existsSync, globSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { promisify } from "node:util";
+import { packAll } from "../../scripts/pack/pack-all.ts";
 
 const root = join(import.meta.dirname, "../..");
 const run = promisify(execFile);
-const ours = "@unpublished/";
 const manifestOf = async (folder: string) => JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
 
 const given = process.env["TEST_DATABASE"];
 assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
-const server: { engine: "postgres" | "mariadb"; port: number } = JSON.parse(given);
-export const { engine } = server;
+/** An empty database of the server, as a test of an app is told. */
+export const testSetup: { engine: "postgres" | "mariadb"; port: number } = JSON.parse(given);
+export const { engine } = testSetup;
 
-/**
- * What `npm install` does, without the network: each of our packages as it would be published, and only those that a
- * package.json names. Those of others are links to the ones of this repository.
- */
-export async function install(t: TestContext, app: string): Promise<void> {
-  const modules = join(app, "node_modules");
+const otherDriver = { postgres: "mariadb", mariadb: "pg" }[engine];
+
+/** The packages as people will get them. */
+export async function packages(t: TestContext): Promise<string> {
   const packed = await mkdtemp(join(tmpdir(), "packed-"));
   t.after(() => rm(packed, { recursive: true }));
-  const { dependencies, devDependencies } = await manifestOf(app);
-  const wanted = new Map<string, string>();
-  const outside = new Map(Object.keys(devDependencies).map((name) => [name, root]));
-  const need = async (names: readonly string[], from: string): Promise<void> => {
-    for (const name of names) {
-      if (!name.startsWith(ours)) {
-        outside.set(name, from);
-      } else if (!wanted.has(name)) {
-        const folder = await realpath(join(root, "node_modules", name));
-        wanted.set(name, folder);
-        await need(Object.keys((await manifestOf(folder)).dependencies ?? {}), folder);
-      }
+  assert.deepEqual((await packAll(packed)).problems, []);
+  return packed;
+}
+
+/** Where one of our packages has this one of others, which is a link to the same version. */
+async function installedHere(name: string): Promise<string> {
+  const places = [join(root, "node_modules", name), ...globSync(join(root, "packages/*/*/node_modules", name))];
+  const place = places.find((one) => existsSync(one));
+  assert.ok(place, `${name} is not installed in this repository`);
+  return realpath(place);
+}
+
+/**
+ * What `npm install` does, without the network: our packages as they were packed, and only those that a package.json names.
+ * Those of others are links to the ones of this repository. The driver of the other database is left out: an app has to run
+ * without it.
+ */
+export async function install(app: string, packed: string): Promise<void> {
+  const modules = join(app, "node_modules");
+  const { dependencies, devDependencies = {} } = await manifestOf(app);
+  const wanted = Object.keys({ ...dependencies, ...devDependencies });
+  for (const name of wanted) {
+    const to = join(modules, name);
+    if (existsSync(to) || name === otherDriver) {
+      continue;
     }
-  };
-  await need(Object.keys(dependencies), root);
-  const offline = { ...process.env, npm_config_offline: "true", npm_config_cache: join(packed, "cache") };
-  const { stdout } = await run("npm", ["pack", "--json", "--pack-destination", packed, ...wanted.values()], {
-    env: offline,
-  });
-  const files: { name: string; filename: string }[] = Object.values(JSON.parse(stdout));
-  assert.equal(files.length, wanted.size);
-  await Promise.all(
-    files.map(async ({ name, filename }) => {
-      await mkdir(join(modules, name), { recursive: true });
-      await run("tar", ["-xf", join(packed, filename), "-C", join(modules, name), "--strip-components=1"]);
-    }),
-  );
-  for (const [name, from] of outside) {
-    await mkdir(dirname(join(modules, name)), { recursive: true });
-    await symlink(await realpath(join(from, "node_modules", name)), join(modules, name));
-  }
-  await mkdir(join(modules, ".bin"));
-  for (const name of [`${ours}cli`, "typescript"]) {
-    for (const [command, file] of Object.entries<string>((await manifestOf(join(modules, name))).bin)) {
+    await mkdir(dirname(to), { recursive: true });
+    if (name.startsWith("@riokulabs/")) {
+      const [file = ""] = globSync(`${name.slice(1).replace("/", "-")}-[0-9]*.tgz`, { cwd: packed });
+      await mkdir(to);
+      await run("tar", ["-xf", join(packed, file), "-C", to, "--strip-components=1"]);
+      wanted.push(...Object.keys((await manifestOf(to)).dependencies ?? {}));
+    } else {
+      await symlink(await installedHere(name), to);
+    }
+    for (const [command, file] of Object.entries<string>((await manifestOf(to)).bin ?? {})) {
+      await mkdir(join(modules, ".bin"), { recursive: true });
       await symlink(join("..", name, file), join(modules, ".bin", command));
-      if (name !== "typescript") {
-        await chmod(join(modules, name, file), 0o755);
-      }
     }
   }
 }
@@ -80,7 +80,7 @@ const settingsOf = async (app: string): Promise<Record<string, string>> =>
 /** Runs in the container of the server that test:db started, as the image runs a script of its own. */
 async function inServer(script: string, variables: Record<string, string> = {}): Promise<string> {
   const { stdout: all } = await run("podman", ["ps", "--format", "{{.Names}} {{.Ports}}"]);
-  const line = all.split("\n").find((one) => one.includes(`127.0.0.1:${server.port}->`));
+  const line = all.split("\n").find((one) => one.includes(`127.0.0.1:${testSetup.port}->`));
   assert.ok(line, "the container of the server is not there");
   const names = Object.keys(variables).flatMap((name) => ["--env", name]);
   const args = ["exec", ...names, line.split(" ")[0] ?? "", "sh", "-c", script];
@@ -110,7 +110,7 @@ export async function startDatabase(t: TestContext, app: string): Promise<void> 
   await inServer(await readFile(join(app, "database-accounts.sh"), "utf8"), { DATABASE_NAME: name, ...passwords });
 
   const line = createServer((client) => {
-    const real = connect(server.port, "127.0.0.1");
+    const real = connect(testSetup.port, "127.0.0.1");
     client.on("error", () => {}).on("close", () => real.destroy());
     real.on("error", () => {}).on("close", () => client.destroy());
     client.pipe(real).pipe(client);

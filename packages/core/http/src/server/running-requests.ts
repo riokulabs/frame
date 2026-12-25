@@ -1,9 +1,8 @@
 // The requests that run now, and how one is broken off (RFC 36 rules 31, 38 and 41).
 import { randomBytes } from "node:crypto";
-import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import type { ActionAnswer } from "@unpublished/contracts";
-import { type Exchange, problemOf, transmit } from "../answer/answer.ts";
+import { type Exchange, problemOf } from "../answer/answer.ts";
 
 export interface BrokenOff {
   readonly event: "server.broken_off";
@@ -15,14 +14,14 @@ export interface BrokenOff {
 export interface Limits {
   /** Until a request without an answer is broken off, in milliseconds. */
   readonly answer: number;
-  /** For `closing` of the exchange. */
-  readonly closing: number;
 }
 
 const unknown = "system.outcome_unknown";
 
+export const newRequestNumber = (): string => randomBytes(16).toString("hex");
+
 export class RunningRequest {
-  readonly number = randomBytes(16).toString("hex");
+  readonly number = newRequestNumber();
   readonly exchange: Exchange;
   /** What a page of another address needs to read the answer. */
   headers: Readonly<Record<string, string>> = {};
@@ -31,15 +30,9 @@ export class RunningRequest {
   isBrokenOff = false;
   /** Those that succeeded, or have not ended. */
   readonly actions: string[] = [];
-  readonly #gone = new AbortController();
 
-  constructor(incoming: IncomingMessage, response: ServerResponse, closing: number) {
-    this.exchange = { incoming, response, signal: this.#gone.signal, closing };
-    response.once("close", () => {
-      if (!response.writableFinished) {
-        this.#gone.abort();
-      }
-    });
+  constructor(exchange: Exchange) {
+    this.exchange = exchange;
   }
 
   async run(action: string, hasKey: boolean, begin: () => Promise<ActionAnswer>): Promise<ActionAnswer> {
@@ -57,26 +50,18 @@ export class RunningRequest {
     }
   }
 
-  /** So that the other side sends nothing more over this connection. */
-  closeAfterAnswer(): void {
-    const { response } = this.exchange;
-    if (!response.headersSent) {
-      response.setHeader("connection", "close");
-    }
-  }
-
   /** Answers if nothing was sent yet. Otherwise it cuts the connection, so the other side sees that something is missing. */
   breakOff(): void {
-    const { response } = this.exchange;
+    const { exchange } = this;
     this.isBrokenOff = true;
-    this.#gone.abort();
-    if (response.headersSent) {
-      response.destroy();
-    } else if (!response.destroyed) {
+    exchange.abort();
+    if (exchange.hasBegun) {
+      exchange.cut();
+    } else if (!exchange.isCut) {
       const code = this.actions.length > 0 ? unknown : "system.busy";
       const answer = problemOf({ code }, { request: this.number, everyActionHadKey: this.everyActionHadKey });
       const headers = { ...answer.headers, ...this.headers };
-      transmit(this.exchange, { ...answer, headers }).catch(() => response.destroy());
+      exchange.send({ ...answer, headers }).catch(() => exchange.cut());
     }
   }
 }
@@ -95,36 +80,35 @@ export class RunningRequests {
   }
 
   /** `answer` has to finish when nothing more happens for the request. What it throws ends the connection. */
-  begin(incoming: IncomingMessage, response: ServerResponse, answer: (request: RunningRequest) => Promise<void>): void {
-    const request = new RunningRequest(incoming, response, this.#limits.closing);
+  begin(exchange: Exchange, answer: (request: RunningRequest) => Promise<void>): void {
+    const request = new RunningRequest(exchange);
     if (this.#isStopping) {
-      request.closeAfterAnswer();
+      exchange.closeAfterAnswer();
     }
     const timer = setTimeout(() => {
-      if (!response.headersSent) {
+      if (!exchange.hasBegun) {
         this.#breakOff([request]);
       }
     }, this.#limits.answer);
     this.#all.set(request, timer);
-    const closed = new Promise<void>((resolve) => response.once("close", resolve));
     const answered = answer(request).catch(() => {
       if (!request.isBrokenOff) {
-        response.destroy();
+        exchange.cut();
       }
     });
-    Promise.all([closed, answered]).then(() => this.#end(request));
+    Promise.all([exchange.closed, answered]).then(() => this.#end(request));
   }
 
   /** From now on, each answer closes its connection. */
   stopping(): void {
     this.#isStopping = true;
     for (const request of this.#all.keys()) {
-      request.closeAfterAnswer();
+      request.exchange.closeAfterAnswer();
     }
   }
 
   isOn(socket: Socket): boolean {
-    return [...this.#all.keys()].some(({ exchange }) => exchange.incoming.socket === socket);
+    return [...this.#all.keys()].some(({ exchange }) => exchange.isOn(socket));
   }
 
   /** Fulfilled when none runs. One that was broken off does not count, whatever its code still does. */
@@ -138,7 +122,7 @@ export class RunningRequests {
 
   /** One whose answer was given to the connection as a whole is left alone. */
   breakOffAll(): void {
-    this.#breakOff([...this.#all.keys()].filter(({ exchange }) => !exchange.response.writableEnded));
+    this.#breakOff([...this.#all.keys()].filter(({ exchange }) => !exchange.isAnswered));
     for (const request of this.#all.keys()) {
       this.#end(request);
     }

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { lockApp } from "@unpublished/kernel";
 
-const main = join(import.meta.dirname, "../packages/core/cli/dist/main.js");
+const main = join(import.meta.dirname, "../packages/core/cli/dist/command.js");
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   test(`RFC 26 rule 1: start runs until ${signal}, and ends with 0`, { timeout: 30_000 }, async () => {

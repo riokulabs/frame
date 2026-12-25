@@ -27,11 +27,13 @@ export interface StopOptions {
   readonly requests: RunningRequests;
   /** Nothing outside sends requests to it, or it was not running yet. So nobody has to learn first that it stops. */
   readonly closesAtOnce: () => boolean;
+  /** Called when nothing new is taken any more. */
+  readonly onClosed: () => void;
   readonly limits: StopLimits;
 }
 
 /** Each call can only make it faster. All of them finish when nothing is open any more. */
-export function makeStop({ servers, sockets, requests, closesAtOnce, limits }: StopOptions) {
+export function makeStop({ servers, sockets, requests, closesAtOnce, onClosed, limits }: StopOptions) {
   const doorIsClosed = Promise.withResolvers<void>();
   const timers: NodeJS.Timeout[] = [];
   let told = -1;
@@ -47,6 +49,7 @@ export function makeStop({ servers, sockets, requests, closesAtOnce, limits }: S
         socket.destroySoon(); // One that still has the end of an answer sends that first.
       }
     }
+    onClosed();
     doorIsClosed.resolve();
   }
 

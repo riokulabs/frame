@@ -1,0 +1,47 @@
+# Checks the title, the text, the issue and the target branch of a pull request.
+#
+# It runs beside CI, so that a change of the text alone does not run every test again.
+#
+# - It may only read, because it runs the script of the pull request, like CI does. A fork gets no more than that.
+# - What has to write stands in pull-request-labels.yml, which runs after this one, on main.
+# - It also runs in the merge queue. A check that main requires and the queue does not run would stop every merge.
+# scripts/check/workflows/workflows.test.ts fails when the events or the rights change.
+name: Pull request
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, closed]
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+# Only the last text counts.
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  pull-request:
+    name: pull request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Check the pull request
+        env:
+          TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          QUEUE: ${{ github.event.merge_group.head_ref }}
+        run: node scripts/triage/triage.ts check-pull

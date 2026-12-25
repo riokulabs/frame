@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { runIn } from "./support/guide.ts";
 import { startedDesk, visitor } from "./support/started-desk.ts";
 
-const main = "../node_modules/@unpublished/cli/dist/main.js";
+const main = "../node_modules/@unpublished/cli/dist/command.js";
 const steps = ["resolve", "migrate plan", "migrate finish --name=first", "migrate expand"];
 const byCommand = { prepare: steps.map((step) => `node ${main} ${step}`).join(" && "), start: [main, "start"] };
 

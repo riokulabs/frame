@@ -7,13 +7,14 @@ import {
   type ColumnType,
   callsOf,
   DatabaseError,
+  type Keeping,
   refused,
   unavailable,
 } from "../transaction/transaction.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
-import { certificateCode, codeAlone } from "./reason.ts";
+import { certificateCode, codeAlone, isMissing } from "./reason.ts";
 
 export type { Forms } from "@unpublished/contracts";
 
@@ -36,6 +37,8 @@ export interface DatabaseOptions {
    */
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
   readonly signal?: AbortSignal;
+  /** How the text of statements is kept. Absent: `compared`, for development and tests. */
+  readonly statements?: Keeping;
 }
 
 export interface Database extends Calls {
@@ -69,7 +72,7 @@ export interface Answer {
 export interface Connection {
   readonly query: Line["query"];
   works(): boolean;
-  /** Does not throw: when it cannot be cleaned within a second, it is broken off. */
+  /** Does not throw: when it cannot be cleaned within 5 seconds, like a statement, it is broken off. */
   clean(): Promise<void>;
   breakOff(): void;
   end(): Promise<void>;
@@ -84,11 +87,14 @@ export interface Pool {
   close(signal?: AbortSignal): Promise<void>;
 }
 
-const openMs = 5000;
+/** For the first connection. The pool opens the others without anybody who waits for that alone. */
+const firstMs = 5000;
+const openMs = 20_000;
+const cleanMs = 5000;
 const endMs = 1000;
 const drivers = {
-  postgres: { open: openPostgres, refusalOf: refusalInPostgres },
-  mariadb: { open: openMariadb, refusalOf: refusalInMariadb },
+  postgres: { name: "pg", open: openPostgres, refusalOf: refusalInPostgres },
+  mariadb: { name: "mariadb", open: openMariadb, refusalOf: refusalInMariadb },
 };
 const questions = {
   postgres: "SELECT current_setting('server_version_num') AS version, current_setting('server_encoding') AS encoding",
@@ -161,7 +167,7 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
     breakOff,
     works: () => !socket.destroyed,
     async clean() {
-      const limit = setTimeout(breakOff, endMs);
+      const limit = setTimeout(breakOff, cleanMs);
       // The MariaDB driver sends a statement in two steps, and would clean between them.
       const cleaned = Promise.allSettled(running).then(async () => (await line).clean());
       await unlessBroken(cleaned).catch(breakOff);
@@ -186,11 +192,11 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
   return { connection, ready: greet() };
 }
 
-/** A connection that was asked who it is, within the time of rule 1. */
-async function connect(options: DatabaseOptions, signal: AbortSignal | undefined): Promise<Connection> {
+/** A connection that was asked who it is, within `ms`. */
+async function connect(options: DatabaseOptions, ms: number, signal: AbortSignal | undefined): Promise<Connection> {
   signal?.throwIfAborted();
   const { connection, ready } = start(options);
-  const limit = setTimeout(connection.breakOff, openMs);
+  const limit = setTimeout(connection.breakOff, ms);
   signal?.addEventListener("abort", connection.breakOff);
   try {
     await ready;
@@ -201,6 +207,11 @@ async function connect(options: DatabaseOptions, signal: AbortSignal | undefined
     signal?.throwIfAborted();
     if (error instanceof DatabaseError) {
       throw error.code === "database.unsupported_server" ? error : unavailable(codeAlone(error.cause?.code));
+    }
+    if (isMissing(error)) {
+      throw new Error(
+        `The driver of the database is not installed. Run "npm install ${drivers[options.engine].name}".`,
+      );
     }
     throw unavailable(codeAlone(drivers[options.engine].refusalOf(error, "")?.code ?? certificateCode(error)));
   } finally {
@@ -214,8 +225,8 @@ async function connect(options: DatabaseOptions, signal: AbortSignal | undefined
  * has rules of its own for a server that is away.
  */
 export async function openPool(options: DatabaseOptions & { readonly triesAgain?: boolean }): Promise<Pool> {
-  const first = await connect(options, options.signal);
-  return poolOver((signal) => connect(options, signal), first, options);
+  const first = await connect(options, firstMs, options.signal);
+  return poolOver((signal) => connect(options, openMs, signal), first, options);
 }
 
 const pools = new WeakMap<Database, Pool>();
@@ -223,7 +234,7 @@ const pools = new WeakMap<Database, Pool>();
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
   const pool = await openPool(options);
-  const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool) };
+  const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool, options.statements) };
   pools.set(database, pool);
   return database;
 }
