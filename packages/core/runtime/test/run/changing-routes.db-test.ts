@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, kim, started, tom } from "../support/app-with-rest.ts";
+import { connected } from "../support/started-app.ts";
 
 const named = { name: "name", type: "string", required: true, personal: false };
 const files = {
@@ -16,7 +17,7 @@ const files = {
   // Ana may do everything, Tom only reads, and Kim sees and changes only what is hers.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
-    const changes = ["project.close", "project.fail", "project.swap", "project.pay"];
+    const changes = ["project.close", "project.fail", "project.swap", "project.pay", "project.hold"];
     export const lead = defineRole("lead", { grants: [
       ...["project.create", "project.read", "project.update", "team.create", "team.read", ...changes].map((right) => allow(right)) ] });
     export const reader = defineRole("reader", { grants: [allow("project.read"), allow("project.stamp")] });
@@ -74,6 +75,14 @@ const files = {
     export const stamp = route("POST /projects/:project/stamp", {
       writes: ["project.note"], action: "project.stamp", runsAs: "clerk", params: { project: id("project") },
       handle: ({ params, data }) => data.project.update(params.project, { note: "stamped" }).then(() => undefined),
+    });
+    export const hold = route("POST /projects/:project/hold", {
+      writes: ["project"], action: "project.hold", params: { project: id("project") },
+      async handle({ params, data }) {
+        await data.project.update(params.project, { note: "held" });
+        console.log("waiting");
+        await new Promise(() => {});
+      },
     });
     const both = Promise.withResolvers<void>();
     let holding = 0;
@@ -217,6 +226,20 @@ test("after a collision its code runs again from the start, with what was sent a
       ["project.swap", ana],
     ],
   });
+});
+
+test("(S) whoever is broken off while a route changes a record hears that nobody knows the outcome, and not to send it again", async (t) => {
+  const { send, make, said, tell, port, ended } = await company(t);
+  const answer = send("POST", `/projects/${await make(ana, "Harbor")}/hold`, { as: ana });
+  await said("waiting\n");
+  tell("SIGTERM");
+  while ((await connected("127.0.0.1", port)) !== "ECONNREFUSED") {
+    // The process ends by itself after a while, so this ends too.
+  }
+  tell("SIGTERM"); // The second stop waits for nothing that still runs.
+  const { status, json } = await answer;
+  assert.deepEqual([status, json.code, json.retry], [503, "system.outcome_unknown", false]);
+  await ended; // Until then, it holds its transaction, and the database cannot go.
 });
 
 test("(S) the action of a route runs at its address alone", async (t) => {

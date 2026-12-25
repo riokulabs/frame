@@ -235,7 +235,7 @@ function changesOf(
   runner: Runner,
   { workspaceId, asker }: RouteMember<Asker>,
   records: RequestRecords,
-  { repeatKey: key, check }: Pick<RouteRequest, "repeatKey" | "check">,
+  { repeatKey: key, check, run }: Pick<RouteRequest, "repeatKey" | "check" | "run">,
 ): RouteChanges {
   const from = { workspaceId, asker, cause: "request" } as const;
   return {
@@ -245,7 +245,7 @@ function changesOf(
       return runner.refusalFor({ ...from, action });
     },
     run: (action, input, change) =>
-      runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change),
+      run(action, () => runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change)),
     check,
   };
 }
