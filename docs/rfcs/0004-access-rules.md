@@ -41,7 +41,7 @@ export const needsAssignee = defineRestriction("ticket.close", {
 });
 ```
 
-All roles, restrictions and attributes live in `access/`.
+All roles, restrictions and attributes are code of the app, usually in `access/`.
 
 The `where` part looks like code but only builds a condition. The same condition runs in SQL, runs in memory and can be stored as JSON.
 

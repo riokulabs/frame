@@ -321,7 +321,7 @@ This page lists all 265 decisions with what each depends on and what it affects.
 | DEV-10 | Documentation ships inside packages and its examples run in CI                                    | Recommended | DEV-01, DEV-09                                 | AIN-13                                                 | 1   |
 | DEV-11 | Plugins publish as npm packages with prebuilt UI and no install scripts                           | Recommended | EXP-04, FND-04, DEV-03, FND-10, TRU-10         | DSN-09                                                 | 1   |
 | DEV-12 | The importer for other content systems moves schema and data and reports custom code              | Recommended | DAT-03, DAT-05, DAT-12, DEV-03, DAT-17, DAT-37 | None                                                   |     |
-| DEV-13 | Roles, restrictions and attributes live in access/                                                | Agreed      | DEV-02, AUT-01                                 | None                                                   |     |
+| DEV-13 | Roles, restrictions and attributes are code of the app, usually in access/                        | Agreed      | DEV-02, AUT-01                                 | None                                                   |     |
 | DEV-14 | Packages stand in groups, and the path says what may be imported; tests stand apart from the code | Recommended | FND-06, FND-18                                 | None                                                   |     |
 
 ## Shared rules
