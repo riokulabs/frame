@@ -238,3 +238,24 @@ test("RFC 24 rule 20: a state that code gives is told like all else that no defi
   assert.equal(report?.request, Object(answer).request);
   assert.deepEqual(app.data.saved, []);
 });
+
+test("one action names 1,000 events at most, also if its code catches the error", async () => {
+  const telling = (count: number) =>
+    defineAction("note.tell", {
+      ...{ summary: "Test", input: {}, output: {}, risk: "low", writes: ["note"], emits: ["note.told"] },
+      async run(ctx) {
+        const { id } = await ctx.data.note.create({ title: "a" });
+        for (let sent = 0; sent < count; sent += 1) {
+          try {
+            ctx.emit("note.told", id);
+          } catch {}
+        }
+        return {};
+      },
+    });
+  const enough = appOf({ definitions: [telling(1000)] });
+  assert.equal((await enough.run("note.tell", {})).ok, true);
+  const tooMany = appOf({ definitions: [telling(1001)] });
+  assert.equal(codeOf(await tooMany.run("note.tell", {})), "action.failed");
+  assert.deepEqual(tooMany.data.saved, []);
+});

@@ -5,24 +5,63 @@ import { test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { DatabaseError } from "@unpublished/database";
 import { databaseForRequest } from "../../src/run/request-database.ts";
-import { ana, started, stranger } from "../support/app-with-rest.ts";
+import { ana, kim, started, stranger } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
 
 const agent = { user: ana, roles: ["agent"], known: ["agent"] };
+
+/** The fewest of five times, because the app has something of its own to ask now and then. */
+async function fewest(statements: () => number, ask: (time: number) => Promise<void>): Promise<number> {
+  const taken: number[] = [];
+  for (let time = 1; time <= 5; time += 1) {
+    const before = statements();
+    await ask(time);
+    taken.push(statements() - before);
+  }
+  return Math.min(...taken);
+}
 
 test("a list over REST sends six statements: the member with the roles, the records, and what a transaction needs", async (t) => {
   const { send, database, workspace, statements } = await started(t);
   await addMember(database, workspace, agent);
   assert.equal((await send("POST", "/api/v1/tickets", { as: ana, body: { name: "Door" } })).status, 201);
-  const taken: number[] = [];
-  for (let request = 1; request <= 5; request += 1) {
-    const before = statements();
-    const { json } = await send("GET", "/api/v1/tickets", { as: ana });
-    assert.equal(json.records.length, 1);
-    taken.push(statements() - before);
+  const sent = await fewest(statements, async () => {
+    assert.equal((await send("GET", "/api/v1/tickets", { as: ana })).json.records.length, 1);
+  });
+  assert.ok(sent <= 6, String(sent));
+});
+
+const ofProjects = {
+  "schema/project.json": {
+    ...{ format: 1, id: "col_project", name: "project", plural: "projects", scope: "workspace" },
+    fields: [{ id: "fld_project_name", name: "name", type: "string", required: true, personal: false }],
+  },
+  // Kim sees and changes only what is hers, so each rule has a condition.
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
+    export const lead = defineRole("lead", { grants: [
+      allow("project.create"), allow("project.read"), allow("project.update")] });
+    export const guest = defineRole("guest", { grants: [
+      allow("project.create"), allow("project.read", own), allow("project.update", own)] });`,
+};
+
+test("a change of one record sends 18 statements in 2 transactions, also if each right has a condition", async (t) => {
+  const { send, database, workspace, statements } = await started(t, undefined, {}, ofProjects);
+  for (const [user, role] of [
+    [ana, "lead"],
+    [kim, "guest"],
+  ] as const) {
+    await addMember(database, workspace, { user, roles: [role], known: ["lead", "guest"] });
+    const { id } = (await send("POST", "/api/v1/projects", { as: user, body: { name: "Harbor" } })).json;
+    const sent = await fewest(statements, async (time) => {
+      const headers = { "If-Match": `"${time}"` };
+      const { status, json } = await send("PATCH", `/api/v1/projects/${id}`, {
+        ...{ as: user, headers, body: { name: `Harbor ${time}` } },
+      });
+      assert.deepEqual([status, json], [200, { id, version: time + 1 }]);
+    });
+    assert.ok(sent <= 18, `${role}: ${sent}`);
   }
-  // The app has something of its own to ask now and then.
-  assert.ok(Math.min(...taken) <= 6, String(taken));
 });
 
 test("(S) roles are looked up once in a transaction, and again in each new one: after a conflict, an action or a second", async (t) => {

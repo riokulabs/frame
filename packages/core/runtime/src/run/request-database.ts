@@ -1,9 +1,12 @@
 // The database as one request sees it. All that a request reads goes through this object: the member, the roles and the
 // records. So its questions share one transaction, and what a request costs can be limited in this one place.
 import type { Asker, Principal } from "@unpublished/access";
-import { atOf, type BearersIn, roleStore } from "@unpublished/data";
+import { type Beforehand, CallerLeft } from "@unpublished/actions";
+import { atOf, type BearersIn, type makeRecordStore, roleStore } from "@unpublished/data";
 import { type Database, readingOn, type Session } from "@unpublished/database";
 import { reached } from "./reached.ts";
+
+type Store = Pick<ReturnType<typeof makeRecordStore>, "answerOf" | "missing" | "read">;
 
 export interface RequestDatabase {
   /** Only `read` works. */
@@ -11,6 +14,8 @@ export interface RequestDatabase {
   memberOf(user: string, workspaceId: string): Promise<Asker | undefined>;
   /** With the roles that count in the transaction of a question. Each transaction looks them up once. */
   bearersOf(asker: Asker): BearersIn;
+  /** What an action asks before it begins, with a `store` on this database. */
+  beforehand(store: Store, at: { readonly workspaceId: string; readonly asker: Asker }): Beforehand;
   /** For an action: it needs a connection of its own, and what it saved has to be there for the next question. */
   renew(): Promise<void>;
   /** From then on, each question rejects. Code can keep what it got, and nobody would check its rights any more. */
@@ -21,6 +26,20 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
   const { read, renew, end } = readingOn(database, signal);
   /** They go with the transaction in which they were read, so a right that was taken away counts in none after it. */
   const known = new WeakMap<Session, { readonly asker: Asker; readonly bearers: readonly Principal[] }>();
+  const bearersOf: RequestDatabase["bearersOf"] = (asker) => async (session) => {
+    const before = known.get(session);
+    if (before?.asker === asker) {
+      return before.bearers;
+    }
+    const bearers = await roleStore.principalsOf(atOf(session), asker);
+    known.set(session, { asker, bearers });
+    return bearers;
+  };
+  const unlessLeft = <T>(question: Promise<T>): Promise<T> =>
+    question.catch((error: unknown) => {
+      // The server knows this reason, whatever failed because of it.
+      throw signal?.aborted ? new CallerLeft("The caller is gone.", { cause: signal.reason }) : error;
+    });
   return {
     database: {
       engine: database.engine,
@@ -44,15 +63,20 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
           return asker;
         }),
       ),
-    bearersOf: (asker) => async (session) => {
-      const before = known.get(session);
-      if (before?.asker === asker) {
-        return before.bearers;
-      }
-      const bearers = await roleStore.principalsOf(atOf(session), asker);
-      known.set(session, { asker, bearers });
-      return bearers;
-    },
+    bearersOf,
+    beforehand: ({ answerOf, missing, read: readAs }, { workspaceId, asker }) => ({
+      principals: () => unlessLeft(read(workspaceId, bearersOf(asker))),
+      answerOf: (...given) => unlessLeft(answerOf(...given)),
+      missing: (...given) => unlessLeft(missing(...given)),
+      read: (...given) => {
+        const records = readAs(...given);
+        return (name) => {
+          const collection = records(name);
+          return { ...collection, get: (...asked) => unlessLeft(collection.get(...asked)) };
+        };
+      },
+      end: renew,
+    }),
     renew,
     end,
   };
