@@ -267,13 +267,13 @@ test("(S) the action of a route runs only with the function of that route, and n
     input: { title: "a" },
   } as const;
   assert.equal(
-    codeOf(await runner.runRoute({ ...request, action: "note.outer" }, async () => undefined)),
+    codeOf(await runner.runRoute({ ...request, action: "note.outer" }, async () => ({ ok: true }))),
     "action.unknown",
   );
   assert.deepEqual(data.saved, []);
   const answer = await runner.runRoute(request, async (ctx, { title }) => {
     await ctx.data.note.create({ title });
-    return undefined;
+    return { ok: true };
   });
   assert.equal(answer.ok, true);
   assert.equal(data.saved.length, 1);

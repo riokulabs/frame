@@ -95,7 +95,7 @@ function requestFor(
   return {
     query,
     check,
-    ...(key !== undefined && { repeatKey: key }),
+    ...(key !== undefined && { repeatKey: withoutQuotes(key) }),
     run: (action, begin) =>
       exchange.signal.aborted ? new Promise(() => {}) : running.run(action, key !== undefined, begin),
     async hasBody() {
@@ -108,6 +108,12 @@ function requestFor(
     },
     json: () => outcomeOf(json()),
   };
+}
+
+/** `"k1"` and `k1` are one key, as over REST. Empty for a text that is neither. */
+function withoutQuotes(header: string): string {
+  const inQuotes = /^"((?:[ !#-[\]-~]|\\["\\])*)"$/.exec(header)?.[1];
+  return inQuotes?.replace(/\\(.)/g, "$1") ?? /^[!#-[\]-~]+$/.exec(header)?.[0] ?? "";
 }
 
 /** A body that cannot be taken is a refusal that the caller hears. Everything else that fails is thrown on. */

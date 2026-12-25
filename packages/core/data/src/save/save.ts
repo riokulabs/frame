@@ -13,6 +13,7 @@ export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
 export { collectionIn, isId, tableIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
+export { answersIn, claimKey, saveAnswer } from "./request-key.ts";
 export { refusalOf, rightBy } from "./rights.ts";
 export { refuseFixed } from "./transition.ts";
 export { checkSeen, hasVersion, openNames } from "./versions.ts";
@@ -125,11 +126,14 @@ export interface RequestKey {
   readonly key: string;
   /** The request has the cause `job`. Its key does not end after 24 hours, so that a job runs once (rule 52). */
   readonly ofJob: boolean;
+  /** When the request came. */
+  readonly now: string;
 }
 
 export interface Attempt {
   /** For the roles of the caller, which are read again. */
   readonly at: At;
+  /** Waits for somebody who is saving the same key. After "there" and "busy" the transaction can only end. */
   claimKey(key: RequestKey, inputHash: string): Promise<"new" | "there" | "busy">;
   saveAnswer(key: RequestKey, answer: Json): Promise<void>;
   begin(about: CommitHead): Save;
@@ -138,10 +142,15 @@ export interface Attempt {
 export interface RecordStore {
   /** Runs `work` in one transaction, and again after a collision. What it throws undoes everything (rule 51). */
   attempt<T>(workspaceId: string, work: (attempt: Attempt) => Promise<T>, signal: AbortSignal): Promise<T>;
+  /**
+   * What was saved with this key. With `wait`, it first waits for somebody who is saving it: "busy" if that takes too long.
+   * That is also the answer if a newer release of the app saved it.
+   */
   answerOf(
     workspaceId: string,
     key: RequestKey,
-  ): Promise<{ readonly inputHash: string; readonly answer: Json } | undefined>;
+    wait: boolean,
+  ): Promise<{ readonly inputHash: string; readonly answer: Json } | "busy" | undefined>;
   /** Gives the places in `named` of those that are not there for their readers (rule 53). */
   missing(
     workspaceId: string,

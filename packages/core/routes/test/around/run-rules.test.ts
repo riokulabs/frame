@@ -26,7 +26,7 @@ const accountant: RouteCaller = {
   roles: async () => ["accountant"],
   visitor: async () => ({ id: "1", name: "Ada" }),
   data: (() => ({ get: none, find: none, findOne: none, exists: none, count: none })) as unknown as RouteCaller["data"],
-  changes: { refusalFor: none, run: none, check: none },
+  changes: { refusalFor: none, run: none, isRepeatable: false, check: none },
 };
 const statuses: Readonly<Record<string, number>> = { "access.denied": 403 };
 
@@ -247,6 +247,24 @@ test("a rule cannot say no after the route may have changed something, unless th
     [409, 0],
   );
   assert.deepEqual(await saidBy([closed], open()), [409, 0]);
+});
+
+test("(S) at a repeat the route does not run, and still no rule can say that nothing has changed", async () => {
+  const definition = route("POST /a/:part", { writes: ["project"], action: "project.pay", handle: none });
+  const answer = JSON.stringify({ status: 200, headers: {}, body: "paid" });
+  const kept = { ok: true, output: { answer }, hidden: false, repeated: true } as const;
+  const refusal = (code: string) => ({ ok: false, code, message: "" }) as const;
+  for (const ended of [kept, refusal("request.in_progress"), refusal("request.replay_unavailable")]) {
+    const changes = { ...accountant.changes, refusalFor: async () => undefined, run: async () => ended };
+    for (const after of [() => reply("no", { status: 403 }), () => refuse("Too late.")]) {
+      const rule = around("*", async (_, next) => {
+        await next();
+        return after();
+      });
+      const { outcome } = await ask([rule], definition, "POST /a/x", { ...accountant, changes });
+      assert.deepEqual(outcome.failure, { code: "system.outcome_unknown" });
+    }
+  }
 });
 
 test("no rule runs for a token that may only read, where the route may change something", async () => {

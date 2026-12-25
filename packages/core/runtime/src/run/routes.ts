@@ -246,6 +246,7 @@ function changesOf(
     },
     run: (action, input, change) =>
       run(action, () => runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change)),
+    isRepeatable: key !== undefined,
     check,
   };
 }

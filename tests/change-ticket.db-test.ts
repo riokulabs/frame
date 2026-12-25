@@ -196,17 +196,14 @@ test("(S) RFC 24 rule 57: a hidden customer that is sent back as it was given st
   assert.equal((await row()).customer, kim);
 });
 
-test("a change with a repeat key is refused until keys are kept, and the version stays", async (t) => {
-  const { ask, make, everything } = await deskOf(t);
+test("(S) a change that comes twice with one repeat key is made once, and the version is a part of the request", async (t) => {
+  const { ask, make, row } = await deskOf(t);
   const id = await make("ticket", { title: "a" });
-  const before = await everything();
-  assert.equal(
-    codeOf(await ask("ticket.update", { id, version: 1, title: "b" }, { key: "k1" })),
-    "action.not_available",
-  );
-  assert.equal(
-    codeOf(await ask("ticket.close", { id, version: 1, reason: "done" }, { key: "k1" })),
-    "action.not_available",
-  );
-  assert.deepEqual(await everything(), before);
+  const change = (version: number) => ask("ticket.update", { id, version, title: "b" }, { key: "k1" });
+  assert.deepEqual(await change(1), saved({ id, version: 2 }));
+  // Without the key, this version would be an old one by now.
+  assert.deepEqual(await change(1), { ...saved({ id, version: 2 }), repeated: true });
+  assert.equal(codeOf(await change(2)), "request.key_reused");
+  const { title, version } = await row();
+  assert.deepEqual([title, version], ["b", 2]);
 });
