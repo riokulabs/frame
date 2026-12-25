@@ -146,7 +146,7 @@ async run(ctx, input) {
 ### For the package `actions`
 
 51. `attempt` runs its function in one `transaction` (RFC 16), and again after a collision as RFC 23 rule 26 says. It gives the function a new `Attempt` each time. What the function throws undoes everything. So a dry run ends by throwing.
-52. `claimKey` takes the row of a repeat key with `claim` (RFC 16 rule 70), and `saveAnswer` writes the answer into it. `answerOf` reads a saved one with its hash, outside of the transaction of the action. With `wait`, for rule 40 of RFC 23, it also finds out whether somebody is still saving this key. A row that is not saved yet cannot be read, so if there is none, `answerOf` tries `claim` in a short transaction of its own, which is always undone. `"new"` means that nobody has the key. After `"there"` it reads once more. `"busy"` it passes on. Without `wait`, for step 4, it only reads: step 8 waits anyway. It also gives `"busy"` if the row has a higher `form` (rule 60). The caller then hears `request.in_progress`. A row older than 48 hours counts as absent for all three, and `claimKey` deletes it first. For a key with `ofJob` neither is so, however old the row is: a job runs once, also when it is tried again after days (RFC 23 rule 39).
+52. `claimKey` takes the row of a repeat key with `claim` (RFC 16 rule 70), and `saveAnswer` writes the answer into it. `answerOf` reads a saved one with its hash, outside of the transaction of the action. With `wait`, for rule 40 of RFC 23, it also finds out whether somebody is still saving this key. A row that is not saved yet cannot be read, so if there is none, `answerOf` tries `claim` in a short transaction of its own, which is always undone. `"new"` means that nobody has the key. After `"there"` it reads once more. `"busy"` it passes on. Without `wait`, for step 4, it only reads: step 8 waits anyway. It also gives `"busy"` if the row has a higher `form` (rule 60). The caller then hears `request.in_progress`. A row older than 24 hours counts as absent for all three, and `claimKey` deletes it first. For a key with `ofJob` neither is so, however old the row is: a job runs once, also when it is tried again after days (RFC 23 rule 39).
 53. `missing` is for step 5 of RFC 23. It reads the named records before the transaction with the rule for reading of each of its `readers`, one statement for each collection and list of readers, and says which of them are missing, hidden or deleted, but not which of these it is. For `restore`, it looks among the deleted ones.
 54. `read` gives a before hook its `ctx.data`. Each call there is a `read` of RFC 16 by itself, so two calls can see two states.
 
@@ -316,7 +316,7 @@ export interface RequestKey {
   readonly action: string;
   readonly key: string;
   readonly ofJob: boolean; // the request has the cause `job`: rule 52
-  readonly now: string; // when the request came: all three functions count the 48 hours from it
+  readonly now: string; // when the request came: all three functions count the 24 hours from it
 }
 export interface Attempt {
   readonly at: At; // for the roles of the caller, read again
@@ -408,7 +408,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
 ## Left out
 
-- The events stand with their commit and go with it. Removing for good need not reach them, because they hold no values. The answers saved by RFC 23 end after 48 hours, and that of a job when the job goes.
+- The events stand with their commit and go with it. Removing for good need not reach them, because they hold no values. The answers saved by RFC 23 end after 24 hours, and that of a job when the job goes.
 - Deleting, what goes along or loses its link, restoring, reading the history, and removing for good: RFC 25.
 - Relations with `many`, files and links to any record. Rules 11 and 39 and `sys_record` leave room for them.
 - Merging, outside IDs and a program that says that it overwrites (S-068). `leads_to` and `'merged'` are there for them.
@@ -434,7 +434,7 @@ All of it on both databases, except where a rule speaks only of memory.
 | 56, 57   | A column and an option that the model does not have, before and after a change. A ticket with a hidden customer, saved as it was given, by a request and by code                                                                                                                                                                                                                     |
 | 58 to 60 | A row with `form` 2 in each of the four tables                                                                                                                                                                                                                                                                                                                                       |
 | 43, 55   | An event about the target, about one that the action moves out of reach, about a new, a deleted and a hidden record, one of another collection, and one from an action that changes nothing                                                                                                                                                                                          |
-| 51 to 54 | A function that fails twice with a collision. A key that is new, there and busy, and one after 48 hours, for a request and for a job. A hidden, a deleted and an unknown record beside one that is there: the places of the three                                                                                                                                                    |
+| 51 to 54 | A function that fails twice with a collision. A key that is new, there and busy, and one after 24 hours, for a request and for a job. A hidden, a deleted and an unknown record beside one that is there: the places of the three                                                                                                                                                    |
 | 49, 50   | A value `{ "large": "sha256:…" }` and the large value that it names: two hashes. A text of 8,192 bytes and one more. The same long text again after another one: one row for it. The 101st                                                                                                                                                                                           |
 
 **Tried so far,** on PostgreSQL 16 and MariaDB 11.8, the first two of the trials below. Both passed.
@@ -465,7 +465,6 @@ The marks were written before the first run:
 
 ## Changes
 
-- 2026-12-25, by RFC 23, rule 52: 48 hours in place of 24.
 - 2026-12-25, rule 43: at most 1,000 events in one action. Rule 52: `RequestKey` has `now`, so that all three functions count the 24 hours from one time.
 - 2026-12-23, rule 9: what holds for a transition. A grant for one cannot name fields, so testing them would refuse each transition that requires a field.
 - 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
