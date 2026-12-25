@@ -69,6 +69,14 @@ test("(S) a repeat of what is saved passes a full limit, takes no place further 
   const other = route("GET /other", { handle: () => "other" });
   const others = [await send(rules, other, "GET /other"), await send(rules, other, "GET /other")];
   assert.deepEqual([others[0]?.got, others[1]?.got], ["other", over]);
+  // Nor in the limit of the route itself: after three repeats, its second place is still free.
+  const own = payingApp(saved);
+  const one = [around("*", { limit: "1 per day" })];
+  const definition = pay({ limit: "2 per day" });
+  for (const some of [one, one, one, one, []]) {
+    await own.send(some, definition);
+  }
+  assert.equal(own.questions.filter((question) => question === "run").length, 2);
 });
 
 test("(S) a request that is not saved hears only of the full limit, whatever else is wrong with it", async () => {
