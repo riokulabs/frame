@@ -32,6 +32,7 @@ export interface ActionCode<I extends Shapes, O extends Shapes> {
 
 /** What `defineAction` returns. `never` lets a list hold different actions. */
 export interface ActionDefinition extends Omit<ActionCode<Shapes, Shapes>, "risk" | "run"> {
+  readonly kind: "action";
   readonly name: string;
   readonly risk: Level | ((of: never) => Level);
   run(ctx: ActionContext, input: never): Promise<unknown>;
@@ -41,7 +42,7 @@ export function defineAction<const I extends Shapes, const O extends Shapes>(
   name: string,
   code: ActionCode<I, O>,
 ): ActionDefinition {
-  return noteDefinition("action", name, copyWith(code, { name }) as unknown as ActionDefinition);
+  return noteDefinition("action", name, copyWith(code, { kind: "action", name }) as unknown as ActionDefinition);
 }
 
 /** Copies the entries of `given` without running a getter, which whoever checks it then refuses. `own` wins. */

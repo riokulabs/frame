@@ -27,7 +27,6 @@ export {
   type RuleRecord,
   readRule,
   related,
-  watchRules,
 } from "./access/access.ts";
 export type {
   ActionCodeName,

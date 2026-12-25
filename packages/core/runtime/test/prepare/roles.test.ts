@@ -10,7 +10,7 @@ import { address, appWith, example, migrated, noServer, stopWhenItWaits } from "
 const contracts = join(import.meta.dirname, "../../../contracts");
 const imports = 'import { allow, defineRestriction, defineRole } from "@unpublished/contracts";\n';
 const action = (name: string, more: string) =>
-  `export const ${name} = { name: "ticket.${name}", summary: "x", input: {}, output: {}, run() {}, ${more} };`;
+  `export const ${name} = { kind: "action", name: "ticket.${name}", summary: "x", input: {}, output: {}, run() {}, ${more} };`;
 
 async function app(files: Readonly<Record<string, unknown>> = {}): Promise<string> {
   const folder = await appWith({ ...example, "package.json": { type: "module" }, ...files });

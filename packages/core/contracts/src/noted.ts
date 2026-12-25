@@ -26,11 +26,11 @@ export function makeNotes<T>(): Notes<T> {
   };
 }
 
-/** What `defineAction`, `defineHook`, `defineJob` or `route` gave. Nobody has checked it yet. */
+/** What one of the `define` functions or `route` gave. Nobody has checked it yet. */
 export interface Defined {
-  readonly kind: "action" | "hook" | "job" | "route";
+  readonly kind: "action" | "hook" | "job" | "route" | "role" | "restriction" | "attribute";
   readonly definition: object;
-  /** The name of an action or a job, the ID of a hook, or the address of a route. */
+  /** The ID of a hook, the address of a route, the right of a restriction, and otherwise the name. */
   readonly name: unknown;
 }
 const definitions = makeNotes<Defined>();

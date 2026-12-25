@@ -7,7 +7,7 @@ import { type Environment, type LoadOptions, loadApp, type PreparedEntries } fro
 import { accessOf, rolesIn } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
-import { type EntriesResult, entriesOf, kinds } from "./entries.ts";
+import { type EntriesResult, entriesOf, kindsOfApp } from "./entries.ts";
 import { readOwnCode } from "./own-code.ts";
 import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
@@ -85,7 +85,7 @@ export async function prepareApp(
   };
   const options = { read: read.app, required, outside, forMigrations, onMode, ...(onLoad && { onLoad }) };
   const loaded = await ran("plugins", () => loadApp(folder, environment, options));
-  const own = await ran("code", () => readOwnCode(folder, kinds, onLoad));
+  const own = await ran("code", () => readOwnCode(folder, kindsOfApp, onLoad));
   const stored =
     model.ok && past?.ok && loaded.ok
       ? await ran("tables", () => databaseOf(loaded.app, model.value.model, past.history, forMigrations))
@@ -112,8 +112,7 @@ export async function prepareApp(
     actions &&
     (await ran("access", () => {
       const rules = accessOf({
-        ...{ model: model.value.model, catalog: actions, own: own.code.access },
-        ...{ made: own.code.made, actions: own.code, testRole },
+        ...{ model: model.value.model, catalog: actions, own: own.code.entries, testRole },
         ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
         areSecretsRead: outside,
       });
@@ -128,7 +127,7 @@ export async function prepareApp(
   const value = {
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
     ...{ entries: access.entries, notes: access.notes },
-    roles: rolesIn(own.code.access),
+    roles: rolesIn(own.code.entries),
     ...(database === undefined ? {} : { database }),
     notFollowed: loaded.notFollowed,
     notChecked: isCompared ? [] : ["migrations" as const],

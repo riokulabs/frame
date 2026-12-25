@@ -20,7 +20,7 @@ const shown = (
   problems: readonly { readonly code: string; readonly message: string; readonly where: readonly unknown[] }[],
 ) => problems.map(({ code, message, where }) => [code, message, where]);
 
-test("a route may stand in each folder with code, and nothing else names it", async () => {
+test("a route may stand in each folder with code", async () => {
   const outcome = await prepared({
     "routes/tickets/list.ts": 'export const list = route("GET /tickets", { handle: () => "" });',
     "access/roles.ts": `export const agent = defineRole("agent", { grants: [allow("ticket.read")] });
@@ -47,11 +47,19 @@ test("what would have no effect is a problem, and wrong routes are named beside 
   const noRoute = await prepared({ "routes/a.ts": "export const guard = () => 1;" });
   assert.ok(!noRoute.ok);
   assert.deepEqual(shown(noRoute.problems), [
-    ["app.unexpected_file", 'routes/a.ts exports "guard", and that is no route.', ["routes/a.ts"]],
+    [
+      "app.unexpected_file",
+      'This file exports "guard", and no function of the framework gave that, so it would have no effect.',
+      ["routes/a.ts"],
+    ],
   ]);
   assert.ok(!lost.ok);
   assert.deepEqual(shown(lost.problems), [
-    ["route.invalid", 'This file defines the route "GET /two", and no file in routes/ exports it.', ["routes/a.ts"]],
+    [
+      "route.invalid",
+      'This file defines the route "GET /two", and no file exports it, so it would have no effect.',
+      ["routes/a.ts"],
+    ],
   ]);
   const both = await prepared({
     "routes/a.ts": 'export const one = route("GET /.one", { handle: () => "" });',

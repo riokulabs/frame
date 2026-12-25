@@ -101,7 +101,7 @@ test("(S) every wrong job and every wrong entry in `later` is reported in one ru
     ["action.write_not_allowed", "mail (mail): mail.note.queue: later[0]"],
     ["job.duplicate_name", "jobs/a.ts: ticket.confirm: name", "jobs/b.ts: ticket.confirm: name"],
     ["job.invalid_definition", "jobs/a.ts: jobs[1]: name"],
-    ["job.invalid_definition", "jobs/b.ts: jobs[3]"],
+    ["app.unexpected_file", "jobs/b.ts"],
   ]);
 });
 
@@ -132,13 +132,10 @@ test("a list of jobs that grows after it was compared, or that is no list, stops
   assert.match(JSON.stringify(none), /\\"jobs\\" in the code is no list/);
 });
 
-test("a job that no file exports is reported, and jobs/ takes nothing else", async () => {
+test("a job that no file exports is reported, and so is a file that exports nothing", async () => {
   const lost = await prepare({ "jobs/a.ts": `export const a = ${job("ticket.confirm")}; ${job("ticket.remind")};` });
   assert.deepEqual(problemsOf(lost), [["job.invalid_definition", "jobs/a.ts"]]);
-  assert.match(JSON.stringify(lost), /defines the job \\"ticket.remind\\", and no file in jobs\/ exports it/);
-  const rule = await prepare({ "jobs/a.ts": 'export const a = defineRole("robot", { grants: [] });' });
-  assert.deepEqual(problemsOf(rule), [["app.unexpected_file", "jobs/a.ts"]]);
-  assert.match(JSON.stringify(rule), /and no job\./);
+  assert.match(JSON.stringify(lost), /defines the job \\"ticket.remind\\", and no file exports it/);
   const empty = await prepare({ "jobs/a.ts": "export {};" });
   assert.match(JSON.stringify(empty), /export a job, or move the file out of jobs\./);
 });

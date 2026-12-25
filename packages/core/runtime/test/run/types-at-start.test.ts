@@ -90,7 +90,8 @@ test("RFC 46 rule 14: an app with a mistake in an action does not start, and its
   const app = await appWith({
     ...example,
     "package.json": { type: "module" },
-    "actions/reply.js": "export const a = 1;",
+    "actions/reply.js":
+      'export const a = { kind: "action", name: "ticket.reply", summary: "", input: {}, output: {}, risk: "low", run() {} };',
   });
   await migrated(app);
   await writeTypes(app);

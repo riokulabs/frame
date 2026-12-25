@@ -10,7 +10,7 @@ const app = (files: Readonly<Record<string, unknown>>) =>
 /** Code that says that it ran. */
 const marks = (name: string) => `globalThis.ran = [...(globalThis.ran ?? []), "${name}"];`;
 const ran = () => (globalThis as { ran?: string[] }).ran ?? [];
-const good = `export const a = { name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };`;
+const good = `export const a = { kind: "action", name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };`;
 
 async function problemsOf(folder: string) {
   const prepared = await prepareApp(folder, {}, { outside: false });
@@ -129,18 +129,4 @@ test("S-057.4 with a mistake in the settings, no error of the app's own files sh
     problems.slice(1),
     ["actions/reply.ts", "actions/send.ts", "actions/xyzzy.ts"].map((file) => ({ ...leftOut, where: [file] })),
   );
-});
-
-test("a file of actions or hooks with access rules is one problem, and not one for each part of each rule", async () => {
-  const rules = `export const agent = { kind: "role", name: "agent", written: { grants: [] } };
-    export const urgent = { kind: "restriction", right: "ticket.read", written: {} };`;
-  const folder = await app({ "actions/roles.ts": rules, "actions/reply.ts": good, "hooks/roles.ts": rules });
-  const prepared = await prepareApp(folder, {}, { outside: false });
-  const refused = (file: string, what: string) => ({
-    ...{ code: "app.unexpected_file", plugins: [], where: [file] },
-    message: `${file} exports a role, a restriction or an attribute, and no ${what}.`,
-    fix: "move that to a file in access/.",
-  });
-  const both = [refused("actions/roles.ts", "action"), refused("hooks/roles.ts", "hook")];
-  assert.deepEqual(prepared.ok ? [] : prepared.problems, both);
 });

@@ -6,7 +6,7 @@ import { isLevel, type RiskFunction } from "../risk.ts";
 import { chooseAnother, fieldNameForm, isFieldName, isReserved, type ReadField, readFields } from "./fields.ts";
 import { stateSettings } from "./from-schema.ts";
 import { definitionPlace, inside, type Place } from "./place.ts";
-import { entriesOf, type Form, Report, readList, readObject } from "./read-object.ts";
+import { entriesOf, type Form, markOf, Report, readList, readObject } from "./read-object.ts";
 
 export interface Author {
   /** `app`, or the key of a plugin. */
@@ -80,6 +80,7 @@ const entries = {
   emits: list,
   later: list,
   runsAs: { expected: "the name of a role", fits: text.fits },
+  kind: markOf("action"),
 } satisfies Record<string, Form>;
 
 /** The place says only which definition it is, so the message says what was written, and in which export. */

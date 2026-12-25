@@ -40,7 +40,7 @@ async function prepared() {
       `{ where: ({ record }) => record.name.eq("${marks.condition}") })] });`,
     "schema/kind.json": kinds,
     "actions/escalate.js":
-      'export default { name: "ticket.escalate", summary: "Hands it to somebody else", input: {}, output: {}, ' +
+      'export default { kind: "action", name: "ticket.escalate", summary: "Hands it to somebody else", input: {}, output: {}, ' +
       `risk: "low", runsAs: "${marks.role}", run() {} };`,
     "node_modules/csat/package.json": { type: "module" },
     "node_modules/csat/plugin.manifest.json": {

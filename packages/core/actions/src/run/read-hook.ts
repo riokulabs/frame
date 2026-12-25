@@ -6,6 +6,7 @@ import {
   type Forms,
   type HoldsSecret,
   inside,
+  markOf,
   nothing,
   type Place,
   Report,
@@ -129,6 +130,7 @@ function formsOf(owner: string, at: At | undefined): Forms {
     // Without a usable `at`, nobody knows which of these belong there. The hook gets its problem for `at`.
     ...(at === undefined ? { optional: anything, ...effects(anything), runsAs: anything } : more[at]),
     run: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
+    kind: markOf("hook"),
   };
 }
 const anything: Form = { expected: "anything", fits: () => true };
@@ -159,7 +161,8 @@ function read(source: GivenHook, index: number, holdsSecret: HoldsSecret): HookD
   const place: Place = { head, path: "", order: [owner, index] };
   const report = new Report([], "The hook");
   let good: ReadonlyMap<string, unknown> = new Map();
-  if (entries?.size === 1 && isPlain(given)) {
+  const hasOnlyId = [...(entries?.keys() ?? [])].every((name) => name === "id" || name === "kind");
+  if (hasOnlyId && isPlain(given)) {
     // `defineHook({ ... })`: every other entry stands in the place of the ID.
     const inner = entriesOf(given)?.get("id");
     const example = safeValue(isId(inner) && keyOf(inner) === owner ? inner : `${owner}.guard`);

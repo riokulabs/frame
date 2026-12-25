@@ -36,7 +36,7 @@ const telling = `summary: "Tells it", input: {}, risk: "low",
 const rights = ["team.create", "team.tell", "csat.note.tell", "mail.note.tell", "own.note.tell"];
 const codeOf = (key: string) => `
   export default { key: "${key}",
-    actions: [{ name: "${key}.note.tell", ${telling} }],
+    actions: [{ kind: "action", name: "${key}.note.tell", ${telling} }],
     hooks: [{ id: "${key}.look", on: "team.create", at: "before",
       async run(ctx) { globalThis.heard.push(ctx.settings.get("sender")); } }] };`;
 
@@ -56,7 +56,7 @@ async function opened(t: TestContext, change: (app: PreparedApp) => PreparedApp 
       export const agent = defineRole("agent", { grants: ${JSON.stringify(rights)}.map((right) => allow(right)) });`,
     ...{ ...plugin("@kite/csat", "csat", codeOf("csat")), ...plugin("csat", "mail", codeOf("mail")) },
     ...plugin("app", "own", codeOf("own")),
-    "actions/team.js": `export const tell = { name: "team.tell", ${telling} };`,
+    "actions/team.js": `export const tell = { kind: "action", name: "team.tell", ${telling} };`,
   });
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(contracts, join(folder, "node_modules/@unpublished/contracts"));
@@ -101,7 +101,7 @@ test("a hook of a plugin that the app does not have fails before it runs, and no
   const run = async () => {
     heard.push("ran");
   };
-  const hook = { id: "stranger.look", on: "team.create", at: "before", run };
+  const hook = { kind: "hook", id: "stranger.look", on: "team.create", at: "before", run };
   const ask = await opened(t, (app) => ({ ...app, hooks: [{ owner: "stranger", place: "stranger", hook }] }));
   const answer = await ask("team.create", { name: "Day" });
   assert.deepEqual([answer.ok ? "saved" : answer.code, heard], ["action.failed", []]);

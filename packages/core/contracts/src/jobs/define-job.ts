@@ -32,10 +32,11 @@ export interface JobCode<I extends Shapes> {
 
 /** What `defineJob` returns. `never` lets a list hold different jobs. */
 export interface JobDefinition extends Omit<JobCode<Shapes>, "run"> {
+  readonly kind: "job";
   readonly name: string;
   run(ctx: JobContext, job: never): Promise<void>;
 }
 
 export function defineJob<const I extends Shapes>(name: string, code: JobCode<I>): JobDefinition {
-  return noteDefinition("job", name, copyWith(code, { name }) as unknown as JobDefinition);
+  return noteDefinition("job", name, copyWith(code, { kind: "job", name }) as unknown as JobDefinition);
 }

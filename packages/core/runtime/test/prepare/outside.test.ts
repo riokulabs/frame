@@ -82,7 +82,7 @@ test("RFC 26 rule 18: nothing from outside stands in the problems of any step", 
     "app.load_failed",
   ]);
   const action =
-    'export const a = { name: "ticket.close", summary: "x", input: {}, output: {}, risk: "low", run() {} };';
+    'export const a = { kind: "action", name: "ticket.close", summary: "x", input: {}, output: {}, risk: "low", run() {} };';
   const role = `import { allow, defineRole } from "@unpublished/contracts";
     export const agent = defineRole("agent", { grants: [allow("ticket.nothing")] });`;
   for (const [file, code, expected] of [
