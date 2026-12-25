@@ -40,8 +40,8 @@ export function sightings(): Sightings {
   const lockOf = (id: string) => lockedAt.get(id) ?? Number.POSITIVE_INFINITY;
   return {
     now: () => time,
-    noting: (locks) => async (wanted) => {
-      const ids = await locks(wanted);
+    noting: (locks) => async (wanted, version) => {
+      const ids = await locks(wanted, version);
       time += 1;
       for (const id of ids) {
         lockedAt.set(id, time);
@@ -96,6 +96,9 @@ export function openNames(collection: Collection, restricted: ReadonlySet<string
   };
 }
 
+export const versionConflict = (version: number, changed: readonly string[]) =>
+  new DataError("data.version_conflict", "This record was changed after you read it.", [], { version, changed });
+
 /** `nameOf` gives nothing for a field that somebody may not read, or that the model does not have. */
 export async function checkSeen(
   session: Session,
@@ -110,5 +113,5 @@ export async function checkSeen(
   const since = Math.min(whole, edit);
   const fields = Number.isSafeInteger(since) ? await changedSince(session, id, since) : [];
   const changed = fields.flatMap((field) => nameOf(field) ?? []).toSorted();
-  throw new DataError("data.version_conflict", "This record was changed after you read it.", [], { version, changed });
+  throw versionConflict(version, changed);
 }
