@@ -75,6 +75,8 @@ export interface Reporter {
   slowClock(tookMs: number): void;
   /** All processes together may open more connections than the database allows. */
   manyConnections(found: ConnectionsFound): void;
+  /** The key for tokens with this ID is damaged. */
+  damagedKey(id: string): void;
   /** The app stops now because of it. */
   releaseTooOld(problem: LifeProblem): void;
   /** `known` stands in the text alone. */
@@ -180,6 +182,13 @@ const manyConnectionsEntry = ({ together, allowed }: ConnectionsFound) => ({
   values: { connections: together, allowed },
 });
 
+function damagedKeyInWords(id: string): string {
+  const message = `The key ${safeText(id)} in the table sys_token_key is damaged. The app refuses each token that was made with it.`;
+  const fix = "put this row back from a backup. The other keys go on.";
+  return inWords({ code: "database.damaged_token_key", message, where: [], fix });
+}
+const damagedKeyEntry = (key: string) => ({ values: { key } });
+
 function runsOnInWords({ route, plugin }: RunsOn): string {
   const whose = route === undefined ? `the plugin ${plugin}` : `the route ${route}`;
   const message = `Code of ${whose} still runs 30 seconds after the end of its answer.`;
@@ -278,6 +287,14 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(manyConnectionsInWords(found));
     } else {
       this.#log.add("database.many_connections", manyConnectionsEntry(found));
+    }
+  }
+
+  damagedKey(id: string): void {
+    if (this.#log === undefined) {
+      this.#errors.write(damagedKeyInWords(id));
+    } else {
+      this.#log.add("database.damaged_token_key", damagedKeyEntry(id));
     }
   }
 
@@ -469,6 +486,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("database.many_connections", manyConnectionsEntry(found));
+    }
+  }
+
+  damagedKey(id: string): void {
+    if (this.#writesText) {
+      this.#errors.write(damagedKeyInWords(id));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.damaged_token_key", damagedKeyEntry(id));
     }
   }
 

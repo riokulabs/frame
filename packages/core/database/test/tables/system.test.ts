@@ -239,9 +239,11 @@ CREATE TABLE "sys_directory" (
   CONSTRAINT "UQ sys_directory" UNIQUE ("name")
 )
 CREATE TABLE "sys_token_key" (
-  "one" smallint NOT NULL,
+  "id" uuid NOT NULL,
   "key" varchar(43) COLLATE "C" NOT NULL,
-  CONSTRAINT "PK sys_token_key" PRIMARY KEY ("one")
+  "made_at" timestamptz(3) NOT NULL,
+  "ends_at" timestamptz(3),
+  CONSTRAINT "PK sys_token_key" PRIMARY KEY ("id")
 )
 CREATE TABLE "sys_workspace" (
   "workspace_id" uuid NOT NULL,
@@ -279,7 +281,7 @@ const homeTable = `CREATE TABLE "sys_directory_home" (
 const hashes: Record<string, string> = {
   "PK sys_directory": "f523885b9a",
   "UQ sys_directory": "e0c18b5c61",
-  "PK sys_token_key": "be6f6a590c",
+  "PK sys_token_key": "fe0614b94d",
   "PK sys_workspace": "da8e5b4145",
   "PK sys_directory_home": "1f81327912",
   "PK sys_record": "c14c4921bb",

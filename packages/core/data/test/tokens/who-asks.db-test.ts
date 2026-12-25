@@ -12,6 +12,7 @@ import { accessFor, acme, birch, idOf, model } from "../find/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { breakable } from "../support/line.ts";
 import { addToken, ana, future, type Given, past, time, token } from "./support/add-token.ts";
+import { fixedKeys } from "./support/fixed-keys.ts";
 
 const key = new Uint8Array(32).fill(1);
 const otherKey = new Uint8Array(32).fill(2);
@@ -35,7 +36,7 @@ async function open(t: TestContext, ...tokens: readonly Given[]) {
   const places = makeRecordStore(database, { model, tables, access: accessFor({}), catalog: [] });
   return {
     ...{ database, options },
-    whoAsks: makeTokenStore(database, key).whoAsks,
+    whoAsks: makeTokenStore(database, fixedKeys(key)).whoAsks,
     principals: (asker: Asker) => places.at(acme, (at) => roleStore.principalsOf(at, asker)),
   };
 }
@@ -77,7 +78,7 @@ test(`${engine}: RFC 39 rules 6 and 10: each step has its answer, and the first 
 
   // (S) Once the database is away, nobody can say more than that. What was found before counts no more.
   const line = await breakable(t, options);
-  const far = makeTokenStore(line.database, key);
+  const far = makeTokenStore(line.database, fixedKeys(key));
   assert.deepEqual(await far.whoAsks(shop.text), known(token, ana));
   line.cut();
   for (const [index, [text]] of table.entries()) {
@@ -89,7 +90,7 @@ test(`${engine}: (S) RFC 39 rules 2, 3 and 6: what is no secret of this app neve
   const { options } = await open(t, { secrets: [{ made: shop }] });
   const line = await breakable(t, options);
   line.cut();
-  const { whoAsks } = makeTokenStore(line.database, key);
+  const { whoAsks } = makeTokenStore(line.database, fixedKeys(key));
   // So here a text that needs a statement gets another answer.
   assert.deepEqual(await whoAsks(shop.text), { code: "system.busy" });
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";

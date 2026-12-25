@@ -52,7 +52,7 @@ HTTP/1.1 200 OK
 ### The secret
 
 1. A secret is `fwt_` and 107 characters of base64url without padding. They are 80 bytes: 16 random ones, by which this secret is found and which have the form of a UUID of version 4, the 16 of the ID of the workspace, 32 random ones, and the **seal**, 16 bytes. All random bytes come from `node:crypto`.
-2. The seal is the beginning of an HMAC with SHA-256 over the 64 bytes in front of it. Its key is 32 random bytes in `sys_token_key`, beside the directory (RFC 35 rule 2). `migrate expand` makes it once, and each server reads it at the start. If an app goes from one workspace to many, it is copied with the row of `default` (RFC 35 rule 9), or every token would end. It is not made from `core.appKey`, so tokens go on after that key was replaced or lost.
+2. The seal is the beginning of an HMAC with SHA-256 over the 64 bytes in front of it. Its key is 32 random bytes in `sys_token_key`, beside the directory (RFC 35 rule 2). There can be several ([RFC 63](./0063-tables-that-can-grow.md)): `migrate expand` makes the first one, and a seal counts if it fits one that has not ended. A new token gets the newest that was made 60 seconds ago or more, and the first one at once. Each server reads them at the start and with every sign of life. A damaged one is left out, and the log has its ID. If an app goes from one workspace to many, they are copied with the row of `default` (RFC 35 rule 9), or every token would end. They are not made from `core.appKey`, so tokens go on after that key was replaced or lost.
 3. A text has to be written exactly as rule 1 writes its bytes. The last character has two bits that mean nothing, so four texts have the same bytes, and only one of them is a secret.
 4. The app keeps the SHA-256 of the whole text, and the first 12 characters, by which a person recognizes it. The secret itself stands in no table, log, report, history, event or error.
 5. The form alone shows what it is: `fwt_[A-Za-z0-9_-]{107}`. The guide names it for programs that look for lost secrets.
@@ -162,8 +162,10 @@ CREATE TABLE "sys_token_secret" (
 );
 CREATE INDEX ON "sys_token_secret" ("workspace_id", "token_id");
 CREATE TABLE "sys_token_key" ( -- beside sys_directory
-  "one" smallint NOT NULL PRIMARY KEY, -- always 1
-  "key" varchar(43) COLLATE "C" NOT NULL -- the 32 bytes as base64url
+  "id" uuid NOT NULL PRIMARY KEY,
+  "key" varchar(43) COLLATE "C" NOT NULL, -- the 32 bytes as base64url
+  "made_at" timestamptz(3) NOT NULL,
+  "ends_at" timestamptz(3) -- absent: the newest
 );
 ```
 
@@ -291,3 +293,4 @@ They come with a small change of their own, after this one is accepted.
 - 2026-12-24, rules 12, 15 and 16: the clock, and which lock the count uses.
 - 2026-12-24, the order of the errors: a version that is missing is seen before the token is read. The interface as it is built.
 - 2026-12-25, by RFC 64: rule 8.
+- 2026-12-25, by RFC 63, rule 2: several keys.

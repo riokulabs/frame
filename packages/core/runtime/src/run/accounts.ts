@@ -52,13 +52,14 @@ type Accounts = SigningIn["accounts"];
 /** The cookie has a seal on its secret. The tables and the provider know only the secret. */
 export function sealed(
   { finish, signIn, signOut, whoAsks }: Accounts,
-  { tokenKey: key, workspaceId }: Pick<OpenedDatabase, "tokenKey" | "workspaceId">,
+  { tokenKeys: keys, workspaceId }: Pick<OpenedDatabase, "tokenKeys" | "workspaceId">,
   entrance: Entrance,
 ): Pick<Accounts, "finish" | "signIn" | "signOut" | "whoAsks"> {
-  const secretIn = (text: string | undefined) => (text === undefined ? undefined : readSignIn(text, key).secret);
+  const secretIn = (text: string | undefined) =>
+    text === undefined ? undefined : readSignIn(text, keys.counting).secret;
   const withSeal = <Given extends { readonly secret: string }>(given: Given): Given => ({
     ...given,
-    secret: sealSignIn(given.secret, key),
+    secret: sealSignIn(given.secret, keys.forSignIn),
   });
   return {
     async finish(link, password, from, older) {
@@ -69,9 +70,10 @@ export function sealed(
       const outcome = await signIn(address, password, from, secretIn(older));
       return outcome.ok ? withSeal(outcome) : outcome;
     },
-    signOut: (text) => signOut(readSignIn(text, key).secret),
+    signOut: (text) => signOut(readSignIn(text, keys.counting).secret),
     async whoAsks(text) {
-      const { secret, isSealed } = readSignIn(text, key);
+      await keys.ready();
+      const { secret, isSealed } = readSignIn(text, keys.counting);
       // The app has one workspace, whatever a request calls it.
       if (!(await enterQueue(entrance, { secret, workspaceId, seal: isSealed ? "sign-in" : "none" }))) {
         throw new WorkspaceError(undefined);

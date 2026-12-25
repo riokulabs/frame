@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { randomUUIDv7 } from "node:crypto";
 import { type TestContext, test } from "node:test";
-import { makeTokenStore, readTokenKey, roleStore } from "@unpublished/data";
-import { type Session, stored } from "@unpublished/database";
+import { makeTokenStore, roleStore, TokenKeyRing } from "@unpublished/data";
+import { type Session, stored, tokenKeysOf } from "@unpublished/database";
 import { partsOn, tablesFor } from "../../src/open/open.ts";
 import { prepareApp } from "../../src/prepare/prepare.ts";
 import { ana, codeOf, joined, known, type Sent, started, tom } from "../support/app-with-rest.ts";
@@ -67,10 +67,12 @@ async function desk(t: TestContext) {
   const prepared = await prepareApp(app.folder, { ...app.variables, ...inProduction });
   assert.ok(prepared.ok && prepared.value.database);
   const { database } = app;
+  const tokenKeys = new TokenKeyRing((isFirst) => tokenKeysOf(database, isFirst), assert.fail);
+  await tokenKeys.start();
   const { runner } = partsOn(database, prepared.value, tablesFor(prepared.value, prepared.value.database.engine), {
     principalsOf: roleStore.principalsOf,
     report: () => {},
-    tokens: makeTokenStore(database, await readTokenKey(database)),
+    tokens: makeTokenStore(database, tokenKeys),
   });
   const make = async (member: string, scope = "everything", workspaceId = app.workspace) => {
     const asker = { kind: "member", member } as const;
