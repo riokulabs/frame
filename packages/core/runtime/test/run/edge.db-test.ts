@@ -111,7 +111,9 @@ test("200 requests of two people at once: each gets only their own tickets, over
     [200, ["of Kim"]],
   ]).flat();
   assert.deepEqual(answers, expected);
-  assert.equal(seen.open, 3); // A second pool would have some of its own.
+  // A second pool would have three of its own. The one more is there if somebody waited for a second: over that one, the pool
+  // asks whether the server still answers.
+  assert.ok(seen.open === 3 || seen.open === 4, String(seen.open));
 });
 
 test("(S) an edge finds neither the asker nor the workspace, and its context is of no use after the answer", async (t) => {
