@@ -21,6 +21,9 @@ const patterns = process.argv.slice(2);
 const files = repositoryFiles(root).filter((file) => patterns.some((pattern) => matchesGlob(file, pattern)));
 const base = process.env["COMPARED_WITH"];
 if (!existsSync(join(folder, "package.json"))) {
+  if (files.length > 0) {
+    throw new Error(`tests/servers/package.json is missing, so nothing runs ${files.join(", ")}. Add it.`);
+  }
   console.log("There is no tests/servers/package.json, so there is nothing to run.");
 } else if (!isNeeded(base === undefined ? undefined : changedSince(root, base))) {
   console.log("Nothing changed that these tests look at.");
