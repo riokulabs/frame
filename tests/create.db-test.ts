@@ -6,7 +6,7 @@ import { once } from "node:events";
 import { globSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { freePort } from "./shared/free-port.ts";
 import { runIn } from "./support/guide.ts";
@@ -30,6 +30,19 @@ test("a ticket that cannot wait has a high priority", async () => {
   assert.deepEqual(records.map(({ priority }) => priority), ["high"]);
 });
 `;
+
+/** A route that takes its price from another file of the app. */
+const twoFiles = {
+  "services/pricing.ts": `import { service } from "@riokulabs/frame";
+export const pricing = service("pricing", () => ({ hour: () => "90.00" }));
+`,
+  "routes/price.ts": `import { route } from "@riokulabs/frame";
+import { pricing } from "../services/pricing.ts";
+export const price = route("GET /price", {
+  from: "anyone", limit: "60 per minute", handle: ({ use }) => ({ hour: use(pricing).hour() }),
+});
+`,
+};
 
 const kit = `import { checkConformance, checkLeaks, showTestReport } from "@riokulabs/frame/testing";
 for (const check of [checkConformance, checkLeaks]) {
@@ -182,7 +195,11 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   await writeFile(join(newcomer.app, "kit.mjs"), kit);
   assert.equal(await newcomer.inApp(`APP_TEST_SETUPS_FILE='${setups}' node kit.mjs`), "nothing wrong\nnothing wrong\n");
 
-  // The names of the example and of the test are right for TypeScript too.
+  for (const [path, text] of Object.entries(twoFiles)) {
+    await mkdir(join(newcomer.app, dirname(path)), { recursive: true });
+    await writeFile(join(newcomer.app, path), text);
+  }
+  // The names of the example and of the test are right for TypeScript too, and so is the import of a file of the app.
   await newcomer.inApp("npx --no tsc");
 
   const ready = async () => {
@@ -196,6 +213,8 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   const start = commands.find((command) => command.endsWith(" start")) ?? "";
   await newcomer.inApp(start);
   assert.equal(await ready(), 200);
+  const price = await fetch(`http://localhost:${newcomer.port}/price`);
+  assert.deepEqual([price.status, await price.json()], [200, { hour: "90.00" }]);
   await newcomer.running?.stop();
 
   // A field is added.
