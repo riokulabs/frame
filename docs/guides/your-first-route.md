@@ -564,6 +564,48 @@ export const noDelete = remove("DELETE /api/v1/invoices/:id");
 
 **Closing an address takes no right away.** The action can still run in other ways, such as inside another action, and `npx fw-dev check` names those. If nobody should run it, take the right to it out of the roles.
 
+## 11. Load what many routes need
+
+Several of your routes begin with the same line: they fetch the project or the invoice in the address. Write it once, and list it where it is needed:
+
+`routes/invoice-pages.ts`:
+
+```ts
+import { id, load, refuse, route } from "@unpublished/sdk";
+
+const invoice = load("invoice", {
+  params: ["invoice"],
+  get: ({ params, data }) => data.invoice.get(params.invoice),
+});
+
+export const state = route("GET /invoices/:invoice/state", {
+  params: { invoice: id("invoice") },
+  load: [invoice],
+  handle: ({ invoice }) => ({ status: invoice.status }),
+});
+
+export const settle = route("POST /invoices/:invoice/settle", {
+  params: { invoice: id("invoice") },
+  load: [invoice],
+  writes: ["invoice"],
+  action: "invoice.settle",
+  async handle({ invoice, data }) {
+    // Somebody else can have settled it since it was loaded.
+    const { status } = await data.invoice.get(invoice.id, { lock: true });
+    if (status === "paid") {
+      refuse("This invoice is paid already.");
+    }
+    await data.invoice.update(invoice.id, { status: "paid" });
+    return { id: invoice.id };
+  },
+});
+```
+
+- **What `get` returns stands in `handle` under the name,** and your editor knows its type. A route whose address has no `:invoice` does not compile.
+- **It runs right before `handle`,** once all that was sent is right. If it finds nothing or refuses, that is the answer, and `handle` does not run.
+- **It has the rights of the route:** those of the caller, or of the role in `runsAs`. So one route can find a record that another one does not.
+- **It only reads, and it locks nothing.** Before you decide something by the record, such as whether it still has to be paid, read it again with `lock: true`, as above. If you only save it, give `{ version: invoice.version }` in place of that: then a change in between is refused with `data.version_conflict`.
+
 ## Clean up
 
 Stop the app with Ctrl+C. This removes the database with everything in it, and both folders:

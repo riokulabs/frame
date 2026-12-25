@@ -89,7 +89,7 @@ function run(definition: RouteDefinition, address: string, notes: readonly strin
   return { steps, answer: runRoute(foundIn(routerFor(definition), method, path), given) };
 }
 
-test("each load runs in the order of the list, after the checks and before the code, and nothing follows a refusal", async () => {
+test("a load runs after the checks and before the code, anew for each try, and nothing follows a refusal", async () => {
   const seen: string[] = [];
   const note = (name: string, value: () => unknown) =>
     load(name, {
@@ -130,9 +130,8 @@ test("each load runs in the order of the list, after the checks and before the c
   const early = run(no, "POST /pay/invoice"); // Longer than the address allows.
   await assert.rejects(early.answer);
   assert.deepEqual([seen, early.steps], [[], []]);
-});
 
-test("in a route that changes something, each try loads anew, and a lock is refused in place of left out", async () => {
+  // In a route that changes something, each try loads anew. A lock is refused, and not left out without a word.
   const get = (options?: object) =>
     load("project", { params: ["project"], get: ({ params, data }) => data["project"]?.get(params.project, options) });
   const change = (one: ReturnType<typeof get>) =>
