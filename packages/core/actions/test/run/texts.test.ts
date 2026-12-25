@@ -24,7 +24,7 @@ async function reported(code: string, parts: object): Promise<string> {
 test("a method that a collection does not have: the ones that it has are named", async () => {
   for (const name of ["insert", "delete"]) {
     const run = async (ctx: ActionContext, input: object) =>
-      (ctx.data("note") as unknown as Record<string, (values: object) => unknown>)[name]?.(input);
+      (ctx.data.note as unknown as Record<string, (values: object) => unknown>)[name]?.(input);
     assert.equal(
       await reported("action.failed", { run }),
       `A collection has no "${name}". There are get, find, findOne, exists, create, update and add. Deleting comes later.`,
@@ -35,7 +35,7 @@ test("a method that a collection does not have: the ones that it has are named",
 test("a collection can be returned from a function that somebody waits for, and written as JSON", async () => {
   let text = "";
   const run = async (ctx: ActionContext) => {
-    const notes = await (async () => ctx.data("note"))();
+    const notes = await (async () => ctx.data.note)();
     text = JSON.stringify({ notes, keys: Object.keys(notes) });
     return {};
   };
@@ -46,7 +46,7 @@ test("a collection can be returned from a function that somebody waits for, and 
 });
 
 test("something that the definition does not name: the report says what to add", async () => {
-  const run = async (ctx: ActionContext) => ctx.data("note").create({ title: "a" });
+  const run = async (ctx: ActionContext) => ctx.data.note.create({ title: "a" });
   assert.equal(
     await reported("action.undeclared", { run }),
     'note.odd writes note, and its definition does not say so. Add "note" to writes.',

@@ -1,7 +1,7 @@
 // How an author defines a background job: work that an action enqueues, and that runs after the transaction of the action
 // was committed. Nothing here checks anything, so that `makeJobs` can report every mistake of all definitions at once.
 import type { ActionContext } from "../action-context.ts";
-import type { ReadAccess } from "../data-access.ts";
+import type { ReadData } from "../data-access.ts";
 import { copyWith, type Shapes, type Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
 
@@ -16,7 +16,7 @@ export interface Job<Input = Readonly<Record<string, unknown>>> {
   giveUp(message: string): never;
 }
 
-export type JobContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadAccess };
+export type JobContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadData };
 
 export interface JobCode<I extends Shapes> {
   readonly summary: string;

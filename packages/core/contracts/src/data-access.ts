@@ -93,9 +93,22 @@ type EntryOf<Name> = Name extends keyof Registry ? Registry[Name] : unknown;
 /** Asks first whether anything is listed, because the framework itself is compiled without a list. */
 type Known<Name, Typed, Other> = keyof Registry extends never ? Other : [EntryOf<Name>] extends [Entry] ? Typed : Other;
 /** What code reads of the collection with this name. */
-export type ReadOf<Name> = Known<Name, ReadFields<EntryOf<Name> & Entry>, ReadCollection>;
+type ReadOf<Name> = Known<Name, ReadFields<EntryOf<Name> & Entry>, ReadCollection>;
 type CollectionOf<Name> = Known<Name, Fields<EntryOf<Name> & Entry>, Collection>;
 
-/** Takes the whole name of a collection. Throws for a name that none has, and names those there are. */
-export type ReadAccess = <Name extends CollectionName>(collection: Name) => ReadOf<Name>;
-export type DataAccess = <Name extends CollectionName>(collection: Name) => CollectionOf<Name>;
+/** The collections of an app as their code writes them, such as `data.invoice`. Until they are listed, any name is one. */
+type ByName<Listed, Any> = keyof Registry extends never ? { readonly [name: string]: Any } : Listed;
+/**
+ * All that code can do with records. One of a plugin has two parts: `data["csat.survey"]`. For a name that can be one of
+ * several, say that any fields will do: `(data[name] as Collection).get(id)`.
+ */
+export interface Data extends ByName<{ readonly [Name in CollectionName]: CollectionOf<Name> }, Collection> {}
+/** What only reads. */
+export interface ReadData extends ByName<{ readonly [Name in CollectionName]: ReadOf<Name> }, ReadCollection> {}
+
+/**
+ * Inside the framework, where a name is only known when the app runs: takes the whole name of a collection. Throws for one
+ * that none has, and names those there are.
+ */
+export type ReadAccess = (collection: string) => ReadCollection;
+export type DataAccess = (collection: string) => Collection;

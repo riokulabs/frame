@@ -20,7 +20,7 @@ export const add = defineAction("note.add", {
   writes: ["${writes}"],
   risk: "low",
   async run(ctx, input) {
-    await ctx.data("note").create({ text: input.text });
+    await ctx.data.note.create({ text: input.text });
     return {};
   },
 });

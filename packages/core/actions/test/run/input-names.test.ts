@@ -16,7 +16,7 @@ async function outcomeOf(run: Run, more: object = {}, options: AppOptions = {}, 
     ...{ summary: "Test", output: {}, risk: "low", writes: ["note"], calls: ["note.create", "note.inner"], ...more },
     input: { title: string(), cost: money(), about: id("note") },
     run: async (ctx, given) => {
-      await ctx.data("note").create({ title: "saved" });
+      await ctx.data.note.create({ title: "saved" });
       await run(ctx, given as Input);
       return {};
     },
@@ -25,7 +25,7 @@ async function outcomeOf(run: Run, more: object = {}, options: AppOptions = {}, 
     ...{ summary: "Test", output: {}, risk: "low", writes: ["note"] },
     input: { title: string(), cost: money(), about: id("note") },
     run: async (ctx, { title }) => {
-      await ctx.data("note").create({ title: `inner ${title}` });
+      await ctx.data.note.create({ title: `inner ${title}` });
       return {};
     },
   });
@@ -135,8 +135,8 @@ test("rule 54: ctx.run and ctx.data take the input as it is, whole and in part",
       await ctx.run("note.inner", input);
       await ctx.run("note.inner", { ...input, title: input["title"] });
       await ctx.run("note.create", input);
-      await ctx.data("note").create(input as never);
-      await ctx.data("note").update(open, input as never, { version: 1 });
+      await ctx.data.note.create(input as never);
+      await ctx.data.note.update(open, input as never, { version: 1 });
     },
     {},
     {},

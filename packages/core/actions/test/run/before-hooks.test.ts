@@ -154,7 +154,7 @@ test("(S) rules 3 and 21: a plugin's hook has its own role, one of the app that 
     return shows(bearers, record);
   };
   const reading: Code = async (ctx, { input }) => {
-    await ctx.data("note").get(open);
+    await ctx.data.note.get(open);
     return { input: { ...input, also: hidden } };
   };
   const asRole = { ...add, runsAs: "robot" };

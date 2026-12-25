@@ -40,7 +40,7 @@ test("after a collision the action runs again, 3 times at most, so 4 times in al
   for (const { collisions, runs, saved } of cases) {
     const ids: string[] = [];
     const code = async (ctx: ActionContext) => {
-      ids.push((await ctx.data("note").create({ title: "a" })).id);
+      ids.push((await ctx.data.note.create({ title: "a" })).id);
       return {};
     };
     const app = appOf({ definitions: [actionOf(code)], collisions });
@@ -61,10 +61,7 @@ test("only a collision leads to another try, also one that the code caught", asy
   let runs = 0;
   const create = async (ctx: ActionContext) => {
     runs += 1;
-    await ctx
-      .data("note")
-      .create({ title: "a" })
-      .catch(() => {});
+    await ctx.data.note.create({ title: "a" }).catch(() => {});
     return {};
   };
   const caught = appOf({ definitions: [actionOf(create)], refuse: () => (runs === 1 ? collision() : undefined) });
@@ -107,7 +104,7 @@ test("an action goes on to its end when nobody waits for the answer (rule 9)", a
     definitions: [
       actionOf(async (ctx) => {
         await gate.promise;
-        await ctx.data("note").create({ title: "a" });
+        await ctx.data.note.create({ title: "a" });
         return {};
       }),
     ],
@@ -121,7 +118,7 @@ test("an action goes on to its end when nobody waits for the answer (rule 9)", a
 
 test("an action has 5 seconds, all tries together, and then nothing is saved (rule 10)", async () => {
   const never = timed(async (ctx, end) => {
-    await ctx.data("note").create({ title: "a" });
+    await ctx.data.note.create({ title: "a" });
     setImmediate(end);
     return new Promise(() => {}); // It never gives back control.
   });
@@ -153,7 +150,7 @@ test("a function that nobody waits for may also use ctx only after the end (rule
   let hasGoneOn = false;
   const add = async (ctx: ActionContext) => {
     await nextTurn();
-    await ctx.data("note").create({ title: "late" });
+    await ctx.data.note.create({ title: "late" });
     hasGoneOn = true;
   };
   const app = appOf({
@@ -176,7 +173,7 @@ test("code that is still running after its time changes nothing any more", async
   const { answer, app } = timed(async (ctx, end) => {
     setImmediate(end);
     await gate.promise;
-    await ctx.data("note").create({ title: "late" });
+    await ctx.data.note.create({ title: "late" });
     hasGoneOn = true;
   });
   assert.deepEqual(await answer, tooSlow);

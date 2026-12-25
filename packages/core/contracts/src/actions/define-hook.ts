@@ -1,11 +1,11 @@
 // How an author defines a hook (RFC 23 rules 16 to 24 and 52). Nothing here checks anything or throws: a mistake is
 // reported at the start, with all the others.
 import type { ActionContext } from "../action-context.ts";
-import type { ReadAccess } from "../data-access.ts";
+import type { ReadData } from "../data-access.ts";
 import { noteDefinition } from "../noted.ts";
 
 /** What a before hook gets. It only reads. */
-export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadAccess };
+export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadData };
 
 interface Refusing {
   /** Ends the hook and the action. The caller gets the message: 1 to 200 characters. */

@@ -14,6 +14,7 @@ import {
 import { DataError } from "@unpublished/data";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionFailure, failureOfData, failureOfDatabase } from "./answer.ts";
+import { byName, writtenAs } from "./by-name.ts";
 import { findingOf, onlyKnown } from "./methods.ts";
 
 export interface Around {
@@ -55,6 +56,8 @@ export interface ContextError {
 
 export interface Context {
   readonly ctx: ActionContext;
+  /** The same as `ctx.data`, for a name that is only known when the action runs. */
+  collectionOf(name: string): Collection;
   /** Closes `ctx`. Gives its first error, also one that the code caught, and the calls that still run. */
   end(): { readonly first: ContextError | undefined; readonly running: readonly string[] };
 }
@@ -62,6 +65,11 @@ export interface Context {
 export function contextFor({ action, data, collections, settings, now, newId, run, later, late }: Around): Context {
   const watch = watching(action.name, late, (error) => firstOf(error, action));
   const open = <T>(value: () => T): T => watch.now(value);
+  const collectionFor = (name: string): Collection => {
+    const own = () => collectionIn(data, collections, name);
+    const make = () => collectionOf(action, name, own, watch);
+    return watch.now(() => own() && make(), make);
+  };
   const ctx: ActionContext = {
     get now() {
       return open(() => now);
@@ -70,11 +78,7 @@ export function contextFor({ action, data, collections, settings, now, newId, ru
       return open(() => settings);
     },
     newId: () => open(newId),
-    data: (name) => {
-      const own = () => collectionIn(data, collections, name);
-      const make = () => collectionOf(action, name, own, watch);
-      return watch.now(() => own() && make(), make);
-    },
+    data: byName(collectionFor),
     use: () => open(() => notYet("ctx.use")),
     run: (name, input) =>
       watch.call("ctx.run", async () => {
@@ -95,7 +99,7 @@ export function contextFor({ action, data, collections, settings, now, newId, ru
         () => {},
       ),
   };
-  return { ctx: Object.freeze(ctx), end: watch.end };
+  return { ctx: Object.freeze(ctx), collectionOf: collectionFor, end: watch.end };
 }
 
 export interface AroundHook extends Pick<Around, "collections" | "settings" | "now" | "late"> {
@@ -113,7 +117,7 @@ export function readingContextFor({ id, read, collections, settings, now, late }
     throw new TypeError(`${id} is a before hook, which only reads. It cannot use ${what}.`);
   };
   const readerOf = (name: string): Collection => {
-    const called = (method: string) => `ctx.data(${safeValue(name)}).${method}`;
+    const called = (method: string) => `${writtenAs(name)}.${method}`;
     const no = (method: string) => () => watch.call(called(method), async () => refuse(called(method)));
     return onlyKnown({
       get: (record, options) => watch.call(called("get"), async () => read(name).get(record, options)),
@@ -131,10 +135,10 @@ export function readingContextFor({ id, read, collections, settings, now, late }
     get settings() {
       return watch.now(() => settings);
     },
-    data: (name) => {
+    data: byName((name) => {
       const make = () => readerOf(name);
       return watch.now(() => collectionIn(readerOf, collections, name), make);
-    },
+    }),
     use: () => watch.now(() => notYet("ctx.use")),
     run: () => watch.call("ctx.run", async () => refuse("ctx.run")),
     emit: () =>
@@ -249,7 +253,7 @@ function needs(action: CatalogAction, list: "writes" | "calls" | "emits" | "late
 }
 
 /** Anybody may name each collection, and `data` decides what they read. */
-function collectionIn(data: DataAccess, collections: readonly string[], name: string): Collection {
+function collectionIn(data: (name: string) => Collection, collections: readonly string[], name: string): Collection {
   if (collections.includes(name)) {
     return data(name);
   }
@@ -281,7 +285,7 @@ function collectionOf(
       );
     }
   };
-  const call = <T>(method: string, work: () => Promise<T>) => watched(`ctx.data(${safeValue(name)}).${method}`, work);
+  const call = <T>(method: string, work: () => Promise<T>) => watched(`${writtenAs(name)}.${method}`, work);
   // Each gets a copy of the values, so that what was checked is what is saved.
   return onlyKnown({
     get: (id, options) => call("get", async () => own().get(id, options)),

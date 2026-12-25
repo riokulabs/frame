@@ -45,6 +45,6 @@ test("each command of the page gives what the page shows, in the app of the page
     "warning access.wide_child 0",
     "The types are new. 0",
     "No mistake. 0",
-    `actions/register.ts(10,20): error TS2345: Argument of type '"custmer"' is not assignable to parameter of type '"core.member" | "customer" | "ticket"'. 1`,
+    "actions/register.ts(10,20): error TS2551: Property 'custmer' does not exist on type 'Data'. Did you mean 'customer'? 1",
   ]);
 });

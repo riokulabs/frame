@@ -24,14 +24,14 @@ const folder = await folderWith({
     export const check = defineAction("rental.check", { summary: "Says whether a rental is late", risk: "low",
       input: { rental: text({ required: true }) }, output: { late: boolean({ required: true }), now: text() },
       async run(ctx, { rental }) {
-        const { due } = await ctx.data("rental").get(rental);
+        const { due } = await ctx.data.rental.get(rental);
         return { late: due < ctx.now.slice(0, 10), now: ctx.now };
       } });
     export const slow = defineAction("rental.slow", { summary: "Ends when it may", risk: "low", writes: ["rental"],
       input: {}, output: { id: text() },
       async run(ctx) {
         await globalThis.idsTest.wait;
-        return { id: (await ctx.data("rental").create({ name: "Slow", due: "2026-01-05" })).id };
+        return { id: (await ctx.data.rental.create({ name: "Slow", due: "2026-01-05" })).id };
       } });`,
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     export const clerk = defineRole("clerk", {

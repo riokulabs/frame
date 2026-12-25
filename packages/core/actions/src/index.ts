@@ -23,6 +23,7 @@ export {
   type ActionFailure,
   type ActionReport,
   type ActionRequest,
+  byName,
   checkHooks,
   type HookProblem,
   makeRunner,
