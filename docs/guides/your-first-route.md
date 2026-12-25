@@ -619,10 +619,11 @@ rm -r hello invoices
 
 ## Where to read on
 
-| What                             | Where                                                       |
-| -------------------------------- | ----------------------------------------------------------- |
-| All types of fields              | [Describe your data](./describe-your-data.md)               |
-| Roles that see only some records | [Say who may do what](./who-may-do-what.md)                 |
-| Changing records                 | [Write and run an action](./write-an-action.md)             |
-| What routes will be able to do   | [S-109](../specs/S-109-write-my-own-routes-and-services.md) |
-| The product that this grows into | [S-108](../specs/S-108-send-invoices-for-many-companies.md) |
+| What                             | Where                                                                 |
+| -------------------------------- | --------------------------------------------------------------------- |
+| All types of fields              | [Describe your data](./describe-your-data.md)                         |
+| Roles that see only some records | [Say who may do what](./who-may-do-what.md)                           |
+| Changing records                 | [Write and run an action](./write-an-action.md)                       |
+| A whole small product            | [An example for sending invoices](../../examples/invoicing/README.md) |
+| What routes will be able to do   | [S-109](../specs/S-109-write-my-own-routes-and-services.md)           |
+| The product that this grows into | [S-108](../specs/S-108-send-invoices-for-many-companies.md)           |
