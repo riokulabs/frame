@@ -37,31 +37,34 @@ function wantedIn({ word, options }: CommandCall): EndOfOldKeys | CliProblem {
 
 const tokensIn = (count: number) => `${count} ${count === 1 ? "token" : "tokens"}`;
 
-/** Without a person, `--target` has to name the database. A wrong one does not hear the right one. */
-async function refusalOf(
-  { options, agrees }: CommandCall,
+const noYes = wrong(
+  "cli.missing_value",
+  "Nobody said yes, so nothing was changed.",
+  'run it in a terminal and agree, or write "--target=" and the name of the database, such as "desk@localhost:5432".',
+);
+
+/** Before the database is asked. A name that is given has to be right in any case, and a wrong one does not hear the right one. */
+function refusalOf(
+  { options, isPersonThere }: CommandCall,
   target: Target,
-  count: number,
-): Promise<CliProblem | undefined> {
+  oldEnds: EndOfOldKeys,
+): CliProblem | undefined {
   const { target: given } = options;
-  if (given !== undefined) {
-    return given === target.name
-      ? undefined
-      : {
-          ...{ code: "cli.wrong_target", where: ["command line: --target"] },
-          message: '"--target" does not name the database of this app.',
-          fix: "look which database the settings name. Nothing was changed.",
-        };
+  if (given !== undefined && given !== target.name) {
+    return {
+      ...{ code: "cli.wrong_target", where: ["command line: --target"] },
+      message: '"--target" does not name the database of this app.',
+      fix: "look which database the settings name. Nothing was changed.",
+    };
   }
-  const question = `This ends every key for tokens in ${target.name} but the new one. ${tokensIn(count)} will stop, and for 60 seconds nobody can make a new one.`;
-  return (await agrees(question))
-    ? undefined
-    : wrong(
-        "cli.missing_value",
-        "Nobody said yes, so nothing was changed.",
-        'run it in a terminal and agree, or write "--target=" and the name of the database, such as "desk@localhost:5432".',
-      );
+  return oldEnds === "now" && given === undefined && !isPersonThere ? noYes : undefined;
 }
+
+const isAgreed = async ({ options, agrees }: CommandCall, target: Target, count: number): Promise<boolean> =>
+  options["target"] !== undefined ||
+  agrees(
+    `This ends every key for tokens in ${target.name} but the new one. ${tokensIn(count)} will stop, and for 60 seconds nobody can make a new one.`,
+  );
 
 async function makeAt(call: CommandCall, target: Target, oldEnds: EndOfOldKeys): Promise<CliAnswer<Made>> {
   const connection = await target.connect();
@@ -75,9 +78,8 @@ async function makeAt(call: CommandCall, target: Target, oldEnds: EndOfOldKeys):
   const table = await openTokenKeys(address);
   try {
     const stopped = oldEnds === "now" ? await table.countTokens() : null;
-    const refusal = stopped === null ? undefined : await refusalOf(call, target, stopped);
-    if (refusal !== undefined) {
-      return failed([refusal]);
+    if (stopped !== null && !(await isAgreed(call, target, stopped))) {
+      return failed([noYes]);
     }
     const made = await table.add(oldEnds);
     return made === undefined
@@ -120,7 +122,7 @@ export const keyNew: Command<Made> = {
     "old-ends": { type: "string", help: '"now" ends the older keys at once, and every token of the app with them' },
     target: {
       type: "string",
-      help: "For --old-ends=now without a person: the name of the database, as desk@localhost:5432",
+      help: "The name of the database, for --old-ends=now without a person, as desk@localhost:5432",
     },
   },
   async run(call) {
@@ -139,6 +141,10 @@ export const keyNew: Command<Made> = {
     );
     if (!read.ok) {
       return failed(read.problems);
+    }
+    const refusal = refusalOf(call, read.target, oldEnds);
+    if (refusal !== undefined) {
+      return failed([refusal]);
     }
     try {
       return await makeAt(call, read.target, oldEnds);

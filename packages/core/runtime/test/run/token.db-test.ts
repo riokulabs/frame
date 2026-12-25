@@ -190,7 +190,11 @@ test("(S) tokens go on while the key is replaced, and after its end at once they
   const request = { workspaceId: workspace, asker: { kind: "member", member }, action: "core.token.create" } as const;
   const refused = await runner.runAction({ ...request, input: { name: "shop", scope: "read" }, cause: "command" });
   assert.equal(refused.ok || refused.code, "system.busy");
-  assert.equal(await keys.countTokens(), 2, "nothing was saved");
+  assert.equal(await keys.countTokens(), 0);
+  const saved = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("sys_token").select("id").where("workspace_id", "=", workspace), { id: "id" }),
+  );
+  assert.equal(saved.length, 2, "nothing was saved");
   // A server that has read the keys after that.
   const port = await freePort();
   await run(t, folder, port, { ...variables, ...inProduction }).said("helpdesk is running\n");

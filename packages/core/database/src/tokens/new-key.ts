@@ -45,11 +45,19 @@ const longestTokenSeconds = 373 * 86_400;
 const readBySeconds = 60;
 const keyBytes = 32;
 
-const count = statement(
-  ({ now }) => `SELECT count(*) AS tokens FROM sys_token t WHERE t.stopped_at IS NULL AND t.ends_at > ${now}
-    AND EXISTS (SELECT 1 FROM sys_token_secret s WHERE s.workspace_id = t.workspace_id AND s.token_id = t.id
-      AND (s.ends_at IS NULL OR s.ends_at > ${now}))`,
-);
+/**
+ * The table does not say with which key a secret was made, but the times do: it was the newest that every server had read by
+ * then, or the first one. A token whose key has ended has stopped already.
+ */
+const count = statement(({ now, plus }) => {
+  const readBy = plus("s.made_at", -readBySeconds);
+  return `SELECT count(*) AS tokens FROM sys_token t WHERE t.stopped_at IS NULL AND t.ends_at > ${now}
+    AND EXISTS (SELECT 1 FROM sys_token_secret s, ${tokenKeyTable} k
+      WHERE s.workspace_id = t.workspace_id AND s.token_id = t.id AND (s.ends_at IS NULL OR s.ends_at > ${now})
+        AND (k.ends_at IS NULL OR k.ends_at > ${now})
+        AND (k.made_at <= ${readBy} OR NOT EXISTS (SELECT 1 FROM ${tokenKeyTable} a WHERE a.made_at < k.made_at))
+        AND NOT EXISTS (SELECT 1 FROM ${tokenKeyTable} b WHERE b.made_at > k.made_at AND b.made_at <= ${readBy}))`;
+});
 /** So that of two at the same moment, the second one sees the key of the first and gives it an end too. */
 const lock = statement(() => `SELECT id FROM ${tokenKeyTable} FOR UPDATE`);
 const add = statement(({ now, key }) => `INSERT INTO ${tokenKeyTable} (id, ${key}, made_at) VALUES (?, ?, ${now})`);

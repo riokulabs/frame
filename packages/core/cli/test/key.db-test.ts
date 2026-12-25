@@ -14,11 +14,12 @@ test("(S) it makes a key and never shows one, and ends the others only with a ye
   database = open;
   const keys = () => tokenKeysOf(open, true);
   const shown: string[] = [];
-  const run = async (...args: string[]) => {
-    const { status, stdout, stderr } = await runBeside(app, ["key", "new", ...args], addressOf(name));
+  const runWith = async (more: Record<string, string>, ...args: string[]) => {
+    const { status, stdout, stderr } = await runBeside(app, ["key", "new", ...args], { ...addressOf(name), ...more });
     shown.push(stdout, stderr);
     return [status, stdout] as const;
   };
+  const run = (...args: string[]) => runWith({}, ...args);
 
   const [status, stdout] = await run("tokens");
   assert.equal(status, 0, stdout);
@@ -36,12 +37,16 @@ test("(S) it makes a key and never shows one, and ends the others only with a ye
     [["tokens", "--old-ends=soon"], 2, "cli.invalid_value"],
     [["tokens", "--old-ends=now"], 3, "cli.missing_value"],
     [["tokens", "--old-ends=now", "--target=other@localhost:1"], 2, "cli.wrong_target"],
+    [["tokens", "--target=other@localhost:1"], 2, "cli.wrong_target"],
   ] as const) {
     const [failed, text] = await run(...args);
     assert.deepEqual([failed, text.split("\n", 1)], [wanted, [`error ${code}`]]);
     assert.ok(!text.includes(target), text);
   }
   assert.equal((await keys()).length, 2, "nothing was changed");
+  // A missing yes is found out before the database is asked.
+  const away = await runWith({ APP__CORE__DATABASE_PORT: "1" }, "tokens", "--old-ends=now");
+  assert.deepEqual([away[0], away[1].split("\n", 1)], [3, ["error cli.missing_value"]]);
 
   const [done, said] = await run("tokens", "--old-ends=now", `--target=${target}`, "--json");
   const { ok, result } = JSON.parse(said);

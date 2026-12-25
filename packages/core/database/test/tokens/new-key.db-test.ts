@@ -72,8 +72,13 @@ for (const engine of engines) {
         VALUES ('${workspace}', '${idOf(100 * number + index)}', '${idOf(number)}', 'sha256:1', 'fwt_', ${past}, ${end})`,
       ),
     ];
+    const names = "workspace_id, id, version, edit_version, kind, state, created_at, updated_at";
     await askServer(
       options,
+      ...[acme, birch].map(
+        (company) =>
+          `INSERT INTO sys_member (${names}) VALUES ('${company}', '${idOf(1)}', 1, 1, 'person', 'active', ${past}, ${past})`,
+      ),
       ...token(11, acme, future, "NULL", "NULL"),
       ...token(12, acme, future, "NULL", "NULL", future), // Replaced, and both count.
       ...token(13, birch, future, "NULL", "NULL"),
@@ -85,6 +90,16 @@ for (const engine of engines) {
     await keys.add("later");
     const made = (await keys.add("now")) ?? assert.fail("no key");
     assert.deepEqual(await counting(), [made.id], "it counts, and does not seal yet");
+    assert.equal(await keys.countTokens(), 0, "all of them have stopped already");
+    // One that is made two minutes later, with the new key, is the only one that a second leak would stop.
+    const later =
+      engine === "postgres" ? "clock_timestamp() + interval '2 minutes'" : "UTC_TIMESTAMP(3) + INTERVAL 2 MINUTE";
+    await askServer(
+      options,
+      ...token(17, birch, future, "NULL", "NULL"),
+      `UPDATE sys_token_secret SET made_at = ${later} WHERE token_id = '${idOf(17)}'`,
+    );
+    assert.equal(await keys.countTokens(), 1);
     assert.ok(Math.abs(Date.parse(made.oldEndsAt) - Date.now()) < 10_000, made.oldEndsAt);
     assert.equal((await ends()).filter(({ endsAt }) => endsAt === undefined).length, 1);
   });
