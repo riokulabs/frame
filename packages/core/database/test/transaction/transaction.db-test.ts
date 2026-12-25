@@ -122,13 +122,13 @@ for (const engine of engines) {
     });
   });
 
-  test(`${engine}: RFC 16 rules 14 and 15: each statement sees what others saved before it`, async (t) => {
+  test(`${engine}: a transaction sees what others saved meanwhile, and a read sees one moment`, async (t) => {
     const { pool, read, transaction } = await desk(t, engine, 2);
     const others = callsOf(engine, { ...pool }); // With the same pool, a call inside another is refused (rule 22).
     await closing(pool, async () => {
-      for (const [call, id] of [
-        [read, first],
-        [transaction, second],
+      for (const [call, id, sees] of [
+        [read, first, false],
+        [transaction, second, true],
       ] as const) {
         const [before, after] = await call(acme, async (session) => {
           const old = await tickets(session);
@@ -141,7 +141,7 @@ for (const engine of engines) {
         );
         assert.equal(
           after?.some((ticket) => ticket.id === id),
-          true,
+          sees,
         );
       }
     });
@@ -251,7 +251,7 @@ test("RFC 16 rule 23: a driver gets the next statement when the one before it is
       void session.run(session.build.deleteFrom(table).where("workspace_id", "=", acme));
     }
   });
-  const begin = "BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY";
+  const begin = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
   const deleted = (table: string) => `delete from "${table}" where "workspace_id" = $1`;
   assert.deepEqual(
     seen,
