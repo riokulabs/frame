@@ -115,12 +115,12 @@ If the operator wants to let in everybody who signs up, one more setting does it
 ### The cookie
 
 25. Its name is `sign-in-<port>` in development, because a browser gives a cookie to all ports of a computer. It has `Path=/`, `HttpOnly`, `SameSite=Lax` and `Max-Age` of 30 days. It has no `Secure`, because there is no `https`. In production it will be `__Host-sign-in` with `Secure` (IDN-05).
-26. Its value is the secret alone. It is not signed: it is found by its hash, and cannot be guessed. So signing in needs no key from `core.appKey`.
+26. Its value is the secret, a dot, and a seal: the first 16 bytes of HMAC-SHA-256 over `sign-in`, a zero byte and the secret, in base64url. The key is that of the tokens ([RFC 39](./0039-tokens.md) rule 2), so signing in needs none from `core.appKey`. The seal only says that this app made the secret, and decides in which queue for the database a request waits ([RFC 64](./0064-fair-turns.md) rules 2 and 3). A sign-in is still found by the hash of its secret, without the seal, and one without a right seal counts as well.
 
 ### Who asks
 
 27. For a cookie of a sign-in, `whoAsks` (RFC 36 rule 22) reads the row by the SHA-256 of its value, with one statement and the time of the database. A row that has not ended gives `{ kind: "user", user }`. Everything else is `auth.required`, the same for each reason.
-28. The provider is not asked for this, and nothing is kept for the next request. So a sign-in that was closed on one server is refused with the next request on each (IDN-04).
+28. The provider is not asked for this, and nothing is kept for the next request but what RFC 64 rule 3 says, which decides about the queue alone. So a sign-in that was closed on one server is refused with the next request on each (IDN-04).
 29. A sign-in ends 30 days after it was made. Using it does not make that later.
 30. If the database cannot be asked, the answer is `system.busy`, here and at each address of rule 21. It is never that of somebody unknown.
 31. A sign-in says who somebody is. What they may do comes from `memberOf` and the roles (RFC 38).
@@ -350,3 +350,4 @@ On both databases, with a function in place of the mail:
 - 2026-12-23, by RFC 51: sending mail, and a new password. Rules 14, 20, 21, 32 and 34, and "Not yet".
 - 2026-12-23, by RFC 52: rules 1, 17 and 39, and "Not yet".
 - 2026-12-24, by S-089: rules 42 to 50, letting in whoever signs up. Nobody could use an app that they had signed up for before somebody added them by hand.
+- 2026-12-25, by RFC 64: rules 26 and 28. The secret of a sign-in has a seal.
