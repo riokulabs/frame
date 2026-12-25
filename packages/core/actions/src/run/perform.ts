@@ -31,9 +31,13 @@ export interface ActionRequest {
 
 /**
  * The function of a route that changes records. It comes with the request, and the catalog has none for this action. So no
- * other way to an action can run it. What it gives, if anything, refuses the request, and nothing is saved.
+ * other way to an action can run it. If it gives a failure, nothing is saved. `answer` is what a repeat gets, as a
+ * text. Without it, a repeat hears that it cannot be shown again.
  */
-export type RouteFunction = (ctx: ActionContext, input: Checked["values"]) => Promise<ActionFailure | undefined>;
+export type RouteFunction = (
+  ctx: ActionContext,
+  input: Checked["values"],
+) => Promise<ActionFailure | { readonly ok: true; readonly answer?: string }>;
 
 export interface World extends RunnerOptions {
   readonly byName: ReadonlyMap<string, CatalogAction>;
@@ -146,8 +150,12 @@ export async function perform(
     const text = `${action.name} ended while a call of ctx still ran: ${running.join(", ")}. Write await before each call.`;
     throw new Ended(failed(world, action, new Error(text)));
   }
-  if (ofRoute !== undefined && ran.value !== undefined) {
-    throw new Ended(ran.value as ActionFailure);
+  if (ofRoute !== undefined) {
+    const { ok, ...values } = ran.value as Awaited<ReturnType<RouteFunction>>;
+    if (!ok) {
+      throw new Ended(ran.value as ActionFailure);
+    }
+    return { ok, values, extra: [] };
   }
   try {
     return world.checkOutput(action, ran.value);

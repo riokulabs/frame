@@ -279,8 +279,6 @@ test("what the framework cannot do yet is refused, and saves nothing", async (t)
     const given = await answer;
     return given.ok ? "saved" : given.code;
   };
-  assert.equal(await codeOf(runner.runAction({ ...create, key: "k1" })), "action.not_available");
-  assert.equal(await codeOf(runner.runAction({ ...create, key: "k1", cause: "job" })), "action.not_available");
   assert.equal(await codeOf(runner.dryRun(create)), "action.not_available");
   // Nothing tests the rights before and after a change yet.
   assert.notEqual(await codeOf(runner.runAction(ask("team.change", {}))), "saved");

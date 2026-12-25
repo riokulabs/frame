@@ -186,5 +186,4 @@ The help desk runs in development. There, whoever is not known and has not opene
 ## What it cannot do yet
 
 - **Sort, count or turn the page.** These records in memory only filter: anything else gives 500, and the window of the help desk says why.
-- **Repeat safely.** With `Idempotency-Key`, you get the same code: "The framework cannot do this yet: a request with a key."
 - **Keep anything** after it stops.

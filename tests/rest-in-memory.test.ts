@@ -37,6 +37,16 @@ test("an action of its own has an address too, and one without an output answers
   assert.deepEqual({ name, email }, { name: "Zoë", email: "zoe@example.com" });
 });
 
+test("the same request twice with one repeat key opens one ticket, and another request cannot use the key", async () => {
+  const before = recordsNow();
+  const headers = { ...ana, "Idempotency-Key": '"door"' };
+  const [first, second] = [await send({ body: ticket, headers }), await send({ body: ticket, headers })];
+  assert.deepEqual([first.status, second.status, second.text], [201, 201, first.text]);
+  const other = await send({ body: { ...ticket, subject: "Window" }, headers });
+  assert.deepEqual([other.status, failureIn(other.text)["code"]], [422, "request.key_reused"]);
+  assert.equal(helpDesk.kept.length, before.length + 1);
+});
+
 async function linkCookie({ window } = helpDesk): Promise<string> {
   const link = /http:\S+/.exec(window)?.[0] ?? assert.fail(window);
   const { headers } = await fetch(link, { redirect: "manual" });

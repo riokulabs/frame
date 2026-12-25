@@ -1,0 +1,117 @@
+// A request with a repeat key may come twice: the action runs once, and both get the first answer (RFC 23).
+import type { Principal } from "@unpublished/access";
+import type { CatalogAction, Checked, Json } from "@unpublished/contracts";
+import type { RequestKey } from "@unpublished/data";
+import { hashOf, plainForm } from "@unpublished/schema";
+import { type ActionAnswer, type ActionFailure, cutFor, failure } from "./answer.ts";
+import { namesIn, readBy } from "./names.ts";
+import type { ActionRequest, World } from "./perform.ts";
+import { isOfToken } from "./token-actions.ts";
+
+const longest = 190;
+
+/** Neither database can keep half a character, and PostgreSQL no U+0000. */
+export const wrongKey = ({ key }: Pick<ActionRequest, "key">): ActionFailure | undefined =>
+  key === undefined || (key !== "" && [...key].length <= longest && key.isWellFormed() && !key.includes("\0"))
+    ? undefined
+    : failure("request.invalid");
+
+/** Who asks, for all that counts for one caller alone. */
+export const callerOf = ({ asker }: Pick<ActionRequest, "asker">): string =>
+  `${asker.kind}:${hashOf(plainForm(asker as unknown as Json)).replace("sha256:", "")}`;
+
+export interface Repeat {
+  readonly key: RequestKey;
+  /** Of what came in, before any hook changed it. */
+  readonly inputHash: string;
+}
+type Sent = Pick<Checked, "values"> & { readonly seen: Checked["seen"] };
+/** Another request has the key: its answer is there, or it is still running. */
+export type Taken = "there" | "busy";
+
+export function repeatOf(request: ActionRequest, { values, seen }: Sent, now: string): Repeat | undefined {
+  const { key, action, cause } = request;
+  return key === undefined
+    ? undefined
+    : {
+        key: { caller: callerOf(request), action, key, ofJob: cause === "job", now },
+        inputHash: hashOf(plainForm({ values, seen: seen ?? null } as unknown as Json)),
+      };
+}
+
+/** What is saved with the key: what the first caller got, and never a secret. */
+interface Kept {
+  readonly output: Readonly<Record<string, Json>>;
+  readonly hidden: boolean;
+  /** The answer had a secret, or a route said that it is not to be kept. */
+  readonly isShownOnce: boolean;
+}
+
+export function keptOf(
+  action: CatalogAction,
+  { output, hidden }: Pick<Extract<ActionAnswer, { readonly ok: true }>, "output" | "hidden">,
+  isOfRoute: boolean,
+): Json {
+  const isShownOnce = isOfRoute ? output["answer"] === undefined : isOfToken(action) && output["secret"] !== undefined;
+  return { output: isShownOnce ? {} : output, hidden, isShownOnce } as unknown as Json;
+}
+
+/** Finds the answer to an earlier request with the same key. With `wait`, it waits for one that is still running. */
+type Saved = (wait: boolean) => Promise<ActionAnswer | undefined>;
+
+/** What it finds shows only what the caller may read now. */
+export const savedAnswer =
+  (
+    { data }: World,
+    {
+      request: { workspaceId },
+      action,
+      asking,
+      values,
+      isOfRoute,
+    }: Pick<Checked, "values"> & {
+      readonly isOfRoute: boolean;
+      readonly request: ActionRequest;
+      readonly action: CatalogAction;
+      readonly asking: readonly Principal[];
+    },
+    { key, inputHash }: Repeat,
+  ): Saved =>
+  async (wait) => {
+    const found = await data.answerOf(workspaceId, key, wait);
+    if (found === undefined || found === "busy") {
+      return found && failure("request.in_progress");
+    }
+    if (found.inputHash !== inputHash) {
+      return failure("request.key_reused");
+    }
+    const { output, hidden, isShownOnce } = found.answer as unknown as Kept;
+    // Nobody knows what in the answer of a route is of which record. So it is shown as a whole, or not at all.
+    const named = isOfRoute ? readBy(namesIn(action, values), action, asking) : [];
+    if (isShownOnce || (named.length > 0 && (await data.missing(workspaceId, named)).length > 0)) {
+      return failure("request.replay_unavailable");
+    }
+    const sight = { changes: [], read: data.read(workspaceId, asking), isSaved: true };
+    const cut = await cutFor(action, { given: values, output }, sight);
+    return { ok: true, output: cut.output, hidden: hidden || cut.hidden, repeated: true };
+  };
+
+/** Runs the action, unless an earlier request with the same key did. */
+export async function onlyOnce(run: () => Promise<ActionAnswer | Taken>, saved?: Saved): Promise<ActionAnswer> {
+  const first = await saved?.(false);
+  if (first !== undefined) {
+    return first;
+  }
+  const answer = await run();
+  if (typeof answer !== "object") {
+    return (answer === "there" ? await saved?.(false) : undefined) ?? failure("request.in_progress");
+  }
+  if (answer.ok || saved === undefined) {
+    return answer;
+  }
+  // The first request may have been saved in the meantime, and then this refusal would be wrong.
+  const later = await saved(true).catch(() => undefined);
+  const isUnknown =
+    answer.code === "system.outcome_unknown" && later?.ok === false && later.code === "request.in_progress";
+  return later === undefined || isUnknown ? answer : later;
+}

@@ -71,6 +71,7 @@ test("(S) whoever has no right holds no place of the company, also not while tha
           refusalFor: async () =>
             (await mayDoIt) ? undefined : ({ ok: false, code: "access.denied", message: "" } as const),
           run: async () => ({ ok: false, code: "action.failed", message: "" }) as const,
+          isRepeatable: false,
           check: () => {},
         },
       };
@@ -105,6 +106,15 @@ test("(S) a place is given back by another limit, and a company loses none to wh
   // What fails for another reason counts, or somebody could try as often as they like.
   const fails = route("GET /report", { limit: "1 per hour", handle: () => assert.fail() });
   assert.deepEqual([await asked([], fails), await asked([], fails)], ["ERR_ASSERTION", over]);
+  // So does a repeat that gets the answer of the first request.
+  const counts = makeRequestCounts(() => 0);
+  const pay = route("POST /pay", { writes: ["project"], action: "project.pay", limit: "1 per hour", handle });
+  const output = { answer: JSON.stringify({ status: 200, headers: {}, body: "paid" }) };
+  const run = async () => ({ ok: true, output, hidden: false, repeated: true }) as const;
+  const changes = { ...accountant.changes, refusalFor: async () => undefined, run, isRepeatable: true };
+  const repeat = async () => (await ask([], pay, { counts, caller: { ...accountant, changes } })).outcome;
+  const [first, second] = [await repeat(), await repeat()];
+  assert.deepEqual(["body" in first && first.body, second.failure?.code], ["paid", over]);
 });
 
 test("(S) 60 per minute of an open route count before every rule, and its own limit takes their place", async () => {

@@ -34,10 +34,14 @@ export interface RuledRun extends RouteRun {
   keepingIgnored(rule: KnownRule): void;
 }
 
-/** Nobody may take this for "nothing has changed", as they may every other refusal. */
 const unknown = "system.outcome_unknown";
+/**
+ * Nobody may take one of these for "nothing has changed", as they may every other refusal. The last two are about an
+ * earlier request with the same repeat key.
+ */
+const maybeSaved = new Set([unknown, "request.in_progress", "request.replay_unavailable"]);
 const saysNo = (outcome: RuledOutcome): boolean =>
-  outcome.failure === undefined ? outcome.status >= 400 : outcome.failure.code !== unknown;
+  outcome.failure === undefined ? outcome.status >= 400 : !maybeSaved.has(outcome.failure.code);
 const limitOfOpenRoute = { most: 60, milliseconds: 60_000 };
 
 /** It never rejects. */
@@ -66,10 +70,14 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
       if (route.limit !== undefined && !route.isOpen) {
         places.take({ name: route.name, limit: route.limit });
       }
-      return await runRoute({ ...found, route: { ...route, handle } }, run);
     } catch (error) {
       return { failure: run.failed(error) };
     }
+    const ruled = { ...found, route: { ...route, handle } };
+    const outcome = await runRoute(ruled, run).catch((error) => ({ failure: run.failed(error) }));
+    // At a repeat the code of the route does not run. Its change is saved all the same.
+    hasBegun ||= !saysNo(outcome);
+    return outcome;
   };
   const outcomeFrom = (index: number): Promise<RuledOutcome> => {
     if (run.life.isOver) {

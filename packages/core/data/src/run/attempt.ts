@@ -1,6 +1,15 @@
 // Runs the functions of `actions` in the database, and never gives them the database itself (RFC 24 rule 51).
 import type { Database, Session } from "@unpublished/database";
-import { type At, type Attempt, endOf, notYet, type RecordStore, savesOf } from "../save/save.ts";
+import {
+  type At,
+  type Attempt,
+  answersIn,
+  claimKey,
+  endOf,
+  type RecordStore,
+  saveAnswer,
+  savesOf,
+} from "../save/save.ts";
 import { missingFrom } from "./missing.ts";
 import { readFrom } from "./read-access.ts";
 
@@ -27,15 +36,16 @@ export function sessionOf(at: At): Session {
 export function makeRecordStore(
   database: Database,
   options: Parameters<typeof savesOf>[0],
-): Pick<RecordStore, "attempt" | "at" | "missing"> & { readonly read: ReturnType<typeof readFrom> } {
+): Pick<RecordStore, "answerOf" | "attempt" | "at" | "missing"> & { readonly read: ReturnType<typeof readFrom> } {
   const begin = savesOf(options);
   const attemptOf = (session: Session): Attempt => ({
     at: atOf(session),
     begin: (head) => begin(session, head),
-    claimKey: async () => notYet("a request with a key"),
-    saveAnswer: async () => notYet("a request with a key"),
+    claimKey: (key, inputHash) => claimKey(session, key, inputHash),
+    saveAnswer: (key, answer) => saveAnswer(session, key, answer),
   });
   return {
+    answerOf: answersIn(database),
     missing: missingFrom(database, options),
     read: readFrom(database, options),
     attempt: (workspaceId, work, signal) =>
