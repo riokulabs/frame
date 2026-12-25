@@ -22,7 +22,7 @@ const missing = (dropped: number, seconds: number) => {
   return `${are} missing here, the first ${Math.round(seconds)} seconds ago.\n`;
 };
 
-export function shareErrorText(output: ErrorOutput, now: () => number = Date.now) {
+export function shareErrorText(output: ErrorOutput, now: () => number = () => performance.now()) {
   let holders = 0;
   // Only as long as an app is open or something is still written: the stream belongs to the program.
   const hold = () => {
@@ -54,8 +54,8 @@ export function shareErrorText(output: ErrorOutput, now: () => number = Date.now
     on: () => undefined,
   };
   const { write, end } = writer(held, now, missing);
-  /** When the last app began to end. What still waits then and the last report have one second together. */
-  let began: number | undefined;
+  /** How long the app that closed last has waited. That and the last report have one second together. */
+  let waited = 0;
   /** Also when it is text of a plugin that still waits: a part of a line may stand there without its end. */
   const lineStart = () => (output.writableLength === 0 ? "" : "\n");
   /** Fulfilled when nothing waits any more, whoever wrote it, or after `milliseconds`. */
@@ -69,7 +69,7 @@ export function shareErrorText(output: ErrorOutput, now: () => number = Date.now
   return {
     open(): ErrorText {
       hold();
-      began = undefined;
+      waited = 0;
       return {
         write: (text) => {
           if (text !== "") {
@@ -77,8 +77,9 @@ export function shareErrorText(output: ErrorOutput, now: () => number = Date.now
           }
         },
         async end() {
-          began ??= performance.now();
+          const began = now();
           await end();
+          waited = now() - began;
           release();
         },
       };
@@ -86,8 +87,8 @@ export function shareErrorText(output: ErrorOutput, now: () => number = Date.now
     lineStart,
     /** For the last report of the process: how long it may take, and what has to stand before it. */
     async beforeLast(): Promise<{ readonly milliseconds: number; readonly start: string }> {
-      began ??= performance.now();
-      const left = () => Math.max(0, (began ?? 0) + mostEndMs - performance.now());
+      const until = now() + mostEndMs - waited;
+      const left = () => Math.max(0, until - now());
       if (output.writableLength > 0) {
         await emptied(left());
       }

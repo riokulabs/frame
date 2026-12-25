@@ -61,3 +61,27 @@ test("apps that open and close leave no listener on the stream, and what is writ
   output.close();
   assert.equal(output.listenerCount("error"), 1);
 });
+
+test("the last report has its whole second, however long ago another app in the process was closed", async () => {
+  let now = 0;
+  const errors = shareErrorText(new Stuck(), () => now);
+  const [inner, outer] = [errors.open(), errors.open()];
+  await inner.end();
+  now = 5_000;
+  await outer.end();
+  now = 9_000;
+  assert.deepEqual(await errors.beforeLast(), { milliseconds: 1_000, start: "" });
+});
+
+test("two apps that close at the same time both go on as soon as all is written", async () => {
+  const output = new Stuck();
+  const { open } = shareErrorText(output);
+  const [one, other] = [open(), open()];
+  one.write("text\n");
+  const gone: string[] = [];
+  void one.end().then(() => gone.push("one"));
+  void other.end().then(() => gone.push("other"));
+  output.read();
+  await nextTurn(); // Long before the second is over that they wait at most.
+  assert.deepEqual(gone, ["one", "other"]);
+});
