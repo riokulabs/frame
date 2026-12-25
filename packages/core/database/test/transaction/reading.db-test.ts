@@ -15,7 +15,8 @@ async function desk(t: TestContext, engine: Engine) {
   const calls = callsOf(engine, pool);
   const add = (id: number) =>
     calls.transaction(acme, ({ build, run }) => run(build.insertInto("ticket").values({ workspace_id: acme, id })));
-  return { calls, add, [Symbol.asyncDispose]: () => pool.close(AbortSignal.timeout(2000)) };
+  const change = (sql: string) => pool.use(({ query }) => query(sql, []));
+  return { calls, add, change, read: calls.read, [Symbol.asyncDispose]: () => pool.close(AbortSignal.timeout(2000)) };
 }
 const ids = async ({ build, rows }: Session) => {
   const all = build.selectFrom("ticket").select("id").where("workspace_id", "=", acme).orderBy("id");
@@ -44,6 +45,27 @@ for (const engine of engines) {
     );
     end();
     await assert.rejects(read(acme, ids), TypeError);
+  });
+
+  test(`${engine}: a read goes on while a migration changes a table that it has not read yet`, async (t) => {
+    await using db = await desk(t, engine);
+    const { read, change } = db;
+    await change("CREATE TABLE team (workspace_id uuid, id bigint PRIMARY KEY, name int)");
+    const required = {
+      postgres: "ALTER TABLE team ALTER COLUMN name SET NOT NULL",
+      mariadb: "ALTER TABLE team MODIFY COLUMN name int NOT NULL, ALGORITHM=INPLACE, LOCK=NONE",
+    };
+    let runs = 0;
+    const teams = await read(acme, async (session) => {
+      runs += 1;
+      await ids(session);
+      if (runs === 1) {
+        await change(required[engine]);
+      }
+      const all = session.build.selectFrom("team").select("id").where("workspace_id", "=", acme);
+      return session.rows(all, { id: "integer" });
+    });
+    assert.deepEqual(teams, []);
   });
 
   test(`${engine}: when whoever asked has gone, no further statement starts`, async (t) => {
