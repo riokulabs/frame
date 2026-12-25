@@ -74,3 +74,19 @@ test(`${engine}: RFC 20 rule 40: a certificate that is not accepted is named by 
     "The database cannot be used now, so no plugin was started. The reason has the code DEPTH_ZERO_SELF_SIGNED_CERT.",
   );
 });
+
+test(`${engine}: once the database is open, the app looks whether the months of the history are there, and lets that end`, async (t) => {
+  const { name, history, migrate } = await databaseAndHistory(t);
+  await migrate();
+  const { seen, port, holdAt } = await watched(t, server);
+  const looking = holdAt("sys_change_large");
+  const attempts = attemptsToOpen({ ...setup, ...rest, name, port, max: 3 }, history, keys);
+  assert.equal((await attempts.attempt()).ok, true);
+  const letGo = await looking;
+  const over = attempts.giveUp();
+  letGo();
+  await over;
+  // Nothing was broken off: the server heard goodbye on each connection.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual([seen.open, seen.goodbyes], [0, seen.opened]);
+});
