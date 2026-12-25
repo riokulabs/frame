@@ -12,7 +12,7 @@ import {
   safeValue,
   serviceKind,
 } from "@unpublished/contracts";
-import { type BearersIn, makeRecordStore } from "@unpublished/data";
+import { type BearersIn, DataError, makeRecordStore } from "@unpublished/data";
 import {
   type FindRoute,
   RefusedAnswer,
@@ -194,7 +194,9 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
             const name = rule && { rule: ruleInLog(rule) };
             report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
           }
-          return failure;
+          // The role may know more than the caller, as in an action with one. The message could name what is hidden from them.
+          const isOfRole = found.route.runsAs !== undefined && rule === undefined && error instanceof DataError;
+          return isOfRole ? { code: failure.code } : failure;
         },
       });
     },

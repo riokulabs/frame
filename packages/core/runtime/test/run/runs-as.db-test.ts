@@ -12,15 +12,16 @@ const files = {
   "schema/project.json": collection("project"),
   "schema/invoice.json": collection("invoice", [
     { id: "fld_invoice_project", name: "project", type: "relation", target: "project", personal: false },
+    { id: "fld_invoice_margin", name: "margin", type: "integer", personal: false },
   ]),
   // Ana may do everything, Tom sees projects alone, and Kim only her own ones. The role of the routes sees invoices alone.
-  "access/roles.ts": `import { allow, defineRestriction, defineRole } from "@unpublished/sdk";
+  "access/roles.ts": `import { allow, defineRestriction, defineRole, except } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
     const all = ["project.create", "project.read", "invoice.create", "invoice.read"];
     export const lead = defineRole("lead", { grants: all.map((right) => allow(right)) });
     export const worker = defineRole("worker", { grants: [allow("project.read")] });
     export const guest = defineRole("guest", { grants: [allow("project.create"), allow("project.read", own)] });
-    export const reporter = defineRole("reporter", { grants: [allow("invoice.read")] });
+    export const reporter = defineRole("reporter", { grants: [allow("invoice.read", { fields: except("margin") })] });
     export const secret = defineRestriction("invoice.read", {
       must: ({ record }) => record.name.ne("Secret"), message: "Nobody reads this one." });`,
   "routes/reports.ts": `import { around, id, reply, route, service } from "@unpublished/sdk";
@@ -42,6 +43,9 @@ const files = {
     });
     export const hidden = route("GET /hidden/:invoice", {
       runsAs: "reporter", params: { invoice: id("invoice") }, handle: () => "read",
+    });
+    export const fails = route("GET /fails", {
+      runsAs: "reporter", handle: ({ data }) => data.invoice!.find({ sort: ["margin"] }),
     });
     export const own = route("GET /own", { handle: ({ data }) => namesIn(data, "invoice").then((names) => [names]) });
     export const page = route("GET /page", {
@@ -95,6 +99,10 @@ test("(S) a record in the address has to be there for the caller, and with asRol
   assert.deepEqual(codeOf(await send("GET", `/reports/${harbor}`, { as: kim })), gone);
   assert.deepEqual(codeOf(await send("GET", `/hidden/${invoice}`, { as: tom })), gone);
   assert.deepEqual((await send("GET", `/invoices/${invoice}`, { as: tom })).json, ["First"]);
+  // What the role met says nothing to the caller, not even the name of a field.
+  const failed = await send("GET", "/fails", { as: tom });
+  assert.deepEqual(codeOf(failed), [403, "access.field_not_readable"]);
+  assert.doesNotMatch(JSON.stringify(failed.json), /margin/u);
   // A restriction holds for the role too.
   assert.deepEqual(codeOf(await send("GET", `/invoices/${secret}`, { as: tom })), gone);
 });
