@@ -186,6 +186,31 @@ error conformance.different: the author's tests
 51. All of this is in `testing`, but for `openApp`, which is in `runtime`. `testing` may import `runtime` and everything that `runtime` may import.
 52. Nothing of an app that runs may import `testing`.
 
+### Calls to an address
+
+```ts
+test("nobody sees the projects of another company", async () => {
+  const [acme, birch] = [await app.workspace(), await app.workspace()];
+  const [ana, eve] = [await acme.member({ roles: ["accountant"] }), await birch.member({ roles: ["accountant"] })];
+  const { id } = await ana.run("project.create", { name: "Harbor" });
+  assert.equal((await ana.get(`/projects/${id}/summary`)).status, 200);
+  assert.equal((await eve.get(`/projects/${id}/summary`)).status, 404);
+  assert.equal((await acme.stranger.get(`/projects/${id}/summary`)).status, 401);
+});
+```
+
+53. A member has `get`, `query`, `post`, `put`, `patch` and `delete` with an address, and so has `stranger` of a workspace, who is not signed in. The address begins with `/` and can have a query. Anything else is a `TypeError`. That tells `get` with an address from `get` of rule 16, because no collection has such a name. `system` has none of them: it is no person, and a route asks who is there.
+54. **The way in is that of a running app,** from the first check of the request to the answer: the function behind `fetch` of `createApp` (RFC 58), without a port. So routes, the rules around them, limits, validation and the addresses of plugins are the real ones. The `start` of a plugin does not run, as for `run`.
+55. **Only one answer is the kit's: which user a sign-in belongs to.** `member` gives each member a user of their own. For each user, `openApp` makes a sign-in of 32 random bytes, keeps it in memory, and sends it as `Authorization: Bearer`. Whether this user is a member, in which company and with which rights, the app then finds out as always. So a member who was removed is refused as in a running app.
+56. **Nobody can choose the caller in a running app.** The table of these sign-ins is made in `openApp` alone. `createApp`, `runApp` and the settings have no way to give one, no request can add to it, and the app does not look at a header, a setting or an environment variable to learn that it is a test. There, a request with such a sign-in is one with an unknown token: `auth.required`.
+57. A header `Authorization` or `Cookie` in a call of a member is a `TypeError`, so nobody wonders which of the two counted. A `stranger` may send both, and they are looked at as in a running app.
+58. **Each workspace of a test is the one company of the app.** It is given beside the request, as the app has it from its database, and never in it. Requests are counted for each workspace by itself, so one test uses up no limit of another. Singletons are made once for the whole test app, and stand-ins hold for routes too.
+59. The clock and the IDs of rules 11 and 12 hold for routes, also for the time in a signed message. Limits on requests and on how long a request may take go by real time.
+60. The app answers as in production: to a stranger too, without the link of development (RFC 31), and with errors that say no more than there. What went wrong inside is written to standard error, as for an action.
+61. `body` is a text or bytes, which are sent as they are, so a test can sign them, or any other value, which is sent as JSON with its `Content-Type`. `from` is the address of the sender, by default `192.0.2.1`, for what is counted for each sender.
+62. The answer is the `Response` that `fetch` of `createApp` gives. A refusal is an answer too, and is not thrown. `close` cuts one that nobody has read to its end.
+63. The conformance test writes down each such call as in rule 28: the status, the `Content-Type` and the body, which is compared as JSON if it is JSON. The leak test does not call addresses yet, because no program can guess what a route needs. Its report says how many routes were not tried, and this does not change the result.
+
 ## Tables and types
 
 `sys_test` has the one column `made_at`, a time, and one row.
@@ -212,8 +237,24 @@ export interface TestApp {
 export interface TestWorkspace {
   readonly id: string;
   readonly system: TestClient;
-  member(options: { readonly roles: readonly string[]; readonly name?: string }): Promise<TestClient>;
+  readonly stranger: TestCaller;
+  member(options: { readonly roles: readonly string[]; readonly name?: string }): Promise<TestMember>;
 }
+export interface CallOptions {
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: unknown; // rule 61. Not for `get`
+  readonly from?: string;
+}
+type Call = (address: `/${string}`, options?: CallOptions) => Promise<Response>;
+export interface TestCaller { // rules 53 to 62
+  readonly get: (address: `/${string}`, options?: Omit<CallOptions, "body">) => Promise<Response>;
+  readonly query: Call;
+  readonly post: Call;
+  readonly put: Call;
+  readonly patch: Call;
+  readonly delete: Call;
+}
+export type TestMember = TestClient & TestCaller & { readonly member: string };
 export interface TestClient {
   readonly member?: string; // absent for `system`
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
@@ -282,6 +323,11 @@ export interface OpenApp {
   ): Promise<string>; // the ID of the member: rule 14
   /** The roles, the time and the zone are worked out here, so no test chooses its own rights. */
   find(request: { readonly workspaceId: string; readonly asker: Asker; readonly question: unknown }): Promise<Page>;
+  /** Without `member`, nobody is signed in. Only here can a program say who asks: rules 55 and 56. */
+  fetch(
+    request: Request,
+    by: { readonly workspaceId: string; readonly member?: string; readonly from: string },
+  ): Promise<Response>;
   close(): Promise<void>;
 }
 export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp>;
@@ -309,7 +355,8 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 
 - **A database in use:** rules 3 to 5. Both the empty database and the name with the table have to fit before anything is written or removed.
 - **`test.all`** exists only in an app that `testApp` prepared. `runApp` gives no roles to `prepareApp`, and rule 52 keeps the kit out of a running app.
-- **What the leak test does not see:** how long an answer takes, SQL that a plugin runs under a condition that no input meets, what goes to a log, what a plugin keeps in a file with a fixed name, and what a plugin mixes up only when Acme and Birch ask at the same moment.
+- **Who asks in a test** stands in the memory of `openApp` (rules 55 and 56). Whoever can call `openApp` has the password of the database already, and could run any action for anybody before too. A test sends the same request, with its sign-in, to an app of `createApp` on the same database, and gets `auth.required`.
+- **What the leak test does not see:** what a route gives that no action and no question gives, how long an answer takes, SQL that a plugin runs under a condition that no input meets, what goes to a log, what a plugin keeps in a file with a fixed name, and what a plugin mixes up only when Acme and Birch ask at the same moment.
 - **Repeat, retry, two at once:** two runs share no database. If a process with tests is killed, the kit removes its databases. If the kit itself is killed, the next run after 24 hours does.
 - **Passwords** of the setups stand in a file outside the repository, like that of RFC 10 rule 12.
 
@@ -319,6 +366,8 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 - **To undo each test with a transaction.** Then nothing that happens after a commit would run, and no transaction could be repeated.
 - **To start the servers from the kit.** It would need a program for containers on each computer, and a server that is there already could not be used.
 - **To compare without a fixed clock and fixed IDs,** by leaving times and IDs out. Then an order that rests on them could never be compared.
+- **To make a real token or a real sign-in for each member of a test.** Then nothing would be the kit's. But a token has rights of its own, which are fewer than those of its member, and it ends by the clock that the test sets. A sign-in needs a password, whose hash is slow on purpose, or a function that signs somebody in without one. Such a function has no place in a running app.
+- **A header or a setting that says who asks.** It would be one mistake away from a running app.
 - **To take away only the network with `--permission`.** Node.js 26 can only permit all of it or none, and the database needs it.
 
 ## How to test it
@@ -331,6 +380,7 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 | 21 to 25 | An action without a sample that succeeds, and one that needs one. Two collections that require each other                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 26 to 36 | The ten mistakes of rule 50. An action that answers with a random number: untested. A file with three tests, and the second hangs: the third runs. Two times `rental.create` with a unique name at once: passed. An action that stores a hash of its ID: passed. A test that changes a title, with its history: passed, and with a wrong hash in one row: `conformance.different`. Two at once in an author's test. One that ends the process: failed, and the next one is tried. A plugin for PostgreSQL only. One setup |
 | 37 to 45 | One plugin for each leak: a title, a count over all workspaces, an ID that is refused differently, also in a setting that is not required, a sum of a field that is not required, a number that counts over all workspaces, a title kept in a variable of the module, the names of all workspaces, a ticket of Birch closed without an answer, a global record changed                                                                                                                                                    |
+| 53 to 63 | The example. The same request to an app of `createApp`: 401. A member who was removed between two calls. A signed message with a wrong and a right signature, and after `clock.set`. A limit that is used up in one workspace and not in the other. A stand-in that a route uses. No port is open                                                                                                                                                                                                                         |
 | 46 to 48 | Two runs, compared as text. A password and a secret in an answer                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datagrams stops `net`, `tls`, `http`, `http2`, `fetch` and `WebSocket`, and lets the one address through. Names need a guard of their own, before the first import. `--permission` stops other programs and workers. Without `--allow-net`, it also stops the connection to the database.
@@ -361,3 +411,4 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 - 2026-12-24, rules 4 and 5: databases of a killed process go at once.
 - 2026-12-24, rules 9, 16, 17 and 24: where counting begins, reading in a test, what stays open of looking up a name, and the input for a version and for `update`.
 - 2026-12-24, rules 44 and 46: what a report says, and in which form.
+- 2026-12-25, rules 53 to 63: a member of a test calls an address, over the way in of a running app.
