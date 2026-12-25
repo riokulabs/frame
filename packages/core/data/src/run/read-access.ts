@@ -29,6 +29,7 @@ export const readFrom =
       findOne: (...given) => ask((collection) => collection.findOne(...given)),
       exists: (...given) => ask((collection) => collection.exists(...given)),
       count: (...given) => ask((collection) => collection.count(...given)),
+      sum: (...given) => ask((collection) => collection.sum(...given)),
     };
   };
 

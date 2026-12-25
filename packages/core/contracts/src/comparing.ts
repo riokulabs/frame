@@ -86,7 +86,7 @@ export const today = (days = 0): Moment => new Moment({ today: days });
 export const now = (): Moment => new Moment({ now: true });
 /** For a field with a time: when this day, week, month or year began. */
 export const startOf = (span: Span): Moment => new Moment({ startOf: span });
-/** Every record: for `count`, if it has options too. */
+/** Every record: for `count` and `sum`, if they have options too. */
 export const all = (): Everything => new Everything();
 
 /** The options of a field are suggested, and any other text is taken. */

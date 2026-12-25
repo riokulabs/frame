@@ -189,7 +189,22 @@ export async function countRows(session: Session, listed: Omit<Listed, "offset">
   return Number(row?.["count"]);
 }
 
-/** The records that whoever asks may see and wants to. A list and its count both begin here (rule 27). */
+/** The sum of a column. With `currency`, a column too, there is one row for each value in it. */
+export async function sumRows(
+  session: Session,
+  listed: Omit<Listed, "offset">,
+  { value, currency }: { readonly value: string; readonly currency?: string | undefined },
+): Promise<readonly Values[]> {
+  const sums = shownIn(session, listed).select(({ fn }) => fn.sum(`t.${value}`).as("total"));
+  if (currency === undefined) {
+    return rowsOf(session, listed, sums, { total: "decimal" });
+  }
+  const each = `t.${currency}`;
+  const query = sums.select(`${each} as currency`).where(each, "is not", null).groupBy(each);
+  return rowsOf(session, listed, query, { total: "decimal", currency: "text" });
+}
+
+/** The records that whoever asks may see and wants to. A list, its count and a sum all begin here (rule 27). */
 function shownIn(session: Session, { tables, table, rule, where, readable }: Omit<Listed, "offset">) {
   const at = { tables, collection: table.collection, name: "t" };
   return (

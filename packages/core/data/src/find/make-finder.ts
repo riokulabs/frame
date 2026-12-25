@@ -11,7 +11,8 @@ import { mostMs } from "./limits.ts";
 import { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 import { orderMark } from "./order.ts";
 import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
-import { unreadableOf } from "./readable.ts";
+import { unreadableIn, unreadableOf } from "./readable.ts";
+import { type Sum, summedIn, sumOf } from "./sum.ts";
 
 /** Looks up in the transaction of the question for whom it runs. If the question runs again, so does this. */
 export type BearersIn = (session: Session) => Promise<readonly Principal[]>;
@@ -73,6 +74,8 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
   readonly bearers: readonly Principal[];
   /** Only for code: whoever may not read everything is refused (rule 49). */
   readonly certain?: boolean;
+  /** Only for code: the name of a field that it adds up. */
+  readonly sum?: string;
   /** For all its statements together. */
   readonly ms?: number;
 }
@@ -81,7 +84,7 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
 export function prepare(
   { model, tables, access }: Place,
   question: unknown,
-  { bearers, now, zone, certain = false, ms = mostMs.usual }: Prepared,
+  { bearers, now, zone, certain = false, sum, ms = mostMs.usual }: Prepared,
 ) {
   const read = readQuestion(model, question, { now: Date.parse(now), zone });
   const collection = read.collection && collectionIn(model, read.collection);
@@ -93,8 +96,11 @@ export function prepare(
     throw faultsOf(read);
   }
   const given = supported(read.question);
-  const asked = certain ? certainOf({ model, access, bearers }, given) : given;
-  const unreadable = unreadableOf({ model, access, principals: bearers }, asked).map(({ name }) => name);
+  const summed = sum === undefined ? undefined : summedIn(collectionIn(model, given.collection), sum);
+  const asked = certain ? certainOf({ model, access, bearers }, given, summed?.part) : given;
+  const readers = { model, access, principals: bearers };
+  const added = summed && unreadableIn(readers, asked.collection, [{ name: summed.name, field: summed.part }]);
+  const unreadable = [...new Set([...(added ?? []), ...unreadableOf(readers, asked).map(({ name }) => name)])];
   if (unreadable.length > 0) {
     const message = `You may not read this on every record, so a question cannot use it: ${unreadable.join(", ")}.`;
     throw new DataError("access.field_not_readable", message, unreadable);
@@ -111,6 +117,12 @@ export function prepare(
     /** How many there are on all pages together. */
     async count(whole: Session) {
       return (await countOf(whole.within(ms), listedOf(place, asked), "exact")).count;
+    },
+    async sum(whole: Session): Promise<Sum> {
+      if (summed === undefined) {
+        throw new TypeError("Nobody said which field to add up.");
+      }
+      return sumOf(whole.within(ms), listedOf(place, asked), summed);
     },
   };
 }

@@ -413,6 +413,7 @@ function readingAs(workspaceId: string, bearers: BearersIn, records: RequestReco
     findOne: (values, options) => ask(name, (collection) => collection.findOne(values, options)),
     exists: (values) => ask(name, (collection) => collection.exists(values)),
     count: (...which) => ask(name, (collection) => collection.count(...which)),
+    sum: (...which) => ask(name, (collection) => collection.sum(...which)),
   });
   return collectionOf as ReadAccess;
 }
