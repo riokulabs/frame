@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import type { RecordValues } from "@unpublished/contracts";
+import { both, all as everything, gt, lt, oneOf, type RecordValues, startsWith, today } from "@unpublished/contracts";
 import { idOf, member, system, withoutServer } from "../save/support/desk.ts";
 
 const dataFor = (...bearers: Principal[]) => withoutServer({ bearers }).data;
@@ -103,5 +103,50 @@ test("rule 49: with `certain`, a condition through a relation is a mistake of th
   const through = { relation: "customer", some: is("name", "Kim") };
   for (const where of [through, { not: through }, { or: [is("title", "a"), through] }]) {
     await assert.rejects(find({ where }, certain), says('where: with "certain"'));
+  }
+});
+
+test("(S) an object, a list or a value of another kind is a mistake of the code, so no comparison can come in as JSON", async () => {
+  const { findOne, exists, count } = all("ticket");
+  const cases = [
+    ...[{}, [], ["abc"], { isEmpty: false }, { op: "isEmpty" }, 5, true, today()],
+    ...[lt({} as never), lt(5 as never), oneOf(["a", { isEmpty: false } as never]), oneOf("abc" as never)],
+    both(startsWith("a"), lt(null as never)),
+  ];
+  for (const [at, value] of cases.entries()) {
+    for (const ask of [findOne, exists, count]) {
+      await assert.rejects(ask({ team: "red", title: value }), says("title: "), `${ask.name} ${at}`);
+    }
+  }
+  await assert.rejects(all("sample").count({ count: "5" }), says("count: expected a number."));
+  assert.throws(() => both(JSON.parse('{"op":"lt","value":5}'), gt(1)), TypeError);
+});
+
+test("(S) a filter that was forgotten never counts everything", async () => {
+  const { count, findOne } = all("ticket");
+  for (const values of [undefined, null, {}, [], { title: undefined }, { title: null }]) {
+    await assert.rejects(count(values as RecordValues), TypeError, JSON.stringify(values));
+  }
+  await assert.rejects(findOne(everything() as never), TypeError);
+});
+
+test("(S) whoever may not read enough is refused before anybody counts, and never gets 0", async () => {
+  const cases = [
+    ["no grant at all", "tasker", { title: "a" }, {}, "access.denied"],
+    [
+      "a field that is hidden on some, whatever fits",
+      "without-secret",
+      { secret: "a" },
+      {},
+      "access.field_not_readable",
+    ],
+    ["certain, and some may be hidden", "reader-of-support", { title: "a" }, certain, "access.denied"],
+  ] as const;
+  for (const [name, role, values, options, code] of cases) {
+    await assert.rejects(dataFor(member(role))("ticket").count(values, options), { code }, name);
+  }
+  await assert.rejects(dataFor(member("tasker"))("ticket").count(), denied);
+  for (const priority of ["urgent", oneOf(["low", "urgent"])]) {
+    await assert.rejects(all("ticket").count({ priority }), { code: "input.invalid" });
   }
 });

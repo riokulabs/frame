@@ -1,5 +1,6 @@
 // What code reads and changes through `ctx.data` (RFC 24), and what it knows of the fields there (RFC 46).
 
+import type { Everything, FieldValues } from "./comparing.ts";
 import type { FoundRecord, Page, Question } from "./data/data.ts";
 
 /** The framework lists the collections of an app here, in a file that it writes (RFC 46). No plugin does. */
@@ -34,16 +35,24 @@ export interface FindOptions {
 }
 
 /** What code asks without the ID of a record (RFC 27 rules 46 to 50). A record that is hidden is as good as none. */
-interface Finding {
+interface Finding<Values = RecordValues> {
   /**
    * As from outside, but without `from`. A key that is there with `undefined` throws a `TypeError`. What it found is not
    * locked. A field in `restricted` throws `access.field_denied` when the code reads it.
    */
   find(question: Omit<Question, "from">, options?: FindOptions): Promise<Page>;
-  /** The first record by its ID that has all these values. Without a value, or with `null`, it throws a `TypeError`. */
-  findOne(values: RecordValues, options?: FindOptions): Promise<FoundRecord | undefined>;
-  /** Whether a record has all these values. It is always `certain`. Only a `unique` field stops two at the same moment. */
-  exists(values: RecordValues): Promise<boolean>;
+  /**
+   * The first record by its ID that fits: for each field a value, or a comparison such as `lt(5)`. Without any, or with
+   * `undefined` or `null`, it throws a `TypeError`. So does an object or a list that no function for comparing made.
+   */
+  findOne(values: Values, options?: FindOptions): Promise<FoundRecord | undefined>;
+  /** Whether a record fits, said as in `findOne`. It is always `certain`. Only a `unique` field stops two at the same moment. */
+  exists(values: Values): Promise<boolean>;
+  /**
+   * How many records fit, said as in `findOne`: the exact number of those that whoever asks may see. `count()` and
+   * `count(all())` count every one. It locks nothing.
+   */
+  count(...which: [] | [values: Values | Everything, options?: FindOptions]): Promise<number>;
 }
 
 export interface ReadCollection extends Finding {
@@ -67,7 +76,7 @@ export interface Collection extends ReadCollection {
   ): Promise<{ readonly version: number }>;
 }
 
-interface ReadFields<E extends Entry> extends Finding {
+interface ReadFields<E extends Entry> extends Finding<FieldValues<E["record"]>> {
   /** As in `ReadCollection`. With `select`, the type has the fields that were named, `id` and `version`. */
   get<Name extends keyof E["record"] & string = keyof E["record"] & string>(
     id: string,
