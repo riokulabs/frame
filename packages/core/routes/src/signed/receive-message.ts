@@ -8,14 +8,14 @@ import type { ReceivedByRoute } from "../run-route.ts";
 import { checkSignature, type SignatureResult } from "./check-signature.ts";
 import type { KnownSigned, MessageForCode } from "./read-signed.ts";
 
-export type WhyRefused = Extract<SignatureResult, { readonly ok: false }>["why"];
+export type WhyNotSigned = Extract<SignatureResult, { readonly ok: false }>["why"];
 
 /** What the running app gives for signed messages. */
 export interface MessageContext {
   readonly key: Uint8Array;
   readonly now: number;
   /** Counts a message whose signature is not right. Throws if there were too many of this sender. */
-  refused(why: WhyRefused): void;
+  refused(why: WhyNotSigned): void;
   /** Rejects if there is no such company. Without `id`, it is the one of the address. */
   companyOf(id?: string): Promise<string | undefined>;
   /** The way to the action. */

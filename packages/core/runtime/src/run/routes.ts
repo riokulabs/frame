@@ -37,7 +37,7 @@ import {
   routeKind,
   runWithRules,
   UnsendableAnswer,
-  type WhyRefused,
+  type WhyNotSigned,
 } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { tablesFor } from "../open/open.ts";
@@ -113,7 +113,7 @@ function keyOf({ signed }: KnownRoute, secrets: PreparedApp["secrets"]): Uint8Ar
   return found?.ok ? signed?.scheme.keyFrom(found.secret.reveal()) : undefined;
 }
 
-const refusedMessage: Readonly<Record<WhyRefused, KnownCause>> = {
+const refusedMessage: Readonly<Record<WhyNotSigned, KnownCause>> = {
   missing: {
     what: "refused a message without a signature, or with one of another form",
     fix: "look whether the scheme in signed is the one of this sender. Anybody can send such a message.",
@@ -290,6 +290,7 @@ function changesOf(
       return saved?.ok ? run(action, async () => saved) : saved;
     },
     isRepeatable: key !== undefined,
+    keepsStatusAlone: once !== undefined,
     check,
   };
 }

@@ -6,5 +6,5 @@ export {
   type MessageId,
   type TakenMessage,
   takeMessage,
-  type WhyRefused,
+  type WhyNotSigned,
 } from "./receive-message.ts";

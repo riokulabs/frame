@@ -538,7 +538,7 @@ export const paid = route("POST /webhooks/stripe", {
 ```
 
 - **None of your code runs before the signature is right,** and the message is not older than 5 minutes. Everybody else hears 401, and the log says what was wrong. Only the body is signed, and not the address. So take nothing that matters from `params` or `query`.
-- **`once`** gives the ID of the message. Such services send a message again if they get no answer. The second one changes nothing and gets the first answer, also if both come at the same moment. If `handle` fails, nothing is saved, and the next try counts.
+- **`once`** gives the ID of the message. Such services send a message again if they get no answer. The second one changes nothing and gets the same status with an empty body, also if both come at the same moment. Of your answer, only the status is kept, because it could hold personal data. The ID belongs to the `action`: you can move the route to another address, but with another name for the action, old messages count again. If `handle` fails, nothing is saved, and the next try counts.
 - **`ignore`** answers 204 to what you do not need, and asks no database.
 - **`runsAs`** is needed here, because nobody is signed in. Define the role `payments` and allow `invoice.read`, `invoice.update` and `invoice.receivePayment` in it. Without the last one, or without the secret, the app does not start.
 - **For other senders,** take `standardWebhooks`, or describe the signature: `signature({ header: "x-hub-signature-256", prefix: "sha256=", encoding: "hex" })` is the one of GitHub, which signs no time. So the app never forgets the ID of such a message.

@@ -15,6 +15,8 @@ export interface RouteChanges {
   savedFor(action: string, input: object): Promise<ActionAnswer | undefined>;
   /** Whether the request has a repeat key, so that its answer is saved. */
   readonly isRepeatable: boolean;
+  /** Of an answer for a signed message, only the status is kept: that is long, and the rest could hold personal data. */
+  readonly keepsStatusAlone?: boolean;
   /** Throws for an answer that the server cannot send. */
   check(answer: RouteAnswer): void;
 }
@@ -57,9 +59,8 @@ export async function runChange(
       if (made.status >= 400) {
         return { ok: false, code: saidNo, message: "" };
       }
-      // A cookie can be a secret, such as a sign-in, and no secret is kept.
-      const isKept = changes.isRepeatable && made.headers["set-cookie"] === undefined;
-      return { ok: true, ...(isKept && { answer: JSON.stringify(made) }) };
+      const kept = changes.isRepeatable ? keptOf(made, changes) : undefined;
+      return { ok: true, ...(kept && { answer: JSON.stringify(kept) }) };
     } catch (error) {
       unsendable = { error };
       return { ok: false, code: "system.unexpected", message: "" }; // Nobody hears this: the error itself is thrown below.
@@ -75,6 +76,14 @@ export async function runChange(
   throw unsendable === undefined
     ? new RouteRefusal(ended.ok ? { code: "system.unexpected" } : ended)
     : unsendable.error;
+}
+
+/** Nothing with a cookie: it can be a secret, such as a sign-in, and no secret is kept. */
+function keptOf(answer: RouteAnswer, { keepsStatusAlone }: RouteChanges): RouteAnswer | undefined {
+  if (keepsStatusAlone) {
+    return { status: answer.status, headers: {} };
+  }
+  return answer.headers["set-cookie"] === undefined ? answer : undefined;
 }
 
 /**

@@ -1,6 +1,8 @@
 // Messages that another program has signed, as Stripe does: each one counts once, and nothing runs without the signature.
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { codeOf, started } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
@@ -113,14 +115,33 @@ test("(S) a message counts once, also twice at the same moment and with another 
     [...both, later].map(({ status }) => status),
     [200, 200, 200],
   );
-  assert.deepEqual([both[1]?.json, later.json], [both[0]?.json, both[0]?.json]);
+  // One has the answer of the route. Of that, nothing but the status is kept: it could hold personal data.
+  assert.deepEqual(both.map(({ json }) => typeof json).sort(), ["object", "undefined"]);
+  assert.equal(later.body, "");
   assert.deepEqual(await saved(), { names: ["m1"], commits: before.commits + 1, jobs: before.jobs + 1 });
 
   const body = JSON.stringify({ id: "m1" });
   const signed = { "X-Shop": createHmac("sha256", ofShop).update(body).digest("base64") };
   const [first, second] = [await post("/webhooks/shop", body, signed), await post("/webhooks/shop", body, signed)];
-  assert.deepEqual([first.status, second.json], [200, first.json]);
+  assert.deepEqual([first.status, second.status, second.body], [200, 200, ""]);
   assert.deepEqual((await saved()).names, ["Noted m1", "m1"]);
+});
+
+test("(S) a message that came before the route got another address is still a repeat after it", async (t) => {
+  const { event, post, saved, tell, ended, start, folder, port, workspace } = await desk(t);
+  assert.equal((await event({ id: "m1" })).status, 200);
+  const before = await saved();
+  tell("SIGTERM");
+  await ended;
+  const moved = files["routes/webhooks.ts"].replace("POST /webhooks/stripe", "POST /webhooks/payments");
+  await writeFile(join(folder, "routes/webhooks.ts"), moved);
+  const { output } = await start();
+  const [link = ""] = /\/\.try\/\S+/u.exec(output.stderr) ?? [];
+  const [Cookie = ""] = String((await get(port, link)).headers["set-cookie"]).split(";", 1); // Each start has its own.
+  const body = JSON.stringify({ type: "paid", company: workspace, id: "m1" });
+  const again = await post("/webhooks/payments", body, { Cookie, "Stripe-Signature": stamp(body) });
+  assert.deepEqual([again.status, again.body], [200, ""]);
+  assert.deepEqual(await saved(), before);
 });
 
 test("(S) what fails or is refused saves nothing, and the next try with the same ID counts", async (t) => {

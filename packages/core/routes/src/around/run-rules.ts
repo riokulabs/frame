@@ -5,7 +5,7 @@ import { type RouteAnswer, RouteRefusal, routeAnswerFrom, safeAsPage, Unsendable
 import { type LimitedRequest, TakenPlaces } from "../limits/limits.ts";
 import type { FoundRoute } from "../router.ts";
 import { checkCaller, lacksScope, never, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
-import { MessageCodeFailed, type MessageContext, takeMessage, type WhyRefused } from "../signed/signed.ts";
+import { MessageCodeFailed, type MessageContext, takeMessage, type WhyNotSigned } from "../signed/signed.ts";
 import type { KnownRule } from "./read-rule.ts";
 import { RequestLimits } from "./request-limits.ts";
 import { covers } from "./rule-address.ts";
@@ -29,7 +29,7 @@ export interface RuledRun extends RouteRun {
   /** For a route that takes signed messages. */
   readonly messages?: Omit<MessageContext, "refused">;
   /** The log says why a message was refused. Whoever sent it hears the same in each case. */
-  messageRefused(why: WhyRefused): void;
+  messageRefused(why: WhyNotSigned): void;
   /** When the request came. */
   readonly now: string;
   /** What the caller hears of this error. If it is a mistake in the code, it goes into the log too. */
@@ -79,7 +79,7 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
 /** Only those with a wrong signature count, for each sender and route. So nobody guesses without end. */
 const refusedIn =
   ({ route }: FoundRoute, run: RuledRun) =>
-  (why: WhyRefused) => {
+  (why: WhyNotSigned) => {
     const places = new TakenPlaces({ ...run, workspace: undefined });
     const retryAfterSeconds = places.take({ name: `signature ${route.name}`, limit: limitOfOpenRoute, isKept: true });
     if (retryAfterSeconds !== undefined) {
