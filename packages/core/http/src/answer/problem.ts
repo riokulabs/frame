@@ -14,6 +14,7 @@ const shown: Readonly<Record<Exclude<keyof Failure, "code" | "message" | "fix" |
   missing: true,
   hook: true,
   action: true,
+  limit: true,
 };
 
 const fewestSeconds = 1;

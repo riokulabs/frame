@@ -43,6 +43,14 @@ export function placeOfNow(): Place | undefined {
   };
 }
 
+/** For a request that was refused before it reached the pool, because it waited too long for something else. */
+export function refuseNow(refused: Refused): void {
+  const own = standing.getStore();
+  if (own !== undefined) {
+    own.refused = refused;
+  }
+}
+
 /** Why the request that runs got no connection, if that was so. */
 export const refusedOfNow = (): Refused | undefined => standing.getStore()?.refused;
 
