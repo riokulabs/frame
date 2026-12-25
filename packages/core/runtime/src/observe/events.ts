@@ -1,6 +1,8 @@
 // What the framework writes into the log (RFC 30 rules 9, 10, 14, 16 and 21) and tells the window (RFC 54 rule 15). An
 // event that is not here does not compile.
 
+import { nightReasons } from "@unpublished/database";
+
 /** There is none for text, because a text can hold what a customer typed. A list has the words that are allowed. */
 export type ValueType = "integer" | "number" | "boolean" | "id" | readonly string[];
 
@@ -41,10 +43,12 @@ export const events = {
   /** The app could not write that it is still running, and tries again. Once for each outage. The code is in `error`. */
   "database.sign_failed": { level: "warn" },
   /**
-   * The history has less than 3 months ahead, because new ones could not be made. Each night, until it has. `months` is how
-   * many there are. The code is in `error`, if there is one.
+   * No more months of the history could be made, for 3 days or with less than 3 ahead. Once a day. `months` is how many
+   * there are, if that is known. The code is in `error`.
    */
-  "database.few_months": { level: "warn", values: { months: "integer" } },
+  "database.few_months": { level: "warn", values: { months: "integer", reason: nightReasons } },
+  /** Old repeat keys could not be deleted for 3 days. Once a day. The code is in `error`. */
+  "database.old_keys_kept": { level: "warn", values: { reason: nightReasons } },
   /** The database was changed for a newer release, so the app stops. */
   "app.release_too_old": { level: "error" },
   /** Somebody recorded what nobody had stated. */

@@ -1,0 +1,152 @@
+// What a running app does in its database each night: it makes the next months of the history, and deletes old repeat
+// keys (RFC 63).
+import type { Database } from "../connect/connect.ts";
+import { DatabaseError, isConflict } from "../transaction/transaction.ts";
+import { usualWaits } from "./carry-out.ts";
+import { makeMissingMonths } from "./missing-months.ts";
+import { deleteOldKeys } from "./old-keys.ts";
+
+const hourMs = 3_600_000;
+const dayMs = 24 * hourMs;
+/** With fewer, it is said at once: an app that is started again each day never fails for days. */
+const enoughMonths = 3;
+
+/** `held`: another program, such as a backup, has a table for itself. `not_allowed`: the account lacks a right. */
+export const nightReasons = ["held", "not_allowed", "other"] as const;
+export interface NightProblem {
+  readonly work: "months" | "old_keys";
+  readonly reason: (typeof nightReasons)[number];
+  readonly code: string;
+  /** How many months the history has after the one of now, if that is known. */
+  readonly months?: number;
+}
+export interface NightlyWork {
+  /** Lets the step that runs come to its end, and begins no other one. */
+  stop(): Promise<void>;
+}
+/** A test makes them shorter. */
+export interface NightLimits {
+  /** Before each further try for a month, when somebody holds the table. */
+  readonly pausesMs: readonly number[];
+  readonly untilNextMs: () => number;
+  /** After a night that failed. So it comes past a backup that takes as long as the night. */
+  readonly againMs: number;
+  /** For so long it fails in silence. */
+  readonly patienceMs: number;
+  /** Then it is said once in this time. */
+  readonly sayMs: number;
+}
+
+const usualLimits: NightLimits = {
+  pausesMs: usualWaits.pausesMs,
+  /** Some time from 2 to 4 in the night, in UTC. Not at the same moment on each server. */
+  untilNextMs: () => dayMs - ((Date.now() - 2 * hourMs) % dayMs) + Math.random() * 2 * hourMs,
+  ...{ againMs: hourMs, patienceMs: 3 * dayMs, sayMs: dayMs },
+};
+
+interface Outcome {
+  readonly error?: unknown;
+  readonly months?: number;
+}
+
+interface Failing {
+  readonly since: number;
+  saidAt?: number;
+}
+interface NightJob {
+  readonly work: NightProblem["work"];
+  readonly run: () => Promise<Outcome>;
+  failing?: Failing | undefined;
+}
+
+function isToSay({ since, saidAt }: Failing, { patienceMs, sayMs }: NightLimits, months: number | undefined): boolean {
+  const now = performance.now();
+  const isUrgent = now - since >= patienceMs || (months !== undefined && months < enoughMonths);
+  return isUrgent && (saidAt === undefined || now - saidAt >= sayMs);
+}
+
+/** Works now and each night. It does not keep the program alive. */
+export function startNightlyWork(
+  database: Database,
+  onProblem: (problem: NightProblem) => void,
+  limits: NightLimits = usualLimits,
+): NightlyWork {
+  const stop = new AbortController();
+  const { signal } = stop;
+  const works: readonly NightJob[] = [
+    {
+      work: "months",
+      run: async () => {
+        const { ahead, error } = await makeMissingMonths(database, limits.pausesMs, signal);
+        return { months: ahead, error };
+      },
+    },
+    {
+      work: "old_keys",
+      run: async () => {
+        await deleteOldKeys(database, signal);
+        return {};
+      },
+    },
+  ];
+
+  /** Whether all went well. */
+  const workOnce = async (): Promise<boolean> => {
+    let isGood = true;
+    for (const one of works) {
+      const { error, months } = await one.run().catch((thrown: unknown): Outcome => ({ error: thrown }));
+      if (signal.aborted) {
+        return true;
+      }
+      if (error === undefined) {
+        one.failing = undefined;
+      } else {
+        isGood = false;
+        one.failing ??= { since: performance.now() };
+        if (isToSay(one.failing, limits, months) && !isAway(error)) {
+          one.failing.saidAt = performance.now();
+          onProblem({ work: one.work, ...reasonOf(error), ...(months !== undefined && { months }) });
+        }
+      }
+    }
+    return isGood;
+  };
+
+  let timer: NodeJS.Timeout | undefined;
+  let running = Promise.resolve();
+  const begin = () => {
+    running = workOnce()
+      .catch(() => false)
+      .then((isGood) => {
+        if (!signal.aborted) {
+          timer = setTimeout(begin, isGood ? limits.untilNextMs() : limits.againMs).unref();
+        }
+      });
+  };
+  begin();
+  return {
+    async stop() {
+      stop.abort();
+      clearTimeout(timer);
+      await running;
+    },
+  };
+}
+
+/** The signs of life say that already. */
+const awayCodes: ReadonlySet<string> = new Set(["database.unavailable", "database.busy"]);
+const isAway = (error: unknown) => error instanceof DatabaseError && awayCodes.has(error.code);
+
+/** PostgreSQL has texts, MariaDB has numbers: for a table, a column, a procedure and a whole database. */
+const lacksRight: ReadonlySet<string | number> = new Set(["42501", 1142, 1143, 1370, 1044]);
+
+function reasonOf(error: unknown): Pick<NightProblem, "reason" | "code"> {
+  if (!(error instanceof DatabaseError)) {
+    return { reason: "other", code: "system.unexpected" };
+  }
+  const { code, cause } = error;
+  if (isConflict(error)) {
+    return { reason: "held", code };
+  }
+  return { reason: cause !== undefined && lacksRight.has(cause.code) ? "not_allowed" : "other", code };
+}
