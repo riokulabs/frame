@@ -1,6 +1,7 @@
 // A Request that a program hands in, and the Response that it gets. No connection of ours is behind it.
 import type { Readable } from "node:stream";
 import { type BodySource, givenBody } from "../request/request.ts";
+import { CallerGone } from "./caller-gone.ts";
 import { type Answer, type Exchange, isWhole, isWithoutBody, lengthOf } from "./exchange.ts";
 import { begunPieces } from "./pieces.ts";
 
@@ -13,7 +14,7 @@ export class RequestExchange implements Exchange {
   readonly incoming: BodySource;
   readonly address: string | undefined;
   readonly #request: Request;
-  readonly #gone = new AbortController();
+  readonly #gone = new CallerGone();
   readonly #response = Promise.withResolvers<Response>();
   readonly #closed = Promise.withResolvers<void>();
   #hasBegun = false;
@@ -44,6 +45,14 @@ export class RequestExchange implements Exchange {
 
   get signal(): AbortSignal {
     return this.#gone.signal;
+  }
+
+  get hasLeft(): boolean {
+    return this.#gone.hasLeft;
+  }
+
+  onLeft(listener: () => void): void {
+    this.#gone.onLeft(listener);
   }
 
   get closed(): Promise<void> {
@@ -96,7 +105,7 @@ export class RequestExchange implements Exchange {
   }
 
   abort(): void {
-    this.#gone.abort();
+    this.#gone.leave();
   }
 
   cut(): void {
@@ -113,7 +122,7 @@ export class RequestExchange implements Exchange {
 
   /** The program does not wait any longer. An answer can still be given, but no pieces of one. */
   readonly #leave = (): void => {
-    this.#gone.abort();
+    this.#gone.leave();
     this.incoming.destroy();
     this.#breakPieces?.();
     this.#closed.resolve();
@@ -137,7 +146,7 @@ export class RequestExchange implements Exchange {
     void finished.catch(() => {}).then(() => clearTimeout(late));
     wait();
     const leave = () => {
-      this.#gone.abort();
+      this.#gone.leave();
       pieces.destroy();
       reject(this.signal.reason);
     };

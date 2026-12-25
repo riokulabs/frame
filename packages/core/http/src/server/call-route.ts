@@ -22,7 +22,6 @@ export async function callRoute<Asker>(
   const { call, member, headers: added } = passed;
   const { signInCookies } = options;
   const { number, exchange } = running;
-  const { signal } = exchange;
   const rules = { signInCookies, added, routes: [] };
   const check = (answer: EdgeAnswer) => checkAnswer(answer, rules);
   const refuse = (failure: Failure, headers = {}) => {
@@ -47,7 +46,7 @@ export async function callRoute<Asker>(
       await exchange.send(check(outcome));
     }
   } catch (error) {
-    if (!isGone(error, signal)) {
+    if (!isGone(error, exchange.signal)) {
       call.failed(error); // Only the route knows its name, and its author has to find the place.
     }
     if (exchange.hasBegun && !running.isBrokenOff) {
@@ -70,21 +69,21 @@ function untilLeft(
   running: RunningRequest,
   answer: () => Promise<RouteOutcome>,
 ): Promise<RouteOutcome> {
-  const { signal } = running.exchange;
+  const { exchange } = running;
   return new Promise((resolve, reject) => {
     const leave = () => {
       call.end("left");
       // Nobody reads it, but a program that ended its own request still waits until there is an answer.
       resolve({ failure: { code: running.codeIfOver } });
     };
-    if (signal.aborted) {
+    if (exchange.hasLeft) {
       leave();
       return;
     }
-    signal.addEventListener("abort", leave, { once: true });
+    exchange.onLeft(leave);
     answer().then((outcome) => {
       resolve(outcome);
-      return signal.aborted ? giveUp(outcome) : undefined;
+      return exchange.hasLeft ? giveUp(outcome) : undefined;
     }, reject);
   });
 }
@@ -111,8 +110,7 @@ function requestFor(
     query,
     check,
     ...(key !== undefined && { repeatKey: withoutQuotes(key) }),
-    run: (action, begin) =>
-      exchange.signal.aborted ? new Promise(() => {}) : running.run(action, key !== undefined, begin),
+    run: (action, begin) => (exchange.hasLeft ? new Promise(() => {}) : running.run(action, key !== undefined, begin)),
     workspace: namedWorkspace,
     sender: () => senderOf(exchange),
     beginOutside: () => running.beginOutside(),
