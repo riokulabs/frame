@@ -101,8 +101,10 @@ test(`${engine}: RFC 24 rules 17 and 35: a new record that the same action chang
     assert.deepEqual(await data("ticket").update(own, { title: "b" }, made), { version: 1 });
     return save.changed(code().bearers ?? []);
   });
-  // `get` gives the answer for the record of now.
-  assert.deepEqual(seen, []);
+  assert.deepEqual(
+    seen.map(({ id, kind, version, after }) => [id, kind, version, after?.["title"]]),
+    [[own, "create", 1, "b"]],
+  );
   const changes = ((await everything()).changes ?? []).filter(({ record }) => record === own);
   assert.deepEqual(
     changes.map(({ kind, version, values }) => [kind, version, values?.["app.fld_title"]]),

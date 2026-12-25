@@ -8,9 +8,11 @@ import type { Session, Table } from "@unpublished/database";
 import type { AnyCollection, Model } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
 import type { Tested } from "./finals.ts";
+import { type Known, loadedOf, recordOf, restrictedFor } from "./known.ts";
 import { loadedFor } from "./loaded.ts";
 import { isId, readableIn, tableIn } from "./places.ts";
 import { outOfReach } from "./reach.ts";
+import type { NextRecord } from "./rights.ts";
 import type { NamedRecord, Save } from "./save.ts";
 
 export interface Place {
@@ -63,23 +65,57 @@ export interface Loading {
   readonly asked: readonly Tested[];
 }
 
-export async function loadNamed(place: Place, locks: Locks, action: string, named: Named): Promise<Loading> {
+export async function loadNamed(
+  place: Place & { readonly known: Known },
+  locks: Locks,
+  action: string,
+  named: Named,
+): Promise<Loading> {
   const records = named.map((one) => ({ ...one, collection: readableIn(place.model, one.collection) }));
   const changes = changedBy(place.catalog, action);
   const changed = records.filter(({ collection }) => changes(collection.name));
   const late = await lockOrLate(place, locks, changed);
   // Only now, with statements that begin after the lock: what somebody saved while this waited counts.
-  if ((await outOfReach(place.session, place, named)).length > 0) {
+  const read = await readOnce(place, changed, late);
+  const others = named.filter((one) => one.id !== read?.id);
+  if ((await outOfReach(place.session, place, others)).length > 0) {
     throw notFound(); // It does not say which one, nor why.
   }
   const targets: Tested[] = [];
   for (const { collection, id, action: asked } of records) {
     if (asked !== undefined) {
-      targets.push(await checkAsked(place, { collection, id, asked }));
+      targets.push(await checkAsked(place, { collection, id, asked }, id === read?.id ? read : undefined));
     }
   }
   const locked = changed.map(({ id }) => id).filter((id) => id !== late);
   return { locked, asked: targets, ...(late !== undefined && { late }) };
+}
+
+/**
+ * The one record that the action changes, if it is only one: it is locked, so what is read here still holds when the action
+ * changes it. Of many, nobody knows which of them it will change, and one statement asks for all.
+ */
+async function readOnce(
+  place: Place & { readonly known: Known },
+  changed: readonly (Omit<Named[number], "collection"> & { readonly collection: AnyCollection })[],
+  late: string | undefined,
+): Promise<NextRecord | undefined> {
+  const [first] = changed;
+  const collection = place.model.collections.find(({ name }) => name === first?.collection.name);
+  if (first === undefined || collection === undefined || !isId(first.id) || first.id === late) {
+    return undefined;
+  }
+  if (changed.some(({ id }) => id !== first.id)) {
+    return undefined;
+  }
+  const current = await place.known.read({ collection, id: first.id });
+  const record = current && recordOf(collection, current);
+  for (const { readers } of changed) {
+    if (record === undefined || (await restrictedFor(place, readers, record)) === undefined) {
+      throw notFound(); // It does not say why.
+    }
+  }
+  return record;
 }
 
 /** In milliseconds. After the longest wait, it is locked as without a version, and that ends as it always did. */
@@ -147,9 +183,15 @@ type Target = Pick<Named[number], "id"> & {
  * The conditions of the right to the action, with the rights of whoever asked, also when the action runs as a role. Gives
  * the rule with only the parts that hold: at the end, it has to be one of them (RFC 22 rule 30).
  */
-async function checkAsked({ tables, access, session }: Place, { collection, id, asked }: Target): Promise<Tested> {
+async function checkAsked(
+  { tables, access, session }: Place,
+  { collection, id, asked }: Target,
+  known: NextRecord | undefined,
+): Promise<Tested> {
   const rule = access.ruleOf(asked.askers, asked.name);
-  const record = await loadedFor(session, tables, { table: tableIn(tables, collection), id, rule });
+  const record = known
+    ? await loadedOf({ tables, session }, known, rule)
+    : await loadedFor(session, tables, { table: tableIn(tables, collection), id, rule });
   if (record === undefined) {
     throw notFound();
   }
