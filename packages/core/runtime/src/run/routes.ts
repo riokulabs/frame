@@ -431,6 +431,11 @@ function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRe
     visitor: async () =>
       asker.kind === "member" ? reached(visitorIn(records.database, workspaceId, asker.member)) : undefined,
     data: readingAs(workspaceId, bearers, records),
+    heldTo(plugin) {
+      // A record fits only if each of them may see it.
+      const ofPlugin = { kind: "system", roles: [`${plugin}.system`] } as const;
+      return readingAs(workspaceId, async (session) => [...(await bearers(session)), ofPlugin], records);
+    },
   };
 }
 

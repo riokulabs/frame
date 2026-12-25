@@ -62,3 +62,19 @@ test("a service cannot write what the action that uses it does not name", async 
   assert.equal(codeOf(await app.run("note.odd", {})), "action.undeclared");
   assert.deepEqual(app.data.saved, []);
 });
+
+test("(S) an action and a hook ask for services in the name of whoever brought them", async () => {
+  const titles = service("titles", () => ({ one: () => "a" }));
+  const services = servicesOf(titles);
+  const asked: string[] = [];
+  const heard = {
+    ...services,
+    of(owner: string) {
+      asked.push(owner);
+      return services.of("app");
+    },
+  };
+  const reads = hook("kite.a", async ({ use }) => ({ input: { ...sent, title: use(titles).one() } }));
+  assert.deepEqual((await outcomeOf([reads], { more: { services: heard } })).titles, ["a"]);
+  assert.deepEqual([...new Set(asked)].toSorted(), ["app", "kite"]);
+});

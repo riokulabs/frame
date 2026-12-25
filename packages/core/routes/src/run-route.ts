@@ -30,6 +30,8 @@ export interface RouteCaller {
   visitor(): Promise<RouteVisitor | undefined>;
   /** The records that they may see. */
   readonly data: ReadAccess;
+  /** The records that they may see and that the role of this plugin may see too. */
+  heldTo(plugin: string): ReadAccess;
   /** For a route with `writes`. */
   readonly changes: RouteChanges;
 }
@@ -87,7 +89,7 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   if (role !== undefined) {
     await checkNamed(route, role, { params, query, body });
   }
-  const { data, use } = role ? readingWith(role.data, run) : readingFor(route, run);
+  const { data, use } = readingOf(route, role, run);
   const who = route.asksWho ? await caller?.visitor() : undefined;
   if (run.life.isOver) {
     return never(run.life); // Whoever asked was told that nothing had begun.
@@ -125,6 +127,19 @@ async function checkNamed({ params, query, body }: FoundRoute["route"], role: Ro
 }
 
 type Reading = Omit<RouteRun, "request" | "asRole">;
+
+/**
+ * What the code of the route itself gets. That of a plugin is held to the rights of its plugin too, and finds only the
+ * services of its plugin. A rule of the app around it is not: it uses `readingFor`.
+ */
+function readingOf(route: FoundRoute["route"], role: RoleRights | undefined, run: Reading) {
+  const { plugin, isOpen } = route;
+  if (plugin === undefined) {
+    return role ? readingWith(role.data, run) : readingFor(route, run);
+  }
+  const data = role?.data ?? (isOpen ? undefined : run.caller?.heldTo(plugin));
+  return readingWith(data, { ...run, services: run.services.of(plugin) });
+}
 
 /** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */
 export const readingFor = ({ isOpen }: FoundRoute["route"], run: Reading) =>

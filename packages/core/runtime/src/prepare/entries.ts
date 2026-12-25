@@ -60,15 +60,22 @@ export function withDerived(entries: OwnCode["entries"]): OwnCode["entries"] {
   });
 }
 
-type Service = OwnCode["entries"][number] & RegistryEntry<ServiceDefinition>;
+type Service = RegistryEntry<ServiceDefinition>;
+
+/** What the plugins bring. A problem names the plugin and the place in its list. */
+const broughtIn = ({ plugins }: LoadedApp): readonly RegistryEntry[] =>
+  plugins.flatMap(({ name, entries }) => entries.map((entry) => ({ ...entry, file: `${name}: ${entry.file}` })));
+
 const ownerRole = "owner"; // Every app has it, and no file of the app says so.
 
 export function entriesOf({ model, own, app, catalog, mode, ruleOf, secrets }: EntryOptions): EntriesResult {
   const roles = rolesIn(own.entries);
   const { edges, problems } = pluginAddresses(app, model, catalog);
   const isChange = ({ kind }: { readonly kind: string }) => changeKinds.some((one) => one.kind === kind);
+  // What follows from an entry is found again below.
+  const all = [...own.entries.filter((entry) => !entry.isDerived), ...broughtIn(app)];
   const known: RoutedApp & AppWithSecrets = {
-    services: own.entries.filter((entry): entry is Service => entry.kind === serviceKind.kind),
+    services: all.filter((entry): entry is Service => entry.kind === serviceKind.kind),
     isSecretReference,
     secrets,
     model,
@@ -76,13 +83,16 @@ export function entriesOf({ model, own, app, catalog, mode, ruleOf, secrets }: E
     edges,
     changes: catalog === undefined || problems.length > 0 ? [] : (own.entries.filter(isChange) as RoutedApp["changes"]),
     actions: catalog?.actions.catalog ?? [],
+    opened: app.plugins.flatMap(({ key, name }) => {
+      const routes = Object.entries(app.config.mayOpen ?? {}).find(([one]) => one === name)?.[1];
+      return [{ plugin: key, package: name, routes: routes ?? {} }];
+    }),
     mode,
     isAllowed: (action, only) =>
       ruleOf === undefined ||
       (only === undefined ? roles : [only]).some((role) => !ruleOf([{ kind: "system", roles: [role] }], action).never),
   };
-  // What follows from an entry is found again here.
-  const entries = own.entries.filter((entry) => !entry.isDerived && kinds.some((one) => one.kind === entry.kind));
+  const entries = all.filter((entry) => kinds.some((one) => one.kind === entry.kind));
   const result = prepareEntries<RoutedApp & AppWithSecrets>({
     kinds,
     entries,
