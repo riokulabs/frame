@@ -26,6 +26,7 @@ const changes: readonly (readonly [name: string, action: string, writes: readonl
   ["POST /survey/invoices", "bill", ["invoice"]],
   ["POST /survey/payments", "pay", ["invoice"], { runsAs: "survey.system" }],
   ["POST /survey/questions", "ask", []],
+  ["POST /survey/projects/:project", "look", ["invoice"]],
   ["POST /survey/messages", "receive", ["invoice"], { from: "signed", runsAs: "survey.system" }],
 ];
 const files = {
@@ -49,7 +50,7 @@ const files = {
   // Ana may do everything, Tom reads projects alone, and Kim her own invoices. The plugin reads invoices without the margin.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
-    const answers = ["survey.note.name", "survey.note.bill", "survey.note.pay", "survey.note.ask"];
+    const answers = ["survey.note.name", "survey.note.bill", "survey.note.pay", "survey.note.ask", "survey.note.look"];
     const all = ["project.create", "project.read", "invoice.create", "invoice.read", ...answers];
     export const lead = defineRole("lead", { grants: all.map((right) => allow(right)) });
     export const worker = defineRole("worker", { grants: [allow("project.read")] });
@@ -76,11 +77,13 @@ const files = {
       ],
       ...{ services: ["reports"], singletons: ["counter"] },
     },
-    `import { defineHook, definePlugin, id, route, service, signature, signed, singleton, string, unchecked } from "@unpublished/sdk";
+    `import { defineHook, definePlugin, id, load, route, service, signature, signed, singleton, string, unchecked } from "@unpublished/sdk";
     ${tried}
     const namesIn = (data, name) => tried(async () => (await data[name].find({ sort: ["name"] })).records.map((one) => one.name));
     export const reports = service("reports", ({ data }) => ({ invoices: () => namesIn(data, "invoice") }));
     export const counter = singleton("counter", { create: () => ({ count: 0 }) });
+    const project = load("project", { params: ["project"], get: ({ params, data }) => tried(() => data.project.get(params.project)) });
+    const added = load("added", { get: ({ data }) => typeof data.invoice.create });
     let inHook;
     const renamed = async (data, invoice, name) => {
       await data.invoice.get(invoice, { lock: true });
@@ -113,6 +116,8 @@ const files = {
       route("POST /survey/payments", { action: "survey.note.pay", writes: ["invoice"], runsAs: "survey.system", body: { id: string() },
         handle: ({ body, data }) => renamed(data, body.id, "Paid") }),
       route("POST /survey/questions", { action: "survey.note.ask", writes: [], handle: () => ["asked"] }),
+      route("POST /survey/projects/:project", { action: "survey.note.look", writes: ["invoice"], load: [project, added],
+        handle: ({ project, added }) => [project, added] }),
       route("POST /survey/messages", {
         from: signed(signature({ header: "X-Survey", encoding: "hex" }), { secret: "setting:webhookSecret" }),
         body: unchecked(), once: ({ body }) => body.id, runsAs: "survey.system", action: "survey.note.receive", writes: ["invoice"],
@@ -237,7 +242,7 @@ test("(S) a route of a plugin that changes something is held to the rights of th
 });
 
 test("(S) nor does it do more than its caller may, unless it runs as the plugin, and its action always needs a right", async (t) => {
-  const { send, first, own, saved } = await company(t);
+  const { send, first, own, project, saved } = await company(t);
   const change = (as: string, path: string, id: string) => send("POST", `/survey/${path}`, { as, body: { id } });
   const before = await saved();
   // The plugin may read all invoices, and Kim her own alone. Tom has no right to the actions.
@@ -248,6 +253,9 @@ test("(S) nor does it do more than its caller may, unless it runs as the plugin,
   assert.equal((await change(kim, "invoices", own)).status, 200);
   assert.equal((await change(kim, "payments", first)).status, 200);
   assert.deepEqual(await saved(), { names: ["Harbor", "Changed", "Paid"], commits: before.commits + 2 });
+  // A load has both rights too, and the plugin may not read projects. It cannot change what the route can.
+  const looked = await send("POST", `/survey/projects/${project}`, { as: ana });
+  assert.deepEqual(looked.json, ["data.not_found", "undefined"]);
   // Also one that writes nothing asks for the right.
   assert.deepEqual((await send("POST", "/survey/questions", { as: ana })).json, ["asked"]);
   assert.deepEqual(codeOf(await send("POST", "/survey/questions", { as: tom })), [403, "access.denied"]);
