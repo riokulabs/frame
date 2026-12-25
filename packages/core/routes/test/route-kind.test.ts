@@ -58,6 +58,12 @@ test("what comes in has to have a form that can come in there", () => {
       ["route.invalid", "body stands at a route with GET, which has none."],
     ],
   );
+  const greeting = { from: "anyone", who: "optional", handle };
+  for (const wrong of [written("QUERY /x", greeting), written("GET /x", { ...greeting, from: undefined })]) {
+    assert.deepEqual(messagesOf(wrong), [
+      ["route.invalid", "who is only for a route with GET that is open to anybody."],
+    ]);
+  }
   assert.deepEqual(messagesOf(written("QUERY /x", { query: schema, body: schema, otherQuery: "ignore", handle })), [
     ["route.invalid", "otherQuery stands beside a schema of another library, which decides itself about other values."],
   ]);

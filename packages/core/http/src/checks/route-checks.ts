@@ -19,8 +19,8 @@ export interface RouteRequest extends Pick<EdgeRequest, "query"> {
 export type RouteOutcome =
   | {
       readonly status: number;
-      readonly headers: Readonly<Record<string, string>>;
-      readonly body?: string;
+      readonly headers: Readonly<Record<string, string | string[]>>;
+      readonly body?: string | ReadableStream<Uint8Array>;
       readonly failure?: undefined;
     }
   | { readonly failure: Failure };
@@ -29,13 +29,16 @@ export type RouteOutcome =
 export interface RouteCall<Asker> {
   /** As that of the server, for this request. */
   memberOf(user: string, workspaceId: string): Promise<Asker | undefined>;
-  /** Without `member` for an open route, also if somebody is signed in. */
+  /** Without `member` for an open route, unless it asks who is signed in. */
   answer(request: RouteRequest, member?: RouteMember<Asker>): Promise<RouteOutcome>;
+  /** Its answer could not be sent. The error is a `RefusedAnswer`, or it is one of the code that gives the pieces. */
+  failed(error: unknown): void;
   /** Nothing can be asked through it any more. Only the first call counts: `left` if nobody waits for the answer. */
   end(how: "answered" | "left"): void;
 }
 export type RouteMatch<Asker> =
-  { readonly isOpen: boolean; begin(): RouteCall<Asker> } | { readonly allowed: readonly string[] };
+  | { readonly isOpen: boolean; readonly asksWho?: boolean; begin(): RouteCall<Asker> }
+  | { readonly allowed: readonly string[] };
 /** Finds the route for a method and the parts of an address. Nothing if there is nothing at this address. */
 export type FindRoute<Asker> = (method: string, path: readonly string[]) => RouteMatch<Asker> | undefined;
 
@@ -62,10 +65,10 @@ export interface RouteChecks<Asker> {
   ) => Promise<MeantWorkspace<Asker>>;
 }
 
+type Checked<Asker> = { readonly routed: PassedToRoute<Asker> } | { readonly answer: OwnAnswer };
+
 /** `routed`, or the answer that the request gets in its place. */
-export async function checkForRoute<Asker>(
-  checks: RouteChecks<Asker>,
-): Promise<{ readonly routed: PassedToRoute<Asker> } | { readonly answer: OwnAnswer }> {
+export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<Checked<Asker>> {
   const { match, request, maybeStranger, ready, headers } = checks;
   const isOpen = "isOpen" in match && match.isOpen;
   // A stranger who is told of a sign-in or of a method would learn that there is an app.
@@ -79,7 +82,7 @@ export async function checkForRoute<Asker>(
     return { answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
   }
   if (isOpen) {
-    return { routed: { request, call: match.begin(), headers } };
+    return match.asksWho ? withVisitor(checks, match.begin()) : { routed: { request, call: match.begin(), headers } };
   }
   return who === undefined || "refusal" in who
     ? checks.failed(who?.refusal ?? { code: "auth.required" })
@@ -108,11 +111,33 @@ async function knownFor<Asker>({
   return { refusal: { code, ...(message !== undefined && { message }) } };
 }
 
+/** Whoever is no member of this company, for whatever reason, gets the page as everybody else. So does a program with a token. */
+async function withVisitor<Asker>(checks: RouteChecks<Asker>, call: RouteCall<Asker>): Promise<Checked<Asker>> {
+  const { request, headers, checkSite, whoIs } = checks;
+  const nobody = { routed: { request, call, headers } };
+  let isPassed = false;
+  try {
+    const who = checkSite(request) === undefined ? await whoIs() : undefined;
+    const meant =
+      who?.kind === "user"
+        ? await checks.meantWorkspace(who, (user, workspaceId) => call.memberOf(user, workspaceId))
+        : undefined;
+    isPassed = true;
+    return meant?.ok
+      ? { routed: { ...nobody.routed, member: { workspaceId: meant.workspaceId, asker: meant.asker } } }
+      : nobody;
+  } finally {
+    if (!isPassed) {
+      call.end("answered");
+    }
+  }
+}
+
 async function inWorkspace<Asker>(
   { request, headers, failed, meantWorkspace }: RouteChecks<Asker>,
   call: RouteCall<Asker>,
   who: Known<Asker>,
-): Promise<{ readonly routed: PassedToRoute<Asker> } | { readonly answer: OwnAnswer }> {
+): Promise<Checked<Asker>> {
   let isPassed = false;
   try {
     const meant = await meantWorkspace(who, (user, workspaceId) => call.memberOf(user, workspaceId));

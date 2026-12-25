@@ -1,8 +1,7 @@
 // A real proxy with https in front of an app, for the tests that `test:db` runs. It stands in a container of its own.
-import { randomInt, randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { createServer } from "node:net";
+import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { freePort } from "../../../tests/shared/free-port.ts";
 import { call, indent } from "../containers/containers.ts";
 
 /** Caddy 2.11.9 on Alpine. */
@@ -86,23 +85,6 @@ const containerOptions = (name: string, settings: string, port: number, secondsT
   image,
   ...["-c", command, "proxy-test", ownSettings(port), `"listen":["127.0.0.1:${port}"]`],
 ];
-
-/** Below the ports that the system gives out by itself. One of those could go to another program before the proxy has it. */
-async function freePort(): Promise<number> {
-  const port = randomInt(20_000, 32_000);
-  const server = createServer();
-  try {
-    await once(server.listen(port, "127.0.0.1"), "listening");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
-      return freePort();
-    }
-    throw error;
-  }
-  server.close();
-  await once(server, "close");
-  return port;
-}
 
 /**
  * Starts the proxy with this file of settings, by its full path. It holds one site, without a port or

@@ -54,6 +54,7 @@ const findRoute: FindRoute<string> = (_, [first]) =>
         begin: () => ({
           memberOf: async () => undefined,
           answer: async ({ hasBody }) => ({ status: 200, headers: {}, body: `has a body: ${await hasBody()}` }),
+          failed: () => {},
           end: () => {},
         }),
       }

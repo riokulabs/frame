@@ -32,6 +32,8 @@ export interface KnownRoute {
   readonly address: RouteAddress;
   /** Anybody may call it, also without a sign-in. */
   readonly isOpen: boolean;
+  /** An open one that hears which member of the company is signed in. */
+  readonly asksWho: boolean;
   /** Only members with one of these. Without it, every member. */
   readonly roles?: readonly string[];
   /** For the parts of the address. A placeholder without a field is any text. */
@@ -60,6 +62,10 @@ const forms = {
     expected: "a list with the name of at least one role",
     fits: (value) =>
       Array.isArray(value) && value.length > 0 && Array.from(value).every((name) => typeof name === "string"),
+  },
+  who: {
+    expected: '"optional", or leave it out: then the route does not hear who is signed in',
+    fits: (value) => value === "optional",
   },
   params: { expected: fieldsOrSchema, fits: isFieldsOrSchema },
   query: { expected: fieldsOrSchema, fits: isFieldsOrSchema },
@@ -117,6 +123,10 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
   }
   const isOpen = good.has("from");
   checkWhoMayCall({ report, address, isOpen, hasRoles: entriesOf(written)?.has("roles") === true, place: at("roles") });
+  if (good.has("who") && address !== undefined && (!isOpen || address.method !== "GET")) {
+    const what = "is only for a route with GET that is open to anybody";
+    report.refuse(at("who"), what, 'take it out, or write from: "anyone" beside it at a route with GET');
+  }
   const roles = good.get("roles") as readonly string[] | undefined;
   if (report.found.length > 0 || address === undefined) {
     return { problems: problemsFrom(report, name, result, file) };
@@ -126,6 +136,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     file,
     address,
     isOpen,
+    asksWho: good.has("who"),
     ...(roles && { roles: [...roles] }),
     params: params ?? { fields: {} },
     query: { form: query, ignoresOthers: good.has("otherQuery") },

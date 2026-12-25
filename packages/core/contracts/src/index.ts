@@ -178,6 +178,12 @@ export { defineKind, type EntryKind, type EntryProblem, type RegistryEntry } fro
 export { isUsedByJavaScript } from "./reserved-names.ts";
 export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./resolution.ts";
 export {
+  Html,
+  html,
+  Redirect,
+  type RedirectOptions,
+  Reply,
+  type ReplyOptions,
   type RouteCode,
   type RouteData,
   type RouteDefinition,
@@ -186,6 +192,9 @@ export {
   type RouteParams,
   type RouteTypes,
   type RouteValues,
+  type RouteVisitor,
+  redirect,
+  reply,
   route,
   type StandardIssue,
   type StandardResult,
