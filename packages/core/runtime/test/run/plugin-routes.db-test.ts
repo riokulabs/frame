@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
+import { stored } from "@unpublished/database";
 import { ana, codeOf, kim, started, tom } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
 
@@ -110,15 +111,14 @@ async function company(t: TestContext) {
   await make(ana, "projects", { name: "Harbor" });
   const first = await make(ana, "invoices", { name: "First", margin: 7 });
   const own = await make(kim, "invoices", { name: "Kim's" });
-  const foreign = await make(ana, "invoices", { name: "Of another company" });
-  // An app has one company so far, so this record gets another one in the database itself.
-  await app.database.transaction(app.workspace, ({ build, run }) =>
+  // An app has one company so far, so the record of another one is written in the database itself.
+  const [foreign, now] = ["019b0000-0000-7000-8000-0000000000f1", stored("datetime", "2026-01-01T00:00:00Z")];
+  await app.database.transaction("019b0000-0000-7000-8000-0000000000ff", ({ build, run, workspaceId }) =>
     run(
-      build
-        .updateTable("invoice")
-        .set({ workspace_id: "019b0000-0000-7000-8000-0000000000ff" })
-        .where("workspace_id", "=", app.workspace)
-        .where("id", "=", foreign),
+      build.insertInto("invoice").values({
+        ...{ workspace_id: workspaceId, id: foreign, name: "Of another company" },
+        ...{ version: 1, edit_version: 1, created_at: now, updated_at: now },
+      }),
     ),
   );
   return { ...app, first, own, foreign };

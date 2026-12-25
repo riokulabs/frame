@@ -23,20 +23,24 @@ const files = {
   },
   "node_modules/notes/package.json": { type: "module" },
   "node_modules/notes/plugin.manifest.json": {
-    ...{ format: 1, key: "notes", module: "./index.js", routes: [{ name: "GET /twice" }] },
+    ...{ format: 1, key: "notes", module: "./index.js", routes: [{ name: "GET /twice" }, { name: "GET /go-on" }] },
     runsAs: { role: "notes.system", grants: ["ticket.read"] },
   },
   "node_modules/notes/index.js": `import { definePlugin, route } from "@unpublished/sdk";
     const names = ({ ticket }) => ticket.find({}).then(({ records }) => records.map(({ name }) => name), ({ code }) => code);
-    export default definePlugin({ key: "notes", contributes: [route("GET /twice", { async handle({ data }) {
-      const first = await names(data);
-      const told = new Promise((goOn) => process.once("goOn", goOn));
-      console.log("waiting");
-      await told;
-      // The transaction of the first question stays open for 20 ms, with the rights of its beginning.
-      await new Promise((goOn) => setTimeout(goOn, 100));
-      return [first, await names(data)];
-    } })] });`,
+    let goOn;
+    export default definePlugin({ key: "notes", contributes: [
+      route("GET /twice", { async handle({ data }) {
+        const first = await names(data);
+        const told = new Promise((resolve) => { goOn = resolve; });
+        console.log("waiting");
+        await told;
+        // The transaction of the first question stays open for 20 ms, with the rights of its beginning.
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return [first, await names(data)];
+      } }),
+      route("GET /go-on", { handle: () => { goOn(); return true; } }),
+    ] });`,
   "routes/refund.ts": `import { route } from "@unpublished/sdk";
     export const refund = route("POST /refund", { roles: ["agent"], handle: () => true });`,
   "access/attributes.ts": `import { defineAttribute } from "@unpublished/sdk";
@@ -105,8 +109,13 @@ test("S-061.4 a token works until it is stopped in another process, and the hist
   const inAddress = await get(otherPort, `${tickets}?token=${secret}&access_token=${secret}`);
   assert.deepEqual(codeOf({ ...inAddress, json: JSON.parse(inAddress.body) }), [401, "auth.required"]);
 
+  const held = ask(secret, "GET", "/twice");
+  await other.said("waiting\n");
   const stopped = await send("POST", "/api/v1/core/token/stop", { as: ana, body: { token: id } });
   assert.equal(stopped.status, 204, stopped.body);
+  // (S) A request that has begun reads nothing more, also not through a plugin that may read it.
+  assert.equal((await ask((await make(member)).secret, "GET", "/go-on")).json, true);
+  assert.deepEqual((await held).json, [["Door"], "access.denied"]);
   assert.deepEqual(codeOf(await ask(secret)), [401, "auth.token_ended"]);
   for (const text of [output.stdout, output.stderr, other.output.stdout, other.output.stderr]) {
     assert.equal(text.includes(secret.slice(4, 24)), false);
@@ -114,7 +123,7 @@ test("S-061.4 a token works until it is stopped in another process, and the hist
 });
 
 test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async (t) => {
-  const { ask, make, workspace, database, rows, change } = await desk(t);
+  const { ask, make, workspace, database, rows, change, other } = await desk(t);
   const anaId = await joined(database, workspace, ana, "agent");
   const tomId = await joined(database, workspace, tom, "agent");
   const create = (secret: string) => ask(secret, "POST", tickets, { body: { name: "Door" } });
@@ -138,6 +147,8 @@ test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async 
   assert.deepEqual(codeOf(await create(ended.secret)), [401, "auth.token_ended"]);
 
   const ofTom = await make(tomId);
+  const held = ask(ofTom.secret, "GET", "/twice");
+  await other.said("waiting\n");
   await change(({ build, run: write, workspaceId }) =>
     write(
       build
@@ -148,6 +159,8 @@ test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async 
     ),
   );
   assert.deepEqual(codeOf(await create(ofTom.secret)), [401, "auth.principal_inactive"]);
+  assert.equal((await ask((await make(anaId)).secret, "GET", "/go-on")).json, true);
+  assert.deepEqual((await held).json, [[], "access.denied"]);
 
   const { secret } = await make(anaId);
   assert.equal((await ask(secret)).status, 200);
@@ -167,36 +180,6 @@ test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async 
   const elsewhere = await make(await joined(database, birch, ana, "agent"), "everything", birch);
   assert.deepEqual(codeOf(await create(elsewhere.secret)), [404, "workspace.not_found"]);
   assert.deepEqual((await rows()).tickets, []);
-});
-
-test("(S) whoever loses their access during a request reads nothing more through a plugin that may read it", async (t) => {
-  const { send, ask, make, workspace, database, change, tell, said, other } = await desk(t);
-  const [anaId, tomId] = [
-    await joined(database, workspace, ana, "agent"),
-    await joined(database, workspace, tom, "agent"),
-  ];
-  const { id, secret } = await make(anaId);
-  assert.equal((await ask(secret, "POST", tickets, { body: { name: "Door" } })).status, 201);
-
-  const byToken = ask(secret, "GET", "/twice");
-  await other.said("waiting\n");
-  assert.equal((await send("POST", "/api/v1/core/token/stop", { as: ana, body: { token: id } })).status, 204);
-  other.tell("goOn");
-  assert.deepEqual((await byToken).json, [["Door"], "access.denied"]);
-
-  const byMember = send("GET", "/twice", { as: tom });
-  await said("waiting\n");
-  await change(({ build, run: write, workspaceId }) =>
-    write(
-      build
-        .updateTable("sys_member")
-        .set({ state: "inactive" })
-        .where("workspace_id", "=", workspaceId)
-        .where("id", "=", tomId),
-    ),
-  );
-  tell("goOn");
-  assert.deepEqual((await byMember).json, [["Door"], "access.denied"]);
 });
 
 test("(S) S-061.3 50 requests at once with one token: each is answered, with the tickets of their teams alone", async (t) => {
