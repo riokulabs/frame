@@ -111,7 +111,8 @@ async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome
   const input = await inputFor(options);
   let later: Promise<{ readonly outcome: RuledOutcome; readonly shown: AroundAnswer }> | undefined;
   let hasEnded = false;
-  const next = () => {
+  // It never throws by itself, only through its promise: called from a timer, an error would end the whole app.
+  const next = async (): Promise<AroundAnswer> => {
     if (hasEnded) {
       // The caller has an answer already, and would never hear what the route did.
       throw new TypeError(
@@ -122,7 +123,7 @@ async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome
       throw new TypeError("A rule can call next only once.");
     }
     later = inner().then((outcome) => ({ outcome, shown: shownFrom(outcome, run) }));
-    return later.then(({ shown }) => shown);
+    return (await later).shown;
   };
   let value: unknown;
   let thrown: { readonly error: unknown } | undefined;

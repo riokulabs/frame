@@ -65,6 +65,23 @@ export const [top, list, deep] = [route("GET /:a", open), route("GET /:a/list", 
   ]);
 });
 
+test("a rule that calls next from a timer, after it has ended, does not end the app", async () => {
+  const folder = await appWithRoutes(`import { around, route } from "@unpublished/sdk";
+export const timer = around("/timer", (_, next) => { setTimeout(next, 1); });
+export const late = route("GET /timer", { from: "anyone", handle: () => "never" });
+export const after = route("GET /after", { from: "anyone", handle: () => new Promise((goOn) => setTimeout(goOn, 50, "goes on")) });`);
+  const { status, stderr, reports } = await program(asking(["/timer", "/after"]), folder);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(reports, [
+    [500, "system.unexpected"],
+    [200, "goes on"],
+  ]);
+  assert.match(
+    stderr,
+    /^error app\.not_awaited\n.* the route GET \/timer did not wait for a promise that was rejected\.$/mu,
+  );
+});
+
 test("a route of one line answers in an app without a schema and without a database", async () => {
   const folder = await appWithRoutes(`import { integer, route } from "@unpublished/sdk";
 export const hello = route("GET /hello/:name", { from: "anyone", handle: ({ params }) => \`Hello \${params.name}\` });

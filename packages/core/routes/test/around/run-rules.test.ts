@@ -110,7 +110,8 @@ test("a rule that forgets next, calls it twice or fails after it: the caller hea
   const denied = route("POST /a", { roles: ["owner"], handle });
   const twice = around("*", async (_, next) => {
     await next();
-    await next();
+    const second = next(); // It gives a promise that is rejected, and throws nothing by itself.
+    await second;
   });
   const fails = around("*", async (_, next) => {
     await next();
@@ -135,16 +136,23 @@ test("a rule that forgets to wait for its own check never lets the route run aft
   const check = Promise.withResolvers<void>();
   let late: Promise<unknown> | undefined;
   const forgets = around("*", (_, next) => {
-    late = check.promise.then(next);
+    // As from a timer: what is thrown there is caught by nobody, and would end the whole app.
+    late = check.promise.then(() => {
+      const [first, second] = [next(), next()];
+      return Promise.allSettled([first, second]);
+    });
   });
   const definition = route("POST /a", { roles: ["accountant"], handle: () => assert.fail("The route ran.") });
   const { outcome } = await ask([forgets], definition);
   assert.equal(outcome.failure?.code, "system.unexpected");
   check.resolve();
-  await assert.rejects(late ?? Promise.resolve(), {
-    name: "TypeError",
-    message: /^A rule called next after it had ended/,
-  });
+  const error = new TypeError(
+    "A rule called next after it had ended, so the route did not run. Write await before next().",
+  );
+  assert.deepEqual(await late, [
+    { status: "rejected", reason: error },
+    { status: "rejected", reason: error },
+  ]);
 });
 
 test("no rule runs for a token that may only read, where the route may change something", async () => {
