@@ -57,7 +57,7 @@ const files = {
       async run(ctx: any) { await ctx.run("ticket.hooked", {}); return {}; } });
     export const fault = action("fault", async () => {
       console.log("waiting"); await new Promise((goOn) => process.once("goOn" as never, goOn)); throw new Error("fault"); });`,
-  "hooks/ticket.ts": `import { lost, late } from "../lib/kinds.ts";
+  "hooks/ticket.ts": `import { refuse } from "@unpublished/sdk"; import { lost, late } from "../lib/kinds.ts";
     const before = (name: string, run: (ctx: any, call: any) => unknown, more = {}) => (
       { kind: "hook", id: \`app.\${name}\`, on: \`ticket.\${name}\`, at: "before", run, ...more });
     const forgets = () => lost("mistake", undefined);
@@ -68,8 +68,8 @@ const files = {
     export const [later, left] = ["later", "left"].map((name) => before(name, () => void check()));
     const both = (id: string, more = {}) => ({ ...before("both", forgets, more), id });
     export const [first, second] = [both("app.a", { optional: true }), both("app.b")];
-    const asking = async (ctx: any, call: any) => { await ctx.data.ticket.find({}); call.refuse("No."); };
-    export const asks = before("asks", (ctx, call) => void asking(ctx, call));`,
+    const asking = async (ctx: any) => { await ctx.data.ticket.find({}); refuse("No."); };
+    export const asks = before("asks", (ctx) => void asking(ctx));`,
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const all = ["create", "read", "helper", "then", "mistake", "caught", "hooked", "optional", "both", "asks", "later", "left", "outer",
       "fault"];

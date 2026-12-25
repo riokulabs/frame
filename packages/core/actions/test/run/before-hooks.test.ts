@@ -1,6 +1,7 @@
 // The hooks before an action: they refuse it or change its input (RFC 23 rules 3, 8, 20, 21, 23 and 24).
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { refuse } from "@unpublished/contracts";
 import {
   add,
   type Code,
@@ -18,51 +19,40 @@ import {
 } from "../support/before-hooks.ts";
 import { type AppOptions, appOf, codeOf, tom } from "../support/runner.ts";
 
-test("rule 23: a hook refuses with its message, also if it catches that, goes on, or is optional", async () => {
+test("a hook refuses with its message, also if it is optional, and one that catches this goes on", async () => {
   const message = `No.${"é".repeat(197)}`; // 200 characters.
-  const ways: Readonly<Record<string, Code>> = {
-    thrown: (_, { refuse }) => refuse(message),
-    caught: async (_, { refuse }) => {
-      try {
-        refuse(message);
-      } catch {}
-      return { input: { on: open, title: "changed" } };
-    },
-    "caught, and then another error": async (_, { refuse }) => {
-      await Promise.resolve();
-      try {
-        refuse(message);
-      } catch {
-        throw new Error("later");
-      }
-    },
-    "two messages": (_, { refuse }) => {
-      try {
-        refuse(message);
-      } catch {
-        refuse("The second one.");
-      }
-    },
+  for (const optional of [false, true]) {
+    const { app, answer, reports } = await outcomeOf([hook("app.guard", () => refuse(message), { optional })]);
+    assert.deepEqual(answer, { ok: false, code: "action.refused", message, hook: "app.guard" });
+    assert.deepEqual([ran, app.data.begun, reports], [[], 0, []]);
+  }
+  const catching: Code = async () => {
+    try {
+      refuse(message);
+    } catch {}
   };
-  for (const [way, run] of Object.entries(ways)) {
-    for (const optional of [false, true]) {
-      const { app, answer, reports } = await outcomeOf([hook("app.guard", run, { optional })]);
-      assert.deepEqual(answer, { ok: false, code: "action.refused", message, hook: "app.guard" }, way);
-      assert.deepEqual([ran, app.data.begun, reports], [[], 0, []], way);
-    }
+  assert.equal((await outcomeOf([hook("app.guard", catching)])).answer.ok, true);
+});
+
+test("a refusal with a message of another form is a failure of the hook", async () => {
+  for (const message of ["", "a".repeat(201), 5]) {
+    const { answer, titles, reports } = await outcomeOf([hook("app.guard", () => refuse(message as string))]);
+    assert.deepEqual(answer, failedIn(answer, "app.guard"));
+    assert.deepEqual([titles, reports], [[], [["app.guard", "refuse needs a text of 1 to 200 characters."]]]);
   }
 });
 
-test("rule 23: with a message of another form the hook failed, also if it catches that", async () => {
-  for (const message of ["", "a".repeat(201), 5]) {
-    const run: Code = (_, { refuse }) => {
-      try {
-        refuse(message as string);
-      } catch {}
-    };
-    const { answer, titles, reports } = await outcomeOf([hook("app.guard", run)]);
+test("(S) a hook that still uses the refuse of its call ends the action, also if it is optional or catches it", async () => {
+  const text = "app.guard calls the refuse that it gets, which is gone. Import refuse from the SDK, like defineHook.";
+  const old = (call: object) => (call as { readonly refuse: (message: string) => never }).refuse("No.");
+  const catching: Code = (_, call) => {
+    try {
+      old(call);
+    } catch {}
+  };
+  for (const run of [(_, call) => old(call), catching] satisfies Code[]) {
+    const { answer, titles, reports } = await outcomeOf([hook("app.guard", run, { optional: true })]);
     assert.deepEqual(answer, failedIn(answer, "app.guard"));
-    const text = "app.guard refused with a wrong message. It has to be a text of 1 to 200 characters.";
     assert.deepEqual([titles, reports], [[], [["app.guard", text]]]);
   }
 });

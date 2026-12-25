@@ -7,18 +7,15 @@ import { noteDefinition } from "../noted.ts";
 /** What a before hook gets. It only reads. */
 export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadData };
 
-interface Refusing {
-  /** Ends the hook and the action. The caller gets the message: 1 to 200 characters. */
-  refuse(message: string): never;
-}
-export interface BeforeCall extends Refusing {
+/** A hook says no with `refuse`, which it imports like an action. */
+export interface BeforeCall {
   readonly input: Readonly<Record<string, unknown>>;
 }
 export interface InsideCall extends BeforeCall {
   readonly target?: { readonly id: string };
   readonly output: Readonly<Record<string, unknown>>;
 }
-export interface ChangeCall extends Refusing {
+export interface ChangeCall {
   readonly id: string;
   /** Absent for a new record. */
   readonly before?: Readonly<Record<string, unknown>>;
