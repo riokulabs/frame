@@ -33,10 +33,13 @@ export const standardWebhooks: SignatureScheme = Object.freeze({ scheme: "standa
 /** For every other sender. */
 export const signature = (form: SignatureForm): SignatureScheme => ({ scheme: "signature", form });
 
-/** `secret` names the place of the secret, such as "env:STRIPE_SECRET", and never holds it. */
+/**
+ * `secret` names the place of the secret, such as "env:STRIPE_SECRET", and never holds it. A plugin names a setting of its own
+ * that its manifest marks as a secret, such as "setting:webhookSecret".
+ */
 export const signed = (
   scheme: SignatureScheme,
-  { secret }: { readonly secret: `env:${string}` | `file:${string}` },
+  { secret }: { readonly secret: `env:${string}` | `file:${string}` | `setting:${string}` },
 ): SignedBy => ({
   scheme,
   secret,

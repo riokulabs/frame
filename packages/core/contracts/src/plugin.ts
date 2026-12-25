@@ -66,7 +66,7 @@ export type ManifestHook = Pick<HookDefinition, "id" | "on" | "at"> & HookEffect
 export interface ManifestRoute extends HookEffects {
   readonly name: string;
   /** Absent: only members of the workspace. */
-  readonly from?: "anyone";
+  readonly from?: "anyone" | "signed";
   /** An open one that hears who is signed in. */
   readonly who?: "optional";
   /** The role of the plugin, if the route reads with it in place of the rights of its caller. */

@@ -121,7 +121,7 @@ const statedRoutes: Stated = {
   namedBy: "name",
   needed: new Map([["name", isText]]),
   others: new Map([
-    ["from", (value) => value === "anyone"],
+    ["from", (value) => value === "anyone" || value === "signed"],
     ["who", (value) => value === "optional"],
     ["runsAs", isText],
     ["action", isText],

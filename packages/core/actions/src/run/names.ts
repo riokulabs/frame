@@ -40,10 +40,18 @@ function idsIn(value: unknown, place: string): (readonly [place: string, id: str
 }
 
 /** Whose rights count for what the code of an action does (rule 2). */
-export const bearersOf = (
-  { runsAs }: Pick<CatalogAction, "runsAs">,
+export function bearersOf(
+  { runsAs, heldTo }: Pick<CatalogAction, "runsAs" | "heldTo">,
   asking: readonly Principal[],
-): readonly Principal[] => (runsAs === undefined ? asking : [{ kind: "system", roles: [runsAs] }]);
+): readonly Principal[] {
+  const role = runsAs ?? heldTo;
+  const ofRole = role === undefined ? [] : [{ kind: "system", roles: [role] } as const];
+  if (runsAs !== undefined) {
+    return ofRole;
+  }
+  // Nobody is left if their access ended meanwhile. The role of the plugin alone would then do what they may not.
+  return asking.length === 0 ? [] : [...asking, ...ofRole];
+}
 
 /** `asking` has to be allowed to read each record, or the role of the action where the definition says `asRole`. */
 export function readBy(

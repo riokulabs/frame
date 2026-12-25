@@ -23,6 +23,7 @@ import {
 import { isClosed, noteOnClosed, type OpenedByApp, uselessYes } from "./opened.ts";
 import { type KnownRoute, type RoutedModel, readRoute } from "./read-route.ts";
 import { makeRouter, type Router } from "./router.ts";
+import { secretKey } from "./signed/signed.ts";
 
 /** What is known of the app when its routes are checked. */
 export interface RoutedApp extends ChangedApp {
@@ -54,7 +55,9 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
       ...problems,
       ...routes.flatMap((route) => unknownRoles({ ...route, what: "route" }, app.roles)),
       ...routes.flatMap((route) => unknownRunsAs(route, app.roles)),
-      ...routes.flatMap((route) => [...withoutKey(route, app), ...withoutRight(route, app)]),
+      ...routes.flatMap((route) => wrongPlace(route, app)),
+      // A closed one is as if it were not there, so it needs neither.
+      ...left.flatMap((route) => [...withoutKey(route, app), ...withoutRight(route, app)]),
       ...takenTwice(left),
       ...left.flatMap((route) => takenByPlugin(route, app.edges)),
       ...problemsOfChanges(app, routes),
@@ -186,20 +189,40 @@ const unknownRunsAs = ({ name, file, runsAs, action, plugin }: KnownRoute, known
 const withRole = (route: KnownRoute): KnownRoute =>
   route.runsAs === undefined ? route : { ...route, name: `${route.name} (with the role ${route.runsAs})` };
 
-/** It names the route and the place of the secret, and never its text. */
-function withoutKey({ name, file, signed }: KnownRoute, { secrets, isSecretReference }: RoutedApp): EntryProblem[] {
-  if (signed !== undefined && !isSecretReference(signed.secret)) {
-    return [
-      {
-        code: "route.invalid",
-        message: `The route ${safeText(name)} does not name the place of its secret.`,
-        where: [safeText(file)],
-        fix: 'write { secret: "env:STRIPE_SECRET" } with the name of your variable, or "file:" with a full path.',
-      },
-    ];
+/** A plugin could read every secret of the app if it named the place of one. So it can only name a setting of its own. */
+function wrongPlace({ name, file, plugin, signed }: KnownRoute, { isSecretReference }: RoutedApp): EntryProblem[] {
+  const fits = plugin === undefined ? isSecretReference : (text: string) => /^setting:./u.test(text);
+  if (signed === undefined || fits(signed.secret)) {
+    return [];
   }
-  const found = signed && secrets?.get(signed.secret);
-  if (signed === undefined || found === undefined || (found.ok && signed.scheme.keyFrom(found.secret.reveal()))) {
+  const [what, fix] =
+    plugin === undefined
+      ? [
+          "the place",
+          'write { secret: "env:STRIPE_SECRET" } with the name of your variable, or "file:" with a full path.',
+        ]
+      : [
+          "a setting of its plugin as the place",
+          'write { secret: "setting:webhookSecret" } with the name of the setting.',
+        ];
+  return [
+    {
+      code: "route.invalid",
+      message: `The route ${safeText(name)} does not name ${what} of its secret.`,
+      where: [safeText(file)],
+      fix,
+    },
+  ];
+}
+
+/** It names the route and the place of the secret, and never its text. */
+function withoutKey(route: KnownRoute, app: RoutedApp): EntryProblem[] {
+  const { name, file, plugin, signed } = route;
+  if (signed === undefined || wrongPlace(route, app).length > 0) {
+    return [];
+  }
+  const found = app.secrets?.get(secretKey(plugin, signed.secret));
+  if (found === undefined || (found.ok && signed.scheme.keyFrom(found.secret.reveal()))) {
     return [];
   }
   const why = found.ok ? "it cannot be a key for this signature" : found.reason;
@@ -214,7 +237,10 @@ function withoutKey({ name, file, signed }: KnownRoute, { secrets, isSecretRefer
 }
 
 /** Nobody is signed in, so it is the role that has to be allowed to do the action. */
-const withoutRight = ({ name, file, signed, action, runsAs }: KnownRoute, { isAllowed }: RoutedApp): EntryProblem[] =>
+const withoutRight = (
+  { name, file, plugin, signed, action, runsAs }: KnownRoute,
+  { isAllowed }: RoutedApp,
+): EntryProblem[] =>
   signed === undefined || action === undefined || runsAs === undefined || isAllowed(action, runsAs)
     ? []
     : [
@@ -222,7 +248,10 @@ const withoutRight = ({ name, file, signed, action, runsAs }: KnownRoute, { isAl
           code: "route.invalid",
           message: `The role ${safeValue(runsAs)} may not do ${safeText(action)}, so the route ${safeText(name)} could change nothing.`,
           where: [safeText(file)],
-          fix: `write allow(${safeValue(action)}) in this role.`,
+          fix:
+            plugin === undefined
+              ? `write allow(${safeValue(action)}) in this role.`
+              : `add ${safeValue(action)} to the grants of "runsAs" in plugin.manifest.json.`,
         },
       ];
 

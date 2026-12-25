@@ -167,7 +167,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
   if (entry.owner === "app") {
     checkWhoMayCall(mayCall);
   } else {
-    checkOfPlugin({ ...mayCall, writes: at("writes"), from: at("from"), isSigned: isSignedBy(good.get("from")) });
+    checkOfPlugin({ ...mayCall, writes: at("writes") });
   }
   const roles = good.get("roles") as readonly string[] | undefined;
   if (report.found.length > 0 || address === undefined) {
@@ -343,26 +343,18 @@ interface WhoMayCall extends Pick<CheckedTexts, "report" | "address"> {
 }
 
 /** It does not know the roles of the app. So the app says who may call it, with a rule around it or by the right to its action. */
-function checkOfPlugin(route: OfPlugin): void {
-  const { report, address, isOpen, hasRoles, isChange, isSigned, place, writes, from } = route;
+function checkOfPlugin({ report, address, isOpen, hasRoles, isChange, place, writes }: OfPlugin): void {
   if (hasRoles) {
     const fix = "take it out. The app can write a rule around the address of the route";
     report.refuse(place, "stands in a plugin, which does not know the roles of the app", fix);
   }
-  if (isSigned) {
-    report.refuse(from, "is signed, and in a plugin that cannot be done yet", "bring the route in the app");
-  }
-  if (isChange) {
-    report.refuse(writes, "stands in a plugin, and that cannot be done yet", "write an action in the plugin");
-  } else if (address !== undefined && !readingMethods.includes(address.method) && !isOpen) {
+  if (address !== undefined && !readingMethods.includes(address.method) && !isOpen && !isChange) {
     const what = "is missing. A route with this method may do something outside of the app, and nobody said who may";
-    report.refuse(writes, what, "take GET or QUERY if the route only reads");
+    report.refuse(writes, what, "name its action and what it writes, also if the list is empty");
   }
 }
 interface OfPlugin extends WhoMayCall {
-  readonly isSigned: boolean;
   readonly writes: ReturnType<typeof inside>;
-  readonly from: ReturnType<typeof inside>;
 }
 
 function checkWhoMayCall({ report, address, isOpen, hasRoles, isChange, place }: WhoMayCall): void {

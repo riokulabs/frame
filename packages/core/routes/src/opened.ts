@@ -13,11 +13,14 @@ export interface OpenedByApp {
 const configFile = "app.config.json";
 
 /** Nothing for a route that needs no yes. With `writes`, the app gives the right to its action. */
-function neededFor({ plugin, isOpen, runsAs, action }: KnownRoute): Opened | undefined {
+function neededFor({ plugin, isOpen, signed, runsAs, action }: KnownRoute): Opened | undefined {
   const reads = runsAs !== undefined && (isOpen || action === undefined);
   return plugin === undefined || !(isOpen || reads)
     ? undefined
-    : { ...(isOpen && { from: "anyone" as const }), ...(reads && { runsAs: true as const }) };
+    : {
+        ...(isOpen && { from: signed ? ("signed" as const) : ("anyone" as const) }),
+        ...(reads && { runsAs: true as const }),
+      };
 }
 
 const givenFor = ({ name, plugin }: KnownRoute, all: readonly OpenedByApp[]): Opened | undefined => {
@@ -32,10 +35,10 @@ export function isClosed(route: KnownRoute, all: readonly OpenedByApp[]): boolea
   return needed !== undefined && (given?.from !== needed.from || given?.runsAs !== needed.runsAs);
 }
 
+const whoCalls = { anyone: ["anybody may call it"], signed: ["it takes messages that are signed"] };
 const inWords = ({ from, runsAs }: Opened): string =>
-  [...(from ? ["anybody may call it"] : []), ...(runsAs ? ["it reads with the role of the plugin"] : [])].join(
-    ", and ",
-  ) || "nothing";
+  [...(from ? whoCalls[from] : []), ...(runsAs ? ["it reads with the role of the plugin"] : [])].join(", and ") ||
+  "nothing";
 
 export function noteOnClosed(route: KnownRoute, all: readonly OpenedByApp[]): EntryProblem {
   const given = givenFor(route, all);

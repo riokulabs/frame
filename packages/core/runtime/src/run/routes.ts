@@ -36,6 +36,7 @@ import {
   type RuledRun,
   routeKind,
   runWithRules,
+  secretKey,
   UnsendableAnswer,
   type WhyNotSigned,
 } from "@unpublished/routes";
@@ -117,8 +118,8 @@ export function findRouteIn(
 }
 
 /** The start has looked whether there is one, and whether it can be a key. */
-function keyOf({ signed }: KnownRoute, secrets: PreparedApp["secrets"]): Uint8Array | undefined {
-  const found = signed && secrets.get(signed.secret);
+function keyOf({ plugin, signed }: KnownRoute, secrets: PreparedApp["secrets"]): Uint8Array | undefined {
+  const found = signed && secrets.get(secretKey(plugin, signed.secret));
   return found?.ok ? signed?.scheme.keyFrom(found.secret.reveal()) : undefined;
 }
 
