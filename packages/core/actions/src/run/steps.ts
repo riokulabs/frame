@@ -54,6 +54,9 @@ export function refusedAtEnd(error: unknown, action: CatalogAction): never {
   if (isRefusal && !isOwn) {
     throw new Ended(refused(error.code, "A part of the action was refused.", { action: action.name }));
   }
+  if (error instanceof DataError && error.code === "data.not_found") {
+    throw new Ended(failure("data.not_found")); // The record of an event is hidden from whoever emitted it, or is not there.
+  }
   return refusedIn(error);
 }
 

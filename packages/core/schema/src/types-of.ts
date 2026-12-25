@@ -68,10 +68,25 @@ function entryOf({ fields, mode }: Collection): string {
     create: block(linesOf(given, "create")),
     update: isFixed ? "never" : update,
     numbers: isFixed ? "never" : oneOf(given.filter(({ type }) => counted.has(type)).map(({ name }) => name)),
+    ...stepsOf(fields),
   });
 }
 
-const entry = (parts: Readonly<Record<Part | "numbers", string>>): string =>
+/** What a step takes are the fields that it requires, and the record can have each of them already. */
+function stepsOf(fields: readonly Field[]): { readonly steps?: string } {
+  const lines = fields.flatMap((field) =>
+    field.type === "state"
+      ? field.transitions.map(({ action, require }) => {
+          const taken = fields.filter(({ owner, id }) => require.some((one) => one.owner === owner && one.id === id));
+          const type = taken.map((one) => `${literal(one.name)}?: ${typeOf(one, "update")};`).join(" ");
+          return `${literal(action)}: ${type === "" ? "Readonly<Record<string, never>>" : `{ ${type} }`};`;
+        })
+      : [],
+  );
+  return lines.length === 0 ? {} : { steps: block(lines) };
+}
+
+const entry = (parts: Readonly<Record<Part | "numbers", string>> & { readonly steps?: string }): string =>
   `{\n${Object.entries(parts)
     .map(([name, type]) => `      ${name}: ${type};\n`)
     .join("")}    }`;

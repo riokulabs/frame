@@ -20,6 +20,9 @@ export interface CheckedInputs {
   readonly body: unknown;
 }
 
+/** Only between the code of a route and this file. No caller hears it. */
+const saidNo = "route.said_no";
+
 export async function runChange(
   route: KnownRoute,
   action: string,
@@ -35,18 +38,19 @@ export async function runChange(
   };
   const change: RouteFunction = async (ctx, values) => {
     [answer, unsendable] = [undefined, undefined];
-    const { data, use, now, run, later, newId } = ctx;
+    const { data, use, now, run, later, emit, newId } = ctx;
     const given = {
       params: partOf(names.params, values),
       query: partOf(names.query, values),
       body: names.body && partOf(names.body, values),
     };
-    const value = await route.handle(Object.freeze({ ...given, data, use, now, run, later, newId }));
+    const value = await route.handle(Object.freeze({ ...given, data, use, now, run, later, emit, newId }));
     try {
       const made = answerFrom(value);
       changes.check(made);
       answer = made;
-      return undefined;
+      // Whoever hears "no" has to know that nothing has changed.
+      return made.status >= 400 ? { ok: false, code: saidNo, message: "" } : undefined;
     } catch (error) {
       unsendable = { error };
       return { ok: false, code: "system.unexpected", message: "" }; // Nobody hears this: the error itself is thrown below.
@@ -54,7 +58,7 @@ export async function runChange(
   };
   const { params, query, body } = inputs;
   const ended = await changes.run(action, Object.assign({}, params, query, body), change);
-  if (ended.ok && answer !== undefined) {
+  if ((ended.ok || ended.code === saidNo) && answer !== undefined) {
     return answer;
   }
   throw unsendable === undefined

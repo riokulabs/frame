@@ -27,7 +27,7 @@ const files = {
   "hooks/review.ts": `import { defineHook } from "@unpublished/sdk";
     export const review = defineHook("app.review", { on: "project.pay", at: "before",
       run: (ctx, { input }: any) => input.amount > 1000 ? { input: { ...input, review: true, reason: "large" } } : undefined });`,
-  "routes/projects.ts": `import { boolean, id, integer, reply, route, service, string } from "@unpublished/sdk";
+  "routes/projects.ts": `import { boolean, id, integer, refuse, reply, route, service, string } from "@unpublished/sdk";
     export const runs = service("runs", ({ data }) => {
       let count = 0;
       return {
@@ -60,10 +60,12 @@ const files = {
           throws: () => { throw new Error("no"); },
           response: () => new Response("saved"),
           value: () => () => 1,
+          answers: () => reply({ left: 0 }, { status: 409 }),
           status: () => reply("saved", { status: 99 }),
           header: () => reply("saved", { headers: { "Access-Control-Allow-Origin": "*" } }),
           character: () => reply("saved", { headers: { "X-Note": "a\\u0001" } }),
           undeclared: () => data.team.create({ name: "Night" }),
+          refuses: () => { void (async () => { await null; refuse("Nobody waits for this."); })(); return "saved"; },
           forgets: () => { void (async () => { await null; throw new Error("late"); })(); return "saved"; },
         };
         return ends[params.how]!();
@@ -174,17 +176,19 @@ test("(S) a record that is hidden and one that nobody has give the same whole an
   assert.deepEqual((await all()).projects, [["Harbor", null]]);
 });
 
-test("(S) if its code fails in any way, nothing of it is saved, and the log says why", async (t) => {
+test("(S) if its code fails or answers with a status from 400 on, nothing of it is saved, and the log says why", async (t) => {
   const { send, make, all, output } = await company(t);
   const harbor = await make(ana, "Harbor");
   const codes = {
     ...{ throws: "action.failed", response: "system.unexpected", value: "system.unexpected" },
     ...{ status: "system.unexpected", header: "system.unexpected", character: "system.unexpected" },
-    ...{ undeclared: "action.undeclared", forgets: "action.failed" },
+    ...{ undeclared: "action.undeclared", forgets: "action.failed", refuses: "action.failed" },
   };
   for (const [how, code] of Object.entries(codes)) {
     assert.deepEqual(codeOf(await send("POST", `/projects/${harbor}/fail/${how}`, { as: ana })), [500, code], how);
   }
+  const { status, json } = await send("POST", `/projects/${harbor}/fail/answers`, { as: ana });
+  assert.deepEqual([status, json], [409, { left: 0 }]);
   assert.deepEqual(await all(), { projects: [["Harbor", null]], commits: [] });
   assert.match(
     output.stderr,

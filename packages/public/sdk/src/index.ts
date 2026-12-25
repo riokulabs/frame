@@ -139,6 +139,7 @@ export {
   type RulePrincipal,
   type RuleRecord,
   redirect,
+  refuse,
   related,
   reply,
   route,

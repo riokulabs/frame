@@ -194,7 +194,7 @@ function saveIn(
       const data = (name: string) => (names.includes(name) ? collectionOf(name) : notHere());
       const move: PartAccess["move"] = (collection, id, transition, values, seen) =>
         change({ collection, id, transition, values, seen });
-      return { data, repeated: false, move };
+      return { place: 0, data, repeated: false, move };
     },
     load: async (named) => {
       loaded.push(...named.map(({ seen }) => seen));

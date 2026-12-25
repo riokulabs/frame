@@ -66,6 +66,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         const data = (name: string) =>
           recordsOf({ ...own, onRepeated }, changeableIn(model, name, about), about, bearers);
         return {
+          place: about.place,
           data,
           get repeated() {
             return repeated;

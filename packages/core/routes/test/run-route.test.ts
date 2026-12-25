@@ -9,6 +9,7 @@ import {
   noServices,
   type ReadCollection,
   type RouteDefinition,
+  refuse,
   route,
   type StandardSchema,
   string,
@@ -296,4 +297,13 @@ test("(S) a route that changes records reads the body only for whoever may do th
   // Its code gave the same answer, but nobody knows whether the change was saved.
   ended = { ok: false, code: "system.outcome_unknown", message: "Look first" };
   await assert.rejects(run(rename, at, member({ changes }), bodyOf({ name: "A" })), refusedWith(ended.code));
+});
+
+test("a route that only reads can refuse with a sentence of its own", async () => {
+  const closed = route("GET /shop", { from: "anyone", handle: () => refuse("We open at nine.") });
+  await assert.rejects(run(closed, ["GET", "/shop"]), (error) => {
+    assert.ok(error instanceof RouteRefusal);
+    assert.deepEqual(error.failure, { code: "action.refused", message: "We open at nine." });
+    return !error.isFaultOfRoute;
+  });
 });
