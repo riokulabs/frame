@@ -24,8 +24,8 @@ export const byToken =
     }
     // An invented one waits in no queue, and nothing is remembered of it.
     const workspaceId = readSecret(bearer, open.tokenKey)?.workspaceId;
-    if (workspaceId !== undefined) {
-      await enterQueue(known, { secret: bearer, workspaceId, seal: "token" });
+    if (workspaceId !== undefined && !(await enterQueue(known, { secret: bearer, workspaceId, seal: "token" }))) {
+      return { kind: "nobody", code: "system.busy" };
     }
     const answer = await open.tokens.whoAsks(bearer).catch((error: unknown) => {
       heardOfCaller(undefined);

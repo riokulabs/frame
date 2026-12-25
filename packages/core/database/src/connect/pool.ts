@@ -288,7 +288,7 @@ export function poolOver(
   ): Promise<T> => {
     const before = state.answers();
     const stops = signal === undefined ? [stop.signal] : [stop.signal, signal];
-    const turn = turnOf(asking, stops);
+    const turn = turnOf(asking, stops, place.waitedMs);
     try {
       return await withOne(run, turn, before, place);
     } catch (error) {

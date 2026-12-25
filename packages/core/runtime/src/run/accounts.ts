@@ -8,6 +8,7 @@ import {
   readSignIn,
   removeEndedTries,
   sealSignIn,
+  WorkspaceError,
 } from "@unpublished/control-plane";
 import { accountsOf, triesOf } from "@unpublished/database";
 import type { ServerOptions } from "@unpublished/http";
@@ -15,6 +16,7 @@ import { authProviderOf } from "@unpublished/kernel";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
 import { enterQueue, heardOfCaller } from "./queues.ts";
+import { reached } from "./reached.ts";
 
 interface SigningIn extends NonNullable<ServerOptions<unknown>["signingIn"]> {
   /** Nothing of it goes on after this. */
@@ -49,9 +51,9 @@ export function signingInOf(
 type Accounts = SigningIn["accounts"];
 
 /** The cookie has a seal on its secret. The tables and the provider know only the secret. */
-function sealed(
+export function sealed(
   { finish, signIn, signOut, whoAsks }: Accounts,
-  { tokenKey: key, workspaceId }: OpenedDatabase,
+  { tokenKey: key, workspaceId }: Pick<OpenedDatabase, "tokenKey" | "workspaceId">,
   known: KnownCallers,
 ): Pick<Accounts, "finish" | "signIn" | "signOut" | "whoAsks"> {
   const secretIn = (text: string | undefined) => (text === undefined ? undefined : readSignIn(text, key).secret);
@@ -72,9 +74,11 @@ function sealed(
     async whoAsks(text) {
       const { secret, isSealed } = readSignIn(text, key);
       // The app has one workspace, whatever a request calls it.
-      await enterQueue(known, { secret, workspaceId, seal: isSealed ? "sign-in" : "none" });
+      if (!(await enterQueue(known, { secret, workspaceId, seal: isSealed ? "sign-in" : "none" }))) {
+        throw new WorkspaceError(undefined);
+      }
       try {
-        const found = await whoAsks(secret);
+        const found = await reached(whoAsks(secret));
         if (found === undefined) {
           heardOfCaller("ended");
         }

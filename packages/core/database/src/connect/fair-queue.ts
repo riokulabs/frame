@@ -5,6 +5,8 @@
 export interface Place {
   readonly queue: string;
   readonly isFurther?: boolean;
+  /** For how long the request has waited for something else before. It is part of the time after which it is refused. */
+  readonly waitedMs?: number;
 }
 
 /** Every other queue is that of a workspace, with its ID as the name. */

@@ -23,11 +23,16 @@ export interface Turn {
 export interface KnownCallers {
   /**
    * As long as nothing is known of a secret here, one request with it asks at a time, and the others wait for what that
-   * one hears. `signal` ends the waiting.
+   * one hears. `signal` ends the waiting, and after 2 seconds it rejects with `WaitedTooLong`.
    */
   enter(caller: Caller, signal?: AbortSignal): Promise<Turn>;
 }
 
+/** It is refused like whoever gets no connection. */
+export class WaitedTooLong extends Error {}
+
+/** As long as the pool lets somebody wait, who counts this time as part of its own. */
+const longestMs = 2000;
 const keptMs = 10 * 60_000;
 const mostWorkspaces = 20;
 
@@ -141,10 +146,20 @@ function waitIn(waiting: Waiting, workspaceId: string, signal: AbortSignal | und
     if (own.size === 0 && waiting.get(workspaceId) === own) {
       waiting.delete(workspaceId);
     }
+  };
+  const aborted = () => {
+    leave();
     reject(signal?.reason);
   };
-  signal?.addEventListener("abort", leave, { once: true });
-  return promise.finally(() => signal?.removeEventListener("abort", leave));
+  const late = setTimeout(() => {
+    leave();
+    reject(new WaitedTooLong("Another request with this sign-in or token has had no answer for 2 seconds."));
+  }, longestMs);
+  signal?.addEventListener("abort", aborted, { once: true });
+  return promise.finally(() => {
+    clearTimeout(late);
+    signal?.removeEventListener("abort", aborted);
+  });
 }
 
 /**

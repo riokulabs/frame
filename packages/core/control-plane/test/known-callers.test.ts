@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { newSignIns, strangers } from "@unpublished/database";
-import { type Caller, type Heard, knownCallers } from "../src/known-callers.ts";
+import { type Caller, type Heard, knownCallers, WaitedTooLong } from "../src/known-callers.ts";
 
 const [acme, birch] = ["acme", "birch"];
 const callerOf = (seal: Caller["seal"], secret = `a ${seal}`) => ({
@@ -82,6 +82,19 @@ test("of 50 requests with a secret that nobody knows here, one asks at a time, a
   assert.equal(isIn, false);
   turn.done("ended");
   assert.equal((await other).queue, strangers);
+});
+
+test("(S) whoever waits for another request is refused after 2 seconds, and takes no turn away with them", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { known } = made();
+  const first = await known.enter(token.in(acme));
+  const refused = Array.from({ length: 17 }, () => assert.rejects(known.enter(token.in(acme)), WaitedTooLong));
+  t.mock.timers.tick(1999);
+  const late = known.enter(token.in(acme));
+  t.mock.timers.tick(1);
+  await Promise.all(refused);
+  first.done(undefined);
+  assert.equal((await late).queue, acme);
 });
 
 test("(S) thousands of requests with one invented cookie are asked one by one, and cost no time while they wait", {

@@ -19,7 +19,7 @@ test("two requests at once each wait in their own queue, and further ahead once 
   const ask = () => use(async () => new Promise(setImmediate));
   const request = (queue: string) =>
     withPlace(async () => {
-      standIn("new sign-ins");
+      standIn("new sign-ins", 700);
       await ask();
       standIn(queue);
       await ask();
@@ -27,12 +27,12 @@ test("two requests at once each wait in their own queue, and further ahead once 
     });
   await Promise.all([request("acme"), request("birch")]);
   await ask(); // Of the app itself.
-  const first = { queue: "new sign-ins", isFurther: false };
+  const first = { queue: "new sign-ins", isFurther: false, waitedMs: 700 };
   assert.deepEqual(seen, [
     ...[first, first],
     ...[
-      { queue: "acme", isFurther: true },
-      { queue: "birch", isFurther: true },
+      { queue: "acme", isFurther: true, waitedMs: 0 },
+      { queue: "birch", isFurther: true, waitedMs: 0 },
     ],
     undefined,
   ]);

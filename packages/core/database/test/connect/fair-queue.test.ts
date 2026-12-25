@@ -185,3 +185,21 @@ test("whoever gives up in the moment in which a connection comes takes no place 
   await pool.use(nothing);
   assert.deepEqual([served, open.size], [1000, 1]);
 });
+
+test("what a request has waited before is part of its 2 seconds, and it hears that the server answers", async (t) => {
+  const { pool, pass, fill, end, nothing } = world(t, 1);
+  const busy = fill();
+  let isOver = false;
+  const waiting = assert.rejects(pool.use(nothing, undefined, { queue: "acme", waitedMs: 1500 }), {
+    code: "database.busy",
+  });
+  void waiting.then(() => {
+    isOver = true;
+  });
+  await pass(450);
+  assert.equal(isOver, false);
+  await pass(100);
+  assert.equal(isOver, true);
+  end();
+  await Promise.all([waiting, ...busy]);
+});
