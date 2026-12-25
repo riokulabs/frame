@@ -3,10 +3,13 @@ import type { Asker } from "@unpublished/access";
 import { CallFailed, type Runner } from "@unpublished/actions";
 import {
   type AppServices,
+  type EntryProblem,
   type Failure,
   type ReadAccess,
   type ReadCollection,
   type RouteVisitor,
+  safeText,
+  safeValue,
   serviceKind,
 } from "@unpublished/contracts";
 import { makeRecordStore } from "@unpublished/data";
@@ -17,15 +20,19 @@ import {
   type RouteMember,
   type RouteOutcome,
   type RouteRequest,
+  statusOf,
 } from "@unpublished/http";
 import {
+  aroundKind,
   type FoundRoute,
+  type KnownRule,
   type RequestLife,
   type RouteCaller,
   type RouteChanges,
   RouteRefusal,
+  type RuledRun,
   routeKind,
-  runRoute,
+  runWithRules,
   UnsendableAnswer,
 } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
@@ -42,10 +49,14 @@ import { databaseForRequest, type RequestDatabase } from "./request-database.ts"
 export interface RouteFailure {
   /** As the log names it. */
   readonly route: string;
+  /** The rule around it that failed. */
+  readonly rule?: string;
   readonly error: ShownError;
   readonly known?: KnownCause;
 }
 export interface RouteOptions {
+  /** Something that its author should know, in development. */
+  readonly warn: (warning: EntryProblem) => void;
   readonly show: (error: unknown) => ShownError;
   readonly report: (failure: RouteFailure) => void;
   /** Absent for an app without a database. */
@@ -59,6 +70,9 @@ export function findRouteIn(
 ): FindRoute<Asker> {
   const router = app.entries.of(routeKind);
   const services = app.entries.of(serviceKind);
+  const { around } = app.entries.of(aroundKind);
+  const rulesOf = new Map(router.routes.map((route) => [route, around(route)]));
+  const keepingIgnored = onceForEach(options.warn);
   const recordsFor = open === undefined || app.database === undefined ? undefined : recordsOn(app, open);
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
   return (method, path) => {
@@ -74,6 +88,9 @@ export function findRouteIn(
           ...options,
           collections,
           services,
+          rules: rulesOf.get(found.route) ?? [],
+          keepingIgnored,
+          ruleInLog: (rule) => loggedRoute(rule, app.app),
           nameInLog: loggedRoute(found.route, app.app),
           records: recordsFor?.(),
         }),
@@ -90,6 +107,22 @@ const readsWithoutRights: KnownCause = {
   fix: "add runsAs with a role that may read them, once a route can have one. Or let only members in.",
 };
 
+/** Otherwise each request would say it again. */
+function onceForEach(warn: RouteOptions["warn"]): RuledRun["keepingIgnored"] {
+  const known = new Set<KnownRule>();
+  return (rule) => {
+    if (!known.has(rule)) {
+      known.add(rule);
+      warn({
+        code: "around.cache_ignored",
+        message: `The rule around ${safeValue(rule.name)} says how long an answer may be kept. That counts only for open routes that do not ask who is signed in.`,
+        where: [safeText(rule.file)],
+        fix: "say it in the route itself, with reply and its headers, if everybody who can call it may get the same answer.",
+      });
+    }
+  };
+}
+
 /** What one request reaches in the database. */
 interface RequestRecords extends RequestDatabase {
   readonly read: ReturnType<typeof makeRecordStore>["read"];
@@ -104,7 +137,8 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
   });
 }
 
-interface CallOptions extends RouteOptions {
+interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored"> {
+  readonly ruleInLog: (rule: KnownRule) => string;
   readonly services: AppServices;
   readonly collections: readonly string[];
   readonly nameInLog: string;
@@ -114,7 +148,7 @@ interface CallOptions extends RouteOptions {
 
 function callFor(
   found: FoundRoute,
-  { collections, services, nameInLog, records, runner, show, report }: CallOptions,
+  { collections, services, rules, keepingIgnored, ruleInLog, nameInLog, records, runner, show, report }: CallOptions,
 ): RouteCall<Asker> {
   let ended: "answered" | "left" | undefined;
   let isReported = false;
@@ -134,18 +168,28 @@ function callFor(
     memberOf: async (user, workspaceId) => records?.memberOf(user, workspaceId),
     async answer(request, member): Promise<RouteOutcome> {
       nameRequest({ route: nameInLog });
-      try {
-        const caller = member &&
-          records &&
-          runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
-        return await runRoute(found, { request, life, collections, services, ...(caller && { caller }) });
-      } catch (error) {
-        const { failure, isFault, known } = whatFailed(error);
-        if (isFault) {
-          report({ route: nameInLog, error: show(error), ...(known && { known }) });
-        }
-        return { failure };
-      }
+      const caller = member &&
+        records &&
+        runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
+      return runWithRules(found, {
+        request,
+        life,
+        collections,
+        services,
+        rules,
+        keepingIgnored,
+        ...(caller && { caller, workspace: member.workspaceId }),
+        now: new Date().toISOString(),
+        statusOf: (code) => statusOf(code).status,
+        failed(error, rule) {
+          const { failure, isFault, known } = whatFailed(error);
+          if (isFault) {
+            const name = rule && { rule: ruleInLog(rule) };
+            report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
+          }
+          return failure;
+        },
+      });
     },
     failed(error) {
       report({ route: nameInLog, error: show(error), ...(error instanceof RefusedAnswer && { known: error }) });

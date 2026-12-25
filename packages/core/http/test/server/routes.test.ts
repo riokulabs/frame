@@ -62,6 +62,23 @@ test("an open route asks nobody who is there, whatever sign-in comes along", asy
   assert.deepEqual([calls, events, members], [[], ["answer", "end"], [undefined]]);
 });
 
+test("an answer that cannot be sent has the code that the code around the route has chosen for that", async (t) => {
+  const headers = { "access-control-allow-origin": "*" };
+  const code = "system.outcome_unknown";
+  const outcomes: RouteOutcome[] = [
+    { status: 200, headers, codeIfUnsendable: code },
+    { failure: { code: "access.denied" }, headers, codeIfUnsendable: code },
+    { status: 200, headers: { "x-a": "a\nb" }, codeIfUnsendable: code },
+    { status: 200, headers },
+  ];
+  const { ask, faults } = await withRoutes(t, {}, async () => outcomes.shift() ?? assert.fail());
+  const codes = [];
+  for (let count = 0; count < 4; count += 1) {
+    codes.push(failure(await ask("GET /hello")).body.code);
+  }
+  assert.deepEqual([codes, faults.length], [[code, code, code, "system.unexpected"], 4]);
+});
+
 test("a route for members gets the member, and nobody else gets as far as its code", async (t) => {
   const { ask, events, members } = await withRoutes(t, {
     whoAsks: async ({ cookies }) =>

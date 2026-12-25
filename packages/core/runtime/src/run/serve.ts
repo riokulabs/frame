@@ -63,7 +63,9 @@ export function serve(
     ...ways,
     findRoute: findRouteIn(prepared, open, {
       ...{ show, runner },
-      report: ({ route, error, known }) => reporter.failure({ route }, error, known),
+      warn: (warning) => app.mode.mode === "development" && reporter.warnings([warning]),
+      report: ({ route, rule, error, known }) =>
+        reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known),
     }),
     ...(signingIn && { signingIn }),
   });

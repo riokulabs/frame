@@ -1,0 +1,93 @@
+// `routes`: shows every route of the app, or the rules around one of them in their order.
+import { closestName, safeText, safeValue } from "@unpublished/contracts";
+import { type CliAnswer, failed } from "../answer.ts";
+import { forAppCode, has, inChild, isTexts } from "../child.ts";
+import type { Command } from "../options.ts";
+import { program } from "../program.ts";
+
+type ShownRule = {
+  address: string;
+  file: string;
+  /** Empty, if the rule names none. */
+  roles: string[];
+  hasCode: boolean;
+  /** Otherwise it depends on what somebody asks for, as with "/internal/*" and the route "GET /:area/list". */
+  isForAll: boolean;
+};
+type ShownRoute = { name: string; file: string; isOpen: boolean; roles: string[]; rules: ShownRule[] };
+export type RoutesResult = { routes: ShownRoute[] };
+
+const isText = (value: unknown): value is string => typeof value === "string";
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const listOf =
+  <Entry>(fits: (value: unknown) => value is Entry) =>
+  (value: unknown): value is Entry[] =>
+    Array.isArray(value) && value.every(fits);
+const isRule = (value: unknown): value is ShownRule =>
+  has(value, { address: isText, file: isText, roles: isTexts, hasCode: isBoolean, isForAll: isBoolean });
+const isRoute = (value: unknown): value is ShownRoute =>
+  has(value, { name: isText, file: isText, isOpen: isBoolean, roles: isTexts, rules: listOf(isRule) });
+const isResult = (value: unknown): value is RoutesResult => has(value, { routes: listOf(isRoute) });
+
+const namesIn = (roles: readonly string[]) => roles.map(safeText).join(", ");
+const whoMayCall = ({ isOpen, roles }: ShownRoute) =>
+  isOpen ? "anyone" : roles.length === 0 ? "every member" : `members with the role ${namesIn(roles)}`;
+
+const ruleInWords = ({ address, file, roles, hasCode, isForAll }: ShownRule, index: number) =>
+  [
+    `  ${index + 1}. ${safeText(address)} in ${safeText(file)}`,
+    ...(roles.length === 0 ? [] : [`only for the role ${namesIn(roles)}`]),
+    ...(hasCode ? ["with code"] : []),
+    ...(isForAll ? [] : ["only for some of its addresses"]),
+  ].join(", ");
+
+function oneOf(answer: CliAnswer<RoutesResult>, name: string): CliAnswer<RoutesResult> {
+  const { result } = answer;
+  const found = result?.routes.filter((route) => route.name === name) ?? [];
+  if (result === null || found.length > 0) {
+    return { ...answer, result: result && { routes: found } };
+  }
+  const names = result.routes.map((route) => route.name);
+  const close = closestName(name, names);
+  return failed([
+    {
+      code: "cli.invalid_value",
+      where: ["command line"],
+      message: `The app has no route ${safeValue(name)}.`,
+      fix:
+        close === undefined
+          ? `write it as in the code, such as "GET /hello/:name". "${program} routes" shows all.`
+          : `write ${safeValue(close)} if you mean that.`,
+    },
+  ]);
+}
+
+export const routes: Command<RoutesResult> = {
+  name: "routes",
+  about: [
+    "Show the routes of the app, or the rules around one of them",
+    'Behind the name can stand one route as in the code, such as "GET /hello/:name". Then its rules are shown, in the',
+    "order in which they run. It runs the code of the app and its plugins, so use it only for an app that you trust.",
+  ],
+  options: {},
+  word: "route",
+  async run({ folder, word }) {
+    const answer = await inChild<RoutesResult>({
+      module: new URL("./routes-in-child.js", import.meta.url),
+      folder,
+      patience: 60_000,
+      isResult,
+      environment: forAppCode(),
+    });
+    return word === undefined || !answer.ok ? answer : oneOf(answer, word);
+  },
+  inWords({ routes: all }) {
+    if (all.length === 0) {
+      return ["The app has no routes of its own."];
+    }
+    return all.flatMap((route) => [
+      `${safeText(route.name)} in ${safeText(route.file)}, for ${whoMayCall(route)}`,
+      ...route.rules.map(ruleInWords),
+    ]);
+  },
+};

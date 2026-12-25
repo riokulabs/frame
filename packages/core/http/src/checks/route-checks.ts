@@ -20,14 +20,19 @@ export interface RouteRequest extends Pick<EdgeRequest, "query"> {
   hasBody(): Promise<boolean>;
   json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
 }
-export type RouteOutcome =
+export type RouteOutcome = (
   | {
       readonly status: number;
       readonly headers: Readonly<Record<string, string | string[]>>;
       readonly body?: string | ReadableStream<Uint8Array>;
       readonly failure?: undefined;
     }
-  | { readonly failure: Failure };
+  /** `headers` are those that the code around the route has added. */
+  | { readonly failure: Failure; readonly headers?: Readonly<Record<string, string | string[]>> }
+) & {
+  /** What the caller hears if this cannot be sent. Without it, `system.unexpected`. */
+  readonly codeIfUnsendable?: string;
+};
 
 /** One request for a route. All that it asks of the database goes through this object. */
 export interface RouteCall<Asker> {

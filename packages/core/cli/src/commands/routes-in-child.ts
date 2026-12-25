@@ -1,0 +1,26 @@
+// The process that `routes` starts.
+import { alwaysCovers, aroundKind, routeKind } from "@unpublished/routes";
+import { asProblem } from "../answer.ts";
+import { answerWith } from "../in-child.ts";
+
+await answerWith((prepared) => {
+  if (!prepared.ok) {
+    return { ok: false, result: null, problems: prepared.problems.map(asProblem) };
+  }
+  const { entries } = prepared.value;
+  const { around } = entries.of(aroundKind);
+  const routes = entries.of(routeKind).routes.map((route) => ({
+    name: route.name,
+    file: route.file,
+    isOpen: route.isOpen,
+    roles: [...(route.roles ?? [])],
+    rules: around(route).map(({ name, file, address, roles = [], code }) => ({
+      address: name,
+      file,
+      roles: [...roles],
+      hasCode: code !== undefined,
+      isForAll: alwaysCovers(address, route.address),
+    })),
+  }));
+  return { ok: true, result: { routes }, problems: [] };
+});

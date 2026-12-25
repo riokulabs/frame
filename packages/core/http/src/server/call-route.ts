@@ -18,18 +18,19 @@ export async function callRoute<Asker>(
 ): Promise<void> {
   const { number, exchange } = running;
   const { signal } = exchange;
-  const refuse = (failure: Failure) => {
+  const rules = { signInCookies, added, routes: [] };
+  const check = (answer: EdgeAnswer) => checkAnswer(answer, rules);
+  const refuse = (failure: Failure, headers = {}) => {
     const problem = problemOf(failure, { request: number });
-    return exchange.send({ ...problem, headers: { ...problem.headers, ...added } });
+    return exchange.send(check({ ...problem, headers: { ...headers, ...problem.headers } }));
   };
-  const check = (answer: EdgeAnswer) => checkAnswer(answer, { signInCookies, added, routes: [] });
   let outcome: RouteOutcome | undefined;
   try {
     outcome = await untilLeft(call, signal, () => call.answer(requestFor(request, running, limits, check), member));
     if (running.isBrokenOff) {
       return; // It has another answer already, or none.
     }
-    await (outcome.failure === undefined ? exchange.send(check(outcome)) : refuse(outcome.failure));
+    await (outcome.failure === undefined ? exchange.send(check(outcome)) : refuse(outcome.failure, outcome.headers));
   } catch (error) {
     if (!isGone(error, signal)) {
       call.failed(error); // Only the route knows its name, and its author has to find the place.
@@ -37,7 +38,7 @@ export async function callRoute<Asker>(
     if (exchange.hasBegun && !running.isBrokenOff) {
       exchange.cut(); // So the other side sees that something is missing.
     } else if (!running.isBrokenOff) {
-      await refuse({ code: "system.unexpected" });
+      await refuse({ code: outcome?.codeIfUnsendable ?? "system.unexpected" });
     }
   } finally {
     call.end("answered");

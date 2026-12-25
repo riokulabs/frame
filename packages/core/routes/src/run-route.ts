@@ -10,6 +10,7 @@ import {
   RefusedByCode,
   type RouteVisitor,
   safeValue,
+  type UseService,
 } from "@unpublished/contracts";
 import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
@@ -45,7 +46,7 @@ export interface RequestLife {
   /** Called when the code of the route asks for records after that. */
   askedLate(): void;
 }
-interface RouteRun {
+export interface RouteRun {
   readonly request: ReceivedByRoute;
   readonly life: RequestLife;
   /** Absent on an open route that does not ask who is signed in. */
@@ -56,10 +57,8 @@ interface RouteRun {
 }
 
 /** Throws a `RouteRefusal` before any code of the route has run if the caller may not call it, or something that came is wrong. */
-export async function runRoute(
-  { route, parts }: FoundRoute,
-  { caller, collections, request, life, services }: RouteRun,
-): Promise<RouteAnswer> {
+export async function runRoute({ route, parts }: FoundRoute, run: RouteRun): Promise<RouteAnswer> {
+  const { caller, request } = run;
   const changes = route.isOpen ? undefined : await checkCaller(route, caller);
   const params = await checkedAddress(route.params, parts);
   const query = await checkedQuery(route.query, request.query);
@@ -67,19 +66,27 @@ export async function runRoute(
   if (route.action !== undefined && changes !== undefined) {
     return runChange(route, route.action, changes, { params, query, body });
   }
-  const asked = askedIn(life);
-  const read = route.isOpen ? undefined : caller?.data;
-  const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
-  const use = makeUse(services, data as Data); // Its type can also change records. What a route gets cannot.
+  const { data, use } = readingFor(route, run);
   const who = route.asksWho ? await caller?.visitor() : undefined;
   const given = Object.freeze({ params, query, body, data, use, who });
-  const answer = routeAnswerFrom(await saidBy(() => route.handle(given)));
+  const answer = routeAnswerFrom(await orRefusal(() => route.handle(given)));
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
 }
 
+/** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */
+export function readingFor(
+  { isOpen }: FoundRoute["route"],
+  { caller, collections, life, services }: Omit<RouteRun, "request">,
+): { readonly data: object; readonly use: UseService } {
+  const asked = askedIn(life);
+  const read = isOpen ? undefined : caller?.data;
+  const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
+  return { data, use: makeUse(services, data as Data) }; // Its type can also change records. What a route gets cannot.
+}
+
 /** What the code gives, or its refusal with its own sentence. */
-async function saidBy(code: () => unknown): Promise<unknown> {
+export async function orRefusal<Value>(code: () => Value | Promise<Value>): Promise<Value> {
   try {
     return await code();
   } catch (error) {
@@ -101,15 +108,17 @@ async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRou
   return checkedInput("body", body, read.value);
 }
 
+/** For a token that may only read, a route that may change something does not exist, and neither do the rules around it. */
+export const lacksScope = ({ address }: FoundRoute["route"], { mayOnlyRead }: RouteCaller): boolean =>
+  mayOnlyRead && !readingMethods.includes(address.method);
+
 /** Gives the way to change something, for whoever may call the route. */
-async function checkCaller(
-  { address, roles, action }: FoundRoute["route"],
-  caller: RouteCaller | undefined,
-): Promise<RouteChanges> {
+async function checkCaller(route: FoundRoute["route"], caller: RouteCaller | undefined): Promise<RouteChanges> {
+  const { roles, action } = route;
   if (caller === undefined) {
     throw new RouteRefusal({ code: "auth.required" });
   }
-  if (caller.mayOnlyRead && !readingMethods.includes(address.method)) {
+  if (lacksScope(route, caller)) {
     throw new RouteRefusal({ code: "auth.missing_scope", message: "This token may only read." });
   }
   if (roles !== undefined) {
@@ -125,7 +134,7 @@ async function checkCaller(
   return caller.changes;
 }
 
-const never = <Answer>(): Promise<Answer> => new Promise(() => {});
+export const never = <Answer>(): Promise<Answer> => new Promise(() => {});
 
 /**
  * A question to the records, as the code of a route may ask it. After the end of its request, nothing comes back any more,

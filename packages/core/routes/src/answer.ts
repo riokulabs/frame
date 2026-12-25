@@ -42,17 +42,22 @@ export class UnsendableAnswer extends TypeError {
 export function routeAnswerFrom(value: unknown): RouteAnswer {
   const answer = partsOf(value);
   const headers = new Headers(answer.headers);
-  // A header of its own replaces ours. Several of one name stay apart only for cookies, and nothing else needs that.
-  const canBePage = answer.body !== undefined && !runsNoScript.test(headers.get("content-type") ?? "");
-  if (canBePage && !headers.has("content-security-policy")) {
-    headers.set("content-security-policy", withoutScripts);
-  }
+  // Several of one name stay apart only for cookies, and nothing else needs that.
   const cookies = headers.getSetCookie();
   headers.delete("set-cookie");
-  return {
+  return safeAsPage({
     ...answer,
     headers: { ...Object.fromEntries(headers), ...(cookies.length > 0 && { "set-cookie": cookies }) },
-  };
+  });
+}
+
+/** A policy of its own replaces ours. The names of the headers are in small letters. */
+export function safeAsPage<Answer extends RouteAnswer>(answer: Answer): Answer {
+  const { body, headers } = answer;
+  const canBePage = body !== undefined && !runsNoScript.test(String(headers["content-type"] ?? ""));
+  return canBePage && headers["content-security-policy"] === undefined
+    ? { ...answer, headers: { ...headers, "content-security-policy": withoutScripts } }
+    : answer;
 }
 
 /**

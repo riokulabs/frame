@@ -57,18 +57,18 @@ function isFieldsOrSchema(value: unknown): boolean {
   return isPlain(value) || isSchema(value);
 }
 
+export const roleNames: Form = {
+  expected: "a list with the name of at least one role",
+  // Array.from, because `every` leaves out a hole in the list.
+  fits: (value) => Array.isArray(value) && value.length > 0 && Array.from(value).every(isText),
+};
 function isText(value: unknown): value is string {
   return typeof value === "string";
 }
 
 const forms = {
   from: { expected: '"anyone", or leave it out: then only members may call it', fits: (value) => value === "anyone" },
-  roles: {
-    // Array.from, because `every` leaves out a hole in the list.
-    expected: "a list with the name of at least one role",
-    fits: (value) =>
-      Array.isArray(value) && value.length > 0 && Array.from(value).every((name) => typeof name === "string"),
-  },
+  roles: roleNames,
   who: {
     expected: '"optional", or leave it out: then the route does not hear who is signed in',
     fits: (value) => value === "optional",

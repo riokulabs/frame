@@ -6,6 +6,8 @@ export interface FoundRoute {
   readonly route: KnownRoute;
   /** The parts of the address that stand for placeholders, by their names. */
   readonly parts: ReadonlyMap<string, string>;
+  /** What somebody asked for, each part decoded. */
+  readonly path: readonly string[];
 }
 /** There is something at this address, but not for this method. */
 export interface WrongMethod {
@@ -45,7 +47,7 @@ export function makeRouter(routes: readonly KnownRoute[]): Router {
       }
       const route = routeAt(method === "HEAD" ? "GET" : method, path);
       if (route !== undefined) {
-        return { route, parts: partsFor(route, path) };
+        return { route, parts: partsFor(route, path), path };
       }
       const allowed = [...byMethod.keys()].filter((other) => routeAt(other, path) !== undefined);
       return allowed.length === 0

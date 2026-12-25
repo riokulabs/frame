@@ -5,10 +5,11 @@ import { create } from "./create.ts";
 import { memberAdd } from "./member.ts";
 import { migrateExpand, migrateFinish, migratePlan } from "./migrate.ts";
 import { resolve } from "./resolve.ts";
+import { routes } from "./routes.ts";
 import { start } from "./start.ts";
 import { types } from "./type-names.ts";
 
 export const commands: readonly Command[] = [
-  ...[resolve, check, types, migratePlan, migrateFinish, migrateExpand],
+  ...[resolve, check, routes, types, migratePlan, migrateFinish, migrateExpand],
   ...[memberAdd, create, start],
 ];
