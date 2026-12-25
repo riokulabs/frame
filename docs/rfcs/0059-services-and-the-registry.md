@@ -24,7 +24,12 @@ export const pricing = service("pricing", ({ data }) => ({
 ```
 
 ```ts
-const total = await use(pricing).totalOf(params.invoice); // in a route, an action, a hook or another service
+// in a route
+handle: ({ params, use }) => use(pricing).totalOf(params.invoice),
+// in an action, a job or a hook
+const total = await ctx.use(pricing).totalOf(input.invoice);
+// in another service
+export const offers = service("offers", ({ use }) => ({ priceOf: (invoice: string) => use(pricing).totalOf(invoice) }));
 ```
 
 The same in NestJS, from its documentation and not run:
@@ -91,12 +96,27 @@ access/roles.ts                 features/invoices/roles.ts
 
 - **An object belongs to one set of rights, one transaction and one set of limits on writing.** It is made for the piece of code that calls `use`, and nobody else gets it. Such a piece is a route, an action, a hook, a job, each new try of one, and also a **provider**. If a route runs an action with `runsAs`, and both use `pricing`, there are two objects: that of the action has the rights of its role, and the route never gets it. Two requests never share one either.
 - **A provider is a piece of its own for each caller.** It has the rights of whoever called it, cut down by those of its plugin, and passes exactly these on to all that it uses. So if the route and the provider of plugin A both use `notify` of plugin B, there are two objects, and A reads no mail that it may not read itself. A private service that a provider of A uses is cut down by the rights of A too.
+- **`use` is handed in, like `data`,** and never imported: only what a piece of code was given knows its rights. It needs no `this`. In an action, a job and a hook, `ctx.use("text.greeting")` stays beside it until slice 5.
 - **`use` gives it at once, and it is made at the first call of a method.** What the function returns has methods and nothing else. TypeScript refuses other values, and so does the first call. So two services can use each other, and nobody arranges an order. TypeScript then asks both to state what their methods return.
 - **Rights.** A service has the rights of the piece of code that uses it, and no others. In a route that only reads, it can only read. A provider in a plugin needs each right twice: for the caller, and for the role of the plugin, as today. One in the app has the rights of its caller. The same holds for a route that a plugin brings. Actions and hooks of a plugin keep the rights that they have today ([RFC 23](./0023-running-an-action.md) rules 2 and 3).
 - **`singleton` gets no caller and no records:** only the log and its `secrets`. Those are references, as in the configuration, so what stands in `.env` is found, and one that is missing stops the start. Each comes as a `Secret`, which shows its text only with `reveal()` ([RFC 10](./0010-settings-and-secrets.md) rule 32). **Only the app can write `secrets`.** The `singleton` of a plugin gets the `settings` of its plugin instead, so which secret it gets still stands in the configuration of the app. With `secrets` in it, the app does not start. Two apps in one process have one each, also in tests, and a `fake` holds for its own app alone. The secrets of something that is faked are not asked for. It is made at its first use, once also when two ask at the same time. If that fails, the next use tries again. At the stop it is closed after everything that could use it, the last one made first, with 5 seconds for each, like the `stop` of a plugin.
 - **A plugin offers only what it `provide`s.** Its own `service` and `singleton` are private: `use` from the app or from another plugin throws `service.not_offered`, also for somebody who imported the thing. So a service gives a plugin no right that its own routes, actions and hooks do not have.
 - **Capabilities stay as they are:** a version, and exactly one provider, which is settled from data before any code runs. What changes is how they are written: the thing itself in place of a text and `declare module`.
 - **The app as a provider stands in the configuration:** `"providers": { "notify": "app" }`, and the lock file shows it. A `provide` in the app without this line is a problem that names it, and so is the line without a `provide`. So nobody takes over a capability, such as `core.auth`, without a change that a review sees.
+
+### What can go wrong
+
+| Code                  | When                                                                                                                                     | What to do                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `service.taken`       | At the start: two services have one name                                                                                                 | Give each a name of its own                                      |
+| `service.invalid`     | At the start: a wrong name, or a service that no file exports. At the first call: the function returned something else than methods      | Export it, or return an object with methods                      |
+| `service.not_offered` | At `use`: something that the app does not have, such as the private service of a plugin, or a copy. In a test: a `fake` for one of these | Export it from a folder with code, or ask the plugin to offer it |
+| `service.circular`    | At the first call: two services call each other while they are being made                                                                | Call the other one inside a method                               |
+
+The log shows the code, as for each error of the framework ([RFC 11](./0011-starting-and-stopping.md) rule 41).
+
+- **The type of `data` in a service can also write,** because one service is there for routes and for actions. In a route that only reads, writing is refused when it runs.
+- **What stands outside of the function of a service is shared** by all requests, as in every file. So nothing that belongs to one caller may be kept there.
 
 ## The registry
 
