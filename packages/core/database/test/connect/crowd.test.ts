@@ -79,6 +79,13 @@ function simulation(connections = 10) {
         refusedSoon: heard.refusedSoon - before.refusedSoon,
       };
     },
+    /** So many of those who wait hang up, and do not come back. */
+    leave(count: number) {
+      for (const waiter of [...waiting].slice(0, count)) {
+        waiting.delete(waiter);
+        queue.remove(waiter, waiter.caller);
+      }
+    },
     still(next: boolean) {
       isStill = next;
     },
@@ -99,6 +106,24 @@ test("nobody is refused who would be served, and with too many most of what the 
   const { answered, refusedLate, refusedSoon } = pass(5000);
   assert.ok(refusedSoon > 0 && refusedLate <= refusedSoon / 20, `${refusedSoon} soon, ${refusedLate} late`);
   assert.ok(answered >= 0.9 * 2500, `${answered} of 2500`);
+});
+
+test("the short wait begins at a probable wait of 1.8 seconds, and goes on until it is below 0.2", () => {
+  const acme = { queue: "acme" };
+  const rising = simulation();
+  rising.add(700, "acme"); // 700 times 20 milliseconds over 10 connections: 1.4 seconds.
+  rising.pass(3000);
+  assert.equal(rising.queue.isCrowded(acme), false);
+  const falling = simulation();
+  falling.add(1500, "acme");
+  falling.pass(3000);
+  assert.equal(falling.queue.isCrowded(acme), true);
+  falling.leave(800);
+  falling.pass(1000);
+  assert.equal(falling.queue.isCrowded(acme), true, "1.4 seconds as well, but it has begun");
+  falling.leave(630);
+  falling.pass(100);
+  assert.equal(falling.queue.isCrowded(acme), false, "0.12 seconds");
 });
 
 test("after the database stood still, nobody is refused early for a second", () => {
