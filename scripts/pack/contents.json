@@ -44,6 +44,8 @@
     "dist/reporter.js.map",
     "dist/roles-in-child.js",
     "dist/roles-in-child.js.map",
+    "dist/routes.js",
+    "dist/routes.js.map",
     "dist/runtime.js",
     "dist/runtime.js.map",
     "dist/schema.js",
