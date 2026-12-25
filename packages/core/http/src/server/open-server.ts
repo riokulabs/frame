@@ -16,7 +16,7 @@ import {
 import { makeCountedSender, proxiesOf, watchProxies } from "../request/request.ts";
 import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
 import { type Answered, type CallOptions, type Edge, type EdgeFault, isGone, makeCallEdge } from "./call-edge.ts";
-import { callRoute, type RouteFault } from "./call-route.ts";
+import { callRoute } from "./call-route.ts";
 import { makeFetch, type RequestFrom } from "./fetch.ts";
 import { type ListenProblem, listen } from "./listen.ts";
 import { type AppListener, makeListener } from "./listener.ts";
@@ -29,7 +29,6 @@ export type HttpReport =
   | WorkspaceMismatch
   | Answered
   | EdgeFault
-  | RouteFault
   | BrokenOff
   /** A program in front of the app that `core.proxies` does not have. Once for each server. */
   | { readonly event: "server.unknown_proxy" }
@@ -183,7 +182,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     if (checked.passed !== undefined) {
       await callEdge(checked.passed, running);
     } else if (checked.routed !== undefined) {
-      await callRoute(checked.routed, running, { limits: body, report });
+      await callRoute(checked.routed, running, { limits: body, signInCookies });
     } else if (checked.signingIn !== undefined) {
       await signingIn?.answer(checked.signingIn, exchange, number);
     } else {

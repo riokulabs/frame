@@ -16,6 +16,7 @@ export interface Shared extends Pick<Run, "now" | "newId" | "later"> {
   readonly request: ActionRequest;
   readonly save: Save;
   readonly once: NonNullable<Before["once"]>;
+  readonly watch: Before["watch"];
 }
 
 /** What it returns gives the output, as far as the code that called may know it. */
@@ -43,16 +44,19 @@ function named({ current: _, ...answer }: ActionFailure, name: string): ActionFa
 }
 
 async function called(
-  { world, request, save, once, ...run }: Shared & Pick<Run, "call">,
+  { world, request, save, once, watch, ...run }: Shared & Pick<Run, "call">,
   from: Caller,
   name: string,
   input: unknown,
 ): ReturnType<Run["call"]> {
-  const { action, values, seen } = await ready({ world, request, save, once, now: run.now }, from, name, input).catch(
-    (error: unknown) => {
-      throw error instanceof Ended && from.action.runsAs !== undefined ? partOf(world, name, error) : error;
-    },
-  );
+  const { action, values, seen } = await ready(
+    { world, request, save, once, watch, now: run.now },
+    from,
+    name,
+    input,
+  ).catch((error: unknown) => {
+    throw error instanceof Ended && from.action.runsAs !== undefined ? partOf(world, name, error) : error;
+  });
   const bearers = bearersOf(action, from.bearers);
   const about = { name, by: request.asker };
   const ran = await perform(
@@ -77,7 +81,7 @@ function partOf({ report }: World, action: string, error: Ended): Ended {
 
 /** Steps 1 to 9. */
 async function ready(
-  { world, request, save, once, now }: Omit<Shared, "newId" | "later">,
+  { world, request, save, once, watch, now }: Omit<Shared, "newId" | "later">,
   from: Caller,
   name: string,
   input: unknown,
@@ -104,7 +108,7 @@ async function ready(
   endIf(notBuilt(action, checked.values) ?? (await notThere(save, asking, action, namesIn(action, checked.values))));
   const { values } = await runBefore(
     {
-      ...{ world, request, action, asking, now, once, signal: from.signal },
+      ...{ world, request, action, asking, now, once, watch, signal: from.signal },
       readAs: (bearers) => (collection) => save.part({ name, by: request.asker }, bearers).data(collection),
       isMissing: (records) => isHidden(save, records), // It locks them as well, so nothing is left for step 9.
     },

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { FindRoute, RouteMember, RouteOutcome, RouteRequest } from "@unpublished/http";
+import { RefusedAnswer } from "../../src/answer/answer.ts";
 import { failure, running } from "../support/app.ts";
 
 const text = (body: string): RouteOutcome => ({ status: 200, headers: { "content-type": "text/plain" }, body });
@@ -10,20 +11,22 @@ const text = (body: string): RouteOutcome => ({ status: 200, headers: { "content
 async function withRoutes(
   t: TestContext,
   options: Parameters<typeof running>[1] = {},
-  answer = async (_: RouteRequest) => text("ok"),
+  answer = async (_: RouteRequest): Promise<RouteOutcome> => text("ok"),
   methods: readonly string[] = ["GET", "HEAD"],
 ) {
   const events: string[] = [];
+  const faults: unknown[] = [];
   const members: (RouteMember<string> | undefined)[] = [];
   const findRoute: FindRoute<string> = (method, [first, ...others]) => {
-    if (others.length > 0 || (first !== "hello" && first !== "list")) {
+    if (others.length > 0 || !["hello", "list", "welcome"].includes(first ?? "")) {
       return undefined;
     }
     if (!methods.includes(method)) {
       return { allowed: methods };
     }
     return {
-      isOpen: first === "hello",
+      isOpen: first !== "list",
+      asksWho: first === "welcome",
       begin: () => ({
         async memberOf(user, workspaceId) {
           events.push("memberOf");
@@ -34,6 +37,7 @@ async function withRoutes(
           members.push(member);
           return answer(request);
         },
+        failed: (error) => faults.push(error),
         end: () => {
           if (events.at(-1) !== "end") {
             events.push("end");
@@ -43,7 +47,7 @@ async function withRoutes(
     };
   };
   const app = await running(t, { findRoute, ...options }, { workspaces: "one" });
-  return { ...app, events, members };
+  return { ...app, events, faults, members };
 }
 
 test("an open route asks nobody who is there, whatever sign-in comes along", async (t) => {
@@ -85,14 +89,12 @@ test("HEAD has the headers of GET and no body, and another method names those th
 
 test("an error of the code is a 500 without its text, and the request is closed", async (t) => {
   const broken = new Error("The password is hunter2");
-  const { ask, events, reports } = await withRoutes(t, {}, async () => Promise.reject(broken));
+  const { ask, events, faults, reports } = await withRoutes(t, {}, async () => Promise.reject(broken));
   const answer = await ask("GET /hello");
   assert.deepEqual([failure(answer).status, failure(answer).body.code], [500, "system.unexpected"]);
   assert.doesNotMatch(answer.body, /hunter2/);
-  assert.deepEqual(
-    reports.map((entry) => entry.event === "system.unexpected" && entry.error),
-    [broken],
-  );
+  // Only the route can say in the log which one it is.
+  assert.deepEqual([faults, reports], [[broken], []]);
   assert.deepEqual(events, ["answer", "end"]);
 });
 
@@ -166,4 +168,58 @@ test("a route hears what stands behind the ?, and why a body cannot be read", as
   assert.deepEqual(await send([json], '{"b":'), [query, true, "request.invalid"]);
   assert.deepEqual(await send([], '{"b":1}'), [query, true, "request.invalid"]);
   assert.deepEqual(await send([json], `{"b":"${"x".repeat(1_000)}"}`), [query, true, "request.too_large"]);
+});
+
+test("a body that comes in pieces is let go of when nobody reads it, and no route can give the cookie of a sign-in", async (t) => {
+  const events: string[] = [];
+  const pieces = () =>
+    new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          controller.enqueue(Buffer.from("piece"));
+          controller.close();
+        },
+        cancel: () => void events.push("let go"),
+      },
+      { highWaterMark: 0 },
+    );
+  let headers: Record<string, string> = {};
+  const { ask, reports, faults } = await withRoutes(t, {}, async () => ({ status: 200, headers, body: pieces() }));
+  assert.match((await ask("GET /hello")).body, /piece/);
+  assert.deepEqual(events, []);
+  assert.equal((await ask("HEAD /hello")).body, "");
+  assert.deepEqual(events, ["let go"]);
+  for (headers of [{ "set-cookie": "s=ada" }, { "content-length": "3" }, { "access-control-allow-origin": "*" }]) {
+    assert.equal(failure(await ask("GET /hello")).body.code, "system.unexpected");
+  }
+  assert.deepEqual(
+    faults.map((error) => error instanceof RefusedAnswer && error.what),
+    [
+      "gave an answer with the cookie of a sign-in",
+      "gave an answer with the header content-length",
+      "gave an answer with a header that begins with access-control-",
+    ],
+  );
+  assert.deepEqual(reports, []);
+});
+
+test("(S) a page that asks who is signed in hears of a member of this company, and of nobody else", async (t) => {
+  const { ask, events, members } = await withRoutes(t, {
+    whoAsks: async ({ cookies, bearer }) =>
+      bearer !== undefined
+        ? { kind: "token", workspaceId: "ws-acme", asker: "a program" }
+        : cookies.s === undefined
+          ? { kind: "nobody", code: "auth.required" }
+          : { kind: "user", user: cookies.s },
+  });
+  const nobody = await ask("GET /welcome");
+  assert.equal(nobody.status, 200);
+  // One of another company, a program with a token, and somebody without a sign-in that counts.
+  for (const headers of [["Cookie: s=eve"], ["Authorization: Bearer x"], ["Cookie: t=ada"]]) {
+    assert.deepEqual(await ask("GET /welcome", headers), nobody);
+  }
+  assert.deepEqual(members, [undefined, undefined, undefined, undefined]);
+  await ask("GET /welcome", ["Cookie: s=ada"]);
+  assert.deepEqual(members.at(-1), { workspaceId: "ws-acme", asker: "Ada" });
+  assert.equal(events.filter((event) => event === "end").length, 5);
 });

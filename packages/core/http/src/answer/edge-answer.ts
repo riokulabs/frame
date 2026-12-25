@@ -1,4 +1,4 @@
-// What an edge may answer (RFC 36 rules 29 and 32).
+// What an edge or a route may answer (RFC 36 rules 29 and 32).
 import { isUint8Array } from "node:util/types";
 import type { EdgeAnswer } from "@unpublished/contracts";
 import { headersOfAll } from "./problem.ts";
@@ -20,14 +20,33 @@ export interface AnswerRules {
 /** With a wrong length, the rest of an answer would be the beginning of the next, which may be for somebody else. */
 const onlyHttp = ["content-length", "transfer-encoding", "connection", "keep-alive", "trailer", "upgrade"];
 
-/** Throws for one that cannot be used. A header with a wrong form is left to Node.js, which throws too. Each part is read once, so nothing else is sent than what was checked. */
+/** An answer that cannot be sent as its author wrote it. Both texts can stand in the log: they hold nothing of the answer. */
+export class RefusedAnswer extends TypeError {
+  /** Behind the name of whatever gave it, such as "gave an answer with the header content-length". */
+  readonly what: string;
+  readonly fix: string;
+
+  constructor(what: string, fix: string) {
+    super(`This code ${what}. The fix: ${fix}`);
+    this.what = what;
+    this.fix = fix;
+  }
+}
+
+/** Throws a `RefusedAnswer` for one that cannot be used. A header with a wrong form is left to Node.js, which throws too. Each part is read once, so nothing else is sent than what was checked. */
 export function checkAnswer(answer: EdgeAnswer, { signInCookies, added, routes }: AnswerRules): CheckedAnswer {
   const { status, headers: given = {}, body, route } = answer;
   if (!Number.isInteger(status) || status < 200 || status > 599) {
-    throw new TypeError("The status of an answer is a whole number from 200 to 599.");
+    throw new RefusedAnswer(
+      "gave an answer whose status is no whole number from 200 to 599",
+      "take a status such as 200, 201 or 404.",
+    );
   }
   if (body !== undefined && typeof body !== "string" && !isUint8Array(body) && !(Symbol.asyncIterator in body)) {
-    throw new TypeError("The body of an answer is a text, bytes, or pieces that come one after another.");
+    throw new RefusedAnswer(
+      "gave an answer whose body cannot be sent",
+      "give a text, bytes, or pieces that come one after another.",
+    );
   }
   const headers = new Map<string, string | string[]>(Object.entries(headersOfAll));
   for (const [written, value] of Object.entries(given)) {
@@ -51,14 +70,21 @@ export function checkAnswer(answer: EdgeAnswer, { signInCookies, added, routes }
 function checkHeader(name: string, values: readonly string[], signInCookies: readonly string[]): void {
   for (const value of values) {
     if (typeof value !== "string") {
-      throw new TypeError(`The header ${name} is no text.`);
+      throw new RefusedAnswer("gave an answer with a header that is no text", "write each header as a text.");
     }
   }
-  if (onlyHttp.includes(name) || name.startsWith("access-control-")) {
-    throw new TypeError(`An edge cannot give the header ${name}.`);
+  if (onlyHttp.includes(name)) {
+    throw new RefusedAnswer(`gave an answer with the header ${name}`, "take it out: the server writes it.");
+  }
+  if (name.startsWith("access-control-")) {
+    const fix = "take it out: the server writes these for the websites that the settings of the app allow.";
+    throw new RefusedAnswer("gave an answer with a header that begins with access-control-", fix);
   }
   if (name === "set-cookie" && values.some((value) => signInCookies.includes(nameOfCookie(value)))) {
-    throw new TypeError("An edge cannot give the cookie of a sign-in.");
+    throw new RefusedAnswer(
+      "gave an answer with the cookie of a sign-in",
+      "give the cookie another name. Only the sign-in itself sets this one.",
+    );
   }
 }
 

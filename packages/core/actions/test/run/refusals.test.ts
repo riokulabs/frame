@@ -236,7 +236,7 @@ test("RFC 24 rule 20: a state that code gives is told like all else that no defi
   const making = defineAction("note.making", {
     ...{ ...least, input: {}, risk: "low", writes: ["note"] },
     run: async (ctx: ActionContext) => {
-      await ctx.data("note").create({ title: "a" });
+      await ctx.data.note.create({ title: "a" });
       return {};
     },
   });

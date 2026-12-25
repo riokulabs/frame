@@ -43,18 +43,36 @@ const files = {
   "actions/ticket.ts": `import { defineAction } from "@unpublished/sdk"; import { lost, late } from "../lib/kinds.ts";
     const about = { summary: "A test", input: {}, output: {}, risk: "low", writes: ["ticket"] } as any;
     const action = (name: string, code: (tickets: any) => Promise<unknown>) => defineAction(\`ticket.\${name}\`, { ...about,
-      async run(ctx: any) { await ctx.data("ticket").create({ name }); await code(ctx.data("ticket")); return {}; } });
+      async run(ctx: any) { await ctx.data.ticket.create({ name }); await code(ctx.data.ticket); return {}; } });
     export const helper = action("helper", (tickets) => lost("helper", tickets));
     export const then = action("then", (tickets) => lost("then", tickets));
     export const mistake = action("mistake", (tickets) => lost("mistake", tickets));
     export const caught = action("caught", (tickets) => late("mistake", tickets).catch(() => {}));
-    export const hooked = action("hooked", async () => {});
+    export const [hooked, optional, both, asks] = ["hooked", "optional", "both", "asks"].map((name) => action(name, async () => {}));
+    export const later = action("later", async () => { process.emit("acting" as never); await new Promise(setImmediate); });
+    export const left = action("left", async () => { console.log("waiting");
+      await new Promise((goOn) => process.once("goOn" as never, goOn));
+      process.emit("acting" as never); await new Promise(setImmediate); console.log("ended"); });
+    export const outer = defineAction("ticket.outer", { ...about, writes: [], calls: ["ticket.hooked"],
+      async run(ctx: any) { await ctx.run("ticket.hooked", {}); return {}; } });
     export const fault = action("fault", async () => {
       console.log("waiting"); await new Promise((goOn) => process.once("goOn" as never, goOn)); throw new Error("fault"); });`,
-  "hooks/ticket.ts": `import { lost } from "../lib/kinds.ts";
-    export const hook = { id: "app.hook", on: "ticket.hooked", at: "before", run: () => lost("mistake", undefined) };`,
+  "hooks/ticket.ts": `import { lost, late } from "../lib/kinds.ts";
+    const before = (name: string, run: (ctx: any, call: any) => unknown, more = {}) => (
+      { id: \`app.\${name}\`, on: \`ticket.\${name}\`, at: "before", run, ...more });
+    const forgets = () => lost("mistake", undefined);
+    export const [hooked, create] = ["hooked", "create"].map((name) => before(name, forgets));
+    export const optional = before("optional", forgets, { optional: true });
+    export const caught = before("caught", () => late("mistake", undefined).catch(() => {}));
+    const check = async () => { await new Promise((goOn) => process.once("acting" as never, goOn)); throw new Error("no"); };
+    export const [later, left] = ["later", "left"].map((name) => before(name, () => void check()));
+    const both = (id: string, more = {}) => ({ ...before("both", forgets, more), id });
+    export const [first, second] = [both("app.a", { optional: true }), both("app.b")];
+    const asking = async (ctx: any, call: any) => { await ctx.data.ticket.find({}); call.refuse("No."); };
+    export const asks = before("asks", (ctx, call) => void asking(ctx, call));`,
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
-    const all = ["create", "read", "helper", "then", "mistake", "caught", "hooked", "fault"];
+    const all = ["create", "read", "helper", "then", "mistake", "caught", "hooked", "optional", "both", "asks", "later", "left", "outer",
+      "fault"];
     export const agent = defineRole("agent", { grants: all.map((right) => allow(\`ticket.\${right}\`)) });`,
 };
 
@@ -107,8 +125,30 @@ test("an action saves nothing after a promise that nobody waited for, unless it 
   assert.deepEqual(await run("mistake"), mistake);
   assert.deepEqual((await rows()).tickets, []);
   assert.deepEqual((await run("caught")).length, 2, "caught a moment later");
-  assert.deepEqual((await run("hooked")).length, 3, "the hook forgot it, before the action began");
-  assert.deepEqual((await rows()).actions, ["ticket.caught", "ticket.hooked"]);
+  assert.deepEqual((await rows()).actions, ["ticket.caught"]);
+});
+
+test("(S) a check that a before hook forgot stops its action, whenever it says no before the action is saved", async (t) => {
+  const { ask, send, rows } = await desk(t);
+  for (const [path, action, hook] of [
+    ["/hooked", "ticket.hooked", "app.hooked"],
+    ["/later", "ticket.later", "app.later"],
+    ["/outer", "ticket.hooked", "app.hooked"],
+    ["", "ticket.create", "app.create"],
+    ["/both", "ticket.both", "app.b"],
+  ] as const) {
+    const { status, json } = await send("POST", `/api/v1/tickets${path}`, {
+      as: ana,
+      body: path ? {} : { name: "No" },
+    });
+    assert.deepEqual([status, json.code, json.action, json.hook], [500, "action.hook_failed", action, hook], path);
+  }
+  // Its question still ran when the hook ended, and that has an answer of its own.
+  assert.deepEqual((await ask("POST", "/api/v1/tickets/asks")).slice(0, 2), [500, "action.failed"]);
+  assert.deepEqual((await rows()).tickets, []);
+  const entry = `error: ${forgot("the hook app.optional of the action ticket.optional", "")}`;
+  assert.deepEqual((await ask("POST", "/api/v1/tickets/optional")).slice(2), [entry]);
+  assert.deepEqual((await rows()).actions, ["ticket.optional"]);
 });
 
 test("an action that fails after its caller has left stands in the log", async (t) => {
@@ -122,6 +162,21 @@ test("an action that fails after its caller has left stands in the log", async (
   tell("goOn");
   await said("The action ticket.fault had an error that nobody caught.", "stderr");
   assert.equal((await get(port, "/.ready")).status, 200);
+});
+
+test("(S) a caller who hangs up cannot get an action saved whose hook forgot its check", async (t) => {
+  const { port, said, tell, ask, rows } = await desk(t);
+  const headers = { Authorization: `Bearer ${ana}` };
+  const caller = request({ host: "127.0.0.1", port, method: "POST", path: "/api/v1/tickets/left", headers });
+  caller.on("error", () => {}).end();
+  await said("waiting");
+  caller.destroy();
+  await get(port, "/.ready");
+  tell("goOn");
+  await said("ended");
+  const entry = `error: ${forgot("the hook app.left of the action ticket.left", "")}`;
+  assert.deepEqual(await ask("GET", "/caught"), [200, ["caught"], entry]);
+  assert.deepEqual(await rows(), { tickets: [], actions: [] });
 });
 
 test("an exception in a request and a rejected promise of no request still stop the app", async (t) => {

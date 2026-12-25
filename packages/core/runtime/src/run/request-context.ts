@@ -4,6 +4,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 export interface RequestNames {
   readonly action?: string;
+  /** A before hook of the action. */
+  readonly hook?: string;
   readonly plugin?: string;
   /** As the log names it. */
   readonly route?: string;
@@ -154,20 +156,16 @@ export function nameRequest(names: RequestNames): void {
 }
 
 /**
- * Runs one try of an action. `isClean` lets the event loop turn once, and then says whether every promise that was rejected
- * in this try is handled. Outside of a request nobody listens to them, so there it says yes.
+ * Runs code whose forgotten promises count for themselves, such as a try of an action. `isClean` says whether every promise
+ * that was rejected in it so far is handled. Outside of a request nobody listens to them, so there it says yes.
  */
-export function inTry<T>(action: string, run: (isClean: () => Promise<boolean>) => Promise<T>): Promise<T> {
+export function inOwnContext<T>(names: RequestNames, run: (isClean: () => boolean) => T): T {
   const outer = moments.getStore();
   if (outer === undefined) {
-    return run(async () => true);
+    return run(() => true);
   }
-  const { request } = outer;
-  const moment: Moment = { request, names: { action }, unhandled: 0 };
-  return moments.run(moment, run, async () => {
-    await new Promise((resolve) => setImmediate(resolve));
-    return moment.unhandled === 0;
-  });
+  const moment: Moment = { request: outer.request, names, unhandled: 0 };
+  return moments.run(moment, run, () => moment.unhandled === 0);
 }
 
 /** For what is made once for all requests. */

@@ -45,11 +45,11 @@ const files = {
   "actions/ticket.ts": `import { defineAction } from "@unpublished/sdk";
     const about = { summary: "A test", input: {}, output: {}, risk: "low", writes: ["ticket"] } as const;
     export const leak = defineAction("ticket.leak", { ...about, async run(ctx) {
-      await ctx.data("ticket").create({ name: "Leak" });
+      await ctx.data.ticket.create({ name: "Leak" });
       throw new Error("Cannot connect with " + process.env.LEAKED + " to it");
     } });
     export const linger = defineAction("ticket.linger", { ...about, async run(ctx) {
-      await ctx.data("ticket").create({ name: "Slow" });
+      await ctx.data.ticket.create({ name: "Slow" });
       console.log("waiting");
       await new Promise((goOn) => process.once("goOn" as never, goOn));
       return {};

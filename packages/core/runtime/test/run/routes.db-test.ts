@@ -23,6 +23,8 @@ const files = {
     { id: "fld_invoice_project", name: "project", type: "relation", target: "project" },
     { id: "fld_invoice_open", name: "open", type: "boolean" },
     { id: "fld_invoice_margin", name: "margin", type: "integer" },
+    { id: "fld_invoice_due", name: "due", type: "date" },
+    { id: "fld_invoice_total", name: "total", type: "money" },
   ]),
   // Ana does the invoices, Tom works on projects, and Kim sees only what is hers.
   "access/roles.ts": `import { allow, defineRole, except } from "@unpublished/sdk";
@@ -33,7 +35,7 @@ const files = {
     export const worker = defineRole("worker", { grants: [allow("project.read")] });
     export const guest = defineRole("guest", { grants: [
       allow("project.create"), allow("project.read", own) ] });`,
-  "routes/projects.ts": `import { id, route } from "@unpublished/sdk";
+  "routes/projects.ts": `import { boolean, id, reply, route } from "@unpublished/sdk";
     let kept: any;
     export const summary = route("GET /projects/:project/summary", {
       params: { project: id("project") },
@@ -56,6 +58,14 @@ const files = {
     });
     export const margins = route("GET /margins", {
       handle: async ({ data }) => (await data.invoice!.find({})).records.map((invoice) => invoice.margin),
+    });
+    export const invoices = route("GET /invoices", {
+      query: { open: boolean({ required: true }) },
+      handle: async ({ query, data }) => (await data.invoice!.find({
+        where: { field: "open", op: "eq", value: query.open }, sort: ["name"] })).records,
+    });
+    export const welcome = route("GET /welcome", {
+      from: "anyone", who: "optional", handle: ({ who }) => reply(who ?? "nobody"),
     });
     export const slow = route("GET /slow", {
       async handle({ data }) {
@@ -98,13 +108,14 @@ async function company(t: TestContext) {
     return String(json.id);
   };
   const harbor = await make(ana, "projects", { name: "Harbor" });
+  const total = { amount: "12345678901234.5", currency: "EUR" };
   const own = await make(kim, "projects", { name: "Kim's" });
   for (const [name, open] of [
     ["B", true],
     ["A", true],
     ["Paid", false],
   ] as const) {
-    await make(ana, "invoices", { name, open, project: harbor, margin: 7 });
+    await make(ana, "invoices", { name, open, project: harbor, margin: 7, due: "2026-02-28", total });
   }
   return { ...app, harbor, own };
 }
@@ -151,6 +162,63 @@ test("two hundred requests of two members at once each get only what is theirs",
       assert.deepEqual(json, [names, names]);
     }),
   );
+});
+
+test("records come out of a route as they come from REST, with exact amounts and without what the caller may not see", async (t) => {
+  const { send } = await company(t);
+  const byRoute = await send("GET", "/invoices?open=true", { as: ana });
+  const byRest = await send("GET", "/api/v1/invoices?filter[open]=true&sort=name", { as: ana });
+  assert.equal(byRoute.json.length, 2, JSON.stringify(byRoute.json));
+  assert.deepEqual(byRoute.json, byRest.json.records);
+  assert.equal(byRoute.json[0].total.amount, "12345678901234.5000");
+  assert.equal("margin" in byRoute.json[0], false);
+  assert.deepEqual(codeOf(await send("GET", "/invoices", { as: ana })), [422, "input.invalid"]);
+});
+
+test("(S) an open page greets an active member of this company, and everybody else gets one and the same answer", async (t) => {
+  const { link, port, database, workspace } = await company(t);
+  const headers = await link();
+  const page = async (as?: string) => {
+    const {
+      status,
+      headers: sent,
+      body,
+    } = await get(port, "/welcome", {
+      ...headers,
+      ...(as && { Authorization: `Bearer ${as}` }),
+    });
+    const { date: _, ...others } = sent;
+    return { status, headers: others, body };
+  };
+  const nobody = await page();
+  assert.deepEqual([nobody.status, nobody.body], [200, "nobody"]);
+  assert.equal(nobody.headers["cache-control"], "private, no-store");
+  assert.deepEqual(await page(stranger), nobody);
+  const { id, name = "" } = JSON.parse((await page(tom)).body);
+  const [row] = await database.read(workspace, ({ build, rows }) =>
+    rows(
+      build
+        .selectFrom("sys_member")
+        .select(["user_id as user", "name"])
+        .where("workspace_id", "=", workspace)
+        .where("id", "=", id),
+      {
+        user: "id",
+        name: "text",
+      },
+    ),
+  );
+  assert.deepEqual([row?.user, row?.name ?? ""], [tom, name]);
+  await database.transaction(workspace, ({ build, run }) =>
+    run(
+      build
+        .updateTable("sys_member")
+        .set({ state: "suspended" })
+        .where("workspace_id", "=", workspace)
+        .where("id", "=", id),
+    ),
+  );
+  assert.deepEqual(await page(tom), nobody);
 });
 
 test("(S) a right that ends while a route does something else is gone for its next question", async (t) => {

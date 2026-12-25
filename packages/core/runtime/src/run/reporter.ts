@@ -31,6 +31,8 @@ type WaitingProblem = Parameters<typeof sayWaiting>[0];
 /** Whose code threw what nobody caught. Without both, it is the server itself. */
 export interface FailedCode {
   readonly action?: string;
+  /** A before hook of this action. */
+  readonly hook?: string;
   readonly plugin?: string;
   /** The method and the address, as its author wrote them. */
   readonly route?: string;
@@ -84,10 +86,11 @@ function writeFailure(names: FailedCode, { code, at }: ShownError, known?: Known
   write(2, inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix }));
 }
 
-function whoseCode({ action, plugin, route }: FailedCode): string {
+function whoseCode({ action, hook, plugin, route }: FailedCode): string {
   const ofPlugin = plugin === undefined ? "server" : `plugin ${safeText(plugin)}`;
   const ofRoute = route === undefined ? ofPlugin : `route ${safeText(route)}`;
-  return action === undefined ? ofRoute : `action ${safeText(action)}`;
+  const ofAction = action === undefined ? ofRoute : `action ${safeText(action)}`;
+  return hook === undefined ? ofAction : `hook ${safeText(hook)} of the ${ofAction}`;
 }
 
 function writeNotAwaited({ request, error, refusal, ...names }: NotAwaitedEntry): void {
@@ -116,11 +119,13 @@ function writeSignFailure(code: string): void {
 async function logOptionsFor({
   app,
   actions,
+  hooks,
   entries,
 }: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
   const { release, warning } = await releaseOf(app.folder, app.mode.mode);
   const names = {
     action: new Set(actions.catalog.map(({ name }) => name)),
+    hook: new Set(hooks.map(({ hook }) => String((hook as { readonly id?: unknown }).id))),
     job: new Set<string>(),
     plugin: new Set(app.plugins.map(({ key }) => key)),
     route: new Set(

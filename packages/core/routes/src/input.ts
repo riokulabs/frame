@@ -20,8 +20,12 @@ const wrong: Readonly<Record<InputPlace, string>> = {
   body: "The body is not what is needed here.",
 };
 
-const refusal = (place: InputPlace, faults: Faults) =>
-  new RouteRefusal({ code: "input.invalid", message: wrong[place], faults });
+/** Names some of the faults. `hasMore` if there are others that do not even stand in `faults`. */
+function refusal(place: InputPlace, faults: Faults, hasMore = false): RouteRefusal {
+  const more = hasMore || faults.length > mostFaults;
+  const failure = { code: "input.invalid", message: wrong[place], faults: faults.slice(0, mostFaults) } as const;
+  return new RouteRefusal({ ...failure, ...(more && { more }) });
+}
 
 /** Throws a `RouteRefusal` that names each field that is wrong. */
 export async function checkedInput(place: InputPlace, form: InputForm, given: unknown): Promise<unknown> {
@@ -33,7 +37,7 @@ function checkedByTypes(place: InputPlace, input: Readonly<Record<string, Catalo
   if (checked.ok) {
     return Object.freeze(checked.values);
   }
-  const faults = checked.code === "input.invalid" ? checked.faults : [];
+  const { faults, more } = checked.code === "input.invalid" ? checked : { faults: [], more: false };
   throw refusal(
     place,
     faults.map(({ field, message }) =>
@@ -41,6 +45,7 @@ function checkedByTypes(place: InputPlace, input: Readonly<Record<string, Catalo
         ? { field: "", expected: "an object with the fields of this route" }
         : { field, expected: message.replace(/^Expected: (.*)\.$/su, "$1") },
     ),
+    more,
   );
 }
 
@@ -53,10 +58,7 @@ async function checkedBySchema(place: InputPlace, schema: StandardSchema, given:
   const fields = result.issues.map(({ path = [] }) =>
     path.map((part) => String(typeof part === "object" ? part.key : part)).join("."),
   );
-  const named = [...new Set(fields.map((field) => field && safeText(field.slice(0, longestName))))].slice(
-    0,
-    mostFaults,
-  );
+  const named = [...new Set(fields.map((field) => field && safeText(field.slice(0, longestName))))];
   throw refusal(
     place,
     named.map((field) => ({ field, expected: "another value" })),

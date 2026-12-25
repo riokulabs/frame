@@ -29,7 +29,7 @@ const files = {
     export const check = defineAction("rental.check", { summary: "Says whether a rental is late", risk: "low",
       input: { rental: text({ required: true }) }, output: { late: boolean({ required: true }) },
       async run(ctx, { rental }) {
-        const { due } = await ctx.data("rental").get(rental);
+        const { due } = await ctx.data.rental.get(rental);
         return { late: due < ctx.now.slice(0, 10) };
       } });
     export const fail = defineAction("rental.fail", { summary: "Has a mistake", input: {}, output: {}, risk: "low",

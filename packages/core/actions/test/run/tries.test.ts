@@ -40,7 +40,7 @@ test("after a collision the action runs again, 3 times at most, so 4 times in al
   for (const { collisions, runs, saved } of cases) {
     const ids: string[] = [];
     const code = async (ctx: ActionContext) => {
-      ids.push((await ctx.data("note").create({ title: "a" })).id);
+      ids.push((await ctx.data.note.create({ title: "a" })).id);
       return {};
     };
     const app = appOf({ definitions: [actionOf(code)], collisions });
@@ -57,25 +57,72 @@ test("after a collision the action runs again, 3 times at most, so 4 times in al
   }
 });
 
+/** Says of each context, by its name and how often there was one, whether something in it was forgotten. */
+function forgetting(...forgotten: string[]) {
+  const seen: string[] = [];
+  const inOwnContext: NonNullable<AppOptions["more"]>["inOwnContext"] = ({ action, hook = action }, run) => {
+    seen.push(hook);
+    const name = `${hook} ${seen.filter((one) => one === hook).length}`;
+    return run(() => !forgotten.includes(name));
+  };
+  return { seen, inOwnContext };
+}
+const adding = async (ctx: ActionContext) => {
+  await ctx.data.note.create({ title: "a" });
+  return {};
+};
+
 test("each try is watched for itself, and only a clean one is saved (RFC 11 rule 52)", async () => {
-  const outcomes = [
-    [true, true],
-    [true, false],
-  ] as const;
-  for (const [index, clean] of outcomes.entries()) {
-    const names: string[] = [];
-    const inTry: NonNullable<AppOptions["more"]>["inTry"] = (name, run) => {
-      const isClean = clean[names.push(name) - 1] ?? assert.fail();
-      return run(async () => isClean);
-    };
-    const code = async (ctx: ActionContext) => {
-      await ctx.data("note").create({ title: "a" });
-      return {};
-    };
-    const app = appOf({ definitions: [actionOf(code)], collisions: 1, more: { inTry } });
+  for (const [forgotten, saved] of [
+    ["", 1],
+    ["note.odd 2", 0],
+  ] as const) {
+    const { seen, inOwnContext } = forgetting(forgotten);
+    const app = appOf({ definitions: [actionOf(adding)], collisions: 1, more: { inOwnContext } });
     const answer = await app.run("note.odd", {});
-    assert.deepEqual([names, app.data.saved.length], [["note.odd", "note.odd"], 1 - index]);
-    assert.equal(codeOf(answer), index === 0 ? answer : "action.failed");
+    assert.deepEqual([seen, app.data.saved.length], [["note.odd", "note.odd"], saved]);
+    assert.equal(codeOf(answer), saved === 1 ? answer : "action.failed");
+  }
+});
+
+test("(S) a check that a before hook forgot counts in every try, also for a called and for a plain action (RFC 11 rule 52)", async () => {
+  const outer = defineAction("note.outer", {
+    ...{ summary: "Test", input: {}, output: {}, risk: "low", calls: ["note.odd"] },
+    run: async (ctx) => {
+      await ctx.run("note.odd", {});
+      return {};
+    },
+  });
+  const hook = (on: string, optional: boolean) => ({
+    owner: "app",
+    hook: {
+      id: "app.guard",
+      on,
+      at: "before",
+      run: () => (on === "note.create" ? { input: { title: "changed" } } : undefined),
+      optional,
+    },
+  });
+  for (const [asked, on, optional] of [
+    ["note.odd", "note.odd", false],
+    ["note.outer", "note.odd", false],
+    ["note.create", "note.create", false],
+    ["note.create", "note.create", true],
+  ] as const) {
+    // The hook ran before the try that collides, or in it, and not again.
+    const { seen, inOwnContext } = forgetting("app.guard 1");
+    const definitions = [actionOf(adding), outer];
+    const more = { inOwnContext, hooks: [hook(on, optional)] };
+    const app = appOf({ definitions, collisions: 1, more });
+    const answer = await app.run(asked, asked === "note.create" ? { title: "a" } : {});
+    assert.equal(seen.filter((one) => one === "app.guard").length, 1);
+    const titles = app.data.saved.flatMap(({ records }) => records.map((one) => one["title"]));
+    assert.deepEqual(titles, optional ? ["changed"] : [], asked);
+    const { code, action, hook: named } = answer as { code?: string; action?: string; hook?: string };
+    assert.deepEqual(
+      [code, action, named],
+      optional ? [undefined, undefined, undefined] : ["action.hook_failed", on, "app.guard"],
+    );
   }
 });
 
@@ -83,10 +130,7 @@ test("only a collision leads to another try, also one that the code caught", asy
   let runs = 0;
   const create = async (ctx: ActionContext) => {
     runs += 1;
-    await ctx
-      .data("note")
-      .create({ title: "a" })
-      .catch(() => {});
+    await ctx.data.note.create({ title: "a" }).catch(() => {});
     return {};
   };
   const caught = appOf({ definitions: [actionOf(create)], refuse: () => (runs === 1 ? collision() : undefined) });
@@ -129,7 +173,7 @@ test("an action goes on to its end when nobody waits for the answer (rule 9)", a
     definitions: [
       actionOf(async (ctx) => {
         await gate.promise;
-        await ctx.data("note").create({ title: "a" });
+        await ctx.data.note.create({ title: "a" });
         return {};
       }),
     ],
@@ -143,7 +187,7 @@ test("an action goes on to its end when nobody waits for the answer (rule 9)", a
 
 test("an action has 5 seconds, all tries together, and then nothing is saved (rule 10)", async () => {
   const never = timed(async (ctx, end) => {
-    await ctx.data("note").create({ title: "a" });
+    await ctx.data.note.create({ title: "a" });
     setImmediate(end);
     return new Promise(() => {}); // It never gives back control.
   });
@@ -175,7 +219,7 @@ test("a function that nobody waits for may also use ctx only after the end (rule
   let hasGoneOn = false;
   const add = async (ctx: ActionContext) => {
     await nextTurn();
-    await ctx.data("note").create({ title: "late" });
+    await ctx.data.note.create({ title: "late" });
     hasGoneOn = true;
   };
   const app = appOf({
@@ -198,7 +242,7 @@ test("code that is still running after its time changes nothing any more", async
   const { answer, app } = timed(async (ctx, end) => {
     setImmediate(end);
     await gate.promise;
-    await ctx.data("note").create({ title: "late" });
+    await ctx.data.note.create({ title: "late" });
     hasGoneOn = true;
   });
   assert.deepEqual(await answer, tooSlow);

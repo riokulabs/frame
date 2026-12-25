@@ -1,6 +1,6 @@
 // How a request is answered (RFC 36 rules 33 to 36), and the links of an edge.
 export { ConnectionExchange } from "./connection-exchange.ts";
-export { type AnswerRules, type CheckedAnswer, checkAnswer } from "./edge-answer.ts";
+export { type AnswerRules, type CheckedAnswer, checkAnswer, RefusedAnswer } from "./edge-answer.ts";
 export type { Exchange } from "./exchange.ts";
 export { type LinkBase, makeLinkTo } from "./link-to.ts";
 export { headersOfAll, type OwnAnswer, problemOf } from "./problem.ts";

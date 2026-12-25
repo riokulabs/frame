@@ -1,9 +1,9 @@
 // The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
 import type { Asker } from "@unpublished/access";
 import { CallFailed } from "@unpublished/actions";
-import type { Failure, ReadAccess, ReadCollection } from "@unpublished/contracts";
+import type { Failure, ReadAccess, ReadCollection, RouteVisitor } from "@unpublished/contracts";
 import { makeRecordStore } from "@unpublished/data";
-import type { FindRoute, RouteCall, RouteMember, RouteOutcome } from "@unpublished/http";
+import { type FindRoute, RefusedAnswer, type RouteCall, type RouteMember, type RouteOutcome } from "@unpublished/http";
 import {
   type FoundRoute,
   type RequestLife,
@@ -11,6 +11,7 @@ import {
   RouteRefusal,
   routeKind,
   runRoute,
+  UnsendableAnswer,
 } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { tablesFor } from "../open/open.ts";
@@ -49,6 +50,7 @@ export function findRouteIn(
     }
     return {
       isOpen: found.route.isOpen,
+      asksWho: found.route.asksWho,
       begin: () =>
         callFor(found, {
           ...options,
@@ -120,6 +122,9 @@ function callFor(found: FoundRoute, { collections, nameInLog, records, show, rep
         return { failure };
       }
     },
+    failed(error) {
+      report({ route: nameInLog, error: show(error), ...(error instanceof RefusedAnswer && { known: error }) });
+    },
     end(how) {
       ended ??= how;
       void records?.end();
@@ -149,6 +154,9 @@ function whatFailed(error: unknown): Failed {
     const { failure, isFaultOfRoute } = error;
     return { failure, isFault: isFaultOfRoute, ...(isFaultOfRoute && { known: readsWithoutRights }) };
   }
+  if (error instanceof UnsendableAnswer) {
+    return { failure: { code: "system.unexpected" }, isFault: true, known: error };
+  }
   const failure = failureOf(error);
   return { failure: failure ?? { code: "system.unexpected" }, isFault: failure === undefined };
 }
@@ -171,6 +179,20 @@ function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRe
       const found = await reached(records.database.read(workspaceId, bearers));
       return found.flatMap((one) => (one.kind === "member" ? one.roles : []));
     },
+    visitor: async () =>
+      asker.kind === "member" ? reached(visitorIn(records.database, workspaceId, asker.member)) : undefined,
     data: collectionOf as ReadAccess,
   };
 }
+
+/** Their own name is shown to them alone, so no right to read members is needed. */
+const visitorIn = (database: RequestRecords["database"], workspaceId: string, member: string) =>
+  database.read(workspaceId, async ({ build, rows }): Promise<RouteVisitor> => {
+    const query = build
+      .selectFrom("sys_member")
+      .select("name")
+      .where("workspace_id", "=", workspaceId)
+      .where("id", "=", member);
+    const [{ name } = { name: null }] = await rows(query, { name: "text" });
+    return { id: member, ...(name !== null && { name }) };
+  });

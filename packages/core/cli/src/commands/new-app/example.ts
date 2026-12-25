@@ -38,7 +38,7 @@ export const report = defineAction("ticket.report", {
   writes: ["ticket"],
   risk: "low",
   async run(ctx, input) {
-    await ctx.data("ticket").create({ subject: input.subject, priority: "high" });
+    await ctx.data.ticket.create({ subject: input.subject, priority: "high" });
     return {};
   },
 });
