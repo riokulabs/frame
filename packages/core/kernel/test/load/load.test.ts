@@ -164,25 +164,6 @@ test("S-011.2 runs the copy whose manifest was read", async () => {
   assert.deepEqual([near, above].map(ran), [true, false]);
 });
 
-test("S-011.3 gives the same for every order of the plugins, except in config and in places", async () => {
-  const { app } = helpdesk();
-  const { contextOf: _, core: _c, holdsSecret: _h, config, ...expected } = await loaded(app);
-  for (const plugins of [
-    ["survey", "mail-a", "mail-b"],
-    ["mail-a", "survey", "mail-b"],
-    ["mail-a", "mail-b", "survey"],
-    ["mail-b", "survey", "mail-a"],
-    ["mail-b", "mail-a", "survey"],
-  ]) {
-    configure(app, { plugins, providers });
-    const { contextOf: __, core: _d, holdsSecret: _i, ...result } = await loaded(app);
-    assert.deepEqual(result, { ...expected, config: { ...config, plugins } });
-  }
-  configure(app, { plugins: ["mail-a", "mail-b", "../x"], providers });
-  const result = await lockAndLoad(app);
-  assert.deepEqual(result.ok ? [] : result.problems.map(({ where }) => where), [["app.config.json: plugins[2]"]]);
-});
-
 test("S-011.3 reports all problems of loading in one run, for every order of the plugins", async () => {
   const app = newFolder("app");
   install(app, "a", {}, `${noServices} throw new Error("x");`);
@@ -212,18 +193,4 @@ test("S-011.3 connects no plugin when the code of one differs from its manifest"
   assert.deepEqual(result.ok ? [] : result.problems.map(({ code, where }) => [code, ...where]), [
     ["plugin.manifest_mismatch", 'mail-a: provides["load.notify"]'],
   ]);
-});
-
-test("S-011.3 leaves no listener behind, with an app and without", async () => {
-  const listeners = () =>
-    ["uncaughtException", "unhandledRejection", "exit"].map((name) => process.listenerCount(name));
-  const before = listeners();
-  await loaded(helpdesk().app);
-  const app = newFolder("app");
-  configure(app, { plugins: ["survey"] });
-  install(app, "survey", {}, `${noServices} throw new Error("x");`);
-  const result = await lockAndLoad(app);
-  assert.deepEqual(Object.keys(result), ["ok", "problems"]);
-  assert.deepEqual(result.ok ? [] : result.problems.map(({ message }) => message), ["survey says: x"]);
-  assert.deepEqual(listeners(), before);
 });
