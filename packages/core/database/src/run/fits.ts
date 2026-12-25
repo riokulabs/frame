@@ -63,16 +63,35 @@ const dialects = {
   postgres: {
     now: "clock_timestamp()",
     ago: (seconds: number) => `clock_timestamp() - interval '${seconds} seconds'`,
-    marks: ["$1", "$2"],
-    onSame: "ON CONFLICT (id) DO UPDATE SET migration = EXCLUDED.migration, seen_at = EXCLUDED.seen_at",
+    marks: ["$1", "$2", "$3", "$4", "$5", "$6", "$7"],
+    since: "clock_timestamp() - $8 * interval '1 second'",
+    onSame: (columns: readonly string[]) =>
+      `ON CONFLICT (id) DO UPDATE SET ${columns.map((name) => `${name} = EXCLUDED.${name}`).join(", ")}`,
   },
   mariadb: {
     now: "UTC_TIMESTAMP(3)",
     ago: (seconds: number) => `UTC_TIMESTAMP(3) - INTERVAL ${seconds} SECOND`,
-    marks: ["?", "?"],
-    onSame: "ON DUPLICATE KEY UPDATE migration = VALUES(migration), seen_at = VALUES(seen_at)",
+    marks: ["?", "?", "?", "?", "?", "?", "?"],
+    since: "UTC_TIMESTAMP(3) - INTERVAL ? SECOND",
+    onSame: (columns: readonly string[]) =>
+      `ON DUPLICATE KEY UPDATE ${columns.map((name) => `${name} = VALUES(${name})`).join(", ")}`,
   },
 };
+
+/** What a process says of itself, for whoever wants to know which servers run. */
+export interface ProcessAbout {
+  /** The version of the app. */
+  readonly release: string;
+  readonly role: "web";
+  /** That of the computer. Two processes can have the same. */
+  readonly name: string;
+  /** All that it may open at once, also the one for its signs of life. */
+  readonly connections: number;
+}
+/** How the row is written. Another way needs the next number. */
+const form = 1;
+/** A sign that cannot be written would make a process that runs look gone. So the name always fits. */
+const nameThatFits = (name: string) => [...name.replace(/\p{Cc}/gu, "")].slice(0, 190).join("");
 
 /** In seconds. A process that said nothing for so long is silent. */
 const silentAfter = 60;
@@ -94,16 +113,33 @@ const withProcesses = ({ pool, engine }: ServerAccess, work: (query: Query) => P
  * Says that this process uses this release. Call it before `fits`, and let `startSigns` repeat it after that. It also takes
  * away the rows of those that did not say so for a day.
  */
-export const announce = (database: Database, history: History, processId: string): Promise<void> =>
-  announceOver({ pool: poolOf(database), engine: database.engine }, history, processId);
+export const announce = (
+  database: Database,
+  history: History,
+  processId: string,
+  about?: ProcessAbout,
+): Promise<void> => announceOver({ pool: poolOf(database), engine: database.engine }, history, processId, about);
 
-export function announceOver(server: ServerAccess, history: History, processId: string): Promise<void> {
-  const { now, ago, marks, onSame } = dialects[server.engine];
+export function announceOver(
+  server: ServerAccess,
+  history: History,
+  processId: string,
+  about?: ProcessAbout,
+): Promise<void> {
+  const { now, ago, marks, since, onSame } = dialects[server.engine];
+  const said = about && [about.release, form, about.role, nameThatFits(about.name), about.connections];
+  const columns = ["migration", ...(said === undefined ? [] : ["release", "form", "role", "name", "connections"])];
+  const values = [processId, releaseOf(history), ...(said ?? [])];
+  // `started_at` stays as it was written first. The counter of a process begins when it starts.
+  const first = said === undefined ? [] : [{ name: "started_at", value: since }];
+  const names = ["id", ...columns, ...first.map(({ name }) => name), "seen_at"];
+  const places = [...marks.slice(0, values.length), ...first.map(({ value }) => value), now];
+  const given = [...values, ...(said === undefined ? [] : [Math.round(performance.now() / 1000)])];
   return withProcesses(server, async (query) => {
-    await query(`INSERT INTO sys_process (id, migration, seen_at) VALUES (${marks.join(", ")}, ${now}) ${onSame}`, [
-      processId,
-      releaseOf(history),
-    ]);
+    await query(
+      `INSERT INTO sys_process (${names.join(", ")}) VALUES (${places.join(", ")}) ${onSame([...columns, "seen_at"])}`,
+      given,
+    );
     await query(`DELETE FROM sys_process WHERE seen_at <= ${ago(forgottenAfter)}`, []);
   });
 }

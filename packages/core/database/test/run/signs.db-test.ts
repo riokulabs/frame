@@ -158,4 +158,70 @@ for (const engine of engines) {
     );
     await signs.stop();
   });
+
+  test(`${engine}: each process says what it is, whatever its computer is called, and takes only its own row away`, async (t) => {
+    const { direct, database } = await running(t, engine);
+    const rows = () =>
+      askServer(
+        direct,
+        "SELECT id, release, form, role, name, connections, started_at AS began, seen_at AS seen FROM sys_process ORDER BY id",
+      );
+    // A release that does not know the other columns still gives its sign.
+    const [older] = await rows();
+    assert.deepEqual([older?.["name"], older?.["connections"], older?.["began"]], [null, null, null]);
+    const name = `O'Brien "büro" 🖥️\u0000\n`.repeat(30);
+    const about = { release: "2.4.0", role: "web", name, connections: 11 } as const;
+    await announce(database, history, idOf(2), about);
+    await announce(database, history, idOf(3), about);
+    const [, second, third] = await rows();
+    assert.deepEqual([second?.["release"], second?.["role"], Number(second?.["connections"])], ["2.4.0", "web", 11]);
+    assert.equal([...String(second?.["name"])].length, 190);
+    assert.ok(String(second?.["name"]).startsWith(`O'Brien "büro" 🖥️O'Brien`), String(second?.["name"]));
+    assert.equal(second?.["name"], third?.["name"]);
+    // The next sign changes what is new, and not when it began.
+    await askServer(direct, `UPDATE sys_process SET started_at = '${long}', seen_at = '${long}'`);
+    await announce(database, history, idOf(2), { ...about, connections: 21 });
+    const again = (await rows())[1];
+    assert.equal(Number(again?.["connections"]), 21);
+    assert.match(new Date(String(again?.["began"])).toISOString(), /^2020|^2019-12-31/u);
+    assert.equal(await signsOn(direct), 1);
+    await withdraw(database, idOf(2));
+    assert.deepEqual(
+      (await rows()).map(({ id }) => id),
+      [processId, idOf(3)],
+    );
+  });
+
+  test(`${engine}: too many connections of all processes together are told once, and again if there are more`, async (t) => {
+    const { direct, database, options } = await running(t, engine);
+    const about = { release: "1", role: "web", name: "web-1", connections: 3 } as const;
+    const told: { together: number; allowed: number }[] = [];
+    const signs = startSigns(database, { ...options, about, onManyConnections: (found) => told.push(found) }, often);
+    t.after(() => signs.stop());
+    const settle = () => new Promise((go) => setTimeout(go, 300)); // Several signs.
+    await until(async () => (await signsOn(direct)) === 1, "the first sign");
+    await settle();
+    assert.equal(told.length, 0);
+    const others = (connections: number) =>
+      announce(database, history, idOf(9), { ...about, name: "web-2", connections });
+    await others(1_000_000);
+    await until(() => told.length > 0, "the warning");
+    await settle();
+    assert.deepEqual(
+      told.map(({ together }) => together),
+      [1_000_003],
+    );
+    assert.ok((told[0]?.allowed ?? 0) > 0 && (told[0]?.allowed ?? 0) < 1_000_000);
+    await others(2_000_000);
+    await until(() => told.length > 1, "the second warning");
+    // A process that is silent does not count. After that, the same number is news again.
+    await askServer(direct, `UPDATE sys_process SET seen_at = '${long}' WHERE id = '${idOf(9)}'`);
+    await settle();
+    await others(1_000_000);
+    await until(() => told.length > 2, "the third warning");
+    assert.deepEqual(
+      told.map(({ together }) => together),
+      [1_000_003, 2_000_003, 1_000_003],
+    );
+  });
 }

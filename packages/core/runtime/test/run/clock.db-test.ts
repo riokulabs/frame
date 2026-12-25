@@ -1,5 +1,6 @@
 // An app on a computer whose clock is wrong: what it saves has the time of the database.
 import assert from "node:assert/strict";
+import { hostname } from "node:os";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { ana, started } from "../support/app-with-rest.ts";
@@ -72,4 +73,14 @@ test("(S) on servers that are an hour ahead and an hour behind, records have the
     json.records.map((one: { name: string }) => one.name),
     names,
   );
+});
+
+test("a server that runs has its row, with all that the app knows of it", async (t) => {
+  const { database, workspace } = await started(t, undefined, { APP__CORE__DATABASE_CONNECTIONS: "4" }, files);
+  const [row, ...others] = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("sys_process").select(["role", "name", "connections", "form"]), {
+      ...{ role: "text", name: "text", connections: "integer", form: "integer" },
+    } as const),
+  );
+  assert.deepEqual([row, others], [{ role: "web", name: hostname(), connections: 5, form: 1 }, []]);
 });

@@ -52,6 +52,13 @@ export function journalTables(engine: Engine): readonly Table[] {
         column("id", "id", "uuid"),
         column("migration", "text", `varchar(71) ${text}`),
         column("seen_at", "datetime", moment),
+        // For whoever wants to know which servers run. Each can be empty: a release that does not know one still runs.
+        column("release", "text", `varchar(64) ${text}`, false),
+        column("form", "integer", "bigint", false),
+        column("role", "text", `varchar(16) ${text}`, false),
+        column("name", "text", `varchar(190) ${text}`, false),
+        column("connections", "integer", "bigint", false),
+        column("started_at", "datetime", moment, false),
       ],
     ),
   ];

@@ -23,6 +23,7 @@ export {
   refuseNow,
   standIn,
   strangers,
+  usualMax,
   withPlace,
 } from "./connect/connect.ts";
 export { accountProblem } from "./database-account.ts";
@@ -56,6 +57,7 @@ export {
 } from "./plan/plan.ts";
 export {
   announce,
+  type ConnectionsFound,
   clockOf,
   contract,
   type DatabaseClock,
@@ -66,6 +68,7 @@ export {
   type NightProblem,
   newIdAt,
   nightReasons,
+  type ProcessAbout,
   type RecordWork,
   type RunOptions,
   type RunResult,

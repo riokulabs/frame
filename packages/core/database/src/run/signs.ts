@@ -3,7 +3,8 @@ import { type AppPool, type Database, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
 import { DatabaseError, unavailable } from "../transaction/transaction.ts";
 import type { DatabaseClock } from "./clock.ts";
-import { announceOver, fitsOver, type ServerAccess } from "./fits.ts";
+import { type ConnectionsFound, connectionsOn } from "./connections.ts";
+import { announceOver, fitsOver, type ProcessAbout, type ServerAccess } from "./fits.ts";
 
 /** In milliseconds. A test makes them shorter. */
 export interface SignLimits {
@@ -37,6 +38,9 @@ export interface SignOptions {
   readonly onFailure: (code: string) => void;
   /** With each sign it hears the time of the database again. */
   readonly clock?: Pick<DatabaseClock, "renew">;
+  readonly about?: ProcessAbout;
+  /** All processes together may open more connections than the database allows. Called once, and again if it gets worse. */
+  readonly onManyConnections?: (found: ConnectionsFound) => void;
 }
 
 /** Call it after the first `announce`. The signs use a connection of their own, and do not keep the program alive. */
@@ -67,6 +71,8 @@ class Signs implements SignsOfLife {
   #running: Promise<void> | undefined;
   #onTooOld: ((problem: MigrationProblem) => void) | undefined;
   #isTooOld = false;
+  /** So many connections were told. */
+  #told = 0;
 
   constructor(database: Database, options: SignOptions, limits: SignLimits) {
     this.#pool = poolOf(database);
@@ -109,9 +115,9 @@ class Signs implements SignsOfLife {
       engine: this.#engine,
       pool: { use: (run) => this.#pool.useBeside(run, giveUp.signal) },
     };
-    const { history, processId, onFailure, clock } = this.#options;
+    const { history, processId, onFailure, clock, about } = this.#options;
     try {
-      await announceOver(beside, history, processId);
+      await announceOver(beside, history, processId, about);
       const problem = this.#onTooOld && (await fitsOver(beside, history));
       if (problem?.code === "migration.release_too_old" && !this.#isTooOld) {
         this.#isTooOld = true;
@@ -120,6 +126,7 @@ class Signs implements SignsOfLife {
       this.#sinceSign = began;
       this.#sinceFailure = undefined;
       await clock?.renew().catch(() => {}); // Then the last answer goes on.
+      await this.#countConnections(beside).catch(() => {}); // Nothing depends on it.
     } catch (error) {
       const isFirst = this.#sinceFailure === undefined;
       this.#sinceFailure = new Elapsed();
@@ -129,6 +136,20 @@ class Signs implements SignsOfLife {
       throw error;
     } finally {
       clearTimeout(limit);
+    }
+  }
+
+  async #countConnections(server: ServerAccess): Promise<void> {
+    const { onManyConnections } = this.#options;
+    if (onManyConnections === undefined) {
+      return;
+    }
+    const found = await connectionsOn(server);
+    if (found.together <= found.allowed) {
+      this.#told = 0;
+    } else if (found.together > this.#told) {
+      this.#told = found.together;
+      onManyConnections(found);
     }
   }
 

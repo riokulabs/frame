@@ -94,11 +94,14 @@ function idleOnes(forget: (connection: Connection) => void) {
   };
 }
 
+/** So many connections at once, if nobody says otherwise. */
+export const usualMax = 10;
+
 /** `first` is a connection that works already. Without `triesAgain`, a call that cannot connect fails at once. */
 export function poolOver(
   connect: Connect,
   first: Connection,
-  { max = 10, onState, triesAgain = true }: Pick<DatabaseOptions, "max" | "onState"> & { triesAgain?: boolean },
+  { max = usualMax, onState, triesAgain = true }: Pick<DatabaseOptions, "max" | "onState"> & { triesAgain?: boolean },
 ): PoolWithSpare {
   const [state, stop] = [stateOf(onState), new AbortController()];
   /** Every connection there is, but the one beside the pool. */

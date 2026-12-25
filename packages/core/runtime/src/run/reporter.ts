@@ -1,7 +1,7 @@
 // Who hears what goes wrong in an app, and what it does: the terminal of the command `start`, or the program that opened
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
-import type { NightProblem } from "@unpublished/database";
+import type { ConnectionsFound, NightProblem } from "@unpublished/database";
 import type { HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
@@ -73,6 +73,8 @@ export interface Reporter {
   nightProblem(problem: NightProblem): void;
   /** The database took this long to say what time it is, in milliseconds. */
   slowClock(tookMs: number): void;
+  /** All processes together may open more connections than the database allows. */
+  manyConnections(found: ConnectionsFound): void;
   /** The app stops now because of it. */
   releaseTooOld(problem: LifeProblem): void;
   /** `known` stands in the text alone. */
@@ -162,6 +164,21 @@ function slowClockInWords(tookMs: number): string {
   return inWords({ code: "database.slow_clock", message, where: ['settings["core"]'], fix });
 }
 const slowClockEntry = (tookMs: number) => ({ values: { duration_ms: Math.round(tookMs) } });
+
+function manyConnectionsInWords({ together, allowed }: ConnectionsFound): string {
+  const message = `All running processes of this app together may open ${together} connections to the database, and it allows ${allowed}.`;
+  const fix =
+    "give each process fewer with core.databaseConnections, run fewer of them, or let the database allow more.";
+  return inWords({
+    code: "database.many_connections",
+    message,
+    where: ['settings["core"]["databaseConnections"]'],
+    fix,
+  });
+}
+const manyConnectionsEntry = ({ together, allowed }: ConnectionsFound) => ({
+  values: { connections: together, allowed },
+});
 
 function runsOnInWords({ route, plugin }: RunsOn): string {
   const whose = route === undefined ? `the plugin ${plugin}` : `the route ${route}`;
@@ -253,6 +270,14 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(signFailureInWords(code));
     } else {
       this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  manyConnections(found: ConnectionsFound): void {
+    if (this.#log === undefined) {
+      this.#errors.write(manyConnectionsInWords(found));
+    } else {
+      this.#log.add("database.many_connections", manyConnectionsEntry(found));
     }
   }
 
@@ -435,6 +460,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  manyConnections(found: ConnectionsFound): void {
+    if (this.#writesText) {
+      this.#errors.write(manyConnectionsInWords(found));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.many_connections", manyConnectionsEntry(found));
     }
   }
 
