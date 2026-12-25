@@ -88,12 +88,10 @@ test("(S) a request that is not saved hears only of the full limit, whatever els
     await app.send([rule], get, "GET /pay/5");
     await app.send([rule], get, "GET /pay/5");
     const { got, retryAfterSeconds } = await app.send([rule], definition, address);
-    // The time is that of the limit, and not that of the looks.
-    assert.deepEqual(
-      [got, retryAfterSeconds > 80_000, app.questions.includes("run")],
-      [over, true, false],
-      `case ${index}`,
-    );
+    assert.deepEqual([got, app.questions.includes("run")], [over, false], `case ${index}`);
+    // The first request can be saved a moment later, so whoever has a key comes back soon. The place itself takes a day.
+    const isLooked = index < cases.length - 1;
+    assert.ok(isLooked ? retryAfterSeconds === 600 : retryAfterSeconds > 80_000, `case ${index}: ${retryAfterSeconds}`);
   }
 });
 
@@ -112,6 +110,23 @@ test("(S) behind a full limit, a request that still runs or cannot be shown agai
     assert.equal((await send(rules, pay())).got, code);
     assert.deepEqual(questions.includes("run"), false);
   }
+});
+
+test("(S) ten repeats in an hour pass a full limit, over all routes, because the code of rules runs for each", async () => {
+  let runs = 0;
+  const limit = around("*", { limit: "2 per day" }, async (_, next) => {
+    runs += 1;
+    await next();
+  });
+  const { send } = payingApp(saved);
+  const refund = route("POST /refund", { writes: ["project"], action: "project.refund", handle: () => "" });
+  const all = [];
+  for (let index = 0; index < 13; index += 1) {
+    all.push(await (index % 2 === 0 ? send([limit], pay()) : send([limit], refund, "POST /refund")));
+  }
+  // Two find a free place, and ten pass.
+  assert.deepEqual(all.map(({ got }) => got), [...Array.from({ length: 12 }, () => "paid"), over]);
+  assert.deepEqual([runs, all[12]?.retryAfterSeconds], [12, 600]);
 });
 
 test("(S) after 60 looks in a minute, no key is looked at any more, on whatever route", async () => {

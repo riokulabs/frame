@@ -7,6 +7,13 @@ import { checkedInputs, type RouteRun } from "../run-route.ts";
 
 /** All routes and keys together. So nobody keeps the database at work with invented keys. */
 const looks = { name: "looks for saved answers", limit: { most: 60, milliseconds: 60_000 }, isKept: true };
+/** The code of a rule runs for each of them, and it can cost money. */
+const passes = { name: "repeats behind a full limit", limit: { most: 10, milliseconds: 3_600_000 }, isKept: true };
+/**
+ * The first request can still be in a rule or a hook, and then nobody finds it yet. Whoever comes back after this time
+ * does, long before the key ends.
+ */
+const longestAfterLook = 600;
 
 export interface LimitedRun {
   readonly found: FoundRoute;
@@ -51,10 +58,11 @@ export class RequestLimits {
     if (secondsToLook !== undefined) {
       this.#refuse(secondsToLook);
     }
-    this.#saved = await savedRepeat(this.#options);
-    if (this.#saved === undefined) {
-      this.#refuse(seconds);
+    const saved = await savedRepeat(this.#options);
+    if (saved === undefined || this.#places.take(passes) !== undefined) {
+      this.#refuse(Math.min(seconds, longestAfterLook));
     }
+    this.#saved = saved;
   }
 
   #refuse(retryAfterSeconds: number): never {
