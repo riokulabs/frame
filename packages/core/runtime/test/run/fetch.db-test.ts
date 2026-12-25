@@ -46,19 +46,22 @@ async function opened(t: TestContext) {
   await app.fetch(new Request(`http://localhost:${port}/.ready`), { address: office });
   const link = new URL(/http:\S+/u.exec(windows[0] ?? "")?.[0] ?? assert.fail("no link"));
 
+  /** Those of the last browser. */
+  let cookies = new Map<string, string>();
   /** Keeps its cookies like a browser. */
   async function browser(address: string | undefined) {
-    const cookies = new Map<string, string>();
+    const own = new Map<string, string>();
+    cookies = own;
     async function ask(path: string, body?: object) {
       const headers = {
-        cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join("; "),
+        cookie: [...own].map(([key, value]) => `${key}=${value}`).join("; "),
         ...{ origin: link.origin, "content-type": "application/json" },
       };
       const init = body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) };
       const answer = await app.fetch(new Request(`${link.origin}${path}`, init), { address });
       for (const one of answer.headers.getSetCookie()) {
         const [, key = "", value = ""] = /^([^=]+)=([^;]*)/u.exec(one) ?? [];
-        value === "" ? cookies.delete(key) : cookies.set(key, value);
+        value === "" ? own.delete(key) : own.set(key, value);
       }
       const text = await answer.text();
       const { data, code } = text.startsWith("{") ? JSON.parse(text) : {};
@@ -67,7 +70,7 @@ async function opened(t: TestContext) {
     await ask(link.pathname);
     return ask;
   }
-  return { browser, user };
+  return { browser, user, cookies: () => cookies };
 }
 const signIn = "/.auth/sign-in";
 const door = "/api/door";
@@ -80,6 +83,28 @@ test("the cookie that signing in gives makes the next request somebody, and sign
   assert.deepEqual(await ask(signIn, right), [200, { user }]);
   assert.deepEqual(await ask(door, {}), [404, "workspace.not_found"]); // Known, and no member of a workspace.
   assert.deepEqual(await ask("/.auth/sign-out", {}), [200, { signedOut: true }]);
+  assert.deepEqual(await ask(door, {}), [401, "auth.required"]);
+});
+
+test("(S) the cookie has a seal, and one from before there were seals still counts", async (t) => {
+  const { browser, user, cookies: ofBrowser } = await opened(t);
+  const ask = await browser(office);
+  const cookies = ofBrowser();
+  assert.deepEqual(await ask(signIn, right), [200, { user }]);
+  const [name = "", sealed = ""] =
+    [...cookies].find(([key]) => /sign-in|session/u.test(key)) ?? assert.fail([...cookies.keys()].join());
+  const secret = /^(.+)\.[\w-]{22}$/u.exec(sealed)?.[1] ?? assert.fail("no seal");
+  for (const [value, answer] of [
+    [secret, [404, "workspace.not_found"]],
+    [`${secret}.${"A".repeat(22)}`, [401, "auth.required"]],
+    [sealed, [404, "workspace.not_found"]],
+  ] as const) {
+    cookies.set(name, value);
+    assert.deepEqual(await ask(door, {}), answer);
+  }
+  // The table knows the secret without its seal, so signing out with one ends the other as well.
+  assert.deepEqual(await ask("/.auth/sign-out", {}), [200, { signedOut: true }]);
+  cookies.set(name, secret);
   assert.deepEqual(await ask(door, {}), [401, "auth.required"]);
 });
 

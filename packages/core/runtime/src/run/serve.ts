@@ -1,12 +1,14 @@
 // Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2, 4 and 9).
 import type { Asker } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
+import { knownCallers } from "@unpublished/control-plane";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
 import { errorShower } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { edgesOf } from "./edge-context.ts";
 import type { OpenedDatabase } from "./open.ts";
+import { asStranger } from "./queues.ts";
 import type { Reporter } from "./reporter.ts";
 import { inRequest } from "./request-context.ts";
 import { findRouteIn, refusalIn } from "./routes.ts";
@@ -37,7 +39,8 @@ export function serve(
   whoAsks: WhoAsks = byToken(open),
 ): AppServer {
   const { app } = prepared;
-  const signingIn = signingInOf(prepared, open, (mail) => reporter.mail(mail));
+  const known = knownCallers();
+  const signingIn = signingInOf(prepared, open, known, (mail) => reporter.mail(mail));
   const show = errorShower(app);
   const { ways, runner } = edgesOf(prepared, open, ({ action, error }) => reporter.failure({ action }, error));
   const server = makeServer<Asker>({
@@ -58,7 +61,7 @@ export function serve(
       inRequest(
         request,
         ({ error, ...entry }) => reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) }),
-        run,
+        () => asStranger(run),
       ),
     ...ways,
     findRoute: findRouteIn(prepared, open, {

@@ -17,6 +17,8 @@ export {
   type Forms,
   type KeyUse,
   openDatabase,
+  standIn,
+  withPlace,
 } from "./connect/connect.ts";
 export { accountProblem } from "./database-account.ts";
 export {

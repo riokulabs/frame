@@ -3,6 +3,7 @@
 import type { Asker, Principal } from "@unpublished/access";
 import { atOf, type BearersIn, roleStore } from "@unpublished/data";
 import { type Database, readingOn, type Session } from "@unpublished/database";
+import { heardOfCaller } from "./queues.ts";
 import { reached } from "./reached.ts";
 
 export interface RequestDatabase {
@@ -36,6 +37,7 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
       reached(
         read(workspaceId, async (session) => {
           const found = await roleStore.memberOf(atOf(session), user);
+          heardOfCaller(found === undefined ? "not here" : "counts");
           if (found === undefined) {
             return undefined;
           }

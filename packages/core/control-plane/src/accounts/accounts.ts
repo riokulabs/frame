@@ -11,6 +11,7 @@ import { askToSignUp } from "./sign-up.ts";
 export { networkOf, removeEndedTries } from "./limits.ts";
 export type { AccountMail, Outcome } from "./outcome.ts";
 export type { AccountOptions, From } from "./sign-in.ts";
+export { readSignIn, sealSignIn } from "./sign-in-seal.ts";
 export type { SignedIn } from "./store.ts";
 export type Accounts = ReturnType<typeof makeAccounts>;
 

@@ -1,12 +1,20 @@
 // Lets people sign up and in, in an app that runs: joins the plugin that the app chose for that, the tables of the
 // framework, and the window (RFC 45 rules 1, 2, 13 and 14, RFC 51 rules 4 and 8 to 10, RFC 52 rule 6).
 import { safeText } from "@unpublished/contracts";
-import { type AccountMail, makeAccounts, removeEndedTries } from "@unpublished/control-plane";
+import {
+  type AccountMail,
+  type KnownCallers,
+  makeAccounts,
+  readSignIn,
+  removeEndedTries,
+  sealSignIn,
+} from "@unpublished/control-plane";
 import { accountsOf, triesOf } from "@unpublished/database";
 import type { ServerOptions } from "@unpublished/http";
 import { authProviderOf } from "@unpublished/kernel";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
+import { enterQueue, heardOfCaller } from "./queues.ts";
 
 interface SigningIn extends NonNullable<ServerOptions<unknown>["signingIn"]> {
   /** Nothing of it goes on after this. */
@@ -17,6 +25,7 @@ interface SigningIn extends NonNullable<ServerOptions<unknown>["signingIn"]> {
 export function signingInOf(
   { app }: PreparedApp,
   open: OpenedDatabase | undefined,
+  known: KnownCallers,
   tell: (mail: string) => void,
 ): SigningIn | undefined {
   const check = authProviderOf(app);
@@ -32,8 +41,49 @@ export function signingInOf(
   });
   return {
     end: removeEndedTries(tries),
-    accounts,
+    accounts: { ...accounts, ...sealed(accounts, open, known) },
     sendMail: async (mail) => tell(inWindow(app.config.app, mail)),
+  };
+}
+
+type Accounts = SigningIn["accounts"];
+
+/** The cookie has a seal on its secret. The tables and the provider know only the secret. */
+function sealed(
+  { finish, signIn, signOut, whoAsks }: Accounts,
+  { tokenKey: key, workspaceId }: OpenedDatabase,
+  known: KnownCallers,
+): Pick<Accounts, "finish" | "signIn" | "signOut" | "whoAsks"> {
+  const secretIn = (text: string | undefined) => (text === undefined ? undefined : readSignIn(text, key).secret);
+  const withSeal = <Given extends { readonly secret: string }>(given: Given): Given => ({
+    ...given,
+    secret: sealSignIn(given.secret, key),
+  });
+  return {
+    async finish(link, password, from, older) {
+      const outcome = await finish(link, password, from, secretIn(older));
+      return outcome.ok ? withSeal(outcome) : outcome;
+    },
+    async signIn(address, password, from, older) {
+      const outcome = await signIn(address, password, from, secretIn(older));
+      return outcome.ok ? withSeal(outcome) : outcome;
+    },
+    signOut: (text) => signOut(readSignIn(text, key).secret),
+    async whoAsks(text) {
+      const { secret, isSealed } = readSignIn(text, key);
+      // The app has one workspace, whatever a request calls it.
+      await enterQueue(known, { secret, workspaceId, seal: isSealed ? "sign-in" : "none" });
+      try {
+        const found = await whoAsks(secret);
+        if (found === undefined) {
+          heardOfCaller("ended");
+        }
+        return found;
+      } catch (error) {
+        heardOfCaller(undefined);
+        throw error;
+      }
+    },
   };
 }
 
