@@ -13,6 +13,8 @@ export const accountant = defineRole("accountant", {
     allow("invoice.read"),
     allow("invoice.create"),
     allow("invoice.update"),
+    allow("invoice.bill"),
+    allow("invoice.deliver"),
   ],
 });
 
@@ -26,4 +28,12 @@ export const worker = defineRole("worker", {
     allow("time.update", { where: ({ record, principal }) => record.createdBy.eq(principal.member) }),
     allow("time.delete", { where: ({ record, principal }) => record.createdBy.eq(principal.member) }),
   ],
+});
+
+/** No person has these two. A route names them in `runsAs`, and has their rights while it runs. */
+export const billing = defineRole("billing", {
+  grants: [allow("invoice.read", { fields: ["status"] }), allow("invoice.send")],
+});
+export const payments = defineRole("payments", {
+  grants: [allow("invoice.read", { fields: ["status"] }), allow("invoice.pay"), allow("invoice.receivePayment")],
 });

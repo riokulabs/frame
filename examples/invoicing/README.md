@@ -6,26 +6,35 @@ A small service that somebody sells to many companies. Each company has customer
 
 - **You cannot install the framework.** Its packages are not published, so this runs only inside a clone of this repository. The names `@unpublished/…` and `fw-dev` will change.
 - **A running app has one company so far.** More than one is being built, and this example gets them then. In the tests there are several already, and no address shows one of them anything of another.
-- **Nobody can send an invoice yet.** Only the tests do it. A route for that, with a role of its own, comes next.
+- **No mail and no reminders.** Work that happens later comes as a part of its own.
 
 ## What is in which file
 
-| File                                   | What it is                                                                                                           | In NestJS                                                   |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `schema/*.json`                        | The kinds of records. Tables, checked input and ready-made addresses such as `POST /api/v1/customers` come from them | Tables of the ORM, DTOs, a module and a controller for each |
-| `access/roles.ts`                      | Who may do what                                                                                                      | Guards, and a condition in each query                       |
-| `routes/project-summary.ts`            | An address with a function behind it                                                                                 | A controller and a provider                                 |
-| `migrations/`                          | How the tables change. A command writes them                                                                         | Migrations of the ORM                                       |
-| `tests/*.test.ts`                      | Tests on a real database. A member of a test calls an address, with `ana.get("/…")`                                  | The testing module, with Supertest                          |
-| `app.config.json`, `plugins.lock.json` | The plugins of the app, and exactly which ones were found                                                            | The imports of `AppModule`                                  |
-| `compose.yaml`, `database-accounts.sh` | A database for development. Those with `mariadb` in their name do the same with MariaDB                              | The same                                                    |
+| File                                   | What it is                                                                                                                                                    | In NestJS                                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `schema/*.json`                        | The kinds of records. Tables, checked input and ready-made addresses such as `POST /api/v1/customers` come from them                                          | Tables of the ORM, DTOs, a module and a controller for each                                 |
+| `access/roles.ts`                      | Who may do what                                                                                                                                               | Guards, and a condition in each query                                                       |
+| `routes/project-summary.ts`            | An address with a function behind it                                                                                                                          | A controller and a provider                                                                 |
+| `routes/invoices.ts`                   | Routes that change something. Each is saved as a whole or not at all, and the history says who did it. The last one adds to an address that was there already | A controller and a provider, a transaction, an audit table, an interceptor                  |
+| `routes/paid.ts`                       | What Stripe calls after a payment                                                                                                                             | A controller with the raw body, a check of the signature, a table of the messages that came |
+| `routes/exports.ts`                    | A file, and one rule for everything below `/exports/`                                                                                                         | A controller with `StreamableFile`, a guard and a throttler                                 |
+| `services/pricing.ts`                  | Code that several routes use                                                                                                                                  | A provider                                                                                  |
+| `services/payment-pages.ts`            | A client that is made once for the whole app, with its secret                                                                                                 | A provider with `useFactory` and the config module                                          |
+| `migrations/`                          | How the tables change. A command writes them                                                                                                                  | Migrations of the ORM                                                                       |
+| `tests/*.test.ts`                      | Tests on a real database. A member of a test calls an address, with `ana.get("/…")`                                                                           | The testing module, with Supertest                                                          |
+| `app.config.json`, `plugins.lock.json` | The plugins of the app, and exactly which ones were found                                                                                                     | The imports of `AppModule`                                                                  |
+| `compose.yaml`, `database-accounts.sh` | A database for development. Those with `mariadb` in their name do the same with MariaDB                                                                       | The same                                                                                    |
 
-Four words that you meet in these files:
+Words that you meet in these files:
 
 - A **workspace** is one company with its own records. No query names it: `data` holds only the records of the company that asks.
 - An **action** is the one way to change something, such as `invoice.create`. Each collection has some already.
 - A **grant** is one right in a role, written with `allow`. It names an action, or `read` of a collection.
 - A **state** is a status that changes only in the steps of its `transitions`. An invoice goes from `draft` to `open` to `paid`, and never back.
+- **`writes`** says what a route changes. With it, nobody may call the route until a role allows its `action`.
+- **`runsAs`** names a role whose rights the code has while it runs, in place of the caller's. No person can send an invoice past the route, because only the role `billing` may take that step.
+- **`once`** gives the ID of a message. A second one with the same ID changes nothing.
+- **`personal`** stands at each field in `schema/`. It says whether the field holds data about a person, such as a name or an address.
 
 ## Start it
 
@@ -60,8 +69,12 @@ APP_KEY=$(openssl rand -hex 32)
 DATABASE_APP_PASSWORD=$(openssl rand -hex 32)
 DATABASE_MIGRATION_PASSWORD=$(openssl rand -hex 32)
 DATABASE_ADMIN_PASSWORD=$(openssl rand -hex 32)
+STRIPE_SECRET=$(openssl rand -hex 32)
+PAYMENT_KEY=$(openssl rand -hex 32)
 END
 ```
+
+`STRIPE_SECRET` and `PAYMENT_KEY` are made up here. With a real account, they are the ones that Stripe and the other company show you.
 
 Start the database, make the tables, and start the app:
 
@@ -103,6 +116,29 @@ curl --silent --cookie .env.ana "$APP/projects/$PROJECT/summary"
 ```json
 { "name": "Harbor", "minutes": "0", "unpaid": 0, "total": [] }
 ```
+
+## Change it
+
+**You change a file in `schema/`,** for example with one field more. Stop the app, and bring the database to the same state before you start again:
+
+```sh
+npx fw-dev migrate plan
+npx fw-dev migrate finish --name=my-change
+npx fw-dev migrate expand
+npx fw-dev start
+```
+
+`plan` writes what has to change into `migrations/next.json`, so you can read it first. `finish` gives this file its name, and `expand` changes the database.
+
+**You change code.** Stop the app and start it again. `npx fw-dev check` finds many mistakes without a start.
+
+**You run the tests.** They make databases of their own, and leave yours alone. This starts PostgreSQL and MariaDB with Podman, and removes both at the end. Type it in the folder of the clone, two above this one:
+
+```sh
+node scripts/check/databases/run.ts "examples/invoicing/tests/*.test.ts"
+```
+
+An app outside this clone names a server of its own. [The test kit](../../packages/public/testing/README.md) says how.
 
 ## Clean up
 
