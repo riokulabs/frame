@@ -61,7 +61,8 @@ const files = {
     export const counter = singleton("counter", { create: () => ({ count: 0 }) });
     let inHook;
     const all = async ({ data }) => ({
-      invoices: (await data.invoice.find({ sort: ["name"] })).records.map((one) => [one.name, "margin" in one]),
+      invoices: await Promise.all((await data.invoice.find({ sort: ["name"] })).records.map(
+        async (one) => [one.name, await tried(() => one.margin)])),
       projects: await namesIn(data, "project"),
     });
     export default definePlugin({ key: "survey", contributes: [
@@ -154,8 +155,8 @@ test("(S) a route that the app has opened reads as the role of the plugin alone,
   const { send, link, port } = await company(t);
   const ofPlugin = {
     invoices: [
-      ["First", false],
-      ["Kim's", false],
+      ["First", "access.field_denied"],
+      ["Kim's", "access.field_denied"],
     ],
     projects: "access.denied",
   };
