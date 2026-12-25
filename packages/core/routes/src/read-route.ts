@@ -21,6 +21,7 @@ import {
 } from "@unpublished/contracts";
 import { type AddressResult, placeholdersOf, type RouteAddress, readingMethods, readRouteAddress } from "./address.ts";
 import type { InputForm, InputPlace, QueryRules } from "./input.ts";
+import { limitForm, type RequestLimit, readRequestLimit } from "./limits/limits.ts";
 
 /** The merged schema of the app. */
 export type RoutedModel = Parameters<typeof makeCatalog>[0];
@@ -36,6 +37,7 @@ export interface KnownRoute {
   readonly asksWho: boolean;
   /** Only members with one of these. Without it, every member. */
   readonly roles?: readonly string[];
+  readonly limit?: RequestLimit;
   /** For the parts of the address. A placeholder without a field is any text. */
   readonly params: InputForm;
   readonly query: QueryRules;
@@ -66,9 +68,11 @@ function isText(value: unknown): value is string {
   return typeof value === "string";
 }
 
+export const limitText: Form = { expected: limitForm, fits: (value) => readRequestLimit(value) !== undefined };
 const forms = {
   from: { expected: '"anyone", or leave it out: then only members may call it', fits: (value) => value === "anyone" },
   roles: roleNames,
+  limit: limitText,
   who: {
     expected: '"optional", or leave it out: then the route does not hear who is signed in',
     fits: (value) => value === "optional",
@@ -159,6 +163,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     isOpen,
     asksWho: good.has("who"),
     ...(roles && { roles: [...roles] }),
+    ...limitIn(good.get("limit")),
     params: params ?? { fields: {} },
     query: { form: query, ignoresOthers: good.has("otherQuery") },
     ...(body && { body }),
@@ -226,6 +231,11 @@ function checkNames({ report, address, at, parts }: Omit<Change, "good">): void 
       known.set(name, place);
     }
   }
+}
+
+export function limitIn(text: unknown): { readonly limit?: RequestLimit } {
+  const limit = readRequestLimit(text);
+  return limit === undefined ? {} : { limit };
 }
 
 interface CheckedTexts {

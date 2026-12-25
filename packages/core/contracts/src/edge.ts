@@ -28,7 +28,11 @@ export interface EdgeAnswer {
 }
 
 /** The number of the request is not in it, because `http` knows that itself. */
-export type Failure = Pick<ActionFailure, "code"> & Partial<Omit<ActionFailure, "ok" | "code" | "request">>;
+export type Failure = Pick<ActionFailure, "code"> &
+  Partial<Omit<ActionFailure, "ok" | "code" | "request">> & {
+    /** With `limit.exceeded`: when the same request can pass. It is said in the header `Retry-After`. */
+    readonly retryAfterSeconds?: number;
+  };
 
 /** For one request. Whoever asks and the workspace are fixed, and the edge does not see them. */
 export interface EdgeContext extends PluginContext {

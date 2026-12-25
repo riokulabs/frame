@@ -164,19 +164,8 @@ test("an input that could change after the check never reaches the code", async 
 test("what is not built yet is refused before any code runs, and never left out", async () => {
   const app = appOf({ definitions: [low] });
   await assertNothingRan(app, async () => {
-    const answers = {
-      key: await app.run("note.low", good, { key: "k1" }),
-      dryRun: await app.runner.dryRun({
-        workspaceId: "A",
-        asker: ana,
-        cause: "request",
-        action: "note.low",
-        input: good,
-      }),
-    };
-    for (const [name, answer] of Object.entries(answers)) {
-      assert.equal(codeOf(answer), "action.not_available", name);
-    }
+    const request = { workspaceId: "A", asker: ana, cause: "request", action: "note.low", input: good } as const;
+    assert.equal(codeOf(await app.runner.dryRun(request)), "action.not_available");
   });
 });
 

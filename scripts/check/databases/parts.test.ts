@@ -17,12 +17,19 @@ test("the parts that CI runs have each file that needs a database, and each once
   assert.deepEqual(parts.flat().sort(), files.toSorted());
 });
 
-test("takes turns, whatever the order of the files, and without a part gives all", () => {
-  const files = ["d", "a", "c", "e", "b"];
-  assert.deepEqual(filesOf(files, "1/3"), ["a", "d"]);
-  assert.deepEqual(filesOf(files, "2/3"), ["b", "e"]);
-  assert.deepEqual(filesOf(files, "3/3"), ["c"]);
-  assert.deepEqual(filesOf(files, undefined), files);
+test("every machine divides the files in the same way, whatever their order, and each file is in one part", () => {
+  const files = ["a", "b", "c", "d", "e", "long", "new", "new too"];
+  const seconds = { a: 5, b: 5, c: 5, d: 5, e: 5, long: 9, gone: 50 };
+  for (const order of [files, files.toReversed()]) {
+    const parts = ["1/3", "2/3", "3/3"].map((part) => filesOf(order, part, seconds));
+    // Nobody has measured the new ones, so each counts 3. No part has much more to do than the others.
+    assert.deepEqual(parts, [
+      ["e", "long"],
+      ["a", "c", "new"],
+      ["b", "d", "new too"],
+    ]);
+    assert.deepEqual(filesOf(order, undefined, seconds), order);
+  }
 });
 
 test("refuses a part that is none, because its files would run nowhere", () => {

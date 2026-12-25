@@ -113,8 +113,12 @@ export const noReply = defineHook("legal.no-reply", {
 37. The key is saved in the transaction of the action, with the hash of the input and later the answer. A secret that `secretOutput` names is not kept with it (RFC 39 rule 31): a repeat gives `request.replay_unavailable`. So a failed action leaves none.
 38. The hash is made as in RFC 13 rule 31 from the values and the version that came in, before any hook.
 39. Step 8 first deletes a row older than 24 hours, but never for a request whose `cause` is `job`, in the same transaction and with the same wait, so `claim` does not find it. If somebody else is saving the same key, step 8 waits for up to 2 seconds. If that one was saved, its answer is given. If it failed, this one goes on. After 2 seconds, the answer is `request.in_progress`.
-40. If step 5, 6 or 7 fails for a request with a key, the key is looked at once more, with the same wait, before the caller hears of it. So nobody reads "refused" about a reply that has just been saved by their first request. After `database.outcome_unknown`, it is looked at in the same way, within the time that is left. If the answer is there, it is given. If not, or without a key, the answer is `system.outcome_unknown` (S-052.1).
-41. A saved answer is given only after steps 1 to 3, and is cut by rule 43 with the rights of now.
+40. If a request with a key fails at step 5 or any later one, the key is looked at once more, with the same wait, before the caller hears of it. So nobody reads "refused" about a reply that has just been saved by their first request. The two answers that come from the key itself, `request.in_progress` and `request.key_reused`, are told at once, without a second look. After `database.outcome_unknown`, it is looked at in the same way, within the time that is left. If the answer is there, it is given. If not, or without a key, the answer is `system.outcome_unknown` (S-052.1).
+
+    The key is also looked at before a limit refuses a request to a route ([RFC 60](./0060-around.md), "Limits").
+41. A saved answer is given only after steps 1 to 3, and is cut by rule 43 with the rights of now. A state in it stays as it was then.
+
+    The answer of a route (RFC 58) is kept as the route gave it, with its status and its headers, before a rule around the route adds anything (RFC 60). At a repeat, that rule runs again. Nobody knows which record a part of it is about, so it cannot be cut. It is given again as a whole, if the caller may still read each record that the request names. Otherwise, a repeat gives `request.replay_unavailable`. It gives that too if the answer set a cookie or is too large: neither is kept. Too large is more than 1 MB (1,048,576 bytes) of what would be saved, which is the status, the headers and the body as one JSON text in UTF-8.
 
 ### The answer
 
@@ -400,6 +404,8 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 
 ## Changes
 
+- 2026-12-25, rule 40: the key is looked at before a limit refuses too. Otherwise, whoever waits as long as a limit per day tells them to comes back when the key has ended, and the action runs a second time.
+- 2026-12-25, rules 40 and 41: every failure from step 5 on looks at the key once more, because the first request can be saved at any moment until then. And what is kept of the answer of a route.
 - 2026-12-23, rules 55 and 56, and `fix`: an error says how to fix it (DEV-01), also to a program. The types that an edge sees stand in `contracts`.
 - 2026-12-23, by RFC 37: `faults`, `more` and `current` in a failure. `checkInput` knew what was expected, and `runAction` passed on only the names.
 - 2026-12-23, by RFC 30: `ActionFailure` has `request` in place of `number`. The text of rule 34 never reaches the log.

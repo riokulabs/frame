@@ -2,8 +2,9 @@
 import type { AroundAnswer, AroundCode, AroundInput, Failure, RouteData, RouteVisitor } from "@unpublished/contracts";
 import { readingMethods } from "../address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
+import { type LimitedRequest, TakenPlaces } from "../limits/limits.ts";
 import type { FoundRoute } from "../router.ts";
-import { lacksScope, never, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
+import { checkCaller, lacksScope, never, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
 import type { KnownRule } from "./read-rule.ts";
 import { covers } from "./rule-address.ts";
 
@@ -21,6 +22,8 @@ export interface RuledRun extends RouteRun {
   readonly rules: readonly KnownRule[];
   /** The ID of the company, if the caller is known. */
   readonly workspace?: string;
+  readonly counts: LimitedRequest["counts"];
+  readonly who: LimitedRequest["who"];
   /** When the request came. */
   readonly now: string;
   /** What the caller hears of this error. If it is a mistake in the code, it goes into the log too. */
@@ -31,13 +34,18 @@ export interface RuledRun extends RouteRun {
   keepingIgnored(rule: KnownRule): void;
 }
 
-/** Nobody may take this for "nothing has changed", as they may every other refusal. */
 const unknown = "system.outcome_unknown";
+/**
+ * Nobody may take one of these for "nothing has changed", as they may every other refusal. The last two are about an
+ * earlier request with the same repeat key.
+ */
+const maybeSaved = new Set([unknown, "request.in_progress", "request.replay_unavailable"]);
 const saysNo = (outcome: RuledOutcome): boolean =>
-  outcome.failure === undefined ? outcome.status >= 400 : outcome.failure.code !== unknown;
+  outcome.failure === undefined ? outcome.status >= 400 : !maybeSaved.has(outcome.failure.code);
+const limitOfOpenRoute = { most: 60, milliseconds: 60_000 };
 
 /** It never rejects. */
-export function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOutcome> {
+export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOutcome> {
   const { route, path } = found;
   // Without a caller who may ask at all, a route for members refuses by itself, and no rule hears of it.
   const isKnown = route.isOpen || (run.caller !== undefined && !lacksScope(route, run.caller));
@@ -48,8 +56,29 @@ export function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOut
     return route.handle(input);
   };
   const visitor = once(async () => run.caller?.visitor());
-  const answerOfRoute = () =>
-    runRoute({ ...found, route: { ...route, handle } }, run).catch((error) => ({ failure: run.failed(error) }));
+  const rights = once(async () => {
+    for (const { roles } of rules) {
+      await checkRoles(roles, found, run);
+    }
+    if (!route.isOpen) {
+      await checkCaller(route, run.caller);
+    }
+  });
+  const places = new TakenPlaces({ counts: run.counts, workspace: run.workspace, who: run.who });
+  const answerOfRoute = async (): Promise<RuledOutcome> => {
+    try {
+      if (route.limit !== undefined && !route.isOpen) {
+        places.take({ name: route.name, limit: route.limit });
+      }
+    } catch (error) {
+      return { failure: run.failed(error) };
+    }
+    const ruled = { ...found, route: { ...route, handle } };
+    const outcome = await runRoute(ruled, run).catch((error) => ({ failure: run.failed(error) }));
+    // At a repeat the code of the route does not run. Its change is saved all the same.
+    hasBegun ||= !saysNo(outcome);
+    return outcome;
+  };
   const outcomeFrom = (index: number): Promise<RuledOutcome> => {
     if (run.life.isOver) {
       // Whoever asked is gone, or was told to try again. A change that starts now would be made twice.
@@ -63,11 +92,21 @@ export function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOut
           found,
           run,
           visitor,
+          rights,
+          places,
           inner: () => outcomeFrom(index + 1),
           // Whoever hears "unexpected" may take it for "nothing happened".
           lateCode: () => (hasBegun && !readingMethods.includes(route.address.method) ? unknown : "system.unexpected"),
         });
   };
+  if (route.isOpen) {
+    // Before all rules, and for good, so that a stranger cannot keep the code of rules at work without end.
+    try {
+      places.take({ name: route.name, limit: route.limit ?? limitOfOpenRoute, isKept: true });
+    } catch (error) {
+      return { failure: run.failed(error) };
+    }
+  }
   return outcomeFrom(0);
 }
 
@@ -84,6 +123,9 @@ interface RuleRun {
   readonly found: FoundRoute;
   readonly run: RuledRun;
   visitor(): Promise<RouteVisitor | undefined>;
+  /** Throws for whoever may not call the route, also because of a later rule. It asks only once. */
+  rights(): Promise<void>;
+  readonly places: TakenPlaces;
   /** The later rules and the route. */
   inner(): Promise<RuledOutcome>;
   /** For an error of the rule after `next`. */
@@ -91,20 +133,53 @@ interface RuleRun {
 }
 
 async function runRule(options: RuleRun): Promise<RuledOutcome> {
-  const { run, inner } = options;
-  const { roles, code } = options.rule;
+  const { found, run, inner, places, rule } = options;
+  const { roles, limit, code } = rule;
+  const input = once(() => inputFor(options));
   try {
-    if (roles !== undefined) {
-      await checkRoles(roles, options);
+    await checkRoles(roles, found, run);
+    if (limit !== undefined) {
+      const sharedBy = await sharedByOf(options, input);
+      places.take({ name: rule.id, limit, ...(sharedBy !== undefined && { sharedBy }) });
     }
-    return code === undefined ? inner() : await orRefusal(() => runCode(code, options));
+    return code === undefined ? inner() : await orRefusal(() => runCode(code, options, input));
   } catch (error) {
     return { failure: run.failed(error, options.rule) };
   }
 }
 
-async function checkRoles(roles: readonly string[], { found, run: { caller } }: RuleRun): Promise<void> {
-  if (caller === undefined || found.route.isOpen) {
+/** Nothing if the request counts for its caller. */
+async function sharedByOf(
+  { rule: { by }, run: { workspace }, rights }: RuleRun,
+  input: () => Promise<AroundInput>,
+): Promise<string | undefined> {
+  // Where nobody is signed in, all strangers together are no company: one could use up what the others have.
+  if (by === undefined || (by === "company" && workspace === undefined)) {
+    return undefined;
+  }
+  await rights(); // Before the place is taken: it is missing for others as long as somebody without the right holds it.
+  if (by === "company") {
+    return `company ${workspace}`;
+  }
+  const given = await by(await input());
+  if (given === undefined || given === null || given === "") {
+    return undefined;
+  }
+  if (typeof given !== "string") {
+    throw new UnsendableAnswer('gave something else than a text in "by"', "return a text, or nothing.");
+  }
+  return `text ${given}`;
+}
+
+async function checkRoles(
+  roles: readonly string[] | undefined,
+  { route }: FoundRoute,
+  { caller }: RuledRun,
+): Promise<void> {
+  if (roles === undefined) {
+    return;
+  }
+  if (caller === undefined || route.isOpen) {
     throw new RouteRefusal({ code: "auth.required" }); // An open route has nobody whose roles could count.
   }
   const own = await caller.roles();
@@ -114,9 +189,9 @@ async function checkRoles(roles: readonly string[], { found, run: { caller } }: 
 }
 
 /** Throws what fails before `next`. */
-async function runCode(code: AroundCode, options: RuleRun): Promise<RuledOutcome> {
+async function runCode(code: AroundCode, options: RuleRun, inputOf: () => Promise<AroundInput>): Promise<RuledOutcome> {
   const { run, inner } = options;
-  const input = await inputFor(options);
+  const input = await inputOf();
   let later: Promise<{ readonly outcome: RuledOutcome; readonly shown: AroundAnswer }> | undefined;
   let hasEnded = false;
   // It never throws by itself, only through its promise: called from a timer, an error would end the whole app.

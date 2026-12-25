@@ -1,5 +1,5 @@
 // The checks before a route of the app gets a request. They are those before an edge, and an open route needs fewer.
-import type { EdgeAnswer, EdgeRequest, Failure } from "@unpublished/contracts";
+import type { ActionAnswer, EdgeAnswer, EdgeRequest, Failure } from "@unpublished/contracts";
 import type { OwnAnswer } from "../answer/answer.ts";
 import type { ReadRequest } from "../request/request.ts";
 import type { SiteRefusal } from "./cross-site.ts";
@@ -13,10 +13,17 @@ export interface RouteMember<Asker> {
 }
 /** What came behind the address. */
 export interface RouteRequest extends Pick<EdgeRequest, "query"> {
-  /** What stands in `Idempotency-Key`. */
+  /** What stands in `Idempotency-Key`, without its quotes. An empty text is none that counts, and gets a refusal. */
   readonly repeatKey?: string;
   /** Throws for an answer that cannot be sent. A route that changes records has to know that before they are saved. */
   check(answer: EdgeAnswer): void;
+  /**
+   * Each change goes through this. If the request is broken off after it, whoever asked hears that nobody knows the
+   * outcome. For a request that is over, it begins nothing and never ends.
+   */
+  run<Answer extends ActionAnswer>(action: string, begin: () => Promise<Answer>): Promise<Answer>;
+  /** The address that is counted. Throws if nobody can know it. */
+  sender(): string;
   hasBody(): Promise<boolean>;
   json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
 }

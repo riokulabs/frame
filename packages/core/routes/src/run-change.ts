@@ -11,6 +11,8 @@ export interface RouteChanges {
   /** Before anybody reads what was sent. */
   refusalFor(action: string): Promise<ActionFailure | undefined>;
   run(action: string, input: object, change: RouteFunction): Promise<ActionAnswer>;
+  /** Whether the request has a repeat key, so that its answer is saved. */
+  readonly isRepeatable: boolean;
   /** Throws for an answer that the server cannot send. */
   check(answer: RouteAnswer): void;
 }
@@ -50,7 +52,12 @@ export async function runChange(
       changes.check(made);
       answer = made;
       // Whoever hears "no" has to know that nothing has changed.
-      return made.status >= 400 ? { ok: false, code: saidNo, message: "" } : undefined;
+      if (made.status >= 400) {
+        return { ok: false, code: saidNo, message: "" };
+      }
+      // A cookie can be a secret, such as a sign-in, and no secret is kept.
+      const isKept = changes.isRepeatable && made.headers["set-cookie"] === undefined;
+      return { ok: true, ...(isKept && { answer: JSON.stringify(made) }) };
     } catch (error) {
       unsendable = { error };
       return { ok: false, code: "system.unexpected", message: "" }; // Nobody hears this: the error itself is thrown below.
@@ -58,6 +65,9 @@ export async function runChange(
   };
   const { params, query, body } = inputs;
   const ended = await changes.run(action, Object.assign({}, params, query, body), change);
+  if (ended.ok && ended.repeated) {
+    return JSON.parse(String(ended.output["answer"])); // This file wrote it.
+  }
   if ((ended.ok || ended.code === saidNo) && answer !== undefined) {
     return answer;
   }

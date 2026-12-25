@@ -2,17 +2,20 @@
 
 import type { Principal } from "@unpublished/access";
 import type { RunnerOptions } from "@unpublished/actions";
-import type { RecordValues, Seen } from "@unpublished/contracts";
-import { DataError, type NamedRecord } from "@unpublished/data";
+import type { Json, RecordValues, Seen } from "@unpublished/contracts";
+import { DataError, type NamedRecord, type RequestKey } from "@unpublished/data";
 import { changed, collectionIn, mayRead, type Rules, readableIn } from "./change.ts";
 import type { Kept } from "./help-desk.ts";
 
 type Place = Pick<NamedRecord, "collection" | "id">;
 const isAt = (place: Place) => (record: Kept) => record.collection === place.collection && record.id === place.id;
 
+const nameOf = ({ caller, action, key }: RequestKey) => JSON.stringify([caller, action, key]);
+
 /** `kept` always has the records of now, each in its place. */
 export function storeInMemory(rules: Rules, kept: Kept[]): RunnerOptions["data"] {
   const older: Kept[] = [];
+  const answers = new Map<string, { inputHash: string; answer: Json }>();
   let last: Promise<unknown> = Promise.resolve();
 
   function save(written: readonly Kept[]): void {
@@ -29,13 +32,32 @@ export function storeInMemory(rules: Rules, kept: Kept[]): RunnerOptions["data"]
         const record = kept.find(isAt(one));
         return record !== undefined && mayRead(rules, one.readers, record) ? [] : [index];
       }),
+    read: (_: string, readers: readonly Principal[]) => {
+      const versionsOf = (place: Place) => [...older, ...kept].filter(isAt(place));
+      return beginner(rules, versionsOf, [])({ newId: () => "" }).part({ by: {} }, readers).data;
+    },
+    /** Kept until the help desk stops. */
+    answerOf: async (_: string, key: RequestKey) => answers.get(nameOf(key)),
     /** One after the other, so two changes of one version never both succeed. */
     attempt: (workspaceId: string, work: (attempt: object) => Promise<unknown>) => {
       const run = async () => {
         const written: Kept[] = [];
         const versionsOf = (place: Place) => [...older, ...kept, ...written].filter(isAt(place));
-        const answer = await work({ at: { workspaceId }, begin: beginner(rules, versionsOf, written) });
+        let keep = () => {};
+        let sent = "";
+        const answer = await work({
+          at: { workspaceId },
+          claimKey: async (key: RequestKey, inputHash: string) => {
+            sent = inputHash;
+            return answers.has(nameOf(key)) ? "there" : "new";
+          },
+          saveAnswer: async (key: RequestKey, saved: Json) => {
+            keep = () => answers.set(nameOf(key), { inputHash: sent, answer: saved });
+          },
+          begin: beginner(rules, versionsOf, written),
+        });
         save(written);
+        keep();
         return answer;
       };
       const own = last.then(run);

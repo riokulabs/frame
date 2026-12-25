@@ -1,6 +1,6 @@
 // Lets a route of the app answer one request that passed the checks.
 import type { EdgeAnswer, Failure } from "@unpublished/contracts";
-import { checkAnswer, problemOf } from "../answer/answer.ts";
+import { checkAnswer, type Exchange, problemOf } from "../answer/answer.ts";
 import type { PassedToRoute, RouteOutcome, RouteRequest } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import { isGone } from "./call-edge.ts";
@@ -9,13 +9,15 @@ import type { RunningRequest } from "./running-requests.ts";
 interface RouteOptions {
   readonly limits: BodyLimits;
   readonly signInCookies: readonly string[];
+  readonly senderOf: (exchange: Exchange) => string;
 }
 
 export async function callRoute<Asker>(
   { request, call, member, headers: added }: PassedToRoute<Asker>,
   running: RunningRequest,
-  { limits, signInCookies }: RouteOptions,
+  options: RouteOptions,
 ): Promise<void> {
+  const { signInCookies } = options;
   const { number, exchange } = running;
   const { signal } = exchange;
   const rules = { signInCookies, added, routes: [] };
@@ -26,7 +28,8 @@ export async function callRoute<Asker>(
   };
   let outcome: RouteOutcome | undefined;
   try {
-    outcome = await untilLeft(call, signal, () => call.answer(requestFor(request, running, limits, check), member));
+    const received = requestFor(request, running, { ...options, check });
+    outcome = await untilLeft(call, running, () => call.answer(received, member));
     if (running.isBrokenOff) {
       return; // It has another answer already, or none.
     }
@@ -52,14 +55,15 @@ export async function callRoute<Asker>(
  */
 function untilLeft(
   call: Pick<PassedToRoute<unknown>["call"], "end">,
-  signal: AbortSignal,
+  running: RunningRequest,
   answer: () => Promise<RouteOutcome>,
 ): Promise<RouteOutcome> {
+  const { signal } = running.exchange;
   return new Promise((resolve, reject) => {
     const leave = () => {
       call.end("left");
       // Nobody reads it, but a program that ended its own request still waits until there is an answer.
-      resolve({ failure: { code: "system.busy" } });
+      resolve({ failure: { code: running.codeIfOver } });
     };
     if (signal.aborted) {
       leave();
@@ -83,17 +87,20 @@ async function giveUp(outcome: RouteOutcome | undefined): Promise<void> {
 
 function requestFor(
   { method, query }: PassedToRoute<unknown>["request"],
-  { exchange }: RunningRequest,
-  limits: BodyLimits,
-  check: RouteRequest["check"],
+  running: RunningRequest,
+  { limits, senderOf, check }: RouteOptions & Pick<RouteRequest, "check">,
 ): RouteRequest {
+  const { exchange } = running;
   const { bytes, json } = bodyOf(exchange.incoming, limits, () => exchange.goOn());
   const { "content-length": length, "transfer-encoding": pieces, "idempotency-key": given } = exchange.incoming.headers;
   const key = Array.isArray(given) ? given[0] : given; // The server refuses a request that has it twice.
   return {
     query,
     check,
-    ...(key !== undefined && { repeatKey: key }),
+    ...(key !== undefined && { repeatKey: withoutQuotes(key) }),
+    run: (action, begin) =>
+      exchange.signal.aborted ? new Promise(() => {}) : running.run(action, key !== undefined, begin),
+    sender: () => senderOf(exchange),
     async hasBody() {
       if (length !== undefined || pieces !== undefined) {
         return pieces !== undefined || Number(length) > 0;
@@ -104,6 +111,12 @@ function requestFor(
     },
     json: () => outcomeOf(json()),
   };
+}
+
+/** `"k1"` and `k1` are one key, as over REST. Empty for a text that is neither. */
+function withoutQuotes(header: string): string {
+  const inQuotes = /^"((?:[ !#-[\]-~]|\\["\\])*)"$/.exec(header)?.[1];
+  return inQuotes?.replace(/\\(.)/g, "$1") ?? /^[!#-[\]-~]+$/.exec(header)?.[0] ?? "";
 }
 
 /** A body that cannot be taken is a refusal that the caller hears. Everything else that fails is thrown on. */

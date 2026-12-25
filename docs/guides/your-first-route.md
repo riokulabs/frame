@@ -10,7 +10,6 @@ A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it 
 
 - **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names `@unpublished/…` and `fw-dev` will change.
 - **A route of your own only reads your records.** One that changes them comes next. Until then, [an action](./write-an-action.md) does that.
-- **An open route runs only in development.** In production, the app does not start with one yet, because nothing limits how often it is called.
 - **There is no license.** You may read the code, but not use it ([README](../../README.md)).
 
 ## Before you begin
@@ -71,7 +70,7 @@ export const hello = route("GET /hello/:name", {
 ```
 
 - The method and the address stand in one text. `:name` is a part that can be anything, and your editor knows `params.name` from it.
-- `from: "anyone"` opens the route to people without an account. Without this line, only members of the app get in.
+- `from: "anyone"` opens the route to people without an account. Without this line, only members of the app get in. Each sender can call it 60 times a minute. `limit: "10 per hour"` beside it says something else, and works on any route.
 - What `handle` returns is the answer: a text as it is, anything else as JSON.
 
 You name the file nowhere else. The app finds each route that a file in `routes/` exports.
@@ -96,7 +95,7 @@ npx fw-dev start
 warning route.open
   Anybody can call these routes, also without a sign-in: GET /hello/:name.
   Where: routes/hello.ts
-  Fix: take out from: "anyone" where only members should get in. In production, the app does not start with them yet.
+  Fix: take out from: "anyone" where only members should get in.
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 hello is running at http://localhost:3000, after 0.4 seconds

@@ -6,7 +6,7 @@ import { statusOf } from "./status.ts";
 export const headersOfAll = { "x-content-type-options": "nosniff", "cache-control": "no-store" };
 
 /** What is shown beside the code, the message and the `fix` of the table. A new property of a failure has to be decided here. */
-const shown: Readonly<Record<Exclude<keyof Failure, "code" | "message" | "fix">, true>> = {
+const shown: Readonly<Record<Exclude<keyof Failure, "code" | "message" | "fix" | "retryAfterSeconds">, true>> = {
   fields: true,
   faults: true,
   more: true,
@@ -16,7 +16,7 @@ const shown: Readonly<Record<Exclude<keyof Failure, "code" | "message" | "fix">,
   action: true,
 };
 
-const retryAfterSeconds = "1";
+const fewestSeconds = 1;
 
 /** An answer of `http` itself. */
 export interface OwnAnswer extends EdgeAnswer {
@@ -44,7 +44,9 @@ export function problemOf(failure: Failure, { request, everyActionHadKey = false
       ...headersOfAll,
       "content-type": "application/problem+json",
       ...(status === 401 ? { "www-authenticate": "Bearer" } : {}),
-      ...(retry && (status === 429 || status === 503) ? { "retry-after": retryAfterSeconds } : {}),
+      ...(retry && (status === 429 || status === 503)
+        ? { "retry-after": String(failure.retryAfterSeconds ?? fewestSeconds) }
+        : {}),
     },
     body: JSON.stringify({ title: message, status, code, fix, request, retry, ...Object.fromEntries(more) }),
   };

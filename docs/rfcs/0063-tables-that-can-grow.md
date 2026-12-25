@@ -51,6 +51,8 @@ Each change of a record writes about 1.4 KB of history: who, when, which fields,
 
 What stays in one piece: the trash, given IDs and repeat keys. They end after days, their rows are few, and small steps are enough.
 
+**Old repeat keys go each night.** The app deletes the rows of `sys_request_key` that are older than 25 hours by the clock of the database, at most 1,000 in one transaction, until none is left. With them go the saved answers, which can hold personal data. A key counts for 24 hours (RFC 23 rule 35). The hour more is for a repeat that waits, and for a server whose clock is behind: otherwise the action could run a second time. It leaves the keys of jobs that are still kept: those whose key is the ID of a row in `sys_job`, alone or before a colon (RFC 43 rule 41).
+
 ## 2. Events
 
 - **What code emits stands in the history:** `sys_commit` gets a column `events`. `sys_outbox` goes. BEH-02 still holds: whatever has to happen next is saved with the change, as a job or in `sys_feed_open`. So each change writes one row less, and an event is kept as long as the change that it belongs to.

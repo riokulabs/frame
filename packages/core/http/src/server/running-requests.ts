@@ -35,7 +35,16 @@ export class RunningRequest {
     this.exchange = exchange;
   }
 
-  async run(action: string, hasKey: boolean, begin: () => Promise<ActionAnswer>): Promise<ActionAnswer> {
+  /** For whoever gets no answer of the code any more. Only "busy" says that nothing was begun. */
+  get codeIfOver(): string {
+    return this.actions.length > 0 ? unknown : "system.busy";
+  }
+
+  async run<Answer extends ActionAnswer>(
+    action: string,
+    hasKey: boolean,
+    begin: () => Promise<Answer>,
+  ): Promise<Answer> {
     this.everyActionHadKey &&= hasKey;
     this.actions.push(action);
     let maySave = false;
@@ -58,8 +67,10 @@ export class RunningRequest {
     if (exchange.hasBegun) {
       exchange.cut();
     } else if (!exchange.isCut) {
-      const code = this.actions.length > 0 ? unknown : "system.busy";
-      const answer = problemOf({ code }, { request: this.number, everyActionHadKey: this.everyActionHadKey });
+      const answer = problemOf(
+        { code: this.codeIfOver },
+        { request: this.number, everyActionHadKey: this.everyActionHadKey },
+      );
       const headers = { ...answer.headers, ...this.headers };
       exchange.send({ ...answer, headers }).catch(() => exchange.cut());
     }

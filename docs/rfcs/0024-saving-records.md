@@ -118,7 +118,7 @@ async run(ctx, input) {
 
 ### Events and limits
 
-43. `events` of the row in `sys_commit` holds the events that code and transitions named, and is an empty list without any. Each is `{ event, record, version, part }`: its name, the ID of a record of its collection, the version that this one has at the end, and the place in `parts` of whoever emitted it. It holds no values: whoever hears of it reads the record, with their own rights (S-060.2). `created`, `updated`, `deleted` and `restored` are not in it: whoever fills the feed makes them from `sys_change`.
+43. `events` of the row in `sys_commit` holds the events that code and transitions named, and is an empty list without any. Each is `{ event, record, version, part }`: its name, the ID of a record of its collection, the version that this one has at the end, and the place in `parts` of whoever emitted it. It holds no values: whoever hears of it reads the record, with their own rights (S-060.2). One action, with all that it calls, names at most 1,000 of them. The next one gives `action.failed`, so that a loop with a mistake writes no endless row. `created`, `updated`, `deleted` and `restored` are not in it: whoever fills the feed makes them from `sys_change`.
 44. At most 500 records are changed in one action, each counted once, with all that hooks and called actions change. The next one gives `data.too_many_records`.
 45. `fill` of RFC 19 takes the same path without rules 5 to 14, 18, 19 and 44, and without hooks. It writes the cause `migration`, and raises `version` alone.
 46. For a dry run, rule 16 holds in the same way. `data` gives what rules 33 to 43 would have written, with the events that the feed would make from `sys_change` (S-051.5), and writes everything before the transaction is undone.
@@ -316,6 +316,7 @@ export interface RequestKey {
   readonly action: string;
   readonly key: string;
   readonly ofJob: boolean; // the request has the cause `job`: rule 52
+  readonly now: string; // when the request came: all three functions count the 24 hours from it
 }
 export interface Attempt {
   readonly at: At; // for the roles of the caller, read again
@@ -464,6 +465,7 @@ The marks were written before the first run:
 
 ## Changes
 
+- 2026-12-25, rule 43: at most 1,000 events in one action. Rule 52: `RequestKey` has `now`, so that all three functions count the 24 hours from one time.
 - 2026-12-23, rule 9: what holds for a transition. A grant for one cannot name fields, so testing them would refuse each transition that requires a field.
 - 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
 - 2026-12-23, rule 52: the row of a job has no end of 24 hours, as in RFC 23.

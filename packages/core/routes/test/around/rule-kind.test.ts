@@ -38,6 +38,7 @@ test("a rule that would do nothing at the address of a plugin is refused, and on
   }
   for (const name of ["*", "/api/*", "/:any/:version/*", "POST *"]) {
     assert.deepEqual(said(around(name, { roles: ["owner"] })), would(name));
+    assert.deepEqual(said(around(name, { limit: "100 per minute" })), would(name));
     assert.deepEqual(said(around(name, code)), would(name).slice(1));
   }
   assert.deepEqual([...said(around("/api", { roles: ["owner"] })), ...said(around("/apis/*", code))], []);
@@ -53,7 +54,11 @@ test("a rule with an address that no route can have, an unknown role or nothing 
     written("/a"),
     written("/a", {}),
     written("/a", { roles: [] }),
-    written("/a", { limit: "60 per minute" }),
+    ...["10 per fortnight", "0 per hour", "10/min", "-1 per minute", " 1 per day", 10].map((limit) =>
+      written("/a", { limit }),
+    ),
+    written("/a", { by: "company" }),
+    written("/a", { limit: "10 per hour", by: "everybody" }),
     written("/a", code, code),
   ]) {
     assert.equal(said(wrong).length, 1, JSON.stringify(wrong));
