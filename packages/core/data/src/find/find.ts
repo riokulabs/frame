@@ -2,7 +2,7 @@
 
 export { columnsOf } from "./columns.ts";
 export { findingIn, hidden, withHidden } from "./in-code.ts";
-export { type Asking, type Finder, makeFinder, readableBy } from "./make-finder.ts";
+export { type Asking, type BearersIn, type Finder, makeFinder, readableBy } from "./make-finder.ts";
 export { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
 export { namesIn, sortPart } from "./names.ts";
 export { pageOf, valueFrom } from "./page.ts";

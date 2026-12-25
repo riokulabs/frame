@@ -14,7 +14,9 @@ const longestMs = 1000;
 export interface Reading {
   /** One question after another. One that fails ends the transaction, and the next one gets a new one. */
   read: Calls["read"];
-  /** The request has its answer. From then on each question rejects. */
+  /** Once the questions before it have their answers, the transaction ends. The next one sees what was saved meanwhile. */
+  renew(): Promise<void>;
+  /** The request has its answer. The question that runs comes to its end, and from then on each one rejects. */
   end(): void;
 }
 
@@ -100,9 +102,13 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
       last = answer.catch(() => {});
       return answer;
     },
+    async renew() {
+      last = last.then(letGo);
+      await last;
+    },
     end() {
       isOver = true;
-      letGo();
+      void last.then(letGo);
     },
   };
 }

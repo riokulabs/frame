@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { type TestContext, test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, kim, started, stranger, tom } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
@@ -152,13 +153,14 @@ test("two hundred requests of two members at once each get only what is theirs",
   );
 });
 
-test("(S) a right that ends in the middle of a request is gone for the next question", async (t) => {
+test("(S) a right that ends while a route does something else is gone for its next question", async (t) => {
   const { send, said, tell, database, workspace } = await company(t);
   const answer = send("GET", "/slow", { as: tom });
   await said("waiting", "stdout");
   await database.transaction(workspace, ({ build, run }) =>
     run(build.deleteFrom("sys_member_role").where("workspace_id", "=", workspace).where("role", "=", "worker")),
   );
+  await pause(50); // Its transaction ends once it has asked nothing for 20 milliseconds.
   tell("goOn");
   assert.deepEqual(codeOf(await answer), [403, "access.denied"]);
 });
