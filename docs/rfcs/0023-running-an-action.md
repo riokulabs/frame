@@ -318,21 +318,21 @@ packages/core/actions/src/run/
 
 ## Errors
 
-| Code                     | When                              | What the caller can do                                                                                                   |
-| ------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `action.refused`         | Rule 23                           | Read the message of the hook or action                                                                                   |
-| `action.hook_failed`     | Rules 21 and 24                   | Tell the operator, who finds the reason in the report                                                                    |
-| `action.failed`          | Rules 31, 34 and 42               | Tell the operator the number                                                                                             |
-| `action.undeclared`      | Rule 30                           | For the developer: add it to the definition                                                                              |
-| `action.too_deep`        | Rule 32                           | For the developer: find the circle                                                                                       |
-| `action.forbidden`       | Rule 44                           | Nothing                                                                                                                  |
-| `approval.not_available` | Rule 44                           | An agent cannot change anything yet, also with a small change: its person does it. On the command line: do it in the app |
-| `request.invalid`        | Rule 35                           | Send a key of 1 to 190 characters                                                                                        |
-| `action.invalid_hook`    | Rules 17, 18 and 52, at the start | For the developer: correct the hook                                                                                      |
-| `request.key_reused`     | Rule 7                            | Take a new key for a new request                                                                                         |
-| `request.in_progress`    | Rule 39                           | Ask again with the same key                                                                                              |
-| `action.too_slow`        | Rule 10                           | Make the action do less at once, or do part of it later                                                                  |
-| `system.busy`            | Rule 26                           | Ask again with the same key                                                                                              |
+| Code                     | When                                    | What the caller can do                                                                                                   |
+| ------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `action.refused`         | Rule 23                                 | Read the message of the hook or action                                                                                   |
+| `action.hook_failed`     | Rules 21 and 24                         | Tell the operator, who finds the reason in the report                                                                    |
+| `action.failed`          | Rules 31, 34 and 42, and RFC 11 rule 52 | Tell the operator the number                                                                                             |
+| `action.undeclared`      | Rule 30                                 | For the developer: add it to the definition                                                                              |
+| `action.too_deep`        | Rule 32                                 | For the developer: find the circle                                                                                       |
+| `action.forbidden`       | Rule 44                                 | Nothing                                                                                                                  |
+| `approval.not_available` | Rule 44                                 | An agent cannot change anything yet, also with a small change: its person does it. On the command line: do it in the app |
+| `request.invalid`        | Rule 35                                 | Send a key of 1 to 190 characters                                                                                        |
+| `action.invalid_hook`    | Rules 17, 18 and 52, at the start       | For the developer: correct the hook                                                                                      |
+| `request.key_reused`     | Rule 7                                  | Take a new key for a new request                                                                                         |
+| `request.in_progress`    | Rule 39                                 | Ask again with the same key                                                                                              |
+| `action.too_slow`        | Rule 10                                 | Make the action do less at once, or do part of it later                                                                  |
+| `system.busy`            | Rule 26                                 | Ask again with the same key                                                                                              |
 
 `decimal.rounding_needed` and `money.currency_mismatch` from code reach the caller as they are (RFC 34 rule 24). So does `settings.not_set_up` (RFC 10 rule 47), with the message of that rule, which names the plugin and the setting: somebody can set it up.
 
