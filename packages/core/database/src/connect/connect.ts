@@ -13,6 +13,7 @@ import {
   unavailable,
 } from "../transaction/transaction.ts";
 import { type AppPool, appPoolOver, type PoolWithSpare } from "./app-pool.ts";
+import type { Place } from "./fair-queue.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
@@ -84,9 +85,10 @@ export interface Connection {
 export interface Pool {
   /**
    * Runs `run` with a connection that nobody else uses meanwhile. Whoever gets none within 2 seconds hears whether the
-   * server answers (rule 5). It runs again when it threw an error of `notBegun`. `signal` ends only the waiting.
+   * server answers (rule 5). It runs again when it threw an error of `notBegun`. `signal` ends only the waiting. While too
+   * much is asked, whoever comes new waits 0.2 seconds at most. `place` says whose turn it takes.
    */
-  use<T>(run: (connection: Connection) => Promise<T>, signal?: AbortSignal): Promise<T>;
+  use<T>(run: (connection: Connection) => Promise<T>, signal?: AbortSignal, place?: Place): Promise<T>;
   close(signal?: AbortSignal): Promise<void>;
 }
 

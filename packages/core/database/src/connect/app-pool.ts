@@ -23,12 +23,12 @@ export interface AppPool extends Pool {
 export function appPoolOver(pool: PoolWithSpare): AppPool {
   let check: CheckBeforeUse | undefined;
   return {
-    async use(run, signal) {
+    async use(run, signal, place) {
       const checking = check?.();
       if (checking !== undefined) {
         await checking;
       }
-      return pool.use(run, signal);
+      return pool.use(run, signal, place);
     },
     checkBeforeUse(next) {
       check = next;

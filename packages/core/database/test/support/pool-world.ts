@@ -72,11 +72,14 @@ export function world(t: TestContext, max = 2, options: Parameters<typeof poolOv
     }
     throw unavailable(now === "refuses" ? undefined : now);
   };
-  const pool = poolOver(connect, make(), { max, onState: (state) => reports.push(state), ...options });
+  let elapsed = 0;
+  const clock = () => elapsed;
+  const pool = poolOver(connect, make(), { max, now: clock, onState: (state) => reports.push(state), ...options });
   /** Lets `ms` pass in small steps, so that what waits for a promise goes on in between. */
   const pass = async (ms: number) => {
     for (let left = ms; left > 0; left -= 50) {
       await new Promise(setImmediate);
+      elapsed += 50;
       t.mock.timers.tick(50);
     }
     await new Promise(setImmediate);
