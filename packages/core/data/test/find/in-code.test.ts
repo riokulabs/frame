@@ -124,10 +124,14 @@ test("(S) an object, a list or a value of another kind is a mistake of the code,
 
 test("(S) a filter that was forgotten never counts everything", async () => {
   const { count, findOne } = all("ticket");
-  for (const values of [undefined, null, {}, [], { title: undefined }, { title: null }]) {
-    await assert.rejects(count(values as RecordValues), TypeError, JSON.stringify(values));
+  // By its text: without a server, one that is not refused ends with a `TypeError` too.
+  const nothing = "Expected: an object with a value for at least one field.";
+  for (const values of [undefined, null, {}, []]) {
+    await assert.rejects(count(values as never), says(nothing), JSON.stringify(values));
   }
-  await assert.rejects(findOne(everything() as never), TypeError);
+  await assert.rejects(count({ title: undefined }), says("title is undefined."));
+  await assert.rejects(count({ title: null }), says("title: null is no value"));
+  await assert.rejects(findOne(everything() as never), says(nothing));
 });
 
 test("(S) whoever may not read enough is refused before anybody counts, and never gets 0", async () => {
