@@ -194,7 +194,7 @@ WWW-Authenticate: Bearer
 
     What is broken off has 1 second more to send its last answers. Only then, at 31 seconds, does the kernel give up on the server and report `server.stop_failed`. The whole stop still has 40 seconds (RFC 11 rule 18), so the plugins have 9 at least.
 
-38. A request is broken off so: its `signal` is aborted. If no byte of the answer was sent, it gets an answer. That is `system.outcome_unknown` if an action was begun in this request that succeeded or has not ended, and otherwise `system.busy`. If a part was sent, the connection is cut off without an end, so the other side sees that something is missing.
+38. A request is broken off so: its `signal` is aborted. If no byte of the answer was sent, it gets an answer. That is `system.outcome_unknown` if an action was begun in this request that succeeded or has not ended, and otherwise `system.busy`. The code of a route without `writes` that is no `GET` or `QUERY` counts in the same way as an action without a key, from its first line until it has answered or failed, because it may have done something outside of the app. So nobody is told to send it again, also if the request had a key: such a route ignores it (RFC 58). If a part was sent, the connection is cut off without an end, so the other side sees that something is missing.
 39. After an error that nobody caught (RFC 11 rule 23), `/.ready` says no and no new connection is taken. What runs has 3 seconds, and is then broken off. The kernel gives up on the server at 4 seconds. The plugins have the rest of the 5, so 1 second at least.
 40. A second `stop()` (RFC 11 rule 19) breaks everything off at once. What the server does from then on is no problem of the report. If it threw before, that stays in it (RFC 11 rule 19).
 41. If something was broken off, the log has the entry `server.broken_off`: how many requests, and how many for each action.
@@ -361,6 +361,7 @@ A server on a free port, with an edge and functions made up in the test. No data
 
 ## Changes
 
+- 2026-12-25, rule 38: the code of a route without `writes` counts as begun. A `POST` that takes money at another service said "send it again" when the server stopped.
 - 2026-12-23, rule 33: `fix` is in the answer. Without it, DEV-01 did not hold. Rule 10: the bytes, and what a trial with a program showed that reads only at the end.
 - 2026-12-23, by RFC 37: `describe` in place of `routes`, `linkTo`, `failureOf`, and 405. Rule 19 says that the common address is a neighbour of the workspaces.
 - 2026-12-23, rule 12: whether a token is right cannot be said while the directory is not reachable (RFC 39).
