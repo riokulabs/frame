@@ -76,7 +76,7 @@ const writing = (manifest: object, more = "") => {
       ...{ format: 1, key: "mail", module: "./index.js", actions: ["mail.note.sweep"], schema: ["mail.note"] },
       ...manifest,
     },
-    [`${folder}/index.js`]: `export default { key: "mail", actions: [{ name: "mail.note.sweep", ${parts} ${more} }] };`,
+    [`${folder}/index.js`]: `export default { key: "mail", contributes: [{ kind: "action", name: "mail.note.sweep", ${parts} ${more} }] };`,
     [`${folder}/schema/note.json`]: {
       ...{ format: 1, id: "col_note", name: "mail.note", plural: "notes", scope: "workspace" },
       fields: [{ id: "fld_text", name: "text", type: "text", personal: false }],

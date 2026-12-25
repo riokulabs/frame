@@ -63,7 +63,7 @@ test("each export of a file in jobs/ is a job, and those of a plugin stand besid
     },
     {
       manifest: { jobs: ["mail.note.send"], actions: ["mail.note.queue"] },
-      code: `jobs: [${job("mail.note.send")}], actions: [${action("mail.note.queue", ["mail.note.send"])}]`,
+      code: `contributes: [${job("mail.note.send")}, ${action("mail.note.queue", ["mail.note.send"])}]`,
     },
   );
   assert.ok(outcome.ok, JSON.stringify(outcome));
@@ -92,7 +92,7 @@ test("(S) every wrong job and every wrong entry in `later` is reported in one ru
     },
     {
       manifest: { jobs: ["mail.note.send"], actions: ["mail.note.queue"] },
-      code: `jobs: [${job("mail.note.send")}], actions: [${action("mail.note.queue", ["ticket.confirm"])}]`,
+      code: `contributes: [${job("mail.note.send")}, ${action("mail.note.queue", ["ticket.confirm"])}]`,
     },
   );
   assert.deepEqual(problemsOf(outcome), [
@@ -106,30 +106,11 @@ test("(S) every wrong job and every wrong entry in `later` is reported in one ru
 });
 
 test("a plugin whose manifest and code name different jobs does not start", async () => {
-  const other = { manifest: { jobs: ["mail.note.send"] }, code: `jobs: [${job("mail.note.sort")}]` };
+  const other = { manifest: { jobs: ["mail.note.send"] }, code: `contributes: [${job("mail.note.sort")}]` };
   assert.deepEqual(problemsOf(await prepare({}, other)), [
     ["plugin.manifest_mismatch", 'mail: jobs["mail.note.send"]'],
     ["plugin.manifest_mismatch", 'mail: jobs["mail.note.sort"]'],
   ]);
-});
-
-test("a list of jobs that grows after it was compared, or that is no list, stops the start", async () => {
-  // The file of the app takes a while, so that the plugin has the time to change its list.
-  const pause = {
-    "jobs/a.ts": `await new Promise((resolve) => setTimeout(resolve, 20)); export const a = ${job("ticket.confirm")};`,
-  };
-  const growing = `...((jobs) => {
-    setImmediate(() => setImmediate(() => jobs.push(${job("mail.note.steal")})));
-    return { jobs };
-  })([${job("mail.note.send")}])`;
-  const named = { jobs: ["mail.note.send"] };
-  assert.ok(
-    problemsOf(await prepare(pause, { manifest: named, code: growing })).some(
-      ([code, place]) => code === "plugin.manifest_mismatch" && place === 'mail: jobs["mail.note.steal"]',
-    ),
-  );
-  const none = await prepare({}, { manifest: {}, code: "jobs: {}" });
-  assert.match(JSON.stringify(none), /\\"jobs\\" in the code is no list/);
 });
 
 test("a job that no file exports is reported, and so is a file that exports nothing", async () => {

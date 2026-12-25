@@ -36,8 +36,8 @@ const telling = `summary: "Tells it", input: {}, risk: "low",
 const rights = ["team.create", "team.tell", "csat.note.tell", "mail.note.tell", "own.note.tell"];
 const codeOf = (key: string) => `
   export default { key: "${key}",
-    actions: [{ kind: "action", name: "${key}.note.tell", ${telling} }],
-    hooks: [{ id: "${key}.look", on: "team.create", at: "before",
+    contributes: [{ kind: "action", name: "${key}.note.tell", ${telling} },
+      { kind: "hook", id: "${key}.look", on: "team.create", at: "before",
       async run(ctx) { globalThis.heard.push(ctx.settings.get("sender")); } }] };`;
 
 /** What the hooks heard. They run in this process. */

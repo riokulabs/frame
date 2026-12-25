@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkKeys } from "../../src/load/check-keys.ts";
 import { comparePlugin } from "../../src/load/compare-plugin.ts";
-import { loadPlugins } from "../../src/load/load-plugins.ts";
-import { plugin } from "../support/plugin-folders.ts";
+import { contributionsOf } from "../../src/load/contributions.ts";
 
 const base = { key: "mail", module: "./index.js" };
 const check = (hooks: unknown) => checkKeys([{ name: "mail", manifest: { format: 1, ...base, hooks } }]);
@@ -12,12 +11,15 @@ const compare = (inCode: unknown, inManifest?: unknown) =>
   comparePlugin(
     {
       name: "mail",
-      code: { key: "mail", hooks: inCode },
+      code: { key: "mail", contributes: inCode },
+      brought: contributionsOf("mail", { contributes: inCode }),
       manifest: { format: 1, ...base, hooks: inManifest },
     },
     () => false,
   );
 const ask = { id: "mail.ask", on: "ticket.close", at: "inside" };
+/** With its mark, which the manifest does not have. */
+const ofCode = (hook: object) => ({ kind: "hook", ...hook, run() {} });
 const watch = { id: "mail.watch", on: "ticket.status", at: "change", writes: ["mail.letter", "ticket.notes"] };
 
 test("RFC 23 rule 19: hooks in the manifest are a list of objects with what a review has to see", () => {
@@ -57,17 +59,16 @@ test("RFC 23 rule 19: hooks in the manifest are a list of objects with what a re
 });
 
 test("RFC 23 rule 19: the code and the manifest say the same of each hook, in any order", () => {
-  const run = () => {};
   const inCode = [
-    { ...watch, writes: ["ticket.notes", "mail.letter"], calls: [], after: ["app.a"], run },
-    { ...ask, run },
+    { ...ofCode(watch), writes: ["ticket.notes", "mail.letter"], calls: [], after: ["app.a"] },
+    ofCode(ask),
   ];
   assert.deepEqual(compare(inCode, [ask, watch]), []);
   assert.deepEqual(compare([], undefined), []);
   assert.deepEqual(compare(undefined, []), []);
   const ifYours = (what: string) => `if the plugin is yours, ${what}. Otherwise tell its author.`;
   assert.deepEqual(
-    compare([ask], [watch]).map(({ code, message, where, fix }) => [code, message, ...where, fix]),
+    compare([ofCode(ask)], [watch]).map(({ code, message, where, fix }) => [code, message, ...where, fix]),
     [
       [
         ...["plugin.manifest_mismatch", "The code of mail has the hook mail.ask, and its manifest does not name it."],
@@ -86,7 +87,7 @@ test("RFC 23 rule 19: the code and the manifest say the same of each hook, in an
   );
   const changed = { ...ask, on: "ticket.reply", at: "before", writes: ["ticket"], emits: ["mail.letter.sent"] };
   assert.deepEqual(
-    compare([changed], [{ ...ask, writes: ["mail.letter", "ticket"], calls: ["ticket.close"] }]).map(
+    compare([ofCode(changed)], [{ ...ask, writes: ["mail.letter", "ticket"], calls: ["ticket.close"] }]).map(
       ({ message, where: [where] }) => [where, message.replace(/ at hooks\[.*, and/, ", and")],
     ),
     [
@@ -105,20 +106,11 @@ test("RFC 23 rule 19: no getter of a hook runs, and what it hides is a differenc
     runs += 1;
     return "ticket.close";
   };
-  const hidden = Object.defineProperty({ id: "mail.ask", at: "inside" }, "on", { enumerable: true, get });
-  const nameless = Object.defineProperty({}, "id", { enumerable: true, get });
-  const closed = Proxy.revocable({}, {});
-  closed.revoke();
+  const hidden = Object.defineProperty({ kind: "hook", id: "mail.ask", at: "inside" }, "on", { enumerable: true, get });
+  const nameless = Object.defineProperty({ kind: "hook" }, "id", { enumerable: true, get });
   assert.deepEqual(
-    compare([hidden, nameless, 5, null, closed.proxy], [ask]).map(({ where }) => where),
+    compare([hidden, nameless], [ask]).map(({ where }) => where),
     [['mail: hooks["mail.ask"].on']],
   );
   assert.equal(runs, 0);
-});
-
-test("RFC 23 rule 19: hooks in the code that are no list are not loaded", async () => {
-  const loaded = await loadPlugins([plugin('export default { key: "survey", hooks: {} };')], () => false);
-  assert.deepEqual(loaded.ok ? [] : loaded.problems.map(({ code, message }) => [code, message]), [
-    ["plugin.load_failed", '"hooks" in the code is no list.'],
-  ]);
 });

@@ -57,59 +57,11 @@ const entry = (owner: string, file: string, definition: Greeting): RegistryEntry
   definition,
 });
 
-test("what a plugin brings is compared with its manifest, and all problems of all kinds come together", () => {
-  const result = prepareEntries({
-    kinds,
-    app,
-    entries: [
-      entry("app", "app.ts", greeting("bye", "Go away")),
-      entry("nice", "nice.js", greeting("fits", "Hi")),
-      entry("nice", "nice.js", greeting("other", "Good day")),
-      entry("nice", "nice.js", greeting("new", "Hey!")),
-    ],
-    manifests: new Map([
-      [
-        "nice",
-        new Map([
-          [
-            "greeting",
-            new Map([
-              ["fits", { letters: 2 }],
-              ["other", { letters: 3 }],
-              ["gone", { letters: 1 }],
-            ]),
-          ],
-        ]),
-      ],
-    ]),
-  });
-  assert.ok(!result.ok);
-  assert.deepEqual(
-    result.problems.map(({ code, message, where }) => [code, message, where]),
-    [
-      [
-        "plugin.manifest_mismatch",
-        'The manifest of nice names the greeting "gone", and its code does not have it.',
-        ["nice: plugin.manifest.json"],
-      ],
-      [
-        "plugin.manifest_mismatch",
-        'The code of nice has the greeting "new", and its manifest does not name it.',
-        ["nice.js"],
-      ],
-      [
-        "plugin.manifest_mismatch",
-        'The code of nice and its manifest do not say the same about the greeting "other".',
-        ["nice.js"],
-      ],
-      [
-        "plugin.manifest_mismatch",
-        'The plugin nice brings the shout "new.loud". Only the app itself can have one.',
-        ["nice.js"],
-      ],
-      ["greeting.invalid", "bye is rude.", ["app.ts"]],
-    ],
-  );
+test("the entries of an app and of a plugin are prepared together, with what follows from them", () => {
+  const entries = [entry("app", "app.ts", greeting("bye", "Bye")), entry("nice", "nice.js", greeting("new", "Hey!"))];
+  const result = prepareEntries({ kinds, app, entries });
+  assert.ok(result.ok);
+  assert.deepEqual([result.prepared.of(greetings).size, result.prepared.of(shouts)], [2, 1]);
 });
 
 test("a problem with a secret in its text is told without the text", () => {

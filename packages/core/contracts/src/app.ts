@@ -2,6 +2,7 @@
 import type { PluginContext } from "./capabilities.ts";
 import type { LockProblem } from "./lock.ts";
 import type { PluginCode } from "./plugin.ts";
+import type { RegistryEntry } from "./registry.ts";
 import type { Resolution } from "./resolution.ts";
 import type { Settings } from "./settings.ts";
 import type { AppMode } from "./state.ts";
@@ -65,6 +66,8 @@ export interface LoadedApp {
     key: string;
     folder: string;
     code: PluginCode;
+    /** What it brings, as it was when its code was loaded. */
+    entries: readonly RegistryEntry[];
     /** The addresses in its manifest, if it answers requests (RFC 36 rule 24). */
     answers?: readonly string[];
   }[];

@@ -4,8 +4,9 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { closestName, type LoadProblem, safeText } from "@unpublished/contracts";
 import { quoted } from "@unpublished/kernel";
+import { folders } from "./own-code.ts";
 
-const ours = ["access", "actions", "hooks", "jobs", "migrations", "routes", "schema"];
+const ours = [...folders, "migrations", "schema"].sort();
 
 const lookAt = (path: string): Stats | undefined => {
   try {

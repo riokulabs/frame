@@ -27,7 +27,7 @@ for (const [folder, file] of [
 await symlink(join(outside, "private.js"), join(app, "actions/link.ts"));
 
 const plugins = [plugin, join(app, "node_modules/sla")].map((folder) => ({
-  ...{ name: folder, key: "x", folder, code: { key: "x" } },
+  ...{ name: folder, key: "x", folder, code: { key: "x" }, entries: [] },
 }));
 const show = errorShower({ folder: app, plugins, holdsSecret: () => false });
 

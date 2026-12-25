@@ -95,7 +95,7 @@ const cases: [what: string, code: string, ...problem: [message: string, where: s
     "() => {}",
     'This file exports "register", and no function of the framework gave that, so it would have no effect.',
     "actions/register.js",
-    "write it with the function for it, such as defineAction, defineHook, defineRole, route, around or service. What files only share stands outside of actions/, hooks/, jobs/, access/, routes/ or services/.",
+    "write it with the function for it, such as defineAction, defineHook, defineRole, route, around or service. What files only share stands outside of actions/, hooks/, jobs/, access/, routes/, services/ or features/.",
   ],
 ];
 for (const [what, code, ...problem] of cases) {

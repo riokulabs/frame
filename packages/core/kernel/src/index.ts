@@ -3,6 +3,7 @@ export { authProviderOf, connect, serviceOf } from "./connect.ts";
 export { type FilePlace, inWords, placeText, waitingInWords, warningInWords } from "./in-words.ts";
 export {
   checkFile,
+  copyOf,
   type FileFault,
   isLoadingCode,
   isModulePath,
@@ -26,7 +27,6 @@ export {
   prepareEntries,
   type RegistryOptions,
   type RegistryResult,
-  type StatedEntries,
 } from "./registry.ts";
 export { isCapabilityName, resolve } from "./resolve/resolve.ts";
 export {

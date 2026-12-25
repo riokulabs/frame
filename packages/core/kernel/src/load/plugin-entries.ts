@@ -31,6 +31,10 @@ export function entriesOf(value: unknown): Map<string, unknown> {
   return new Map(entries.filter(([, entry]) => entry !== undefined));
 }
 
+/** One entry, also if it is hidden from a loop. `unreadable` for a getter that throws. */
+export const ownEntry = (holder: object, name: string): unknown =>
+  attempt<unknown>(() => (Object.hasOwn(holder, name) ? Reflect.get(holder, name) : undefined), unreadable);
+
 /** An entry of its own, without running a getter. */
 export const storedValue = (holder: object, name: string | number): unknown =>
   attempt<unknown>(() => Object.getOwnPropertyDescriptor(holder, name)?.value, undefined);

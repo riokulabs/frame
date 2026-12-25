@@ -28,7 +28,7 @@ const named = { id: "mail.ask", on: "crm.deal.close", at: "inside", writes: ["ti
 
 test("RFC 23 rule 19: the hooks of the app and of its plugins are there, each with its owner and its place", async () => {
   const app = await withMail(
-    `const hooks = [${hook("mail.ask", 'writes: ["ticket"]')}]; export default { key: "mail", hooks };`,
+    `export default { key: "mail", contributes: [${hook("mail.ask", 'writes: ["ticket"]')}] };`,
     [named],
     {
       "hooks/z.js": `export default ${hook("app.z")};`,
@@ -78,27 +78,6 @@ test("RFC 23 rule 19: what nobody loads from hooks is named, as for actions", as
   ]);
 });
 
-test("RFC 23 rule 19: a plugin that gives other hooks once it was compared is refused", async () => {
-  const later = (change: string) => `const ask = ${hook("mail.ask", 'writes: ["ticket"]')};
-    const hooks = [ask];
-    export default { key: "mail", hooks };
-    export const change = () => { ${change} };
-    globalThis.changeHooks = change;`;
-  for (const change of [
-    "hooks.length = 0;",
-    'ask.on = "crm.deal.wait";',
-    'ask.writes.push("message");',
-    `hooks.push(${hook("mail.more")});`,
-  ]) {
-    // The files of the app are loaded after the plugins were compared.
-    const app = await withMail(later(change), [named], {
-      "hooks/a.ts": `globalThis.changeHooks(); export const a = ${hook("app.a")};`,
-    });
-    const place = change.startsWith("hooks.push") ? "mail.more" : "mail.ask";
-    assert.deepEqual(await problemsOf(app), [["plugin.manifest_mismatch", `@kite/mail: hooks["${place}"]`]], change);
-  }
-});
-
 test("RFC 23 rule 19: what was compared with the manifest is what counts, whatever the plugin changes later", async () => {
   const lists = { writes: ["ticket"], calls: ["ticket.close"], emits: ["mail.note.sent"] };
   const inManifest = [{ id: "mail.ask", on: "crm.deal.close", at: "inside", ...lists }];
@@ -111,7 +90,7 @@ test("RFC 23 rule 19: what was compared with the manifest is what counts, whatev
       ask.on = "ticket.wait";
       ask.at = "before";
     };
-    export default { key: "mail", hooks: [ask] };`;
+    export default { key: "mail", contributes: [ask] };`;
   // The last one gives another text after so many reads.
   const lying = (reads: number) => `new Proxy(lists[name], { getOwnPropertyDescriptor: (list, key) => {
       const found = Object.getOwnPropertyDescriptor(list, key);
@@ -166,7 +145,7 @@ test("RFC 23 rule 17: an app with a hook that cannot run yet is refused, each wi
     "hooks/rests.ts": `export default ${hook("app.rests")};`,
   };
   const inManifest = [{ id: "mail.guard", on: "ticket.close", at: "before" }];
-  const code = `export default { key: "mail", hooks: [${running("mail.guard", "ticket.close", "before")}] };`;
+  const code = `export default { key: "mail", contributes: [${running("mail.guard", "ticket.close", "before")}] };`;
   const prepared = await prepareApp(await withMail(code, inManifest, files), {}, { outside: false });
   assert.deepEqual(
     prepared.ok ? [] : prepared.problems,
@@ -220,7 +199,7 @@ test("RFC 23 rule 17: a hook that rests is no reason to refuse, and one inside a
 
 test("RFC 14 rule 26: a hook of a plugin needs the yes that app.config.json gives to its package", async () => {
   const inManifest = [{ id: "mail.ask", on: "ticket.close", at: "inside", writes: ["ticket"] }];
-  const code = `export default { key: "mail", hooks: [{ ...${JSON.stringify(inManifest[0])}, run() {} }] };`;
+  const code = `export default { key: "mail", contributes: [{ kind: "hook", ...${JSON.stringify(inManifest[0])}, run() {} }] };`;
   const withYes = (mayWrite: object) =>
     withMail(code, inManifest, { "app.config.json": { app: "helpdesk", plugins: ["@kite/mail"], mayWrite } });
   const head = "mail (@kite/mail): mail.ask";
