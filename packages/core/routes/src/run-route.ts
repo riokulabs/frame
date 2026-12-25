@@ -36,6 +36,8 @@ export interface RouteCaller {
 export interface ReceivedByRoute {
   /** In the order of the address, each decoded. */
   readonly query: readonly QueryPart[];
+  /** The code of a route begins that is no action, and may do something outside of the app. */
+  beginOutside(): void;
   hasBody(): Promise<boolean>;
   /** Reads the body as JSON, and never more of it than is allowed. */
   json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
@@ -68,6 +70,12 @@ export async function runRoute({ route, parts }: FoundRoute, run: RouteRun): Pro
   }
   const { data, use } = readingFor(route, run);
   const who = route.asksWho ? await caller?.visitor() : undefined;
+  if (run.life.isOver) {
+    return never(); // Whoever asked was told that nothing had begun.
+  }
+  if (!readingMethods.includes(route.address.method)) {
+    request.beginOutside();
+  }
   const given = Object.freeze({ params, query, body, data, use, who });
   const answer = routeAnswerFrom(await orRefusal(() => route.handle(given)));
   // It is different for each visitor, so nobody else may ever get it from a cache.
