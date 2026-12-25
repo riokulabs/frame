@@ -243,7 +243,7 @@ export const summary = route("GET /projects/:project/summary", {
 - **There is no `from`,** so only members get in.
 - **`count`** gives the exact number of invoices that the caller may see.
 - **`sum`** adds up a field over the same invoices, exact to the last digit. The total is a `money`, so you name a currency and get one amount. Without a currency, you get a list with one amount for each.
-- **If the caller may not see the total on some of these invoices, there is no sum.** They get 403 `access.field_not_readable`, and not a number that is too small.
+- **If the total is hidden from the caller on any invoice that they may see, there is no sum,** also if that invoice belongs to another project. They get 403 `access.field_not_readable`, and not a number that is too small.
 
 ## 5. Start it with a database
 

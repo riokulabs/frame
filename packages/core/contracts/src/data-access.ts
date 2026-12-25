@@ -65,8 +65,8 @@ export interface ReadCollection extends Finding {
   /**
    * Adds up a field over the records that fit, said as in `count`: an `integer`, a `bigint`, a `decimal` or a `money`.
    * It is exact, and a text with as many digits after the point as the field has. A `money` gives one amount for each
-   * currency. Empty values do not count, and over nothing it is 0. Fails with `access.field_not_readable` if the field is
-   * hidden on one of these records.
+   * currency. Empty values do not count, and over nothing it is 0. Fails with `access.field_not_readable` if the field, or
+   * one that is compared, is hidden on any record that whoever asks may see, also on one that does not fit.
    */
   sum(
     ...which:

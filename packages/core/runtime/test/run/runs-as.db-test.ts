@@ -13,6 +13,7 @@ const files = {
   "schema/invoice.json": collection("invoice", [
     { id: "fld_invoice_project", name: "project", type: "relation", target: "project", personal: false },
     { id: "fld_invoice_margin", name: "margin", type: "integer", personal: false },
+    { id: "fld_invoice_hours", name: "hours", type: "integer", personal: false },
   ]),
   // Ana may do everything, Tom sees projects alone, and Kim only her own ones. The role of the routes sees invoices alone.
   "access/roles.ts": `import { allow, defineRestriction, defineRole, except } from "@unpublished/sdk";
@@ -34,7 +35,7 @@ const files = {
       runsAs: "reporter", roles: ["worker", "guest"], params: { project: id("project") },
       handle: async ({ data, use }) => ({
         invoices: await namesIn(data, "invoice"), projects: await namesIn(data, "project"),
-        byService: await use(invoices).names(), byRule: seen,
+        byService: await use(invoices).names(), byRule: seen, hours: await data.invoice!.sum("hours"),
       }),
     });
     export const one = route("GET /invoices/:invoice", {
@@ -67,8 +68,8 @@ async function company(t: TestContext) {
     String((await app.send("POST", `/api/v1/${plural}`, { as, body })).json.id);
   const harbor = await make(ana, "projects", { name: "Harbor" });
   const own = await make(kim, "projects", { name: "Kim's" });
-  const invoice = await make(ana, "invoices", { name: "First", project: harbor });
-  const secret = await make(ana, "invoices", { name: "Second", project: harbor });
+  const invoice = await make(ana, "invoices", { name: "First", project: harbor, hours: 5 });
+  const secret = await make(ana, "invoices", { name: "Second", project: harbor, hours: 7 });
   // Nobody can give it this name in the app, because then nobody may read it.
   await app.database.transaction(app.workspace, ({ build, run }) =>
     run(
@@ -84,7 +85,8 @@ async function company(t: TestContext) {
 
 test("(S) a route reads what its role may and nothing that only the caller may, and the rule around it reads as the caller", async (t) => {
   const { send, harbor, own } = await company(t);
-  const expected = { invoices: ["First"], projects: "access.denied", byService: ["First"], byRule: "access.denied" };
+  const names = { invoices: ["First"], projects: "access.denied", byService: ["First"], byRule: "access.denied" };
+  const expected = { ...names, hours: "5" }; // Without the 7 of the one that nobody reads.
   for (const [as, project] of [
     [tom, harbor],
     [kim, own],
