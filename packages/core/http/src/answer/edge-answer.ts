@@ -1,4 +1,4 @@
-// What an edge may answer (RFC 36 rules 29 and 32).
+// What an edge or a route may answer (RFC 36 rules 29 and 32).
 import { isUint8Array } from "node:util/types";
 import type { EdgeAnswer } from "@unpublished/contracts";
 import { headersOfAll } from "./problem.ts";
@@ -55,10 +55,10 @@ function checkHeader(name: string, values: readonly string[], signInCookies: rea
     }
   }
   if (onlyHttp.includes(name) || name.startsWith("access-control-")) {
-    throw new TypeError(`An edge cannot give the header ${name}.`);
+    throw new TypeError(`An answer cannot have the header ${name}.`);
   }
   if (name === "set-cookie" && values.some((value) => signInCookies.includes(nameOfCookie(value)))) {
-    throw new TypeError("An edge cannot give the cookie of a sign-in.");
+    throw new TypeError("An answer cannot have the cookie of a sign-in.");
   }
 }
 

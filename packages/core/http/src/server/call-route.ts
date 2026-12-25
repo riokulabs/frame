@@ -1,8 +1,9 @@
 // Lets a route of the app answer one request that passed the checks.
 import type { Failure } from "@unpublished/contracts";
-import { headersOfAll, problemOf } from "../answer/answer.ts";
+import { checkAnswer, problemOf } from "../answer/answer.ts";
 import type { PassedToRoute, RouteOutcome, RouteRequest } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
+import { isGone } from "./call-edge.ts";
 import type { RunningRequest } from "./running-requests.ts";
 
 export interface RouteFault {
@@ -13,18 +14,55 @@ export interface RouteFault {
 
 interface RouteOptions {
   readonly limits: BodyLimits;
+  readonly signInCookies: readonly string[];
   readonly report: (entry: RouteFault) => void;
 }
 
 export async function callRoute<Asker>(
-  { request, call, member, headers }: PassedToRoute<Asker>,
+  { request, call, member, headers: added }: PassedToRoute<Asker>,
   running: RunningRequest,
-  { limits, report }: RouteOptions,
+  { limits, signInCookies, report }: RouteOptions,
 ): Promise<void> {
   const { number, exchange } = running;
   const { signal } = exchange;
-  // The code of the route may go on, or wait for ever for records that it does not get any more. Nothing waits for it.
-  const left = new Promise<RouteOutcome>((resolve) => {
+  const refuse = (failure: Failure) => {
+    const problem = problemOf(failure, { request: number });
+    return exchange.send({ ...problem, headers: { ...problem.headers, ...added } });
+  };
+  let outcome: RouteOutcome | undefined;
+  try {
+    outcome = await untilLeft(call, signal, () => call.answer(requestFor(request, running, limits), member));
+    if (running.isBrokenOff) {
+      return; // It has another answer already, or none.
+    }
+    await (outcome.failure === undefined
+      ? exchange.send(checkAnswer(outcome, { signInCookies, added, routes: [] }))
+      : refuse(outcome.failure));
+  } catch (error) {
+    if (!isGone(error, signal)) {
+      report({ event: "system.unexpected", request: number, error });
+    }
+    if (exchange.hasBegun && !running.isBrokenOff) {
+      exchange.cut(); // So the other side sees that something is missing.
+    } else if (!running.isBrokenOff) {
+      await refuse({ code: "system.unexpected" });
+    }
+  } finally {
+    call.end("answered");
+    await giveUp(outcome);
+  }
+}
+
+/**
+ * When the caller leaves, nothing waits for the code of the route any more. It may go on, or wait for ever for records
+ * that it does not get.
+ */
+function untilLeft(
+  call: Pick<PassedToRoute<unknown>["call"], "end">,
+  signal: AbortSignal,
+  answer: () => Promise<RouteOutcome>,
+): Promise<RouteOutcome> {
+  return new Promise((resolve, reject) => {
     const leave = () => {
       call.end("left");
       // Nobody reads it, but a program that ended its own request still waits until there is an answer.
@@ -32,27 +70,22 @@ export async function callRoute<Asker>(
     };
     if (signal.aborted) {
       leave();
+      return;
     }
     signal.addEventListener("abort", leave, { once: true });
+    answer().then((outcome) => {
+      resolve(outcome);
+      return signal.aborted ? giveUp(outcome) : undefined;
+    }, reject);
   });
-  let outcome: RouteOutcome;
-  try {
-    const answer = () => call.answer(requestFor(request, running, limits), member);
-    outcome = await (signal.aborted ? left : Promise.race([answer(), left]));
-  } catch (error) {
-    report({ event: "system.unexpected", request: number, error });
-    outcome = { failure: { code: "system.unexpected" } };
-  } finally {
-    call.end("answered");
+}
+
+/** Lets go of a body that nobody has read, such as the one of another server after a HEAD. */
+async function giveUp(outcome: RouteOutcome | undefined): Promise<void> {
+  const body = outcome?.failure === undefined ? outcome?.body : undefined;
+  if (typeof body === "object" && !body.locked) {
+    await body.cancel().catch(() => {}); // Its source may have failed, and nobody asks for it any more.
   }
-  if (running.isBrokenOff) {
-    return; // It has another answer already, or none.
-  }
-  const answer =
-    outcome.failure === undefined
-      ? { ...outcome, headers: { ...headersOfAll, ...outcome.headers } }
-      : problemOf(outcome.failure, { request: number });
-  await exchange.send({ ...answer, headers: { ...answer.headers, ...headers } });
 }
 
 function requestFor(

@@ -129,6 +129,6 @@ const failureIn = (given: GivenContext | undefined, error: unknown): Failure | u
   error instanceof BodyError ? { code: error.code, message: error.message } : given?.failureOf(error);
 
 /** Nobody waits for the answer any more. That is no fault of the edge. */
-const isGone = (error: unknown, { aborted, reason }: AbortSignal) =>
+export const isGone = (error: unknown, { aborted, reason }: AbortSignal) =>
   aborted && (error === reason || (error instanceof Error && "code" in error && gone.includes(String(error.code))));
 const gone = ["ABORT_ERR", "ERR_STREAM_PREMATURE_CLOSE"];

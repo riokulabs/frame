@@ -10,20 +10,21 @@ const text = (body: string): RouteOutcome => ({ status: 200, headers: { "content
 async function withRoutes(
   t: TestContext,
   options: Parameters<typeof running>[1] = {},
-  answer = async (_: RouteRequest) => text("ok"),
+  answer = async (_: RouteRequest): Promise<RouteOutcome> => text("ok"),
   methods: readonly string[] = ["GET", "HEAD"],
 ) {
   const events: string[] = [];
   const members: (RouteMember<string> | undefined)[] = [];
   const findRoute: FindRoute<string> = (method, [first, ...others]) => {
-    if (others.length > 0 || (first !== "hello" && first !== "list")) {
+    if (others.length > 0 || !["hello", "list", "welcome"].includes(first ?? "")) {
       return undefined;
     }
     if (!methods.includes(method)) {
       return { allowed: methods };
     }
     return {
-      isOpen: first === "hello",
+      isOpen: first !== "list",
+      asksWho: first === "welcome",
       begin: () => ({
         async memberOf(user, workspaceId) {
           events.push("memberOf");
@@ -166,4 +167,50 @@ test("a route hears what stands behind the ?, and why a body cannot be read", as
   assert.deepEqual(await send([json], '{"b":'), [query, true, "request.invalid"]);
   assert.deepEqual(await send([], '{"b":1}'), [query, true, "request.invalid"]);
   assert.deepEqual(await send([json], `{"b":"${"x".repeat(1_000)}"}`), [query, true, "request.too_large"]);
+});
+
+test("a body that comes in pieces is let go of when nobody reads it, and no route can give the cookie of a sign-in", async (t) => {
+  const events: string[] = [];
+  const pieces = () =>
+    new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          controller.enqueue(Buffer.from("piece"));
+          controller.close();
+        },
+        cancel: () => void events.push("let go"),
+      },
+      { highWaterMark: 0 },
+    );
+  let headers: Record<string, string> = {};
+  const { ask, reports } = await withRoutes(t, {}, async () => ({ status: 200, headers, body: pieces() }));
+  assert.match((await ask("GET /hello")).body, /piece/);
+  assert.deepEqual(events, []);
+  assert.equal((await ask("HEAD /hello")).body, "");
+  assert.deepEqual(events, ["let go"]);
+  for (headers of [{ "set-cookie": "s=ada" }, { "content-length": "3" }, { "access-control-allow-origin": "*" }]) {
+    assert.equal(failure(await ask("GET /hello")).body.code, "system.unexpected");
+  }
+  assert.equal(reports.length, 3);
+});
+
+test("(S) a page that asks who is signed in hears of a member of this company, and of nobody else", async (t) => {
+  const { ask, events, members } = await withRoutes(t, {
+    whoAsks: async ({ cookies, bearer }) =>
+      bearer !== undefined
+        ? { kind: "token", workspaceId: "ws-acme", asker: "a program" }
+        : cookies.s === undefined
+          ? { kind: "nobody", code: "auth.required" }
+          : { kind: "user", user: cookies.s },
+  });
+  const nobody = await ask("GET /welcome");
+  assert.equal(nobody.status, 200);
+  // One of another company, a program with a token, and somebody without a sign-in that counts.
+  for (const headers of [["Cookie: s=eve"], ["Authorization: Bearer x"], ["Cookie: t=ada"]]) {
+    assert.deepEqual(await ask("GET /welcome", headers), nobody);
+  }
+  assert.deepEqual(members, [undefined, undefined, undefined, undefined]);
+  await ask("GET /welcome", ["Cookie: s=ada"]);
+  assert.deepEqual(members.at(-1), { workspaceId: "ws-acme", asker: "Ada" });
+  assert.equal(events.filter((event) => event === "end").length, 5);
 });

@@ -1,5 +1,11 @@
 // Runs the code of a route for one request.
-import { type Failure, type ReadAccess, type ReadCollection, safeValue } from "@unpublished/contracts";
+import {
+  type Failure,
+  type ReadAccess,
+  type ReadCollection,
+  type RouteVisitor,
+  safeValue,
+} from "@unpublished/contracts";
 import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type QueryPart } from "./input.ts";
@@ -11,6 +17,8 @@ export interface RouteCaller {
   readonly mayOnlyRead: boolean;
   /** Their roles as they are now. */
   roles(): Promise<readonly string[]>;
+  /** Nothing for a token: that is a program, and no member who looks at a page. */
+  visitor(): Promise<RouteVisitor | undefined>;
   /** The records that they may see. */
   readonly data: ReadAccess;
 }
@@ -32,7 +40,7 @@ export interface RequestLife {
 interface RouteRun {
   readonly request: ReceivedByRoute;
   readonly life: RequestLife;
-  /** Absent on an open route, also if somebody is signed in. */
+  /** Absent on an open route that does not ask who is signed in. */
   readonly caller?: RouteCaller;
   /** The names of all collections. */
   readonly collections: readonly string[];
@@ -52,7 +60,10 @@ export async function runRoute(
   const asked = askedIn(life);
   const read = route.isOpen ? undefined : caller?.data;
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
-  return routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data })));
+  const who = route.asksWho ? await caller?.visitor() : undefined;
+  const answer = routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data, who })));
+  // It is different for each visitor, so nobody else may ever get it from a cache.
+  return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
 }
 
 async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRoute): Promise<unknown> {

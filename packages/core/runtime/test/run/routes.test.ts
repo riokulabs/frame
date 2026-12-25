@@ -70,7 +70,10 @@ export const circle = route("GET /circle", { from: "anyone", handle() { const on
     stderr,
     /The route GET \/reads is open to anybody and asked for records, .*\n {2}Where: routes\/hello\.ts:\d+:\d+\n {2}Fix: add runsAs /u,
   );
-  assert.match(stderr, /The route GET \/circle had an error that nobody caught\./u);
+  assert.match(
+    stderr,
+    /The route GET \/circle returned a value that cannot be written as JSON\.\n(?: {2}Where: .*\n)? {2}Fix: return texts, /u,
+  );
 });
 
 test("(S) a route that fails is named by its file when a secret stands in its address", async () => {

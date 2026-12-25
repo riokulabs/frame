@@ -175,7 +175,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     if (checked.passed !== undefined) {
       await callEdge(checked.passed, running);
     } else if (checked.routed !== undefined) {
-      await callRoute(checked.routed, running, { limits: body, report });
+      await callRoute(checked.routed, running, { limits: body, signInCookies, report });
     } else if (checked.signingIn !== undefined) {
       await signingIn?.answer(checked.signingIn, exchange, number);
     } else {

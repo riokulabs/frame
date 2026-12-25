@@ -19,6 +19,7 @@ const records: ReadCollection = { get: none, find: none, findOne: none, exists: 
 const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   mayOnlyRead: false,
   roles: async () => ["accountant"],
+  visitor: async () => ({ id: "1", name: "Ada" }),
   data: (() => records) as unknown as RouteCaller["data"],
   ...changed,
 });
@@ -50,7 +51,7 @@ test("each part of the address is checked and has its type, and a refusal never 
   });
   const uuid = "019b0000-0000-7000-8000-0000000000a1";
   const { body = "" } = await run(typed, ["GET", `/p/${uuid}/12/true`], member());
-  assert.deepEqual(JSON.parse(body), { project: uuid, page: 12, all: true });
+  assert.deepEqual(JSON.parse(String(body)), { project: uuid, page: 12, all: true });
   await assert.rejects(run(typed, ["GET", "/p/secret/012/yes"], member()), (error) => {
     assert.ok(error instanceof RouteRefusal);
     const { code, message, faults = [] } = error.failure;
@@ -116,7 +117,7 @@ test("what stands behind the ? has its type, and each value that is wrong, missi
     const sent = [...new URLSearchParams(address)];
     return run(definition, ["GET", "/list"], member(), { ...nothingSent, query: sent });
   };
-  assert.deepEqual(JSON.parse((await list("q=12&all=false")).body ?? ""), { q: "12", page: 1, all: false });
+  assert.deepEqual(JSON.parse(String((await list("q=12&all=false")).body)), { q: "12", page: 1, all: false });
   assert.deepEqual(await faultsOf(list("page=secret&all=1&secre=x")), [
     "q: a value",
     "page: a whole number from 1",
@@ -152,6 +153,17 @@ test("a body is checked before the code of the route runs, and one that nobody a
   await assert.rejects(run(add, at, owner, large), refusedWith("request.too_large"));
   const handle = () => assert.fail("the code of the route ran");
   assert.deepEqual(await faultsOf(run(route("POST /notes", { roles: ["owner"], handle }), at, owner, bodyOf({}))), []);
+});
+
+test("of many wrong values, 20 are named, and the refusal says that there are more", async () => {
+  const issues = Array.from({ length: 21 }, (_, index) => ({ message: "", path: [index] }));
+  const query = Array.from({ length: 21 }, (_, index) => [`${index}`, ""] as const);
+  const schema: StandardSchema = { "~standard": { version: 1, vendor: "test", validate: () => ({ issues }) } };
+  const count = ({ failure }: RouteRefusal) => failure.faults?.length === 20 && failure.more === true;
+  for (const form of [{}, schema]) {
+    const listed = route("GET /list", { query: form, handle: () => "" });
+    await assert.rejects(run(listed, ["GET", "/list"], member(), { ...nothingSent, query }), count);
+  }
 });
 
 test("a schema of another library may wait and change the value, and nothing of what it says is passed on", async () => {

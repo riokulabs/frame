@@ -45,10 +45,25 @@ test("the compiler knows what comes in behind the ? and in the body, also from a
     },
   });
   assert.equal(added.name, "POST /notes");
+  // @ts-expect-error: a request with GET has no body.
+  route("GET /hello", { body: { note: string() }, handle: () => "" });
   route("GET /hello", {
     handle({ body }) {
       const nothing: undefined = body;
       return nothing;
     },
   });
+  route("GET /hello", {
+    from: "anyone",
+    who: "optional",
+    handle({ who }) {
+      // @ts-expect-error: there may be nobody.
+      const id: string = who.id;
+      return id + (who?.name ?? "");
+    },
+  });
+  // @ts-expect-error: a route for members knows who asks, and the rights of the member count.
+  route("GET /hello", { who: "optional", handle: () => "" });
+  // @ts-expect-error: only a page is for whoever comes by.
+  route("POST /hello", { from: "anyone", who: "optional", handle: () => "" });
 });
