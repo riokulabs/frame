@@ -4,12 +4,15 @@ import { type LoadedApp, safeText } from "@unpublished/contracts";
 import type { HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
+  type ErrorText,
   type Log,
   type LogOptions,
   makeLog,
   makeWindowLog,
   type Output,
+  openErrorText,
   type ShownError,
+  sayStart,
   type WindowLog,
 } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
@@ -18,15 +21,14 @@ import { releaseOf } from "./release.ts";
 import {
   type FixOf,
   type LifeProblem,
-  report,
+  reportInWords,
+  restingInWords,
   runningInWords,
-  sayResting,
-  sayWaiting,
   type Warning,
-  write,
+  whyItWaits,
 } from "./report.ts";
 
-type WaitingProblem = Parameters<typeof sayWaiting>[0];
+type WaitingProblem = Parameters<typeof whyItWaits>[0];
 
 /** Whose code threw what nobody caught. Without both, it is the server itself. */
 export interface FailedCode {
@@ -67,6 +69,8 @@ export interface Reporter {
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
+  /** In development no mail is sent. It lets somebody in, so it stands in no log. */
+  mail(text: string): void;
   unknownProxy(): void;
   unknownSender(): void;
   listening(server: HttpServer): void;
@@ -78,12 +82,12 @@ export interface Reporter {
 }
 
 /** The text of an error may hold anything, so only its code and its places are shown. */
-function writeFailure(names: FailedCode, { code, at }: ShownError, known?: KnownCause): void {
+function failureInWords(names: FailedCode, { code, at }: ShownError, known?: KnownCause): string {
   const subject = whoseCode(names);
   const what = known?.what ?? `had an error that nobody caught${code === undefined ? "" : `: ${code}`}`;
   const where = typeof at === "string" ? [] : at;
   const fix = known?.fix ?? "look at these places. The app goes on.";
-  write(2, inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix }));
+  return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix });
 }
 
 function whoseCode({ action, hook, plugin, route }: FailedCode): string {
@@ -93,7 +97,7 @@ function whoseCode({ action, hook, plugin, route }: FailedCode): string {
   return hook === undefined ? ofAction : `hook ${safeText(hook)} of the ${ofAction}`;
 }
 
-function writeNotAwaited({ request, error, refusal, ...names }: NotAwaitedEntry): void {
+function notAwaitedInWords({ request, error, refusal, ...names }: NotAwaitedEntry): string {
   const { code = refusal, at } = error;
   const what = `did not wait for a promise that was rejected${code === undefined ? "" : `: ${code}`}`;
   const problem = {
@@ -102,7 +106,7 @@ function writeNotAwaited({ request, error, refusal, ...names }: NotAwaitedEntry)
     where: typeof at === "string" ? [] : at,
     fix: "write await before the call, or wait for several together with Promise.all.",
   };
-  write(2, refusal === undefined ? inWords(problem) : warningInWords(problem));
+  return refusal === undefined ? inWords(problem) : warningInWords(problem);
 }
 
 const addNotAwaited = (log: Log, { refusal, error, ...about }: NotAwaitedEntry): void =>
@@ -110,10 +114,10 @@ const addNotAwaited = (log: Log, { refusal, error, ...about }: NotAwaitedEntry):
     ? log.addStated("app.not_awaited", { level: "error" }, { ...about, error })
     : log.addStated("app.not_awaited", { level: "warn" }, { ...about, error: { ...error, code: refusal } });
 
-function writeSignFailure(code: string): void {
+function signFailureInWords(code: string): string {
   const message = `The app could not write into its database that it is still running: ${code}. It tries again.`;
   const fix = "check that the database runs. Until then the app may not answer, and it goes on by itself.";
-  write(2, inWords({ code: "database.sign_failed", message, where: ['settings["core"]'], fix }));
+  return inWords({ code: "database.sign_failed", message, where: ['settings["core"]'], fix });
 }
 
 async function logOptionsFor({
@@ -158,6 +162,8 @@ interface TerminalOptions {
 export class TerminalReporter implements Reporter {
   readonly #prepared: PreparedApp;
   readonly #options: TerminalOptions;
+  readonly #errors = openErrorText();
+  #ended: Promise<unknown> | undefined;
   #log: Log | undefined;
   #window: WindowLog | undefined;
 
@@ -181,20 +187,20 @@ export class TerminalReporter implements Reporter {
   }
 
   warnings(warnings: readonly Warning[]): void {
-    report([], warnings);
+    this.#errors.write(reportInWords([], warnings));
   }
 
   waiting(problem: WaitingProblem): void {
-    sayWaiting(problem, this.#options.fixOf);
+    this.#errors.write(whyItWaits(problem, this.#options.fixOf));
   }
 
   restingHooks(hooks: PreparedApp["resting"]): void {
-    sayResting(hooks);
+    this.#errors.write(restingInWords(hooks));
   }
 
   signFailure(code: string): void {
     if (this.#log === undefined) {
-      writeSignFailure(code);
+      this.#errors.write(signFailureInWords(code));
     } else {
       this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
     }
@@ -206,12 +212,12 @@ export class TerminalReporter implements Reporter {
   }
 
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
-    writeFailure(code, error, known);
+    this.#errors.write(failureInWords(code, error, known));
   }
 
   notAwaited(entry: NotAwaitedEntry): void {
     if (this.#log === undefined) {
-      writeNotAwaited(entry);
+      this.#errors.write(notAwaitedInWords(entry));
     } else {
       addNotAwaited(this.#log, entry);
     }
@@ -227,20 +233,20 @@ export class TerminalReporter implements Reporter {
   listening({ window }: HttpServer): void {
     this.#log?.add("server.listening", portEntry(this.#prepared.app));
     if (window !== undefined && this.#window === undefined) {
-      write(2, `${window}\n`); // Whoever has the link gets in, so it is in no log.
+      this.#errors.write(`${window}\n`); // Whoever has the link gets in, so it is in no log.
     }
   }
 
   running({ window }: HttpServer): void {
     const { app } = this.#prepared.app.config;
     if (window === undefined) {
-      write(1, runningInWords(app));
+      sayStart(runningInWords(app));
       return;
     }
     const link = linkIn(window);
     const start = { milliseconds: Math.round(performance.now()), address: new URL(link).origin };
     if (this.#window === undefined) {
-      write(1, runningInWords(app, start));
+      sayStart(runningInWords(app, start));
     } else {
       this.#window.tell("window.link", { link });
       this.#window.tell("app.running", start);
@@ -249,8 +255,13 @@ export class TerminalReporter implements Reporter {
 
   answering(): void {}
 
+  mail(text: string): void {
+    this.#errors.write(text);
+  }
+
   async end(): Promise<void> {
-    await Promise.all([this.#log?.end(), this.#window?.end()]);
+    this.#ended ??= Promise.all([this.#log?.end(), this.#window?.end(), this.#errors.end()]);
+    await this.#ended;
   }
 }
 
@@ -263,9 +274,9 @@ export interface LogTarget {
 }
 
 const isInfo = (line: string) => line.includes('"level":"info"');
-const problemsToStandardError: LogTarget = {
-  write: (line) => (isInfo(line) ? undefined : write(2, line)),
-};
+const problemsTo = (errors: ErrorText): LogTarget => ({
+  write: (line) => (isInfo(line) ? undefined : errors.write(line)),
+});
 
 /** A target that throws, at once or later, must not end the program, and nobody would hear of its error. */
 function outputTo(target: LogTarget): Output {
@@ -300,6 +311,8 @@ const senderUnknown = {
 export class ProgramReporter implements Reporter {
   readonly #app: LoadedApp;
   readonly #log: Log;
+  readonly #errors = openErrorText();
+  #ended: Promise<unknown> | undefined;
   readonly #hasTarget: boolean;
   /** Whether somebody reads standard error to see what is wrong. */
   readonly #writesText: boolean;
@@ -314,7 +327,7 @@ export class ProgramReporter implements Reporter {
 
   constructor(app: LoadedApp, options: LogOptions, target: LogTarget | undefined) {
     this.#app = app;
-    this.#log = makeLog({ ...options, output: outputTo(target ?? problemsToStandardError) });
+    this.#log = makeLog({ ...options, output: outputTo(target ?? problemsTo(this.#errors)) });
     this.#hasTarget = target !== undefined;
     this.#writesText = target === undefined || isDevelopment(app);
   }
@@ -323,7 +336,7 @@ export class ProgramReporter implements Reporter {
 
   warnings(warnings: readonly Warning[]): void {
     if (this.#writesText) {
-      report([], warnings);
+      this.#errors.write(reportInWords([], warnings));
     }
     for (const { code } of this.#hasTarget ? warnings : []) {
       this.#log.add("run.warning", { error: { code, at: "not known" } });
@@ -332,7 +345,7 @@ export class ProgramReporter implements Reporter {
 
   waiting(problem: WaitingProblem): void {
     if (this.#writesText) {
-      sayWaiting(problem);
+      this.#errors.write(whyItWaits(problem));
     }
     if (this.#hasTarget) {
       this.#log.add("database.waiting", { error: { code: problem.code, at: "not known" } });
@@ -344,7 +357,7 @@ export class ProgramReporter implements Reporter {
 
   signFailure(code: string): void {
     if (this.#writesText) {
-      writeSignFailure(code);
+      this.#errors.write(signFailureInWords(code));
     }
     if (this.#hasTarget) {
       this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
@@ -353,7 +366,7 @@ export class ProgramReporter implements Reporter {
 
   releaseTooOld(problem: LifeProblem): void {
     if (this.#writesText) {
-      report([problem]);
+      this.#errors.write(reportInWords([problem]));
     }
     if (this.#hasTarget) {
       this.#log.add("app.release_too_old");
@@ -362,7 +375,7 @@ export class ProgramReporter implements Reporter {
 
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
     if (this.#writesText) {
-      writeFailure(code, error, known);
+      this.#errors.write(failureInWords(code, error, known));
     }
     if (this.#hasTarget) {
       this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, error });
@@ -371,7 +384,7 @@ export class ProgramReporter implements Reporter {
 
   notAwaited(entry: NotAwaitedEntry): void {
     if (this.#writesText) {
-      writeNotAwaited(entry);
+      this.#errors.write(notAwaitedInWords(entry));
     }
     if (this.#hasTarget) {
       addNotAwaited(this.#log, entry);
@@ -384,7 +397,7 @@ export class ProgramReporter implements Reporter {
 
   unknownSender(): void {
     if (this.#writesText) {
-      write(2, inWords(senderUnknown));
+      this.#errors.write(inWords(senderUnknown));
     }
     if (this.#hasTarget) {
       this.#log.add("server.sender_unknown");
@@ -399,13 +412,18 @@ export class ProgramReporter implements Reporter {
   answering({ window }: HttpServer): void {
     if (window !== undefined && !this.#hasLink) {
       this.#hasLink = true;
-      write(2, `${window}\n`); // Without the link nobody gets in, and it must be in no log.
+      this.#errors.write(`${window}\n`); // Without the link nobody gets in, and it must be in no log.
     }
   }
 
   running(): void {}
 
-  end(): Promise<void> {
-    return this.#log.end();
+  mail(text: string): void {
+    this.#errors.write(text);
+  }
+
+  async end(): Promise<void> {
+    this.#ended ??= Promise.all([this.#log.end(), this.#errors.end()]);
+    await this.#ended;
   }
 }

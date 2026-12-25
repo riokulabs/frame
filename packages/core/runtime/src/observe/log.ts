@@ -132,12 +132,13 @@ function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>
 }
 
 /** Writes lines, and counts those that do not arrive. */
-function writer(output: Output, now: () => number, missing: (dropped: number, seconds: number) => string) {
+export function writer(output: Output, now: () => number, missing: (dropped: number, seconds: number) => string) {
   let isClosed = false;
   let dropped = 0;
   let droppedSince = 0;
   let open = 0;
-  let whenDone = () => {};
+  /** Several apps in a process can wait for the same output. */
+  const waiting = new Set<() => void>();
   /** After an error, a part of a line may stand there without its end. */
   let hasBrokenLine = false;
 
@@ -164,7 +165,9 @@ function writer(output: Output, now: () => number, missing: (dropped: number, se
         tellMissing(); // Never right after an error: it would fail as well, and so on without an end.
       }
       if (open === 0) {
-        whenDone();
+        for (const goOn of waiting) {
+          goOn();
+        }
       }
     });
   }
@@ -179,8 +182,9 @@ function writer(output: Output, now: () => number, missing: (dropped: number, se
     if (open > 0) {
       const done = Promise.withResolvers<void>();
       const timer = setTimeout(done.resolve, mostEndMs);
-      whenDone = done.resolve;
+      waiting.add(done.resolve);
       await done.promise;
+      waiting.delete(done.resolve);
       clearTimeout(timer);
     }
   }

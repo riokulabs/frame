@@ -10,15 +10,12 @@ import { gzipSync } from "node:zlib";
 import { pluginApp, program } from "../support/opened-app.ts";
 
 /** Opens the app, follows the link that it writes for its developer, and reports the answer of each address. */
-const asking = (addresses: readonly string[]) => `const fs = (await import("node:fs")).default;
-  const { syncBuiltinESMExports } = await import("node:module");
-  const { writeSync } = fs;
+const asking = (addresses: readonly string[]) => `const { write } = process.stderr;
   let written = "";
-  fs.writeSync = (output, bytes, from) => {
-    written += Buffer.from(bytes).subarray(from).toString();
-    return writeSync(output, bytes, from);
+  process.stderr.write = function (text, ...given) {
+    written += text;
+    return write.call(this, text, ...given);
   };
-  syncBuiltinESMExports();
   const app = await createApp({ folder });
   await app.listen();
   const link = new URL(/http:\\S+\\/\\.try\\/\\S+/u.exec(written)[0]);
