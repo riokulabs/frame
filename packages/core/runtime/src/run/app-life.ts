@@ -5,15 +5,7 @@ import type { AppRun, RunProblem } from "@unpublished/contracts";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
-import {
-  attemptsToOpen,
-  leaveSoon,
-  manyNotServed,
-  type Opened,
-  type ServedDatabase,
-  StopTime,
-  servedOf,
-} from "./open.ts";
+import { attemptsToOpen, leaveSoon, manyNotServed, type Opened, StopTime, servedOf } from "./open.ts";
 import { appKeysOf } from "./page-key.ts";
 import { releaseOf } from "./release.ts";
 import type { LifeProblem, Warning } from "./report.ts";
@@ -66,7 +58,7 @@ export class AppLife {
   #stopsByItself = false;
   #usesDatabase = false;
   #reporter: Reporter | undefined;
-  #database: ServedDatabase | undefined;
+  #database: ReturnType<typeof servedOf> | undefined;
   #server: AppServer | undefined;
   #run: AppRun | undefined;
   #finished: Promise<readonly LifeProblem[]> | undefined;
@@ -152,7 +144,8 @@ export class AppLife {
 
   async #serve(prepared: PreparedApp, reporter: Reporter): Promise<ListenProblem | undefined> {
     await reporter.openLog();
-    this.#server = serve(prepared, this.#database, reporter, this.#options.whoAsks);
+    const { whoAsks } = this.#options;
+    this.#server = serve(prepared, this.#database, reporter, whoAsks && { whoAsks: () => whoAsks });
     return this.#options.listensFirst ? this.listen() : undefined;
   }
 

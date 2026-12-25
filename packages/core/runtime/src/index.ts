@@ -8,7 +8,7 @@ export {
   makeLog,
   type Output,
 } from "./observe/observe.ts";
-export { type AppReport, type OpenApp, type OpenOptions, openApp } from "./open/open.ts";
+export type { AppReport, OpenOptions } from "./open/open.ts";
 export {
   type AppDatabase,
   type AppModel,
@@ -33,6 +33,8 @@ export {
   type CreateAppOptions,
   createApp,
   type LogTarget,
+  type OpenApp,
+  openApp,
   type RequestFrom,
   type RunOptions,
   runApp,

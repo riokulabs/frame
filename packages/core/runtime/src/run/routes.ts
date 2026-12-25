@@ -73,6 +73,8 @@ export interface RouteOptions {
   readonly runner: Runner | undefined;
   /** What `use` finds. */
   readonly services: AppServices;
+  /** In milliseconds, for limits on requests. Absent: by a counter that nobody can set. */
+  readonly countedAt?: (() => number) | undefined;
 }
 
 export function findRouteIn(
@@ -84,7 +86,7 @@ export function findRouteIn(
   const { around } = app.entries.of(aroundKind);
   const rulesOf = new Map(router.routes.map((route) => [route, around(route)]));
   const keepingIgnored = onceForEach(options.warn);
-  const counts = makeRequestCounts(() => performance.now());
+  const counts = makeRequestCounts(options.countedAt ?? (() => performance.now()));
   const recordsFor = open === undefined || app.database === undefined ? undefined : recordsOn(app, open);
   const keys = new Map(router.routes.map((route) => [route, keyOf(route, app.secrets)]));
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);

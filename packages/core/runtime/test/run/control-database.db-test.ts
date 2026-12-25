@@ -32,6 +32,7 @@ async function emptyDatabase(t: TestContext): Promise<string> {
   return name;
 }
 
+/** Five people can sign in. */
 async function openedFor(t: TestContext, connections: number, more: Readonly<Record<string, string>>) {
   const records = await emptyDatabase(t);
   const way = await watched(t, server);
@@ -50,10 +51,16 @@ async function openedFor(t: TestContext, connections: number, more: Readonly<Rec
   const opened = await attempts.attempt();
   assert.ok(opened.ok, JSON.stringify(opened));
   atEnd(t, () => attempts.giveUp());
-  return { ...way, app: prepared.value, open: opened.open };
+  const { open } = opened;
+  await accountsOf(open.control).transaction(async (rows) => {
+    for (const address of users) {
+      await rows.setPassword(await rows.addUser(address), hashOf(password));
+    }
+  });
+  return { ...way, app: prepared.value, open };
 }
 
-/** With one company in the list, one member with a role, and five people who can sign in. */
+/** With one company in the list, and one member with a role. */
 async function openedWithMany(t: TestContext, connections: number) {
   const name = await emptyDatabase(t);
   const many = { APP__CORE__WORKSPACES: "many", APP__CORE__CONTROL_DATABASE_NAME: name };
@@ -63,11 +70,6 @@ async function openedWithMany(t: TestContext, connections: number) {
   assert.ok(made.ok, JSON.stringify(made));
   const company = made.workspace.id;
   const member = await addMember(open.database, company, { roles: ["agent"], known: ["agent"] });
-  await accountsOf(open.control).transaction(async (rows) => {
-    for (const address of users) {
-      await rows.setPassword(await rows.addUser(address), hashOf(password));
-    }
-  });
   return { ...way, name, open, ...askingIn(t, app, open, { company, member }) };
 }
 
@@ -99,7 +101,7 @@ function askingIn(
       const ask = async () => {
         found = await accounts.whoAsks(cookie);
       };
-      const request = { number: "1", signal: new AbortController().signal };
+      const request = { number: "1", signal: new AbortController().signal, onLeft: () => {} };
       await inRequest(
         request,
         () => {},
@@ -198,10 +200,29 @@ async function untilWorks(ask: () => Promise<unknown>): Promise<void> {
   }
 }
 
-test("an app with one company has one database open, for the records and for everything else", async (t) => {
-  const { open } = await openedFor(t, 10, {});
+/** The fewest of three times: now and then the app has something of its own to ask. */
+async function statementsFor(statements: () => number, ask: () => Promise<{ readonly ok: boolean }>): Promise<number> {
+  const taken: number[] = [];
+  for (let time = 1; time <= 3; time += 1) {
+    const before = statements();
+    assert.equal((await ask()).ok, true);
+    taken.push(statements() - before);
+  }
+  return Math.min(...taken);
+}
+
+test("an app with one company has one database open, and a sign-in takes as many statements as with many", async (t) => {
+  const { app, open, statements } = await openedFor(t, 10, {});
   assert.equal(open.control, open.database);
-  assert.ok(open.workspaceId);
   // Then the key is read in the transaction that saves the token, and not before it.
   assert.equal(await open.tokens.keyBefore(), undefined);
+
+  const company = open.workspaceId ?? assert.fail("no company");
+  const member = await addMember(open.database, company, { roles: ["agent"], known: ["agent"] });
+  const one = askingIn(t, app, open, { company, member });
+  const many = await openedWithMany(t, 10);
+  assert.equal(
+    await statementsFor(statements, () => one.signIn()),
+    await statementsFor(many.statements, () => many.signIn()),
+  );
 });

@@ -5,12 +5,12 @@ import type { Runner } from "@unpublished/actions";
 import type { AppServices, Described, Failure, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
-import { type DatabaseClock, DatabaseError, newIdAt } from "@unpublished/database";
+import { DatabaseError, newIdAt } from "@unpublished/database";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedFor, forEdges } from "../api/api.ts";
-import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
+import { type AppParts, type AppReport, type OpenOptions, partsOn, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
-import type { ServedDatabase } from "./open.ts";
+import type { AppClock, ServedDatabase } from "./open.ts";
 import { inOwnContext, nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
 import { duringRequest, type RunsOn } from "./request-place.ts";
@@ -46,6 +46,7 @@ export function edgesOf(
   services: AppServices,
   report: (entry: AppReport) => void,
   runsOn: (whose: RunsOn) => void,
+  newIds?: OpenOptions["newIds"],
 ): Edges {
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
@@ -68,7 +69,7 @@ export function edgesOf(
   const tables = tablesFor(app, app.database.engine);
   const parts = partsOn(database, app, tables, {
     ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now },
-    newIds: () => () => newIdAt(now()),
+    newIds: newIds ?? (() => () => newIdAt(now())),
   });
   const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now };
   const reading = perRequest((signal) => {
@@ -105,7 +106,7 @@ function contextFor(
     clock,
     reading,
   }: Pick<AppParts, "runner" | "finder"> & {
-    readonly clock: DatabaseClock;
+    readonly clock: AppClock;
     readonly reading: ReadingRequest;
   },
   { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },

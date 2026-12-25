@@ -57,10 +57,18 @@ export interface OpenedDatabase extends AppKeys {
   /** For the seals of tokens and of sign-ins. */
   readonly tokenKeys: TokenKeys;
 }
-/** Until a request can say which company it is for, an app answers for one alone. */
-export type ServedDatabase = OpenedDatabase & Required<Pick<OpenedDatabase, "workspaceId">>;
+/** The time that the app goes by. */
+export type AppClock = Pick<DatabaseClock, "isRight" | "now" | "ready">;
+/** What a server needs of it. Without `accountKeys` and `control`, nobody can sign in with a password. */
+export interface ServedDatabase extends Pick<OpenedDatabase, "database" | "tokens" | "tokenKeys" | "markKeys"> {
+  /** Until a request can say which company it is for, an app answers for one alone. */
+  readonly workspaceId: string;
+  readonly clock: AppClock;
+  readonly control?: Database;
+  readonly accountKeys?: AppKeys["accountKeys"];
+}
 /** `attemptsToOpen` opens an app with many companies too, and no request reaches such a one yet. */
-export function servedOf({ workspaceId, ...open }: OpenedDatabase): ServedDatabase {
+export function servedOf({ workspaceId, ...open }: OpenedDatabase): OpenedDatabase & ServedDatabase {
   if (workspaceId === undefined) {
     throw new TypeError("An app with many companies cannot answer requests yet.");
   }

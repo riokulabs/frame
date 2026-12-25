@@ -189,6 +189,8 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
       ...{ database, principalsOf: roleStore.principalsOf, report, fakes },
       ...{ now: () => new Date(clock.now), newIds: ids.newIds, markKeys: [await markKey()] },
     });
+    const origin = new URL(app.app.core.get<string | undefined>("publicUrl") ?? "http://localhost").origin;
+    const reached = { ...open, origin };
     let closed: Promise<void> | undefined;
     return {
       ...{ clock, prepared: app, database },
@@ -196,9 +198,9 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
         if (closed !== undefined) {
           throw new Error("This app is closed. Open it again with testApp.");
         }
-        return workspaceIn(ids.workspace(), open); // Until `create` of `control-plane` is there (rule 13).
+        return workspaceIn(ids.workspace(), reached); // Until `create` of `control-plane` is there (rule 13).
       },
-      numbered: (number) => workspaceIn(ids.workspace(number), open),
+      numbered: (number) => workspaceIn(ids.workspace(number), reached),
       close() {
         closed ??= open.close().finally(made.remove);
         return closed;

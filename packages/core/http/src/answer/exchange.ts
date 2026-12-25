@@ -12,8 +12,11 @@ export interface Exchange extends RawRequest {
   readonly incoming: BodySource;
   /** The address at the other end. Undefined: the program that handed in the request did not name one that can be used. */
   readonly address: string | undefined;
-  /** Aborted when the other side is gone. */
+  /** Aborted when the other side is gone. It is made when somebody reads it, so ask `hasLeft` where that is enough. */
   readonly signal: AbortSignal;
+  readonly hasLeft: boolean;
+  /** Called at the moment when the other side is gone, and never if it was gone before. */
+  onLeft(listener: () => void): void;
   /** Fulfilled when nothing more is sent, whether all of the answer was or not. */
   readonly closed: Promise<void>;
   /** From then on, no other answer can be given. */

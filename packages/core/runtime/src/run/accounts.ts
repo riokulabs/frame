@@ -30,13 +30,14 @@ export function signingInOf(
   tell: (mail: string) => void,
 ): SigningIn | undefined {
   const check = authProviderOf(app);
-  if (check === undefined || open === undefined) {
+  const { accountKeys: keys, control } = open ?? {};
+  if (check === undefined || open === undefined || keys === undefined || control === undefined) {
     return undefined;
   }
   // `userOf` is for the operator alone (rule 41).
-  const tries = triesOf(open.control);
+  const tries = triesOf(control);
   const { userOf: _, ...accounts } = makeAccounts({
-    ...{ tables: accountsOf(open.control), tries, keys: open.accountKeys, check, app: app.config.app },
+    ...{ tables: accountsOf(control), tries, keys, check, app: app.config.app },
     failuresPerNetwork: app.core.get<number>("failuresPerNetwork"),
     signUpsPerNetwork: app.core.get<number>("signUpsPerNetwork"),
   });
