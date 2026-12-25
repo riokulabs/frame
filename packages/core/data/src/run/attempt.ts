@@ -7,7 +7,8 @@ import { readFrom } from "./read-access.ts";
 /** Kept apart from `At`, so that whoever holds one cannot reach the session. */
 const sessions = new WeakMap<At, Session>();
 
-function atOf(session: Session): At {
+/** For whoever has the session already. */
+export function atOf(session: Session): At {
   const at = Object.freeze({ workspaceId: session.workspaceId });
   sessions.set(at, session);
   return at;
@@ -26,7 +27,7 @@ export function sessionOf(at: At): Session {
 export function makeRecordStore(
   database: Database,
   options: Parameters<typeof savesOf>[0],
-): Pick<RecordStore, "attempt" | "at" | "missing" | "read"> {
+): Pick<RecordStore, "attempt" | "at" | "missing"> & { readonly read: ReturnType<typeof readFrom> } {
   const begin = savesOf(options);
   const attemptOf = (session: Session): Attempt => ({
     at: atOf(session),

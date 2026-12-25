@@ -16,14 +16,23 @@ const files = {
   // Ana may do everything, Tom only reads, and Kim sees and changes only what is hers.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
-    const changes = ["project.close", "project.fail", "project.swap"];
+    const changes = ["project.close", "project.fail", "project.swap", "project.pay"];
     export const lead = defineRole("lead", { grants: [
       ...["project.create", "project.read", "project.update", "team.create", "team.read", ...changes].map((right) => allow(right)) ] });
     export const reader = defineRole("reader", { grants: [allow("project.read"), allow("project.stamp")] });
     export const clerk = defineRole("clerk", { grants: [allow("project.read"), allow("project.update")] });
     export const guest = defineRole("guest", { grants: [
       allow("project.create"), allow("project.read", own), allow("project.update", own), allow("project.close") ] });`,
-  "routes/projects.ts": `import { id, route, string } from "@unpublished/sdk";
+  // A large amount needs a review, whatever the caller says or leaves out.
+  "hooks/review.ts": `import { defineHook } from "@unpublished/sdk";
+    export const review = defineHook("app.review", { on: "project.pay", at: "before",
+      run: (ctx, { input }: any) => input.amount > 1000 ? { input: { ...input, review: true, reason: "large" } } : undefined });`,
+  "routes/projects.ts": `import { boolean, id, integer, route, string } from "@unpublished/sdk";
+    export const pay = route("POST /pay", {
+      writes: ["project"], action: "project.pay",
+      query: { reason: string() }, body: { amount: integer({ required: true }), review: boolean() },
+      handle: ({ query, body }) => [query.reason ?? null, body.review ?? null],
+    });
     export const close = route("POST /projects/:project/close", {
       writes: ["project"], action: "project.close",
       params: { project: id("project") }, body: { note: string({ required: true }) },
@@ -119,6 +128,14 @@ test("(S) a route with writes changes a record for whoever may do its action, an
   const bodies = (await Promise.all([close(ana), close(ana)])).flatMap(({ json }) => json);
   assert.deepEqual(bodies.sort(), ["closed", "closed before"]);
   assert.deepEqual(await all(), { projects: [["Harbor", "done"]], commits: [["project.close", ana]] });
+});
+
+test("(S) what a before hook adds to the input reaches the code, also in a field that the caller left out", async (t) => {
+  const { send } = await company(t);
+  const pay = async (address: string, body: object) => (await send("POST", address, { as: ana, body })).json;
+  assert.deepEqual(await pay("/pay", { amount: 5000 }), ["large", true]);
+  assert.deepEqual(await pay("/pay?reason=small", { amount: 5000, review: false }), ["large", true]);
+  assert.deepEqual(await pay("/pay", { amount: 5 }), [null, null]);
 });
 
 test("(S) with runsAs, a role changes the record, and the history still names whoever called", async (t) => {

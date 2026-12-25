@@ -2,8 +2,7 @@
 import type { Asker } from "@unpublished/access";
 import { CallFailed, type Runner } from "@unpublished/actions";
 import type { Failure, ReadAccess, ReadCollection, RouteVisitor } from "@unpublished/contracts";
-import { makeRecordStore, roleStore } from "@unpublished/data";
-import type { Database } from "@unpublished/database";
+import { makeRecordStore } from "@unpublished/data";
 import { type FindRoute, RefusedAnswer, type RouteCall, type RouteMember, type RouteOutcome } from "@unpublished/http";
 import {
   type FoundRoute,
@@ -18,12 +17,13 @@ import {
 import type { ShownError } from "../observe/observe.ts";
 import { tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
-import { failureOf, reached } from "./edge-context.ts";
+import { failureOf } from "./edge-context.ts";
 import { loggedRoute } from "./logged-route.ts";
 import type { OpenedDatabase } from "./open.ts";
+import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
-import { nameRequest } from "./request-context.ts";
-import { databaseForRequest } from "./request-database.ts";
+import { nameRequest, perRequest } from "./request-context.ts";
+import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
 
 export interface RouteFailure {
   /** As the log names it. */
@@ -75,19 +75,17 @@ const readsWithoutRights: KnownCause = {
 };
 
 /** What one request reaches in the database. */
-interface RequestRecords {
-  readonly store: Pick<ReturnType<typeof makeRecordStore>, "at" | "read">;
-  readonly database: Pick<Database, "read">;
-  end(): void;
+interface RequestRecords extends RequestDatabase {
+  readonly read: ReturnType<typeof makeRecordStore>["read"];
 }
 
 function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => RequestRecords {
   const { model, actions } = app;
   const options = { model, tables: tablesFor(app, database.engine), access: app, catalog: actions.catalog };
-  return () => {
-    const request = databaseForRequest(database);
-    return { store: makeRecordStore(request.database, options), database: request.database, end: request.end };
-  };
+  return perRequest((signal) => {
+    const request = databaseForRequest(database, signal);
+    return { ...request, read: makeRecordStore(request.database, options).read };
+  });
 }
 
 interface CallOptions extends RouteOptions {
@@ -116,19 +114,13 @@ function callFor(
     },
   };
   return {
-    async memberOf(user, workspaceId) {
-      if (records === undefined) {
-        return undefined;
-      }
-      const member = await reached(records.store.at(workspaceId, (at) => roleStore.memberOf(at, user)));
-      return member === undefined ? undefined : { kind: "member", member };
-    },
+    memberOf: async (user, workspaceId) => records?.memberOf(user, workspaceId),
     async answer(request, member): Promise<RouteOutcome> {
       nameRequest({ route: nameInLog });
       try {
         const caller = member &&
           records &&
-          runner && { ...callerOf(member, records), changes: changesOf(runner, member, request.repeatKey) };
+          runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request.repeatKey) };
         return await runRoute(found, { request, life, collections, ...(caller && { caller }) });
       } catch (error) {
         const { failure, isFault, known } = whatFailed(error);
@@ -143,7 +135,7 @@ function callFor(
     },
     end(how) {
       ended ??= how;
-      records?.end();
+      void records?.end();
     },
   };
 }
@@ -178,25 +170,28 @@ function whatFailed(error: unknown): Failed {
 }
 
 /** The way to the action of a route: with the same steps and the same rights as for any other. */
-function changesOf(runner: Runner, { workspaceId, asker }: RouteMember<Asker>, key: string | undefined): RouteChanges {
+function changesOf(
+  runner: Runner,
+  { workspaceId, asker }: RouteMember<Asker>,
+  records: RequestRecords,
+  key: string | undefined,
+): RouteChanges {
   const from = { workspaceId, asker, cause: "request" } as const;
   return {
-    refusalFor: (action) => runner.refusalFor({ ...from, action }),
+    async refusalFor(action) {
+      // The runner takes a connection of its own. A request holds only one at a time.
+      await records.renew();
+      return runner.refusalFor({ ...from, action });
+    },
     run: (action, input, change) =>
       runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change),
   };
 }
 
-function callerOf(
-  { workspaceId, asker }: RouteMember<Asker>,
-  { store, database }: RequestRecords,
-): Omit<RouteCaller, "changes"> {
-  const principals = () => reached(store.at(workspaceId, (at) => roleStore.principalsOf(at, asker)));
-  /** The roles are looked up for each question, so a right that ended counts at once. */
-  const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> => {
-    const bearers = await principals();
-    return reached(question(store.read(workspaceId, bearers)(name)));
-  };
+function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): Omit<RouteCaller, "changes"> {
+  const bearers = records.bearersOf(asker);
+  const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> =>
+    reached(question(records.read(workspaceId, bearers)(name)));
   const collectionOf = (name: string): ReadCollection => ({
     get: (id, options) => ask(name, (collection) => collection.get(id, options)),
     find: (question, options) => ask(name, (collection) => collection.find(question, options)),
@@ -207,9 +202,12 @@ function callerOf(
   return {
     mayOnlyRead: asker.kind === "token" && asker.scope !== "everything",
     // Agents and services cannot call a route yet, so nobody else has roles here.
-    roles: async () => (await principals()).flatMap((one) => (one.kind === "member" ? one.roles : [])),
+    async roles() {
+      const found = await reached(records.database.read(workspaceId, bearers));
+      return found.flatMap((one) => (one.kind === "member" ? one.roles : []));
+    },
     visitor: async () =>
-      asker.kind === "member" ? reached(visitorIn(database, workspaceId, asker.member)) : undefined,
+      asker.kind === "member" ? reached(visitorIn(records.database, workspaceId, asker.member)) : undefined,
     data: collectionOf as ReadAccess,
   };
 }

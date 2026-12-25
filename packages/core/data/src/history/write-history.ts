@@ -6,10 +6,8 @@ import type { ChangePart, CommitHead } from "../save/save.ts";
 import type { FieldChange, RecordChange } from "./collect.ts";
 import { hashOfChange, type Kept } from "./hash.ts";
 
-/** How `parts`, `fields` and `values` are written. Another way of writing them needs the next number (rule 59). */
+/** How `parts`, `events`, `fields` and `values` are written. Another way of writing them needs the next number (rule 59). */
 const form = 1;
-/** How `events` is written. */
-const eventsForm = 1;
 
 /** Without a value: whoever hears of it reads the record, with their own rights. */
 export interface WrittenEvent {
@@ -32,8 +30,7 @@ export async function writeHistory(
   runs: readonly RecordChange[],
   events: readonly WrittenEvent[] = [],
 ): Promise<void> {
-  await writeCommit(session, head, parts);
-  await writeOutbox(session, head, events);
+  await writeCommit(session, head, parts, events);
   // A new record is in the history also when all its fields are empty, and a deleted one has none.
   const entries = runs
     .filter(({ kind, fields }) => kind !== "update" || fields.length > 0)
@@ -41,11 +38,12 @@ export async function writeHistory(
   if (entries.length === 0) {
     return;
   }
-  const workspace = { workspace_id: session.workspaceId };
+  // All rows of one action have the same time, and so stand in the same month.
+  const always = { workspace_id: session.workspaceId, at: stored("datetime", head.now) };
   await session.run(
     session.build.insertInto("sys_change").values(
       entries.map(({ run: { collection, id, version, part, kind }, fields }) => ({
-        ...{ ...workspace, record: id, version, commit: head.id, part, kind },
+        ...{ ...always, record: id, version, commit: head.id, part, kind },
         ...{ collection: `${collection.owner}.${collection.id}`, fields: stored("json", fields) },
       })),
     ),
@@ -53,7 +51,7 @@ export async function writeHistory(
   // One at a time: a server takes no statement of any length, and each of these can hold long texts.
   for (const { run, values } of entries) {
     if (values !== undefined) {
-      const own = { ...workspace, record: run.id, version: run.version, at: stored("datetime", head.now) };
+      const own = { ...always, record: run.id, version: run.version };
       await session.run(
         session.build.insertInto("sys_change_values").values({ ...own, values: stored("json", values) }),
       );
@@ -61,7 +59,12 @@ export async function writeHistory(
   }
 }
 
-async function writeCommit(session: Session, head: WrittenHead, parts: readonly ChangePart[]): Promise<void> {
+async function writeCommit(
+  session: Session,
+  head: WrittenHead,
+  parts: readonly ChangePart[],
+  events: readonly WrittenEvent[],
+): Promise<void> {
   const { id, now, action, cause, member = null } = head;
   const written = parts.map(({ name, by, causedBy }) => ({
     name,
@@ -71,17 +74,7 @@ async function writeCommit(session: Session, head: WrittenHead, parts: readonly 
   await session.run(
     session.build.insertInto("sys_commit").values({
       ...{ workspace_id: session.workspaceId, id, at: stored("datetime", now), action, cause, member },
-      ...{ parts: stored("json", written as unknown as Json), form },
-    }),
-  );
-}
-
-/** Also without any event: what fills the feed finds the changes by this row. */
-async function writeOutbox(session: Session, { id, now }: WrittenHead, events: readonly WrittenEvent[]): Promise<void> {
-  await session.run(
-    session.build.insertInto("sys_outbox").values({
-      ...{ workspace_id: session.workspaceId, commit: id, at: stored("datetime", now) },
-      ...{ events: stored("json", events as unknown as Json), form: eventsForm },
+      ...{ parts: stored("json", written as unknown as Json), events: stored("json", events as unknown as Json), form },
     }),
   );
 }

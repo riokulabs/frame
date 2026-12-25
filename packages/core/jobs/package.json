@@ -2,7 +2,7 @@
   "name": "@unpublished/jobs",
   "version": "0.0.0",
   "private": true,
-  "description": "The outbox relay, jobs, timers and batches.",
+  "description": "Jobs, timers and batches.",
   "license": "UNLICENSED",
   "type": "module",
   "exports": {

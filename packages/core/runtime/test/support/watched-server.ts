@@ -34,6 +34,18 @@ function saidGoodbye(sent: Buffer): boolean {
   return sent.subarray(at).equals(goodbye);
 }
 
+/** PostgreSQL gets each statement as one piece, and MariaDB in several: of these, the one that runs it counts. */
+function statementsIn(piece: Buffer): number {
+  if (engine === "postgres") {
+    return 1;
+  }
+  let count = 0;
+  for (let at = 0; at + 4 < piece.length; at += lengthAt(piece, at)) {
+    count += piece[at + 4] === 0x03 || piece[at + 4] === 0x17 ? 1 : 0;
+  }
+  return count;
+}
+
 const { host, port: serverPort, user, password } = server;
 export const setup = {
   engine,
@@ -145,5 +157,17 @@ export async function watched(t: TestContext, target?: Server, change = (answer:
     });
   /** What was asked about the rows of the processes, in the order of its arrival. */
   const processes = () => asked(sent, /(?:INSERT INTO|DELETE FROM) sys_process(?: WHERE \w+)?/g);
-  return { seen, changes, processes, away, cutAt, holdAt, port: (between.address() as AddressInfo).port };
+  const statements = () => sent.reduce((all, piece) => all + statementsIn(piece), 0);
+  const hasSent = (text: string) => Buffer.concat(sent).includes(text);
+  return {
+    seen,
+    statements,
+    hasSent,
+    changes,
+    processes,
+    away,
+    cutAt,
+    holdAt,
+    port: (between.address() as AddressInfo).port,
+  };
 }

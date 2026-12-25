@@ -39,16 +39,25 @@ const momentOf = new WeakMap<Promise<unknown>, Moment>();
 const mostEntries = 10;
 const pauseMs = 60_000; // Between two entries after these.
 
+/** What belongs to one request. */
+interface Ending {
+  end(): Promise<void>;
+}
+
 class RequestOfApp {
   readonly #number: string;
   readonly #report: (entry: NotAwaited) => void;
   /** What the log has not got yet. */
   readonly #rejected = new Map<Promise<unknown>, Rejected>();
+  readonly signal: AbortSignal;
+  /** What `perRequest` made for it. */
+  readonly made = new Set<Ending>();
   #isOver = false;
   #entries = 0;
   #lastEntry = 0;
 
-  constructor(number: string, report: (entry: NotAwaited) => void) {
+  constructor({ number, signal }: RunningIn, report: (entry: NotAwaited) => void) {
+    this.signal = signal;
     this.#number = number;
     this.#report = report;
   }
@@ -105,17 +114,37 @@ export interface RunningIn {
 
 /** Runs all code for a request. `report` hears of each promise that nobody waited for, once that is certain. */
 export async function inRequest(
-  { number, signal }: RunningIn,
+  running: RunningIn,
   report: (entry: NotAwaited) => void,
   run: () => Promise<void>,
 ): Promise<void> {
-  const request = new RequestOfApp(number, report);
-  signal.addEventListener("abort", request.over, { once: true });
+  const request = new RequestOfApp(running, report);
+  running.signal.addEventListener("abort", request.over, { once: true });
   try {
     await moments.run({ request, names: {}, unhandled: 0 }, run);
   } finally {
     request.over();
+    // The answer is sent. Until this is done the request still counts as running, so an app that closes waits for it.
+    await Promise.all([...request.made].map((made) => made.end()));
   }
+}
+
+/** Gives the one of the request in which it is called. It is made at the first call, and ends with the request. */
+export function perRequest<T extends Ending>(make: (signal: AbortSignal) => T): () => T {
+  const own = new WeakMap<RequestOfApp, T>();
+  return () => {
+    const request = moments.getStore()?.request;
+    if (request === undefined) {
+      throw new TypeError("This belongs to a request, and none is running here.");
+    }
+    let made = own.get(request);
+    if (made === undefined) {
+      made = make(request.signal);
+      own.set(request, made);
+      request.made.add(made);
+    }
+    return made;
+  };
 }
 
 /** For the log: whose code runs from here on. */

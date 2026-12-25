@@ -13,10 +13,13 @@ import { orderMark } from "./order.ts";
 import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 import { unreadableOf } from "./readable.ts";
 
+/** Looks up in the transaction of the question for whom it runs. If the question runs again, so does this. */
+export type BearersIn = (session: Session) => Promise<readonly Principal[]>;
+
 export interface Asking {
   readonly asker: Asker;
   /** Each of them has to be allowed. */
-  readonly bearers: readonly Principal[];
+  readonly bearers: readonly Principal[] | BearersIn;
   /** One moment for the whole question. */
   readonly now: string;
   /** The one of the workspace. */
@@ -43,10 +46,15 @@ interface Options extends Place {
 
 export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Options): Finder {
   const { model } = place;
-  return {
-    async find(database, workspaceId, question, { asker, job = false, ...asking }) {
+  const finder: Finder = {
+    async find(database, workspaceId, question, { asker, bearers, job = false, ...asking }) {
       const ms = job ? questionMs.job : questionMs.usual;
-      const { asked, list } = prepare(place, question, { ...asking, ms });
+      if (typeof bearers === "function") {
+        return inSession(database, { workspaceId, ms }, async (session) =>
+          finder.find(session, workspaceId, question, { ...asking, asker, job, bearers: await bearers(session) }),
+        );
+      }
+      const { asked, list } = prepare(place, question, { ...asking, bearers, ms });
       const about: MarkFor = {
         ...{ workspaceId, asker, order: orderMark(model, asked) },
         question: Object.fromEntries(entriesOf(question) ?? []) as { [name: string]: Json },
@@ -58,9 +66,11 @@ export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Opt
         : { ...page, next: await writeMark(markKeys, about, last) };
     },
   };
+  return finder;
 }
 
-interface Prepared extends Pick<Asking, "bearers" | "now" | "zone"> {
+interface Prepared extends Pick<Asking, "now" | "zone"> {
+  readonly bearers: readonly Principal[];
   /** Only for code: whoever may not read everything is refused (rule 49). */
   readonly certain?: boolean;
   /** For all its statements together. */

@@ -1,7 +1,9 @@
 // Runs a route with `writes` in the transaction of its action. What its code returns is made into the answer there, so what
 // cannot be sent is not saved. Whoever called gets the answer after that.
 import type { ActionAnswer, ActionFailure, RouteFunction } from "@unpublished/actions";
+import { placeholdersOf } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom, UnsendableAnswer } from "./answer.ts";
+import type { InputForm } from "./input.ts";
 import type { KnownRoute } from "./read-route.ts";
 
 /** The way to the action of a route, for whoever asks. */
@@ -24,14 +26,19 @@ export async function runChange(
 ): Promise<RouteAnswer> {
   let answer: RouteAnswer | undefined;
   let unsendable: UnsendableAnswer | undefined;
-  /** Each try gets the values anew, because code can change them. */
-  const partOf = (part: unknown, values: Readonly<Record<string, unknown>>) =>
-    part === undefined ? undefined : Object.fromEntries(Object.keys(Object(part)).map((name) => [name, values[name]]));
+  const names = {
+    params: [...placeholdersOf(route.address.parts), ...fieldsOf(route.params)],
+    query: fieldsOf(route.query.form),
+    body: route.body && fieldsOf(route.body),
+  };
   const change: RouteFunction = async (ctx, values) => {
     [answer, unsendable] = [undefined, undefined];
-    const { params, query, body } = inputs;
     const { data, now, run, later, newId } = ctx;
-    const given = { params: partOf(params, values), query: partOf(query, values), body: partOf(body, values) };
+    const given = {
+      params: partOf(names.params, values),
+      query: partOf(names.query, values),
+      body: names.body && partOf(names.body, values),
+    };
     const value = await route.handle(Object.freeze({ ...given, data, now, run, later, newId }));
     try {
       answer = answerFrom(value);
@@ -51,6 +58,16 @@ export async function runChange(
   }
   throw unsendable ?? new RouteRefusal(ended.ok ? { code: "system.unexpected" } : ended);
 }
+
+const fieldsOf = (form: InputForm = { fields: {} }): readonly string[] =>
+  "fields" in form ? Object.keys(form.fields) : [];
+
+/**
+ * What belongs to one part of the request. The names are those of the route and not those that were sent: a before hook can
+ * give a field that the caller left out. Each try gets the values anew, because code can change them.
+ */
+const partOf = (names: readonly string[], values: Readonly<Record<string, unknown>>): object =>
+  Object.fromEntries(names.filter((name) => Object.hasOwn(values, name)).map((name) => [name, values[name]]));
 
 function answerFrom(value: unknown): RouteAnswer {
   if (value instanceof Response) {

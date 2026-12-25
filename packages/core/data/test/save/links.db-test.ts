@@ -105,18 +105,16 @@ test(`${engine}: a task for a customer is saved with the ID of the customer, who
     [foldTable]: folds,
     sys_record: records,
     sys_commit: commits,
-    sys_outbox: outbox,
     changes = [],
     ...others
   } = provenIn(await everything());
   const { task: _task, [foldTable]: _folds, sys_record: oldRecords = [], sys_commit: oldCommits = [], ...old } = before;
-  const { changes: oldChanges = [], sys_outbox: oldOutbox = [], ...oldOthers } = provenIn(old);
+  const { changes: oldChanges = [], ...oldOthers } = provenIn(old);
   assert.deepEqual(others, oldOthers);
   const links = { "app.fld_title": [null, "Call"], "app.fld_customer": [null, kim], "app.fld_helper": [null, lee] };
   const added = changes.filter(({ record }) => record === id).map(({ kind, values }) => [kind, values]);
   assert.deepEqual([added, changes.length], [[["create", links]], oldChanges.length + 1]);
   assert.deepEqual([records?.length, commits?.length], [oldRecords.length + 1, oldCommits.length + 1]);
-  assert.equal(outbox?.length, oldOutbox.length + 1);
   assert.deepEqual(folds, [{ workspace_id: acme, id, title: "call" }]);
   const [row] = task as Record<string, unknown>[];
   assert.deepEqual([row?.id, row?.customer_id, row?.helper_id, row?.parent_id], [id, kim, lee, null]);
