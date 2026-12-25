@@ -18,7 +18,7 @@ import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts"
 import { type JobInputs, jobInputChecker } from "./later.ts";
 import type { ActionRequest, RouteFunction } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
-import { dryRun, refusalFor, runAction } from "./run-action.ts";
+import { dryRun, refusalFor, runAction, savedFor } from "./run-action.ts";
 import type { TokenActions } from "./token-actions.ts";
 
 /** For whom and where the code of a plugin runs. */
@@ -49,6 +49,8 @@ export interface Runner {
   runRoute(request: ActionRequest, run: RouteFunction, before?: Beforehand): Promise<ActionAnswer>;
   /** Why whoever asks may not run this action, before anybody reads what they sent. */
   refusalFor(request: Omit<ActionRequest, "input" | "key">, before?: Beforehand): Promise<ActionFailure | undefined>;
+  /** The answer that an earlier request for this route saved with the same key, without running anything. */
+  savedFor(request: ActionRequest): Promise<ActionAnswer | undefined>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
 }
 
@@ -134,6 +136,7 @@ export function makeRunner(
       runAction: (request, before) => runAction(world, request, { before }).catch(reasonOf),
       runRoute: (request, ofRoute, before) => runAction(world, request, { ofRoute, before }).catch(reasonOf),
       refusalFor: (request, before) => refusalFor(world, request, before).catch(reasonOf),
+      savedFor: (request) => savedFor(world, request),
       dryRun: (request) => dryRun(world, request),
     }),
   };

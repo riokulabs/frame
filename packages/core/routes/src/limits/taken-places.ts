@@ -1,6 +1,5 @@
 // The limits that one request meets, and in which cases it gives its places in them back.
 import { createHash } from "node:crypto";
-import { RouteRefusal } from "../answer.ts";
 import type { RequestLimit } from "./read-limit.ts";
 import type { RequestCounts } from "./request-counts.ts";
 
@@ -32,21 +31,23 @@ export class TakenPlaces {
     this.#request = request;
   }
 
-  /** Throws a `RouteRefusal` over the limit. Then the request counts nowhere, except in a place that is kept. */
-  take({ name, limit, sharedBy, isKept = false }: LimitedBy): void {
+  /** Nothing if there was a place. Over the limit, it takes none and gives the seconds until the next one is free. */
+  take({ name, limit, sharedBy, isKept = false }: LimitedBy): number | undefined {
     const { counts, workspace = "", who } = this.#request;
     const isShared = sharedBy !== undefined;
     // The company is in each key, so two of them never share a count, whatever the code gives.
     const key = JSON.stringify([name, workspace, isShared, short(isShared ? sharedBy : who())]);
     const counted = counts.count(key, limit);
-    if (counted.giveBack === undefined) {
-      for (const giveBack of this.#toGiveBack) {
-        giveBack();
-      }
-      throw new RouteRefusal({ code: "limit.exceeded", retryAfterSeconds: counted.retryAfterSeconds });
-    }
-    if (!isKept) {
+    if (counted.giveBack !== undefined && !isKept) {
       this.#toGiveBack.push(counted.giveBack);
+    }
+    return counted.retryAfterSeconds;
+  }
+
+  /** For a request that a limit refuses: it counts nowhere, except in a place that is kept. */
+  giveBack(): void {
+    for (const giveBack of this.#toGiveBack) {
+      giveBack();
     }
   }
 }

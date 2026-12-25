@@ -251,6 +251,12 @@ function changesOf(
     },
     run: (action, input, change) =>
       run(action, () => runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change)),
+    async savedFor(action, input) {
+      await records.renew(); // As for the right.
+      const saved = await runner.savedFor({ ...from, action, input, ...(key !== undefined && { key }) });
+      // As at every repeat: whoever is broken off after this must not hear that nothing was saved.
+      return saved?.ok ? run(action, async () => saved) : saved;
+    },
     isRepeatable: key !== undefined,
     check,
   };
