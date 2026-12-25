@@ -9,6 +9,7 @@ import { readingContextFor } from "./context.ts";
 import type { Hook } from "./hook-order.ts";
 import { bearersOf, type Name, namesIn } from "./names.ts";
 import { type ActionRequest, closing, Ended, failed, inputOf, type World, within } from "./perform.ts";
+import type { Watch } from "./watch.ts";
 
 const mostMs = 2_000;
 const longestMessage = 200;
@@ -40,6 +41,7 @@ export interface Before {
   readonly asking: readonly Principal[];
   readonly now: string;
   readonly signal: AbortSignal;
+  readonly watch: Pick<Watch, "hook">;
   readonly readAs: (bearers: readonly Principal[]) => ReadAccess;
   /** Whether one of these is out of reach for its readers. */
   readonly isMissing: (records: readonly NamedRecord[]) => Promise<boolean>;
@@ -166,7 +168,7 @@ async function changedBy(around: Before, hook: Hook, given: Given): Promise<Valu
   const { refuse, heard } = refusing(hook.id);
   const limit = AbortSignal.timeout(mostMs);
   const call: BeforeCall = { input: inputOf(action, structuredClone(given.values)), refuse };
-  const work = () => hook.run(ctx as never, call as never);
+  const work = () => around.watch.hook(action.name, hook, () => hook.run(ctx as never, call as never));
   const outcome = await within(AbortSignal.any([signal, limit]), () => closing(work, end), end).catch(
     (reason: unknown) => {
       if (signal.aborted) {

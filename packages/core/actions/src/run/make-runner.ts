@@ -34,6 +34,12 @@ export interface ActionReport {
   readonly error: unknown;
 }
 
+/** Whose code runs in it: a try of the action, or a hook of it. */
+export interface OwnContext {
+  readonly action: string;
+  readonly hook?: string;
+}
+
 export interface Runner {
   runAction(request: ActionRequest): Promise<ActionAnswer>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
@@ -70,10 +76,10 @@ export interface RunnerOptions {
   readonly tokens?: TokenActions;
   readonly report: (entry: ActionReport) => void;
   /**
-   * Runs one try of an action. `isClean` says, after the event loop has turned once, whether no promise was rejected in this
-   * try that nobody handles. Without it, nobody knows of them.
+   * Runs code in a context of its own. `isClean` says whether every promise that was rejected in it so far is handled.
+   * Without it, nobody knows of them.
    */
-  readonly inTry?: <T>(action: string, run: (isClean: () => Promise<boolean>) => Promise<T>) => Promise<T>;
+  readonly inOwnContext?: <T>(names: OwnContext, run: (isClean: () => boolean) => T) => T;
   /** For tests, like `newIds`. Without it, the clock of the computer. */
   readonly now?: () => Date;
   /** Called once for each request, when it comes in. What it gives makes every ID of this request. */

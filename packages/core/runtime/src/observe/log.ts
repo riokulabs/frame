@@ -24,6 +24,8 @@ export interface About {
   /** The kind and the ID, such as `member:0192…`. */
   readonly caller?: string;
   readonly action?: string;
+  /** The ID of a hook of this action. */
+  readonly hook?: string;
   readonly job?: string;
   readonly plugin?: string;
   /** The method and the address, as the author of the route wrote them. */
@@ -44,6 +46,7 @@ export interface LogOptions {
   /** Every name that may stand in an entry. */
   readonly names: Readonly<Record<"action" | "job" | "plugin", ReadonlySet<string>>> & {
     readonly route?: ReadonlySet<string>;
+    readonly hook?: ReadonlySet<string>;
   };
   /** For tests. Without it, standard output. */
   readonly output?: Output;
@@ -114,6 +117,7 @@ function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>
       workspace: fitting(about.workspace, uuid),
       caller: fitting(about.caller, caller),
       action: known(about.action, names.action),
+      hook: known(about.hook, names.hook ?? new Set()),
       job: known(about.job, names.job),
       plugin: known(about.plugin, names.plugin),
       route: known(about.route, names.route ?? new Set()),
