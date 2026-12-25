@@ -125,7 +125,10 @@ test("(S) ten repeats in an hour pass a full limit, over all routes, because the
     all.push(await (index % 2 === 0 ? send([limit], pay()) : send([limit], refund, "POST /refund")));
   }
   // Two find a free place, and ten pass.
-  assert.deepEqual(all.map(({ got }) => got), [...Array.from({ length: 12 }, () => "paid"), over]);
+  assert.deepEqual(
+    all.map(({ got }) => got),
+    [...Array.from({ length: 12 }, () => "paid"), over],
+  );
   assert.deepEqual([runs, all[12]?.retryAfterSeconds], [12, 600]);
 });
 
