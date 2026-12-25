@@ -49,7 +49,7 @@ A request that waits for something else, such as another server, holds no connec
 
 1. Each company has a line of its own for connections. All who are not signed in share one line, over all companies, and are treated like one company. So are all whose sign-in this server has not seen yet, in a third line.
 2. The line is chosen without the database. A token carries its company and a seal ([RFC 39](./0039-tokens.md) rules 1 and 2). One with a wrong seal is refused without a turn. A token that has ended counts for its company.
-3. For a sign-in in a browser, the server remembers for 10 minutes in which companies it was a member, as a hash and for at most 100,000. If the cookie is genuine but not remembered, the request stands in the line for new sign-ins. If the package for signing in cannot tell that without the database, it stands with those who are not signed in.
+3. For a sign-in in a browser, the server remembers for 10 minutes in which companies it was a member, as a hash and for at most 100,000. The secret in the cookie gets a seal, as a token has. So a made-up one is known without the database, and stands with those who are not signed in. One with a right seal that is not remembered stands in the line for new sign-ins.
 4. What is remembered chooses a line and nothing else. Who asks and what they may do is read from the database each time.
 5. If it turns out that somebody signed in is no member of the company, the connection counts for the line of those who are not signed in from then on, and so does the next request.
 6. A signed message counts for its company once the signature is right, and before that for those who are not signed in.
@@ -117,17 +117,18 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 
 - [RFC 16](./0016-connections-and-transactions.md) rule 5: the 2 seconds can be 200 milliseconds (rule 13).
 - [RFC 36](./0036-answering-requests.md) rule 12: step 9 is this page, and its limits for requests come before step 6. Rule 36: `Retry-After` is as in rule 16.
+- [RFC 45](./0045-signing-in-with-a-password.md) rule 26: the secret of a sign-in has a seal (rule 3), made with the key of the tokens. It is still found by its hash. Without the seal, whoever comes to a server for the first time would wait in the same line as a flood of strangers.
 - An isolated company has its own connections, and [RFC 35](./0035-workspaces.md) rules 25 and 26 stay. Rules 9, 12 to 21 and 23 hold there too.
 - Limits by the minute are in [RFC 60](./0060-around.md). Who causes the load, and other limits for one company (S-056.3), come with the numbers of a running app. Limits for records (S-056.4) are a design of their own.
 
 ## Order of building
 
-|     | Slice                                                             | Needs                       |
-| --- | ----------------------------------------------------------------- | --------------------------- |
-| 1   | Lines in the pool: rules 7 to 14. All in one line until slice 2   | The pool of RFC 16          |
-| 2   | The line of a request, and the answers: rules 1 to 6 and 15 to 17 | 1, RFC 58 (one transaction) |
-| 3   | Requests in progress: rules 18 to 21                              | 2                           |
-| 4   | The switch                                                        | 2, RFC 63 (`sys_switch`)    |
-| 5   | Jobs: rule 22                                                     | 1, the worker               |
+|     | Slice                                                                                    | Needs                       |
+| --- | ---------------------------------------------------------------------------------------- | --------------------------- |
+| 1   | Lines in the pool: rules 7 to 14. All in one line until slice 2                          | The pool of RFC 16          |
+| 2   | The line of a request, the seal of a sign-in, and the answers: rules 1 to 6 and 15 to 17 | 1, RFC 58 (one transaction) |
+| 3   | Requests in progress: rules 18 to 21                                                     | 2                           |
+| 4   | The switch                                                                               | 2, RFC 63 (`sys_switch`)    |
+| 5   | Jobs: rule 22                                                                            | 1, the worker               |
 
 **How it is proven,** on both databases, with four servers: the first criterion of S-056.1; fifty changes of one record beside a quiet company; and three times too much for 60 seconds. There, 80 % of the best rate is still finished, refusals take less than 300 ms, and 5 seconds later everything is as before.
