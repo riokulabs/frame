@@ -28,7 +28,7 @@ export const timing = around("*", async ({ route, log }, next) => {
 });
 ```
 
-**A check before a route that exists already,** because the schema or a plugin brings it:
+**A check before a route that exists already,** because the schema or a plugin brings it (once slice 7 of [RFC 58](./0058-routes.md) is built):
 
 ```ts
 export const officeHours = around("DELETE /api/v1/invoices/:id", async ({ now }, next) => {
@@ -79,7 +79,7 @@ There, whoever adds a controller has to think of these lines. NestJS also has mi
 - **Order.** From the outside in: the files by their path, in a file from top to bottom, and the answer goes back the other way. So a `timing` in the first file also sees what a later rule refuses. One rule can have both, `around(address, { roles, limit }, code)`: its own `roles` come first, then its `limit`, then its code. The command `routes` shows all routes, and `routes "GET /projects/:project/summary"` the rules of one, in this order.
 - **What it covers.** `/internal/*` is `/internal` and everything below, however deep. `*` is everything. A method in front narrows it, and `GET` stands for `HEAD` too. What counts is the address that somebody asked for, without the prefix of the app and the part that names a company. So a route `/:area/list` is covered too when somebody asks for `/internal/list`. The rule compares the same decoded parts of the address that the router uses, so another spelling, such as `/%69nternal/list`, does not get past it.
 - **What it does not cover.** The addresses of the framework: `/.ready`, `/.auth/` and the link in development.
-- **Until the addresses of plugins are routes** ([RFC 58](./0058-routes.md), slice 7), such as `/api/v1/...`, no rule reaches them, and nobody may believe that one does. A rule for such an address stops the start. So does one with `roles` for an address above it, such as `*`. One with code alone starts, and the start and the check name the addresses for which it does not run.
+- **Until the addresses of plugins are routes** ([RFC 58](./0058-routes.md), slice 7), such as `/api/v1/...`, no rule reaches them, and nobody may believe that one does. A rule for such an address stops the start. So does one with `roles` or a `limit` for an address above it, such as `*`. One with code alone starts, and the start and the check name the addresses for which it does not run.
 - **What it gets.** What a reading route gets, but not the body: `who`, `workspace`, `data` with the rights of the caller, `log`, `now`, `use`, `params` as texts, by the names in the address of the rule, and `route` with the method, the address and the action. `route.address` is what stands in the code, such as `/invite/:token`, and never what somebody typed. So it can go into a log. On an open route there is no `data`.
 - **What it can do.** Refuse, answer in place of the route by returning a value, or call `next`. The answer has `status`, `headers`, which it can change, and `value` if it is JSON. Returning nothing after `next`, or returning what `next` gave (`return next()`, as in Hono or Koa), passes that answer on. Any other value takes its place. A rule cannot change what was sent: for that, `replace` the route.
 - **Refuse before `next`, not after it.** By then the route has run, and "no" would be untrue. A `refuse` after `next` counts like any other error there.
