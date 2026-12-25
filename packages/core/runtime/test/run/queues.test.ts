@@ -12,6 +12,7 @@ import { inRequest } from "../../src/run/request-context.ts";
 import { databaseForRequest } from "../../src/run/request-database.ts";
 import { beginInLine } from "../../src/run/request-place.ts";
 import { byToken, whyRefused } from "../../src/run/serve.ts";
+import { requestOf } from "../support/request-of.ts";
 
 const workspaceId = "019b0000-0000-7000-8000-00000000000a";
 // Made with a key of 32 times 7: a change of how a token is written shows here.
@@ -32,7 +33,7 @@ async function heardOf(bearer: string, answer: () => Promise<unknown>) {
     enter: async ({ workspaceId: at, seal: by }) => ({ queue: at, done: (heard) => seen.push([at, by, heard]) }),
   };
   const whoAsks = byToken({ tokens: { whoAsks: answer } as never, tokenKey }, { known, counts: countRequests(1000) });
-  const request = { number: "1", signal: new AbortController().signal };
+  const request = requestOf();
   await inRequest(
     request,
     () => {},
@@ -62,7 +63,7 @@ test("(S) a request whose checks ask twice who is there does not wait for itself
   const tokens = { whoAsks: async () => ({ code: "system.busy" }) } as never;
   const whoAsks = byToken({ tokens, tokenKey }, { known, counts: countRequests(1000) });
   const caller = { secret: tokenText, workspaceId, seal: "token" } as const;
-  const request = { number: "1", signal: new AbortController().signal };
+  const request = requestOf();
   const report = () => {};
   await inRequest(request, report, () =>
     asStranger(async () => {
@@ -97,7 +98,7 @@ async function heardOfSignIn(t: TestContext, whoAsks: () => Promise<{ user: stri
   const database = { engine: "postgres", read } as never;
   let answer: unknown;
   await inRequest(
-    { number: "1", signal: new AbortController().signal },
+    requestOf(),
     () => {},
     () =>
       asStranger(async () => {
@@ -137,7 +138,7 @@ function linesOf() {
 }
 const asRequest = (run: () => Promise<void>) =>
   inRequest(
-    { number: "1", signal: new AbortController().signal },
+    requestOf(),
     () => {},
     () => asStranger(run),
   );
