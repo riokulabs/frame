@@ -87,7 +87,7 @@ Old IDs are kept as outside IDs ([S-068.5](../../specs/S-068-one-record-under-se
 - DAT-07: explains why tests cannot be wrapped in a transaction.
 - FND-04: contract suites belong to capabilities.
 - FND-10: the build creates the manifest.
-- TRU-10: packages have no install scripts and use staged publishing.
+- TRU-10: packages have no install scripts, and all but experimental ones wait for an approval at npm.
 - DAT-37: imports run as resumable batches.
 - DAT-05: imported fields get stable IDs.
 - DAT-12: drafts and locales need layers before import.

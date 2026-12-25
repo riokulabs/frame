@@ -9,6 +9,7 @@ import {
   type CommitHead,
   DataError,
   type NamedRecord,
+  type NewJob,
   type PartAccess,
   type Save,
 } from "@unpublished/data";
@@ -42,6 +43,8 @@ export interface Memory extends Store {
   readonly saved: Saved[];
   /** Each change of a record that is there, as it was asked for, also in a try that was undone. */
   readonly asked: Asked[];
+  /** Those that were saved with their action. */
+  readonly jobs: NewJob[];
   /** How often a transaction began. */
   begun: number;
 }
@@ -86,9 +89,11 @@ export function memoryData(options: MemoryOptions): Memory {
   const { holds, get, finding } = readingFrom(options, []);
   const saved: Saved[] = [];
   const asked: Asked[] = [];
+  const jobs: NewJob[] = [];
   const memory: Memory = {
     saved,
     asked,
+    jobs,
     begun: 0,
     at: (workspaceId, work) => work({ workspaceId }),
     read: (_, readers) => (collection) => ({
@@ -102,17 +107,19 @@ export function memoryData(options: MemoryOptions): Memory {
         signal.throwIfAborted();
         memory.begun += 1;
         const written: Saved[] = [];
+        const enqueued: NewJob[] = [];
         try {
           const answer = await work({
             at: { workspaceId },
             claimKey: notHere,
             saveAnswer: notHere,
-            begin: (head) => saveIn(options, asked, { workspaceId, head, written }),
+            begin: (head) => saveIn(options, asked, { workspaceId, head, written, enqueued }),
           } satisfies Attempt);
           signal.throwIfAborted();
           if (tried <= collisions) {
             throw collision();
           }
+          jobs.push(...enqueued);
           saved.push(...written); // Only here, so everything that throws leaves nothing.
           return answer;
         } catch (error) {
@@ -131,7 +138,12 @@ export function memoryData(options: MemoryOptions): Memory {
 function saveIn(
   options: MemoryOptions,
   asked: Asked[],
-  { workspaceId, head, written }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[] },
+  {
+    workspaceId,
+    head,
+    written,
+    enqueued,
+  }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[]; enqueued: NewJob[] },
 ): Save {
   const { names, refuse = () => undefined, refuseOn = () => undefined, moves = {} } = options;
   const records: Kept[] = [];
@@ -190,11 +202,12 @@ function saveIn(
       }
     },
     changed,
-    async end() {
+    async end(_, jobs = []) {
       const refusal = options.refuseEnd?.();
       if (refusal !== undefined) {
         throw refusal;
       }
+      enqueued.push(...jobs);
     },
   };
 }

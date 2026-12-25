@@ -157,7 +157,7 @@ function pluginIn({ default: given }: Module): Outcome<PluginCode> {
   if (wrong !== undefined) {
     return { reason: wrongKind(wrong, "function") };
   }
-  const lists = ["actions", "hooks"] as const;
+  const lists = ["actions", "hooks", "jobs"] as const;
   const other = lists.find((name) => given[name] !== undefined && !Array.isArray(given[name]));
   return other === undefined ? { value: given } : { reason: wrongKind(other, "list") };
 }

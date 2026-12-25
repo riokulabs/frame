@@ -1,0 +1,23 @@
+{
+  "name": "@unpublished/app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runs an app inside a program: start it, let it listen, and close it.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@unpublished/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
+}

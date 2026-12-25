@@ -91,3 +91,8 @@ test("RFC 26 rule 15: a command that throws gives one object, and nothing of the
   assert.match(problems[0].where[0], /failing\.ts:\d+:\d+$/u);
   assert.doesNotMatch(stdout, /hunter2/u);
 });
+
+test("an error in a child names our TypeScript, because source maps are on there", async (t) => {
+  const answer = "{ ok: process.sourceMapsEnabled, result: null, problems: [] }";
+  assert.equal((await inChild(call(t, `say(JSON.stringify({ answer: ${answer} }) + "\\n");`))).ok, true);
+});

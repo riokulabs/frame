@@ -3,18 +3,42 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { globSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { runIn } from "./support/guide.ts";
 import { freePort } from "./support/help-desk/client.ts";
-import { engine, install, rightsOfApp, startDatabase } from "./support/new-app.ts";
-
-const main = join(import.meta.dirname, "../packages/core/cli/dist/main.js");
+import { engine, install, packages, rightsOfApp, startDatabase, testSetup } from "./support/new-app.ts";
 
 /** The end of its input is Ctrl+C for the app. So nothing here sends a signal. */
 const listener = `if (/fw-dev$/.test(process.argv[1])) process.stdin.resume().once("end", () => process.emit("SIGINT"));`;
+
+const appTest = `import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+import { testApp } from "@riokulabs/frame/testing";
+
+const app = await testApp(join(import.meta.dirname, ".."));
+
+test("a ticket that cannot wait has a high priority", async () => {
+  const desk = await app.workspace();
+  const agent = await desk.member({ roles: ["agent"] });
+  await agent.run("ticket.report", { subject: "The door does not close" });
+  const { records } = await agent.find({ from: "ticket" });
+  assert.deepEqual(records.map(({ priority }) => priority), ["high"]);
+});
+`;
+
+const kit = `import { checkConformance, checkLeaks, showTestReport } from "@riokulabs/frame/testing";
+for (const check of [checkConformance, checkLeaks]) {
+  const report = await check(import.meta.dirname);
+  // Conformance never says "passed" here, because only one of the two databases is there.
+  const isGood = report.problems.length + report.untested.length === 0 && report.tried.requests > 0;
+  console.log(isGood ? "nothing wrong" : showTestReport(report));
+}
+`;
 
 /** The terminal where the app runs. */
 class Running {
@@ -66,8 +90,11 @@ class Newcomer {
   /** What a terminal remembers: its folder and its variables. */
   #before: string[] = [];
 
-  constructor(t: TestContext, above: string, port: number) {
+  readonly #packed: string;
+
+  constructor(t: TestContext, above: string, port: number, packed: string) {
     this.t = t;
+    this.#packed = packed;
     this.above = above;
     this.app = join(above, "Help Desk");
     this.port = port;
@@ -86,7 +113,7 @@ class Newcomer {
       return "";
     }
     if (line === "npm install") {
-      await install(this.t, this.app);
+      await install(this.app, this.#packed);
       return "";
     }
     if (line === "docker compose up --detach --wait") {
@@ -112,8 +139,12 @@ class Newcomer {
 test("RFC 26 rule 44: the printed commands alone lead to a running app and a first saved record", async (t) => {
   const above = await mkdtemp(join(tmpdir(), "newcomer-"));
   t.after(() => rm(above, { recursive: true }));
-  const newcomer = new Newcomer(t, above, await freePort());
-  const made = await runIn(above, `${process.execPath} ${main} create "Help Desk" --engine=${engine}`);
+  const packed = await packages(t);
+  const newcomer = new Newcomer(t, above, await freePort(), packed);
+  // What `npm create @riokulabs/frame` downloads and runs.
+  await writeFile(join(above, "package.json"), '{ "dependencies": { "@riokulabs/create-frame": "0.0.0" } }');
+  await install(above, packed);
+  const made = await runIn(above, `npx --no create-frame "Help Desk" --engine=${engine}`);
   assert.equal(made.exitCode, 0, made.output);
   const commands = [...made.output.matchAll(/^ {2}(\S.*)$/gmu)].map(([, command = ""]) => command);
   const outputs: string[] = [];
@@ -126,8 +157,32 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   }
   const { id } = JSON.parse(outputs.at(-1) ?? "");
   assert.match(id, /^[0-9a-f-]{36}$/u, outputs.join("\n"));
+  // Nobody can install a package by a name of this repository, or a stranger could take that name.
+  const written = globSync("**/*.{json,ts,yaml,md}", {
+    cwd: newcomer.app,
+    exclude: ["node_modules"],
+    withFileTypes: true,
+  });
+  const texts = await Promise.all(
+    written.filter((one) => one.isFile()).map((one) => readFile(join(one.parentPath, one.name), "utf8")),
+  );
+  assert.doesNotMatch([made.output, ...outputs, ...texts].join("\n"), /unpublished/u);
 
-  // The names of the example are right for TypeScript too.
+  // A test of the app, on the same server.
+  await mkdir(join(newcomer.app, "tests"));
+  await writeFile(join(newcomer.app, "tests/report.test.ts"), appTest);
+  const setups = join(above, "setups.json");
+  await writeFile(setups, JSON.stringify([testSetup]), { mode: 0o600 });
+  assert.match(
+    await newcomer.inApp(`APP_TEST_SETUPS_FILE='${setups}' node --test tests/report.test.ts`),
+    /^ℹ pass 1$/mu,
+  );
+
+  // What both tests of the kit look at, from the packed packages: a part that loads in another order would show here.
+  await writeFile(join(newcomer.app, "kit.mjs"), kit);
+  assert.equal(await newcomer.inApp(`APP_TEST_SETUPS_FILE='${setups}' node kit.mjs`), "nothing wrong\nnothing wrong\n");
+
+  // The names of the example and of the test are right for TypeScript too.
   await newcomer.inApp("npx --no tsc");
 
   const ready = async () => {

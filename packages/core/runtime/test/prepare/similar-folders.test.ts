@@ -60,7 +60,7 @@ const otherCapitals = (name: string, meant: string) => ({
 });
 
 test("RFC 20 rule 54: a folder that differs from ours only in capital letters is refused, also beside ours", async () => {
-  const wrong = ["ACCESS", "Actions", "Hooks", "Migrations", "SCHEMA"];
+  const wrong = ["ACCESS", "Actions", "Hooks", "Jobs", "Migrations", "SCHEMA"];
   const files = Object.fromEntries([...wrong, "Notes", "action"].map((folder) => [`${folder}/a.txt`, ""]));
   const app = await appWith({ ...example, ...files });
   const problems = wrong.map((name) => otherCapitals(name, name.toLowerCase()));

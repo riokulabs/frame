@@ -1,0 +1,170 @@
+// A Request that a program hands in, and the Response that it gets. No connection of ours is behind it.
+import type { Readable } from "node:stream";
+import { type BodySource, givenBody } from "../request/request.ts";
+import { type Answer, type Exchange, isWhole, isWithoutBody, lengthOf } from "./exchange.ts";
+import { begunPieces } from "./pieces.ts";
+
+export class RequestExchange implements Exchange {
+  readonly method: string;
+  /** Without the name of the host, as it comes over a connection. */
+  readonly url: string;
+  readonly rawHeaders: readonly string[];
+  readonly incoming: BodySource;
+  readonly address: string | undefined;
+  readonly #request: Request;
+  readonly #gone = new AbortController();
+  readonly #response = Promise.withResolvers<Response>();
+  readonly #closed = Promise.withResolvers<void>();
+  #hasBegun = false;
+  #isAnswered = false;
+  #isCut = false;
+  /** Shows whoever reads the pieces of the answer that something is missing. */
+  #breakPieces: (() => void) | undefined;
+
+  constructor(request: Request, address: string | undefined) {
+    const { host, pathname, search } = new URL(request.url);
+    const headers = Object.fromEntries(request.headers);
+    headers["host"] ??= host; // A program can leave it out, because the address has it.
+    this.method = request.method;
+    this.url = `${pathname}${search}`;
+    this.rawHeaders = Object.entries(headers).flat();
+    this.incoming = givenBody(request, headers);
+    this.address = address;
+    this.#request = request;
+    request.signal.addEventListener("abort", this.#leave, { once: true });
+  }
+
+  /** Rejects if there can be none. */
+  get response(): Promise<Response> {
+    return this.#response.promise;
+  }
+
+  get signal(): AbortSignal {
+    return this.#gone.signal;
+  }
+
+  get closed(): Promise<void> {
+    return this.#closed.promise;
+  }
+
+  get hasBegun(): boolean {
+    return this.#hasBegun;
+  }
+
+  get isAnswered(): boolean {
+    return this.#isAnswered;
+  }
+
+  get isCut(): boolean {
+    return this.#isCut;
+  }
+
+  isOn(): boolean {
+    return false;
+  }
+
+  goOn(): void {}
+
+  closeAfterAnswer(): void {}
+
+  async send({ status, headers: given, body = "" }: Answer): Promise<void> {
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(given)) {
+      for (const one of [value].flat()) {
+        headers.append(name, one);
+      }
+    }
+    if (isWhole(body)) {
+      for (const [name, value] of Object.entries(lengthOf(status, body))) {
+        headers.set(name, value);
+      }
+      const isEmpty = isWithoutBody(this.method, status) || body.length === 0;
+      // As bytes: for a text, a Response adds a type that nobody gave.
+      this.#begin(new Response(isEmpty ? null : Buffer.from(body), { status, headers }));
+    } else if (isWithoutBody(this.method, status)) {
+      this.#begin(new Response(null, { status, headers }));
+    } else {
+      const { stream, finished } = this.#streamOf(await begunPieces(body, this.signal));
+      this.#begin(new Response(stream, { status, headers }));
+      await finished;
+    }
+    this.#isAnswered = true;
+    this.#end();
+  }
+
+  abort(): void {
+    this.#gone.abort();
+  }
+
+  cut(): void {
+    this.#isCut = true;
+    this.#breakPieces?.();
+    this.#response.reject(new Error("The app could not give an answer.")); // Does nothing if there is one.
+    this.#end();
+  }
+
+  #begin(response: Response): void {
+    this.#hasBegun = true;
+    this.#response.resolve(response);
+  }
+
+  /** The program does not wait any longer. An answer can still be given, but no pieces of one. */
+  readonly #leave = (): void => {
+    this.#gone.abort();
+    this.incoming.destroy();
+    this.#breakPieces?.();
+    this.#closed.resolve();
+  };
+
+  #end(): void {
+    this.#request.signal.removeEventListener("abort", this.#leave);
+    this.incoming.destroy();
+    this.#closed.resolve();
+  }
+
+  /** Whoever stops reading ends the work behind it. */
+  #streamOf(pieces: Readable): { readonly stream: ReadableStream<Uint8Array>; readonly finished: Promise<void> } {
+    const { promise: finished, resolve, reject } = Promise.withResolvers<void>();
+    const iterator = pieces.iterator();
+    const leave = () => {
+      this.#gone.abort();
+      pieces.destroy();
+      reject(this.signal.reason);
+    };
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        start: (controller) => {
+          this.#breakPieces = () => {
+            controller.error(new Error("The answer was broken off."));
+            leave();
+          };
+        },
+        async pull(controller) {
+          try {
+            const { done, value } = await iterator.next();
+            if (done) {
+              controller.close();
+              resolve();
+            } else {
+              controller.enqueue(bytesOf(value));
+            }
+          } catch (error) {
+            controller.error(new Error("The answer was broken off.")); // The text of the other one may hold anything.
+            pieces.destroy();
+            reject(error);
+          }
+        },
+        cancel: leave,
+      },
+      { highWaterMark: 0 },
+    );
+    return { stream, finished };
+  }
+}
+
+function bytesOf(piece: unknown): Uint8Array {
+  if (typeof piece !== "string" && !(piece instanceof Uint8Array)) {
+    throw new TypeError("A piece of an answer is bytes.");
+  }
+  return typeof piece === "string" ? Buffer.from(piece) : piece;
+}

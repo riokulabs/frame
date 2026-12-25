@@ -1,0 +1,288 @@
+// Who hears what goes wrong in an app, and what it does: the terminal of the command `start`, or the program that opened
+// the app inside itself.
+import { type LoadedApp, safeText } from "@unpublished/contracts";
+import type { HttpServer } from "@unpublished/http";
+import { inWords } from "@unpublished/kernel";
+import {
+  type Log,
+  type LogOptions,
+  makeLog,
+  makeWindowLog,
+  type Output,
+  type ShownError,
+  type WindowLog,
+} from "../observe/observe.ts";
+import type { PreparedApp } from "../prepare/prepare.ts";
+import { releaseOf } from "./release.ts";
+import { type FixOf, report, runningInWords, sayResting, sayWaiting, type Warning, write } from "./report.ts";
+
+type WaitingProblem = Parameters<typeof sayWaiting>[0];
+
+/** Whose code threw what nobody caught. Without both, it is the server itself. */
+export interface FailedCode {
+  readonly action?: string;
+  readonly plugin?: string;
+}
+
+export interface Reporter {
+  /** Called once, before the first entry of the log. */
+  openLog(): Promise<void>;
+  warnings(warnings: readonly Warning[]): void;
+  waiting(problem: WaitingProblem): void;
+  restingHooks(hooks: PreparedApp["resting"]): void;
+  failure(code: FailedCode, error: ShownError): void;
+  unknownProxy(): void;
+  unknownSender(): void;
+  listening(server: HttpServer): void;
+  running(server: HttpServer): void;
+  /** Somebody may ask now. Called for each request that a program hands in. */
+  answering(server: HttpServer): void;
+  /** Waits until the log is written. */
+  end(): Promise<void>;
+}
+
+/** The text of an error may hold anything, so only its code and its places are shown. */
+function writeFailure({ action, plugin }: FailedCode, { code, at }: ShownError): void {
+  const named = action === undefined ? undefined : `The action ${safeText(action)}`;
+  const subject = named ?? (plugin === undefined ? "The server" : `The plugin ${safeText(plugin)}`);
+  const message = `${subject} had an error that nobody caught${code === undefined ? "" : `: ${code}`}.`;
+  const where = typeof at === "string" ? [] : at;
+  write(2, inWords({ code: "system.unexpected", message, where, fix: "look at these places. The app goes on." }));
+}
+
+async function logOptionsFor({ app, actions }: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
+  const { release, warning } = await releaseOf(app.folder, app.mode.mode);
+  const names = {
+    action: new Set(actions.catalog.map(({ name }) => name)),
+    job: new Set<string>(),
+    plugin: new Set(app.plugins.map(({ key }) => key)),
+  };
+  return { options: { release, names }, warnings: warning === undefined ? [] : [warning] };
+}
+
+const isDevelopment = ({ mode }: LoadedApp): boolean => mode.mode === "development";
+
+const portEntry = ({ core }: LoadedApp) => ({ values: { port: core.get<number>("port") } });
+
+/** The first address in the text for the window of a developer. */
+function linkIn(text: string): string {
+  const [link] = /http:\S+/u.exec(text) ?? [];
+  if (link === undefined) {
+    throw new Error("The text for the window has no link.");
+  }
+  return link;
+}
+
+interface TerminalOptions {
+  readonly fixOf?: FixOf | undefined;
+  /** The pipe of the window that shows the app. Without it, this process writes to the terminal itself. */
+  readonly events?: Output | undefined;
+}
+
+/** For the command `start`. Problems go to standard error as text. In production, the log goes to standard output. */
+export class TerminalReporter implements Reporter {
+  readonly #prepared: PreparedApp;
+  readonly #options: TerminalOptions;
+  #log: Log | undefined;
+  #window: WindowLog | undefined;
+
+  constructor(prepared: PreparedApp, options: TerminalOptions) {
+    this.#prepared = prepared;
+    this.#options = options;
+  }
+
+  async openLog(): Promise<void> {
+    const { events } = this.#options;
+    if (isDevelopment(this.#prepared.app) && events === undefined) {
+      return;
+    }
+    const { options, warnings } = await logOptionsFor(this.#prepared);
+    this.warnings(warnings);
+    if (!isDevelopment(this.#prepared.app)) {
+      this.#log = makeLog(options);
+    } else if (events !== undefined) {
+      this.#window = makeWindowLog({ ...options, output: events });
+    }
+  }
+
+  warnings(warnings: readonly Warning[]): void {
+    report([], warnings);
+  }
+
+  waiting(problem: WaitingProblem): void {
+    sayWaiting(problem, this.#options.fixOf);
+  }
+
+  restingHooks(hooks: PreparedApp["resting"]): void {
+    sayResting(hooks);
+  }
+
+  failure(code: FailedCode, error: ShownError): void {
+    writeFailure(code, error);
+  }
+
+  unknownProxy(): void {
+    this.#log?.add("server.unknown_proxy");
+  }
+
+  /** Every request comes over a connection here, and that has an address. */
+  unknownSender(): void {}
+
+  listening({ window }: HttpServer): void {
+    this.#log?.add("server.listening", portEntry(this.#prepared.app));
+    if (window !== undefined && this.#window === undefined) {
+      write(2, `${window}\n`); // Whoever has the link gets in, so it is in no log.
+    }
+  }
+
+  running({ window }: HttpServer): void {
+    const { app } = this.#prepared.app.config;
+    if (window === undefined) {
+      write(1, runningInWords(app));
+      return;
+    }
+    const link = linkIn(window);
+    const start = { milliseconds: Math.round(performance.now()), address: new URL(link).origin };
+    if (this.#window === undefined) {
+      write(1, runningInWords(app, start));
+    } else {
+      this.#window.tell("window.link", { link });
+      this.#window.tell("app.running", start);
+    }
+  }
+
+  answering(): void {}
+
+  async end(): Promise<void> {
+    await Promise.all([this.#log?.end(), this.#window?.end()]);
+  }
+}
+
+/** Gets each entry of the log as one line of JSON, with its line break. `process.stdout` is one. */
+export interface LogTarget {
+  /** If it gives a promise, the entry waits until that is settled. */
+  write(line: string): unknown;
+  /** What waits already, as a stream of Node.js says it. With too much, entries are left out, and the log says how many. */
+  readonly writableLength?: number;
+}
+
+const isInfo = (line: string) => line.includes('"level":"info"');
+const problemsToStandardError: LogTarget = {
+  write: (line) => (isInfo(line) ? undefined : write(2, line)),
+};
+
+/** A target that throws, at once or later, must not end the program, and nobody would hear of its error. */
+function outputTo(target: LogTarget): Output {
+  let waiting = 0;
+  return {
+    get writableLength() {
+      return waiting + (target.writableLength ?? 0);
+    },
+    write(line, done) {
+      waiting += line.length;
+      const end = () => {
+        waiting -= line.length;
+        done();
+      };
+      (async () => target.write(line))().then(end, end);
+    },
+    on: () => undefined,
+  };
+}
+
+const senderUnknown = {
+  code: "server.sender_unknown",
+  message: "The app does not know from which address a request comes, so it cannot count what each sender does.",
+  where: ["app.fetch"],
+  fix: "hand in the address of the connection: app.fetch(request, { address }). Until then, such requests fail.",
+};
+
+/**
+ * For a program that opened the app inside itself. Without a target for the log, only warnings and errors are written, to
+ * standard error. Nothing goes to standard output.
+ */
+export class ProgramReporter implements Reporter {
+  readonly #app: LoadedApp;
+  readonly #log: Log;
+  readonly #hasTarget: boolean;
+  /** Whether somebody reads standard error to see what is wrong. */
+  readonly #writesText: boolean;
+  #hasLink = false;
+
+  static async for(prepared: PreparedApp, target: LogTarget | undefined): Promise<ProgramReporter> {
+    const { options, warnings } = await logOptionsFor(prepared);
+    const reporter = new ProgramReporter(prepared.app, options, target);
+    reporter.warnings(warnings);
+    return reporter;
+  }
+
+  constructor(app: LoadedApp, options: LogOptions, target: LogTarget | undefined) {
+    this.#app = app;
+    this.#log = makeLog({ ...options, output: outputTo(target ?? problemsToStandardError) });
+    this.#hasTarget = target !== undefined;
+    this.#writesText = target === undefined || isDevelopment(app);
+  }
+
+  async openLog(): Promise<void> {}
+
+  warnings(warnings: readonly Warning[]): void {
+    if (this.#writesText) {
+      report([], warnings);
+    }
+    for (const { code } of this.#hasTarget ? warnings : []) {
+      this.#log.add("run.warning", { error: { code, at: "not known" } });
+    }
+  }
+
+  waiting(problem: WaitingProblem): void {
+    if (this.#writesText) {
+      sayWaiting(problem);
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.waiting", { error: { code: problem.code, at: "not known" } });
+    }
+  }
+
+  /** The program did not ask, and nothing is wrong. */
+  restingHooks(): void {}
+
+  failure(code: FailedCode, error: ShownError): void {
+    if (this.#writesText) {
+      writeFailure(code, error);
+    }
+    if (this.#hasTarget) {
+      this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, error });
+    }
+  }
+
+  unknownProxy(): void {
+    this.#log.add("server.unknown_proxy");
+  }
+
+  unknownSender(): void {
+    if (this.#writesText) {
+      write(2, inWords(senderUnknown));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("server.sender_unknown");
+    }
+  }
+
+  listening(server: HttpServer): void {
+    this.#log.add("server.listening", portEntry(this.#app));
+    this.answering(server);
+  }
+
+  answering({ window }: HttpServer): void {
+    if (window !== undefined && !this.#hasLink) {
+      this.#hasLink = true;
+      write(2, `${window}\n`); // Without the link nobody gets in, and it must be in no log.
+    }
+  }
+
+  running(): void {}
+
+  end(): Promise<void> {
+    return this.#log.end();
+  }
+}

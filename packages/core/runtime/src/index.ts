@@ -24,5 +24,17 @@ export {
   type Step,
   type TypesProblem,
 } from "./prepare/prepare.ts";
-export { type RunOptions, runApp, runningInWords } from "./run/run.ts";
+export {
+  type App,
+  AppError,
+  type AppErrorCode,
+  type AppErrorDetail,
+  type CreateAppOptions,
+  createApp,
+  type LogTarget,
+  type RequestFrom,
+  type RunOptions,
+  runApp,
+  runningInWords,
+} from "./run/run.ts";
 export { writeTypes } from "./write-types.ts";

@@ -25,6 +25,19 @@ export const events = {
    * sender. Once for each start, and it does not say from which address (RFC 47 rule 9).
    */
   "server.unknown_proxy": { level: "warn" },
+  /**
+   * A program handed in a request without the address of its sender, where each sender is counted. Such a request fails.
+   * Once for each start.
+   */
+  "server.sender_unknown": { level: "error" },
+  /** The code of an action threw what is no refusal. */
+  "action.failed": { level: "error" },
+  /** Nobody caught an error, in the server or in the code of a plugin that answers requests. */
+  "system.unexpected": { level: "error" },
+  /** Something that does not keep the app from running. The code is in `error`. */
+  "run.warning": { level: "warn" },
+  /** The app cannot use its database yet, and tries again. The code is in `error`. */
+  "database.waiting": { level: "warn" },
   /** Somebody recorded what nobody had stated. */
   "log.unknown_event": { level: "warn" },
 } as const satisfies Readonly<Record<string, LogEvent>>;

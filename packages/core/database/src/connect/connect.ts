@@ -7,13 +7,14 @@ import {
   type ColumnType,
   callsOf,
   DatabaseError,
+  type Keeping,
   refused,
   unavailable,
 } from "../transaction/transaction.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
-import { certificateCode, codeAlone } from "./reason.ts";
+import { certificateCode, codeAlone, isMissing } from "./reason.ts";
 
 export type { Forms } from "@unpublished/contracts";
 
@@ -36,6 +37,8 @@ export interface DatabaseOptions {
    */
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
   readonly signal?: AbortSignal;
+  /** How the text of statements is kept. Absent: `compared`, for development and tests. */
+  readonly statements?: Keeping;
 }
 
 export interface Database extends Calls {
@@ -87,8 +90,8 @@ export interface Pool {
 const openMs = 5000;
 const endMs = 1000;
 const drivers = {
-  postgres: { open: openPostgres, refusalOf: refusalInPostgres },
-  mariadb: { open: openMariadb, refusalOf: refusalInMariadb },
+  postgres: { name: "pg", open: openPostgres, refusalOf: refusalInPostgres },
+  mariadb: { name: "mariadb", open: openMariadb, refusalOf: refusalInMariadb },
 };
 const questions = {
   postgres: "SELECT current_setting('server_version_num') AS version, current_setting('server_encoding') AS encoding",
@@ -202,6 +205,11 @@ async function connect(options: DatabaseOptions, signal: AbortSignal | undefined
     if (error instanceof DatabaseError) {
       throw error.code === "database.unsupported_server" ? error : unavailable(codeAlone(error.cause?.code));
     }
+    if (isMissing(error)) {
+      throw new Error(
+        `The driver of the database is not installed. Run "npm install ${drivers[options.engine].name}".`,
+      );
+    }
     throw unavailable(codeAlone(drivers[options.engine].refusalOf(error, "")?.code ?? certificateCode(error)));
   } finally {
     clearTimeout(limit);
@@ -223,7 +231,7 @@ const pools = new WeakMap<Database, Pool>();
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
   const pool = await openPool(options);
-  const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool) };
+  const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool, options.statements) };
   pools.set(database, pool);
   return database;
 }

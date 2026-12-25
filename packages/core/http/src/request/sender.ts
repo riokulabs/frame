@@ -18,7 +18,7 @@ export function proxiesOf(setting: readonly string[]): BlockList {
 }
 
 /** The address at the other end of a connection. One of this network can have a zone, such as `fe80::1%eth0`. */
-const atOtherEnd = (connection: string) => plainAddress(connection.replace(/%.*$/su, ""));
+export const atOtherEnd = (connection: string) => plainAddress(connection.replace(/%.*$/su, ""));
 
 const isIn = (proxies: BlockList, address: string) => proxies.check(address, isIPv6(address) ? "ipv6" : "ipv4");
 
