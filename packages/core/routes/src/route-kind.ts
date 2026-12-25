@@ -38,6 +38,7 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
     return [
       ...problems,
       ...routes.flatMap((route) => unknownRoles({ ...route, what: "route" }, app.roles)),
+      ...routes.flatMap((route) => unknownRunsAs(route, app.roles)),
       ...takenTwice(routes),
       ...routes.flatMap((route) => takenByPlugin(route, app.edges)),
       ...problemsOfChanges(app, routes),
@@ -52,7 +53,7 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
     const closed = routes.filter(({ action }) => action !== undefined && !app.isAllowed(action));
     return [
       ...notesOnChanges(app),
-      ...noteOn(open, {
+      ...noteOn(open.map(withRole), {
         code: "route.open",
         message: "Anybody can call these routes, also without a sign-in:",
         fix: 'take out from: "anyone" where only members should get in.',
@@ -114,6 +115,23 @@ export function unknownRoles({ what, name, file, roles = [] }: NamesRoles, known
       };
     });
 }
+
+/** With `writes`, the check of the action says so. No code runs as an owner: it could hand out roles. */
+const unknownRunsAs = ({ name, file, runsAs, action }: KnownRoute, known: readonly string[]): EntryProblem[] =>
+  runsAs === undefined || action !== undefined || (runsAs !== "owner" && known.includes(runsAs))
+    ? []
+    : [
+        {
+          code: "route.invalid",
+          message: `The route ${safeText(name)} runs as ${safeValue(runsAs)}, and that is no role of the app that code can have.`,
+          where: [safeText(file)],
+          fix: "name a role that the app defines with defineRole.",
+        },
+      ];
+
+/** Whoever calls an open one reads with this role, so its rights are open to anybody there. */
+const withRole = (route: KnownRoute): KnownRoute =>
+  route.runsAs === undefined ? route : { ...route, name: `${route.name} (with the role ${route.runsAs})` };
 
 const namesOf = (routes: readonly KnownRoute[]) => routes.map(({ name }) => safeText(name)).join(", ");
 const filesOf = (routes: readonly KnownRoute[]) => [...new Set(routes.map(({ file }) => safeText(file)))];

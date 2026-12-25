@@ -8,7 +8,9 @@ const files = {
 export const second = around("*", (_, next) => next());
 export const first = around("/internal/*", { roles: ["owner"] });
 export const list = route("GET /:area/list", { handle: () => "" });
-export const hello = route("GET /hello", { from: "anyone", handle: () => "" });`,
+export const hello = route("GET /hello", { from: "anyone", runsAs: "reporter", handle: () => "" });`,
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+export const reporter = defineRole("reporter", { grants: [allow("note.read")] });`,
 };
 
 test("shows every route, and behind the name of one its rules in the order in which they run", async () => {
@@ -19,8 +21,11 @@ test("shows every route, and behind the name of one its rules in the order in wh
     "  2. /internal/* in routes/a.ts, only for the role owner, only for some of its addresses",
   ];
   const { status, stdout, stderr } = await runBeside(app, ["routes"]);
-  const hello = ["GET /hello in routes/a.ts, for anyone", "  1. * in routes/a.ts, with code"];
+  const hello = ["GET /hello in routes/a.ts, for anyone, runs as reporter", "  1. * in routes/a.ts, with code"];
   assert.deepEqual([status, stderr, stdout.trimEnd().split("\n").toSorted()], [0, "", [...hello, ...list].toSorted()]);
+  // Its rights are open to anybody there, so the start and the check name it too.
+  const checked = await runBeside(app, ["check"]);
+  assert.match(checked.stdout + checked.stderr, /without a sign-in: GET \/hello \(with the role reporter\)\./u);
   const one = await runBeside(app, ["routes", "GET /:area/list"]);
   assert.deepEqual([one.status, one.stdout.trimEnd().split("\n")], [0, list]);
   const wrong = await runBeside(app, ["routes", "GET /helo", "--json"]);

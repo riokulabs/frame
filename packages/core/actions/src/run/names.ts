@@ -17,7 +17,7 @@ export interface Name {
  * `values` have to come from `checkInput`. An ID without a collection is that of a token, which is no record, and one that
  * is `new` is no record yet.
  */
-export const namesIn = (action: CatalogAction, values: Checked["values"]): readonly Name[] =>
+export const namesIn = (action: Pick<CatalogAction, "input">, values: Checked["values"]): readonly Name[] =>
   Object.entries(action.input).flatMap(([field, { type, settings }]) =>
     type === "id" && settings.collection !== undefined && settings.new !== true
       ? idsIn(values[field], field).map(([place, id]) => ({
@@ -40,13 +40,15 @@ function idsIn(value: unknown, place: string): (readonly [place: string, id: str
 }
 
 /** Whose rights count for what the code of an action does (rule 2). */
-export const bearersOf = ({ runsAs }: CatalogAction, asking: readonly Principal[]): readonly Principal[] =>
-  runsAs === undefined ? asking : [{ kind: "system", roles: [runsAs] }];
+export const bearersOf = (
+  { runsAs }: Pick<CatalogAction, "runsAs">,
+  asking: readonly Principal[],
+): readonly Principal[] => (runsAs === undefined ? asking : [{ kind: "system", roles: [runsAs] }]);
 
 /** `asking` has to be allowed to read each record, or the role of the action where the definition says `asRole`. */
 export function readBy(
   names: readonly Name[],
-  action: CatalogAction,
+  action: Pick<CatalogAction, "runsAs">,
   asking: readonly Principal[],
 ): readonly NamedRecord[] {
   const role = bearersOf(action, asking);

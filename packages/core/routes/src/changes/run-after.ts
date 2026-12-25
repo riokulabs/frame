@@ -1,10 +1,10 @@
 // Runs what an app adds to the answer of a plugin.
-import { type EdgeAnswer, Redirect, Reply } from "@unpublished/contracts";
+import { type EdgeAnswer, type ReadAccess, Redirect, Reply } from "@unpublished/contracts";
 import type { AddressPart } from "../address.ts";
 import { placeholdersIn } from "../address-tree.ts";
 import { routeAnswerFrom, UnsendableAnswer } from "../answer.ts";
 import type { QueryPart } from "../input.ts";
-import { orRefusal, type ReadingCode, readingFor } from "../run-route.ts";
+import { orRefusal, type RouteRun, readingWith } from "../run-route.ts";
 
 export interface Extension {
   readonly name: string;
@@ -12,7 +12,9 @@ export interface Extension {
   readonly parts: readonly AddressPart[];
   readonly after: (input: object) => unknown;
 }
-export interface ExtendedAnswer extends ReadingCode {
+export interface ExtendedAnswer extends Pick<RouteRun, "collections" | "life" | "services"> {
+  /** What whoever asks may see. */
+  readonly read: ReadAccess;
   readonly path: readonly string[];
   readonly query: readonly QueryPart[];
 }
@@ -24,7 +26,7 @@ export async function extendAnswer(
   run: ExtendedAnswer,
 ): Promise<EdgeAnswer> {
   const { path, query } = run;
-  const { data, use } = readingFor({ isOpen: false }, run);
+  const { data, use } = readingWith(run.read, run);
   const input = Object.freeze({
     params: Object.freeze(Object.fromEntries(placeholdersIn(parts, path))),
     query: textsIn(query),

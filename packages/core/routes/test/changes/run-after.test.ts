@@ -14,6 +14,7 @@ const given: EdgeAnswer = {
 const run = {
   path: ["projects", "7"],
   collections: [],
+  read: () => assert.fail(),
   services: noServices,
   life: { isOver: false, heldForGood: () => assert.fail(), askedLate: () => assert.fail() },
   query: [

@@ -46,7 +46,7 @@ function run(
   life = running,
 ) {
   const found = foundIn(routerFor(definition), method, address);
-  return runRoute(found, { request, life, collections, services: noServices, ...(caller && { caller }) });
+  return runRoute(found, { request, life, collections, services: noServices, asRole: none, ...(caller && { caller }) });
 }
 const refusedWith = (code: string) => (error: unknown) => error instanceof RouteRefusal && error.failure.code === code;
 

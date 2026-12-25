@@ -14,7 +14,15 @@ type ShownRule = {
   /** Otherwise it depends on what somebody asks for, as with "/internal/*" and the route "GET /:area/list". */
   isForAll: boolean;
 };
-type ShownRoute = { name: string; file: string; isOpen: boolean; roles: string[]; rules: ShownRule[] };
+type ShownRoute = {
+  name: string;
+  file: string;
+  isOpen: boolean;
+  roles: string[];
+  /** The role with which it reads and changes, in place of its caller. */
+  runsAs: string | null;
+  rules: ShownRule[];
+};
 /** One that a plugin answers. `extendedIn`: the files of the app that add to its answer. */
 type PluginRoute = { name: string; plugin: string; extendedIn: string[] };
 export type RoutesResult = { routes: ShownRoute[]; ofPlugins: PluginRoute[] };
@@ -28,7 +36,14 @@ const listOf =
 const isRule = (value: unknown): value is ShownRule =>
   has(value, { address: isText, file: isText, roles: isTexts, hasCode: isBoolean, isForAll: isBoolean });
 const isRoute = (value: unknown): value is ShownRoute =>
-  has(value, { name: isText, file: isText, isOpen: isBoolean, roles: isTexts, rules: listOf(isRule) });
+  has(value, {
+    name: isText,
+    file: isText,
+    isOpen: isBoolean,
+    roles: isTexts,
+    runsAs: (role) => role === null || isText(role),
+    rules: listOf(isRule),
+  });
 const isOfPlugin = (value: unknown): value is PluginRoute =>
   has(value, { name: isText, plugin: isText, extendedIn: isTexts });
 const isResult = (value: unknown): value is RoutesResult =>
@@ -90,7 +105,7 @@ export const routes: Command<RoutesResult> = {
     return [
       ...(all.length === 0 ? ["The app has no routes of its own."] : []),
       ...all.flatMap((route) => [
-        `${safeText(route.name)} in ${safeText(route.file)}, for ${whoMayCall(route)}`,
+        `${safeText(route.name)} in ${safeText(route.file)}, for ${whoMayCall(route)}${route.runsAs === null ? "" : `, runs as ${safeText(route.runsAs)}`}`,
         ...route.rules.map(ruleInWords),
       ]),
       ...ofPlugins.map(

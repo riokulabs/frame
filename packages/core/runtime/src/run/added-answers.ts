@@ -7,7 +7,7 @@ import type { PreparedApp } from "../prepare/prepare.ts";
 import type { ReadingRequest } from "./edge-context.ts";
 import { nameRequest } from "./request-context.ts";
 import { duringRequest } from "./request-place.ts";
-import { callerOf, lateCause, type RouteOptions, whatFailed } from "./routes.ts";
+import { lateCause, type RouteOptions, readingAs, whatFailed } from "./routes.ts";
 
 interface AddOptions extends Pick<RouteOptions, "show" | "report" | "runsOn"> {
   readonly services: AppServices;
@@ -55,14 +55,15 @@ export function addToAnswers(
       return undefined;
     }
     return async (given, { failed, signal }) => {
-      const caller = callerOf({ workspaceId, asker }, reading());
+      const records = reading();
+      const read = readingAs(workspaceId, records.bearersOf(asker), records);
       let answer = given;
       for (const extension of extensions) {
         // A refusal comes out as it was. And for whoever has left, the place of the request may be gone already.
         if (answer.status >= 400 || signal.aborted) {
           break;
         }
-        const added = await add(extension, answer, { path, query, collections, services, caller });
+        const added = await add(extension, answer, { path, query, collections, services, read });
         answer = added.answer ?? failed(added.failure);
       }
       return answer;

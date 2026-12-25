@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type KnownAsker, makeMeantWorkspace, splitWorkspace, type WorkspaceWays } from "../../src/checks/workspace.ts";
+import {
+  type KnownAsker,
+  makeMeantWorkspace,
+  makeNamedWorkspace,
+  splitWorkspace,
+  type WorkspaceWays,
+} from "../../src/checks/workspace.ts";
 import { readRequest } from "../../src/request/request.ts";
 
 const acme = "0193a1c0-0000-7000-8000-0000000000a1";
@@ -172,4 +178,23 @@ test("RFC 36 rule 14: /w/<name> stands in front of the address of the edge, but 
     assert.deepEqual(splitWorkspace(path, "many"), { rest: path });
   }
   assert.deepEqual(splitWorkspace(["w", "acme", "api"], "one"), { rest: ["w", "acme", "api"] });
+});
+
+test("a request for an open route names its workspace in the same ways, and nobody has to be signed in", async () => {
+  const byName: WorkspaceWays<Asker>["find"] = async (by) => {
+    const id = by !== "only" && "name" in by ? ids[by.name] : undefined;
+    return id === undefined ? undefined : { id };
+  };
+  const away = async () => Promise.reject(Object.assign(new Error("away"), { code: "workspace.unavailable" }));
+  const asked = async (url: string, workspaces: "one" | "many", find: WorkspaceWays<Asker>["find"]) => {
+    const read = readRequest({ method: "GET", url, rawHeaders: ["Host", "app.example.com"] });
+    return read.ok
+      ? makeNamedWorkspace({ workspaces, workspaceHeader: false, find })(read.request)
+      : assert.fail(read.where);
+  };
+  assert.deepEqual(await asked("/w/acme/page", "many", byName), { ok: true, workspaceId: acme });
+  assert.deepEqual(await asked("/w/nobody/page", "many", byName), notFound);
+  assert.deepEqual(await asked("/page", "many", byName), notFound);
+  assert.deepEqual(await asked("/w/acme/page", "many", away), { ok: false, code: "workspace.unavailable" });
+  assert.deepEqual(await asked("/page", "one", async () => ({ id: acme })), { ok: true, workspaceId: acme });
 });

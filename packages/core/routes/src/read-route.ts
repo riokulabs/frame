@@ -46,6 +46,8 @@ export interface KnownRoute {
   /** Without it, the route takes no body. */
   readonly body?: InputForm;
   readonly handle: (input: object) => unknown;
+  /** The role that reads in place of the caller. With `writes`, the action has it. */
+  readonly runsAs?: string;
   /** With `writes`: the action that it is. */
   readonly action?: string;
 }
@@ -130,21 +132,20 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     }
     const fields = readFields(report, "input", at(part), value as object);
     checkFields({ input: fields, output: new Map(), report }, model);
+    if (!good.has("writes") && !good.has("runsAs")) {
+      refuseAsRole(report, fields); // With `writes`, the check of the action says so.
+    }
     if (part !== "body") {
       checkTexts({ report, fields, address: part === "params" ? address : undefined });
     }
     return { fields: Object.fromEntries([...fields].map(([field, one]) => [field, one.field])) };
   };
   const [params, query, body] = [formOf("params"), formOf("query"), formOf("body")];
-  if (good.has("body") && address?.method === "GET") {
-    report.refuse(at("body"), "stands at a route with GET, which has none", "take it out, or use QUERY or POST");
-  }
-  if (good.has("otherQuery") && query !== undefined && "schema" in query) {
-    const what = "stands beside a schema of another library, which decides itself about other values";
-    report.refuse(at("otherQuery"), what, "take it out, and let the schema pass them");
-  }
   const isOpen = good.has("from");
-  checkChange({ report, address, good, at, parts: { params, query, body } });
+  const asWritten = { report, address, good, at, parts: { params, query, body } };
+  checkParts(asWritten);
+  checkChange(asWritten);
+  checkNamesRecords(asWritten);
   checkWhoMayCall({
     report,
     address,
@@ -153,10 +154,6 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     isChange: entriesOf(written)?.has("writes") === true,
     place: at("roles"),
   });
-  if (good.has("who") && address !== undefined && (!isOpen || address.method !== "GET")) {
-    const what = "is only for a route with GET that is open to anybody";
-    report.refuse(at("who"), what, 'take it out, or write from: "anyone" beside it at a route with GET');
-  }
   const roles = good.get("roles") as readonly string[] | undefined;
   if (report.found.length > 0 || address === undefined) {
     return { problems: problemsFrom(report, name, result, file) };
@@ -175,6 +172,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     ...(body && { body }),
     handle: good.get("handle") as KnownRoute["handle"],
     ...(good.has("writes") && { action: String(good.get("action")) }),
+    ...(good.has("runsAs") && { runsAs: String(good.get("runsAs")) }),
   };
   return { route };
 }
@@ -187,10 +185,25 @@ interface Change {
   readonly parts: Readonly<Record<InputPlace, InputForm | undefined>>;
 }
 
+/** What cannot stand beside each other. */
+function checkParts({ report, address, good, at, parts: { query } }: Change): void {
+  if (good.has("body") && address?.method === "GET") {
+    report.refuse(at("body"), "stands at a route with GET, which has none", "take it out, or use QUERY or POST");
+  }
+  if (good.has("otherQuery") && query !== undefined && "schema" in query) {
+    const what = "stands beside a schema of another library, which decides itself about other values";
+    report.refuse(at("otherQuery"), what, "take it out, and let the schema pass them");
+  }
+  if (good.has("who") && address !== undefined && (!good.has("from") || address.method !== "GET")) {
+    const what = "is only for a route with GET that is open to anybody";
+    report.refuse(at("who"), what, 'take it out, or write from: "anyone" beside it at a route with GET');
+  }
+}
+
 /** What only a route that changes records can have, and what such a route cannot be. */
 function checkChange({ report, address, good, at, parts }: Change): void {
   if (!good.has("writes")) {
-    for (const part of (["action", "runsAs", "calls", "emits", "later"] as const).filter((name) => good.has(name))) {
+    for (const part of (["action", "calls", "emits", "later"] as const).filter((name) => good.has(name))) {
       report.refuse(
         at(part),
         "is only for a route that changes records",
@@ -214,6 +227,29 @@ function checkChange({ report, address, good, at, parts }: Change): void {
     report.refuse(at("writes"), `stands at a route with ${address.method}`, fix);
   }
   checkNames({ report, address, at, parts });
+}
+
+/**
+ * A record that the caller names has to be there for the caller too, and only `id()` says that something names one. So
+ * everything that comes in has to be described. Otherwise the role would read what is hidden from them, without a word.
+ */
+function checkNamesRecords({ report, address, good, at, parts }: Change): void {
+  if (!good.has("runsAs") || good.has("writes") || good.has("from")) {
+    return; // An action has the same checks of its own, and an open route has no caller.
+  }
+  for (const place of ["params", "query", "body"] as const) {
+    const form = parts[place] ?? { fields: {} };
+    if ("schema" in form) {
+      const fix = 'write the fields with the types of the framework, such as id("project")';
+      report.refuse(at(place), "is a schema of another library, and nobody knows which records it names", fix);
+    } else if (place === "params" && address) {
+      const names = placeholdersOf(address.parts);
+      for (const name of names.filter((one) => !Object.hasOwn(form.fields, one))) {
+        const fix = `write params: { ${name}: id("project") } if it names a record, or string() if it names none`;
+        report.refuse(inside(at("params"), name, names), "is missing, and the route reads as a role", fix);
+      }
+    }
+  }
 }
 
 /** All parts together are the input of the action, so a name can stand in one of them. */
@@ -259,6 +295,15 @@ function checkTexts({ report, fields, address }: CheckedTexts): void {
       report.refuse(place, "is no part of the address", `write :${name} in the address, or take it out here`);
     } else if (typesWithParts.includes(field.type) || field.settings.many === true) {
       report.refuse(place, "cannot stand in an address as one text", "take a type with a single value");
+    }
+  }
+}
+
+/** Without a role, nobody else could read the record. */
+function refuseAsRole(report: Report, fields: ReturnType<typeof readFields>): void {
+  for (const { place, field } of fields.values()) {
+    if (field.settings.asRole === true) {
+      report.refuse(place, "says asRole, and the route has no role", "take asRole out, or write runsAs");
     }
   }
 }

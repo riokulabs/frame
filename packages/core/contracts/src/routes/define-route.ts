@@ -51,8 +51,11 @@ export interface RouteTypes {
   readonly from: "anyone" | undefined;
   readonly who: "optional" | undefined;
   readonly writes: readonly string[] | undefined;
+  readonly runsAs: string | undefined;
 }
 type Changes<Of extends RouteTypes, Then, Otherwise> = Of["writes"] extends readonly string[] ? Then : Otherwise;
+/** An open route has no caller whose rights could count. So it reads records only with a role. */
+type MayRead<Of extends RouteTypes> = Of["from"] extends "anyone" ? (Of["runsAs"] extends string ? true : false) : true;
 type Reading = `GET ${string}` | `QUERY ${string}`;
 
 /** What is saved with an answer has to be known before it is sent, and nobody knows that of a `Response`. */
@@ -72,8 +75,8 @@ export interface RouteInput<Of extends RouteTypes> {
   /** What stands behind the `?`. */
   readonly query: RouteValues<Of["query"]>;
   readonly body: RouteValues<Of["body"]>;
-  /** An open route has no caller whose rights could count, so it reads no records. */
-  readonly data: Of["from"] extends "anyone" ? never : Changes<Of, Data, RouteData>;
+  /** What the caller may see, or with `runsAs` what that role may see. An open route without a role reads no records. */
+  readonly data: MayRead<Of> extends true ? Changes<Of, Data, RouteData> : never;
   /** With `writes`, as in the `ctx` of an action. */
   readonly run: Changes<Of, ActionContext["run"], undefined>;
   readonly later: Changes<Of, ActionContext["later"], undefined>;
@@ -103,8 +106,12 @@ export interface RouteCode<Of extends RouteTypes> {
   readonly writes?: Of["writes"] & (Of["address"] extends Reading ? never : unknown);
   /** The name of that action, such as "invoice.send". Roles and the history use it. */
   readonly action?: Changes<Of, string, never>;
-  /** The role that reads and changes in place of the caller, who still needs the right to `action`. */
-  readonly runsAs?: Changes<Of, string, never>;
+  /**
+   * The role that reads and changes in place of the caller, who still has to be allowed to call the route. It counts for this
+   * code and the services that it uses, and for no rule around it. A record that an `id()` names has to be there for the
+   * caller, unless the field says `asRole`.
+   */
+  readonly runsAs?: Of["runsAs"];
   /** The actions that it runs with `run`. */
   readonly calls?: Changes<Of, readonly string[], never>;
   /** The events that it emits with `emit`, such as "invoice.sent". */
@@ -155,9 +162,19 @@ export function route<
   const From extends "anyone" | undefined = undefined,
   const Who extends "optional" | undefined = undefined,
   const Writes extends readonly string[] | undefined = undefined,
+  const RunsAs extends string | undefined = undefined,
 >(
   address: Address,
-  code: RouteCode<{ address: Address; params: Params; query: Query; body: Body; from: From; who: Who; writes: Writes }>,
+  code: RouteCode<{
+    address: Address;
+    params: Params;
+    query: Query;
+    body: Body;
+    from: From;
+    who: Who;
+    writes: Writes;
+    runsAs: RunsAs;
+  }>,
 ): RouteDefinition {
   return noteDefinition("route", address, { kind: "route", name: address, written: code });
 }
