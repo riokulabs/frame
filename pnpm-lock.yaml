@@ -503,6 +503,9 @@ importers:
       '@unpublished/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@unpublished/routes':
+        specifier: workspace:*
+        version: link:../routes
       '@unpublished/schema':
         specifier: workspace:*
         version: link:../schema

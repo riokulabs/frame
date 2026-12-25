@@ -34,6 +34,13 @@ export type MeantWorkspace<Asker> =
   | { readonly ok: true; readonly workspaceId: string; readonly asker: Asker }
   | { readonly ok: false; readonly code: "workspace.not_found" | "workspace.unavailable" };
 
+/** `memberOf` takes the place of the usual one, for a request that asks the database in its own way. */
+export type FindMeantWorkspace<Asker> = (
+  request: ReadRequest,
+  who: KnownAsker<Asker>,
+  memberOf?: WorkspaceWays<Asker>["memberOf"],
+) => Promise<MeantWorkspace<Asker>>;
+
 /** Takes `/w/<name>` away from the front of an address. With one workspace, it means nothing. */
 export function splitWorkspace(
   path: readonly string[],
@@ -46,10 +53,8 @@ export function splitWorkspace(
 /** The same for each reason, so that nobody learns which workspaces there are. */
 const notFound = { ok: false, code: "workspace.not_found" } as const;
 
-export function makeMeantWorkspace<Asker>(
-  ways: WorkspaceWays<Asker>,
-): (request: ReadRequest, who: KnownAsker<Asker>) => Promise<MeantWorkspace<Asker>> {
-  const { workspaces, find, memberOf, report } = ways;
+export function makeMeantWorkspace<Asker>(ways: WorkspaceWays<Asker>): FindMeantWorkspace<Asker> {
+  const { workspaces, find, report } = ways;
 
   /** Each way that names one. A name that no workspace can have counts too: then there is none. */
   function namedBy(request: ReadRequest, who: KnownAsker<Asker>): readonly Parameters<typeof find>[0][] {
@@ -67,7 +72,11 @@ export function makeMeantWorkspace<Asker>(
     ];
   }
 
-  async function look(request: ReadRequest, who: KnownAsker<Asker>): Promise<MeantWorkspace<Asker>> {
+  async function look(
+    request: ReadRequest,
+    who: KnownAsker<Asker>,
+    memberOf: WorkspaceWays<Asker>["memberOf"],
+  ): Promise<MeantWorkspace<Asker>> {
     // All of them, also after one that names none (rule 16).
     const found = await Promise.all(namedBy(request, who).map(async (by) => (await find(by))?.id));
     if (who.kind === "token") {
@@ -87,9 +96,9 @@ export function makeMeantWorkspace<Asker>(
     return asker === undefined ? notFound : { ok: true, workspaceId, asker };
   }
 
-  return async (request, who) => {
+  return async (request, who, memberOf = ways.memberOf) => {
     try {
-      return await look(request, who);
+      return await look(request, who, memberOf);
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "workspace.unavailable") {
         return { ok: false, code: "workspace.unavailable" };

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { text } from "node:stream/consumers";
 import { test } from "node:test";
+import type { FindRoute } from "@unpublished/http";
 import { ping, running } from "../support/app.ts";
 import { overConnection, serverOf } from "../support/both-ways.ts";
 import { send } from "../support/connection.ts";
@@ -11,7 +12,9 @@ const headers = { cookie: "s=ada", "content-type": "application/json", "sec-fetc
 const edge = ping(async (_, { json }) => ({ status: 200, body: JSON.stringify(await json()) }));
 
 test("an address that the app does not have goes on with its body unread, and the others are taken whole", async (t) => {
-  const { server } = await running(t, { edges: [edge] });
+  // At this address, the app has a route for another method.
+  const findRoute: FindRoute<string> = (_, [first]) => (first === "about" ? { allowed: ["GET"] } : undefined);
+  const { server } = await running(t, { edges: [edge], findRoute });
   // As Express does it for an app that is mounted at /w.
   const port = await serverOf(t, (incoming: IncomingMessage & { originalUrl?: string }, response) => {
     incoming.originalUrl = incoming.url ?? "";
@@ -24,6 +27,7 @@ test("an address that the app does not have goes on with its body unread, and th
   };
   assert.deepEqual(await ask("/w/acme/api/ping?a=%zz"), [400, "request.invalid"]);
   assert.deepEqual(await ask("/w/acme/api/ping"), [200, "{}"]);
+  assert.deepEqual(await ask("/w/acme/about"), [405, "request.wrong_method"]);
   for (const path of ["/", "/w/acme/api/pinger", "/.auth/sign-in", "/.try/x", "/a//b"]) {
     assert.deepEqual(await ask(path), [200, "page: {}"], path);
   }

@@ -20,8 +20,8 @@ export interface RoutedApp {
   readonly roles: readonly string[];
   /** The addresses that plugins answer, such as "/api/v1", with all below them. */
   readonly edges: readonly { readonly plugin: string; readonly address: string }[];
-  /** Absent for an app that is only checked: then nobody knows where it will run. */
-  readonly mode?: AppMode;
+  /** `not known` for an app that is only checked: nobody knows where it will run, so its routes answer nothing. */
+  readonly mode: AppMode | "not known";
 }
 
 type Entries = readonly RegistryEntry<RouteDefinition>[];
@@ -58,8 +58,16 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
       }),
     ];
   },
-  prepare: (entries, app) => makeRouter(readAll(entries, app).routes),
+  prepare(entries, app) {
+    const router = makeRouter(readAll(entries, app).routes);
+    // Otherwise open routes, which production refuses, could answer there because nobody said that it is production.
+    return app.mode === "not known" ? { ...router, find: refuseToAnswer } : router;
+  },
 });
+
+function refuseToAnswer(): never {
+  throw new TypeError("This app was only checked, without the mode in which it runs. Its routes cannot answer.");
+}
 
 function readAll(entries: Entries, { model }: RoutedApp) {
   const routes: KnownRoute[] = [];

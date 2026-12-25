@@ -21,6 +21,7 @@ export interface WindowEvent {
   readonly action?: string;
   readonly job?: string;
   readonly plugin?: string;
+  readonly route?: string;
   readonly error?: ShownError;
   readonly values?: Readonly<Record<string, string | number | boolean | readonly string[]>>;
   readonly leftOut?: number;
