@@ -8,6 +8,7 @@ import {
   type FindRoute,
   makeFirstChecks,
   makeMeantWorkspace,
+  makeNamedWorkspace,
   sitesOf,
   type WhoAsks,
   type WorkspaceMismatch,
@@ -139,6 +140,7 @@ function entranceOf<Asker>(
       ...(inDevelopment ? { inDevelopment: ownNames.map((name) => `http://${withPort(name, core.port)}`) } : {}),
     }),
     meantWorkspace: makeMeantWorkspace({ ...options, ...core }),
+    namedWorkspace: makeNamedWorkspace({ ...options, ...core }),
     ...(link && {
       tryOut: {
         ...{ link, visitorOf: makeIsStranger({ ...core, link }) },

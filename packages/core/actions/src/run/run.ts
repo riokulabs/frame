@@ -11,5 +11,6 @@ export {
   type Runner,
   type RunnerOptions,
 } from "./make-runner.ts";
+export { missingFrom, namesIn, readBy } from "./names.ts";
 export type { ActionRequest, RouteFunction } from "./perform.ts";
 export type { ReplacedToken, TokenActions, TokenChange } from "./token-actions.ts";

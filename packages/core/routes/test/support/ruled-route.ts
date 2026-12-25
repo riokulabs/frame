@@ -50,6 +50,7 @@ export async function ask(
     life: Object.assign(life, { askedLate: none }),
     collections: [],
     services: noServices,
+    asRole: none,
     rules: aroundKind.prepare(entries, app).around(found.route),
     ...(!found.route.isOpen && { caller, workspace: "w1" }),
     counts: makeRequestCounts(() => 0),

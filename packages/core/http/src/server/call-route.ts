@@ -13,10 +13,11 @@ interface RouteOptions {
 }
 
 export async function callRoute<Asker>(
-  { request, call, member, headers: added }: PassedToRoute<Asker>,
+  passed: PassedToRoute<Asker>,
   running: RunningRequest,
   options: RouteOptions,
 ): Promise<void> {
+  const { call, member, headers: added } = passed;
   const { signInCookies } = options;
   const { number, exchange } = running;
   const { signal } = exchange;
@@ -28,7 +29,7 @@ export async function callRoute<Asker>(
   };
   let outcome: RouteOutcome | undefined;
   try {
-    const received = requestFor(request, running, { ...options, check });
+    const received = requestFor(passed, running, { ...options, check });
     outcome = await untilLeft(call, running, () => call.answer(received, member));
     if (running.isBrokenOff) {
       return; // It has another answer already, or none.
@@ -86,7 +87,7 @@ async function giveUp(outcome: RouteOutcome | undefined): Promise<void> {
 }
 
 function requestFor(
-  { method, query }: PassedToRoute<unknown>["request"],
+  { request: { method, query }, namedWorkspace }: PassedToRoute<unknown>,
   running: RunningRequest,
   { limits, senderOf, check }: RouteOptions & Pick<RouteRequest, "check">,
 ): RouteRequest {
@@ -100,6 +101,7 @@ function requestFor(
     ...(key !== undefined && { repeatKey: withoutQuotes(key) }),
     run: (action, begin) =>
       exchange.signal.aborted ? new Promise(() => {}) : running.run(action, key !== undefined, begin),
+    workspace: namedWorkspace,
     sender: () => senderOf(exchange),
     beginOutside: () => running.beginOutside(),
     async hasBody() {
