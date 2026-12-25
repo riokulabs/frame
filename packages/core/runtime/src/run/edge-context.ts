@@ -4,13 +4,13 @@ import type { Asker } from "@unpublished/access";
 import type { Described, Failure, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, roleStore } from "@unpublished/data";
-import { DatabaseError } from "@unpublished/database";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedOf } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
-import { inOwnContext, nameRequest } from "./request-context.ts";
+import { inOwnContext, nameRequest, perRequest } from "./request-context.ts";
+import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
 
 type Ways = Pick<ServerOptions<Asker>, "edges" | "find" | "memberOf" | "contextOf">;
 type At = Parameters<Ways["contextOf"]>[1];
@@ -44,6 +44,7 @@ export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, repo
   const parts = partsOn(database, app, tablesFor(app, app.database.engine), {
     ...{ principalsOf, report, markKeys, tokens, inOwnContext },
   });
+  const reading = perRequest((signal) => databaseForRequest(database, signal));
   // Once for each edge: it may keep what it makes of this.
   const described = new Map(
     app.app.plugins
@@ -54,16 +55,13 @@ export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, repo
     edges,
     // The app has one workspace, whatever a request calls it.
     find: async (by) => (by === "only" ? { id: workspaceId } : undefined),
-    async memberOf(user, at) {
-      const member = await reached(parts.data.at(at, (session) => roleStore.memberOf(session, user)));
-      return member === undefined ? undefined : { kind: "member", member };
-    },
+    memberOf: (user, at) => reading().memberOf(user, at),
     contextOf(key, at) {
       const about = described.get(key);
       if (about === undefined) {
         throw new TypeError("This plugin answers no requests.");
       }
-      return contextFor(app, { ...parts, open }, { ...about, at });
+      return contextFor(app, { ...parts, reading: reading() }, { ...about, at });
     },
   };
 }
@@ -78,7 +76,7 @@ function describedFor({ app, model, actions }: PreparedApp, name: string): Descr
 
 function contextFor(
   { app, actions }: PreparedApp,
-  { runner, data, finder, open }: AppParts & { readonly open: OpenedDatabase },
+  { runner, finder, reading }: Pick<AppParts, "runner" | "finder"> & { readonly reading: RequestDatabase },
   { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },
 ): GivenContext {
   const { workspaceId, asker } = at;
@@ -86,30 +84,23 @@ function contextFor(
   return {
     ...{ settings: own.settings, actions, described, failureOf },
     use: (capability) => own.use(capability),
-    run: (action, input, repeatKey) =>
-      runner.runAction({
-        ...{ workspaceId, asker, cause: "request", action, input },
-        ...(repeatKey === undefined ? {} : { key: repeatKey }),
-      }),
+    async run(action, input, repeatKey) {
+      await reading.renew();
+      try {
+        return await runner.runAction({
+          ...{ workspaceId, asker, cause: "request", action, input },
+          ...(repeatKey === undefined ? {} : { key: repeatKey }),
+        });
+      } finally {
+        await reading.renew();
+      }
+    },
     async find(question): Promise<Page> {
-      const bearers = await reached(data.at(workspaceId, (session) => roleStore.principalsOf(session, asker)));
       // A workspace has no setting for its zone yet.
-      const asking = { asker, bearers, now: new Date().toISOString(), zone: "UTC" };
-      return finder.find(open.database, workspaceId, question, asking);
+      const asking = { asker, bearers: reading.bearersOf(asker), now: new Date().toISOString(), zone: "UTC" };
+      return finder.find(reading.database, workspaceId, question, asking);
     },
   };
-}
-
-const away: readonly string[] = ["database.unavailable", "database.busy", "database.conflict", "database.too_slow"];
-
-/** Whoever asks can only try again later. Any other error is a fault of the app or of the framework. */
-export async function reached<T>(work: Promise<T>): Promise<T> {
-  try {
-    return await work;
-  } catch (error) {
-    const isAway = error instanceof DatabaseError && away.includes(error.code);
-    throw isAway ? new WorkspaceError(error) : error;
-  }
 }
 
 export function failureOf(error: unknown): Failure | undefined {
