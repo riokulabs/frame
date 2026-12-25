@@ -87,6 +87,30 @@ export {
 } from "./call.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export { closestName } from "./closest-name.ts";
+export {
+  all,
+  both,
+  Comparison,
+  type ComparisonPart,
+  contains,
+  Everything,
+  empty,
+  type FieldValues,
+  gt,
+  gte,
+  icontains,
+  ieq,
+  istartsWith,
+  lt,
+  lte,
+  Moment,
+  notEmpty,
+  now,
+  oneOf,
+  startOf,
+  startsWith,
+  today,
+} from "./comparing.ts";
 export type {
   FoundRecord,
   GroupPart,

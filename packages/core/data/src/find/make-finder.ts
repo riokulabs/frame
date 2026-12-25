@@ -98,6 +98,10 @@ export function prepare(
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
       return { ...found, ...(count && { count }) };
     },
+    /** How many there are on all pages together. */
+    async count(whole: Session) {
+      return (await countOf(whole.within(ms), listedOf(place, asked), "exact")).count;
+    },
   };
 }
 
