@@ -20,7 +20,9 @@ type OwnCode =
   | ResolveCode
   | SafetyCode
   | RunCode
-  | SettingsCode;
+  | SettingsCode
+  /** The program around the app has read the body of a request before the app. */
+  | "request.body_used";
 
 /** An object, so that the compiler names each code that is missing here. */
 const codes: Record<OwnCode, true> = {
@@ -63,6 +65,7 @@ const codes: Record<OwnCode, true> = {
   "plugin.stop_failed": true,
   "plugin.undeclared_capability": true,
   "plugin.undeclared_setting": true,
+  "request.body_used": true,
   "server.stop_failed": true,
   "security.unsafe_start": true,
   "settings.file_not_loaded": true,

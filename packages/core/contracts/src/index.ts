@@ -130,6 +130,7 @@ export type {
   Got,
   ReadAccess,
   ReadCollection,
+  ReadOf,
   RecordValues,
   Registry,
   Seen,
@@ -173,8 +174,17 @@ export { definePlugin, type ManifestHook, type ManifestRead, type PluginCode, ty
 export { PluginError } from "./plugin-error.ts";
 export type { Promises } from "./promises.ts";
 export { type JsonPlace, type JsonRead, readJson } from "./read-json.ts";
+export { defineKind, type EntryKind, type EntryProblem, type RegistryEntry } from "./registry.ts";
 export { isUsedByJavaScript } from "./reserved-names.ts";
 export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./resolution.ts";
+export {
+  type RouteCode,
+  type RouteData,
+  type RouteDefinition,
+  type RouteInput,
+  type RouteParams,
+  route,
+} from "./routes/routes.ts";
 export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";
 export type { Secret, Settings, SettingValue } from "./settings.ts";

@@ -239,6 +239,9 @@ importers:
       '@unpublished/mail':
         specifier: workspace:*
         version: link:packages/core/mail
+      '@unpublished/routes':
+        specifier: workspace:*
+        version: link:packages/core/routes
       '@unpublished/runtime':
         specifier: workspace:*
         version: link:packages/core/runtime
@@ -450,6 +453,22 @@ importers:
         version: 7.8.0
 
   packages/core/mail:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  packages/core/routes:
+    dependencies:
+      '@unpublished/actions':
+        specifier: workspace:*
+        version: link:../actions
+      '@unpublished/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@unpublished/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       '@types/node':
         specifier: 26.6.12

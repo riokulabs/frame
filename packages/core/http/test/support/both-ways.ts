@@ -1,6 +1,9 @@
-// Asks an app twice: over a connection to its server, and with a Request that a program hands in.
-import { request as connectTo } from "node:http";
+// Asks an app over a connection to its server, and with a Request that a program hands in.
+import { once } from "node:events";
+import { request as connectTo, createServer, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
+import type { TestContext } from "node:test";
 import type { HttpServer } from "../../src/server/server.ts";
 
 export interface Asked {
@@ -50,6 +53,14 @@ export function overConnection(port: number, { method = "GET", path, headers = {
     }
     sent.end();
   });
+}
+
+/** The port of a server that a program has already. */
+export async function serverOf(t: TestContext, answer: RequestListener): Promise<number> {
+  const server = createServer(answer).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  return (server.address() as AddressInfo).port;
 }
 
 export function requestFor(port: number, { method = "GET", path, headers = {}, body }: Asked): Request {
