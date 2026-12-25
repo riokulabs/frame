@@ -1,5 +1,5 @@
 // In which queue for the database a request waits, from its first look at the sign-in to its end (RFC 64).
-import { type Caller, type Heard, type KnownCallers } from "@unpublished/control-plane";
+import type { Caller, Heard, KnownCallers } from "@unpublished/control-plane";
 import { standIn, strangers, withPlace } from "@unpublished/database";
 import { isInRequest, perRequest } from "./request-context.ts";
 
