@@ -5,6 +5,7 @@ import type { Result } from "../result.ts";
 import { type Import, readImports, relativeTarget } from "../source.ts";
 import { checkComparison, checkComparisonImport, checkReach, inComparison } from "./comparison.ts";
 import { forbidden, hasTable, mayImport, mayList, table, tablePlace } from "./import-table.ts";
+import { checkReachOfServers, checkServerTests } from "./in-servers.ts";
 import { checkCommonJsFiles, checkLoader, checkType, isCommonJs } from "./module-loader.ts";
 import { checkPackageSettings, checkSharedSettings, sharedSettings } from "./package-settings.ts";
 
@@ -81,9 +82,9 @@ export function checkImports(files: Record<string, string>, scope: string): Resu
     ),
   );
   const imports = read.filter(({ file }) => !inScripts(file));
-  problems.push(...checkCommonJsFiles(files), ...checkComparison(files, json));
+  problems.push(...checkCommonJsFiles(files), ...checkComparison(files, json), ...checkServerTests(files, json));
   for (const item of read.filter(({ file }) => !isCommonJs(file))) {
-    const problem = checkReach(item) ?? checkByPlace(item, packages, scope);
+    const problem = checkReach(item) ?? checkReachOfServers(item) ?? checkByPlace(item, packages, scope);
     if (problem !== undefined) {
       problems.push(`${item.file}:${item.line}: ${problem}`);
     }

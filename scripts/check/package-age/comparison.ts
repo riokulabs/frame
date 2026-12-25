@@ -1,11 +1,16 @@
-// What npm would install for the comparison with Payload. That folder is no part of the workspace, so it has a lock file
-// of npm. npm loads what stands in it from any address, so each entry must have the one form that is known here.
+// What npm would install for the comparison with Payload, and for the tests inside other servers. These folders are no part
+// of the workspace, so each has a lock file of npm. npm loads what stands in it from any address, so each entry must have
+// the one form that is known here.
 import type { Package } from "./package-age.ts";
 
-const folder = "comparisons/payload";
-const [manifestFile, lockFile, settingsFile] = ["package.json", "package-lock.json", ".npmrc"].map(
-  (file) => `${folder}/${file}`,
-) as [string, string, string];
+const comparison = "comparisons/payload";
+const folders = [comparison, "tests/servers"];
+const filesOf = (folder: string) => ({
+  manifestFile: `${folder}/package.json`,
+  lockFile: `${folder}/package-lock.json`,
+  settingsFile: `${folder}/.npmrc`,
+});
+type FolderFiles = ReturnType<typeof filesOf>;
 const lockFiles = new Set([
   ...["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "deno.lock"],
 ]);
@@ -42,53 +47,59 @@ export interface Locked {
 
 /** Which lock files and settings may stand where. `files` are all of the repository. */
 export function checkPlaces(files: readonly string[]): string[] {
-  const own = [manifestFile, lockFile, settingsFile];
-  const isThere = own.some((file) => files.includes(file));
-  return [
-    ...files.flatMap((file) => {
-      const problem = wrongPlace(file, own);
-      return problem === undefined ? [] : [`${file}: ${problem}`];
-    }),
-    ...own
-      .filter((file) => isThere && !files.includes(file))
-      .map((file) => `${file} is missing. ${own.join(", ")} belong together.`),
-  ];
+  const wrong = files.flatMap((file) => {
+    const problem = wrongPlace(file);
+    return problem === undefined ? [] : [`${file}: ${problem}`];
+  });
+  const missing = folders.flatMap((folder) => {
+    const own = Object.values(filesOf(folder));
+    return own
+      .filter((file) => own.some((other) => files.includes(other)) && !files.includes(file))
+      .map((file) => `${file} is missing. ${own.join(", ")} belong together.`);
+  });
+  return [...wrong, ...missing];
 }
 
-function wrongPlace(file: string, own: readonly string[]): string | undefined {
+function wrongPlace(file: string): string | undefined {
   const base = file.slice(file.lastIndexOf("/") + 1);
-  if (lockFiles.has(base) && file !== "pnpm-lock.yaml" && file !== lockFile) {
-    return `no check reads this lock file. Remove it. Only pnpm-lock.yaml and ${lockFile} are read.`;
+  const known = folders.map((one) => filesOf(one).lockFile);
+  if (lockFiles.has(base) && file !== "pnpm-lock.yaml" && !known.includes(file)) {
+    return `no check reads this lock file. Remove it. Only pnpm-lock.yaml, ${known.join(" and ")} are read.`;
   }
-  if (!/^comparisons(?:\/|$)/u.test(file) || file === "comparisons/README.md") {
-    return undefined;
+  const folder = folders.find((one) => file.startsWith(`${one}/`));
+  if (folder === undefined) {
+    return /^comparisons(?:\/|$)/u.test(file) && file !== "comparisons/README.md"
+      ? `the checks know no other folder than ${comparison}/ here. Teach them first, in a pull request of its own.`
+      : undefined;
   }
-  if (!file.startsWith(`${folder}/`)) {
-    return `the checks know no other folder than ${folder}/ here. Teach them first, in a pull request of its own.`;
-  }
-  return ["package.json", ".npmrc"].includes(base) && !own.includes(file)
+  return ["package.json", ".npmrc"].includes(base) && file !== `${folder}/${base}`
     ? `only the one in ${folder}/ is read. Remove this one.`
     : undefined;
 }
 
 /** npm does not read the .npmrc of the root there. A later line would win, so nothing else may stand in it. */
-export const checkSettingsOfNpm = (text: string): string[] =>
+export const checkSettingsOfNpm = (text: string, { settingsFile } = filesOf(comparison)): string[] =>
   text.replace(/\n$/u, "").split("\n").sort().join("\n") === "ignore-scripts=true\nmin-release-age=7"
     ? []
     : [`${settingsFile}: write the lines "ignore-scripts=true" and "min-release-age=7", each once, and nothing else.`];
 
-/** `files` are all of the repository, and `read` gives the text of one. Without the folder there is nothing to say. */
-export function comparisonPackages(files: readonly string[], read: (file: string) => string): Locked {
+/** `files` are all of the repository, and `read` gives the text of one. Without the folders there is nothing to say. */
+export function npmFolders(files: readonly string[], read: (file: string) => string): Locked {
   const problems = checkPlaces(files);
-  if (problems.length > 0 || !files.includes(lockFile)) {
+  const there = folders.map(filesOf).filter(({ lockFile }) => files.includes(lockFile));
+  if (problems.length > 0) {
     return { problems, packages: [] };
   }
-  const { problems: wrong, packages } = npmPackages(read(manifestFile), read(lockFile));
-  return { problems: [...checkSettingsOfNpm(read(settingsFile)), ...wrong], packages };
+  const all = there.map((own) => {
+    const { problems: wrong, packages } = npmPackages(read(own.manifestFile), read(own.lockFile), own);
+    return { problems: [...checkSettingsOfNpm(read(own.settingsFile), own), ...wrong], packages };
+  });
+  return { problems: all.flatMap((one) => one.problems), packages: all.flatMap((one) => one.packages) };
 }
 
 /** `manifest` and `lock` are the texts of the two files. */
-export function npmPackages(manifest: string, lock: string): Locked {
+export function npmPackages(manifest: string, lock: string, own: FolderFiles = filesOf(comparison)): Locked {
+  const { manifestFile, lockFile } = own;
   const problems: string[] = [];
   const read = (file: string, text: string): Fields => {
     try {
@@ -112,7 +123,7 @@ export function npmPackages(manifest: string, lock: string): Locked {
       ? [`${lockFile}: "packages" has no entry for the folder itself.`]
       : [
           ...unknownIn(lockFile, fieldsOf(root), known.root, " in the entry of the folder itself"),
-          ...checkWanted(wanted, fieldsOf(root), entries),
+          ...checkWanted(wanted, fieldsOf(root), entries, own),
         ]),
   );
   const packages: Package[] = [];
@@ -194,7 +205,12 @@ function isFound(name: string, key: string, entries: Fields): boolean {
 }
 
 /** What package.json asks for has to be what the lock file answers. Otherwise npm looks for the rest by itself. */
-function checkWanted(manifest: Fields, root: Fields, entries: Fields): string[] {
+function checkWanted(
+  manifest: Fields,
+  root: Fields,
+  entries: Fields,
+  { manifestFile, lockFile }: FolderFiles,
+): string[] {
   return listFields.flatMap((field) => {
     const [wanted, locked] = [fieldsOf(manifest[field]), fieldsOf(root[field])];
     return [...new Set([...Object.keys(wanted), ...Object.keys(locked)])].flatMap((name) => {
