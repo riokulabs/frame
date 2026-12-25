@@ -13,11 +13,19 @@ type Behaviour =
   /** Until a connection is there, and for cleaning one, in milliseconds. */
   | { readonly slow: number };
 
+/** Of the test that runs. */
+let moveClock: (ms: number) => void = () => {};
+
 /** A server whose behaviour a test changes. It counts the connections that are open. */
 /** With `isFirst` false, the timers of an earlier world hold for this one too. */
 export function world(t: TestContext, max = 2, options: Parameters<typeof poolOver>[2] = {}, isFirst = true) {
   if (isFirst) {
     t.mock.timers.enable({ apis: ["setTimeout"] });
+    let elapsed = 0;
+    t.mock.method(performance, "now", () => elapsed);
+    moveClock = (ms) => {
+      elapsed += ms;
+    };
   }
   const open = new Set<Connection>();
   const reports: unknown[] = [];
@@ -77,6 +85,7 @@ export function world(t: TestContext, max = 2, options: Parameters<typeof poolOv
   const pass = async (ms: number) => {
     for (let left = ms; left > 0; left -= 50) {
       await new Promise(setImmediate);
+      moveClock(50);
       t.mock.timers.tick(50);
     }
     await new Promise(setImmediate);
