@@ -32,6 +32,7 @@ function hanging(t: TestContext) {
       isCut: false,
       closed: closed.promise,
       abort() {},
+      closeAfterAnswer() {},
       cut: end,
       send: async () => end(),
       ...more,
