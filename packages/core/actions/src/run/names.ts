@@ -46,7 +46,11 @@ export function bearersOf(
 ): readonly Principal[] {
   const role = runsAs ?? heldTo;
   const ofRole = role === undefined ? [] : [{ kind: "system", roles: [role] } as const];
-  return runsAs === undefined ? [...asking, ...ofRole] : ofRole;
+  if (runsAs !== undefined) {
+    return ofRole;
+  }
+  // Nobody is left if their access ended meanwhile. The role of the plugin alone would then do what they may not.
+  return asking.length === 0 ? [] : [...asking, ...ofRole];
 }
 
 /** `asking` has to be allowed to read each record, or the role of the action where the definition says `asRole`. */
