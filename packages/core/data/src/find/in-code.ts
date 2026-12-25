@@ -1,4 +1,4 @@
-// `find`, `findOne` and `exists` of `ctx.data`, with the rights of the code (RFC 27 rules 46 to 50).
+// What `ctx.data` finds, counts and adds up, with the rights of the code (RFC 27 rules 46 to 50).
 import type { Principal } from "@unpublished/access";
 import {
   Everything,
@@ -9,7 +9,7 @@ import {
   type Unavailable,
 } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
-import { entriesOf, placeIn } from "@unpublished/schema";
+import { comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { type Place, prepare } from "./make-finder.ts";
 import type { ReadQuestion } from "./read-question.ts";
@@ -23,12 +23,15 @@ export interface InCode extends Place {
   /** Runs one question in the transaction of the code, or in one of its own. */
   readonly inSession: <T>(work: (session: Session) => Promise<T>) => Promise<T>;
 }
-type Finding = Pick<ReadCollection, "find" | "findOne" | "exists" | "count">;
+type Finding = Pick<ReadCollection, "find" | "findOne" | "exists" | "count" | "sum">;
 
 export function findingIn({ from, bearers, now, inSession, ...place }: InCode): Finding {
   // A workspace has no setting for its zone yet.
-  const prepared = (question: object, certain: boolean) =>
-    prepare(place, { ...question, from }, { bearers, now, zone: "UTC", certain });
+  const prepared = (question: object, certain: boolean, sum?: string) =>
+    prepare(place, { ...question, from }, { bearers, now, zone: "UTC", certain, ...(sum !== undefined && { sum }) });
+  /** Only without an argument, or with one that says so: a filter that was forgotten must not mean everything. */
+  const whereIn = (which: readonly unknown[]): object | undefined =>
+    which.length === 0 || Everything.is(which[0]) ? undefined : whereOf(place.model, from, which[0]);
   const ask = async (question: object, certain: boolean) => {
     const { asked, list } = prepared(question, certain);
     if (asked.after !== undefined) {
@@ -58,25 +61,64 @@ export function findingIn({ from, bearers, now, inSession, ...place }: InCode): 
     findOne: async (values, options) => first(values, isCertain(options)),
     exists: async (values) => (await first(values, true, { select: [] })) !== undefined,
     async count(...which) {
+      const where = whereIn(which);
+      return inSession(prepared(where === undefined ? {} : { where }, isCertain(which[1])).count);
+    },
+    async sum(...given) {
+      const [field, ...which] = given;
+      if (typeof field !== "string") {
+        throw new TypeError("Expected as the first argument: the name of the field to add up.");
+      }
       const [values, options] = which;
-      // Only without an argument, or with one that says so: a filter that was forgotten must not count everything.
-      const isEverything = which.length === 0 || Everything.is(values);
-      const question = isEverything ? {} : { where: whereOf(place.model, from, values) };
-      return inSession(prepared(question, isCertain(options)).count);
+      noOptionsIn(place.model, from, values);
+      const certain = isCertain(options, ["currency"]);
+      const currency = options?.currency;
+      const conditions = [
+        whereIn(which),
+        currency === undefined ? undefined : currencyIs(place.model, from, field, currency),
+      ];
+      const asked = conditions.filter((one) => one !== undefined);
+      const sum = await inSession(prepared(asked.length === 0 ? {} : { where: { and: asked } }, certain, field).sum);
+      return currency === undefined || typeof sum === "string" ? sum : (sum[0] ?? { amount: "0.0000", currency });
     },
   };
 }
 
+/**
+ * `sum("fee", { currency: "EUR" })` lacks the filter in front of it. A collection can have a field with such a name: then
+ * it is a filter.
+ */
+function noOptionsIn({ collections, core }: Model, from: string, values: unknown): void {
+  const fields = [...collections, ...core].filter(({ name }) => name === from).flatMap(comparedIn);
+  const option = ["certain", "currency"].find((name) => entriesOf(values)?.has(name));
+  if (option !== undefined && !fields.some(({ name }) => name === option)) {
+    throw new TypeError(
+      `${option} is an option, and stands behind the filter. For every record, write all() before it.`,
+    );
+  }
+}
+
+/** As a condition, it is checked like any other currency. Throws for a field that has none. */
+function currencyIs({ collections, core }: Model, from: string, name: string, currency: string): object {
+  const collection = [...collections, ...core].find((one) => one.name === from);
+  const field = collection?.fields.find((one) => nameIn(collection, one) === name);
+  if (field?.type !== "money") {
+    throw new TypeError(`${name}: only an amount of money has a currency.`);
+  }
+  return { field: `${name}.currency`, op: "eq", value: currency };
+}
+
 /** A wrong word here would give "none" for something that is only hidden. */
-function isCertain(options: unknown): boolean {
+function isCertain(options: unknown, others: readonly string[] = []): boolean {
   if (options === undefined) {
     return false;
   }
   const given = entriesOf(options);
   const certain = given?.get("certain");
-  const isKnown = given !== undefined && [...given.keys()].every((key) => key === "certain");
+  const isKnown = given !== undefined && [...given.keys()].every((key) => key === "certain" || others.includes(key));
   if (!isKnown || (certain !== undefined && typeof certain !== "boolean")) {
-    throw new TypeError('Expected as the second argument: { "certain": true }, or nothing.');
+    const known = ['"certain": true', ...others.map((name) => `"${name}": …`)].join(", ");
+    throw new TypeError(`Expected as the last argument: { ${known} }, or nothing.`);
   }
   noneUndefined(options);
   return certain === true;

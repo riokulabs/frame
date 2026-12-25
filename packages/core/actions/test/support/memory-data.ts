@@ -87,6 +87,7 @@ export const onlyFails = {
   findOne: notHere,
   exists: notHere,
   count: notHere,
+  sum: notHere,
   create: notHere,
   add: notHere,
 };
@@ -275,6 +276,7 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
       },
       exists: async (values: RecordValues) => (await findOne(values)) !== undefined,
       count: notHere,
+      sum: notHere,
     };
   };
   const changed = (readers: readonly Principal[]): Change[] =>

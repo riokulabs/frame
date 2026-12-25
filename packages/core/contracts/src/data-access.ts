@@ -1,5 +1,6 @@
 // What code reads and changes through `ctx.data` (RFC 24), and what it knows of the fields there (RFC 46).
 
+import type { Kinds } from "./action.ts";
 import type { Everything, FieldValues } from "./comparing.ts";
 import type { FoundRecord, Page, Question } from "./data/data.ts";
 
@@ -57,7 +58,21 @@ interface Finding<Values = RecordValues> {
   count(...which: [] | [values: Values | Everything, options?: FindOptions]): Promise<number>;
 }
 
+/** With `currency`, only amounts in this one are added up, and there is one sum. */
+type OneCurrency = FindOptions & { readonly currency: string };
+
 export interface ReadCollection extends Finding {
+  /**
+   * Adds up a field over the records that fit, said as in `count`: an `integer`, a `bigint`, a `decimal` or a `money`.
+   * It is exact, and a text with as many digits after the point as the field has. A `money` gives one amount for each
+   * currency. Empty values do not count, and over nothing it is 0. Fails with `access.field_not_readable` if the field, or
+   * one that is compared, is hidden on any record that whoever asks may see, also on one that does not fit.
+   */
+  sum(
+    ...which:
+      | [field: string]
+      | [field: string, values: RecordValues | Everything, options?: FindOptions & Partial<OneCurrency>]
+  ): Promise<string | Kinds["money"] | readonly Kinds["money"][]>;
   /**
    * Gives the fields that everybody may read for whom the code runs, or those of `select`. Fails with `data.not_found` if
    * the record is not there for them. A field that they may not read throws `access.field_denied`, in `select` and when
@@ -78,7 +93,28 @@ export interface Collection extends ReadCollection {
   ): Promise<{ readonly version: number }>;
 }
 
+type NamesOf<Values, Type> = {
+  [Name in keyof Values]-?: Exclude<Values[Name], null | undefined> extends Type ? Name : never;
+}[keyof Values] &
+  string;
+/** An entry names no numbers if its records never change. Then each field is one that could be a number, or a text for one. */
+type Numbers<E extends Entry> = [E["numbers"]] extends [never] ? NamesOf<E["record"], number | string> : E["numbers"];
+
 interface ReadFields<E extends Entry> extends Finding<FieldValues<E["record"]>> {
+  /** As in `ReadCollection`. */
+  sum(
+    field: NamesOf<E["record"], Kinds["money"]>,
+    values: FieldValues<E["record"]> | Everything,
+    options: OneCurrency,
+  ): Promise<Kinds["money"]>;
+  sum(
+    field: NamesOf<E["record"], Kinds["money"]>,
+    ...which: [] | [values: FieldValues<E["record"]> | Everything, options?: FindOptions]
+  ): Promise<readonly Kinds["money"][]>;
+  sum(
+    field: Numbers<E>,
+    ...which: [] | [values: FieldValues<E["record"]> | Everything, options?: FindOptions]
+  ): Promise<string>;
   /** As in `ReadCollection`. With `select`, the type has the fields that were named, `id` and `version`. */
   get<Name extends keyof E["record"] & string = keyof E["record"] & string>(
     id: string,
