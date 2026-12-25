@@ -33,8 +33,9 @@ const files = {
         return { now };
       },
     });
-    export const rare = route("GET /rare", { limit: "1 per minute", handle: () => "once" });
-    export const hello = route("GET /hello", { from: "anyone", handle: () => "hello" });
+    export const rare = route("GET /rare", { roles: ["lead"], limit: "1 per minute", handle: () => "once" });
+    export const hello = route("GET /hello", { from: "anyone", query: { to: text() },
+      handle: ({ query }) => "hello " + (query.to ?? "all") });
     export const broken = route("GET /broken", { handle() { throw new Error("The password is hunter2"); } });`,
 };
 
@@ -69,14 +70,16 @@ test("(S) two companies ask the same address at the same moment, and each gets o
   assert.deepEqual(await codeOf(change), [404, "data.not_found"]);
   assert.equal((await birch.lead.get("project", birch.project)).name, "Harbor");
   const guest = await acme.workspace.member({ roles: ["guest"] });
-  assert.equal((await guest.get(`/projects/${acme.project}/summary`)).status, 403);
+  // They hear nothing of a project that they may not read, not even that it is there.
+  assert.deepEqual(await codeOf(await ask({ ...acme, lead: guest }, acme.project)), [404, "data.not_found"]);
+  assert.deepEqual(await codeOf(await guest.get("/rare")), [403, "access.denied"]);
   assert.equal((await acme.workspace.stranger.get(`/projects/${acme.project}/summary`)).status, 401);
 });
 
 test("an answer is the one of a running app, also a refusal", async () => {
   const { workspace, lead, project } = await company();
   const { stranger } = workspace;
-  assert.equal(await (await stranger.get("/hello?a=1")).text(), "hello");
+  assert.equal(await (await stranger.get("/hello?to=Tom")).text(), "hello Tom");
   assert.equal((await lead.patch(`/projects/${project}`, { body: { name: "Pier" } })).status, 200);
   assert.equal((await lead.get("project", project)).name, "Pier");
   const json = { headers: { "content-type": "application/json" } };
