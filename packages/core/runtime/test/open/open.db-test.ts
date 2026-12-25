@@ -4,7 +4,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
-import type { BeforeCall, BeforeContext } from "@unpublished/contracts";
+import { type BeforeCall, type BeforeContext, refuse } from "@unpublished/contracts";
 import { roleStore } from "@unpublished/data";
 import { type Database, type DatabaseOptions, expand, makeTestDatabase, openDatabase } from "@unpublished/database";
 import * as runtime from "@unpublished/runtime";
@@ -233,7 +233,7 @@ test("an app with a hook that cannot run yet does not open, and leaves no connec
 test("RFC 23 rules 20 and 23: a hook before an action reads a record, changes the input, and refuses", async (t) => {
   const app = await prepared();
   const first = { id: "" };
-  const run = async (ctx: BeforeContext, { input, refuse }: BeforeCall) => {
+  const run = async (ctx: BeforeContext, { input }: BeforeCall) => {
     if (input["name"] === "Evening") {
       refuse("There is no evening team.");
     }

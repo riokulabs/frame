@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineHook, type HookDefinition } from "@unpublished/contracts";
+import { defineHook, type HookDefinition, refuse } from "@unpublished/contracts";
 
 test("RFC 23 rule 16: a hook is what its author wrote, with its ID, and each kind has its own call", () => {
   const run = async () => {};
@@ -9,7 +9,7 @@ test("RFC 23 rule 16: a hook is what its author wrote, with its ID, and each kin
       on: "ticket.reply",
       at: "before",
       optional: true,
-      async run(ctx, { input, refuse }) {
+      async run(ctx, { input }) {
         const held = await ctx.data["csat.survey"].get(`${input.ticket}`);
         // @ts-expect-error: a before hook writes nothing.
         ctx.emit("legal.hold.seen", "");

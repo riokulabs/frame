@@ -59,6 +59,7 @@ async function answerTo(args: readonly string[], known: readonly Command[]): Ans
   const answer = await command.run({
     folder: app.folder,
     options: given,
+    ...(read.word !== undefined && { word: read.word }),
     agrees: (question) => agrees(question, wantsJson(args, known)),
   });
   const { result }: { result: Json } = answer;

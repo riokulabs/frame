@@ -1,0 +1,93 @@
+// Rules around routes as a kind of the registry: what is checked before the app starts, and which rules a route has.
+import {
+  type AroundDefinition,
+  defineKind,
+  type EntryProblem,
+  type RegistryEntry,
+  safeText,
+  safeValue,
+} from "@unpublished/contracts";
+import type { KnownRoute } from "../read-route.ts";
+import { type RoutedApp, unknownRoles } from "../route-kind.ts";
+import { type KnownRule, readRouteRule } from "./read-rule.ts";
+import { canCover, reachOver } from "./rule-address.ts";
+
+export interface RouteRules {
+  /** The rules that can hold for a request of this route, from the outside in. */
+  around(route: KnownRoute): readonly KnownRule[];
+}
+
+export const aroundKind = defineKind<AroundDefinition, RouteRules, RoutedApp>({
+  kind: "around",
+  fromPlugins: false, // Who may do what in an app is said by the app alone.
+  derive: () => [],
+  manifest: () => ({}),
+  check(entries, app) {
+    const { rules, problems } = readAll(entries);
+    return [
+      ...problems,
+      ...rules.flatMap((rule) => unknownRoles({ ...rule, what: "rule" }, app.roles)),
+      ...rules.flatMap((rule) => refusedAtPlugins(rule, app.edges)),
+    ];
+  },
+  notes: (entries, app) => readAll(entries).rules.flatMap((rule) => notRunFor(rule, app.edges)),
+  prepare(entries) {
+    const { rules } = readAll(entries);
+    return { around: (route) => rules.filter((rule) => canCover(rule.address, route.address)) };
+  },
+});
+
+/** In their order: the files by their path, and in a file from top to bottom. */
+function readAll(entries: readonly RegistryEntry<AroundDefinition>[]) {
+  const ordered = entries.toSorted((one, other) =>
+    one.file === other.file ? one.definition.order - other.definition.order : one.file < other.file ? -1 : 1,
+  );
+  const rules: KnownRule[] = [];
+  const problems: EntryProblem[] = [];
+  for (const entry of ordered) {
+    const result = readRouteRule(entry);
+    if (result.rule === undefined) {
+      problems.push(...result.problems);
+    } else {
+      rules.push(result.rule);
+    }
+  }
+  return { rules, problems };
+}
+
+type Edges = RoutedApp["edges"];
+const pathOf = (address: string) => (address === "/" ? "/..." : `${address}/...`);
+const inWords = (edges: Edges) =>
+  edges.map(({ plugin, address }) => `${safeText(pathOf(address))} (plugin ${safeText(plugin)})`).join(", ");
+
+/** The addresses of plugins are no routes, so no rule runs there. Somebody who relied on one would not notice. */
+function refusedAtPlugins({ name, file, address, roles }: KnownRule, edges: Edges): EntryProblem[] {
+  const missed = edges.filter((edge) => {
+    const reach = reachOver(address, edge.address);
+    return reach === "inside" || (reach === "above" && roles !== undefined);
+  });
+  return missed.length === 0
+    ? []
+    : [
+        {
+          code: "around.not_covered",
+          message: `The rule around ${safeValue(name)} would not run for: ${inWords(missed)}.`,
+          where: [safeText(file)],
+          fix: "name only addresses of routes. Who may use what a plugin answers is said by the grants in access/.",
+        },
+      ];
+}
+
+function notRunFor({ name, file, address }: KnownRule, edges: Edges): EntryProblem[] {
+  const missed = edges.filter((edge) => reachOver(address, edge.address) !== undefined);
+  return missed.length === 0
+    ? []
+    : [
+        {
+          code: "around.not_covered",
+          message: `The rule around ${safeValue(name)} does not run for: ${inWords(missed)}.`,
+          where: [safeText(file)],
+          fix: "never rely on it there. Who may use what a plugin answers is said by the grants in access/.",
+        },
+      ];
+}

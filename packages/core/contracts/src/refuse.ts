@@ -1,7 +1,7 @@
 // `refuse`, with which code says no in a sentence of its own.
 const longest = 200;
 
-/** A hook, an action or a route that ends with this error has refused. Its message is for the caller. */
+/** A hook, an action, a route or a rule around it that ends with this error has refused. Its message is for the caller. */
 export class RefusedByCode extends Error {}
 
 /**

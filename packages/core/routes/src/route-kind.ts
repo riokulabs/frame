@@ -38,7 +38,7 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
     const { routes, problems } = readAll(entries, app);
     return [
       ...problems,
-      ...routes.flatMap((route) => unknownRoles(route, app.roles)),
+      ...routes.flatMap((route) => unknownRoles({ ...route, what: "route" }, app.roles)),
       ...takenTwice(routes),
       ...routes.flatMap((route) => takenByPlugin(route, app.edges)),
       ...(app.mode === "production" ? openInProduction(routes) : []),
@@ -94,14 +94,17 @@ function readAll(entries: Entries, { model }: RoutedApp) {
   return { routes, problems };
 }
 
-function unknownRoles({ name, file, roles = [] }: KnownRoute, known: readonly string[]): EntryProblem[] {
+interface NamesRoles extends Pick<KnownRoute, "name" | "file" | "roles"> {
+  readonly what: "route" | "rule";
+}
+export function unknownRoles({ what, name, file, roles = [] }: NamesRoles, known: readonly string[]): EntryProblem[] {
   return roles
     .filter((role) => !known.includes(role))
     .map((role) => {
       const close = closestName(role, known);
       return {
-        code: "route.invalid",
-        message: `The route ${safeText(name)} is for the role ${safeValue(role)}, and the app has no such role.`,
+        code: what === "rule" ? "around.invalid" : "route.invalid",
+        message: `The ${what} ${safeText(name)} is for the role ${safeValue(role)}, and the app has no such role.`,
         where: [safeText(file)],
         fix:
           close === undefined

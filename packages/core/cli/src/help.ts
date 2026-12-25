@@ -16,7 +16,7 @@ export function helpLines(command: Command | undefined, commands: readonly Comma
   }
   const options = Object.entries(optionsOf(command));
   return [
-    `Usage: ${program} ${command.name}${command.makesApp === undefined ? "" : " <folder>"} [options]`,
+    `Usage: ${program} ${command.name}${wordOf(command)} [options]`,
     "",
     ...command.about,
     "",
@@ -24,6 +24,9 @@ export function helpLines(command: Command | undefined, commands: readonly Comma
     ...inColumns(options.map(([name, { type, help }]) => [`--${name}${type === "string" ? " <value>" : ""}`, help])),
   ];
 }
+
+const wordOf = ({ makesApp, word }: Command): string =>
+  makesApp !== undefined ? " <folder>" : word === undefined ? "" : ` [<${word}>]`;
 
 function inColumns(rows: readonly (readonly [string, string])[]): string[] {
   const width = Math.max(...rows.map(([first]) => first.length));

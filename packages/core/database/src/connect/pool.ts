@@ -10,6 +10,7 @@ import {
 } from "../transaction/transaction.ts";
 import type { PoolWithSpare } from "./app-pool.ts";
 import type { Connection, DatabaseOptions } from "./connect.ts";
+import { fairQueue, type Place } from "./fair-queue.ts";
 import { type Connect, openerFor } from "./opener.ts";
 import { questionOver, saidBy } from "./question.ts";
 import { spareOver } from "./spare.ts";
@@ -53,6 +54,9 @@ function stateOf(onState: DatabaseOptions["onState"]) {
   };
 }
 
+/** Until each request names its company, all stand in one queue. */
+const everybody: Place = { queue: "" };
+
 interface Waiting {
   readonly give: (connection: Connection) => void;
   readonly refuse: (error: unknown) => void;
@@ -66,6 +70,7 @@ function idleOnes(forget: (connection: Connection) => void) {
     idle.delete(connection);
   };
   return {
+    count: () => idle.size,
     add(connection: Connection) {
       const close = () => {
         idle.delete(connection);
@@ -104,8 +109,8 @@ export function poolOver(
   /** Without those that broke while their caller is busy with something else, and has not noticed yet. */
   const working = () => [...held].filter((connection) => connection.works()).length;
   const used = new Set<Connection>();
-  /** The callers, in the order in which they came. */
-  const waiting = new Set<Waiting>();
+  /** The callers. */
+  const waiting = fairQueue<Waiting>(max);
   /** What `close` waits for: the calls, and what happens to a connection after them. */
   const running = new Set<Promise<unknown>>();
   /** Opened, and no transaction began on it yet. */
@@ -130,14 +135,20 @@ export function poolOver(
     opener.look();
   };
   const idle = idleOnes(drop);
-  const give = (connection: Connection) => {
-    const [next] = waiting;
-    if (next === undefined) {
-      idle.add(connection);
-    } else {
-      waiting.delete(next);
-      next.give(connection);
+  /** Some may stay free while others wait: those are for a queue that has none. */
+  const handOut = () => {
+    while (idle.count() > 0 && waiting.hasNext()) {
+      const connection = idle.take();
+      if (connection === undefined) {
+        return; // All of them had broken.
+      }
+      used.add(connection);
+      waiting.next()?.give(connection);
     }
+  };
+  const give = (connection: Connection) => {
+    idle.add(connection);
+    handOut();
   };
   const reportRefusal = ({ cause }: DatabaseError) => {
     // While others still work, only a new connection was refused.
@@ -149,7 +160,7 @@ export function poolOver(
     connect,
     max,
     triesAgain,
-    wanted: () => waiting.size - soon,
+    wanted: () => waiting.wanted() - soon,
     held: working,
     onOpen(connection) {
       held.add(connection);
@@ -159,35 +170,42 @@ export function poolOver(
     onFail(error) {
       if (!triesAgain || !mayPass(error)) {
         reportRefusal(error);
-        for (const one of waiting) {
+        for (const one of waiting.clear()) {
           one.refuse(error);
         }
-        waiting.clear();
       }
     },
   });
   held.add(first);
   idle.add(first);
 
-  const take = async (signal: AbortSignal): Promise<Connection> => {
+  const take = async (signal: AbortSignal, place: Place): Promise<Connection> => {
     signal.throwIfAborted();
     const failure = opener.failure();
-    const kept = idle.take();
-    if (kept !== undefined) {
-      return kept;
+    const { promise, resolve, reject } = Promise.withResolvers<Connection>();
+    let isServed = false;
+    const own: Waiting = {
+      give(connection) {
+        isServed = true;
+        resolve(connection);
+      },
+      refuse: reject,
+    };
+    waiting.add(own, place);
+    handOut();
+    if (isServed) {
+      return promise;
     }
     if (failure?.isPausing && !mayPass(failure.error)) {
+      waiting.remove(own, place);
       reportRefusal(failure.error);
       throw failure.error; // Without a try for each caller: a password that is refused stays so.
     }
-    const { promise, resolve, reject } = Promise.withResolvers<Connection>();
-    const own = { give: resolve, refuse: reject };
     const leave = () => {
-      waiting.delete(own);
+      waiting.remove(own, place);
       reject(signal.reason);
     };
     signal.addEventListener("abort", leave, { once: true });
-    waiting.add(own);
     if (held.size > 0 && working() === 0) {
       opener.lost(); // All broke, and no caller has noticed yet.
     }
@@ -211,24 +229,30 @@ export function poolOver(
     noLonger();
   };
   /** Its caller has the answer already, and does not wait for this. */
-  const giveBack = async (connection: Connection): Promise<void> => {
+  const giveBack = async (connection: Connection, { queue }: Place): Promise<void> => {
     used.delete(connection);
     if (connection.works()) {
       state.answered();
       await clean(connection);
     }
+    waiting.release(queue);
     if (connection.works()) {
       give(connection);
     } else {
       drop(connection);
+      handOut();
     }
   };
 
   /** Runs `run`, and again with another connection when one broke before its transaction began (rule 6). */
-  const withOne = async <T>(run: (connection: Connection) => Promise<T>, turn: Turn, before: number): Promise<T> => {
-    for (;;) {
-      const connection = await take(turn.signal);
-      used.add(connection);
+  const withOne = async <T>(
+    run: (connection: Connection) => Promise<T>,
+    turn: Turn,
+    before: number,
+    first: Place,
+  ): Promise<T> => {
+    for (let place = first; ; place = { ...first, isFurther: true }) {
+      const connection = await take(turn.signal, place);
       const isFresh = fresh.delete(connection);
       try {
         turn.signal.throwIfAborted(); // It gave up in the moment in which it got one.
@@ -247,7 +271,7 @@ export function poolOver(
           opener.failed(error);
         }
       } finally {
-        void track(giveBack(connection));
+        void track(giveBack(connection, place));
       }
     }
   };
@@ -260,11 +284,16 @@ export function poolOver(
       return failure && saidBy(failure.error);
     },
   };
-  const call = async <T>(run: (connection: Connection) => Promise<T>, signal: AbortSignal | undefined): Promise<T> => {
+  const call = async <T>(
+    run: (connection: Connection) => Promise<T>,
+    signal: AbortSignal | undefined,
+    place: Place,
+  ): Promise<T> => {
     const before = state.answers();
-    const turn = turnOf(asking, signal === undefined ? [stop.signal] : [stop.signal, signal]);
+    const stops = signal === undefined ? [stop.signal] : [stop.signal, signal];
+    const turn = turnOf(asking, stops);
     try {
-      return await withOne(run, turn, before);
+      return await withOne(run, turn, before, place);
     } catch (error) {
       leavePool(error);
       // Its time was over, and nobody stopped it.
@@ -304,11 +333,11 @@ export function poolOver(
     signal?.removeEventListener("abort", breakAll);
   };
   return {
-    async use(run, signal) {
+    async use(run, signal, place = everybody) {
       if (isClosed) {
         throw unavailable();
       }
-      return track(call(run, signal));
+      return track(call(run, signal, place));
     },
     spare,
     async close(signal) {

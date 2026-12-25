@@ -179,6 +179,12 @@ export { defineKind, type EntryKind, type EntryProblem, type RegistryEntry } fro
 export { isUsedByJavaScript } from "./reserved-names.ts";
 export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./resolution.ts";
 export {
+  type AroundAnswer,
+  type AroundCode,
+  type AroundDefinition,
+  type AroundInput,
+  type AroundOptions,
+  around,
   Html,
   html,
   Redirect,
