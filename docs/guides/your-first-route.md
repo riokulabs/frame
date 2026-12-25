@@ -9,7 +9,7 @@ A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it 
 ## What does not work yet
 
 - **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names `@unpublished/…` and `fw-dev` will change.
-- **A route of your own only reads.** It gets the parts of its address and your records. What stands behind the `?`, a body, and a route that changes records come next.
+- **A route of your own only reads your records.** One that changes them comes next. Until then, [an action](./write-an-action.md) does that.
 - **An open route runs only in development.** In production, the app does not start with one yet, because nothing limits how often it is called.
 - **There is no license.** You may read the code, but not use it ([README](../../README.md)).
 
@@ -231,6 +231,7 @@ export const summary = route("GET /projects/:project/summary", {
   params: { project: id("project") },
   async handle({ params, data }) {
     const project = await data.project.get(params.project);
+    const unpaid = await data.invoice.count({ project: project.id, status: "open" });
     const { records, more } = await data.invoice.find({
       where: {
         and: [
@@ -241,16 +242,17 @@ export const summary = route("GET /projects/:project/summary", {
       limit: 200,
     });
     const totals = records.map((invoice) => invoice["total"] as MoneyInput);
-    return { name: project.name, unpaid: records.length, sum: Money.sum(totals, "EUR"), more };
+    return { name: project.name, unpaid, sum: more ? null : Money.sum(totals, "EUR") };
   },
 });
 ```
 
-- **`params`** says what a part of the address has to be, here the ID of a project. Anything else is refused before your code runs.
+- **`params`** says what a part of the address has to be, here the ID of a project. Anything else is refused before your code runs. `query` does the same for what stands behind the `?`, and `body` for the body.
 - **`data`** has your collections by their names. It gives what the caller may see, and nothing else. A project that is hidden from them is as one that does not exist.
 - **There is no `from`,** so only members get in.
 - **`Money`** adds amounts exactly. `as MoneyInput` tells your editor what a total is, because `find` does not know the types of fields yet.
-- **`find`** gives at most 200 records. If there are more, `more` is true, and then the number and the sum are too small. Counting and adding up in the database is [designed](../rfcs/0061-count-and-sum.md) and not built yet.
+- **`count`** gives the exact number of invoices that the caller may see.
+- **`find`** gives at most 200 records, and `more` says whether there are others. Then a sum would be too small, so this route gives none. Adding up in the database is [designed](../rfcs/0061-count-and-sum.md) and not built yet.
 
 ## 5. Start it with a database
 
@@ -378,7 +380,7 @@ curl --silent --cookie .env.ana "$APP/projects/$PROJECT/summary"
 ```
 
 ```json
-{ "name": "Harbor", "unpaid": 2, "sum": { "amount": "200.5", "currency": "EUR" }, "more": false }
+{ "name": "Harbor", "unpaid": 2, "sum": { "amount": "200.5", "currency": "EUR" } }
 ```
 
 That is your route. Two invoices are open, and the paid one does not count.
@@ -454,7 +456,7 @@ curl --silent --cookie .env.ana "$APP/projects/harbor/summary"
 
 ```json
 {
-  "title": "This address has a wrong part: project.",
+  "title": "A part of this address is wrong.",
   "status": 422,
   "code": "input.invalid",
   "fix": "Correct what `faults` or the message names, and send it again.",
