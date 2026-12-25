@@ -110,7 +110,9 @@ test("an app with many companies needs another database for the list of them", a
   assert.deepEqual(await problemsOf(appWith(many)), [["settings.missing", control]]);
   assert.deepEqual(await problemsOf(appWith(many), {}, { outside: false }), [], "nothing is missing in a check");
   const same = { ...many, controlDatabaseName: "desk" };
-  assert.deepEqual(await problemsOf(appWith(same)), [["settings.invalid_value", control]]);
+  assert.deepEqual(await problemsOf(appWith(same)), [
+    ["settings.invalid_value", 'settings["core"]["controlDatabaseName"]'],
+  ]);
   assert.deepEqual(await problemsOf(appWith({ ...many, controlDatabaseName: "desk_list" })), []);
   assert.deepEqual(await problemsOf(appWith({ ...same, workspaces: "one" })), [], "with one, nobody uses it");
   assert.deepEqual(await problemsOf(appWith({ workspaces: "two" })), [

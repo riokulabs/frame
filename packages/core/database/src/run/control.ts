@@ -121,13 +121,13 @@ export async function lookAtControl(records: ServerAccess, control: ServerAccess
 }
 type Here = { readonly name: string; readonly hasOld: boolean; readonly hasCompanies: boolean };
 
-/** What a run leaves when it was killed while it tried what its account may do. */
-const isTried = (name: string) => /^sys_try_[0-9a-f]{10}$/u.test(name);
+/** What a run leaves when it was killed while it tried what its account may do, and the mark of a database for a test. */
+const isHarmless = (name: string) => /^sys_try_[0-9a-f]{10}$|^sys_test$/u.test(name);
 
 function withoutHome(engine: Engine, names: ReadonlySet<string>, here: Here): MigrationProblem | undefined {
   // On PostgreSQL an index has a name among the tables.
   const own = new Set(controlTables(engine).flatMap(({ name, keys }) => [name, ...keys.map((key) => key.name)]));
-  const strange = [...names].filter((name) => !own.has(name) && !isTried(name));
+  const strange = [...names].filter((name) => !own.has(name) && !isHarmless(name));
   if (strange.length > 0) {
     const shown = strange.toSorted().slice(0, 20);
     return {
