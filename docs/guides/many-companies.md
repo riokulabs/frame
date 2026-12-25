@@ -15,15 +15,15 @@ An app has one company from its first start, and you never have to think about i
    ```
 
 3. **Stop every server of the app.** The next step refuses to run while one of them lives. One that was killed counts for a minute more.
-4. Run `migrate expand`. If your app had one company until now, its list, accounts and keys move over. The company keeps its ID and is called `default`. Nobody has to sign in again, and every token goes on.
+4. Run `npx fw-dev migrate expand`. If your app had one company until now, its list, accounts and keys move over. The company keeps its ID and is called `default`. Nobody has to sign in again, and every token goes on.
 
 If step 4 is stopped, start it again. Until it has ended, the old state counts, and the app still works with one company.
 
 ## Make a company
 
 ```sh
-workspace create acme
-member add --workspace=acme --roles=owner
+npx fw-dev workspace create acme
+npx fw-dev member add --workspace=acme --roles=owner
 ```
 
 A name has small letters, digits and hyphens, begins with a letter, and has 63 characters at most. If the first command is stopped, run it again with the same name: it goes on where it was. In this release, `member add` works only with a database for development.
