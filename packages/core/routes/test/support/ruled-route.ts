@@ -47,7 +47,7 @@ export async function ask(
   const ignored: KnownRule[] = [];
   const run: RuledRun = {
     request: { query: [], beginOutside: () => {}, hasBody: async () => false, json: none },
-    life: Object.assign(life, { askedLate: none }),
+    life: Object.assign(life, { heldForGood: () => {}, askedLate: none }),
     collections: [],
     services: noServices,
     asRole: none,

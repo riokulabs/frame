@@ -58,6 +58,8 @@ export interface RequestLife {
   readonly isOver: boolean;
   /** Called when the code of the route asks for records after that. */
   askedLate(): void;
+  /** Called when the code gets a promise that never ends, because nobody waits for its answer. So it counts as ended. */
+  heldForGood(): void;
 }
 export interface RouteRun {
   readonly request: ReceivedByRoute;
@@ -87,7 +89,7 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   const { data, use } = role ? readingWith(role.data, run) : readingFor(route, run);
   const who = route.asksWho ? await caller?.visitor() : undefined;
   if (run.life.isOver) {
-    return never(); // Whoever asked was told that nothing had begun.
+    return never(run.life); // Whoever asked was told that nothing had begun.
   }
   if (!readingMethods.includes(route.address.method)) {
     request.beginOutside();
@@ -185,7 +187,10 @@ export async function checkCaller(route: FoundRoute["route"], caller: RouteCalle
   return caller.changes;
 }
 
-export const never = <Answer>(): Promise<Answer> => new Promise(() => {});
+export function never<Answer>(life: RequestLife): Promise<Answer> {
+  life.heldForGood();
+  return new Promise(() => {});
+}
 
 /**
  * A question to the records, as the code of a route may ask it. After the end of its request, nothing comes back any more,
@@ -197,11 +202,11 @@ const askedIn =
   (...given: Given): Promise<Answer> => {
     if (life.isOver) {
       life.askedLate();
-      return never();
+      return never(life);
     }
     const answer = ask(...given).then(
-      (value) => (life.isOver ? never<Answer>() : value),
-      (error) => (life.isOver ? never<Answer>() : Promise.reject(error)),
+      (value) => (life.isOver ? never<Answer>(life) : value),
+      (error) => (life.isOver ? never<Answer>(life) : Promise.reject(error)),
     );
     // Whoever waits still gets the error. This is for a question that somebody forgot to wait for.
     answer.catch(() => {});

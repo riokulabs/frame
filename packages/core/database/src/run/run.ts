@@ -26,7 +26,7 @@ import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount }
 
 export type { FillTask, RecordWork } from "./fill.ts";
 export { announce, fits, withdraw } from "./fits.ts";
-export { type FewMonths, type KeptMonths, keepMonths } from "./keep-months.ts";
+export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";
 export { type SignsOfLife, startSigns } from "./signs.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
 

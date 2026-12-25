@@ -25,6 +25,9 @@ const welcome = `import { reply, route } from "@unpublished/sdk";
 
 /** The app of a program, with Ana as a user, and the link that lets a developer in. */
 async function opened(t: TestContext) {
+  // Before the database goes: what runs first here is what was registered first.
+  const closing: { close(): Promise<unknown> }[] = [];
+  t.after(() => Promise.all(closing.map((one) => one.close())));
   const folder = await appOf(undefined, undefined, { "routes/welcome.ts": welcome });
   const { variables, name } = await addressFor(t, folder);
   const port = await freePort();
@@ -42,9 +45,9 @@ async function opened(t: TestContext) {
   });
   assert.deepEqual(await life.start(), { state: "running" });
   const app = new OpenedApp(life);
-  t.after(() => app.close());
+  closing.push(app);
   const database = await openDatabase({ ...setup, name });
-  t.after(() => database.close());
+  closing.push(database);
   const accounts = accountsOf(database);
   const user = await accounts.addUser(ana);
   await accounts.setPassword(user, createHash("sha256").update(password).digest("hex"));

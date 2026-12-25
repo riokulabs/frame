@@ -1,6 +1,6 @@
 // Lets a route of the app answer one request that passed the checks.
 import type { EdgeAnswer, Failure } from "@unpublished/contracts";
-import { checkAnswer, type Exchange, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
+import { checkAnswer, type Exchange, isStream, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
 import type { PassedToRoute, RouteOutcome, RouteRequest } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import { isGone } from "./call-edge.ts";
@@ -11,6 +11,7 @@ interface RouteOptions {
   readonly signInCookies: readonly string[];
   readonly senderOf: (exchange: Exchange) => string;
   readonly whyRefused?: WhyRefused | undefined;
+  readonly mayStream?: (() => boolean) | undefined;
 }
 
 export async function callRoute<Asker>(
@@ -38,7 +39,13 @@ export async function callRoute<Asker>(
     if (running.isBrokenOff) {
       return; // It has another answer already, or none.
     }
-    await (outcome.failure === undefined ? exchange.send(check(outcome)) : refuse(outcome.failure, outcome.headers));
+    if (outcome.failure !== undefined) {
+      await refuse(outcome.failure, outcome.headers);
+    } else if (isStream(outcome.body) && options.mayStream?.() === false) {
+      await refuse({ code: "system.busy" });
+    } else {
+      await exchange.send(check(outcome));
+    }
   } catch (error) {
     if (!isGone(error, signal)) {
       call.failed(error); // Only the route knows its name, and its author has to find the place.

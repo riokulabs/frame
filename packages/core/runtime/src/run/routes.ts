@@ -48,6 +48,7 @@ import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
 import { nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
+import { duringRequest, holdForGood, type RunsOn } from "./request-place.ts";
 
 export interface RouteFailure {
   /** As the log names it. */
@@ -58,6 +59,8 @@ export interface RouteFailure {
   readonly known?: KnownCause;
 }
 export interface RouteOptions {
+  /** Its code still runs 30 seconds after the end of the answer. */
+  readonly runsOn: (whose: RunsOn) => void;
   /** Something that its author should know, in development. */
   readonly warn: (warning: EntryProblem) => void;
   readonly show: (error: unknown) => ShownError;
@@ -153,13 +156,14 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
 
 function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
   const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
-  const { show, report } = options;
+  const { show, report, runsOn } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
     get isOver() {
       return ended !== undefined;
     },
+    heldForGood: holdForGood,
     askedLate() {
       // Whoever left could not wait until all questions were asked. That is no mistake of the author.
       if (ended === "answered" && !isReported) {
@@ -172,33 +176,45 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
     memberOf: async (user, workspaceId) => records?.memberOf(user, workspaceId),
     async answer(request, member): Promise<RouteOutcome> {
       nameRequest({ route: nameInLog });
+      // `http` begins no action any more for whoever has left, and never answers this.
+      const runUntilLeft: RouteRequest["run"] = (action, begin) => {
+        if (ended === "left") {
+          holdForGood();
+        }
+        return request.run(action, begin);
+      };
       const caller = member &&
         records &&
-        runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
-      return runWithRules(found, {
-        request,
-        life,
-        collections,
-        services,
-        rules,
-        keepingIgnored,
-        counts,
-        who: () => countedAs(member?.asker, () => request.sender()),
-        ...(caller && { caller, workspace: member.workspaceId }),
-        asRole: (role) => rightsOf(role, { records, request, ...(!found.route.isOpen && { member }) }),
-        now: new Date().toISOString(),
-        statusOf: (code) => statusOf(code).status,
-        failed(error, rule) {
-          const { failure, isFault, known } = whatFailed(error);
-          if (isFault && !records?.isBecauseLeft(error)) {
-            const name = rule && { rule: ruleInLog(rule) };
-            report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
-          }
-          // The role may know more than the caller, as in an action with one. The message could name what is hidden from them.
-          const isOfRole = found.route.runsAs !== undefined && rule === undefined && error instanceof DataError;
-          return isOfRole ? { code: failure.code } : failure;
-        },
-      });
+        runner && {
+          ...callerOf(member, records),
+          changes: changesOf(runner, member, records, { ...request, run: runUntilLeft }),
+        };
+      const run = () =>
+        runWithRules(found, {
+          request,
+          life,
+          collections,
+          services,
+          rules,
+          keepingIgnored,
+          counts,
+          who: () => countedAs(member?.asker, () => request.sender()),
+          ...(caller && { caller, workspace: member.workspaceId }),
+          asRole: (role) => rightsOf(role, { records, request, ...(!found.route.isOpen && { member }) }),
+          now: new Date().toISOString(),
+          statusOf: (code) => statusOf(code).status,
+          failed(error, rule) {
+            const { failure, isFault, known } = whatFailed(error);
+            if (isFault && !records?.isBecauseLeft(error)) {
+              const name = rule && { rule: ruleInLog(rule) };
+              report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
+            }
+            // The role may know more than the caller, as in an action with one. The message could name what is hidden from them.
+            const isOfRole = found.route.runsAs !== undefined && rule === undefined && error instanceof DataError;
+            return isOfRole ? { code: failure.code } : failure;
+          },
+        });
+      return duringRequest(run, () => runsOn({ route: nameInLog }));
     },
     failed(error) {
       report({ route: nameInLog, error: show(error), ...(error instanceof RefusedAnswer && { known: error }) });
