@@ -8,9 +8,11 @@ import {
   type ServerCause,
   unavailable,
 } from "../transaction/transaction.ts";
-import type { Connection, DatabaseOptions, Pool } from "./connect.ts";
+import type { PoolWithSpare } from "./app-pool.ts";
+import type { Connection, DatabaseOptions } from "./connect.ts";
 import { type Connect, openerFor } from "./opener.ts";
 import { questionOver, saidBy } from "./question.ts";
+import { spareOver } from "./spare.ts";
 import { type Turn, turnOf } from "./turn.ts";
 
 /** Nobody used it for this long, so the server gets it back for others. */
@@ -95,9 +97,9 @@ export function poolOver(
   connect: Connect,
   first: Connection,
   { max = 10, onState, triesAgain = true }: Pick<DatabaseOptions, "max" | "onState"> & { triesAgain?: boolean },
-): Pool {
+): PoolWithSpare {
   const [state, stop] = [stateOf(onState), new AbortController()];
-  /** Every connection there is, but the one for the question. */
+  /** Every connection there is, but the one beside the pool. */
   const held = new Set<Connection>();
   /** Without those that broke while their caller is busy with something else, and has not noticed yet. */
   const working = () => [...held].filter((connection) => connection.works()).length;
@@ -250,9 +252,9 @@ export function poolOver(
     }
   };
 
-  const question = questionOver(connect);
+  const spare = spareOver(connect);
   const asking = {
-    ask: question.ask,
+    ask: questionOver(spare),
     known: () => {
       const failure = opener.failure();
       return failure && saidBy(failure.error);
@@ -298,7 +300,7 @@ export function poolOver(
       await Promise.race([Promise.allSettled(running), broken.promise]);
     }
     opener.close();
-    await Promise.all([question.close(), ...idle.takeAll().map((connection) => connection.end())]);
+    await Promise.all([spare.close(), ...idle.takeAll().map((connection) => connection.end())]);
     signal?.removeEventListener("abort", breakAll);
   };
   return {
@@ -308,6 +310,7 @@ export function poolOver(
       }
       return track(call(run, signal));
     },
+    spare,
     async close(signal) {
       isClosed = true;
       await closeAll(signal);

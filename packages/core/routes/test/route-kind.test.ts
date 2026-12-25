@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { id, type RouteDefinition, route, text } from "@unpublished/contracts";
+import { id, money, type RouteDefinition, route, text } from "@unpublished/contracts";
 import { routeKind } from "@unpublished/routes";
 import { app, entriesFor } from "./support/routed-app.ts";
 
@@ -48,6 +48,21 @@ test("a definition with several mistakes gives them all at once", () => {
   ]);
 });
 
+test("what comes in has to have a form that can come in there", () => {
+  const schema = { "~standard": { version: 1, vendor: "test", validate: (value: unknown) => ({ value }) } } as const;
+  assert.deepEqual(
+    messagesOf(written("GET /x", { query: { price: money() }, body: schema, otherQuery: true, handle })),
+    [
+      ["route.invalid", "query.price cannot stand in an address as one text."],
+      ["route.invalid", "otherQuery has a wrong form."],
+      ["route.invalid", "body stands at a route with GET, which has none."],
+    ],
+  );
+  assert.deepEqual(messagesOf(written("QUERY /x", { query: schema, body: schema, otherQuery: "ignore", handle })), [
+    ["route.invalid", "otherQuery stands beside a schema of another library, which decides itself about other values."],
+  ]);
+});
+
 test("a route for members that may do something outside has to name roles that there are", () => {
   assert.deepEqual(messagesOf(route("POST /refund", { handle })), [
     [
@@ -62,6 +77,10 @@ test("a route for members that may do something outside has to name roles that t
     where: ["routes/a.ts"],
     fix: 'write "accountant" if you mean that.',
   });
+  // biome-ignore lint/suspicious/noSparseArray: this is the mistake.
+  assert.deepEqual(messagesOf(written("GET /x", { roles: ["owner", , "accountant"], handle })), [
+    ["route.invalid", "roles has a wrong form."],
+  ]);
   assert.deepEqual(messagesOf(written("GET /x", { from: "anyone", roles: ["owner"], handle })), [
     ["route.invalid", 'roles stands beside "from".'],
   ]);

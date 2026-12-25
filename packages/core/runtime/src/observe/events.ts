@@ -38,6 +38,10 @@ export const events = {
   "run.warning": { level: "warn" },
   /** The app cannot use its database yet, and tries again. The code is in `error`. */
   "database.waiting": { level: "warn" },
+  /** The app could not write that it is still running, and tries again. Once for each outage. The code is in `error`. */
+  "database.sign_failed": { level: "warn" },
+  /** The database was changed for a newer release, so the app stops. */
+  "app.release_too_old": { level: "error" },
   /** Somebody recorded what nobody had stated. */
   "log.unknown_event": { level: "warn" },
 } as const satisfies Readonly<Record<string, LogEvent>>;

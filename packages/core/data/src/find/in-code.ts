@@ -1,11 +1,19 @@
 // `find`, `findOne` and `exists` of `ctx.data`, with the rights of the code (RFC 27 rules 46 to 50).
 import type { Principal } from "@unpublished/access";
-import type { FoundRecord, Page, ReadCollection, RecordValues, Unavailable } from "@unpublished/contracts";
+import {
+  Everything,
+  type FoundRecord,
+  type Page,
+  type ReadCollection,
+  type RecordValues,
+  type Unavailable,
+} from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import { entriesOf, placeIn } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { type Place, prepare } from "./make-finder.ts";
 import type { ReadQuestion } from "./read-question.ts";
+import { whereOf } from "./where-of-values.ts";
 
 export interface InCode extends Place {
   /** The name of the collection. */
@@ -15,13 +23,14 @@ export interface InCode extends Place {
   /** Runs one question in the transaction of the code, or in one of its own. */
   readonly inSession: <T>(work: (session: Session) => Promise<T>) => Promise<T>;
 }
-type Finding = Pick<ReadCollection, "find" | "findOne" | "exists">;
+type Finding = Pick<ReadCollection, "find" | "findOne" | "exists" | "count">;
 
 export function findingIn({ from, bearers, now, inSession, ...place }: InCode): Finding {
+  // A workspace has no setting for its zone yet.
+  const prepared = (question: object, certain: boolean) =>
+    prepare(place, { ...question, from }, { bearers, now, zone: "UTC", certain });
   const ask = async (question: object, certain: boolean) => {
-    // A workspace has no setting for its zone yet.
-    const asking = { bearers, now, zone: "UTC", certain };
-    const { asked, list } = prepare(place, { ...question, from }, asking);
+    const { asked, list } = prepared(question, certain);
     if (asked.after !== undefined) {
       notYet('"after" in a question of code');
     }
@@ -29,7 +38,10 @@ export function findingIn({ from, bearers, now, inSession, ...place }: InCode): 
     return { ...page, records: page.records.map((record) => forCode(record, asked.include)) };
   };
   const first = async (values: RecordValues, certain: boolean, more: object = {}) => {
-    const { records } = await ask({ where: whereAll(values), sort: ["id"], limit: 1, ...more }, certain);
+    const { records } = await ask(
+      { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, ...more },
+      certain,
+    );
     return records[0];
   };
   return {
@@ -45,6 +57,13 @@ export function findingIn({ from, bearers, now, inSession, ...place }: InCode): 
     },
     findOne: async (values, options) => first(values, isCertain(options)),
     exists: async (values) => (await first(values, true, { select: [] })) !== undefined,
+    async count(...which) {
+      const [values, options] = which;
+      // Only without an argument, or with one that says so: a filter that was forgotten must not count everything.
+      const isEverything = which.length === 0 || Everything.is(values);
+      const question = isEverything ? {} : { where: whereOf(place.model, from, values) };
+      return inSession(prepared(question, isCertain(options)).count);
+    },
   };
 }
 
@@ -61,20 +80,6 @@ function isCertain(options: unknown): boolean {
   }
   noneUndefined(options);
   return certain === true;
-}
-
-function whereAll(values: unknown) {
-  const given = entriesOf(values);
-  noneUndefined(values);
-  if (given === undefined || given.size === 0) {
-    throw new TypeError("Expected: an object with a value for at least one field.");
-  }
-  for (const [field, value] of given) {
-    if (value === null) {
-      throw new TypeError(`${field}: null is no value to look for. For an empty field, use find with "isEmpty".`);
-    }
-  }
-  return { and: [...given].map(([field, value]) => ({ field, op: "eq", value })) };
 }
 
 /**

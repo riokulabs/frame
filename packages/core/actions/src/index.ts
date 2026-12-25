@@ -17,6 +17,7 @@ export {
   toProblems,
   withoutSecret,
 } from "./catalog/catalog.ts";
+export { inputChecker } from "./input/input.ts";
 export { isPlain } from "./plain-object.ts";
 export {
   type ActionAnswer,

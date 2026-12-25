@@ -135,6 +135,9 @@ for (const engine of engines) {
     assert.deepEqual(await inUse(), [hashOf(2)]);
     assert.deepEqual(await rows(), [other, third]);
     await announce(database, release(1, 2, 3), mine);
+    assert.deepEqual(await rows(), [mine, other, third]); // It may still live: perhaps the database was away.
+    await seen(other, 24 * 3600);
+    await announce(database, release(1, 2, 3), mine);
     assert.deepEqual(await rows(), [mine, third]);
     assert.deepEqual(await inUse(), [hashOf(2), hashOf(3)]);
     // It speaks again, now with another release.

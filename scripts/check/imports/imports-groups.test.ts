@@ -209,3 +209,35 @@ test("tests/ may use every package, but only what its exports offer", () => {
     assert.match(inTests(`import "${path}";`).join("\n"), /^tests\/leak\.test\.ts:1: .*\(relative path rule\)/);
   }
 });
+
+const helper = "tests/shared/free-port.ts";
+const reaching = (folder: string) => ({
+  [helper]: 'import "node:net";\nimport "./places.ts";',
+  [`packages/core/http/${folder}/a.ts`]: 'import "../../../../tests/shared/free-port.ts";',
+});
+
+test("the tests of a package may use a helper in tests/shared/", () => {
+  assert.deepEqual(problems(reaching("test")), []);
+});
+
+test("src may not use a helper in tests/shared/", () => {
+  assert.match(problems(reaching("src")).join("\n"), /^packages\/core\/http\/src\/a\.ts:1: .*\(relative path rule\)/);
+});
+
+test("a helper in tests/shared/ reaches no package, no other test and no script, so no border has a way around it", () => {
+  // This module could load every package.
+  assert.match(
+    problems({ [helper]: 'import { createRequire } from "node:module";' }).join("\n"),
+    /^tests\/shared\/free-port\.ts:1: /,
+  );
+  for (const line of [
+    ...['import "@kite/kernel";', 'import "pg";', "await import(name);"],
+    ...['import "../support/rows.ts";', 'import "../../scripts/check/result.ts";'],
+  ]) {
+    assert.match(
+      problems({ [helper]: line }).join("\n"),
+      /^tests\/shared\/free-port\.ts:1: .*\(shared helper rule\)/,
+      line,
+    );
+  }
+});

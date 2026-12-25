@@ -1,8 +1,8 @@
 // Runs the code of a route for one request.
-import { type ReadAccess, type ReadCollection, safeValue } from "@unpublished/contracts";
+import { type Failure, type ReadAccess, type ReadCollection, safeValue } from "@unpublished/contracts";
 import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
-import { addressValuesFrom } from "./params.ts";
+import { checkedAddress, checkedInput, checkedQuery, type QueryPart } from "./input.ts";
 import type { FoundRoute } from "./router.ts";
 
 /** A member who was found in the workspace of the request. */
@@ -15,6 +15,14 @@ export interface RouteCaller {
   readonly data: ReadAccess;
 }
 
+/** What came behind the address. */
+export interface ReceivedByRoute {
+  /** In the order of the address, each decoded. */
+  readonly query: readonly QueryPart[];
+  hasBody(): Promise<boolean>;
+  /** Reads the body as JSON, and never more of it than is allowed. */
+  json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
+}
 /** Of one request: until its answer is given, or whoever asked is gone. */
 export interface RequestLife {
   readonly isOver: boolean;
@@ -22,6 +30,7 @@ export interface RequestLife {
   askedLate(): void;
 }
 interface RouteRun {
+  readonly request: ReceivedByRoute;
   readonly life: RequestLife;
   /** Absent on an open route, also if somebody is signed in. */
   readonly caller?: RouteCaller;
@@ -29,19 +38,35 @@ interface RouteRun {
   readonly collections: readonly string[];
 }
 
-/** Throws a `RouteRefusal` before any code of the route has run if the caller may not call it, or the address is wrong. */
+/** Throws a `RouteRefusal` before any code of the route has run if the caller may not call it, or something that came is wrong. */
 export async function runRoute(
   { route, parts }: FoundRoute,
-  { caller, collections, life }: RouteRun,
+  { caller, collections, request, life }: RouteRun,
 ): Promise<RouteAnswer> {
   if (!route.isOpen) {
     await checkCaller(route, caller);
   }
-  const params = addressValuesFrom(route.params, parts);
+  const params = await checkedAddress(route.params, parts);
+  const query = await checkedQuery(route.query, request.query);
+  const body = await checkedBody(route, request);
   const asked = askedIn(life);
   const read = route.isOpen ? undefined : caller?.data;
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
-  return routeAnswerFrom(await route.handle(Object.freeze({ params, data })));
+  return routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data })));
+}
+
+async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRoute): Promise<unknown> {
+  if (body === undefined) {
+    if (await request.hasBody()) {
+      throw new RouteRefusal({ code: "input.invalid", message: "This address takes no body." });
+    }
+    return undefined;
+  }
+  const read = await request.json();
+  if ("failure" in read) {
+    throw new RouteRefusal(read.failure);
+  }
+  return checkedInput("body", body, read.value);
 }
 
 async function checkCaller({ address, roles }: FoundRoute["route"], caller: RouteCaller | undefined): Promise<void> {
@@ -89,7 +114,7 @@ const noRecords = (asked: AskedIn) => (): ReadCollection => {
     const message = "This route is open to anybody, so it reads no records.";
     throw new RouteRefusal({ code: "access.denied", message }, true);
   });
-  return { get: refuse, find: refuse, findOne: refuse, exists: refuse };
+  return { get: refuse, find: refuse, findOne: refuse, exists: refuse, count: refuse };
 };
 
 /** `data.invoice` in place of `data("invoice")`. It has nothing that could change a record. */
@@ -120,4 +145,5 @@ const onlyReading = (collection: ReadCollection, asked: AskedIn): ReadCollection
     find: asked(async (question, options) => collection.find(question, options)),
     findOne: asked(async (values, options) => collection.findOne(values, options)),
     exists: asked(async (values) => collection.exists(values)),
+    count: asked(async (...which) => collection.count(...which)),
   });

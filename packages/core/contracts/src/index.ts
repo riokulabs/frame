@@ -87,6 +87,30 @@ export {
 } from "./call.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export { closestName } from "./closest-name.ts";
+export {
+  all,
+  both,
+  Comparison,
+  type ComparisonPart,
+  contains,
+  Everything,
+  empty,
+  type FieldValues,
+  gt,
+  gte,
+  icontains,
+  ieq,
+  istartsWith,
+  lt,
+  lte,
+  Moment,
+  notEmpty,
+  now,
+  oneOf,
+  startOf,
+  startsWith,
+  today,
+} from "./comparing.ts";
 export type {
   FoundRecord,
   GroupPart,
@@ -157,9 +181,15 @@ export {
   type RouteCode,
   type RouteData,
   type RouteDefinition,
+  type RouteFields,
   type RouteInput,
   type RouteParams,
+  type RouteTypes,
+  type RouteValues,
   route,
+  type StandardIssue,
+  type StandardResult,
+  type StandardSchema,
 } from "./routes/routes.ts";
 export type { AppRun, RunCode, RunProblem } from "./run.ts";
 export { safeText, safeValue } from "./safe-text.ts";

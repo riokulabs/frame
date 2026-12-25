@@ -1,7 +1,7 @@
 // Asks the server whether it answers, because a full pool does not show that (RFC 16 rule 5).
 import { DatabaseError, isFull, type ServerCause } from "../transaction/transaction.ts";
 import type { Connection } from "./connect.ts";
-import type { Connect } from "./opener.ts";
+import type { SpareConnection } from "./spare.ts";
 
 export interface Said {
   readonly answers: boolean;
@@ -20,12 +20,10 @@ export function saidBy(error: unknown): Said {
 }
 
 /**
- * One question at a time, over a connection of its own. It stays open for the next question: opening one takes several
- * answers, so a slow server would never have the time to say that it is there.
+ * One question at a time, over the connection beside the pool. That stays open for the next question: opening one takes
+ * several answers, so a slow server would never have the time to say that it is there. The function never throws.
  */
-export function questionOver(connect: Connect) {
-  const stop = new AbortController();
-  let kept: Connection | undefined;
+export function questionOver(spare: SpareConnection): () => Promise<Said> {
   let current: Promise<Said> | undefined;
 
   const askOver = async (connection: Connection) => {
@@ -36,17 +34,16 @@ export function questionOver(connect: Connect) {
       clearTimeout(limit);
     }
   };
-  const ask = async (): Promise<Said> => {
-    try {
-      if (kept?.works()) {
-        await askOver(kept);
-      } else {
-        kept = await connect(stop.signal); // This asks the server who it is.
+  const ask = (): Promise<Said> => {
+    const { promise, resolve } = Promise.withResolvers<Said>();
+    const asked = spare.use(async (connection, isNew) => {
+      if (!isNew) {
+        await askOver(connection);
       }
-      return { answers: true };
-    } catch (error) {
-      return saidBy(error);
-    }
+      resolve({ answers: true }); // Now, and not only when a connection of its own is closed again.
+    });
+    asked.catch((error: unknown) => resolve(saidBy(error)));
+    return promise;
   };
   const begin = () => {
     const asked = ask();
@@ -58,15 +55,8 @@ export function questionOver(connect: Connect) {
     void asked.then(({ answers }) => (answers ? setTimeout(forget, countsMs).unref() : forget()));
     return asked;
   };
-  return {
-    /** Never throws. */
-    ask(): Promise<Said> {
-      current ??= begin();
-      return current;
-    },
-    async close(): Promise<void> {
-      stop.abort();
-      await kept?.end();
-    },
+  return () => {
+    current ??= begin();
+    return current;
   };
 }

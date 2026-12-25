@@ -2,8 +2,12 @@
 // at once when the app is prepared.
 import type { Kinds } from "../action.ts";
 import type { CollectionName, ReadCollection, ReadOf, Registry } from "../data-access.ts";
-import type { Shapes } from "../define-action.ts";
+import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
+import type { OutputOf, StandardSchema } from "./standard-schema.ts";
+
+/** The types of the framework, or a schema of another library. */
+export type RouteFields = Shapes | StandardSchema;
 
 /** The names behind a colon: `project` and `line` in "GET /projects/:project/lines/:line". */
 type Placeholder<Address extends string> = Address extends `${string}/:${infer Rest}`
@@ -13,30 +17,60 @@ type Placeholder<Address extends string> = Address extends `${string}/:${infer R
   : never;
 
 /** One that has no field in `params` is the text that stands in the address. */
-export type RouteParams<Address extends string, Fields extends Shapes> = {
-  readonly [Name in Placeholder<Address>]: Name extends keyof Fields ? Kinds[Fields[Name]["type"]] : string;
-};
+export type RouteParams<Address extends string, Fields extends RouteFields> = Fields extends StandardSchema
+  ? OutputOf<Fields>
+  : Fields extends Shapes
+    ? { readonly [Name in Placeholder<Address>]: Name extends keyof Fields ? Kinds[Fields[Name]["type"]] : string }
+    : never;
+
+/** Nothing, if the route does not say what it takes there. */
+export type RouteValues<Fields extends RouteFields | undefined> = Fields extends StandardSchema
+  ? OutputOf<Fields>
+  : Fields extends Shapes
+    ? Readonly<Values<Fields>>
+    : undefined;
 
 /** The records that the caller may see, by the name of the collection, such as `data.invoice`. */
 export type RouteData = keyof Registry extends never
   ? { readonly [name: string]: ReadCollection }
   : { readonly [Name in CollectionName]: ReadOf<Name> };
 
-export interface RouteInput<Address extends string, Fields extends Shapes, From> {
-  readonly params: RouteParams<Address, Fields>;
-  /** An open route has no caller whose rights could count, so it reads no records. */
-  readonly data: From extends "anyone" ? never : RouteData;
+/** What stands between the brackets of `route`, as types. */
+export interface RouteTypes {
+  readonly address: string;
+  readonly params: RouteFields;
+  readonly query: RouteFields | undefined;
+  readonly body: RouteFields | undefined;
+  readonly from: "anyone" | undefined;
 }
 
-export interface RouteCode<Address extends string, Fields extends Shapes, From extends "anyone" | undefined> {
+export interface RouteInput<Of extends RouteTypes> {
+  readonly params: RouteParams<Of["address"], Of["params"]>;
+  /** What stands behind the `?`. */
+  readonly query: RouteValues<Of["query"]>;
+  readonly body: RouteValues<Of["body"]>;
+  /** An open route has no caller whose rights could count, so it reads no records. */
+  readonly data: Of["from"] extends "anyone" ? never : RouteData;
+}
+
+export interface RouteCode<Of extends RouteTypes> {
   /** Who may call it. Without it, only members of the workspace. */
-  readonly from?: From;
+  readonly from?: Of["from"];
   /** Only members with one of these roles. One for members needs it if its method is not GET or QUERY. */
-  readonly roles?: From extends "anyone" ? never : readonly [string, ...string[]];
+  readonly roles?: Of["from"] extends "anyone" ? never : readonly [string, ...string[]];
   /** What a part of the address has to be. */
-  readonly params?: Fields & { readonly [Name in Exclude<keyof Fields, Placeholder<Address>>]: never };
+  readonly params?: Of["params"] &
+    (Of["params"] extends StandardSchema
+      ? unknown
+      : { readonly [Name in Exclude<keyof Of["params"], Placeholder<Of["address"]>>]: never });
+  /** What may stand behind the `?`. Anything else there is refused. */
+  readonly query?: Of["query"];
+  /** `ignore`: values behind the `?` that `query` does not name are no mistake. The code does not see them. */
+  readonly otherQuery?: "ignore";
+  /** What the body has to be, which is JSON. Without it, a request with a body is refused. */
+  readonly body?: Of["body"];
   /** What it returns is sent: a text as it is, nothing as 204, and any other value as JSON. */
-  handle(input: RouteInput<Address, Fields, From>): unknown;
+  handle(input: RouteInput<Of>): unknown;
 }
 
 /** What `route` returns. Whoever prepares the app checks what stands in `written`. */
@@ -49,8 +83,13 @@ export interface RouteDefinition {
 
 export function route<
   const Address extends string,
-  const Fields extends Shapes = Record<never, never>,
+  const Params extends RouteFields = Record<never, never>,
+  const Query extends RouteFields | undefined = undefined,
+  const Body extends RouteFields | undefined = undefined,
   const From extends "anyone" | undefined = undefined,
->(address: Address, code: RouteCode<Address, Fields, From>): RouteDefinition {
+>(
+  address: Address,
+  code: RouteCode<{ address: Address; params: Params; query: Query; body: Body; from: From }>,
+): RouteDefinition {
   return noteDefinition("route", address, { kind: "route", name: address, written: code });
 }

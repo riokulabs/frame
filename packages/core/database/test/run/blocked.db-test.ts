@@ -12,12 +12,17 @@ import { begun, everything, holding, isWaiting, onlyIndex, plans, until } from "
 import { acme } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
 
-const short: Waits = { lockMs: 1000, quietMs: 60_000, pausesMs: [300, 300] };
+const short: Waits = { lockMs: 1000, quietMs: 60_000, pausesMs: [300, 300], silentMs: 1000 };
 const isDone = "UPDATE sys_migration SET";
 
 test("RFC 19 rules 24 and 25: 1 second, 20 tries with pauses from 2 seconds up to 30, and 4 minutes", () => {
   const thirty = Array.from({ length: 15 }, () => 30_000);
-  assert.deepEqual(usualWaits, { lockMs: 1000, quietMs: 240_000, pausesMs: [2000, 4000, 8000, 16_000, ...thirty] });
+  assert.deepEqual(usualWaits, {
+    lockMs: 1000,
+    quietMs: 240_000,
+    silentMs: 60_000,
+    pausesMs: [2000, 4000, 8000, 16_000, ...thirty],
+  });
 });
 
 /** While another transaction holds both tables. Also when `work` fails, they are free before the database is dropped. */

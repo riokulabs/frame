@@ -33,10 +33,12 @@ export interface Waits {
   readonly quietMs: number;
   /** How long it leaves the table to the others before each further try. */
   readonly pausesMs: readonly number[];
+  /** How long `contract` watches a process that says nothing, before it counts as gone. */
+  readonly silentMs: number;
 }
 /** 20 tries, with a pause of 2 seconds that doubles up to 30. */
 export const usualWaits: Waits = {
-  ...{ lockMs: 1000, quietMs: 240_000 },
+  ...{ lockMs: 1000, quietMs: 240_000, silentMs: 60_000 },
   pausesMs: Array.from({ length: 19 }, (_, index) => Math.min(2000 * 2 ** index, 30_000)),
 };
 
