@@ -109,4 +109,8 @@ test("in production, one refusal names all open routes", () => {
     ],
   );
   assert.deepEqual(problemsOf(routes), []);
+  // Where the app runs is not known when it is only checked. So nothing is refused, and nothing answers.
+  const checked = { ...app, mode: "not known" } as const;
+  assert.deepEqual(routeKind.check(entriesFor(...routes), checked), []);
+  assert.throws(() => routeKind.prepare(entriesFor(...routes), checked).find("GET", ["hello"]), TypeError);
 });

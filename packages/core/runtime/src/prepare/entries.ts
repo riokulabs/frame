@@ -1,6 +1,6 @@
 // The entries that the code of the app brings through the registry, checked and prepared. A new kind is added to the list
 // here, and no file that loads code changes.
-import type { AppMode, EntryProblem, LoadedApp } from "@unpublished/contracts";
+import type { EntryProblem, LoadedApp } from "@unpublished/contracts";
 import { type PreparedEntries, prepareEntries } from "@unpublished/kernel";
 import { type RoutedApp, routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
@@ -13,8 +13,7 @@ interface EntryOptions {
   readonly model: Model;
   readonly own: OwnCode;
   readonly app: LoadedApp;
-  /** Absent if the app is only checked. */
-  readonly mode: AppMode | undefined;
+  readonly mode: RoutedApp["mode"];
 }
 export type EntriesResult =
   | { readonly ok: true; readonly entries: PreparedEntries; readonly notes: readonly EntryProblem[] }
@@ -27,7 +26,7 @@ export function entriesOf({ model, own, app, mode }: EntryOptions): EntriesResul
     model,
     roles: [ownerRole, ...rolesIn(own.access)],
     edges: app.plugins.flatMap(({ name, answers = [] }) => answers.map((address) => ({ plugin: name, address }))),
-    ...(mode !== undefined && { mode }),
+    mode,
   };
   const result = prepareEntries({ kinds, entries: own.entries, app: known, holdsSecret: app.holdsSecret });
   return result.ok ? { ok: true, entries: result.prepared, notes: result.notes } : result;

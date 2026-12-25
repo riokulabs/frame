@@ -117,7 +117,7 @@ export async function prepareApp(
         ...{ plugins: read.app.plugins, mayUse: read.app.config.mayUse, holdsSecret: loaded.app.holdsSecret },
         areSecretsRead: outside,
       });
-      const mode = outside ? loaded.app.mode.mode : undefined;
+      const mode = outside ? loaded.app.mode.mode : "not known";
       return withEntries(rules, entriesOf({ model: model.value.model, own: own.code, app: loaded.app, mode }));
     }));
   if (!past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
