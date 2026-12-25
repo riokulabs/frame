@@ -3,7 +3,7 @@ import type { Engine } from "../connect/connect.ts";
 import type { Session } from "./session.ts";
 import { checkedStatement } from "./tied.ts";
 
-/** The text and the values of the statement that locks these rows and gives their IDs. */
+/** The text and the values of the statement that locks these rows and gives their IDs. With `version`, it never waits. */
 export function lockStatement(
   { build, workspaceId }: Pick<Session, "build" | "workspaceId">,
   engine: Engine,
@@ -15,19 +15,20 @@ export function lockStatement(
   const rows = version === undefined ? all.where("id", "in", ids) : withVersion(all, ids, version);
   // The builder has no words for the rest. It comes after the check, which lets no name through that needs quoting.
   const { sql, parameters } = checkedStatement(rows.orderBy("id"), engine, workspaceId);
+  const end = version === undefined ? "" : " skip locked";
   return {
     // Without the index, MariaDB reads the whole of a small table, and waits for rows that are not in the list.
     sql: {
-      postgres: () => `${sql} for no key update`,
-      mariadb: () => `${sql.replace(` from \`${table}\``, (from) => `${from} force index (primary)`)} for update`,
+      postgres: () => `${sql} for no key update${end}`,
+      mariadb: () => `${sql.replace(` from \`${table}\``, (from) => `${from} force index (primary)`)} for update${end}`,
     }[engine](),
     parameters,
   };
 }
 
 /**
- * Only the row with this version. Whoever waited while somebody else changed it gets no lock, so the next one in line does
- * not wait for them. MariaDB lets go of a row that does not fit only if it was found as a range, and not by its whole key.
+ * Only the row with this version. MariaDB lets go of a row that does not fit only if it was found as a range, and not by its
+ * whole key. Somebody who waited would hold it on PostgreSQL too, although it does not fit any more.
  */
 function withVersion<Query extends { where(column: string, operator: ">=" | "<=" | "=", value: unknown): Query }>(
   rows: Query,

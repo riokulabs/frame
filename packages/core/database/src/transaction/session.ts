@@ -34,8 +34,8 @@ export interface Session {
   run(query: Compilable<unknown>): Promise<number>;
   /**
    * Locks the rows with these IDs in one table of the workspace, in the order of their IDs, and gives those that exist.
-   * Call it before you add a record that points to one of them (rule 35). With `version`, there is one ID, and
-   * its row is only locked and in the answer if it has this version.
+   * Call it before you add a record that points to one of them (rule 35). With `version`, there is one ID. The
+   * answer has it only if its row has this version and nobody else holds it: this does not wait.
    */
   lock(table: string, ids: readonly string[], version?: number): Promise<readonly string[]>;
   /**
