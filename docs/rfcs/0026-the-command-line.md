@@ -63,6 +63,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `database reset`                                  | Rules 32 to 35. **Deletes for good**                      |                   |
    | `action run <name> --workspace --as --input`      | Rules 36 to 41                                            | RFC 23            |
    | `create <folder> --engine`                        | Rules 42 to 46                                            |                   |
+   | `workspace create <name>`                         | Makes a workspace, in an app with many                    | RFC 35 rule 18    |
    | `member add --name --roles --address --workspace` | Makes a member with roles                                 | RFC 38 rule 25    |
    | `token create`, `token replace`, `token stop`     | With the asker of `--as`                                  | RFC 39 rule 33    |
    | `api accept [--allow-breaking]`                   | Writes `api.json`. Needs no database                      | RFC 37            |
@@ -307,3 +308,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-24, by S-089, rules 44 and 45: whoever signs up in a new app can use it at once, and one command makes them its owner.
 - 2026-12-24, by RFC 54, rule 2: `start --json`.
 - 2026-12-24, by RFC 55, rules 1 and 44: `dev`. A new app needs one command, and no longer four.
+- 2026-12-25, by RFC 35, rule 2: `workspace create`.

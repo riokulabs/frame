@@ -169,7 +169,13 @@ Looking up a cookie or a token is one statement more. So is each further questio
 - **The answer does not wait** for the reset of the connection. The connection does: nobody gets it before.
 - **The limit of an open route costs nothing for each request.** Each server counts in memory, and they compare their counts through the database once a second. So with several servers, a sender can get through 60 on each of them before the first comparison.
 
-**One app serves many companies.** The workspace belongs to the request, not to the app: `/w/harbor/projects/…`, a host name, or the token. The rules for this exist. The running app is still fixed to one workspace, and that has to go first.
+**One app serves many companies.** The workspace belongs to the request, not to the app: `/w/harbor/projects/…`, a host name, or the token. All that name one have to agree ([RFC 36](./0036-answering-requests.md) rules 13 to 17). The code of a route is the same in both kinds of app:
+
+- **The address of a route never has the company.** `route("GET /projects/:project")` answers `/projects/7` in an app with one company, and `/w/harbor/projects/7` in one with many.
+- **`redirect("/projects/7")` stays in the company:** if the request had `/w/harbor` in front, so has the answer. `linkTo("/projects/7")` in the object of the handler does the same for a link in a page or a mail. An address that begins with `/w/`, one with `//` or a scheme, and a `Location` that the route sets itself stay as they are.
+- **An open route looks for the company only if it needs one,** for its records. So `GET /hello` answers without one too.
+- **The company of a signed message is the one that `workspace` gives,** an ID that has to be in the list of companies. The address needs to name none, so one webhook serves all of them. If it does, both have to agree. Otherwise, and for an unknown company, it is `data.not_found`.
+- **With many companies, a signed route with `runsAs` has to say `workspace`,** or the app does not start. Only the address could name the company then, and nobody has signed that: a message for Harbor could be sent again to `/w/birch/…`, and would count there.
 
 **One registry.** Everything that an app or a plugin brings is an entry: its kind, name, owner, file and definition. Each kind has one module that validates its entries, finds conflicts and prepares them for running. Loading files, comparing plugins with their manifest, `check` and `app.routes` work on entries and know no kind. Routes are the first kind. Actions and hooks move over next, then services and jobs are added without touching the loader.
 
@@ -271,3 +277,4 @@ Each slice brings its part of the invoicing example and its test tools. **Not tr
 - 2026-12-25, signed messages: the schemes, the 5 minutes, what `once` may give, when the rules run, and whose right counts for a record in the address.
 - 2026-12-25, `extend`, `replace` and `remove`: what `after` gets and gives, and which addresses there are. Signed messages: the right to the action, and what counts as a repeat.
 - 2026-12-25, routes of plugins are in RFC 59. Tests run inside Hono, Express and Next.js.
+- 2026-12-25, many companies in one app: links, open routes, and where a signed message gets its company.

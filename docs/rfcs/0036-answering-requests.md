@@ -113,6 +113,9 @@ WWW-Authenticate: Bearer
     - **Header:** `X-Workspace`, if `core.workspaceHeader` is `true`. It is off by default, and then the header counts for nothing.
 15. Each way that names one is looked up (RFC 35 rule 11). All have to mean the same workspace, by its ID. No way wins over another.
 16. The answer is `workspace.not_found`, with the same text, if no way names one, if one of them names none that exists, if two differ, or if the asker does not belong to it. All ways are looked up in each of these cases.
+
+    **With a sign-in, the workspace is looked up before who asks** (step 7 before step 6), because the line of [RFC 64](./0064-fair-turns.md) has to be known before the database is asked for the sign-in. This holds for a cookie with a right seal. For any other one, who asks comes first, in the line of those who are not signed in, so nobody can have invented names looked up without end. The answers stay those of the table: whoever is not signed in hears `auth.required`, also for a workspace that does not exist.
+
 17. If a token is for another workspace than the rest says, the log has `workspace.mismatch` with both IDs. The answer does not say so.
 
 ### Requests from other websites
@@ -377,3 +380,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-25, by RFC 64, rule 36: `Retry-After` for whoever got no connection, and `limit`.
 - 2026-12-25, by RFC 64, rule 12: step 9, the place among the requests in progress.
 - 2026-12-25, rule 31: up to 1 second late, for one timer in place of one for each request. The 30 seconds end when the answer begins, as in RFC 58 and as the code has it.
+- 2026-12-25, rule 16: with many workspaces, that of a sign-in is looked up before who asks. The answers are the same.

@@ -60,7 +60,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 15. Each database with records has the table `sys_workspace`, with one row for each of its workspaces: the ID, the state and the `epoch`.
 16. `transaction` reads the local row as its first statement, without a lock. If there is none, if it is not `active`, or if its `epoch` is not that of the place, nothing else runs. `database` then asks `placeOf` afresh, and begins once more. If the row does not fit again, the answer is `workspace.not_found`.
-17. So a wrong entry in the directory cannot put a record into the wrong database. `read` does not look at the local row.
+17. So a wrong entry in the directory cannot put a record into the wrong database. `read` does not look at the local row. **Rules 14, 16 and this one come with the first isolated workspace, or with the first state in which nobody may write (S-040).** Until then every workspace is in the one shared database and every open one is `active`, so the statement would cost each change something and find nothing.
 
 ### Creating one
 
@@ -112,6 +112,16 @@ The code in the last line does not know where Hospital is. If the database of Ho
 39. `control-plane` reads and changes the directory only through functions of `database` with a name, because a session refuses a table without `workspace_id` (RFC 16 rules 36 and 52). They take values, and never a statement or the name of a table. The same holds for making and deleting the database of a workspace.
 40. The account of the app gets the rights to read, add and change in `sys_directory` and `sys_workspace`, and to read `sys_directory_home` and `sys_token_key` (RFC 39 rule 2). It may delete in none of them. RFC 45 rule 39 has its rights in the tables of accounts. In an isolated database it only reads the local row, which `create` writes with `admin`.
 41. `openControlPlane` takes `makeDatabase`, for tests alone: a function that makes the database of an isolated workspace in place of rule 22, and gives its name. It is called before step 1 of rule 18, so the row of the directory has this name from the beginning. `makeWorkspaceDatabase` then gets the name as `database`, and does everything of step 2 but the making. The kit of RFC 33 passes `makeTestDatabase`, so what a killed run leaves behind has a name with `check_` and is removed by its rule 5. No setting reaches this option.
+
+### In a running app
+
+42. With `many`, the app opens the control database with a pool of its own, of at most 5 connections beside `databaseConnections`. With `one`, it is the same database and the same pool. There, and nowhere else, are the directory, the keys for tokens, and what belongs to users: accounts, sign-ins and the counted tries. Members, tokens and everything else of a workspace are in the shared database. `sys_process` stands there too, and its number of connections counts both pools.
+43. Nobody waits for a connection to one of the two while they hold one to the other. Otherwise two requests could wait for each other. What needs both asks one after the other, and hands on what it found as values. So the keys are read before the transaction that saves a token ([RFC 63](./0063-tables-that-can-grow.md)), and no transaction covers both databases.
+44. A question to the control database waits in the same line as its request does for the other one ([RFC 64](./0064-fair-turns.md)). That holds for the directory too, or strangers with invented names could keep everybody from it. What the app asks again in the background (rule 12) waits in its own line.
+45. The app starts once both databases fit (RFC 19). While the control database cannot be reached, whoever has a token goes on for 60 seconds (rule 13, and the keys). Looking up a sign-in gives `system.busy`.
+46. What a process keeps in memory for later requests is the same for all workspaces, or stands there under the ID of its workspace. The same for all: what roles allow, the texts of statements, and the keys. Under the ID: what is known of a sign-in, limits on requests, and marks of pages. What an app makes once ([RFC 59](./0059-services-and-the-registry.md)) belongs to all workspaces, so whoever keeps something of a customer in it has to do the same.
+47. Until rules 22 to 31 are built, `create` takes no `isolated`, and a row of the directory with a database of its own is treated like one with another `placement` (rule 3).
+48. With `one`, `runApp` ends with `workspace.list_elsewhere` also if its directory has more than one row.
 
 ## Tables and types
 
@@ -249,7 +259,7 @@ Rule 18 also passes on the codes of RFC 19, such as `migration.running` when som
 - **What keeps workspaces apart:** in the shared database, RFC 16 rule 52 and the keys. In an isolated one also the connection itself, which belongs to that database alone.
 - **What isolated does not mean:** the account of the app can read every database. Whoever has its password reads all. Processes, memory and logs are common too.
 - **A copy beside the real app** reads, changes and deletes no isolated database of the real one, also in development and with a reset (rules 34 to 37). That keeps S-086 for these databases. The shared database and the question which of two is the real app are up to the RFC on S-086.
-- **Who may create one:** nobody through a request. `create` has no action and no command yet. Both come with signing in, because each new workspace needs a first owner who does not run the platform (S-028.2).
+- **Who may create one:** nobody through a request. The operator makes one with the command `workspace create <name>`, and its first member with `member add --workspace` (RFC 38 rule 25). An action comes with signing up for a workspace of one's own, because there each new one needs a first owner who does not run the platform (S-028.2).
 - **Finding out names:** a wrong name and one that is not ready give the same answer. While the database of an isolated workspace is down, its name can be found out (S-028).
 - **Two at once, a repeat, a crash:** rules 6, 9, 18 and 20.
 
@@ -317,3 +327,4 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 - 2026-12-24, rule 10: a directory without a row named `default`, and `addOnly`.
 - 2026-12-24, by S-089, rules 32 and 33: the state of the member, and who else makes one.
 - 2026-12-25, by RFC 63, rule 3: on which server a workspace lies.
+- 2026-12-25, rules 42 to 48: what a running app does with many workspaces. The local row is read once it can say something (rule 17). The command `workspace create`.
