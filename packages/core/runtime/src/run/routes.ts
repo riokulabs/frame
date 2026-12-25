@@ -46,6 +46,7 @@ import { countedAs } from "./counted-caller.ts";
 import { failureOf } from "./edge-context.ts";
 import { loggedRoute } from "./logged-route.ts";
 import type { OpenedDatabase } from "./open.ts";
+import { asCompany } from "./queues.ts";
 import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
 import { nameRequest, perRequest } from "./request-context.ts";
@@ -321,6 +322,7 @@ function messageContextFor({ route }: FoundRoute, key: Uint8Array, { records, re
         // The address is not signed, so a message for one company never counts for another one.
         throw new RouteRefusal({ code: "data.not_found" });
       }
+      asCompany(company);
       return company;
     },
     changesIn(workspaceId: string, once: MessageId | undefined): RouteChanges {

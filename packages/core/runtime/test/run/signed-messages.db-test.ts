@@ -8,6 +8,7 @@ import { codeOf, started } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
 
 const [ofStripe, ofShop] = ["secret-that-stripe-has", "secret-that-the-shop-has"];
+const placeOfRequest = new URL("connect/place.js", import.meta.resolve("@unpublished/database")).href;
 const files = {
   "schema/payment.json": {
     ...{ format: 1, id: "col_payment", name: "payment", plural: "payments", scope: "workspace" },
@@ -36,6 +37,8 @@ const files = {
       runsAs: "payments", action: "payment.receive", writes: ["payment"], later: ["payment.thank"],
       async handle({ body, data, later }) {
         count("handle");
+        const { placeOfNow } = await import("${placeOfRequest}");
+        count("in the queue of " + placeOfNow()?.queue);
         const { id } = await data.payment.create({ name: body.note ? "Note of " + body.note.length : body.name ?? body.id });
         await later("payment.thank", {});
         if (body.type === "refused") refuse("Not this one.");
@@ -107,7 +110,10 @@ test("(S) without a right signature no code of the app runs, everybody hears the
   assert.doesNotMatch(output.stderr, /Ren|secret-that/u);
 
   assert.equal((await message(body)).status, 200);
-  assert.deepEqual(await calls(), { ignore: 1, workspace: 1, once: 1, rule: 1, handle: 1 });
+  assert.deepEqual(await calls(), {
+    ...{ ignore: 1, workspace: 1, once: 1, rule: 1, handle: 1 },
+    [`in the queue of ${workspace}`]: 1,
+  });
   assert.deepEqual((await saved()).names, ["René"]);
   // Nobody checks this body, so the limits of a text do not hold for it. Here are too many accents in a row, and too long a text.
   for (const [id, note] of Object.entries({ m2: `e${"\u0301".repeat(31)}`, m3: "x".repeat(1_000_001) })) {
@@ -117,7 +123,7 @@ test("(S) without a right signature no code of the app runs, everybody hears the
 });
 
 test("(S) a message counts once, also twice at the same moment and with another count in it, and at each route by itself", async (t) => {
-  const { event, post, saved } = await desk(t);
+  const { event, post, saved, database, workspace } = await desk(t);
   const before = await saved();
   const both = await Promise.all([event({ id: "m1" }), event({ id: "m1" })]);
   const later = await event({ id: "m1", pending: 2 });
@@ -135,6 +141,20 @@ test("(S) a message counts once, also twice at the same moment and with another 
   const [first, second] = [await post("/webhooks/shop", body, signed), await post("/webhooks/shop", body, signed)];
   assert.deepEqual([first.status, second.status, second.body], [200, 200, ""]);
   assert.deepEqual((await saved()).names, ["Noted m1", "m1"]);
+  // Each is written as saved so late that nobody deletes it too early. The shop signs no time, so its message counts for good.
+  const kept = await database.read(workspace, ({ build, rows }) => {
+    const query = build.selectFrom("sys_request_key").select(["action", "saved_at"]);
+    const ofMessages = query.where("workspace_id", "=", workspace).where("caller", "=", "message");
+    return rows(ofMessages.orderBy("action"), { action: "text", saved_at: "datetime" });
+  });
+  const daysAhead = (at: unknown) => Math.round((Date.parse(String(at)) - Date.now()) / 86_400_000);
+  assert.deepEqual(
+    kept.map(({ action, saved_at: at }) => [action, daysAhead(at) > 1_000 ? String(at).slice(0, 4) : daysAhead(at)]),
+    [
+      ["payment.note", "9999"],
+      ["payment.receive", 29],
+    ],
+  );
 });
 
 test("(S) a message that came before the route got another address is still a repeat after it", async (t) => {

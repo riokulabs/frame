@@ -10,6 +10,9 @@ export const asStranger = <T>(run: () => T): T =>
     return run();
   });
 
+/** For a message with a right signature: nobody is signed in, and still it is known for which company it came. */
+export const asCompany = (workspaceId: string): void => standIn(workspaceId);
+
 const turnOfRequest = perRequest((signal) => {
   let entered: { readonly workspaceId: string; readonly done: (heard: Heard | undefined) => void } | undefined;
   let isOver = false;
