@@ -101,6 +101,7 @@ function requestFor(
     run: (action, begin) =>
       exchange.signal.aborted ? new Promise(() => {}) : running.run(action, key !== undefined, begin),
     sender: () => senderOf(exchange),
+    beginOutside: () => running.beginOutside(),
     async hasBody() {
       if (length !== undefined || pieces !== undefined) {
         return pieces !== undefined || Number(length) > 0;
