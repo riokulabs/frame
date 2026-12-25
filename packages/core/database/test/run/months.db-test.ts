@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { type DatabaseOptions, type Engine, openDatabase, openPool } from "../../src/connect/connect.ts";
-import { fits } from "../../src/run/fits.ts";
+import { announce, fits } from "../../src/run/fits.ts";
 import { contract, expand } from "../../src/run/run.ts";
 import { DatabaseError, isConflict } from "../../src/transaction/transaction.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
@@ -97,6 +97,27 @@ for (const engine of engines) {
       assert.deepEqual(await run({ database, history }), { ok: false, problems: [answer] });
     }
     assert.deepEqual(await tablesOnServer(database), before);
+  });
+
+  test(`${engine}: a database whose table of the processes has not all columns is refused in the same way, and names the table`, async (t) => {
+    const database = await madeDatabase(t, engine);
+    const history = await historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
+    await askServer(
+      database,
+      "DROP TABLE sys_process",
+      "CREATE TABLE sys_process (id uuid PRIMARY KEY, migration varchar(71), seen_at timestamp)",
+    );
+    const open = await openDatabase(database);
+    // As at a start: the sign comes first, and it must not fail with an error of the database.
+    await announce(open, history, String(one), { release: "1", role: "web", name: "web-1" });
+    const answer = await fits(open, history).finally(() => open.close());
+    assert.deepEqual(answer, {
+      code: "migration.unknown_version",
+      message: "This database was made before the first release, and its table sys_process has another form now.",
+      where: [{ place: "table sys_process" }],
+      fix: 'Make an empty database, name it in the settings, and run "migrate expand". Nothing is moved over.',
+    });
+    assert.deepEqual(await askServer(database, "SELECT id FROM sys_process"), []);
   });
 
   test(`${engine}: rows in the part for later move into their month when it is made, none twice and none lost`, async (t) => {

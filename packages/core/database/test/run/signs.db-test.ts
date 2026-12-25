@@ -1,9 +1,11 @@
 // What a running process says of itself on a real server, also while its pool is full, its database is away or it slept.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { type Database, type DatabaseOptions, type Engine, openDatabase, poolOf } from "../../src/connect/connect.ts";
 import type { History, Migration } from "../../src/plan/plan.ts";
-import { announce, withdraw } from "../../src/run/fits.ts";
+import { connectionsOn } from "../../src/run/connections.ts";
+import { announce, announceOver, withdraw } from "../../src/run/fits.ts";
 import { makeJournal, onServer } from "../../src/run/journal.ts";
 import { type SignLimits, startSigns, usualSignLimits } from "../../src/run/signs.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
@@ -167,19 +169,19 @@ for (const engine of engines) {
     const [older] = await rows();
     assert.deepEqual([older?.["name"], older?.["connections"], older?.["started_at"]], [null, null, null]);
     const name = `O'Brien "büro" 🖥️\u0000\n`.repeat(30);
-    const about = { release: "2.4.0", role: "web", name, connections: 11 } as const;
+    const about = { release: "2.4.0", role: "web", name } as const;
     await announce(database, history, idOf(2), about);
     await announce(database, history, idOf(3), about);
     const [, second, third] = await rows();
-    assert.deepEqual([second?.["release"], second?.["role"], Number(second?.["connections"])], ["2.4.0", "web", 11]);
+    assert.deepEqual([second?.["release"], second?.["role"], Number(second?.["connections"])], ["2.4.0", "web", 3]); // The pool has 2.
     assert.equal([...String(second?.["name"])].length, 190);
     assert.ok(String(second?.["name"]).startsWith(`O'Brien "büro" 🖥️O'Brien`), String(second?.["name"]));
     assert.equal(second?.["name"], third?.["name"]);
     // The next sign changes what is new, and not when it began.
     await askServer(direct, `UPDATE sys_process SET started_at = '${long}'`);
-    await announce(database, history, idOf(2), { ...about, connections: 21 });
+    await announce(database, history, idOf(2), { ...about, release: "2.5.0" });
     const again = (await rows())[1];
-    assert.equal(Number(again?.["connections"]), 21);
+    assert.equal(again?.["release"], "2.5.0");
     assert.match(new Date(String(again?.["started_at"])).toISOString(), /^2020|^2019-12-31/u);
     await withdraw(database, idOf(2));
     assert.deepEqual(
@@ -190,34 +192,72 @@ for (const engine of engines) {
 
   test(`${engine}: too many connections of all processes together are told once, and again if there are more`, async (t) => {
     const { direct, database, options } = await running(t, engine);
-    const about = { release: "1", role: "web", name: "web-1", connections: 3 } as const;
-    const told: { together: number; allowed: number }[] = [];
-    const signs = startSigns(database, { ...options, about, onManyConnections: (found) => told.push(found) }, often);
+    const about = { release: "1", role: "web", name: "web-1" } as const;
+    const told: number[] = [];
+    const onManyConnections = ({ together }: { readonly together: number }) => told.push(together);
+    const signs = startSigns(database, { ...options, about, onManyConnections }, often);
     t.after(() => signs.stop());
-    const settle = () => new Promise((go) => setTimeout(go, 300)); // Several signs.
-    await until(async () => (await signsOn(direct)) === 1, "the first sign");
-    await settle();
-    assert.equal(told.length, 0);
-    const others = (connections: number) =>
-      announce(database, history, idOf(9), { ...about, name: "web-2", connections });
+    /** Two signs begin, so the first of them has ended, and has looked at the connections of all. */
+    const wholeSign = async () => {
+      for (const which of ["first", "second"]) {
+        await askServer(direct, `UPDATE sys_process SET seen_at = '${long}' WHERE id = '${processId}'`);
+        const own = `SELECT id FROM sys_process WHERE id = '${processId}' AND seen_at > '${long}'`;
+        await until(async () => (await askServer(direct, own)).length === 1, `the ${which} sign`);
+      }
+    };
+    const access = { pool: poolOf(database), engine };
+    const others = (connections: number) => announceOver(access, history, idOf(9), { ...about, connections });
+    await wholeSign();
+    assert.deepEqual(told, []);
     await others(1_000_000);
     await until(() => told.length > 0, "the warning");
-    await settle();
-    assert.deepEqual(
-      told.map(({ together }) => together),
-      [1_000_003],
-    );
-    assert.ok((told[0]?.allowed ?? 0) > 0 && (told[0]?.allowed ?? 0) < 1_000_000);
+    await wholeSign();
+    assert.deepEqual(told, [1_000_003]);
     await others(2_000_000);
     await until(() => told.length > 1, "the second warning");
     // A process that is silent does not count. After that, the same number is news again.
     await askServer(direct, `UPDATE sys_process SET seen_at = '${long}' WHERE id = '${idOf(9)}'`);
-    await settle();
+    await wholeSign();
     await others(1_000_000);
     await until(() => told.length > 2, "the third warning");
-    assert.deepEqual(
-      told.map(({ together }) => together),
-      [1_000_003, 2_000_003, 1_000_003],
-    );
+    assert.deepEqual(told, [1_000_003, 2_000_003, 1_000_003]);
+  });
+
+  test(`${engine}: the smallest limit counts, and the rights of the app's account are enough to ask for it`, async (t) => {
+    const { direct, database } = await running(t, engine);
+    const about = { release: "1", role: "web", name: "web-1", connections: 11 } as const;
+    await announceOver({ pool: poolOf(database), engine }, history, processId, about);
+    const user = `app_${randomBytes(4).toString("hex")}`;
+    const secret = direct.password?.reveal() ?? "";
+    const words = {
+      postgres: {
+        make: [`CREATE ROLE ${user} LOGIN PASSWORD '${secret}'`, `GRANT SELECT ON sys_process TO ${user}`],
+        limit: `ALTER ROLE ${user} CONNECTION LIMIT 5`,
+        drop: [`DROP OWNED BY ${user}`, `DROP ROLE ${user}`],
+      },
+      mariadb: {
+        make: [`CREATE USER ${user} IDENTIFIED BY '${secret}'`, `GRANT SELECT ON sys_process TO ${user}`],
+        limit: `ALTER USER ${user} WITH MAX_USER_CONNECTIONS 5`,
+        drop: [`DROP USER ${user}`],
+      },
+    }[engine];
+    /** Each time over a new connection, as after a new start. */
+    const found = async () => {
+      const own = await openDatabase({ ...direct, user, max: 1 });
+      return connectionsOn({ pool: poolOf(own), engine }).finally(() => own.close());
+    };
+    await askServer(direct, ...words.make);
+    try {
+      // The servers of the tests have the limit that they come with. PostgreSQL keeps 3 of its 100 for others.
+      assert.deepEqual(await found(), { together: 11, allowed: { postgres: 97, mariadb: 151 }[engine] });
+      await askServer(direct, words.limit);
+      assert.deepEqual(await found(), { together: 11, allowed: 5 });
+      if (engine === "postgres") {
+        await askServer(direct, `ALTER DATABASE ${direct.name} CONNECTION LIMIT 4`);
+        assert.deepEqual(await found(), { together: 11, allowed: 4 });
+      }
+    } finally {
+      await askServer(direct, ...words.drop);
+    }
   });
 }

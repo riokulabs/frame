@@ -2,7 +2,6 @@
 // decides about signals, about the end of the process, and about what is written.
 import { hostname } from "node:os";
 import type { AppRun, RunProblem } from "@unpublished/contracts";
-import { usualMax } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
@@ -129,8 +128,7 @@ export class AppLife {
     reporter.warnings(warning === undefined ? [] : [warning]);
     const { release } = await releaseOf(this.#folder, app.mode.mode); // The reporter has told what is missing there.
     const attempts = attemptsToOpen(database, history, keys, {
-      // One more than its setting: the connection for the signs of life.
-      about: { release, role: "web", name: hostname(), connections: (database.max ?? usualMax) + 1 },
+      about: { release, role: "web", name: hostname() },
       onSignFailure: (code) => reporter.signFailure(code),
       onNightProblem: (problem) => reporter.nightProblem(problem),
       onSlowClock: (tookMs) => reporter.slowClock(tookMs),

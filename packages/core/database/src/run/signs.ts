@@ -117,7 +117,7 @@ class Signs implements SignsOfLife {
     };
     const { history, processId, onFailure, clock, about } = this.#options;
     try {
-      await announceOver(beside, history, processId, about);
+      await announceOver(beside, history, processId, about && { ...about, connections: this.#pool.mostConnections });
       const problem = this.#onTooOld && (await fitsOver(beside, history));
       if (problem?.code === "migration.release_too_old" && !this.#isTooOld) {
         this.#isTooOld = true;

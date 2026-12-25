@@ -23,7 +23,6 @@ export {
   refuseNow,
   standIn,
   strangers,
-  usualMax,
   withPlace,
 } from "./connect/connect.ts";
 export { accountProblem } from "./database-account.ts";

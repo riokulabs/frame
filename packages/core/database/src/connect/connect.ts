@@ -16,9 +16,6 @@ import { type AppPool, appPoolOver, type PoolWithSpare } from "./app-pool.ts";
 import type { Place } from "./fair-queue.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { poolOver } from "./pool.ts";
-
-export { usualMax } from "./pool.ts";
-
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
 import { certificateCode, codeAlone, isMissing } from "./reason.ts";
 
@@ -245,7 +242,7 @@ const pools = new WeakMap<Database, AppPool>();
 
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
-  const pool = appPoolOver(await openPool(options));
+  const pool = appPoolOver(await openPool(options), options.max);
   const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool, options.statements) };
   pools.set(database, pool);
   return database;
