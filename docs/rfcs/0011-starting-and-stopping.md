@@ -83,9 +83,27 @@ error plugin.start_failed
 
 ### An error that nobody caught
 
-23. An uncaught exception, or a rejected promise that nobody handles, asks for a stop that has 5 seconds in all. If a stop is under way that has more time left, it now has 5 seconds.
+23. An uncaught exception, or a rejected promise that nobody handles, asks for a stop that has 5 seconds in all. Rule 48 has the one exception. If a stop is under way that has more time left, it now has 5 seconds.
 24. This holds from the first `start` on, also before the app is running. Rule 20 then waits within these 5 seconds, and a plugin that is still starting when they end is reported as in rule 18.
 25. It gives `app.uncaught_error`. More of them during the stop are counted, and the number is reported.
+
+### A refusal that nobody waited for
+
+This code is right, and it is everyday code. If the invoice is hidden from the caller, the first `await` ends the route with 404. The refusal of the second question then comes through `nameOf`, where nobody waits any more:
+
+```ts
+const nameOf = async (data, id) => (await data.invoice.get(id)).name;
+
+const [first, second] = [nameOf(data, params.one), nameOf(data, params.two)];
+return [await first, await second];
+```
+
+48. An error with which a call that the framework gave to the code of a request rejected does not count for rule 23. These are the calls of `data` and `run` in a route, and those of `ctx.data` and `ctx.run` in an action or a hook. It is the same error that this code would have caught with `await`, so nothing unknown is left behind in memory.
+49. The framework knows such an error by the object itself, in a list that nothing outside of the framework can reach. Its class, its `code` and its text do not count, because any code can make the same. An error whose `cause` is such an error counts like it, up to 3 causes deep.
+50. The log gets `app.not_awaited` as a warning, with the route or the action, the code of the refusal and the place in the code of the app, and never its text. In development, the terminal says it too. This also finds an `await` that was forgotten, if its call is refused.
+51. If the caller had left, or the request had been broken off, nothing is logged. The call then rejects only because of that.
+52. Everything else that nobody caught still counts for rule 23, also an error that the code of the app makes from an answer, such as reading a field of `undefined`.
+53. In an app that `createApp` made for another program, there is one listener for `unhandledRejection` from the start to `close()`, and only one for all such apps in the process. It takes only the errors of rule 48. For each other one it does what Node.js does without it: if it is the only listener, it throws the error. If the other program has listeners of its own, they decide, also about ours, and the framework only writes its line.
 
 ### What a report shows of an error
 
@@ -189,6 +207,7 @@ export function runApp(appFolder: string): Promise<never>;
 | `plugin.stop_failed`   | Rules 17 to 19  | The same                                              | By reason. For "not asked": the plugins that took the time are named too                                                                                                                            |
 | `server.stop_failed`   | Rule 19         | The place of its error, or none                       | Find out what the server waits for or says                                                                                                                                                          |
 | `app.uncaught_error`   | Rules 25 and 38 | The place of the error. None for rule 38              | Handle the error there, or the `fix` of the framework's own error if it is one. That holds only before the moment of rule 13. For rule 38: look for `process.exit()` in the app and in every plugin |
+| `app.not_awaited`      | Rule 50         | The place in the code of the app                      | Write `await` before the call, or wait for several together with `Promise.all`                                                                                                                      |
 | `plugin.not_running`   | Rule 22         | Not a file: the call                                  | Finish such calls before the plugin's own `stop` ends                                                                                                                                               |
 
 ## Security and tenancy
@@ -210,12 +229,14 @@ export function runApp(appFolder: string): Promise<never>;
 | Asking a plugin that failed to start to stop          | It could close what it had opened. But its `stop` would have to work from every half-finished state, and the process ends anyway    |
 | Stopping `mail-a` at once while `survey` still starts | Saves up to 10 seconds. But `survey` is closing what it opened, and may need `mail-a` for that                                      |
 | Going on after an error that nobody caught            | The other requests would survive. But nobody knows what the error left behind in memory                                             |
+| Catching the promise that `data` gives, for rule 48   | It covers only this one. `.then(…)` and an `async` function around it make a new one, and that ended the app for everybody          |
+| Calls that never settle, for rule 48                  | They fit after the end of a request. But a refusal in the middle has to reach the code, or no 404 would ever be sent                |
 | Showing the whole error                               | It helps in the search for a fault. It also prints the address of a customer                                                        |
 
 ## Left out
 
 - Waiting for a database, answering requests, jobs, health signals, and the time for a load balancer. They get their place before and after the plugins, within the same 40 seconds.
-- Keeping an error in one request from stopping the app.
+- Keeping an error that the code of the app makes itself in one request from stopping the app (rule 52).
 - The roles web, worker and migrate (FND-02). Until they exist, `runApp` has none.
 
 ## How to test it
@@ -230,10 +251,12 @@ export function runApp(appFolder: string): Promise<never>;
 | S-014.4          | 18 to 25     | Twenty slow ones, one of them without `stop`. A second stop, also while a plugin is starting, after a failed start and after an uncaught error. A stop during a `start` that is fulfilled, that throws, and that waits. An uncaught error while starting, running and stopping                                                                                                                                                                                                                                                                                                 |
 | Errors           | 26 to 30     | An error with `detail`, alone, as a `cause`, and in an `AggregateError`. A chain of five errors. A message with a line that looks like a place. A thrown text, and `undefined`                                                                                                                                                                                                                                                                                                                                                                                                 |
 | S-014.4, S-057.4 | 41 to 47     | One word in the message, name, `code`, another field, a cause and as the thrown value, while the app runs, stops and after a failed start. A made-up place: a file outside, one that is not there, a line and a column too far, and a real file with `?ana@example.com` behind its name. A secret of each kind in a message, in a cause, in a thrown text, in a place, and one that is cut. In development: the message only in the line, not in the log or an answer; without a mode, no line                                                                                 |
+| S-014.4          | 48 to 53     | In a route and in an action, each with the call itself, `.then(…)`, a function around it, two at once and a `cause`: a refusal, a caller who leaves, and an `await` that was forgotten. The next request is answered, and the log has one line or none. Still stopping: a `TypeError` of the app, and an error with the same class, code and text that the app made. `createApp` in another program, with a listener of its own and without one                                                                                                                                |
 | Program          | 31 to 39     | A plugin that opens a port and is not ready in time: the port no longer answers. A plugin with nothing open stays alive until SIGTERM, then 0. One that left a timer: 0. `process.exit(0)` in a `start`, in a `stop` and while running: 1 each, with one problem. One plugin ends the process from a timer while another one starts: the report names the other one only as the one that was starting. A rejected promise that nobody handles: 1. A signal during a slow load: 0, and nothing about a plugin. An app that does not load: its problems on standard error, and 1 |
 
 ## Changes
 
+- 2026-12-24, rules 48 to 53: a refusal that the framework gave to one request no longer stops the app. In a trial, any member without a right could stop it for everybody, in routes and in actions, if two calls ran at once behind a function of the app.
 - 2026-12-23, rule 1: the resolution alone decides whom a plugin needs. The old sentence could be read as if a plugin that also provides the capability did not have to wait for the provider that the app chose.
 - 2026-12-23, rule 38: `AppRun` gets `endedFromOutside`. With only the promise `ended`, nothing could be reported while the process ends.
 - 2026-12-23, by RFC 20: `runApp` waits for the database before the first `start`. A signal in that time first takes back the row of the process, for 1 second at most. While the app runs, a release that is too old asks for a stop. The database is closed after the last plugin has stopped, within the time that the stop has left.

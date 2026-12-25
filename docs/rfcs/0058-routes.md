@@ -132,7 +132,7 @@ export const GET = (request: Request) => app.fetch(request, { address: request.h
 
 ## How it works
 
-**One `App` object.** `createApp` loads the folder, opens the database and starts the plugins. The app has `fetch(request, { address })`, `listener`, `listen()` and `close()`. It leaves the process alone: only `listen` handles signals. The command `start` uses the same object. Inside, our server does not build a `Request` and a `Response`: the two cost about 17 µs, as much as a whole small request in Fastify.
+**One `App` object.** `createApp` loads the folder, opens the database and starts the plugins. The app has `fetch(request, { address })`, `listener`, `listen()` and `close()`. It leaves the process alone: only `listen` handles signals. The one exception is a refusal that nobody waited for, which would otherwise end the whole program ([RFC 11](./0011-starting-and-stopping.md) rule 53). The command `start` uses the same object. Inside, our server does not build a `Request` and a `Response`: the two cost about 17 µs, as much as a whole small request in Fastify.
 
 **The address of the sender** is needed to count: tries to sign in, and requests to open routes. Our server and `listener` take it from the connection. `fetch` cannot, so TypeScript asks for it. In production, a request without a usable address fails wherever something is counted for each sender, with `system.unexpected`, and the log says `server.sender_unknown` and how to repair it. So nobody shares a limit with the whole world, and nobody gets around one. Routes for members go on. In development, such a request counts as one from this computer.
 
