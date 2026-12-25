@@ -1,15 +1,19 @@
 // The `ctx` of an action, and what it remembers of its errors (RFC 23 rules 29 to 31).
 import {
   type ActionContext,
+  type AppServices,
   type BeforeContext,
   type CatalogAction,
   type Collection,
   type DataAccess,
+  makeUse,
   type ReadAccess,
   type RecordValues,
+  type ServiceDefinition,
   type Settings,
   safeText,
   safeValue,
+  type UseService,
 } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { isOfCore } from "../core-actions.ts";
@@ -22,6 +26,7 @@ export interface Around {
   readonly data: DataAccess;
   /** The names of all that there are. */
   readonly collections: readonly string[];
+  readonly services: AppServices;
   readonly settings: Settings;
   readonly now: string;
   readonly newId: () => string;
@@ -62,7 +67,8 @@ export interface Context {
   end(): { readonly first: ContextError | undefined; readonly running: readonly string[] };
 }
 
-export function contextFor({ action, data, collections, settings, now, newId, run, later, late }: Around): Context {
+export function contextFor(around: Around): Context {
+  const { action, data, collections, services, settings, now, newId, run, later, late } = around;
   const watch = watching(action.name, late, (error) => firstOf(error, action));
   const open = <T>(value: () => T): T => watch.now(value);
   const collectionFor = (name: string): Collection => {
@@ -70,6 +76,8 @@ export function contextFor({ action, data, collections, settings, now, newId, ru
     const make = () => collectionOf(action, name, own, watch);
     return watch.now(() => own() && make(), make);
   };
+  const records = byName(collectionFor);
+  const useService = makeUse(services, records);
   const ctx: ActionContext = {
     get now() {
       return open(() => now);
@@ -78,8 +86,8 @@ export function contextFor({ action, data, collections, settings, now, newId, ru
       return open(() => settings);
     },
     newId: () => open(newId),
-    data: byName(collectionFor),
-    use: () => open(() => notYet("ctx.use")),
+    data: records,
+    use: (asked: unknown) => open(() => usedBy(asked, useService)),
     run: (name, input) =>
       watch.call("ctx.run", async () => {
         needs(action, "calls", [name]);
@@ -102,7 +110,7 @@ export function contextFor({ action, data, collections, settings, now, newId, ru
   return { ctx: Object.freeze(ctx), collectionOf: collectionFor, end: watch.end };
 }
 
-export interface AroundHook extends Pick<Around, "collections" | "settings" | "now" | "late"> {
+export interface AroundHook extends Pick<Around, "collections" | "services" | "settings" | "now" | "late"> {
   readonly id: string;
   readonly read: ReadAccess;
 }
@@ -111,7 +119,7 @@ export interface AroundHook extends Pick<Around, "collections" | "settings" | "n
  * The `ctx` of a before hook (RFC 23 rule 20). `end` gives only an error of the database: any other counts if the hook
  * throws it (rule 29).
  */
-export function readingContextFor({ id, read, collections, settings, now, late }: AroundHook) {
+export function readingContextFor({ id, read, collections, services, settings, now, late }: AroundHook) {
   const watch = watching(id, late, (error) => (failureOfDatabase(error) === undefined ? undefined : { error }));
   const refuse = (what: string): never => {
     throw new TypeError(`${id} is a before hook, which only reads. It cannot use ${what}.`);
@@ -128,6 +136,11 @@ export function readingContextFor({ id, read, collections, settings, now, late }
       ...{ create: no("create"), update: no("update"), add: no("add") },
     });
   };
+  const records = byName((name) => {
+    const make = () => readerOf(name);
+    return watch.now(() => collectionIn(readerOf, collections, name), make);
+  });
+  const useService = makeUse(services, records);
   const ctx: BeforeContext & Pick<ActionContext, "run" | "emit" | "later"> = {
     get now() {
       return watch.now(() => now);
@@ -135,11 +148,8 @@ export function readingContextFor({ id, read, collections, settings, now, late }
     get settings() {
       return watch.now(() => settings);
     },
-    data: byName((name) => {
-      const make = () => readerOf(name);
-      return watch.now(() => collectionIn(readerOf, collections, name), make);
-    }),
-    use: () => watch.now(() => notYet("ctx.use")),
+    data: records,
+    use: (asked: unknown) => watch.now(() => usedBy(asked, useService)),
     run: () => watch.call("ctx.run", async () => refuse("ctx.run")),
     emit: () =>
       watch.now(
@@ -154,6 +164,10 @@ export function readingContextFor({ id, read, collections, settings, now, late }
   };
   return { ctx: Object.freeze(ctx), end: watch.end };
 }
+
+/** By its name, a plugin offers something, which is not possible yet. Everything else has to be a service. */
+const usedBy = (asked: unknown, use: UseService): never =>
+  typeof asked === "string" ? notYet("ctx.use") : (use(asked as ServiceDefinition) as never);
 
 interface Watch<First = ContextError> {
   /** For what gives its answer at once. `late` does it after the end, where nothing may throw or have an effect. */

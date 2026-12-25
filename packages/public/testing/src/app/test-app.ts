@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after } from "node:test";
+import type { ServiceDefinition, ServiceFake } from "@unpublished/contracts";
 import { roleStore } from "@unpublished/data";
 import {
   type DatabaseOptions,
@@ -32,6 +33,17 @@ export interface TestApp {
   /** Removes the database. It also happens when the tests of the file are over. */
   close(): Promise<void>;
 }
+
+export interface TestAppOptions {
+  /** They count in this app alone. */
+  readonly fakes?: readonly ServiceFake[];
+}
+
+/** Puts these methods in the place of a service, wherever the app uses it. Any other method of it is refused. */
+export const fake = <Methods extends object>(
+  service: ServiceDefinition<Methods>,
+  methods: Partial<Methods>,
+): ServiceFake => ({ service, methods });
 
 type Problems = Parameters<typeof inWords>[0][];
 
@@ -130,7 +142,7 @@ export interface World extends TestApp {
   numbered(number: number): TestWorkspace;
 }
 
-async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<World> {
+async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly ServiceFake[]): Promise<World> {
   const made = await makeTestDatabase(setup, [], process.env["APP_TEST_RUN"]);
   try {
     const database = { ...setup, name: made.name };
@@ -141,7 +153,7 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<World> 
     const clock = testClock();
     const ids = testIds(clock);
     const open = await openApp(app, {
-      ...{ database, principalsOf: roleStore.principalsOf, report },
+      ...{ database, principalsOf: roleStore.principalsOf, report, fakes },
       ...{ now: () => new Date(clock.now), newIds: ids.newIds, markKeys: [await markKey()] },
     });
     let closed: Promise<void> | undefined;
@@ -166,12 +178,12 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions): Promise<World> 
 }
 
 /** For a process that the kit started. Whoever calls this closes it. */
-export async function openWorld(folder: string): Promise<World> {
+export async function openWorld(folder: string, { fakes = [] }: TestAppOptions = {}): Promise<World> {
   const place = resolve(folder); // Once: the current folder may change between the steps.
   const setup = chosenSetup(process.env);
   closeNetwork(setup); // Before any code of the app is loaded.
   await lookAt(setup);
-  return openIn(await prepare(place, setup.engine), setup);
+  return openIn(await prepare(place, setup.engine), setup, fakes);
 }
 
 const opened: TestApp[] = [];
@@ -182,8 +194,8 @@ const afterAll = AsyncResource.bind(after);
  * Opens the app of this folder in a new database, on the server that `APP_TEST_SETUPS_FILE` names. From then on, the whole
  * process reaches nothing but this server: a try gives `test.outside_call`. Other programs and workers stay possible.
  */
-export async function testApp(folder: string): Promise<TestApp> {
-  const { clock, workspace, close } = await openWorld(folder);
+export async function testApp(folder: string, options: TestAppOptions = {}): Promise<TestApp> {
+  const { clock, workspace, close } = await openWorld(folder, options);
   const app: TestApp = { clock, workspace, close };
   if (opened.push(app) === 1) {
     afterAll(async () => {

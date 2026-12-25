@@ -1,7 +1,14 @@
 // Runs the hooks before an action (RFC 23 rules 20, 21, 23, 24, 31 and 33). Each may refuse it, or change its input.
 import { isDeepStrictEqual } from "node:util";
 import type { Principal } from "@unpublished/access";
-import type { BeforeCall, CatalogAction, Checked, DataAccess, ReadAccess } from "@unpublished/contracts";
+import {
+  type BeforeCall,
+  type CatalogAction,
+  type Checked,
+  type DataAccess,
+  noServices,
+  type ReadAccess,
+} from "@unpublished/contracts";
 import type { NamedRecord } from "@unpublished/data";
 import { isPlain } from "../plain-object.ts";
 import { refused } from "./answer.ts";
@@ -211,7 +218,15 @@ function contextOf({ world, request, action, asking, now, readAs }: Before, hook
   const { workspaceId } = request;
   const { settings } = world.contextOf(owner, { workspaceId, bearers, data: read as DataAccess });
   const late = (error: Error) => world.report({ action: action.name, hook: id, error });
-  return readingContextFor({ id, read, collections: world.collections, settings, now, late });
+  return readingContextFor({
+    id,
+    read,
+    collections: world.collections,
+    services: world.services ?? noServices,
+    settings,
+    now,
+    late,
+  });
 }
 
 /** `heard` says what counts, also if the hook caught what `refuse` throws. */

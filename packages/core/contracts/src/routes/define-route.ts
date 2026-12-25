@@ -4,6 +4,7 @@ import type { Kinds } from "../action.ts";
 import type { ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
+import type { UseService } from "../services/services.ts";
 import type { OutputOf, StandardSchema } from "./standard-schema.ts";
 
 /** The types of the framework, or a schema of another library. */
@@ -57,6 +58,8 @@ export interface RouteInput<Of extends RouteTypes> {
   readonly body: RouteValues<Of["body"]>;
   /** An open route has no caller whose rights could count, so it reads no records. */
   readonly data: Of["from"] extends "anyone" ? never : RouteData;
+  /** Gives a service that has the same `data` as this route. */
+  readonly use: UseService;
   /** Nothing, if nobody of this company is signed in. It gives no rights. */
   readonly who: Of["who"] extends "optional" ? RouteVisitor | undefined : undefined;
 }
