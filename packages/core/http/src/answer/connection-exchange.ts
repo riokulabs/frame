@@ -140,7 +140,11 @@ export class ConnectionExchange implements Exchange {
     response.end();
   }
 
-  /** A stream that has nothing to send is left alone: then nothing waits for the other side. */
+  /**
+   * A stream that has nothing to send is left alone: then nothing waits for the other side. What the other side takes shows
+   * here only once the system has room for more, which can be after a megabyte. So whoever reads a large answer very
+   * slowly is cut too.
+   */
   #watch(): void {
     const response = this.#response;
     const { socket } = this.incoming;

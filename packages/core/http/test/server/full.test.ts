@@ -1,6 +1,9 @@
 // A server that has no place for one more request, or for one more stream.
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { connect } from "node:net";
 import { test } from "node:test";
+import { setImmediate as turn } from "node:timers/promises";
 import { open, ping } from "../support/app.ts";
 
 const full = { isShort: false, takesTooMuch: true, limit: "core.requestsAtOnce" };
@@ -50,4 +53,54 @@ test("an answer in pieces needs a place of its own, and without one not a single
   assert.deepEqual([refused.status, JSON.parse(refused.body).code], [503, "system.busy"]);
   assert.equal(refused.body.includes("piece"), false);
   assert.deepEqual([(await get("whole")).body, asked], ["whole", 2]);
+});
+
+test("(S) whoever leaves while it is looked up who they are gets no code of an edge", async (t) => {
+  let ran = 0;
+  const edge = ping(async () => {
+    ran += 1;
+    return { status: 200, body: "ran" };
+  });
+  let [asked, known] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let closed = Promise.resolve();
+  const origin = "http://localhost";
+  const { port, server } = await open(
+    t,
+    {
+      edges: [edge],
+      async whoAsks() {
+        asked.resolve();
+        await known.promise;
+        return { kind: "user", user: "ada" };
+      },
+      around(request, run) {
+        closed = request.closed;
+        return run();
+      },
+    },
+    { publicUrl: origin },
+  );
+  server.running();
+  const socket = connect(port, "127.0.0.1");
+  await once(socket, "connect");
+  socket.write(`GET /w/acme/api/ping HTTP/1.1\r\nHost: localhost:${port}\r\nCookie: s=ada\r\n\r\n`);
+  await asked.promise;
+  socket.destroy();
+  await closed;
+  known.resolve();
+  await turn();
+  await turn();
+  assert.equal(ran, 0, "over a connection");
+  [asked, known] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const leaving = new AbortController();
+  const url = `${origin}/w/acme/api/ping`;
+  const request = new Request(url, { headers: { cookie: "s=ada" }, signal: leaving.signal });
+  const answer = server.fetch(request, { address: "127.0.0.1" });
+  await asked.promise;
+  leaving.abort();
+  known.resolve();
+  assert.deepEqual([(await answer).status, ran], [503, 0], "a program that ends its own request still gets an answer");
+  // Nobody left here, so it runs as always.
+  const stays = await server.fetch(new Request(url, { headers: { cookie: "s=ada" } }), { address: "127.0.0.1" });
+  assert.deepEqual([await stays.text(), ran], ["ran", 1]);
 });

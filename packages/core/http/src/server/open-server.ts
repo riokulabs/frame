@@ -197,6 +197,13 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
       return;
     }
     running.headers = (checked.passed ?? checked.routed ?? checked.signingIn)?.headers ?? {};
+    if (checked.passed !== undefined && exchange.signal.aborted) {
+      // Whoever asked has left since. The code of the edge would run for nobody, and count nowhere. A route sees to that
+      // itself. Nobody reads this answer, but a program that ended its own request still waits until there is one.
+      const { headers, ...answer } = problemOf({ code: running.codeIfOver }, { request: number });
+      await exchange.send({ ...answer, headers: { ...headers, ...running.headers } });
+      return;
+    }
     await passOn(checked, running);
   }
 

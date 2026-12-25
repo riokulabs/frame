@@ -31,7 +31,8 @@ class RequestPlace {
   }
 
   begin(counts: Counts, line: string): boolean {
-    if (this.#place === undefined) {
+    // After the end nothing begins any more, so nobody would ever give this place back.
+    if (this.#place === undefined && !this.#isClosed) {
       const place = counts.begin(line);
       if (typeof place === "string") {
         this.#refusal = place;

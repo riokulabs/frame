@@ -130,3 +130,20 @@ test("(S) code that runs on keeps its place for 30 seconds after the answer, and
   await turn();
   assert.equal(free(), 10);
 });
+
+test("(S) whoever leaves before the place is taken leaves none behind", async () => {
+  const counts = countRequests(10);
+  for (let round = 0; round < 100; round += 1) {
+    const closed = later();
+    await inRequest(
+      { number: "1", signal },
+      () => {},
+      async () => {
+        closeWith(closed.promise);
+        closed.resolve(); // They hang up while the server still looks for the workspace.
+        await turn();
+        assert.equal(beginInLine(counts, strangers), true, `round ${round}`);
+      },
+    );
+  }
+});
