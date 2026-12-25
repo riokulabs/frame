@@ -74,3 +74,29 @@ export const hook = route("GET /hook/${key}", { from: "anyone", handle() { throw
   assert.match(stderr, /The route in routes\/hello\.ts had an error that nobody caught\./u);
   assert.equal(`${stdout}${stderr}`.includes(key), false);
 });
+
+test("around createApp, a promise that a request lost ends nothing, and any other ends the program as without us", async () => {
+  const folder = await appWithRoutes(`import { route } from "@unpublished/sdk";
+export const lost = route("GET /lost", { from: "anyone", handle() {
+  void new Promise((goOn) => Object.assign(globalThis, { afterClose: goOn })).then(() => { throw new Error("late"); });
+  void (async () => { throw new Error("lost"); })();
+  return "sent";
+} });`);
+  const code = (listener: string) => `${asking(["/lost"])}
+    globalThis.afterClose();
+    globalThis[Symbol.for("frame.requests.1")].push({ rejected: (error) => error === "of another copy", handled() {} });
+    void Promise.reject("of another copy");
+    const turn = () => new Promise((goOn) => setTimeout(goOn, 20));
+    await turn();
+    report("goes on");
+    ${listener}
+    void Promise.reject(new Error("of nobody"));
+    await turn();
+    report("goes on");`;
+  const alone = await program(code(""), folder);
+  assert.deepEqual([alone.status, alone.reports], [1, [[200, "sent"], "goes on"]], alone.stderr);
+  assert.match(alone.stderr, /Error: of nobody\n/u);
+  assert.equal(alone.stderr.split("the route GET /lost did not wait for a promise that was rejected.").length, 3);
+  const heard = await program(code('process.on("unhandledRejection", () => {});'), folder);
+  assert.deepEqual([heard.status, heard.reports], [0, [[200, "sent"], "goes on", "goes on"]], heard.stderr);
+});

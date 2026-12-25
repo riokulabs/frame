@@ -1,0 +1,155 @@
+// To which request a rejected promise belongs that nobody waits for (RFC 11 rules 48 to 54). An `async` function of the app
+// that asks for something gives a promise of its own, so nothing that the framework gives out could catch it.
+import { AsyncLocalStorage } from "node:async_hooks";
+
+export interface RequestNames {
+  readonly action?: string;
+  readonly plugin?: string;
+  /** As the log names it. */
+  readonly route?: string;
+}
+export interface NotAwaited extends RequestNames {
+  /** The number of the request. */
+  readonly request: string;
+  readonly error: unknown;
+}
+
+/** Where in a request code runs. Each try of an action is a moment of its own. */
+interface Moment {
+  readonly request: RequestOfApp;
+  names: RequestNames;
+}
+interface Rejected {
+  readonly moment: Moment;
+  readonly error: unknown;
+  /** The event loop has turned once since, so an `await` that comes a little late was there. */
+  isRipe: boolean;
+}
+
+const moments = new AsyncLocalStorage<Moment>();
+/** Node.js says that a promise is handled after all wherever that happens, so not always in its request. */
+const requestOf = new WeakMap<Promise<unknown>, RequestOfApp>();
+const mostEntries = 10;
+const pauseMs = 60_000; // Between two entries after these.
+
+class RequestOfApp {
+  readonly #number: string;
+  readonly #report: (entry: NotAwaited) => void;
+  readonly #rejected = new Map<Promise<unknown>, Rejected>();
+  #isOver = false;
+  #entries = 0;
+  #lastEntry = 0;
+
+  constructor(number: string, report: (entry: NotAwaited) => void) {
+    this.#number = number;
+    this.#report = report;
+  }
+
+  add(promise: Promise<unknown>, moment: Moment, error: unknown): void {
+    const rejected: Rejected = { moment, error, isRipe: false };
+    this.#rejected.set(promise, rejected);
+    setImmediate(() => {
+      rejected.isRipe = true;
+      this.#tell();
+    });
+  }
+
+  handled(promise: Promise<unknown>): void {
+    this.#rejected.delete(promise);
+  }
+
+  hasRejected = (moment: Moment): boolean => [...this.#rejected.values()].some((one) => one.moment === moment);
+
+  /** Its code has ended, or nobody waits for its answer any more. */
+  readonly over = (): void => {
+    // Node.js says that a promise is handled only after all that follows from it has run, up to this call.
+    setImmediate(() => {
+      this.#isOver = true;
+      this.#tell();
+    });
+  };
+
+  #tell(): void {
+    if (!this.#isOver) {
+      return; // Until then, the code can still wait for it.
+    }
+    for (const [promise, { moment, error, isRipe }] of this.#rejected) {
+      if (isRipe) {
+        this.#rejected.delete(promise);
+        this.#write({ request: this.#number, ...moment.names, error });
+      }
+    }
+  }
+
+  #write(entry: NotAwaited): void {
+    const now = performance.now();
+    if (this.#entries < mostEntries || now - this.#lastEntry >= pauseMs) {
+      this.#entries += 1;
+      this.#lastEntry = now;
+      this.#report(entry);
+    }
+  }
+}
+
+export interface RunningIn {
+  readonly number: string;
+  /** Aborted when nobody waits for the answer any more. */
+  readonly signal: AbortSignal;
+}
+
+/** Runs all code for a request. `report` hears of each promise that nobody waited for, once that is certain. */
+export async function inRequest(
+  { number, signal }: RunningIn,
+  report: (entry: NotAwaited) => void,
+  run: () => Promise<void>,
+): Promise<void> {
+  const request = new RequestOfApp(number, report);
+  signal.addEventListener("abort", request.over, { once: true });
+  try {
+    await moments.run({ request, names: {} }, run);
+  } finally {
+    request.over();
+  }
+}
+
+/** For the log: whose code runs from here on. */
+export function nameRequest(names: RequestNames): void {
+  const moment = moments.getStore();
+  if (moment !== undefined) {
+    moment.names = names;
+  }
+}
+
+/**
+ * Runs one try of an action. `isClean` lets the event loop turn once, and then says whether every promise that was rejected
+ * in this try is handled. Outside of a request nobody listens to them, so there it says yes.
+ */
+export function inTry<T>(action: string, run: (isClean: () => Promise<boolean>) => Promise<T>): Promise<T> {
+  const outer = moments.getStore();
+  if (outer === undefined) {
+    return run(async () => true);
+  }
+  const { request } = outer;
+  const moment: Moment = { request, names: { action } };
+  return moments.run(moment, run, async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+    return !request.hasRejected(moment);
+  });
+}
+
+/** For what is made once for all requests. */
+export const outsideRequests = <T>(run: () => T): T => moments.exit(run);
+
+/** For the listener of `unhandledRejection`. `false`: it belongs to no request of this copy of the framework. */
+export function takeRejected(error: unknown, promise: Promise<unknown>): boolean {
+  const moment = moments.getStore();
+  if (moment === undefined) {
+    return false;
+  }
+  requestOf.set(promise, moment.request);
+  moment.request.add(promise, moment, error);
+  return true;
+}
+
+/** For the listener of `rejectionHandled`. */
+export const takeHandled = (promise: Promise<unknown>): void => requestOf.get(promise)?.handled(promise);

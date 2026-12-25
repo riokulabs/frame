@@ -80,8 +80,14 @@ export interface ServerOptions<Asker>
   /** Counts in development alone (RFC 45 rule 1). Without it, nobody can sign in with a password. */
   readonly signingIn?: { readonly accounts: Accounts; readonly sendMail: (mail: AccountMail) => Promise<void> };
   readonly report: (entry: HttpReport) => void;
+  /** Runs everything for one request, from its checks to its answer. `signal` is aborted when nobody waits any more. */
+  readonly around?: (request: AroundRequest, run: () => Promise<void>) => Promise<void>;
   /** For tests. */
   readonly limits?: Partial<typeof defaults>;
+}
+export interface AroundRequest {
+  readonly number: string;
+  readonly signal: AbortSignal;
 }
 export interface HttpServer {
   /** The same answer as over a connection. It never rejects. A signal of the request that is aborted ends the work behind it. */
@@ -184,7 +190,10 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   }
   function begin(exchange: Exchange): void {
     seeProxy(exchange);
-    requests.begin(exchange, respond);
+    const { around = (_, run) => run() } = options;
+    requests.begin(exchange, (running) =>
+      around({ number: running.number, signal: exchange.signal }, () => respond(running)),
+    );
   }
   const servers: Server[] = [];
   const closesAtOnce = () => inDevelopment || !isRunning || servers.length === 0;

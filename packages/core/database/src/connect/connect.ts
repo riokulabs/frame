@@ -1,4 +1,5 @@
 // Opens a database and keeps its connections (RFC 16, rules 1 to 8).
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
@@ -228,7 +229,9 @@ async function connect(options: DatabaseOptions, ms: number, signal: AbortSignal
  */
 export async function openPool(options: DatabaseOptions & { readonly triesAgain?: boolean }): Promise<PoolWithSpare> {
   const first = await connect(options, firstMs, options.signal);
-  return poolOver((signal) => connect(options, openMs, signal), first, options);
+  // Whoever is the first to need a connection only happens to be. What goes wrong on it later is not theirs.
+  const ofNobody = AsyncLocalStorage.snapshot();
+  return poolOver((signal) => ofNobody(connect, options, openMs, signal), first, options);
 }
 
 const pools = new WeakMap<Database, AppPool>();
