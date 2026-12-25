@@ -19,6 +19,8 @@ export const app: RoutedApp = {
   model: { format: 1, hash: `sha256:${"0".repeat(64)}`, core: [], collections: [project] },
   roles: ["owner", "accountant"],
   edges: [{ plugin: "rest", address: "/api/v1" }],
+  changes: [],
+  actions: [],
   mode: "development",
   isSecretReference: (text) => typeof text === "string" && /^env:[A-Z]+$/u.test(text),
   isAllowed: (action) => action !== "project.forget",

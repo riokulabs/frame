@@ -1,5 +1,7 @@
 // Finds the route for a method and an address.
-import { isOfFramework, type RouteAddress } from "./address.ts";
+import { isOfFramework } from "./address.ts";
+import { type AddressTree, emptyTree, fittingIn, nodeAt, placeholdersIn } from "./address-tree.ts";
+import type { ChangedAddresses } from "./changes/changes.ts";
 import type { KnownRoute } from "./read-route.ts";
 
 export interface FoundRoute {
@@ -18,75 +20,43 @@ export interface Router {
   readonly routes: readonly KnownRoute[];
   /** `path` has the parts of the address, each decoded. */
   find(method: string, path: readonly string[]): FoundRoute | WrongMethod | undefined;
+  /** The addresses of plugins that the app has changed. */
+  readonly changed: ChangedAddresses;
 }
 
-interface AddressNode {
-  readonly words: Map<string, AddressNode>;
-  placeholder?: AddressNode;
-  route?: KnownRoute;
-}
-const emptyNode = (): AddressNode => ({ words: new Map() });
+/** With GET, HEAD is allowed too. */
+export const allowedWith = (methods: readonly string[]): readonly string[] =>
+  methods.flatMap((one) => (one === "GET" ? ["GET", "HEAD"] : [one]));
 
-export function makeRouter(routes: readonly KnownRoute[]): Router {
-  const byMethod = new Map<string, AddressNode>();
-  for (const route of routes) {
+export function makeRouter(routes: readonly KnownRoute[], changed: ChangedAddresses): Router {
+  const byMethod = new Map<string, AddressTree<KnownRoute>>();
+  // One in the place of a plugin's is found where that stood. Here, its placeholder could take other addresses of the plugin.
+  for (const route of routes.filter(({ replaces }) => replaces !== true)) {
     const { method, parts } = route.address;
-    const root = byMethod.get(method) ?? emptyNode();
+    const root = byMethod.get(method) ?? emptyTree<KnownRoute>();
     byMethod.set(method, root);
-    nodeFor(root, parts).route = route;
+    nodeAt(root, parts).value = route;
   }
   const routeAt = (method: string, path: readonly string[]) => {
     const root = byMethod.get(method);
-    return root && fittingRoute(root, path, 0);
+    return root && fittingIn(root, path);
   };
   return {
     routes,
+    changed,
     find(method, path) {
       if (isOfFramework(path[0])) {
         return undefined; // Otherwise a placeholder in the first part would take what belongs to the framework.
       }
+      if (changed.isTaken(method, path)) {
+        return changed.find(method, path);
+      }
       const route = routeAt(method === "HEAD" ? "GET" : method, path);
       if (route !== undefined) {
-        return { route, parts: partsFor(route, path), path };
+        return { route, parts: placeholdersIn(route.address.parts, path), path };
       }
       const allowed = [...byMethod.keys()].filter((other) => routeAt(other, path) !== undefined);
-      return allowed.length === 0
-        ? undefined
-        : { allowed: allowed.flatMap((one) => (one === "GET" ? ["GET", "HEAD"] : [one])) };
+      return allowed.length === 0 ? undefined : { allowed: allowedWith(allowed) };
     },
   };
 }
-
-function nodeFor(root: AddressNode, parts: RouteAddress["parts"]): AddressNode {
-  let node = root;
-  for (const part of parts) {
-    if ("word" in part) {
-      const next = node.words.get(part.word) ?? emptyNode();
-      node.words.set(part.word, next);
-      node = next;
-    } else {
-      node.placeholder ??= emptyNode();
-      node = node.placeholder;
-    }
-  }
-  return node;
-}
-
-/** From left to right, a word comes before a placeholder. If nothing fits behind the word, the placeholder is tried. */
-function fittingRoute(node: AddressNode, path: readonly string[], index: number): KnownRoute | undefined {
-  const part = path[index];
-  if (part === undefined) {
-    return node.route;
-  }
-  const word = node.words.get(part);
-  const found = word && fittingRoute(word, path, index + 1);
-  return found ?? (node.placeholder && fittingRoute(node.placeholder, path, index + 1));
-}
-
-const partsFor = ({ address }: KnownRoute, path: readonly string[]): ReadonlyMap<string, string> =>
-  new Map(
-    address.parts.flatMap((part, index) => {
-      const text = path[index];
-      return "placeholder" in part && text !== undefined ? [[part.placeholder, text] as const] : [];
-    }),
-  );

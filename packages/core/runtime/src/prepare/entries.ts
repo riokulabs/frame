@@ -15,19 +15,27 @@ import {
   singletonKind,
 } from "@unpublished/contracts";
 import { isSecretReference, type PreparedEntries, prepareEntries } from "@unpublished/kernel";
-import { aroundKind, type RoutedApp, routeKind } from "@unpublished/routes";
+import { aroundKind, changeKinds, type RoutedApp, routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
 import { rolesIn } from "./access.ts";
+import type { Catalog } from "./catalog.ts";
 import type { OwnCode } from "./own-code.ts";
+import { pluginAddresses } from "./plugin-addresses.ts";
 
-const kinds = [routeKind, aroundKind, serviceKind, singletonKind];
+const kinds = [routeKind, aroundKind, ...changeKinds, serviceKind, singletonKind];
 /** All that a file of the app can bring. The catalog and the access rules read theirs by themselves. */
-export const kindsOfApp = [...pluginKinds, ...["role", "restriction", "attribute"].map((kind) => ({ kind })), ...kinds];
+export const kindsOfApp: readonly { readonly kind: string }[] = [
+  ...pluginKinds,
+  ...["role", "restriction", "attribute"].map((kind) => ({ kind })),
+  ...kinds,
+];
 
 interface EntryOptions {
   readonly model: Model;
   readonly own: OwnCode;
   readonly app: LoadedApp;
+  /** Absent if the actions have a mistake. Then nobody looks at the addresses of plugins. */
+  readonly catalog: Catalog | undefined;
   readonly mode: RoutedApp["mode"];
   /** Absent if the access rules have a mistake. */
   readonly ruleOf: Access["ruleOf"] | undefined;
@@ -55,26 +63,34 @@ export function withDerived(entries: OwnCode["entries"]): OwnCode["entries"] {
 type Service = OwnCode["entries"][number] & RegistryEntry<ServiceDefinition>;
 const ownerRole = "owner"; // Every app has it, and no file of the app says so.
 
-export function entriesOf({ model, own, app, mode, ruleOf, secrets }: EntryOptions): EntriesResult {
+export function entriesOf({ model, own, app, catalog, mode, ruleOf, secrets }: EntryOptions): EntriesResult {
   const roles = rolesIn(own.entries);
+  const { edges, problems } = pluginAddresses(app, model, catalog);
+  const isChange = ({ kind }: { readonly kind: string }) => changeKinds.some((one) => one.kind === kind);
   const known: RoutedApp & AppWithSecrets = {
     services: own.entries.filter((entry): entry is Service => entry.kind === serviceKind.kind),
     isSecretReference,
     secrets,
     model,
     roles: [ownerRole, ...roles],
-    edges: app.plugins.flatMap(({ name, answers = [] }) => answers.map((address) => ({ plugin: name, address }))),
+    edges,
+    changes: catalog === undefined || problems.length > 0 ? [] : (own.entries.filter(isChange) as RoutedApp["changes"]),
+    actions: catalog?.actions.catalog ?? [],
     mode,
     isAllowed: (action, only) =>
       ruleOf === undefined ||
       (only === undefined ? roles : [only]).some((role) => !ruleOf([{ kind: "system", roles: [role] }], action).never),
   };
-  const entries = own.entries.filter(({ kind }) => kinds.some((one) => one.kind === kind));
+  // What follows from an entry is found again here.
+  const entries = own.entries.filter((entry) => !entry.isDerived && kinds.some((one) => one.kind === entry.kind));
   const result = prepareEntries<RoutedApp & AppWithSecrets>({
     kinds,
     entries,
     app: known,
     holdsSecret: app.holdsSecret,
   });
-  return result.ok ? { ok: true, entries: result.prepared, notes: result.notes } : result;
+  if (result.ok && problems.length === 0) {
+    return { ok: true, entries: result.prepared, notes: result.notes };
+  }
+  return { ok: false, problems: [...problems, ...(result.ok ? [] : result.problems)] };
 }

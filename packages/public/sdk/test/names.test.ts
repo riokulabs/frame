@@ -13,7 +13,19 @@ test("RFC 20 rule 50: `sdk` gives these values, each the same as in contracts", 
     ...["contains", "startsWith", "ieq", "icontains", "istartsWith"],
     ...["AmountError", "CallError", "closestName", "Decimal", "Money"],
     ...["signature", "signed", "standardWebhooks", "stripe", "unchecked"],
-    ...["around", "html", "redirect", "refuse", "reply", "route", "service", "singleton"],
+    ...[
+      "around",
+      "extend",
+      "html",
+      "redirect",
+      "refuse",
+      "remove",
+      "replace",
+      "reply",
+      "route",
+      "service",
+      "singleton",
+    ],
   ];
   assert.deepEqual(Object.keys(sdk).sort(), names.sort());
   const inContracts = new Map<string, unknown>(Object.entries(contracts));

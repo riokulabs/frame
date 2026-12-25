@@ -136,7 +136,10 @@ export async function prepareApp(
       const ruleOf = rules.ok ? rules.access.ruleOf : undefined;
       return withEntries(
         rules,
-        entriesOf({ model: model.value.model, own: own.code, app: loaded.app, mode, ruleOf, secrets }),
+        entriesOf({
+          ...{ model: model.value.model, own: own.code, app: loaded.app, mode, ruleOf, secrets },
+          catalog: catalog.ok ? catalog.value : undefined,
+        }),
       );
     }));
   if (!past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {

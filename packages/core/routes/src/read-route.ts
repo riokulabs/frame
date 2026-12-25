@@ -34,6 +34,8 @@ export interface KnownRoute {
   readonly address: RouteAddress;
   /** Anybody may call it, also without a sign-in. */
   readonly isOpen: boolean;
+  /** It stands in the place of a route of a plugin. */
+  readonly replaces?: true;
   /** An open one for messages that somebody has signed. */
   readonly signed?: KnownSigned;
   /** An open one that hears which member of the company is signed in. */
@@ -120,12 +122,15 @@ export function readRoute(entry: Entry, model: RoutedModel): RouteResult {
   }
 }
 
+const isReplacing = ({ definition }: Entry) => definition.kind === "replace";
+const inPlaceOf = (entry: Entry) => (isReplacing(entry) ? { replaces: true as const } : {});
+
 function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteResult {
   const { name, file } = entry;
   const report = new Report([], "The route");
   const place = definitionPlace({ owner: entry.owner, places: [file] }, 0, name);
   const at = (part: keyof typeof forms) => inside(place, part, formNames);
-  const result = readRouteAddress(name);
+  const result = readRouteAddress(name, isReplacing(entry));
   if (!isPlain(written)) {
     report.refuse(place, "has a wrong form", 'write route("GET /hello/:name", { handle: ... })');
     return { problems: problemsFrom(report, name, result, file) };
@@ -173,6 +178,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     isOpen,
     ...(signed && { signed }),
     asksWho: good.has("who"),
+    ...inPlaceOf(entry),
     ...(roles && { roles: [...roles] }),
     ...limitIn(good.get("limit")),
     params: params ?? { fields: {} },
@@ -354,7 +360,7 @@ function problemsFrom(report: Report, name: string, result: AddressResult, file:
   return [...ofAddress, ...others];
 }
 
-const problemOfAddress = (
+export const problemOfAddress = (
   name: string,
   { mistake, fix, isTaken }: Exclude<AddressResult, { readonly address: RouteAddress }>,
   file: string,

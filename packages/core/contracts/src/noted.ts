@@ -26,7 +26,7 @@ export function makeNotes<T>(): Notes<T> {
   };
 }
 
-/** What one of the `define` functions, `route`, `around`, `service` or `singleton` gave. Nobody has checked it yet. */
+/** What one of the `define` functions, `service` and `singleton`, or one of those for routes gave. Nobody has checked it yet. */
 export interface Defined {
   readonly kind:
     | "action"
@@ -34,6 +34,9 @@ export interface Defined {
     | "job"
     | "route"
     | "around"
+    | "extend"
+    | "replace"
+    | "remove"
     | "service"
     | "singleton"
     | "role"

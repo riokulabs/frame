@@ -7,6 +7,8 @@ import {
   safeText,
   safeValue,
 } from "@unpublished/contracts";
+import { readRouteAddress, requestShapeOf } from "../address.ts";
+import { pluginRoutesIn } from "../changes/changes.ts";
 import type { KnownRoute } from "../read-route.ts";
 import { type RoutedApp, unknownRoles } from "../route-kind.ts";
 import { type KnownRule, readRouteRule } from "./read-rule.ts";
@@ -27,10 +29,10 @@ export const aroundKind = defineKind<AroundDefinition, RouteRules, RoutedApp>({
     return [
       ...problems,
       ...rules.flatMap((rule) => unknownRoles({ ...rule, what: "rule" }, app.roles)),
-      ...rules.flatMap((rule) => refusedAtPlugins(rule, app.edges)),
+      ...rules.flatMap((rule) => refusedAtPlugins(rule, edgesFor(rule, app))),
     ];
   },
-  notes: (entries, app) => readAll(entries).rules.flatMap((rule) => notRunFor(rule, app.edges)),
+  notes: (entries, app) => readAll(entries).rules.flatMap((rule) => notRunFor(rule, edgesFor(rule, app))),
   prepare(entries) {
     const { rules } = readAll(entries);
     return { around: (route) => rules.filter((rule) => canCover(rule.address, route.address)) };
@@ -56,6 +58,21 @@ function readAll(entries: readonly RegistryEntry<AroundDefinition>[]) {
 }
 
 type Edges = RoutedApp["edges"];
+
+/** Without those where the rule covers only what the app has replaced: that are routes of the app, and it runs there. */
+function edgesFor({ address }: KnownRule, { edges, changes }: RoutedApp): Edges {
+  const replaced = changes.filter(({ definition }) => definition.kind !== "extend").map(({ name }) => shapeOf(name));
+  return edges.filter((edge) => {
+    const covered = pluginRoutesIn([edge]).filter((route) => canCover(address, route.address));
+    const isAllOurs = covered.every((route) => replaced.includes(requestShapeOf(route.address)));
+    return covered.length === 0 || !isAllOurs;
+  });
+}
+function shapeOf(name: string): string | undefined {
+  const result = readRouteAddress(name, true);
+  return "address" in result ? requestShapeOf(result.address) : undefined;
+}
+
 const pathOf = (address: string) => (address === "/" ? "/..." : `${address}/...`);
 const inWords = (edges: Edges) =>
   edges.map(({ plugin, address }) => `${safeText(pathOf(address))} (plugin ${safeText(plugin)})`).join(", ");

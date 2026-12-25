@@ -9,6 +9,14 @@ export {
   type RuledRun,
   runWithRules,
 } from "./around/around.ts";
+export {
+  changeKinds,
+  type ExtendedAnswer,
+  type Extension,
+  extendAnswer,
+  type PluginAddresses,
+  pluginRoutesIn,
+} from "./changes/changes.ts";
 export { makeRequestCounts, type RequestCounts } from "./limits/limits.ts";
 export type { KnownRoute } from "./read-route.ts";
 export { type RoutedApp, routeKind } from "./route-kind.ts";
