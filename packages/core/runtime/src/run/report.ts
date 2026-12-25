@@ -2,6 +2,7 @@
 import { type EntryProblem, type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
 import type { ListenProblem } from "@unpublished/http";
 import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
+import type { CloseProblem } from "../open/open.ts";
 import type { AppProblem, PreparedApp, TypesProblem } from "../prepare/prepare.ts";
 import type { KeyWarning } from "./app-key.ts";
 import type { OpenProblem } from "./open.ts";
@@ -14,7 +15,7 @@ const ownFix: FixOf = ({ fix }) => fix;
 
 export type Warning = LoadProblem | KeyWarning | TypesProblem | ReleaseWarning | EntryProblem;
 /** Why an app does not start or stop. */
-export type LifeProblem = AppProblem | OpenProblem | RunProblem | ListenProblem;
+export type LifeProblem = AppProblem | OpenProblem | RunProblem | ListenProblem | CloseProblem;
 
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const reportInWords = (

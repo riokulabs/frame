@@ -1,0 +1,197 @@
+// What a running app makes once: at its first use, for all requests, until the app stops. Each app has its own, also if two
+// of them in one process have loaded the same file.
+import {
+  type Secret,
+  ServiceError,
+  type SingletonDefinition,
+  type SingletonFake,
+  safeText,
+} from "@unpublished/contracts";
+import type { ShownError } from "../observe/observe.ts";
+import type { PreparedApp } from "../prepare/prepare.ts";
+
+/** Like the start and the stop of a plugin. In milliseconds. */
+const limits = { create: 10_000, close: 5_000 };
+
+export interface CloseProblem {
+  readonly code: "service.close_failed";
+  readonly message: string;
+  readonly where: readonly string[];
+  readonly fix: string;
+}
+export interface Singletons {
+  /** What `use` gives. Nothing for one that the app does not have. */
+  give(singleton: SingletonDefinition): object | undefined;
+  /** Only after everything that could use one has ended. When `over` is aborted, nobody waits any longer. */
+  close(over: AbortSignal): Promise<readonly CloseProblem[]>;
+}
+export interface SingletonOptions {
+  readonly known: { has(singleton: SingletonDefinition): boolean };
+  readonly secrets: PreparedApp["secrets"];
+  readonly fakes: readonly SingletonFake[];
+  /** It belongs to no request, so an error that comes later must not count for the one that asked first. */
+  readonly outsideRequests: <T>(run: () => T) => T;
+  readonly show: (error: unknown) => ShownError;
+  /** Hears once of each promise of a `create` that failed. Nobody else may wait for it any more. */
+  readonly failed: (singleton: string, error: ShownError) => void;
+}
+
+interface Made {
+  readonly singleton: SingletonDefinition;
+  readonly given: object;
+  /** The thing itself, in an object of its own: nobody may wait for a thing that has a function `then`. */
+  readonly ready: Promise<{ readonly thing: object }>;
+  /** Being too late and the stop can both close it, and that happens once. */
+  closed?: Promise<void>;
+}
+
+export function makeSingletons({ known, secrets, fakes, outsideRequests, show, failed }: SingletonOptions): Singletons {
+  const standIns = new Map(fakes.map(({ singleton, given }) => [singleton, given]));
+  for (const { name } of [...standIns.keys()].filter((singleton) => !known.has(singleton))) {
+    const message = `fake() is for the singleton ${safeText(name)}, and the app does not have it.`;
+    throw new ServiceError("service.not_offered", message);
+  }
+  const current = new Map<SingletonDefinition, Made>();
+  /** In the order in which they were made, also one that is too late for whoever asked: it is closed too. */
+  const open = new Set<Made>();
+  let isClosing = false;
+
+  function make(singleton: SingletonDefinition): Made {
+    const given: unknown = singleton.create(secretsOf(singleton, secrets));
+    if (!(given instanceof Promise)) {
+      const thing = checked(singleton, given);
+      return { singleton, given: thing, ready: Promise.resolve({ thing }) };
+    }
+    const ready = given.then((thing) => ({ thing: checked(singleton, thing) }));
+    return { singleton, given: inTime(singleton, ready), ready };
+  }
+
+  /** The next use tries again. */
+  const forget = (made: Made) => {
+    if (current.get(made.singleton) === made) {
+      current.delete(made.singleton);
+    }
+  };
+  const closeWhenReady = async (made: Made) => {
+    const finished = await made.ready.catch(() => undefined);
+    open.delete(made);
+    if (finished !== undefined) {
+      await made.singleton.close?.(finished.thing);
+    }
+  };
+  const closeOne = (made: Made): Promise<void> => {
+    made.closed ??= closeWhenReady(made);
+    return made.closed;
+  };
+
+  return {
+    give(singleton) {
+      const standIn = standIns.get(singleton);
+      if (standIn !== undefined || !known.has(singleton)) {
+        return standIn;
+      }
+      if (isClosing) {
+        const message = `The app is stopping, and the singleton ${safeText(singleton.name)} is closed.`;
+        throw new ServiceError("service.closed", message);
+      }
+      const before = current.get(singleton);
+      if (before !== undefined) {
+        return before.given;
+      }
+      const made = outsideRequests(() => make(singleton));
+      current.set(singleton, made);
+      open.add(made);
+      made.ready.catch(() => open.delete(made));
+      if (made.given instanceof Promise) {
+        // So it is never a rejected promise that nobody handles, which would end the app. Too late counts as failed too:
+        // nobody gets it then, and it is closed as soon as it is there.
+        made.given.catch((error: unknown) => {
+          failed(singleton.name, show(error));
+          forget(made);
+          if (!isClosing) {
+            outsideRequests(() => closeOne(made)).catch((late: unknown) => failed(singleton.name, show(late)));
+          }
+        });
+      }
+      return made.given;
+    },
+    async close(over) {
+      isClosing = true;
+      const problems: CloseProblem[] = [];
+      for (const made of [...open].reverse()) {
+        const problem = await outsideRequests(() => closedInTime(made.singleton, () => closeOne(made), over, show));
+        problems.push(...(problem === undefined ? [] : [problem]));
+      }
+      return problems;
+    },
+  };
+}
+
+function secretsOf({ secrets = {} }: SingletonDefinition, found: PreparedApp["secrets"]): Record<string, Secret> {
+  return Object.fromEntries(
+    Object.entries(secrets).map(([name, reference]) => {
+      const outcome = found.get(reference);
+      if (!outcome?.ok) {
+        throw new TypeError(`The app was prepared without the secret ${safeText(name)}.`);
+      }
+      return [name, outcome.secret];
+    }),
+  );
+}
+
+function checked({ name }: SingletonDefinition, thing: unknown): object {
+  if ((typeof thing === "object" && thing !== null) || typeof thing === "function") {
+    return thing;
+  }
+  const message = `The function create of the singleton ${safeText(name)} returned no object.`;
+  throw new ServiceError("service.invalid", message);
+}
+
+function inTime({ name }: SingletonDefinition, ready: Made["ready"]): Promise<object> {
+  const { promise, resolve, reject } = Promise.withResolvers<object>();
+  const timer = setTimeout(() => {
+    const message = `The singleton ${safeText(name)} was not ready in time: ${limits.create} milliseconds.`;
+    reject(new ServiceError("service.too_slow", message));
+  }, limits.create);
+  ready.then(({ thing }) => resolve(thing), reject).finally(() => clearTimeout(timer));
+  return promise;
+}
+
+async function closedInTime(
+  { name }: SingletonDefinition,
+  close: () => Promise<void>,
+  over: AbortSignal,
+  show: SingletonOptions["show"],
+): Promise<CloseProblem | undefined> {
+  const problem = (reason: string, where: readonly string[], fix: string): CloseProblem => ({
+    code: "service.close_failed",
+    message: `The singleton ${safeText(name)} could not be closed.\n${reason}`,
+    where: where.length === 0 ? [safeText(name)] : where,
+    fix,
+  });
+  const waits = "find out what its function close waits for.";
+  const { promise: late, resolve } = Promise.withResolvers<CloseProblem>();
+  const cutOff = () => resolve(problem("The time for the whole stop was over.", [], waits));
+  const timer = setTimeout(
+    () => resolve(problem(`It had not finished in time: ${limits.close} milliseconds.`, [], waits)),
+    limits.close,
+  );
+  over.addEventListener("abort", cutOff, { once: true });
+  if (over.aborted) {
+    cutOff();
+  }
+  const closed = close().then(
+    () => undefined,
+    (error: unknown) => {
+      const { code, at } = show(error);
+      const reason = `Its function close gave an error${code === undefined ? "" : ` with the code ${code}`}.`;
+      return problem(reason, typeof at === "string" ? [] : at, "correct what stands there.");
+    },
+  );
+  try {
+    return await Promise.race([closed, late]);
+  } finally {
+    clearTimeout(timer);
+    over.removeEventListener("abort", cutOff);
+  }
+}
