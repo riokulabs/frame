@@ -53,11 +53,15 @@ export const agent = (roles: string[], ofAna: string[]): Principal => ({
 });
 
 /** Reading these fields of a collection, on all records or on those that fit. */
-export const readsOf = (name: string, fields: readonly string[], where?: (record: Fields) => unknown) =>
+export const readsOf = (name: string, fields: readonly string[], where?: (record: Fields, member: never) => unknown) =>
   allow(`${name}.read`, {
     fields,
-    ...(where === undefined ? {} : { where: ({ record }: { record: Fields }) => where(record) }),
+    ...(where === undefined ? {} : { where: ({ record, principal }: Rule) => where(record, principal.member) }),
   } as never);
+interface Rule {
+  readonly record: Fields;
+  readonly principal: { readonly member: never };
+}
 type Fields = Readonly<Record<string, { eq(value: string): unknown; in(values: readonly string[]): unknown }>>;
 /** Reading tickets, all of them or those of one team, with these fields. */
 export const reads = (fields: readonly string[], team?: string) =>

@@ -14,12 +14,12 @@ import {
 } from "kysely";
 import type { Answer, Engine } from "../connect/connect.ts";
 import { type Claimed, claimWith } from "./claim.ts";
+import type { Check } from "./kept.ts";
 import { lockStatement } from "./lock.ts";
 import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
 import { type Row, rowsOf, type Shape, type Whole, wholeOf } from "./rows.ts";
 import { type Ask, sharing } from "./sharing.ts";
-import { checkedStatement } from "./tied.ts";
 
 export interface Session {
   readonly workspaceId: string;
@@ -62,13 +62,20 @@ const clocks: Readonly<Record<Engine, string>> = {
   mariadb: "SELECT UTC_TIMESTAMP(3) AS moment",
 };
 
+/** What all sessions of one database share. */
+export interface Server {
+  readonly engine: Engine;
+  readonly check: Check;
+}
+
 /** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
-export function makeSession(engine: Engine, workspaceId: string, query: Ask, work: Work): Session {
+export function makeSession(server: Server, workspaceId: string, query: Ask, work: Work): Session {
+  const { engine, check } = server;
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
-  const send = <A>({ sql, parameters }: ReturnType<typeof checkedStatement>, take: (answer: Answer) => A) =>
+  const send = <A>({ sql, parameters }: ReturnType<Check>, take: (answer: Answer) => A) =>
     work(async () => take(await query(sql, parameters)));
-  const checked = (statement: Compilable<unknown>) => checkedStatement(statement, engine, workspaceId);
+  const checked = (statement: Compilable<unknown>) => check(statement, workspaceId);
   const own = { workspaceId, build: builderFor(engine) };
   return {
     ...own,
@@ -82,14 +89,14 @@ export function makeSession(engine: Engine, workspaceId: string, query: Ask, wor
     lock: (table, ids, version) =>
       ids.length === 0
         ? Promise.resolve([])
-        : send(lockStatement(own, engine, table, ids, version), (answer) =>
+        : send(lockStatement(own, engine, table, ids, check, version), (answer) =>
             rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
           ),
     claim: (table, row) => {
       const statement = checked(own.build.insertInto(table).values(row));
       return work(() => claimWith(engine, query, statement));
     },
-    within: (allMs) => makeSession(engine, workspaceId, sharing(query, allMs), work),
+    within: (allMs) => makeSession(server, workspaceId, sharing(query, allMs), work),
     now: () =>
       send({ sql: clocks[engine], parameters: [] }, (answer) =>
         String(rowsOf(answer, { moment: "datetime" })[0]?.moment),
