@@ -13,7 +13,7 @@ import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
-import type { Beforehand } from "./beforehand.ts";
+import { type Beforehand, reasonOf } from "./beforehand.ts";
 import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
 import { type JobInputs, jobInputChecker } from "./later.ts";
 import type { ActionRequest, RouteFunction } from "./perform.ts";
@@ -131,9 +131,9 @@ export function makeRunner(
     ok: true,
     resting: checked.resting,
     runner: Object.freeze<Runner>({
-      runAction: (request, before) => runAction(world, request, { before }),
-      runRoute: (request, ofRoute, before) => runAction(world, request, { ofRoute, before }),
-      refusalFor: (request, before) => refusalFor(world, request, before),
+      runAction: (request, before) => runAction(world, request, { before }).catch(reasonOf),
+      runRoute: (request, ofRoute, before) => runAction(world, request, { ofRoute, before }).catch(reasonOf),
+      refusalFor: (request, before) => refusalFor(world, request, before).catch(reasonOf),
       dryRun: (request) => dryRun(world, request),
     }),
   };

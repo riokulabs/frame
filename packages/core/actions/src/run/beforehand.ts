@@ -14,6 +14,11 @@ export interface Beforehand extends Pick<RecordStore, "answerOf" | "missing" | "
 /** The caller is gone, so nobody waits for an answer, and nothing of the action has begun. That is no fault of the app. */
 export class CallerLeft extends Error {}
 
+/** Only for the door of the runner: every step inside has to know it, or it takes this for a fault of the app. */
+export function reasonOf(error: unknown): never {
+  throw error instanceof CallerLeft ? error.cause : error;
+}
+
 export const beforehandOf = ({ data, principalsOf }: World, { workspaceId, asker }: ActionRequest): Beforehand => ({
   principals: () => data.at(workspaceId, (at) => principalsOf(at, asker)),
   answerOf: (...given) => data.answerOf(...given),

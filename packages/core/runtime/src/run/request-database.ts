@@ -37,7 +37,8 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
   };
   const unlessLeft = <T>(question: Promise<T>): Promise<T> =>
     question.catch((error: unknown) => {
-      throw signal?.aborted ? new CallerLeft("The caller is gone.", { cause: error }) : error;
+      // The server knows this reason, whatever failed because of it.
+      throw signal?.aborted ? new CallerLeft("The caller is gone.", { cause: signal.reason }) : error;
     });
   return {
     database: {
@@ -67,7 +68,13 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
       principals: () => unlessLeft(read(workspaceId, bearersOf(asker))),
       answerOf: (...given) => unlessLeft(answerOf(...given)),
       missing: (...given) => unlessLeft(missing(...given)),
-      read: readAs,
+      read: (...given) => {
+        const records = readAs(...given);
+        return (name) => {
+          const collection = records(name);
+          return { ...collection, get: (...asked) => unlessLeft(collection.get(...asked)) };
+        };
+      },
       end: renew,
     }),
     renew,

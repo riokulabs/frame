@@ -338,7 +338,7 @@ function tries(
 /** Something around the action failed. The report has the code of the database. */
 function outside(world: World, action: CatalogAction, error: unknown): ActionFailure {
   if (error instanceof CallerLeft) {
-    throw error.cause;
+    throw error;
   }
   const known = failureOfDatabase(error);
   if (known === undefined) {
