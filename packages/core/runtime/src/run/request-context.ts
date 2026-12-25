@@ -37,6 +37,11 @@ const momentOf = new WeakMap<Promise<unknown>, Moment>();
 const mostEntries = 10;
 const pauseMs = 60_000; // Between two entries after these.
 
+/** What belongs to one request. */
+interface Ending {
+  end(): Promise<void>;
+}
+
 class RequestOfApp {
   readonly #number: string;
   readonly #report: (entry: NotAwaited) => void;
@@ -44,7 +49,7 @@ class RequestOfApp {
   readonly #rejected = new Map<Promise<unknown>, Rejected>();
   readonly signal: AbortSignal;
   /** What `perRequest` made for it. */
-  readonly made = new Set<{ end(): void }>();
+  readonly made = new Set<Ending>();
   #isOver = false;
   #entries = 0;
   #lastEntry = 0;
@@ -117,14 +122,13 @@ export async function inRequest(
     await moments.run({ request, names: {}, unhandled: 0 }, run);
   } finally {
     request.over();
-    for (const made of request.made) {
-      made.end();
-    }
+    // The answer is sent. Until this is done the request still counts as running, so an app that closes waits for it.
+    await Promise.all([...request.made].map((made) => made.end()));
   }
 }
 
 /** Gives the one of the request in which it is called. It is made at the first call, and ends with the request. */
-export function perRequest<T extends { end(): void }>(make: (signal: AbortSignal) => T): () => T {
+export function perRequest<T extends Ending>(make: (signal: AbortSignal) => T): () => T {
   const own = new WeakMap<RequestOfApp, T>();
   return () => {
     const request = moments.getStore()?.request;

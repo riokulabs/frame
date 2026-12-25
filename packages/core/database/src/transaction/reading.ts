@@ -14,10 +14,13 @@ const longestMs = 1000;
 export interface Reading {
   /** One question after another. One that fails ends the transaction, and the next one gets a new one. */
   read: Calls["read"];
-  /** Once the questions before it have their answers, the transaction ends. The next one sees what was saved meanwhile. */
+  /**
+   * Once the questions before it have their answers, the transaction ends. The next one sees what was saved meanwhile.
+   * Fulfilled when the connection is free again. Whoever goes on earlier makes the pool open another one.
+   */
   renew(): Promise<void>;
   /** The request has its answer. The question that runs comes to its end, and from then on each one rejects. */
-  end(): void;
+  end(): Promise<void>;
 }
 
 interface Held {
@@ -25,6 +28,8 @@ interface Held {
   readonly statementMs: number;
   /** Absent while it waits for a connection. */
   began?: number;
+  /** Fulfilled when the transaction is over, however it ended. */
+  readonly over: Promise<void>;
   readonly ready: Promise<{ readonly session: Session; readonly inside: <T>(run: () => T) => T }>;
   end(): void;
 }
@@ -37,15 +42,17 @@ function hold(
   const ready = Promise.withResolvers<Awaited<Held["ready"]>>();
   const over = Promise.withResolvers<void>();
   const { statementMs } = options;
-  const held: Held = { workspaceId, statementMs, ready: ready.promise, end: over.resolve };
   const run = (session: Session) => {
     held.began = performance.now();
     // A call on the database inside a question is refused there as in any other transaction.
     ready.resolve({ session, inside: AsyncLocalStorage.snapshot() });
     return over.promise;
   };
-  // Its questions have said already what failed, and there was nothing to save.
-  read(workspaceId, run, options).catch(ready.reject);
+  const held: Held = {
+    ...{ workspaceId, statementMs, ready: ready.promise, end: over.resolve },
+    // Its questions have said already what failed, and there was nothing to save.
+    over: read(workspaceId, run, options).catch(ready.reject),
+  };
   return held;
 }
 
@@ -54,14 +61,18 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
   let held: Held | undefined;
   let idle: NodeJS.Timeout | undefined;
   let last: Promise<unknown> = Promise.resolve();
+  let ended: Promise<void> = Promise.resolve();
   let isOver = false;
   /** What runs inside a question. It outlives the question in whatever that left behind. */
   const questions = new AsyncLocalStorage<{ isOpen: boolean }>();
   const age = () => (held?.began === undefined ? 0 : performance.now() - held.began);
   const letGo = () => {
     clearTimeout(idle);
-    held?.end();
-    held = undefined;
+    if (held !== undefined) {
+      held.end();
+      ended = held.over;
+      held = undefined;
+    }
   };
   const refuseLate = () => {
     if (isOver) {
@@ -105,10 +116,13 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
     async renew() {
       last = last.then(letGo);
       await last;
+      await ended;
     },
-    end() {
+    async end() {
       isOver = true;
-      void last.then(letGo);
+      await last;
+      letGo();
+      await ended;
     },
   };
 }

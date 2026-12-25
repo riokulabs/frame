@@ -15,23 +15,21 @@ import { databaseForRequest, type RequestDatabase } from "./request-database.ts"
 type Ways = Pick<ServerOptions<Asker>, "edges" | "find" | "memberOf" | "contextOf">;
 type At = Parameters<Ways["contextOf"]>[1];
 
-/** The log says whose code did not wait for something. */
-const named =
-  (plugin: string, answer: Edge["answer"]): Edge["answer"] =>
-  (ctx, request) => {
-    nameRequest({ plugin });
-    return answer(ctx, request);
-  };
-
 /** Without a database an app has no workspace, so nobody gets as far as an edge. */
 export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, report: (entry: AppReport) => void): Ways {
+  const reading = open && perRequest((signal) => databaseForRequest(open.database, signal));
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
-    return answers && answer
-      ? [{ key, answers, answer: named(key, (ctx, request) => answer.call(code, ctx, request)) }]
-      : [];
+    const answering: Edge["answer"] = async (ctx, request) => {
+      nameRequest({ plugin: key }); // The log says whose code did not wait for something.
+      const given = await answer?.call(code, ctx, request);
+      // Others need the connection while this answer is sent. A body in pieces that still asks gets a new transaction.
+      void reading?.().renew();
+      return given;
+    };
+    return answers && answer ? [{ key, answers, answer: answering }] : [];
   });
-  if (open === undefined || app.database === undefined) {
+  if (open === undefined || reading === undefined || app.database === undefined) {
     return {
       ...{ edges, find: async () => undefined, memberOf: async () => undefined },
       contextOf() {
@@ -44,7 +42,6 @@ export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, repo
   const parts = partsOn(database, app, tablesFor(app, app.database.engine), {
     ...{ principalsOf, report, markKeys, tokens, inTry },
   });
-  const reading = perRequest((signal) => databaseForRequest(database, signal));
   // Once for each edge: it may keep what it makes of this.
   const described = new Map(
     app.app.plugins

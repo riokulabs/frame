@@ -122,7 +122,7 @@ function callFor(found: FoundRoute, { collections, nameInLog, records, show, rep
     },
     end(how) {
       ended ??= how;
-      records?.end();
+      void records?.end();
     },
   };
 }

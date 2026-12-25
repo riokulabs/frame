@@ -15,7 +15,7 @@ import {
 } from "../checks/checks.ts";
 import { makeCountedSender, proxiesOf, watchProxies } from "../request/request.ts";
 import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
-import { type Answered, type CallOptions, type Edge, type EdgeFault, makeCallEdge } from "./call-edge.ts";
+import { type Answered, type CallOptions, type Edge, type EdgeFault, isGone, makeCallEdge } from "./call-edge.ts";
 import { callRoute, type RouteFault } from "./call-route.ts";
 import { makeFetch, type RequestFrom } from "./fetch.ts";
 import { type ListenProblem, listen } from "./listen.ts";
@@ -171,7 +171,9 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     const { number, exchange } = running;
     const moment = { number, isRunning: isRunning && !isClosed, isReady: isRunning && !isStopping };
     const checked: Checked<Asker, Edge> = await check(exchange, moment).catch((error: unknown) => {
-      report({ event: "system.unexpected", request: number, error });
+      if (!isGone(error, exchange.signal)) {
+        report({ event: "system.unexpected", request: number, error });
+      }
       return { answer: problemOf({ code: "system.unexpected" }, { request: number }) };
     });
     if (running.isBrokenOff) {

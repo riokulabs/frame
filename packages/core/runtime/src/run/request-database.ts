@@ -14,7 +14,7 @@ export interface RequestDatabase {
   /** For an action: it needs a connection of its own, and what it saved has to be there for the next question. */
   renew(): Promise<void>;
   /** From then on, each question rejects. Code can keep what it got, and nobody would check its rights any more. */
-  end(): void;
+  end(): Promise<void>;
 }
 
 export function databaseForRequest(database: Database, signal?: AbortSignal): RequestDatabase {

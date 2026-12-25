@@ -158,5 +158,16 @@ export async function watched(t: TestContext, target?: Server, change = (answer:
   /** What was asked about the rows of the processes, in the order of its arrival. */
   const processes = () => asked(sent, /(?:INSERT INTO|DELETE FROM) sys_process(?: WHERE \w+)?/g);
   const statements = () => sent.reduce((all, piece) => all + statementsIn(piece), 0);
-  return { seen, statements, changes, processes, away, cutAt, holdAt, port: (between.address() as AddressInfo).port };
+  const hasSent = (text: string) => Buffer.concat(sent).includes(text);
+  return {
+    seen,
+    statements,
+    hasSent,
+    changes,
+    processes,
+    away,
+    cutAt,
+    holdAt,
+    port: (between.address() as AddressInfo).port,
+  };
 }

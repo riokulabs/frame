@@ -1,10 +1,12 @@
 // A request that reads asks the database in one transaction, and its rights are those of that transaction.
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import { test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { DatabaseError } from "@unpublished/database";
 import { databaseForRequest } from "../../src/run/request-database.ts";
-import { ana, started } from "../support/app-with-rest.ts";
+import { ana, started, stranger } from "../support/app-with-rest.ts";
+import { get } from "../support/started-app.ts";
 
 const agent = { user: ana, roles: ["agent"], known: ["agent"] };
 
@@ -30,16 +32,16 @@ test("(S) roles are looked up once in a transaction, and again in each new one: 
     database.transaction(workspace, ({ build, run }) =>
       run(build.updateTable("sys_member").set({ state }).where("workspace_id", "=", workspace)),
     );
-  const request = databaseForRequest(database);
-  const asker = (await request.memberOf(ana, workspace)) ?? assert.fail("no member");
-  const bearers = request.bearersOf(asker);
-  const mayAsk = async () => (await request.database.read(workspace, bearers)).length > 0;
+  const own = databaseForRequest(database);
+  const asker = (await own.memberOf(ana, workspace)) ?? assert.fail("no member");
+  const bearers = own.bearersOf(asker);
+  const mayAsk = async () => (await own.database.read(workspace, bearers)).length > 0;
 
   await change("inactive");
   let tries = 0;
   const conflict = new DatabaseError("database.conflict", "Two at once.", { code: "40001" });
   const seen: boolean[] = [];
-  await request.database.read(workspace, async (session) => {
+  await own.database.read(workspace, async (session) => {
     seen.push((await bearers(session)).length > 0);
     tries += 1;
     if (tries === 1) {
@@ -49,16 +51,38 @@ test("(S) roles are looked up once in a transaction, and again in each new one: 
   assert.deepEqual([seen.length, seen.at(-1)], [2, false]);
 
   await change("active");
-  await request.renew();
+  await own.renew();
   assert.equal(await mayAsk(), true);
   await change("inactive");
   const now = performance.now();
   const clock = t.mock.method(performance, "now", () => now + 1000);
   const stillMay = await mayAsk();
   clock.mock.restore(); // The connections need the real one to close.
-  request.end();
+  await own.end();
   await database.close(); // Its transaction has to be over before the test database is removed.
   assert.equal(stillMay, false);
+});
+
+test("when the caller leaves early, no list is asked for, and the log says nothing", async (t) => {
+  const { send, database, workspace, port, holdAt, hasSent, output } = await started(t);
+  await addMember(database, workspace, agent);
+  const before = output.stderr;
+  // While the transaction begins, and while the member is looked up.
+  for (const at of ["READ ONLY", "sys_member_role"]) {
+    const held = holdAt(at);
+    const headers = { Authorization: `Bearer ${ana}` };
+    const caller = request({ host: "127.0.0.1", port, path: "/api/v1/tickets", headers });
+    caller.on("error", () => {}).end();
+    const letGo = await held;
+    caller.destroy();
+    // These connections come after the end of that one, so the app has heard of it when they have their answers.
+    await get(port, "/.ready");
+    await get(port, "/.ready");
+    letGo();
+    assert.equal((await send("GET", "/api/v1/tickets", { as: stranger })).status, 404, at);
+  }
+  assert.equal(hasSent("created_by"), false);
+  assert.equal(output.stderr, before);
 });
 
 test("an edge that lists, acts and lists again finds what it saved, and all that it asks at once has an answer", async (t) => {

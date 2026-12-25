@@ -110,7 +110,10 @@ export async function started(
   const folder = await appWith({ ...files, ...other });
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(join(packages, "public/sdk"), join(folder, "node_modules/@unpublished/sdk"));
-  const { variables, seen, statements, workspaces, name } = await addressFor(t, await migrated(folder));
+  const { variables, seen, statements, hasSent, holdAt, workspaces, name } = await addressFor(
+    t,
+    await migrated(folder),
+  );
   const port = await freePort();
   const secrets = { APP__CORE__APP_KEY: "env:KEY_OF_THE_APP", KEY_OF_THE_APP: secret.join("") };
   const start = async (changed: Variables = {}) => {
@@ -150,6 +153,8 @@ export async function started(
     port,
     seen,
     statements,
+    hasSent,
+    holdAt,
     workspace,
     database,
     send,
