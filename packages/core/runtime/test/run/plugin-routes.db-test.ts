@@ -82,6 +82,10 @@ const files = {
     export const reports = service("reports", ({ data }) => ({ invoices: () => namesIn(data, "invoice") }));
     export const counter = singleton("counter", { create: () => ({ count: 0 }) });
     let inHook;
+    const renamed = async (data, invoice, name) => {
+      await data.invoice.get(invoice, { lock: true });
+      return data.invoice.update(invoice, { name });
+    };
     const all = async ({ data }) => ({
       invoices: await Promise.all((await data.invoice.find({ sort: ["name"] })).records.map(
         async (one) => [one.name, await tried(() => one.margin)])),
@@ -102,12 +106,12 @@ const files = {
       route("GET /survey/hook", { handle: () => inHook }),
       route("GET /survey/numbers", { runsAs: "survey.system", handle: all }),
       route("GET /survey/open", { from: "anyone", runsAs: "survey.system", handle: all }),
-      route("POST /survey/projects", { action: "survey.note.name", writes: ["project"], body: { id: string() },
+      route("POST /survey/projects", { action: "survey.note.name", writes: ["project"], body: { id: id("project") },
         handle: ({ body, data }) => data.project.update(body.id, { name: "Changed" }) }),
       route("POST /survey/invoices", { action: "survey.note.bill", writes: ["invoice"], body: { id: string() },
-        handle: ({ body, data }) => data.invoice.update(body.id, { name: "Changed" }) }),
+        handle: ({ body, data }) => renamed(data, body.id, "Changed") }),
       route("POST /survey/payments", { action: "survey.note.pay", writes: ["invoice"], runsAs: "survey.system", body: { id: string() },
-        handle: ({ body, data }) => data.invoice.update(body.id, { name: "Paid" }) }),
+        handle: ({ body, data }) => renamed(data, body.id, "Paid") }),
       route("POST /survey/questions", { action: "survey.note.ask", writes: [], handle: () => ["asked"] }),
       route("POST /survey/messages", {
         from: signed(signature({ header: "X-Survey", encoding: "hex" }), { secret: "setting:webhookSecret" }),
@@ -225,9 +229,10 @@ test("(S) only the code of a plugin finds what it keeps for itself, whoever else
 test("(S) a route of a plugin that changes something is held to the rights of the plugin inside the transaction too", async (t) => {
   const { send, project, saved } = await company(t);
   const before = await saved();
-  // Ana may read this project and call the route, and the app lets the plugin write projects. But the plugin may not read them.
+  // Ana may read this project and call the route, and the app lets the plugin write projects. But the plugin may not read
+  // them, so for its route there is no such project.
   const refused = await send("POST", "/survey/projects", { as: ana, body: { id: project } });
-  assert.deepEqual(codeOf(refused), [403, "access.denied"]);
+  assert.deepEqual(codeOf(refused), [404, "data.not_found"]);
   assert.deepEqual(await saved(), before);
 });
 
