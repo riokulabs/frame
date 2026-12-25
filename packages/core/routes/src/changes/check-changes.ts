@@ -44,9 +44,27 @@ export const changeKinds = [
   kindFor("remove", () => []),
 ];
 
-export function problemsOfChanges(app: ChangedApp, own: readonly KnownRoute[]): EntryProblem[] {
-  const known = new Map(pluginRoutesIn(app.edges).map((route) => [requestShapeOf(route.address), route]));
-  const ofOwn = new Set(own.filter(({ replaces }) => !replaces).map(({ address }) => requestShapeOf(address)));
+export const isBelowEdge = (address: RouteAddress, above: string): boolean =>
+  above === "/" ? address.parts.length === 0 : isBelow(address, above);
+
+/**
+ * The routes of plugins that the app can replace or remove. One below an address that a plugin answers by itself is none:
+ * a change there is for what already answers. Otherwise it would hit the wrong one, and what the app closed stayed open.
+ */
+export const replaceableIn = (routes: readonly KnownRoute[], edges: ChangedApp["edges"]): readonly PluginRoute[] =>
+  routes.flatMap(({ plugin, name, address }) =>
+    plugin === undefined || edges.some((edge) => isBelowEdge(address, edge.address)) ? [] : { plugin, name, address },
+  );
+
+export function problemsOfChanges(app: ChangedApp, routes: readonly KnownRoute[]): EntryProblem[] {
+  // Those that a plugin brings as routes, and those that it answers by itself.
+  const brought = replaceableIn(routes, app.edges);
+  const isBrought = new Set(brought.map(({ address }) => requestShapeOf(address)));
+  const known = new Map(
+    [...pluginRoutesIn(app.edges), ...brought].map((route) => [requestShapeOf(route.address), route]),
+  );
+  const own = routes.filter(({ replaces, plugin }) => !replaces && plugin === undefined);
+  const ofOwn = new Set(own.map(({ address }) => requestShapeOf(address)));
   const placed: { readonly entry: ChangeEntry; readonly address: RouteAddress }[] = [];
   const problems = app.changes.flatMap((entry): EntryProblem[] => {
     const result = readRouteAddress(entry.name, true);
@@ -57,7 +75,7 @@ export function problemsOfChanges(app: ChangedApp, own: readonly KnownRoute[]): 
     placed.push({ entry, address: result.address });
     const isThere = known.has(requestShapeOf(result.address));
     return isThere
-      ? wrongExtend(entry, result.address)
+      ? wrongExtend(entry, result.address, isBrought.has(requestShapeOf(result.address)))
       : [notThere(entry, result.address, { app, known, isOwn: ofOwn.has(requestShapeOf(result.address)) })];
   });
   return [...problems, ...inTheWay(placed)];
@@ -105,7 +123,7 @@ function notThere(
   );
 }
 
-export const isBelow = ({ parts }: Pick<RouteAddress, "parts">, above: string): boolean =>
+const isBelow = ({ parts }: Pick<RouteAddress, "parts">, above: string): boolean =>
   above
     .split("/")
     .filter(Boolean)
@@ -114,12 +132,16 @@ export const isBelow = ({ parts }: Pick<RouteAddress, "parts">, above: string): 
       return part !== undefined && "word" in part && part.word === word;
     });
 
-function wrongExtend(entry: ChangeEntry, { method }: RouteAddress): EntryProblem[] {
+function wrongExtend(entry: ChangeEntry, { method }: RouteAddress, isBrought: boolean): EntryProblem[] {
   const { definition } = entry;
   if (definition.kind !== "extend") {
     return [];
   }
   const name = safeText(entry.name);
+  if (isBrought) {
+    const message = `extend stands at ${name}, which is a route that a plugin brings. That cannot be done yet.`;
+    return [problem("route.invalid", entry, message, "take it out, or write a route of your own with replace.")];
+  }
   if (!readingMethods.includes(method)) {
     const message = `extend stands at ${name}, which changes something. That cannot be done yet.`;
     return [problem("route.invalid", entry, message, "take it out, or write a route of your own with replace.")];

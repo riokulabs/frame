@@ -14,6 +14,8 @@ type Kinds<App> = readonly EntryKind<unknown, unknown, App>[];
 export interface ExportedValue {
   readonly file: string;
   readonly value: unknown;
+  /** If `value` is a copy. */
+  readonly original?: unknown;
 }
 
 export interface RegistryOptions<App> {
@@ -65,7 +67,8 @@ export function entriesIn<Exported extends ExportedValue>(
     } else if (!entries.has(value)) {
       // One that two files export is still one.
       const name = storedText(value, property) ?? "";
-      entries.set(value, { kind, name, owner, file, definition: value });
+      const { original } = exported;
+      entries.set(value, { kind, name, owner, file, definition: value, ...(original !== undefined && { original }) });
     }
   }
   return { entries: [...entries.values()], others };

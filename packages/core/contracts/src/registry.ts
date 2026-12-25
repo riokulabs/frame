@@ -11,6 +11,8 @@ export interface RegistryEntry<Definition = unknown> {
   readonly file: string;
   /** What the `define` function of the kind gave. Nobody has checked it before `check`. */
   readonly definition: Definition;
+  /** What the code of a plugin holds itself, where `definition` is a copy of it. */
+  readonly original?: unknown;
 }
 
 export interface EntryProblem {
