@@ -36,6 +36,7 @@ export {
   type MadeToken,
   makeTokenStore,
   type NewToken,
+  readSecret,
   readTokenKey,
   type StopToken,
   stopTokenWith,
