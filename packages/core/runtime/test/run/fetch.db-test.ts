@@ -92,7 +92,7 @@ test("the cookie that signing in gives makes the next request somebody, and sign
   assert.deepEqual(await ask(door, {}), [401, "auth.required"]);
 });
 
-test("(S) the cookie has a seal, and one from before there were seals still counts", async (t) => {
+test("(S) the secret in the cookie decides who is there, and a seal that fits no key signs nobody out and lets nobody in", async (t) => {
   const { browser, user, cookies: ofBrowser } = await opened(t);
   const ask = await browser(office);
   const cookies = ofBrowser();
@@ -102,7 +102,9 @@ test("(S) the cookie has a seal, and one from before there were seals still coun
   const secret = /^(.+)\.[\w-]{22}$/u.exec(sealed)?.[1] ?? assert.fail("no seal");
   for (const [value, answer] of [
     [secret, [404, "workspace.not_found"]],
-    [`${secret}.${"A".repeat(22)}`, [401, "auth.required"]],
+    [`${secret}.${"A".repeat(22)}`, [404, "workspace.not_found"]], // Its key can have ended.
+    [`${secret.slice(0, -4)}AAAA.${sealed.slice(-22)}`, [401, "auth.required"]],
+    [`AAAA${sealed}`, [401, "auth.required"]],
     [sealed, [404, "workspace.not_found"]],
   ] as const) {
     cookies.set(name, value);

@@ -2,17 +2,20 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Asker } from "@unpublished/access";
 import { type Database, DatabaseError, type FoundToken, findToken } from "@unpublished/database";
-import { readSecret } from "./secret.ts";
+import type { TokenKeys } from "./key-ring.ts";
+import { isInForm, readSecret } from "./secret.ts";
 
 export type TokenAnswer =
   | { readonly kind: "token"; readonly asker: Asker; readonly workspaceId: string }
   | { readonly code: "auth.required" | "auth.principal_inactive" | "auth.token_ended" | "system.busy" };
 
 /** The first check that fails is the answer. Nothing is kept for the next request, also not that a text was wrong. */
-export async function whoAsks(database: Database, key: Uint8Array, text: string): Promise<TokenAnswer> {
-  const secret = readSecret(text, key);
+export async function whoAsks(database: Database, keys: TokenKeys, text: string): Promise<TokenAnswer> {
+  await keys.ready();
+  const secret = readSecret(text, keys.counting);
   if (secret === undefined) {
-    return { code: "auth.required" };
+    // It can be a good one with a key that this server could not read yet. Its program could throw it away.
+    return { code: keys.isOld && isInForm(text) ? "system.busy" : "auth.required" };
   }
   const { workspaceId } = secret;
   const found = await lookUp(database, workspaceId, secret.id);

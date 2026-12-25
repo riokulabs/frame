@@ -11,6 +11,7 @@ import { everythingIn } from "../save/support/everything.ts";
 import { provenIn } from "../save/support/proven.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { addToken, ana, future, past, time, token } from "./support/add-token.ts";
+import { fixedKeys } from "./support/fixed-keys.ts";
 
 const key = new Uint8Array(32).fill(1);
 
@@ -19,7 +20,7 @@ test(`${engine}: RFC 39 rule 1: the database takes every secret that is made, an
   const { database } = await databaseFor(t, model);
   const made = Array.from({ length: 1000 }, () => makeSecret(acme, key));
   await database.transaction(acme, (session) => addToken(session, { secrets: made.map((one) => ({ made: one })) }));
-  const { whoAsks } = makeTokenStore(database, key);
+  const { whoAsks } = makeTokenStore(database, fixedKeys(key));
   for (const { text } of made) {
     const asker = { kind: "token", token, member: ana, scope: "everything" };
     assert.deepEqual(await whoAsks(text), { kind: "token", asker, workspaceId: acme });
@@ -36,7 +37,7 @@ async function desk(t: TestContext, { state = "active", more = 0 } = {}) {
   const other = await openDatabase(options);
   t.after(() => other.close(AbortSignal.timeout(2000)));
   await database.transaction(acme, (session) => addToken(session, { state, endsAt: past, secrets: [] }));
-  const store = makeTokenStore(database, key);
+  const store = makeTokenStore(database, fixedKeys(key));
   let commits = 0;
   /** The IDs of each action are its own. */
   const beginIn = (session: Session) => {
@@ -96,7 +97,7 @@ test(`${engine}: RFC 39 rules 12 to 15 and 35: a token is saved with an entry at
   // The time is that of the database, and not the one with which the action began.
   assert.ok(madeAt !== now && Math.abs(Date.parse(madeAt) - Date.now()) < 60_000, madeAt);
   assert.equal(Date.parse(endsAt) - Date.parse(madeAt), 7_776_000_000);
-  const { id: secretId, hash, start } = readSecret(secret, key) ?? assert.fail("It is no secret.");
+  const { id: secretId, hash, start } = readSecret(secret, [key]) ?? assert.fail("It is no secret.");
   assert.deepEqual(sys_token_secret, [
     {
       workspace_id: acme,

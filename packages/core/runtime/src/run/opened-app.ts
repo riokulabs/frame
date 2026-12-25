@@ -4,8 +4,8 @@ import type { Asker } from "@unpublished/access";
 import type { Runner } from "@unpublished/actions";
 import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
-import { makeTokenStore, readTokenKey } from "@unpublished/data";
-import { type Database, keyOf, newIdAt, openDatabase } from "@unpublished/database";
+import { makeTokenStore, TokenKeyRing } from "@unpublished/data";
+import { type Database, keyOf, newIdAt, openDatabase, tokenKeysOf } from "@unpublished/database";
 import type { ShownError } from "../observe/observe.ts";
 import { type AppParts, type OpenOptions, partsOn, type RunningServices, servicesOf, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
@@ -145,7 +145,13 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
   const secrets = new Map<string, string>(); // By the ID of the member.
   const servers = new Map<string, AppServer>();
   const clock: AppClock = { isRight: true, now, ready: () => undefined };
-  let tokenKey: Promise<Uint8Array> | undefined;
+  // One for all servers. Nothing renews it beside the requests, so it reads again by itself when it is old.
+  const tokenKeys = new TokenKeyRing(
+    (isFirst) => tokenKeysOf(database, isFirst),
+    () => {},
+  );
+  const tokens = makeTokenStore(database, tokenKeys);
+  let started: Promise<void> | undefined;
   let latest = Number.NEGATIVE_INFINITY;
   /** Where the clock is set back, no place becomes free. */
   const countedAt = () => {
@@ -153,13 +159,13 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
     return latest;
   };
   const serverFor = async (workspaceId: string): Promise<AppServer> => {
-    tokenKey ??= readTokenKey(database);
-    const key = await tokenKey;
+    started ??= tokenKeys.start();
+    await started;
     const known = servers.get(workspaceId);
     if (known !== undefined) {
       return known;
     }
-    const open = { database, workspaceId, clock, markKeys, tokenKey: key, tokens: makeTokenStore(database, key) };
+    const open = { database, workspaceId, clock, markKeys, tokenKeys, tokens };
     const made = serve(app, open, reporterFor(options), {
       ...{ services, countedAt, inDevelopment: false },
       ...(newIds && { newIds }),

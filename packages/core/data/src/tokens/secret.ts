@@ -44,20 +44,24 @@ export function secretOf(
 }
 
 /** Nothing if this app made no such text. It can still have ended, or have been stopped. */
-export function readSecret(text: unknown, key: Uint8Array): Secret | undefined {
-  checkKey(key);
-  // The length first, so that a long text costs nothing.
-  if (typeof text !== "string" || text.length !== length || !form.test(text)) {
+export function readSecret(text: unknown, keys: readonly Uint8Array[]): Secret | undefined {
+  keys.forEach(checkKey);
+  if (!isInForm(text)) {
     return undefined;
   }
   const written = text.slice(prefix.length);
   const bytes = Buffer.from(written, "base64url");
   const front = bytes.subarray(0, sealedBytes);
   // Two bits of the last character mean nothing, so four texts have the same bytes (rule 3).
-  return bytes.toString("base64url") === written && timingSafeEqual(bytes.subarray(sealedBytes), sealOf(front, key))
+  const seal = bytes.subarray(sealedBytes);
+  return bytes.toString("base64url") === written && keys.some((key) => timingSafeEqual(seal, sealOf(front, key)))
     ? described(text, front)
     : undefined;
 }
+
+/** Whether it can be a token of some app. The length first, so that a long text costs nothing. */
+export const isInForm = (text: unknown): text is string =>
+  typeof text === "string" && text.length === length && form.test(text);
 
 const described = (text: string, front: Buffer): Secret => ({
   id: idOf(front.subarray(0, idBytes)),
