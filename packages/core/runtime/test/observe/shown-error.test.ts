@@ -95,6 +95,10 @@ test("shows a code only if it is one of ours and its own property", () => {
   assert.equal(show(own).code, "plugin.not_running");
   // A plugin may use a code of ours. Nothing else of its error is shown.
   assert.deepEqual(show(errorAt([], word, { code: "request.body_used" })), { code: "request.body_used", ...unknown });
+  assert.deepEqual(show(errorAt([], word, { code: "service.not_offered" })), {
+    code: "service.not_offered",
+    ...unknown,
+  });
   assert.deepEqual(show(errorAt([], word, { code: "settings.missing", detail: word })), {
     code: "settings.missing",
     ...unknown,

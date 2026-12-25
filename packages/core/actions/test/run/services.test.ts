@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ActionContext, defineAction, type ServiceDefinition, service, serviceKind } from "@unpublished/contracts";
+import { hook, open, outcomeOf, sent } from "../support/before-hooks.ts";
 import { appOf, codeOf } from "../support/runner.ts";
 
 const servicesOf = (...services: ServiceDefinition[]) =>
@@ -38,18 +39,26 @@ test("each try of an action has a service of its own, which writes in its transa
   assert.deepEqual(titles, ["a 1", "b 2"]);
 });
 
-test("a service that a before hook uses cannot write, and what its action does not name it cannot write either", async () => {
-  const notes = service("notes", ({ data }) => ({
-    add: () => data.note.create({ title: "a" }),
-    task: () => data.task.create({ title: "a" }),
+test("a service that a before hook uses reads what the hook may read, and cannot write", async () => {
+  const titles = service("titles", ({ data }) => ({
+    async of(note: string) {
+      return (await data.note.get(note)).title;
+    },
+    change: (note: string) => data.note.update(note, { title: "changed" }),
   }));
-  const services = servicesOf(notes);
-  const hook = { id: "app.guard", on: "note.odd", at: "before", run: (ctx: ActionContext) => ctx.use(notes).add() };
-  const quiet = [actionOf(async () => ({}))];
-  const hooked = appOf({ definitions: quiet, more: { services, hooks: [{ owner: "app", hook }] } });
-  assert.equal(codeOf(await hooked.run("note.odd", {})), "action.hook_failed");
-  const tasks = [actionOf(async (ctx) => (await ctx.use(notes).task()) && {})];
-  const app = appOf({ definitions: tasks, more: { services } });
+  const more = { services: servicesOf(titles) };
+  const reads = hook("app.a", async ({ use }) => ({ input: { ...sent, title: await use(titles).of(open) } }));
+  assert.deepEqual((await outcomeOf([reads], { more })).titles, ["title of 1"]);
+  const writes = hook("app.a", async ({ use }) => void (await use(titles).change(open)));
+  const { code, reports } = await outcomeOf([writes], { more });
+  const text = "app.a is a before hook, which only reads. It cannot use ctx.data.note.update.";
+  assert.deepEqual([code, reports], ["action.hook_failed", [["app.a", text]]]);
+});
+
+test("a service cannot write what the action that uses it does not name", async () => {
+  const tasks = service("tasks", ({ data }) => ({ add: () => data.task.create({ title: "a" }) }));
+  const code = async (ctx: ActionContext) => (await ctx.use(tasks).add()) && {};
+  const app = appOf({ definitions: [actionOf(code)], more: { services: servicesOf(tasks) } });
   assert.equal(codeOf(await app.run("note.odd", {})), "action.undeclared");
-  assert.deepEqual([hooked.data.saved, app.data.saved], [[], []]);
+  assert.deepEqual(app.data.saved, []);
 });

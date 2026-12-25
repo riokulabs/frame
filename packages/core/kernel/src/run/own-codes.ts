@@ -8,6 +8,7 @@ import type {
   ResolveCode,
   RunCode,
   SafetyCode,
+  ServiceError,
   SettingsCode,
 } from "@unpublished/contracts";
 
@@ -20,6 +21,7 @@ type OwnCode =
   | ResolveCode
   | SafetyCode
   | RunCode
+  | ServiceError["code"]
   | SettingsCode
   /** The program around the app has read the body of a request before the app. */
   | "request.body_used";
@@ -68,6 +70,9 @@ const codes: Record<OwnCode, true> = {
   "request.body_used": true,
   "server.stop_failed": true,
   "security.unsafe_start": true,
+  "service.circular": true,
+  "service.invalid": true,
+  "service.not_offered": true,
   "settings.file_not_loaded": true,
   "settings.invalid_value": true,
   "settings.missing": true,
