@@ -31,7 +31,8 @@ export interface ActionRequest {
 
 /**
  * The function of a route that changes records. It comes with the request, and the catalog has none for this action. So no
- * other way to an action can run it. If it gives a failure, nothing is saved. `answer` is what a repeat gets, as a text.
+ * other way to an action can run it. If it gives a failure, nothing is saved. `answer` is what a repeat gets, as a
+ * text. Without it, a repeat hears that it cannot be shown again.
  */
 export type RouteFunction = (
   ctx: ActionContext,

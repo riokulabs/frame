@@ -29,7 +29,7 @@ const messages = {
   "request.in_progress": "The first request with this repeat key is still running.",
   "request.key_reused": "This repeat key belongs to a request that sent something else.",
   "request.replay_unavailable":
-    "This was done with the first request. Its answer had a secret, which is shown only once. The secret can be replaced.",
+    "This was done with the first request, and its answer cannot be shown again. A secret in it can be replaced.",
   "input.invalid": "The input does not fit the action.",
   "data.not_found": "There is no such record.",
   "data.version_required": "This replaces a value, so it needs the version that you have seen.",

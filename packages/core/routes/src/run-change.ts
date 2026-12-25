@@ -52,9 +52,12 @@ export async function runChange(
       changes.check(made);
       answer = made;
       // Whoever hears "no" has to know that nothing has changed.
-      return made.status >= 400
-        ? { ok: false, code: saidNo, message: "" }
-        : { ok: true, ...(changes.isRepeatable && { answer: JSON.stringify(made) }) };
+      if (made.status >= 400) {
+        return { ok: false, code: saidNo, message: "" };
+      }
+      // A cookie can be a secret, such as a sign-in, and no secret is kept.
+      const isKept = changes.isRepeatable && made.headers["set-cookie"] === undefined;
+      return { ok: true, ...(isKept && { answer: JSON.stringify(made) }) };
     } catch (error) {
       unsendable = { error };
       return { ok: false, code: "system.unexpected", message: "" }; // Nobody hears this: the error itself is thrown below.

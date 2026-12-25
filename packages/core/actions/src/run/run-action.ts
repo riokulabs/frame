@@ -76,8 +76,8 @@ export async function runAction(world: World, given: ActionRequest, ofRoute?: Ro
     const repeat = repeatOf(request, checked, now);
     const call = { world, request, action, seen: checked.seen, makeId, now, watch: makeWatch(world) };
     const run = () => runOnce({ ...call, ...(ofRoute && { ofRoute }), ...(repeat && { repeat }) }, asking, checked);
-    const { values } = checked;
-    return await onlyOnce(run, repeat && savedAnswer(world, { values, request, action, asking }, repeat));
+    const asked = { values: checked.values, request, action, asking, isOfRoute: ofRoute !== undefined };
+    return await onlyOnce(run, repeat && savedAnswer(world, asked, repeat));
   } catch (error) {
     return error instanceof Ended ? error.answer : outside(world, action, error);
   }
@@ -300,7 +300,7 @@ function tries(
       return claimed;
     }
     const answer = await oneTry(attempt, look);
-    await attempt.saveAnswer(repeat.key, keptOf(action, answer));
+    await attempt.saveAnswer(repeat.key, keptOf(action, answer, ofRoute !== undefined));
     return answer;
   };
 }

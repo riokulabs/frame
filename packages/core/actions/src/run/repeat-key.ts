@@ -4,6 +4,7 @@ import type { CatalogAction, Checked, Json } from "@unpublished/contracts";
 import type { RequestKey } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
 import { type ActionAnswer, type ActionFailure, cutFor, failure } from "./answer.ts";
+import { namesIn, readBy } from "./names.ts";
 import type { ActionRequest, World } from "./perform.ts";
 import { isOfToken } from "./token-actions.ts";
 
@@ -42,17 +43,17 @@ export function repeatOf(request: ActionRequest, { values, seen }: Sent, now: st
 interface Kept {
   readonly output: Readonly<Record<string, Json>>;
   readonly hidden: boolean;
-  /** The output had a secret, which is shown only once. */
-  readonly hadSecret: boolean;
+  /** The answer had a secret, or a route said that it is not to be kept. */
+  readonly isShownOnce: boolean;
 }
 
 export function keptOf(
   action: CatalogAction,
   { output, hidden }: Pick<Extract<ActionAnswer, { readonly ok: true }>, "output" | "hidden">,
+  isOfRoute: boolean,
 ): Json {
-  const { secret, ...others } = output;
-  const hadSecret = isOfToken(action) && secret !== undefined;
-  return { output: hadSecret ? others : output, hidden, hadSecret } as unknown as Json;
+  const isShownOnce = isOfRoute ? output["answer"] === undefined : isOfToken(action) && output["secret"] !== undefined;
+  return { output: isShownOnce ? {} : output, hidden, isShownOnce } as unknown as Json;
 }
 
 /** Finds the answer to an earlier request with the same key. With `wait`, it waits for one that is still running. */
@@ -67,7 +68,9 @@ export const savedAnswer =
       action,
       asking,
       values,
+      isOfRoute,
     }: Pick<Checked, "values"> & {
+      readonly isOfRoute: boolean;
       readonly request: ActionRequest;
       readonly action: CatalogAction;
       readonly asking: readonly Principal[];
@@ -82,8 +85,10 @@ export const savedAnswer =
     if (found.inputHash !== inputHash) {
       return failure("request.key_reused");
     }
-    const { output, hidden, hadSecret } = found.answer as unknown as Kept;
-    if (hadSecret) {
+    const { output, hidden, isShownOnce } = found.answer as unknown as Kept;
+    // Nobody knows what in the answer of a route is of which record. So it is shown as a whole, or not at all.
+    const named = isOfRoute ? readBy(namesIn(action, values), action, asking) : [];
+    if (isShownOnce || (named.length > 0 && (await data.missing(workspaceId, named)).length > 0)) {
       return failure("request.replay_unavailable");
     }
     const sight = { changes: [], read: data.read(workspaceId, asking), isSaved: true };

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ActionContext, type ActionDefinition, defineAction, id, state, string } from "@unpublished/contracts";
 import { hook } from "../support/before-hooks.ts";
-import { type AppOptions, appOf, codeOf } from "../support/runner.ts";
+import { type AppOptions, ana, appOf, codeOf } from "../support/runner.ts";
 
 const task = "0197f0c2-0000-7000-8000-000000000001";
 const title = { title: string() };
@@ -88,4 +88,26 @@ test("whoever would hear a refusal, or that nobody knows the outcome, gets the a
   };
   const { app, answer } = make({ more: { hooks: [hook("app.no", refusing, { on: "note.make" })] } });
   assert.deepEqual(await answer, { ok: true, output: { title: "a" }, hidden: false, repeated: true });
+});
+
+test("(S) the answer of a route is given again only to whoever may still read each record that the request names", async () => {
+  let isHidden = false;
+  const input = { task: id("task") };
+  const { runner } = appOf({
+    ...{ there: [{ collection: "task", id: task }], shows: () => !isHidden },
+    definitions: [makes((async () => ({})) as never, { input, output: {} })],
+    more: { byRoute: new Set(["note.make"]), run: new Map() },
+  });
+  const request = { workspaceId: "A", asker: ana, cause: "request", action: "note.make" } as const;
+  const ask = (more: string, answer?: string) =>
+    runner.runRoute({ ...request, input: { task }, key: more }, async () => ({ ok: true, ...(answer && { answer }) }));
+  assert.equal((await ask("k1", "marked")).ok, true);
+  assert.deepEqual(await ask("k1"), { ok: true, output: { answer: "marked" }, hidden: false, repeated: true });
+  // This one said that its answer is not to be kept.
+  assert.equal((await ask("k2")).ok, true);
+  assert.equal(codeOf(await ask("k2")), "request.replay_unavailable");
+  isHidden = true;
+  const refused = await ask("k1");
+  assert.equal(codeOf(refused), "request.replay_unavailable");
+  assert.doesNotMatch(JSON.stringify(refused), /marked/u);
 });

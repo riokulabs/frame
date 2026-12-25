@@ -10,6 +10,7 @@ import {
   type ReadCollection,
   type RouteDefinition,
   refuse,
+  reply,
   route,
   type StandardSchema,
   string,
@@ -300,6 +301,30 @@ test("(S) a route that changes records reads the body only for whoever may do th
   // Its code gave the same answer, but nobody knows whether the change was saved.
   ended = { ok: false, code: "system.outcome_unknown", message: "Look first" };
   await assert.rejects(run(rename, at, member({ changes }), bodyOf({ name: "A" })), refusedWith(ended.code));
+});
+
+test("(S) for a repeat, the answer of a route is kept as it was sent, but never one that sets a cookie", async () => {
+  const kept: unknown[] = [];
+  const changes: RouteCaller["changes"] = {
+    refusalFor: async () => undefined,
+    isRepeatable: true,
+    check: () => {},
+    async run(_action, _input, change) {
+      kept.push(await change({} as ActionContext, {}));
+      return { ok: true, output: {}, hidden: false, repeated: false };
+    },
+  };
+  for (const headers of [{ "x-note": "a" }, { "set-cookie": "s=marked" }]) {
+    const enter = route("POST /enter", {
+      writes: ["project"],
+      action: "project.enter",
+      handle: () => reply("in", { headers }),
+    });
+    await run(enter, ["POST", "/enter"], member({ changes }), nothingSent);
+  }
+  const [{ answer = "" }, withCookie] = kept as [{ answer?: string }, object];
+  assert.deepEqual([JSON.parse(answer).body, JSON.parse(answer).headers["x-note"]], ["in", "a"]);
+  assert.deepEqual(withCookie, { ok: true });
 });
 
 test("a route that only reads can refuse with a sentence of its own", async () => {
