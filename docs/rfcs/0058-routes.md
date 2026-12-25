@@ -196,6 +196,17 @@ Looking up a cookie or a token is one statement more. So is each further questio
 | How long may an answer take?                  | 30 seconds until it begins, or as the route says. Then as long as it needs                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | May a plugin open a route to everybody?       | Only after the app names the address in its configuration                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
+## Changing a route of a plugin
+
+- **`extend`, `replace` and `remove` take an address that a plugin answers,** such as the generated ones of `rest`. For a route of the app itself, the problem at the start says to change the route.
+- **The plugin says which addresses it has,** each with its method, in `describe` ([RFC 36](./0036-answering-requests.md)). The app asks for them once when it is prepared. An address that is not among them stops the start, and the problem names the nearest one.
+- **`after` gets `answer`, the value of the JSON that this caller would get,** beside `params`, `query`, `data` and `use`. `data` only reads, with the rights of the caller. For an answer without JSON, `answer` is `undefined`.
+- **What `after` returns takes the place of the value.** Status and headers stay as they were, also `ETag`, because it names the version of the record and not the text. With `reply(value, { status, headers })`, what is given there is changed too. If it returns nothing, the answer stays as it was, as for a rule ([RFC 60](./0060-around.md)).
+- **`after` runs only for an answer below 400.** A refusal comes out as it was. If `after` refuses or throws, that is the answer.
+- **With several, each gets what the one before it left,** in the order of their paths. The rules around the address see the answer after all of them.
+- **`extend` is for `GET` and `QUERY` until the slice for changes.** At any other address, the app does not start, and says so. A generated change is answered by the plugin after it was saved, and `after` has to run before that.
+- **A replaced address is a route of the app like any other:** its own `from`, `roles`, body and limits, and the rules around it. Nothing of the old one counts any more. It is found before the plugin, and so is a removed one, which answers 405 with the methods that are left, or 404. A fixed word of the plugin comes before a parameter: `/invoices/.query` never goes to a change of `/invoices/:id`.
+
 ## Signed messages
 
 - **`signed(scheme, { secret })` takes one of three schemes.** `stripe` is the one of Stripe. `standardWebhooks` is that of [Standard Webhooks](https://www.standardwebhooks.com), which many senders use: HMAC-SHA-256 with a `whsec_` secret. For everybody else, `signature` describes it as data:
@@ -218,6 +229,9 @@ Looking up a cookie or a token is one statement more. So is each further questio
 - **A header of `stripe` or `standardWebhooks` can have several signatures,** because these senders sign with the old and the new secret while one is replaced. Each is compared, always in constant time, and one that is right is enough. A header of `signature` has one value.
 - **Missing, wrong, too old and signed with another secret get the same answer,** 401 with `auth.required`. The log says which it was, without the secret and without the body.
 - **A signed route with `writes` has to say `once`,** or `once: false` if each message counts by itself. Without either, the app does not start.
+- **With `writes`, the role in `runsAs` needs the right to the action,** as `allow("invoice.receivePayment")`, on a signed route and on an open one. Nobody else is there who could have it. Without it, the app does not start. So the restrictions and conditions on this action hold as for everybody. On a route for members, the caller needs that right, and the role does not.
+- **A message with an ID that came before is a repeat, whatever else stands in it.** Some senders change a part when they send it again, such as the number of tries. So `request.key_reused` does not exist here.
+- **The IDs are kept for the route and the company, and for no role.** Otherwise every message would count again after the role got another name.
 - **`once` needs `writes`,** also if a route only puts a job into the queue. The ID is saved with the change, so there is no moment in which a message is remembered and its work is lost, or the other way round. A signed route without `writes` that says `once` does not start. What such a message does outside of the app, such as ordering a parcel, belongs into a job that the route enqueues.
 - **`once` gives a text of 1 to 190 characters.** Anything else is `request.invalid`, and nothing is saved. So a message without an ID is never taken for the one before it, and the sender sees that it did not arrive.
 - **`workspace` and `once` get the `body` and the `id` of the scheme,** and nothing else: no other header, no `params` and no `query`. What is not signed can be changed by whoever sends an old message again, such as the delivery number of GitHub. The address is not signed either: a message for `/hooks/acme/github` could be sent to `/hooks/birch/github`, and would be saved at Birch.
@@ -242,7 +256,7 @@ Looking up a cookie or a token is one statement more. So is each further questio
 | 4   | Actions and hooks move to the registry. `data.invoice` replaces `data("invoice")`                          |
 | 5   | `writes`, with two transactions and a record that is read once                                             |
 | 6   | `signed`, `workspace`, `once`, `runsAs`, and the limit for open routes                                     |
-| 7   | `extend`, `replace`, `remove`, and routes of plugins                                                       |
+| 7   | `extend` for reading, `replace`, `remove`. Then `extend` for changes, and routes of plugins                |
 | 8   | `listener`, and tests inside Hono, Express and Next.js                                                     |
 
 Each slice brings its part of the invoicing example and its test tools. **Not tried yet:** Hono, Express, Next.js, and how much time the limits for the database save. The types of `route` were compiled with TypeScript 7.
@@ -250,3 +264,4 @@ Each slice brings its part of the invoicing example and its test tools. **Not tr
 ## Changes
 
 - 2026-12-25, signed messages: the schemes, the 5 minutes, what `once` may give, when the rules run, and whose right counts for a record in the address.
+- 2026-12-25, `extend`, `replace` and `remove`: what `after` gets and gives, and which addresses there are. Signed messages: the right to the action, and what counts as a repeat.
