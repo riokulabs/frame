@@ -17,6 +17,8 @@ export interface RequestDatabase {
   bearersOf(asker: Asker): BearersIn;
   /** What an action asks before it begins, with a `store` on this database. */
   beforehand(store: Store, at: { readonly workspaceId: string; readonly asker: Asker }): Beforehand;
+  /** Whether this failed only because the caller is gone. Nobody waits for the answer then, and it is no fault of the app. */
+  isBecauseLeft(error: unknown): boolean;
   /** For an action: it needs a connection of its own, and what it saved has to be there for the next question. */
   renew(): Promise<void>;
   /** From then on, each question rejects. Code can keep what it got, and nobody would check its rights any more. */
@@ -36,10 +38,11 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
     known.set(session, { asker, bearers });
     return bearers;
   };
+  /** The server knows this reason, whatever failed because of it. */
+  const callerLeft = () => new CallerLeft("The caller is gone.", { cause: signal?.reason });
   const unlessLeft = <T>(question: Promise<T>): Promise<T> =>
     question.catch((error: unknown) => {
-      // The server knows this reason, whatever failed because of it.
-      throw signal?.aborted ? new CallerLeft("The caller is gone.", { cause: signal.reason }) : error;
+      throw signal?.aborted ? callerLeft() : error;
     });
   return {
     database: {
@@ -77,8 +80,15 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
           return { ...collection, get: (...asked) => unlessLeft(collection.get(...asked)) };
         };
       },
-      end: renew,
+      async end() {
+        await renew();
+        // The last question may have had its answer all the same. Without this, an action would begin for nobody.
+        if (signal?.aborted) {
+          throw callerLeft();
+        }
+      },
     }),
+    isBecauseLeft: (error) => signal?.aborted === true && error === signal.reason,
     renew,
     end,
   };

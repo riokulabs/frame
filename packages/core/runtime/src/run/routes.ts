@@ -129,7 +129,7 @@ function onceForEach(warn: RouteOptions["warn"]): RuledRun["keepingIgnored"] {
 
 /** What one request reaches in the database. */
 interface RequestRecords extends RequestDatabase {
-  readonly read: ReturnType<typeof makeRecordStore>["read"];
+  readonly store: ReturnType<typeof makeRecordStore>;
 }
 
 function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => RequestRecords {
@@ -137,7 +137,7 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
   const options = { model, tables: tablesFor(app, database.engine), access: app, catalog: actions.catalog };
   return perRequest((signal) => {
     const request = databaseForRequest(database, signal);
-    return { ...request, read: makeRecordStore(request.database, options).read };
+    return { ...request, store: makeRecordStore(request.database, options) };
   });
 }
 
@@ -188,7 +188,7 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
         statusOf: (code) => statusOf(code).status,
         failed(error, rule) {
           const { failure, isFault, known } = whatFailed(error);
-          if (isFault) {
+          if (isFault && !records?.isBecauseLeft(error)) {
             const name = rule && { rule: ruleInLog(rule) };
             report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
           }
@@ -243,17 +243,14 @@ function changesOf(
   { repeatKey: key, check, run }: Pick<RouteRequest, "repeatKey" | "check" | "run">,
 ): RouteChanges {
   const from = { workspaceId, asker, cause: "request" } as const;
+  // The right, the key and the named records are asked for in the transaction that the request has already.
+  const before = records.beforehand(records.store, { workspaceId, asker });
   return {
-    async refusalFor(action) {
-      // The runner takes a connection of its own. A request holds only one at a time.
-      await records.renew();
-      return runner.refusalFor({ ...from, action });
-    },
+    refusalFor: (action) => runner.refusalFor({ ...from, action }, before),
     run: (action, input, change) =>
-      run(action, () => runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change)),
+      run(action, () => runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change, before)),
     async savedFor(action, input) {
-      await records.renew(); // As for the right.
-      const saved = await runner.savedFor({ ...from, action, input, ...(key !== undefined && { key }) });
+      const saved = await runner.savedFor({ ...from, action, input, ...(key !== undefined && { key }) }, before);
       // As at every repeat: whoever is broken off after this must not hear that nothing was saved.
       return saved?.ok ? run(action, async () => saved) : saved;
     },
@@ -265,7 +262,7 @@ function changesOf(
 function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): Omit<RouteCaller, "changes"> {
   const bearers = records.bearersOf(asker);
   const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> =>
-    reached(question(records.read(workspaceId, bearers)(name)));
+    reached(question(records.store.read(workspaceId, bearers)(name)));
   const collectionOf = (name: string): ReadCollection => ({
     get: (id, options) => ask(name, (collection) => collection.get(id, options)),
     find: (question, options) => ask(name, (collection) => collection.find(question, options)),
