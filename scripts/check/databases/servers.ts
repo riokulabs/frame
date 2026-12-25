@@ -146,8 +146,39 @@ const serverOptions = (name: string, kind: Kind) => [
   ...kind.command,
 ];
 
+/**
+ * podman chooses a free port, and takes it only a moment later. Another program can be faster. Only the programs that podman
+ * uses for this count: a server says such a thing too, of a port in its container.
+ */
+const portTaken = /\b(?:rootlessport|pasta)\b.*address already in use/i;
+const mostStarts = 3;
+
+/** Within `seconds`, also if it takes a second container because the port of the first one was just taken. */
+export async function start(
+  program: string,
+  kind: Kind,
+  seconds: number,
+  report: (line: string) => void,
+): Promise<Started> {
+  const end = performance.now() + seconds * 1000;
+  for (let count = 1; ; count += 1) {
+    const started = await startOnce(program, kind, { seconds, end });
+    const { result } = started;
+    // Any other reason is one that somebody has to see.
+    if (!("problem" in result) || !portTaken.test(result.output) || count === mostStarts || performance.now() >= end) {
+      return started;
+    }
+    report(`again  ${kind.engine}: another program has just taken its port`);
+    await stop(program, started);
+  }
+}
+
 /** Waits until the server answers over the network. The image starts another one first, which does not. */
-export async function start(program: string, kind: Kind, seconds: number): Promise<Started> {
+async function startOnce(
+  program: string,
+  kind: Kind,
+  { seconds, end }: { readonly seconds: number; readonly end: number },
+): Promise<Started> {
   const { engine } = kind;
   const name = `database-test-${randomUUID()}`;
   const password = randomBytes(16).toString("hex");
@@ -158,7 +189,6 @@ export async function start(program: string, kind: Kind, seconds: number): Promi
     ended = output;
   });
   const failed = (problem: string, output: string) => ({ kind, name, over, result: { problem, output } });
-  const end = performance.now() + seconds * 1000;
   let last = "";
   while (ended === undefined && performance.now() < end) {
     const { code, output } = await call(program, ["exec", name, ...kind.question]);
