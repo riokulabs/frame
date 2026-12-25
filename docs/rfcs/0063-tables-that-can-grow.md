@@ -69,7 +69,7 @@ A company has positions of its own. One count for all would be a row for which a
 
 ## 3. The servers
 
-- **`sys_process` gets** `release`, `form`, `role`, `name`, `connections` and `started_at`. Each process writes its row at the start and every 15 seconds, and asks each time whether its release still fits the database. After 60 seconds without a sign it counts as gone. It stands beside the list of companies.
+- **`sys_process` gets** `release`, `form`, `role`, `name`, `connections` and `started_at`. Each process writes its row at the start and every 15 seconds, and asks each time whether its release still fits the database. After 60 seconds without a sign it counts as gone. It stands in the database of the records, where the journal of migrations is, also in an app with many companies.
 - **Silent does not mean gone.** After an outage of the database, every row is old and every server lives. So `contract` only trusts what it has watched: if a row is there and silent, it waits for 60 seconds and looks again. A server that stops takes its row away, so this costs time only after a crash. A server that could not write its sign for 60 seconds asks whether its release still fits before it does anything else.
 - **The sign has a connection of its own,** the one that asks whether the database lives. Otherwise a server whose connections are all busy would look gone, just when it is needed. `connections` counts it too: 11 with the setting 10.
 - **It is used for** `frame servers`, for `contract`, which waits until no old release runs, for a warning when all processes together may open more connections than the database allows, and for each one's share of a limit.
@@ -198,4 +198,4 @@ Slices 1, 3, 4 and 6 come before the first release, because they change tables t
 - 2026-12-25, the servers: what counts as a connection, and what the database allows. The time of a change: the first answer, and what else goes by this clock.
 - 2026-12-25, the keys: how often they are read, what a server says that does not know the newest, and the cookies. A company in another placement is not opened.
 - 2026-12-25, the keys: the first one seals at once, also beside a second one. Otherwise no key could seal if somebody made another one in the first minute of an app. And where they are read for a company with a database of its own.
-- 2026-12-25, the keys in an app with many companies: they stand in the control database, not only for a company with a database of its own.
+- 2026-12-25, the keys in an app with many companies: they stand in the control database, not only for a company with a database of its own. `sys_process` stands with the records.
