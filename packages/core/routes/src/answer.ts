@@ -87,11 +87,10 @@ function partsOf(value: unknown): AnswerParts {
 }
 
 /**
- * What an answer that `fetch` gave says of the other connection, or of the address of the other server. Its body was
- * unpacked on the way.
+ * What may stay of an answer that `fetch` gave: only what describes its body. All others speak of the other connection, or
+ * for the address of the other server, which would then decide about the cookies, the caches and the scripts of this app.
  */
-const ofOtherServer =
-  /^(?:content-length|transfer-encoding|connection|content-encoding|keep-alive|trailer|upgrade|alt-svc|strict-transport-security|access-control-.*)$/u;
+const describesBody = ["content-type", "content-disposition", "content-language", "content-range"];
 
 function partsOfResponse(response: Response): AnswerParts {
   if (response.bodyUsed) {
@@ -102,7 +101,7 @@ function partsOfResponse(response: Response): AnswerParts {
   }
   const headers = new Headers(response.headers);
   if (response.url !== "") {
-    for (const name of [...headers.keys()].filter((name) => ofOtherServer.test(name))) {
+    for (const name of [...headers.keys()].filter((name) => !describesBody.includes(name))) {
       headers.delete(name);
     }
   }

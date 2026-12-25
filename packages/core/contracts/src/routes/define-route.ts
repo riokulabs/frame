@@ -84,7 +84,8 @@ export interface RouteCode<Of extends RouteTypes> {
   readonly body?: Of["body"] & (Of["address"] extends `GET ${string}` ? never : unknown);
   /**
    * What it returns is sent: a text as it is, nothing as 204, and any other value as JSON. `html`, `reply` and `redirect`
-   * say more, and a `Response` is sent as it is.
+   * say more, and a `Response` is sent as it is. Of one that `fetch` gave, the status, the body and the headers that
+   * describe the body are sent. For more of them, make a `Response` of your own.
    */
   handle(input: RouteInput<Of>): unknown;
 }

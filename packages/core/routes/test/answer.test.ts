@@ -90,6 +90,31 @@ test("(S) whatever a browser shows as a page may run no script, unless the route
   assert.equal(policyOf({ plain: "<p>" }), undefined);
 });
 
+test("(S) of what another server answered, only what describes its body is passed on", () => {
+  const passed = { "content-type": "text/html", "content-disposition": "inline", "content-language": "de" };
+  const answer = new Response("<p>", {
+    status: 206,
+    headers: {
+      ...passed,
+      "content-security-policy": "default-src * 'unsafe-inline'",
+      "cache-control": "public",
+      "clear-site-data": '"cookies"',
+      refresh: "0;url=https://evil.example",
+      "set-cookie": "a=b",
+      "alt-svc": 'h3="evil.example:443"',
+      "strict-transport-security": "max-age=1",
+      "x-any": "1",
+      "content-encoding": "gzip",
+      "keep-alive": "timeout=5",
+      "access-control-allow-origin": "*",
+    },
+  });
+  Object.defineProperty(answer, "url", { value: "https://other.example/" }); // Only `fetch` gives one with an address.
+  const { status, headers } = routeAnswerFrom(answer);
+  const policy = "script-src 'none'; object-src 'none'; base-uri 'none'";
+  assert.deepEqual([status, headers], [206, { ...passed, "content-security-policy": policy }]);
+});
+
 test("reply and Response say the status and the headers, and an answer that cannot be sent is refused", async () => {
   const cookies = ["a=1", "b=2"];
   assert.deepEqual(routeAnswerFrom(reply({ id: 7 }, { status: 201, headers: { "Set-Cookie": cookies } })), {
