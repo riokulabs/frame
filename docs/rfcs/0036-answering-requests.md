@@ -93,7 +93,9 @@ WWW-Authenticate: Bearer
     | 6    | Who asks (rule 22)?                                           | `auth.required`, another code that begins with `auth.`, or `system.busy` (RFC 39) |
     | 7    | Which workspace (rules 13 to 17), and is the asker in it?     | `workspace.not_found`                                                             |
     | 8    | Can the workspace be used now?                                | `workspace.unavailable`, later also `workspace.suspended`                         |
-    | 9    | Is there room for it? Until the design of limits, always      | Later: `limit.exceeded`, `system.busy`                                            |
+    | 9    | Is there a place for it ([RFC 64](./0064-fair-turns.md) rules 18 to 21)? | `system.busy`, or `limit.exceeded` with the limit `core.requestsAtOnce` |
+
+    Step 9 comes before step 6 for a request that brings a token or a sign-in: as soon as its line is known, and before the database is asked who that is. For every other one it comes last, before any code runs. The body has not been read then.
 
     Between steps 2 and 3, `http` answers the question of a browser by rule 21, because a browser never sends a cookie with it. In development, its `Host` has to be right too (RFC 31 rule 16).
 
@@ -373,3 +375,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-24, by RFC 54, rule 8: a line in the window.
 - 2026-12-24, rules 27, 31 and 35: headers with the address of the sender, what the 30 seconds cover, and the status of two codes of a migration. They were 500, although the app has no fault.
 - 2026-12-25, by RFC 64, rule 36: `Retry-After` for whoever got no connection, and `limit`.
+- 2026-12-25, by RFC 64, rule 12: step 9, the place among the requests in progress.

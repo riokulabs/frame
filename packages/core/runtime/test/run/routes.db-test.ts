@@ -249,3 +249,23 @@ test("a caller who leaves is no fault of the route, whose code then gets no more
   assert.equal((await get(port, "/.ready")).status, 200);
   assert.doesNotMatch(output.stderr, /GET \/slow (?:had|asked)/u);
 });
+
+test("(S) a server that is full of slow calls takes no other one, and all places are free once they have ended", async (t) => {
+  const app = await started(t, undefined, { APP__CORE__REQUESTS_AT_ONCE: "10" }, files);
+  await addMember(app.database, app.workspace, { user: ana, roles: ["accountant"], known: Object.values(roles) });
+  const waiting = () => app.output.stdout.split("waiting\n").length - 1;
+  for (const round of [1, 2]) {
+    // One more than ten: a line with fewer than 20 still gets in, until there are a tenth more.
+    const slow = Array.from({ length: 11 }, () => app.send("GET", "/slow", { as: ana }));
+    const end = performance.now() + 10_000;
+    while (waiting() < 11 * round) {
+      assert.ok(performance.now() < end, `${waiting()} of ${11 * round} run`);
+      await new Promise((goOn) => setTimeout(goOn, 20));
+    }
+    const { status, json } = await app.send("GET", "/twice", { as: ana });
+    assert.deepEqual([status, json.code], [503, "system.busy"]);
+    app.tell("goOn");
+    assert.deepEqual((await Promise.all(slow)).map((one) => one.status), Array.from({ length: 11 }, () => 200));
+  }
+  assert.equal((await app.send("GET", "/twice", { as: ana })).status, 200);
+});
