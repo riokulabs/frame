@@ -4,6 +4,7 @@ import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { checkDuplicates } from "./duplicates/duplicates.ts";
+import { checkExamples } from "./examples/examples.ts";
 import { readFiles, repositoryFiles } from "./files.ts";
 import { comparisonSettings } from "./imports/comparison.ts";
 import { checkImports } from "./imports/imports.ts";
@@ -111,6 +112,8 @@ export const build = () =>
 
 export const types = () =>
   run(bin("tsc"), ["--project", "tsconfig.json"], "Fix the type errors above in the scripts and tests.");
+
+export const examples = () => checkExamples(root, repositoryFiles(root), readJson("identity.json").command);
 
 export const tests = () =>
   run(process.execPath, ["--run", "test"], "Fix the failing tests above. Run them with: node --run test", checkTestRun);

@@ -9,12 +9,13 @@ await answerWith((prepared) => {
   }
   const { entries } = prepared.value;
   const { around } = entries.of(aroundKind);
-  const { routes: all, changed } = entries.of(routeKind);
+  const { routes: all, closed, changed } = entries.of(routeKind);
   const routes = all.map((route) => ({
     name: route.name,
     file: route.file,
     isOpen: route.isOpen,
     roles: [...(route.roles ?? [])],
+    plugin: route.plugin ?? null,
     runsAs: route.runsAs ?? null,
     rules: around(route).map(({ name, file, address, roles = [], code }) => ({
       address: name,
@@ -26,7 +27,11 @@ await answerWith((prepared) => {
   }));
   return {
     ok: true,
-    result: { routes, ofPlugins: changed.left.map((one) => ({ ...one, extendedIn: [...one.extendedIn] })) },
+    result: {
+      routes,
+      closed: closed.map(({ name, plugin = "" }) => ({ name, plugin })),
+      ofPlugins: changed.left.map((one) => ({ ...one, extendedIn: [...one.extendedIn] })),
+    },
     problems: [],
   };
 });

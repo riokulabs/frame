@@ -19,7 +19,7 @@ export interface PluginCode {
   provides?: Record<string, string>;
   /** The range of versions of each capability. */
   requires?: Record<string, string>;
-  /** All that it brings, in any order: what `defineAction`, `defineHook` and `defineJob` give. */
+  /** All that it brings, in any order: what `defineAction`, `defineHook`, `defineJob`, `route`, `service` and `singleton` give. */
   contributes?: readonly Contribution[];
   services?: { [N in CapabilityName]?: Service<Capabilities[N]> } & { "core.auth"?: AuthProvider };
   /** The plugin is ready when this has finished. The signal is aborted when nobody waits any more. */
@@ -45,6 +45,12 @@ export interface PluginManifest {
   hooks?: readonly ManifestHook[];
   /** The name of each job in the code. */
   jobs?: readonly string[];
+  /** Each route in the code, with who may call it and what it may do. */
+  routes?: readonly ManifestRoute[];
+  /** The name of each service in the code. */
+  services?: readonly string[];
+  /** The name of all that is made once. */
+  singletons?: readonly string[];
   /** The role of the plugin, with its grants. It is checked with the access rules of the app (RFC 22 rules 17 to 19). */
   runsAs?: unknown;
   /** For an edge: the addresses that it answers, such as "/api/ping" (RFC 36 rule 24). */
@@ -55,6 +61,17 @@ export interface PluginManifest {
 
 /** So a review of the lock file sees where a plugin joins in, and what it does there (RFC 23 rule 19). */
 export type ManifestHook = Pick<HookDefinition, "id" | "on" | "at"> & HookEffects;
+
+/** `name` has the method and the address, such as "GET /surveys/:id". */
+export interface ManifestRoute extends HookEffects {
+  readonly name: string;
+  /** Absent: only members of the workspace. */
+  readonly from?: "anyone";
+  /** An open one that hears who is signed in. */
+  readonly who?: "optional";
+  /** The role of the plugin, if the route reads with it in place of the rights of its caller. */
+  readonly runsAs?: string;
+}
 
 /** Helps an author to write the code of a plugin. It checks nothing. */
 export function definePlugin(code: PluginCode): PluginCode {

@@ -24,6 +24,7 @@ export const accountant: RouteCaller = {
     count: none,
     sum: none,
   })) as unknown as RouteCaller["data"],
+  heldTo: () => assert.fail(),
   changes: { refusalFor: none, run: none, savedFor: none, isRepeatable: false, check: none },
 };
 interface Asked extends Partial<Pick<RuledRun, "counts" | "who" | "workspace" | "now">> {
