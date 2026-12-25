@@ -25,25 +25,28 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
     const real = connect(Number(options.port), options.host);
     const line = [client, real] as const;
     lines.add(line);
-    let left: number | undefined;
+    /** Settled when the statement passes: a test can take its plan back before the server has answered. */
+    let due: { does: Plan["does"]; answersLeft: number } | undefined;
     let isHeld = false;
     client.on("data", (data) => {
       if (plan?.at.test(data.toString("latin1"))) {
-        left = answersBefore;
+        due = { does: plan.does, answersLeft: answersBefore };
       }
       real.write(data);
     });
     real.on("data", (data) => {
       if (isHeld) {
         held.push(() => client.write(data));
-      } else if (left === 0 && plan?.does === "cut") {
+      } else if (due === undefined) {
+        client.write(data);
+      } else if (due.answersLeft > 0) {
+        due.answersLeft -= 1;
+        client.write(data);
+      } else if (due.does === "cut") {
         client.destroy();
-      } else if (left === 0) {
+      } else {
         isHeld = true;
         held.push(() => client.write(data));
-      } else {
-        left = left === undefined ? undefined : left - 1;
-        client.write(data);
       }
     });
     for (const [one, other] of [line, line.toReversed()] as [Socket, Socket][]) {

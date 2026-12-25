@@ -98,6 +98,10 @@ function readAddresses(collection: DescribedCollection): Placed[] {
   ];
 }
 
+/** The others are not built yet. A dry run must never become a real one. */
+export const isAnswered = ({ leads }: Address): boolean =>
+  leads.to === "action" ? !leads.dryRun : ["list", "query", "one"].includes(leads.to);
+
 const keyOf = (parts: readonly Part[]) => JSON.stringify(parts);
 const withoutId = (path: readonly string[], place: number) =>
   keyOf(path.map((part, at) => (at === place ? null : part)));

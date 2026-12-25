@@ -1,6 +1,6 @@
 // How a request becomes an action, and its outcome an answer (RFC 37 rules 2 to 16).
 import type { CatalogAction, Described, EdgeAnswer, EdgeContext, EdgeRequest } from "@unpublished/sdk";
-import { type Addresses, addressesOf, partsOf } from "./address.ts";
+import { type Addresses, addressesOf, isAnswered, partsOf } from "./address.ts";
 import { invalid, type Read, readBody } from "./body.ts";
 import { answerHeaders, readKey, readVersion } from "./headers.ts";
 import { readDocument, readList, readOne } from "./read.ts";
@@ -35,8 +35,10 @@ export async function answer(ctx: EdgeContext, request: EdgeRequest): Promise<Ed
   const { route, leads } = address;
   const isClosed = (name: string) =>
     ctx.described.collections.some((one) => one.name === name) && !addresses.offers.includes(`${name}.read`);
-  // The others are not built yet. A dry run must never become a real one.
-  if (leads.to === "action" && !leads.dryRun) {
+  if (!isAnswered(address)) {
+    return ctx.failed({ code: "request.unknown_address" });
+  }
+  if (leads.to === "action") {
     return { ...(await runAction(ctx, request, leads.action, id)), route };
   }
   if (leads.to === "list") {

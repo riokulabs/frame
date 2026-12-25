@@ -178,7 +178,8 @@ export interface RouteCode<Of extends RouteTypes> {
 
 /** What `route` returns. Whoever prepares the app checks what stands in `written`. */
 export interface RouteDefinition {
-  readonly kind: "route";
+  /** `replace`: it stands in the place of a route of a plugin. */
+  readonly kind: "route" | "replace";
   /** The method and the address, such as "GET /projects/:project". */
   readonly name: string;
   readonly written: object;

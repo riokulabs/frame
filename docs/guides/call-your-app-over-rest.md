@@ -244,4 +244,6 @@ These are the errors that you meet first:
 
 ## Where to read on
 
+[Write your first route](./your-first-route.md) says how to add to one of these addresses, to replace it, or to close it.
+
 [RFC 37](../rfcs/0037-rest-and-its-description.md) has all rules for addresses and answers, and [RFC 36](../rfcs/0036-answering-requests.md) has what holds for every way to call an app. Both also describe what is not built yet.
