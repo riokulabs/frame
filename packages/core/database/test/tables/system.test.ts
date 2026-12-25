@@ -18,7 +18,7 @@ const tablesIn = (engine: Engine, of = model): readonly Table[] => {
 };
 const names = [
   ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large", "sys_made"],
-  ...["sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
+  ...["sys_request_key", "sys_trash", "sys_trash_link"],
   ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
 ];
 const jobs = ["sys_job", "sys_job_name"];
@@ -51,19 +51,21 @@ CREATE TABLE "sys_commit" (
   "cause" varchar(16) COLLATE "C" NOT NULL,
   "member" uuid,
   "parts" jsonb NOT NULL,
+  "events" jsonb NOT NULL,
   "form" bigint NOT NULL,
-  CONSTRAINT "PK sys_commit" PRIMARY KEY ("workspace_id", "id")
+  CONSTRAINT "PK sys_commit" PRIMARY KEY ("workspace_id", "id", "at")
 )
 CREATE TABLE "sys_change" (
   "workspace_id" uuid NOT NULL,
   "record" uuid NOT NULL,
   "version" bigint NOT NULL,
+  "at" timestamptz(3) NOT NULL,
   "commit" uuid NOT NULL,
   "part" bigint NOT NULL,
   "collection" varchar(190) COLLATE "C" NOT NULL,
   "kind" varchar(16) COLLATE "C" NOT NULL,
   "fields" jsonb NOT NULL,
-  CONSTRAINT "PK sys_change" PRIMARY KEY ("workspace_id", "record", "version")
+  CONSTRAINT "PK sys_change" PRIMARY KEY ("workspace_id", "record", "version", "at")
 )
 CREATE TABLE "sys_change_values" (
   "workspace_id" uuid NOT NULL,
@@ -71,16 +73,16 @@ CREATE TABLE "sys_change_values" (
   "version" bigint NOT NULL,
   "at" timestamptz(3) NOT NULL,
   "values" jsonb NOT NULL,
-  CONSTRAINT "PK sys_change_values" PRIMARY KEY ("workspace_id", "record", "version")
+  CONSTRAINT "PK sys_change_values" PRIMARY KEY ("workspace_id", "record", "version", "at")
 )
 CREATE TABLE "sys_change_large" (
   "workspace_id" uuid NOT NULL,
   "record" uuid NOT NULL,
   "field" varchar(190) COLLATE "C" NOT NULL,
   "digest" varchar(71) COLLATE "C" NOT NULL,
-  "at" timestamptz(3) NOT NULL,
+  "month" date NOT NULL,
   "value" jsonb NOT NULL,
-  CONSTRAINT "PK sys_change_large" PRIMARY KEY ("workspace_id", "record", "field", "digest")
+  CONSTRAINT "PK sys_change_large" PRIMARY KEY ("workspace_id", "record", "field", "digest", "month")
 )
 CREATE TABLE "sys_made" (
   "workspace_id" uuid NOT NULL,
@@ -91,14 +93,6 @@ CREATE TABLE "sys_made" (
   "hash" varchar(71) COLLATE "C" NOT NULL,
   "form" bigint NOT NULL,
   CONSTRAINT "PK sys_made" PRIMARY KEY ("workspace_id", "record")
-)
-CREATE TABLE "sys_outbox" (
-  "workspace_id" uuid NOT NULL,
-  "commit" uuid NOT NULL,
-  "at" timestamptz(3) NOT NULL,
-  "events" jsonb NOT NULL,
-  "form" bigint NOT NULL,
-  CONSTRAINT "PK sys_outbox" PRIMARY KEY ("workspace_id", "commit")
 )
 CREATE TABLE "sys_request_key" (
   "workspace_id" uuid NOT NULL,
@@ -253,8 +247,6 @@ CREATE TABLE "sys_workspace" (
 )
 CREATE INDEX "IX sys_record" ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id")
 CREATE INDEX "IX sys_change" ON "sys_change" ("workspace_id", "commit", "record")
-CREATE INDEX "IX sys_change_values" ON "sys_change_values" ("workspace_id", "at", "record")
-CREATE INDEX "IX sys_change_large" ON "sys_change_large" ("workspace_id", "at", "record")
 CREATE INDEX "IX sys_made" ON "sys_made" ("workspace_id", "at", "record")
 CREATE INDEX "IX sys_request_key" ON "sys_request_key" ("workspace_id", "saved_at")
 CREATE INDEX "IX sys_trash by deletion" ON "sys_trash" ("workspace_id", "deletion", "record")
@@ -287,17 +279,14 @@ const hashes: Record<string, string> = {
   "PK sys_directory_home": "1f81327912",
   "PK sys_record": "c14c4921bb",
   "PK sys_counter": "aefe75fbfa",
-  "PK sys_commit": "198a8011b2",
-  "PK sys_change": "398828494d",
-  "PK sys_change_values": "4b9a95eb66",
-  "PK sys_change_large": "1281c6fd9f",
+  "PK sys_commit": "aed8daae0a",
+  "PK sys_change": "3142ff791e",
+  "PK sys_change_values": "9b97540ef8",
+  "PK sys_change_large": "cbb22bc19e",
   "PK sys_made": "34e395ad1e",
-  "PK sys_outbox": "bee6081f16",
   "PK sys_request_key": "73496d6e66",
   "IX sys_record": "4e783cb837",
   "IX sys_change": "412d2eb238",
-  "IX sys_change_values": "1050514768",
-  "IX sys_change_large": "7236b08780",
   "IX sys_made": "a9eee1a0e3",
   "IX sys_request_key": "ed01d32da5",
   "PK sys_trash": "66bf1fe713",
@@ -348,11 +337,11 @@ const asInMariadb = (sql: string) =>
 /** All of an app without collections, but for `sys_member` and its folded forms. */
 const ofFramework = (engine: Engine) => tablesIn(engine, modelOf()).filter(({ name }) => !ofMembers.includes(name));
 
-test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 25 tables on PostgreSQL, with the names of their keys and indexes", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 24 tables on PostgreSQL, with the names of their keys and indexes", () => {
   assert.equal(createStatements("postgres", ofFramework("postgres")).join("\n"), expected);
 });
 
-test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 25 tables on MariaDB", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 24 tables on MariaDB", () => {
   assert.equal(createStatements("mariadb", ofFramework("mariadb")).join("\n"), asInMariadb(expected));
 });
 
