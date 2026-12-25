@@ -7,6 +7,8 @@ export interface Refused {
   readonly isShort: boolean;
   /** Its own workspace asks too much, beside others. */
   readonly takesTooMuch: boolean;
+  /** The setting of the limit. Absent: that of the turns for a connection. */
+  readonly limit?: string;
 }
 /** Of the request that runs now. Nothing: it had its connections, so another reason stands behind the failure. */
 export type WhyRefused = () => Refused | undefined;
@@ -31,6 +33,6 @@ export function withReason(failure: Failure, why: WhyRefused | undefined, mayHav
   }
   const retryAfterSeconds = refused.isShort ? randomInt(2, 11) : randomInt(1, 6);
   return refused.takesTooMuch
-    ? { code: "limit.exceeded", limit: "core.turns", retryAfterSeconds }
+    ? { code: "limit.exceeded", limit: refused.limit ?? "core.turns", retryAfterSeconds }
     : { code: "system.busy", retryAfterSeconds };
 }

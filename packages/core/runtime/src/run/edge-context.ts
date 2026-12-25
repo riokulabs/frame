@@ -12,6 +12,7 @@ import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
 import { inOwnContext, nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
+import { duringRequest, type RunsOn } from "./request-place.ts";
 
 type Ways = Pick<ServerOptions<Asker>, "edges" | "find" | "memberOf" | "contextOf">;
 export interface Edges {
@@ -26,10 +27,13 @@ interface ReadingRequest extends RequestDatabase {
 
 /** The log says whose code did not wait for something. */
 const named =
-  (plugin: string, answer: Edge["answer"]): Edge["answer"] =>
+  (plugin: string, answer: Edge["answer"], runsOn: (whose: RunsOn) => void): Edge["answer"] =>
   (ctx, request) => {
     nameRequest({ plugin });
-    return answer(ctx, request);
+    return duringRequest(
+      () => answer(ctx, request),
+      () => runsOn({ plugin }),
+    );
   };
 
 /** Without a database an app has no workspace, so nobody gets as far as an edge. */
@@ -38,11 +42,12 @@ export function edgesOf(
   open: OpenedDatabase | undefined,
   services: AppServices,
   report: (entry: AppReport) => void,
+  runsOn: (whose: RunsOn) => void,
 ): Edges {
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
     return answers && answer
-      ? [{ key, answers, answer: named(key, (ctx, request) => answer.call(code, ctx, request)) }]
+      ? [{ key, answers, answer: named(key, (ctx, request) => answer.call(code, ctx, request), runsOn) }]
       : [];
   });
   if (open === undefined || app.database === undefined) {

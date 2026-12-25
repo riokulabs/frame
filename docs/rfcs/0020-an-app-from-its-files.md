@@ -130,6 +130,7 @@ Once it was applied, the app starts by itself.
     | `databaseAppHost`           | `string`                                                | The host of the app's account for RFC 19 rule 52, only on MariaDB                                                |
     | `appKey`                    | `string`, a secret, at least 32 bytes                   | Keys for single purposes are made from it, such as for marks (RFC 27 rule 25). An app with a collection needs it |
     | `bodyLimit`                 | `integer`, 1 to 16777216, by default 1048576            | The most bytes of the body of a request (RFC 36 rule 10)                                                         |
+    | `requestsAtOnce`            | `integer`, 10 to 100000, by default 1000                | How many requests one server has in progress at most (RFC 64 rule 18)                                            |
     | `workspaceHost`             | `string`                                                | RFC 36 rule 14                                                                                                   |
     | `workspaceHeader`           | `boolean`, by default `false`                           | RFC 36 rule 14                                                                                                   |
 

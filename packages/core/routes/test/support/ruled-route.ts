@@ -55,7 +55,7 @@ export async function ask(
       json: none,
     },
     messageRefused: () => assert.fail(),
-    life: Object.assign(life, { askedLate: none }),
+    life: Object.assign(life, { heldForGood: () => {}, askedLate: none }),
     collections: [],
     services: noServices,
     asRole: none,

@@ -131,7 +131,7 @@ async function runInside(found: FoundRoute, run: RuledRun): Promise<RuledOutcome
   const outcomeFrom = (index: number): Promise<RuledOutcome> => {
     if (run.life.isOver) {
       // Whoever asked is gone, or was told to try again. A change that starts now would be made twice.
-      return never();
+      return never(run.life);
     }
     const rule = rules[index];
     return rule === undefined
