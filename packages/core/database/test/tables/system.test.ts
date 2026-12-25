@@ -231,6 +231,7 @@ CREATE TABLE "sys_directory" (
   "id" uuid NOT NULL,
   "name" varchar(63) COLLATE "C" NOT NULL,
   "database" varchar(63) COLLATE "C",
+  "placement" varchar(63) COLLATE "C",
   "state" varchar(16) COLLATE "C" NOT NULL,
   "epoch" bigint NOT NULL,
   "created_at" timestamptz(3) NOT NULL,

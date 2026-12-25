@@ -1,7 +1,7 @@
 // The one workspace of an app that has a single customer: there from the first start (RFC 35 rules 6, 8 and 10).
 import { randomUUIDv7 } from "node:crypto";
 import type { Directory } from "@unpublished/database";
-import { defaultName, type FinderOptions } from "./find.ts";
+import { defaultName, type FinderOptions, UnknownPlacementError } from "./find.ts";
 
 export class ListElsewhereError extends Error {
   readonly code = "workspace.list_elsewhere";
@@ -27,6 +27,9 @@ export async function makeDefaultWorkspace(
     return undefined;
   }
   const before = await directory.find({ name: defaultName });
+  if (before?.placement !== undefined) {
+    throw new UnknownPlacementError(before);
+  }
   if (before !== undefined) {
     return before.id;
   }
