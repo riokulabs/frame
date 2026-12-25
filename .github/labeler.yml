@@ -1,0 +1,49 @@
+# The area of a pull request, by the files that it changes. The areas of an issue come from its form.
+"area:cli":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/core/cli/**"]
+"area:database":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/core/database/**", "packages/core/data/**", "packages/core/schema/**"]
+"area:http":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/core/http/**", "packages/core/calls/**", "packages/plugins/edge-rest/**"]
+"area:access":
+  - changed-files:
+      - any-glob-to-any-file:
+          ["packages/core/access/**", "packages/core/conditions/**", "packages/plugins/auth-better/**"]
+"area:jobs":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/core/jobs/**"]
+"area:sdk":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/public/sdk/**"]
+"area:testing":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/public/testing/**"]
+"area:plugins":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/plugins/**"]
+"area:docs":
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "**/*.md"]
+"area:ci":
+  - changed-files:
+      - any-glob-to-any-file: [".github/**", "scripts/**"]
+# What opens an app inside a program, and every package in core that has no area of its own above. For those, one file has to
+# fit all of the lines.
+"area:core":
+  - changed-files:
+      - any-glob-to-any-file: ["packages/public/app/**"]
+  - changed-files:
+      - all-globs-to-any-file:
+          - "packages/core/**"
+          - "!packages/core/cli/**"
+          - "!packages/core/database/**"
+          - "!packages/core/data/**"
+          - "!packages/core/schema/**"
+          - "!packages/core/http/**"
+          - "!packages/core/calls/**"
+          - "!packages/core/access/**"
+          - "!packages/core/conditions/**"
+          - "!packages/core/jobs/**"
