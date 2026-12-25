@@ -1,4 +1,5 @@
 // What an edge or a route may answer (RFC 36 rules 29 and 32).
+import { validateHeaderName, validateHeaderValue } from "node:http";
 import { isUint8Array } from "node:util/types";
 import type { EdgeAnswer } from "@unpublished/contracts";
 import { headersOfAll } from "./problem.ts";
@@ -33,7 +34,7 @@ export class RefusedAnswer extends TypeError {
   }
 }
 
-/** Throws a `RefusedAnswer` for one that cannot be used. A header with a wrong form is left to Node.js, which throws too. Each part is read once, so nothing else is sent than what was checked. */
+/** Throws a `RefusedAnswer` for one that cannot be used. Each part is read once, so nothing else is sent than what was checked. */
 export function checkAnswer(answer: EdgeAnswer, { signInCookies, added, routes }: AnswerRules): CheckedAnswer {
   const { status, headers: given = {}, body, route } = answer;
   if (!Number.isInteger(status) || status < 200 || status > 599) {
@@ -72,6 +73,16 @@ function checkHeader(name: string, values: readonly string[], signInCookies: rea
     if (typeof value !== "string") {
       throw new RefusedAnswer("gave an answer with a header that is no text", "write each header as a text.");
     }
+  }
+  try {
+    validateHeaderName(name);
+    for (const value of values) {
+      validateHeaderValue(name, value);
+    }
+  } catch {
+    // The error repeats the name, and that can come from the request.
+    const fix = "a name has no space, and a value has no line break and only letters of Latin-1.";
+    throw new RefusedAnswer("gave an answer with a header whose name or value cannot be sent", fix);
   }
   if (onlyHttp.includes(name)) {
     throw new RefusedAnswer(`gave an answer with the header ${name}`, "take it out: the server writes it.");

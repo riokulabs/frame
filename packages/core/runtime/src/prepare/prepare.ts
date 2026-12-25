@@ -7,7 +7,7 @@ import { type Environment, type LoadOptions, loadApp, type PreparedEntries } fro
 import { accessOf, rolesIn } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
-import { type EntriesResult, entriesOf, kindsOfApp } from "./entries.ts";
+import { type EntriesResult, entriesOf, kindsOfApp, withDerived } from "./entries.ts";
 import { readOwnCode } from "./own-code.ts";
 import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
@@ -85,7 +85,10 @@ export async function prepareApp(
   };
   const options = { read: read.app, required, outside, forMigrations, onMode, ...(onLoad && { onLoad }) };
   const loaded = await ran("plugins", () => loadApp(folder, environment, options));
-  const own = await ran("code", () => readOwnCode(folder, kindsOfApp, onLoad));
+  const own = await ran("code", async () => {
+    const read = await readOwnCode(folder, kindsOfApp, onLoad);
+    return read.ok ? { ...read, code: { ...read.code, entries: withDerived(read.code.entries) } } : read;
+  });
   const stored =
     model.ok && past?.ok && loaded.ok
       ? await ran("tables", () => databaseOf(loaded.app, model.value.model, past.history, forMigrations))
@@ -117,7 +120,8 @@ export async function prepareApp(
         areSecretsRead: outside,
       });
       const mode = outside ? loaded.app.mode.mode : "not known";
-      return withEntries(rules, entriesOf({ model: model.value.model, own: own.code, app: loaded.app, mode }));
+      const ruleOf = rules.ok ? rules.access.ruleOf : undefined;
+      return withEntries(rules, entriesOf({ model: model.value.model, own: own.code, app: loaded.app, mode, ruleOf }));
     }));
   if (!past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
     return failed([past, stored, catalog, access], ...(access === undefined ? ["access" as const] : []));

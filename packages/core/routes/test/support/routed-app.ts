@@ -20,6 +20,7 @@ export const app: RoutedApp = {
   roles: ["owner", "accountant"],
   edges: [{ plugin: "rest", address: "/api/v1" }],
   mode: "development",
+  isAllowed: (action) => action !== "project.forget",
 };
 
 /** Each route in a file of its own, unless it says which: `a.ts`, `b.ts` and so on. */

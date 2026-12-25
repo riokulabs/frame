@@ -14,6 +14,7 @@ import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type QueryPart } from "./input.ts";
 import type { FoundRoute } from "./router.ts";
+import { type RouteChanges, runChange } from "./run-change.ts";
 
 /** A member who was found in the workspace of the request. */
 export interface RouteCaller {
@@ -25,6 +26,8 @@ export interface RouteCaller {
   visitor(): Promise<RouteVisitor | undefined>;
   /** The records that they may see. */
   readonly data: ReadAccess;
+  /** For a route with `writes`. */
+  readonly changes: RouteChanges;
 }
 
 /** What came behind the address. */
@@ -56,12 +59,13 @@ export async function runRoute(
   { route, parts }: FoundRoute,
   { caller, collections, request, life, services }: RouteRun,
 ): Promise<RouteAnswer> {
-  if (!route.isOpen) {
-    await checkCaller(route, caller);
-  }
+  const changes = route.isOpen ? undefined : await checkCaller(route, caller);
   const params = await checkedAddress(route.params, parts);
   const query = await checkedQuery(route.query, request.query);
   const body = await checkedBody(route, request);
+  if (route.action !== undefined && changes !== undefined) {
+    return runChange(route, route.action, changes, { params, query, body });
+  }
   const asked = askedIn(life);
   const read = route.isOpen ? undefined : caller?.data;
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
@@ -86,7 +90,11 @@ async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRou
   return checkedInput("body", body, read.value);
 }
 
-async function checkCaller({ address, roles }: FoundRoute["route"], caller: RouteCaller | undefined): Promise<void> {
+/** Gives the way to change something, for whoever may call the route. */
+async function checkCaller(
+  { address, roles, action }: FoundRoute["route"],
+  caller: RouteCaller | undefined,
+): Promise<RouteChanges> {
   if (caller === undefined) {
     throw new RouteRefusal({ code: "auth.required" });
   }
@@ -99,6 +107,11 @@ async function checkCaller({ address, roles }: FoundRoute["route"], caller: Rout
       throw new RouteRefusal({ code: "access.denied" });
     }
   }
+  const refusal = action === undefined ? undefined : await caller.changes.refusalFor(action);
+  if (refusal !== undefined) {
+    throw new RouteRefusal(refusal);
+  }
+  return caller.changes;
 }
 
 const never = <Answer>(): Promise<Answer> => new Promise(() => {});

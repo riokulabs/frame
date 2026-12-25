@@ -18,7 +18,11 @@ interface Export {
 }
 export interface OwnCode {
   /** What belongs to a kind, in whichever folder it stands. What two files export is there once, with the first of them. */
-  readonly entries: readonly (RegistryEntry & { readonly exportedAs: string })[];
+  readonly entries: readonly (RegistryEntry & {
+    readonly exportedAs: string;
+    /** It follows from another one, and no file exports it. */
+    readonly isDerived?: true;
+  })[];
   /** What files export and no `define` function gave. */
   readonly others: readonly Export[];
   /** All that was defined while a file was loaded, exported or not. */
