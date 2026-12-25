@@ -101,8 +101,9 @@ A request that waits for something else, such as another server, holds no connec
 
 ### Several requests on one connection
 
-24. **Of one connection, one request is in progress at a time.** HTTP/1.1 lets a program send the next request before it has its answer, and the answers have to come in the same order. One that comes while an answer before it is not over waits for its turn: it has no place, no line, and none of its code runs. It begins when the answer before it is over, and only then its times begin, such as the 30 seconds for an answer.
-25. **At most 10 requests of one connection wait.** With one more, the connection is cut, and with it the answer that runs. A refusal would not help: it had to wait behind the same answer, and would need memory for as long.
+24. **Of one connection, one answer is worked on at a time.** HTTP/1.1 lets a program send the next request before it has its answer, and the answers have to come in the same order. One that comes while an answer before it is not over waits for its turn: it has no place, no line, and none of its code runs. It begins as soon as the answer before it is over, also if the code of that one still runs (rule 20). Only then its own times begin, such as the 30 seconds for an answer.
+25. **At most 2 requests of one connection wait, and one with a body for at most 10 seconds.** With one more, or after that time, the connection is cut, and with it the answer that runs. A refusal would not help: it had to wait behind the same answer, and would need memory for as long. And while a body waits that nobody reads, the server does not notice that the caller has left.
+    When the app stops, those that wait never begin, and the stop does not wait for them.
 26. This counts for the connections of our own server. Inside another server, such as Express, it counts for the requests that our app gets, also if the answer before them is not ours. With `fetch` there is no connection, and the program around the app has to see to it.
 
 ### Jobs, and the switch
@@ -134,7 +135,7 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 - **While strangers ask too much, it is hard to sign in.** Whoever is not signed in yet stands in the same line. An invented cookie is enough for that. Those who are signed in notice nothing.
 - **`limit.exceeded` tells a company** that another company used the same server within the last minute. It does not say which one.
 - **Many small companies that all ask too much** share equally, and each is refused something. Fairness brings no more connections.
-- **A program that sends several requests ahead on one connection** gets its answers one after the other, and no longer all at the time of the slowest. It loses the connection with more than 10. Such programs are mostly tools that measure.
+- **A program that sends several requests ahead on one connection** gets its answers one after the other, and no longer all at the time of the slowest. It loses the connection if more than 2 wait. Such programs are mostly tools that measure.
 - **Code that computes for a long time** stops everybody on the server, whatever the lines say. JavaScript does one thing at a time. The warning for this comes with the logs and numbers.
 - **Memory:** a hash and a few numbers for each sign-in, about 20 MB at most.
 
@@ -170,7 +171,7 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | 1   | Lines in the pool: rules 7 to 12. All in one line until slice 2                          | The pool of RFC 16          |
 | 2   | The line of a request, the seal of a sign-in, and the answers: rules 1 to 6 and 13 to 17 | 1, RFC 58 (one transaction) |
 | 3   | Requests in progress: rules 18 to 21                                                     | 2                           |
-| 3b  | One request at a time on a connection: rules 24 to 26                                    | 3                           |
+| 3b  | One answer at a time on a connection: rules 24 to 26                                     | 3                           |
 | 4   | The switch                                                                               | 2, RFC 63 (`sys_switch`)    |
 | 5   | Jobs: rule 22                                                                            | 1, the worker               |
 
@@ -182,4 +183,4 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 - 2026-12-25, rules 13 and 14: the short wait depends on how long somebody would probably wait, and no longer on whether somebody was waiting at every moment. It begins only when the wait comes near the 2 seconds after which everybody is refused. A measurement with 200 callers who ask again at once showed 42 of 100 refused who had all been answered before. Both rules come with slice 2, because in one line for all, one company could shut out the others with them.
 - 2026-12-25, rule 1: the line of the app itself. Rule 15: when nobody hears that they may send it again. Rules 19 to 21: small numbers, code that goes on after its answer, and a line that changes. What is measured on a full processor.
 - 2026-12-25, rule 20: an answer that nobody takes is cut after 2 minutes, and no longer after 30 seconds. Measured with callers who read slowly.
-- 2026-12-25, rules 24 to 26: one request at a time on a connection. Rule 6: a message with a right signature.
+- 2026-12-25, rules 24 to 26: one answer at a time on a connection. Rule 6: a message with a right signature.
