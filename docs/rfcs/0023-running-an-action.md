@@ -249,7 +249,7 @@ In `actions`:
 export interface PluginRun {
   readonly workspaceId: string;
   readonly bearers: readonly Principal[]; // rule 4
-  readonly data: DataAccess; // rule 53
+  readonly data: Data; // rule 53
 }
 export interface ActionRequest {
   readonly request: string; // the number of RFC 30 rule 1, from whoever begins the request

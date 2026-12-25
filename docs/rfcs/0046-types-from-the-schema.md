@@ -10,7 +10,7 @@ Decisions used: DAT-04 (Agreed); DEV-05 (Recommended)
 
 ## Summary
 
-The framework writes the names of an app's collections, and later their fields, into one file for TypeScript. From then on, `ctx.data.custmer` is an error in the editor, and not only when the action runs. An app without the file works as before. With it, only code changes that was not certain before: a name of a collection in a variable of the type `string` (rule 4), and in the second step a relation that may be hidden (rule 17).
+The framework writes the names of an app's collections, and later their fields, into one file for TypeScript. From then on, `ctx.data.custmer` is an error in the editor, and not only when the action runs. An app without the file works as before, unless its `tsconfig.json` has `noUncheckedIndexedAccess` (rule 2). With it, only code changes that was not certain before: a name of a collection in a variable of the type `string` (rule 4), and in the second step a relation that may be hidden (rule 17).
 
 It comes in two steps: names first (rules 1 to 14), fields second (rules 15 to 21).
 
@@ -48,9 +48,9 @@ await ctx.data.ticket.update(id, { subjekt: "Printer on fire" }, { version });
 ### Names
 
 1. `Registry` is an empty interface in `contracts`, which `sdk` passes on. An app adds its collections to it with `declare module "@scope/sdk"`, as a plugin does with `Capabilities`.
-2. A collection is a property of `ctx.data`, such as `ctx.data.ticket`, and `ctx.data["csat.survey"]` for one of a plugin. As long as `Registry` is empty, every name is one.
+2. A collection is a property of `ctx.data`, such as `ctx.data.ticket`, and `ctx.data["csat.survey"]` for one of a plugin. As long as `Registry` is empty, every name is one. With `noUncheckedIndexedAccess`, each could then be `undefined` for the compiler, so such an app needs the file, also in CI and after a fresh clone. `resolve`, the command `types` and each start in development write it.
 3. Otherwise only the names in `Registry` are: in an action, in a before hook and in an inside hook.
-4. `sdk` gives the type `CollectionName`. Code that has a name in a variable uses it, because a `string` does not compile once `Registry` has a name. If the name can be one of several, it says that any fields will do, `(ctx.data[name] as Collection).get(id)`, because the fields of each are different.
+4. `sdk` gives the type `CollectionName`. Code that has a name in a variable uses it, because a `string` does not compile once `Registry` has a name. If the name can be one of several, it says that any fields will do, `(ctx.data[name] as Collection).get(id)`, because the fields of each are different. In a before hook, a job or a route that only reads, the word is `as ReadCollection`. With `as Collection`, a `create` would compile there and throw when it runs.
 5. This changes types alone. Nothing changes at run time: `ctx.data` tests the name as before, also in an app that nobody compiles.
 
 ### The file
