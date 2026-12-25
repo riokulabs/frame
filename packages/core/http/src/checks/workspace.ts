@@ -6,6 +6,8 @@ export type KnownAsker<Asker> =
   | { readonly kind: "user"; readonly user: string }
   | { readonly kind: "token"; readonly asker: Asker; readonly workspaceId: string };
 
+type KnownToken<Asker> = Extract<KnownAsker<Asker>, { readonly kind: "token" }>;
+
 export interface WorkspaceWays<Asker> {
   readonly workspaces: "one" | "many";
   /** Such as `*.example.com`. */
@@ -34,6 +36,10 @@ export type MeantWorkspace<Asker> =
   | { readonly ok: true; readonly workspaceId: string; readonly asker: Asker }
   | { readonly ok: false; readonly code: "workspace.not_found" | "workspace.unavailable" };
 
+/** For a request without anybody who asks. */
+export type NamedWorkspace =
+  { readonly ok: true; readonly workspaceId: string } | Extract<MeantWorkspace<never>, { readonly ok: false }>;
+
 /** `memberOf` takes the place of the usual one, for a request that asks the database in its own way. */
 export type FindMeantWorkspace<Asker> = (
   request: ReadRequest,
@@ -53,23 +59,62 @@ export function splitWorkspace(
 /** The same for each reason, so that nobody learns which workspaces there are. */
 const notFound = { ok: false, code: "workspace.not_found" } as const;
 
-export function makeMeantWorkspace<Asker>(ways: WorkspaceWays<Asker>): FindMeantWorkspace<Asker> {
-  const { workspaces, find, report } = ways;
+type Ways = Omit<WorkspaceWays<unknown>, "memberOf" | "report">;
 
-  /** Each way that names one. A name that no workspace can have counts too: then there is none. */
-  function namedBy(request: ReadRequest, who: KnownAsker<Asker>): readonly Parameters<typeof find>[0][] {
-    if (workspaces === "one") {
-      return ["only"];
+/** The ID for each way that names one, or nothing where there is none. They are all asked, also after such a one. */
+async function idsNamedBy(
+  request: ReadRequest,
+  { workspaces, find, ...ways }: Ways,
+  token?: { readonly workspaceId: string },
+): Promise<readonly (string | undefined)[]> {
+  const names = [
+    splitWorkspace(request.path, workspaces).name,
+    nameInHost(request.received.get("host") ?? "", ways),
+    ways.workspaceHeader ? request.received.get("x-workspace") : undefined,
+  ];
+  // A name that no workspace can have counts too: then there is none.
+  const all: Parameters<typeof find>[0][] =
+    workspaces === "one"
+      ? ["only"]
+      : [
+          ...names.filter((name) => name !== undefined).map((name) => ({ name })),
+          ...(token ? [{ id: token.workspaceId }] : []),
+        ];
+  return Promise.all(all.map(async (by) => (await find(by))?.id));
+}
+
+const theOneIn = ([id, ...others]: readonly (string | undefined)[]): string | undefined =>
+  others.every((other) => other === id) ? id : undefined;
+
+async function unlessAway<Found>(look: () => Promise<Found>) {
+  try {
+    return await look();
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "workspace.unavailable") {
+      return { ok: false, code: "workspace.unavailable" } as const;
     }
-    const names = [
-      splitWorkspace(request.path, workspaces).name,
-      nameInHost(request.received.get("host") ?? "", ways),
-      ways.workspaceHeader ? request.received.get("x-workspace") : undefined,
-    ];
-    return [
-      ...names.filter((name) => name !== undefined).map((name) => ({ name })),
-      ...(who.kind === "token" ? [{ id: who.workspaceId }] : []),
-    ];
+    throw error;
+  }
+}
+
+/** The workspace of a request for a route that is open to anybody. */
+export const makeNamedWorkspace =
+  (ways: Ways) =>
+  (request: ReadRequest): Promise<NamedWorkspace> =>
+    unlessAway(async () => {
+      const workspaceId = theOneIn(await idsNamedBy(request, ways));
+      return workspaceId === undefined ? notFound : { ok: true, workspaceId };
+    });
+
+export function makeMeantWorkspace<Asker>(ways: WorkspaceWays<Asker>): FindMeantWorkspace<Asker> {
+  /** Its own workspace counts, and the request may not name another one. */
+  function ofToken(found: readonly (string | undefined)[], token: KnownToken<Asker>): MeantWorkspace<Asker> {
+    const { workspaceId, asker } = token;
+    const named = found.find((id) => id !== undefined && id !== workspaceId);
+    if (named !== undefined) {
+      ways.report({ event: "workspace.mismatch", token: workspaceId, named });
+    }
+    return theOneIn(found) === workspaceId ? { ok: true, workspaceId, asker } : notFound;
   }
 
   async function look(
@@ -77,35 +122,18 @@ export function makeMeantWorkspace<Asker>(ways: WorkspaceWays<Asker>): FindMeant
     who: KnownAsker<Asker>,
     memberOf: WorkspaceWays<Asker>["memberOf"],
   ): Promise<MeantWorkspace<Asker>> {
-    // All of them, also after one that names none (rule 16).
-    const found = await Promise.all(namedBy(request, who).map(async (by) => (await find(by))?.id));
     if (who.kind === "token") {
-      const named = found.find((id) => id !== undefined && id !== who.workspaceId);
-      if (named !== undefined) {
-        report({ event: "workspace.mismatch", token: who.workspaceId, named });
-      }
+      return ofToken(await idsNamedBy(request, ways, who), who);
     }
-    const [workspaceId] = found;
-    if (workspaceId === undefined || found.some((id) => id !== workspaceId)) {
+    const workspaceId = theOneIn(await idsNamedBy(request, ways));
+    if (workspaceId === undefined) {
       return notFound;
-    }
-    if (who.kind === "token") {
-      return who.workspaceId === workspaceId ? { ok: true, workspaceId, asker: who.asker } : notFound;
     }
     const asker = await memberOf(who.user, workspaceId);
     return asker === undefined ? notFound : { ok: true, workspaceId, asker };
   }
 
-  return async (request, who, memberOf = ways.memberOf) => {
-    try {
-      return await look(request, who, memberOf);
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "workspace.unavailable") {
-        return { ok: false, code: "workspace.unavailable" };
-      }
-      throw error;
-    }
-  };
+  return (request, who, memberOf = ways.memberOf) => unlessAway(() => look(request, who, memberOf));
 }
 
 /** The part of the host in place of the `*`. The common address names none, also if it fits. The port does not count. */
