@@ -30,7 +30,14 @@ const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   ...changed,
 });
 
-const nothingSent: ReceivedByRoute = { query: [], beginOutside: () => {}, hasBody: async () => false, json: none };
+const nothingSent: ReceivedByRoute = {
+  query: [],
+  beginOutside: () => {},
+  header: () => undefined,
+  bytes: none,
+  hasBody: async () => false,
+  json: none,
+};
 const bodyOf = (value: unknown): ReceivedByRoute => ({
   ...nothingSent,
   hasBody: async () => true,

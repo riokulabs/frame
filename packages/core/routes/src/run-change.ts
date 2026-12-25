@@ -46,7 +46,7 @@ export async function runChange(
     const given = {
       params: partOf(names.params, values),
       query: partOf(names.query, values),
-      body: names.body && partOf(names.body, values),
+      body: isUnchecked(route) ? JSON.parse(String(values["body"])) : names.body && partOf(names.body, values),
     };
     const value = await route.handle(Object.freeze({ ...given, data, use, now, run, later, emit, newId }));
     try {
@@ -65,7 +65,7 @@ export async function runChange(
       return { ok: false, code: "system.unexpected", message: "" }; // Nobody hears this: the error itself is thrown below.
     }
   };
-  const ended = await changes.run(action, inputOf(inputs), change);
+  const ended = await changes.run(action, inputOf(route, inputs), change);
   if (ended.ok && ended.repeated) {
     return answerOfRepeat(ended);
   }
@@ -82,11 +82,12 @@ export async function runChange(
  * request, also if it could not run at all.
  */
 export async function savedChange(
+  route: KnownRoute,
   action: string,
   changes: RouteChanges,
   inputs: CheckedInputs,
 ): Promise<RouteAnswer | RouteRefusal | undefined> {
-  const ended = await changes.savedFor(action, inputOf(inputs));
+  const ended = await changes.savedFor(action, inputOf(route, inputs));
   if (ended?.ok) {
     return answerOfRepeat(ended);
   }
@@ -94,7 +95,11 @@ export async function savedChange(
   return isThere ? new RouteRefusal(ended) : undefined;
 }
 
-const inputOf = ({ params, query, body }: CheckedInputs): object => Object.assign({}, params, query, body);
+const isUnchecked = ({ body }: KnownRoute): boolean =>
+  body !== undefined && "schema" in body && body.isUnchecked === true;
+
+const inputOf = (route: KnownRoute, { params, query, body }: CheckedInputs): object =>
+  Object.assign({}, params, query, isUnchecked(route) ? { body: JSON.stringify(body) } : body);
 /** This file wrote it. */
 const answerOfRepeat = ({ output }: Extract<ActionAnswer, { readonly ok: true }>): RouteAnswer =>
   JSON.parse(String(output["answer"]));

@@ -2,9 +2,10 @@
 import type { AroundAnswer, AroundCode, AroundInput, Failure, RouteData, RouteVisitor } from "@unpublished/contracts";
 import { readingMethods } from "../address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
-import type { LimitedRequest } from "../limits/limits.ts";
+import { type LimitedRequest, TakenPlaces } from "../limits/limits.ts";
 import type { FoundRoute } from "../router.ts";
 import { checkCaller, lacksScope, never, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
+import { MessageCodeFailed, type MessageContext, takeMessage, type WhyRefused } from "../signed/signed.ts";
 import type { KnownRule } from "./read-rule.ts";
 import { RequestLimits } from "./request-limits.ts";
 import { covers } from "./rule-address.ts";
@@ -25,6 +26,10 @@ export interface RuledRun extends RouteRun {
   readonly workspace?: string;
   readonly counts: LimitedRequest["counts"];
   readonly who: LimitedRequest["who"];
+  /** For a route that takes signed messages. */
+  readonly messages?: Omit<MessageContext, "refused">;
+  /** The log says why a message was refused. Whoever sent it hears the same in each case. */
+  messageRefused(why: WhyRefused): void;
   /** When the request came. */
   readonly now: string;
   /** What the caller hears of this error. If it is a mistake in the code, it goes into the log too. */
@@ -47,6 +52,43 @@ const limitOfOpenRoute = { most: 60, milliseconds: 60_000 };
 
 /** It never rejects. */
 export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<RuledOutcome> {
+  const { signed } = found.route;
+  if (signed === undefined) {
+    return runInside(found, run);
+  }
+  const { messages } = run;
+  if (messages === undefined) {
+    throw new TypeError("This route takes signed messages, and nobody gave it the key.");
+  }
+  try {
+    const message = await takeMessage(found, signed, run.request, { ...messages, refused: refusedIn(found, run) });
+    // What nobody needs has the same answer as what was done, so the sender does not send it again.
+    return message === undefined
+      ? { status: 204, headers: {} }
+      : await runInside(found, {
+          ...run,
+          message,
+          ...(message.company !== undefined && { workspace: message.company }),
+        });
+  } catch (error) {
+    const failure = run.failed(error instanceof MessageCodeFailed ? error.cause : error);
+    return { failure: error instanceof MessageCodeFailed ? { code: "request.invalid" } : failure };
+  }
+}
+
+/** Only those with a wrong signature count, for each sender and route. So nobody guesses without end. */
+const refusedIn =
+  ({ route }: FoundRoute, run: RuledRun) =>
+  (why: WhyRefused) => {
+    const places = new TakenPlaces({ ...run, workspace: undefined });
+    const retryAfterSeconds = places.take({ name: `signature ${route.name}`, limit: limitOfOpenRoute, isKept: true });
+    if (retryAfterSeconds !== undefined) {
+      throw new RouteRefusal({ code: "limit.exceeded", retryAfterSeconds });
+    }
+    run.messageRefused(why);
+  };
+
+async function runInside(found: FoundRoute, run: RuledRun): Promise<RuledOutcome> {
   const { route, path } = found;
   // Without a caller who may ask at all, a route for members refuses by itself, and no rule hears of it.
   const isKnown = route.isOpen || (run.caller !== undefined && !lacksScope(route, run.caller));
@@ -68,7 +110,7 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
   const limits = new RequestLimits({ found, run, rights });
   const answerOfRoute = async (): Promise<RuledOutcome> => {
     try {
-      if (route.limit !== undefined && !route.isOpen) {
+      if (route.limit !== undefined && (!route.isOpen || route.signed !== undefined)) {
         await limits.take({ name: route.name, limit: route.limit });
       }
     } catch (error) {
@@ -106,7 +148,7 @@ export async function runWithRules(found: FoundRoute, run: RuledRun): Promise<Ru
           lateCode: () => (hasBegun && !readingMethods.includes(route.address.method) ? unknown : "system.unexpected"),
         });
   };
-  if (route.isOpen) {
+  if (route.isOpen && route.signed === undefined) {
     // Before all rules, and for good, so that a stranger cannot keep the code of rules at work without end.
     try {
       await limits.take({ name: route.name, limit: route.limit ?? limitOfOpenRoute, isKept: true });
