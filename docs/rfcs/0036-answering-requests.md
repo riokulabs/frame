@@ -179,7 +179,7 @@ WWW-Authenticate: Bearer
 
     So every code that is ours by RFC 30 rule 8 has 500 or above, and no other has. An RFC that adds a code of its own area adds a line here. A code of the last line is not passed on: the answer has `system.unexpected`. Those are codes that only a developer or operator sees, such as `plugin.` and `schema.`. A test holds the list of the codes that a caller can get, and none of them is in the last line.
 
-36. 401 has `WWW-Authenticate: Bearer`. If `retry` is `true` with 429 or 503, there is `Retry-After`, 1 second if nobody says more. Every answer has `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store` unless the edge says something else. None has `Server` or `X-Powered-By`.
+36. 401 has `WWW-Authenticate: Bearer`. If `retry` is `true` with 429 or 503, there is `Retry-After`, 1 second if nobody says more. After a refusal because of too many who want a connection to the database, it is as in [RFC 64](./0064-fair-turns.md) rule 16. With `limit.exceeded`, `limit` can name the setting of the limit, such as `core.turns`. Every answer has `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store` unless the edge says something else. None has `Server` or `X-Powered-By`.
 
 ### Stopping
 
@@ -372,3 +372,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-23, rules 37 and 39: the kernel waits 1 second longer than the server. With the same time for both, the app could end while the last answers were on their way, and report a fault that was none.
 - 2026-12-24, by RFC 54, rule 8: a line in the window.
 - 2026-12-24, rules 27, 31 and 35: headers with the address of the sender, what the 30 seconds cover, and the status of two codes of a migration. They were 500, although the app has no fault.
+- 2026-12-25, by RFC 64, rule 36: `Retry-After` for whoever got no connection, and `limit`.
