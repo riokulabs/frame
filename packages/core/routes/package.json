@@ -1,0 +1,25 @@
+{
+  "name": "@unpublished/routes",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Routes of an app: addresses, rights and answers.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@unpublished/actions": "workspace:*",
+    "@unpublished/contracts": "workspace:*",
+    "@unpublished/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
+}

@@ -46,17 +46,19 @@ export interface Calls {
 
 // Each time and not once for a connection, because a program between app and server may share it with others (rule 42).
 // On PostgreSQL they end with the transaction. The schema stands before the function, because the path is not ours yet.
-// The two limits of time are those of rules 27 and 28. MariaDB counts in seconds.
+// The limits of time: for a row that somebody else has, for a transaction in which nothing is sent, so that a process that
+// stands still lets go of its locks, and for a statement. MariaDB counts in seconds.
 const settings = {
   postgres: (statementMs: number) =>
     "SELECT pg_catalog.set_config('search_path', 'public', true), pg_catalog.set_config('TimeZone', 'UTC', true), " +
     "pg_catalog.set_config('DateStyle', 'ISO', true), pg_catalog.set_config('extra_float_digits', '1', true), " +
     "pg_catalog.set_config('client_encoding', 'UTF8', true), pg_catalog.set_config('lock_timeout', '3000', true), " +
+    "pg_catalog.set_config('idle_in_transaction_session_timeout', '10000', true), " +
     `pg_catalog.set_config('statement_timeout', '${statementMs}', true)`,
   mariadb: (statementMs: number) =>
     "SET NAMES utf8mb4, time_zone = '+00:00', foreign_key_checks = 1, sql_select_limit = 18446744073709551615, " +
     "sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE', " +
-    `innodb_lock_wait_timeout = 3, max_statement_time = ${statementMs / 1000}`,
+    `innodb_lock_wait_timeout = 3, idle_transaction_timeout = 10, max_statement_time = ${statementMs / 1000}`,
 };
 
 // Said each time, because a server can be set to any level. All statements of a `read` see the database at the moment of

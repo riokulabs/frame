@@ -10,7 +10,8 @@ import { OpenedApp } from "../../src/run/create-app.ts";
 import { ProgramReporter } from "../../src/run/reporter.ts";
 import { ana, joined } from "../support/app-with-rest.ts";
 import { example, migrated } from "../support/example-app.ts";
-import { envFile, heard, pluginApp, program, talking } from "../support/opened-app.ts";
+import { databaseWithJournal } from "../support/newer-release.ts";
+import { envFile, heard, listeningIn, pluginApp, program, talking } from "../support/opened-app.ts";
 import { addressFor } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
 
@@ -47,12 +48,12 @@ const probe = `${talking("probe")}, async answer(ctx, { path: [what], method }) 
 /** An app in a folder and a database of its own. */
 async function place(t: TestContext) {
   heard.length = 0;
-  const { folder, port } = await pluginApp({ plugins: { probe }, manifest: { answers: ["/api/probe"] }, files });
+  const { folder } = await pluginApp({ plugins: { probe }, manifest: { answers: ["/api/probe"] }, files });
   await linkSdk(folder);
   const address = await addressFor(t, await migrated(folder));
   const env = join(folder, ".env");
   await writeFile(env, (await readFile(env, "utf8")) + envFile(address.variables));
-  return { folder, port, ...address };
+  return { folder, ...address };
 }
 async function linkSdk(folder: string): Promise<void> {
   await mkdir(join(folder, "node_modules/@unpublished"), { recursive: true });
@@ -60,7 +61,7 @@ async function linkSdk(folder: string): Promise<void> {
 }
 
 /** As `createApp` opens it, but whoever asks says who they are: the token is the ID of the user. */
-async function opened(t: TestContext, { folder, port, name, workspaces }: Awaited<ReturnType<typeof place>>) {
+async function listeningLife(folder: string) {
   const entries: { event: string }[] = [];
   const target = { write: (line: string) => entries.push(JSON.parse(line)) };
   const life = new AppLife(folder, {
@@ -71,15 +72,25 @@ async function opened(t: TestContext, { folder, port, name, workspaces }: Awaite
   });
   assert.deepEqual(await life.start(), { state: "running" });
   const app = new OpenedApp(life);
+  try {
+    await app.listen();
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
+  return { app, entries };
+}
+async function opened(t: TestContext, { folder, name, workspaces }: Awaited<ReturnType<typeof place>>) {
+  const { port, started } = await listeningIn(folder, () => listeningLife(folder));
+  const { app, entries } = started;
   t.after(() => app.close());
-  await app.listen();
   const [workspace = assert.fail("no workspace")] = await workspaces();
   const database = await openDatabase({ ...setup, name });
   t.after(() => database.close());
   await joined(database, workspace.id, ana, "agent");
   const ask = (what: string, method = "GET") =>
     fetch(`http://localhost:${port}/api/probe/${what}`, { method, headers: { Authorization: `Bearer ${ana}` } });
-  return { app, entries, ask };
+  return { port, app, entries, ask };
 }
 
 /** The other end of a connection hears of its end a moment later. One that was left open stays, and the test fails. */
@@ -121,8 +132,8 @@ test("close, also when it is called again, lets a request that runs end with its
 
 test("whoever stops reading an answer of fetch leaves no work and no connection behind", async (t) => {
   const where = await place(t);
-  const { app } = await opened(t, where);
-  const request = new Request(`http://localhost:${where.port}/api/probe/pieces`, {
+  const { app, port } = await opened(t, where);
+  const request = new Request(`http://localhost:${port}/api/probe/pieces`, {
     headers: { Authorization: `Bearer ${ana}` },
   });
   const { status, body } = await app.fetch(request, { address: "127.0.0.1" });
@@ -200,4 +211,28 @@ test("while the database is away, createApp waits and says so once, and a signal
   await assert.rejects(createApp({ folder, log, signal: abort.signal }), reason);
   assert.deepEqual([lines.filter((event) => event === "database.waiting").length, seen.open], [1, 0]);
   assert.ok(performance.now() - begun < 5_000);
+});
+
+test("(S) an app whose release became too old while it ran stops by itself, and close says why", async (t) => {
+  const { folder, variables } = await place(t);
+  const { name, contractNewer } = await databaseWithJournal(t, folder);
+  const env = join(folder, ".env");
+  const settings = (await readFile(env, "utf8")).replace(variables.APP__CORE__DATABASE_NAME, name);
+  await writeFile(env, settings);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const events: string[] = [];
+  const app = await createApp({ folder, log: { write: (line: string) => events.push(JSON.parse(line).event) } });
+  const closed = async () => {
+    while (!heard.includes("probe stops")) {
+      await new Promise((go) => setTimeout(go, 10));
+    }
+  };
+  await contractNewer();
+  t.mock.timers.tick(15_000);
+  await closed();
+  await assert.rejects(app.close(), ({ code, problems }: AppError) => {
+    assert.deepEqual([code, problems.map((one) => one.code)], ["app.not_stopped", ["migration.release_too_old"]]);
+    return true;
+  });
+  assert.equal(events.filter((event) => event === "app.release_too_old").length, 1);
 });

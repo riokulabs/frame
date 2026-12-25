@@ -1,9 +1,18 @@
-// A Request that a program hands in gets the answer that our server gives over a connection.
+// A Request that a program hands in, and a request to a server of its own, get the answer that our server gives.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EdgeAnswer, EdgeRequest } from "@unpublished/contracts";
+import type { FindRoute } from "@unpublished/http";
 import { ping, running } from "../support/app.ts";
-import { type Asked, answerOf, handedIn, overConnection, requestFor, withoutNumber } from "../support/both-ways.ts";
+import {
+  type Asked,
+  answerOf,
+  handedIn,
+  overConnection,
+  requestFor,
+  serverOf,
+  withoutNumber,
+} from "../support/both-ways.ts";
 
 const home = { address: "127.0.0.1" };
 const cookie = "s=ada";
@@ -37,6 +46,18 @@ const edge = ping((_, request) => {
   const [what = "query"] = request.path;
   return Promise.resolve(answers[what]?.(request) ?? { status: 200, body: "other" });
 });
+
+const findRoute: FindRoute<string> = (_, [first]) =>
+  first === "hello"
+    ? {
+        isOpen: true,
+        begin: () => ({
+          memberOf: async () => undefined,
+          answer: async ({ hasBody }) => ({ status: 200, headers: {}, body: `has a body: ${await hasBody()}` }),
+          end: () => {},
+        }),
+      }
+    : undefined;
 
 interface Row extends Asked {
   readonly status: number;
@@ -103,13 +124,18 @@ const rows: Readonly<Record<string, Row>> = {
   "the same name twice behind the ?": {
     ...{ path: `${at}?a=1&a=2&b=%20`, headers: { cookie }, status: 200, gives: '[["a","1"],["a","2"],["b"," "]]' },
   },
+  "a route of the app": { path: "/hello", status: 200, gives: "has a body: false" },
+  "a body for a route": { method: "POST", path: "/hello", body: "{}", status: 200, gives: "has a body: true" },
+  "no body for a route": { method: "POST", path: "/hello", status: 200, gives: "has a body: false" },
   "whether it is ready": { path: "/.ready", status: 200, gives: "ready" },
 };
 for (const [name, { status, gives, ...asked }] of Object.entries(rows)) {
-  test(`fetch and the server give the same answer: ${name}`, async (t) => {
-    const { server, port } = await running(t, { edges: [edge] });
+  test(`fetch, the listener and the server give the same answer: ${name}`, async (t) => {
+    const { server, port } = await running(t, { edges: [edge], findRoute });
     const [connection, response] = [await overConnection(port, asked), await handedIn(server, port, asked)];
     assert.deepEqual(withoutNumber(response), withoutNumber(connection));
+    const other = await serverOf(t, server.listener);
+    assert.deepEqual(withoutNumber(await overConnection(other, asked)), withoutNumber(connection));
     const isFailure = response.headers["content-type"]?.[0] === "application/problem+json";
     assert.deepEqual([response.status, isFailure ? JSON.parse(response.body).code : response.body], [status, gives]);
     assert.doesNotMatch(response.body, /hunter2/u);

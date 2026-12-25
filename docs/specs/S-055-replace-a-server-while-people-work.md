@@ -71,8 +71,11 @@ Acceptance criteria:
 - Given code of an action throws while it answers Tom, when that happens, then Tom gets `action.failed` with a number that finds the
   entry in the log. If the code belongs to no action, such as code that takes part in reading, the code is `system.unexpected`. The
   answer does not have the text of the error. Nothing of the change is saved, and all other requests go on
-- Given an error that nobody caught, and that belongs to no request, when it happens, then the server ends within 5 seconds (S-014.4),
-  and says no at once. Requests that end in that time get their answer
+- Given code that answers Tom, or a job, did not wait for a promise, when that promise is rejected, then all other requests and jobs go
+  on, and the log names the fault. If it belongs to an action that is not saved yet, nothing of it is saved, and Tom gets a failure: the
+  one of the framework if a question or change of the action failed, such as `data.not_found`, and otherwise `action.failed`
+- Given any other error that nobody caught, when it happens, then the server ends within 5 seconds (S-014.4), and says no at once.
+  Requests that end in that time get their answer. An error thrown in a timer is one of these, also when a request set the timer
 - Given a job throws, when that happens, then only this job counts as failed for this try
 
 ### S-055.5: Know when it is over

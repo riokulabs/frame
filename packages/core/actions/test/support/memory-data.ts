@@ -43,6 +43,8 @@ export interface Memory extends Store {
   readonly saved: Saved[];
   /** Each change of a record that is there, as it was asked for, also in a try that was undone. */
   readonly asked: Asked[];
+  /** The version that was handed over for each record that the input named, in the order of the calls. */
+  readonly loaded: (Seen | undefined)[];
   /** Those that were saved with their action. */
   readonly jobs: NewJob[];
   /** How often a transaction began. */
@@ -80,6 +82,7 @@ export const onlyFails = {
   find: notHere,
   findOne: notHere,
   exists: notHere,
+  count: notHere,
   create: notHere,
   add: notHere,
 };
@@ -93,6 +96,7 @@ export function memoryData(options: MemoryOptions): Memory {
   const memory: Memory = {
     saved,
     asked,
+    loaded: [],
     jobs,
     begun: 0,
     at: (workspaceId, work) => work({ workspaceId }),
@@ -113,7 +117,7 @@ export function memoryData(options: MemoryOptions): Memory {
             at: { workspaceId },
             claimKey: notHere,
             saveAnswer: notHere,
-            begin: (head) => saveIn(options, asked, { workspaceId, head, written, enqueued }),
+            begin: (head) => saveIn(options, memory, { workspaceId, head, written, enqueued }),
           } satisfies Attempt);
           signal.throwIfAborted();
           if (tried <= collisions) {
@@ -137,7 +141,7 @@ export function memoryData(options: MemoryOptions): Memory {
 /** One try of one action. */
 function saveIn(
   options: MemoryOptions,
-  asked: Asked[],
+  { asked, loaded }: Pick<Memory, "asked" | "loaded">,
   {
     workspaceId,
     head,
@@ -193,6 +197,7 @@ function saveIn(
       return { data, repeated: false, move };
     },
     load: async (named) => {
+      loaded.push(...named.map(({ seen }) => seen));
       if (!named.every(holds)) {
         throw new DataError("data.not_found", "secret-text");
       }
@@ -254,6 +259,7 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
         return { records: found === undefined ? [] : [found], more: false };
       },
       exists: async (values: RecordValues) => (await findOne(values)) !== undefined,
+      count: notHere,
     };
   };
   const changed = (readers: readonly Principal[]): Change[] =>

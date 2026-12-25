@@ -19,6 +19,15 @@ export {
   updateLock,
 } from "./load/load.ts";
 export { versionIn } from "./lock/lock.ts";
+export {
+  type ExportedValue,
+  entriesIn,
+  type PreparedEntries,
+  prepareEntries,
+  type RegistryOptions,
+  type RegistryResult,
+  type StatedEntries,
+} from "./registry.ts";
 export { isCapabilityName, resolve } from "./resolve/resolve.ts";
 export {
   endedProcess,

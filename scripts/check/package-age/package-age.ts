@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { repositoryFiles } from "../files.ts";
 import { explain, type Result } from "../result.ts";
-import { comparisonPackages, type Locked } from "./comparison.ts";
+import { type Locked, npmFolders } from "./comparison.ts";
 
 const minimumDays = 7;
 const day = 24 * 60 * 60 * 1000;
@@ -277,10 +277,7 @@ function workspacePackages(read: (file: string) => string): Locked {
 
 export async function checkPackageAge(folder: string, dates = publishedDates): Promise<Result> {
   const read = (file: string) => readFileSync(join(folder, file), "utf8");
-  const parts = [
-    attempt(() => workspacePackages(read)),
-    attempt(() => comparisonPackages(repositoryFiles(folder), read)),
-  ];
+  const parts = [attempt(() => workspacePackages(read)), attempt(() => npmFolders(repositoryFiles(folder), read))];
   const all = parts.flatMap(({ packages }) => packages);
   const packages = [...new Map(all.map((item) => [`${item.name}@${item.version}`, item])).values()];
   const problems = [

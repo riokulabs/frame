@@ -266,7 +266,7 @@ test("the check runs for each pull request, for main and for the queue, each tim
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
   merge_group:
@@ -296,7 +296,7 @@ test("the check is green only when every part of it passed", () => {
   assert.equal(
     last,
     `  check:
-    needs: [code-and-containers, databases]
+    needs: [code-and-containers, servers, databases]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -304,11 +304,11 @@ test("the check is green only when every part of it passed", () => {
       - name: Check that every part passed
         env:
           RESULTS: \${{ join(needs.*.result, ' ') }}
-        run: echo "$RESULTS" && test "$RESULTS" = "success success"
+        run: echo "$RESULTS" && test "$RESULTS" = "success success success"
 `,
   );
   const jobs = parts.slice(parts.indexOf("\njobs:\n")).match(/^ {2}[\w-]+(?=:)/gmu);
-  assert.deepEqual(jobs, ["  code-and-containers", "  databases"]);
+  assert.deepEqual(jobs, ["  code-and-containers", "  servers", "  databases"]);
   const strategy = `  databases:
     strategy:
       fail-fast: false

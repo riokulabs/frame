@@ -62,7 +62,10 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
     const now = (world.now?.() ?? new Date()).toISOString();
     const call = { world, request, action, seen: checked.seen, makeId, now };
     const prepared = await prepare(call, asking, checked, signal);
-    const answer = world.data.attempt(request.workspaceId, tries({ ...call, ...prepared }, signal), signal);
+    const { inTry = (_, run) => run(async () => true) } = world;
+    const oneTry = tries({ ...call, ...prepared }, signal);
+    const watched = (attempt: Attempt) => inTry(action.name, (isClean) => oneTry(attempt, isClean));
+    const answer = world.data.attempt(request.workspaceId, watched, signal);
     return await answer.catch(async (error: unknown) => {
       if (error instanceof Hidden) {
         return within(signal, () => hiddenLater({ ...call, ...prepared }, error));
@@ -166,7 +169,10 @@ const wrongIn = ({ faults, more }: InvalidInput): Pick<ActionFailure, "fields" |
  * The function for each try. Time and IDs are the same in all of them (rule 27), and so is the input: each gets a copy of
  * its own, because code may change it.
  */
-function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<ActionAnswer> {
+function tries(
+  call: Ready,
+  signal: AbortSignal,
+): (attempt: Attempt, isClean: () => Promise<boolean>) => Promise<ActionAnswer> {
   const { world, request, action, names, brought, values, seen, makeId, now } = call;
   const { asker, cause } = request;
   const id = makeId();
@@ -175,7 +181,7 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
   const nextTry = rememberHooks();
   const caller = `${asker.kind}:${hashOf(plainForm(asker as unknown as Json)).replace("sha256:", "")}`;
   const member = "member" in asker ? { member: asker.member } : {};
-  return async (attempt) => {
+  return async (attempt, isClean) => {
     let next = 0;
     const newId = (): string => {
       const own = ids[next] ?? makeId();
@@ -189,7 +195,11 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     }
     const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, ...member });
     const sent = withTarget(readBy(names, action, asking), names, action, asking);
-    await loadNamed(save, [...sent, ...recordsOf(brought, action, asking)]).catch(refusedIn);
+    // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
+    // Code never compares the version, so its target is always locked.
+    const isSeen = (index: number) => action.source !== "code" && names[index]?.field === action.target;
+    const named = sent.map((record, index) => (seen !== undefined && isSeen(index) ? { ...record, seen } : record));
+    await loadNamed(save, [...named, ...recordsOf(brought, action, asking)]).catch(refusedIn);
     const bearers = bearersOf(action, asking);
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const about = { name: action.name, by: asker, ...asked };
@@ -203,6 +213,7 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
           call: callerIn({ world, request, save, now, newId, later, once: nextTry() }),
         });
     const output = outputOf(world, action, checked);
+    await endUnlessClean(action, isClean);
     if (!part.repeated) {
       await save.end([], jobs).catch((error: unknown) => refusedAtEnd(error, action));
     }
@@ -211,6 +222,12 @@ function tries(call: Ready, signal: AbortSignal): (attempt: Attempt) => Promise<
     const cut = await cutFor(action, { given: values, output }, sight);
     return { ok: true, ...cut, repeated: part.repeated };
   };
+}
+
+/** A function that nobody waited for could have been the one that refuses. The log has what was rejected. */
+async function endUnlessClean({ source }: CatalogAction, isClean: () => Promise<boolean>): Promise<void> {
+  // For any other action, no code of the app or of a plugin runs in a try.
+  endIf(source === "code" && !(await isClean()) ? failure("action.failed") : undefined);
 }
 
 /** Something around the action failed. The report has the code of the database. */

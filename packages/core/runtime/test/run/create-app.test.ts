@@ -35,8 +35,11 @@ test("the process of the program is as before, nothing is written, and nothing k
     report(seen());`;
   const { status, stdout, stderr, reports, endedAfter } = await program(code, folder);
   assert.deepEqual([status, stdout, stderr, reports.length], [0, "", "", 3]);
-  assert.deepEqual(reports[1], reports[0]);
-  assert.deepEqual(reports[2], reports[0]);
+  // The one exception, for promises that a request forgot. It stays, because code of a request can still go on.
+  const before = reports[0] as { listeners: object };
+  const listeners = { ...before.listeners, unhandledRejection: 1, rejectionHandled: 1 };
+  assert.deepEqual(reports[1], { ...before, listeners });
+  assert.deepEqual(reports[2], reports[1]);
   assert.ok(endedAfter < 5_000, `${endedAfter} milliseconds`);
 });
 
@@ -72,20 +75,26 @@ test("starts the plugins, answers once it listens, and stops the plugins once, h
   await assert.rejects(statusOf(port));
 });
 
-test("fetch answers without a server, shows the link once, handles no signal, and gives 503 after close", async () => {
+test("fetch and the listener answer in a server of the program, show the link once, handle no signal, and give 503 after close", async () => {
   const { folder, port } = await pluginApp({ plugins: { survey: talking("survey") } });
   const code = `${seen}
     const app = await createApp({ folder });
-    const { fetch } = app;
+    const { fetch, listener } = app; // A program may hand on each of them alone.
+    const { createServer } = await import("node:http");
+    const server = createServer(listener);
+    await new Promise((go) => server.listen(0, "127.0.0.1", go));
+    const inServer = async () => (await globalThis.fetch(\`http://localhost:\${server.address().port}/.ready\`)).status;
     const ask = async () => (await fetch(new Request("http://localhost:${port}/.ready"), { address: "127.0.0.1" })).status;
     const before = seen();
-    report([await ask(), await ask()]);
+    report([await ask(), await inServer()]);
     const after = seen();
     await app.close();
     report([before, after]);
-    report(await ask());`;
+    report([await ask(), await inServer()]);
+    server.closeAllConnections();
+    server.close();`;
   const { status, stdout, stderr, reports, endedAfter } = await program(code, folder);
-  assert.deepEqual([status, stdout, reports[0], reports[2]], [0, "", [200, 200], 503]);
+  assert.deepEqual([status, stdout, reports[0], reports[2]], [0, "", [200, 200], [503, 503]]);
   const [before, after] = reports[1] as unknown[];
   assert.deepEqual(after, before);
   assert.equal(stderr.split(`http://localhost:${port}/.try/`).length, 2);

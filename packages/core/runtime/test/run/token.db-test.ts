@@ -17,6 +17,8 @@ const tickets = "/api/v1/tickets";
 const files = {
   "package.json": { type: "module", version: "2027.1.3" },
   "app.config.json": { app: "helpdesk", plugins: ["@unpublished/edge-rest"] },
+  "routes/refund.ts": `import { route } from "@unpublished/sdk";
+    export const refund = route("POST /refund", { roles: ["agent"], handle: () => true });`,
   "access/attributes.ts": `import { defineAttribute } from "@unpublished/sdk";
     export const teams = defineAttribute("teams", {
       from: "team", where: ({ record, principal }) => record.createdBy.eq(principal.member) });`,
@@ -100,6 +102,8 @@ test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async 
   const reads = await make(anaId, "read");
   assert.equal((await ask(reads.secret)).status, 200);
   assert.deepEqual(codeOf(await create(reads.secret)), [403, "auth.missing_scope"]);
+  assert.deepEqual(codeOf(await ask(reads.secret, "POST", "/refund")), [403, "auth.missing_scope"]);
+  assert.equal((await ask((await make(anaId)).secret, "POST", "/refund")).json, true);
 
   const ended = await make(anaId);
   await change(({ build, run: write, workspaceId }) =>

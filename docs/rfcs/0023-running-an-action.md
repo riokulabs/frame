@@ -101,7 +101,7 @@ export const noReply = defineHook("legal.no-reply", {
 
     If the error comes from a part whose bearers are not those of the caller, such as a hook of a plugin or an action with `runsAs`, the caller gets its code, and the name of the hook or action. Everything else that the error names is left out: a field, a state, a version, a collection. The report has it.
 30. Code that writes, calls or emits what its definition does not name fails with `action.undeclared`, which names the action or hook and what is missing.
-31. When the code of an action or a hook has ended, its `ctx` is closed, and nothing that is used later has an effect. If a call of `ctx` still runs at that moment, the action fails with `action.failed`. Otherwise a forgotten `await` would lose a change without a word. That call never settles. Neither does each later one that gives a promise. A later use that gives none does not throw: `ctx.emit` does nothing, and everything else, such as `ctx.data(…)`, `ctx.use(…)`, `ctx.now` and `ctx.newId()`, answers as before. The report has each of these late uses. An error there would reach nobody who waits, and by RFC 11 rule 23 the whole app would stop. Only `ctx.refuse` throws as always, like any error in a function that nobody waits for.
+31. When the code of an action or a hook has ended, its `ctx` is closed, and nothing that is used later has an effect. If a call of `ctx` still runs at that moment, the action fails with `action.failed`. Otherwise a forgotten `await` would lose a change without a word. That call never settles. Neither does each later one that gives a promise. A later use that gives none does not throw: `ctx.emit` does nothing, and everything else, such as `ctx.data(…)`, `ctx.use(…)`, `ctx.now` and `ctx.newId()`, answers as before. The report has each of these late uses. An error there would reach nobody who waits, and would only fill the log (RFC 11 rule 48). Only `ctx.refuse` throws as always, like any error in a function that nobody waits for.
 32. A called action runs in the same transaction, with steps 1 to 3, 5 to 7, 9, 10 and 12 for itself. Its answer is cut for the code that called it. The outermost action is level 1. Level 9 gives `action.too_deep`. A change hook that sets off another one is one level deeper.
 33. If a try is repeated, a before hook of a called action does not run again when its input and its bearers are the same as in the try before. With other bearers, it could be given what it may not see.
 34. An error of the code itself gives `action.failed` with a number. That is also so if `ctx` gives `input.invalid` for a value that the code passed to it, such as a field that the collection does not have: the caller did not send that. The report has the code, the fields and the place in the code. The report has the same number and the text of the error. The caller gets no text. `action.hook_failed`, `action.undeclared` and `action.too_deep` have such a number too.
@@ -178,7 +178,7 @@ export interface ActionContext {
   readonly asker: Asker; // rule 36: who asks, also when the code runs as a role
   refuse(message: string): never; // rule 23. Only for the code of an action: a hook has it in its call
   readonly settings: Settings;
-  readonly data: DataAccess; // RFC 24
+  readonly data: Data; // RFC 46
   use: PluginContext["use"];
   newId(): string;
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
@@ -214,7 +214,7 @@ export interface HookEffects {
   readonly emits?: readonly string[];
   readonly rounds?: Readonly<Record<string, Rounding>>; // RFC 34
 }
-export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadAccess };
+export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadData };
 interface Refusing {
   refuse(message: string): never;
 }
@@ -249,7 +249,7 @@ In `actions`:
 export interface PluginRun {
   readonly workspaceId: string;
   readonly bearers: readonly Principal[]; // rule 4
-  readonly data: DataAccess; // rule 53
+  readonly data: Data; // rule 53
 }
 export interface ActionRequest {
   readonly request: string; // the number of RFC 30 rule 1, from whoever begins the request
@@ -318,21 +318,21 @@ packages/core/actions/src/run/
 
 ## Errors
 
-| Code                     | When                              | What the caller can do                                                                                                   |
-| ------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `action.refused`         | Rule 23                           | Read the message of the hook or action                                                                                   |
-| `action.hook_failed`     | Rules 21 and 24                   | Tell the operator, who finds the reason in the report                                                                    |
-| `action.failed`          | Rules 31, 34 and 42               | Tell the operator the number                                                                                             |
-| `action.undeclared`      | Rule 30                           | For the developer: add it to the definition                                                                              |
-| `action.too_deep`        | Rule 32                           | For the developer: find the circle                                                                                       |
-| `action.forbidden`       | Rule 44                           | Nothing                                                                                                                  |
-| `approval.not_available` | Rule 44                           | An agent cannot change anything yet, also with a small change: its person does it. On the command line: do it in the app |
-| `request.invalid`        | Rule 35                           | Send a key of 1 to 190 characters                                                                                        |
-| `action.invalid_hook`    | Rules 17, 18 and 52, at the start | For the developer: correct the hook                                                                                      |
-| `request.key_reused`     | Rule 7                            | Take a new key for a new request                                                                                         |
-| `request.in_progress`    | Rule 39                           | Ask again with the same key                                                                                              |
-| `action.too_slow`        | Rule 10                           | Make the action do less at once, or do part of it later                                                                  |
-| `system.busy`            | Rule 26                           | Ask again with the same key                                                                                              |
+| Code                     | When                                    | What the caller can do                                                                                                   |
+| ------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `action.refused`         | Rule 23                                 | Read the message of the hook or action                                                                                   |
+| `action.hook_failed`     | Rules 21 and 24                         | Tell the operator, who finds the reason in the report                                                                    |
+| `action.failed`          | Rules 31, 34 and 42, and RFC 11 rule 52 | Tell the operator the number                                                                                             |
+| `action.undeclared`      | Rule 30                                 | For the developer: add it to the definition                                                                              |
+| `action.too_deep`        | Rule 32                                 | For the developer: find the circle                                                                                       |
+| `action.forbidden`       | Rule 44                                 | Nothing                                                                                                                  |
+| `approval.not_available` | Rule 44                                 | An agent cannot change anything yet, also with a small change: its person does it. On the command line: do it in the app |
+| `request.invalid`        | Rule 35                                 | Send a key of 1 to 190 characters                                                                                        |
+| `action.invalid_hook`    | Rules 17, 18 and 52, at the start       | For the developer: correct the hook                                                                                      |
+| `request.key_reused`     | Rule 7                                  | Take a new key for a new request                                                                                         |
+| `request.in_progress`    | Rule 39                                 | Ask again with the same key                                                                                              |
+| `action.too_slow`        | Rule 10                                 | Make the action do less at once, or do part of it later                                                                  |
+| `system.busy`            | Rule 26                                 | Ask again with the same key                                                                                              |
 
 `decimal.rounding_needed` and `money.currency_mismatch` from code reach the caller as they are (RFC 34 rule 24). So does `settings.not_set_up` (RFC 10 rule 47), with the message of that rule, which names the plugin and the setting: somebody can set it up.
 

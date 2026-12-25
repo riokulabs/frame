@@ -82,7 +82,8 @@ Acceptance criteria:
 - Given `survey` is starting, when the app is asked to stop, then `survey` is told, no further plugin starts, those that are ready are
   stopped, and the app never says that it is running
 - Given an error in a running app that nobody caught, when it happens, then the app stops in the same way within 5 seconds in all, and
-  reports a failure with `app.uncaught_error`, the place in the code, and that the text of the error was left out
+  reports a failure with `app.uncaught_error`, the place in the code, and that the text of the error was left out. A rejected promise of a
+  request or a job does not stop the app (S-055.4)
 - Given `ana@example.com` stands in the message, the name, the `code` or another field of that error, in an error inside it, or is itself what was
   thrown, when it is reported, then the report does not show it
 - Given `survey` throws `cannot connect to postgres://app:<password>@db/app` while it starts, and the password is the value of a secret setting,

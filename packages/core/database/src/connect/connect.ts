@@ -1,4 +1,5 @@
 // Opens a database and keeps its connections (RFC 16, rules 1 to 8).
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
@@ -11,12 +12,14 @@ import {
   refused,
   unavailable,
 } from "../transaction/transaction.ts";
+import { type AppPool, appPoolOver, type PoolWithSpare } from "./app-pool.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
 import { certificateCode, codeAlone, isMissing } from "./reason.ts";
 
 export type { Forms } from "@unpublished/contracts";
+export type { AppPool } from "./app-pool.ts";
 
 export type Engine = "postgres" | "mariadb";
 
@@ -72,7 +75,7 @@ export interface Answer {
 export interface Connection {
   readonly query: Line["query"];
   works(): boolean;
-  /** Does not throw: when it cannot be cleaned within a second, it is broken off. */
+  /** Does not throw: when it cannot be cleaned within 5 seconds, like a statement, it is broken off. */
   clean(): Promise<void>;
   breakOff(): void;
   end(): Promise<void>;
@@ -87,7 +90,10 @@ export interface Pool {
   close(signal?: AbortSignal): Promise<void>;
 }
 
-const openMs = 5000;
+/** For the first connection. The pool opens the others without anybody who waits for that alone. */
+const firstMs = 5000;
+const openMs = 20_000;
+const cleanMs = 5000;
 const endMs = 1000;
 const drivers = {
   postgres: { name: "pg", open: openPostgres, refusalOf: refusalInPostgres },
@@ -164,7 +170,7 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
     breakOff,
     works: () => !socket.destroyed,
     async clean() {
-      const limit = setTimeout(breakOff, endMs);
+      const limit = setTimeout(breakOff, cleanMs);
       // The MariaDB driver sends a statement in two steps, and would clean between them.
       const cleaned = Promise.allSettled(running).then(async () => (await line).clean());
       await unlessBroken(cleaned).catch(breakOff);
@@ -189,11 +195,11 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
   return { connection, ready: greet() };
 }
 
-/** A connection that was asked who it is, within the time of rule 1. */
-async function connect(options: DatabaseOptions, signal: AbortSignal | undefined): Promise<Connection> {
+/** A connection that was asked who it is, within `ms`. */
+async function connect(options: DatabaseOptions, ms: number, signal: AbortSignal | undefined): Promise<Connection> {
   signal?.throwIfAborted();
   const { connection, ready } = start(options);
-  const limit = setTimeout(connection.breakOff, openMs);
+  const limit = setTimeout(connection.breakOff, ms);
   signal?.addEventListener("abort", connection.breakOff);
   try {
     await ready;
@@ -221,16 +227,18 @@ async function connect(options: DatabaseOptions, signal: AbortSignal | undefined
  * Connects once before it answers. Inside this package only: `index.ts` does not offer it. `triesAgain` is false for whoever
  * has rules of its own for a server that is away.
  */
-export async function openPool(options: DatabaseOptions & { readonly triesAgain?: boolean }): Promise<Pool> {
-  const first = await connect(options, options.signal);
-  return poolOver((signal) => connect(options, signal), first, options);
+export async function openPool(options: DatabaseOptions & { readonly triesAgain?: boolean }): Promise<PoolWithSpare> {
+  const first = await connect(options, firstMs, options.signal);
+  // Whoever is the first to need a connection only happens to be. What goes wrong on it later is not theirs.
+  const ofNobody = AsyncLocalStorage.snapshot();
+  return poolOver((signal) => ofNobody(connect, options, openMs, signal), first, options);
 }
 
-const pools = new WeakMap<Database, Pool>();
+const pools = new WeakMap<Database, AppPool>();
 
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
-  const pool = await openPool(options);
+  const pool = appPoolOver(await openPool(options));
   const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool, options.statements) };
   pools.set(database, pool);
   return database;
@@ -240,7 +248,7 @@ export async function openDatabase(options: DatabaseOptions): Promise<Database> 
  * Only for the tables of the framework that belong to no workspace, and only inside this package: `index.ts` does not
  * offer it. Nothing checks the workspace of a statement that is sent like this, so no table with records may stand in one.
  */
-export function poolOf(database: Database): Pool {
+export function poolOf(database: Database): AppPool {
   const pool = pools.get(database);
   if (pool === undefined) {
     throw new TypeError("This database does not come from openDatabase.");

@@ -2,16 +2,40 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { type AddressInfo, createServer } from "node:net";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { text } from "node:stream/consumers";
+import { AppError } from "@unpublished/runtime";
+import { freePort } from "../../../../../tests/shared/free-port.ts";
 import { appWith } from "./example-app.ts";
 
-export async function unusedPort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  await new Promise((closed) => server.close(closed));
-  return port;
+const isTaken = (error: unknown, port: number): boolean =>
+  error instanceof AppError &&
+  error.code === "server.cannot_listen" &&
+  error.message.includes(`, port ${port}: EADDRINUSE.`);
+
+/**
+ * `start` opens the app in `folder` and listens. Until it listens, another program can take its port: then, and only then,
+ * it starts again with the next port that `choose` gives. An attempt that fails has to close what it opened.
+ */
+export async function listeningIn<Started>(
+  folder: string,
+  start: () => Promise<Started>,
+  choose: () => Promise<number> = freePort,
+): Promise<{ readonly port: number; readonly started: Started }> {
+  const env = join(folder, ".env");
+  for (let attempt = 1; ; attempt += 1) {
+    const port = await choose();
+    const settings = await readFile(env, "utf8");
+    await writeFile(env, settings.replace(/^APP__CORE__PORT=.*$/mu, `APP__CORE__PORT=${port}`));
+    try {
+      return { port, started: await start() };
+    } catch (error) {
+      if (!isTaken(error, port) || attempt === 5) {
+        throw error;
+      }
+    }
+  }
 }
 
 /** What the plugins of a test say, in its process. */
@@ -36,7 +60,7 @@ interface PluginApp {
 
 /** In development, with a port of its own. Without files of a schema, it needs no database. */
 export async function pluginApp({ plugins, settings = {}, files = {}, manifest = {} }: PluginApp) {
-  const port = await unusedPort();
+  const port = await freePort();
   const ofPlugins = Object.entries(plugins).flatMap(([key, code]) => [
     [`node_modules/${key}/package.json`, { type: "module" }],
     [`node_modules/${key}/plugin.manifest.json`, { format: 1, key, module: "./index.js", ...manifest }],

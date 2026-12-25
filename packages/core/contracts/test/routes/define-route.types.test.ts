@@ -1,0 +1,54 @@
+// What a route may state, as the compiler sees it. When a line below `@ts-expect-error` begins to compile, the type
+// check fails.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { id, integer, route, type StandardSchema, string } from "@unpublished/contracts";
+
+test("the compiler knows the parts of an address, and refuses what a route cannot state", () => {
+  const lines = route("GET /projects/:project/lines/:line/:word", {
+    params: { project: id("project"), line: integer() },
+    handle({ params, data }) {
+      const [project, line, word]: [string, number, string] = [params.project, params.line, params.word];
+      // @ts-expect-error: no such part.
+      const unknown = params.colour;
+      return [project, line, word, unknown, data];
+    },
+  });
+  assert.equal(lines.name, "GET /projects/:project/lines/:line/:word");
+  // @ts-expect-error: a field that is no part of the address.
+  route("GET /projects", { params: { project: id("project") }, handle: () => "" });
+  route("GET /hello", {
+    from: "anyone",
+    handle({ data }) {
+      const nothing: never = data;
+      return nothing;
+    },
+  });
+  // @ts-expect-error: whoever is not signed in has no role.
+  route("GET /hello", { from: "anyone", roles: ["owner"], handle: () => "" });
+  // @ts-expect-error: a list without a role lets nobody in.
+  route("GET /hello", { roles: [], handle: () => "" });
+  // @ts-expect-error: a route cannot state this yet, so it must not look as if it could.
+  route("GET /hello", { writes: ["project"], handle: () => "" });
+});
+
+test("the compiler knows what comes in behind the ? and in the body, also from a schema of another library", () => {
+  const added = route("POST /notes", {
+    roles: ["owner"],
+    query: { page: integer({ default: 1 }), search: string() },
+    body: {} as StandardSchema<{ note: string }>,
+    handle({ query, body }) {
+      const [page, search, note]: [number, string | undefined, string] = [query.page, query.search, body.note];
+      // @ts-expect-error: it may be absent.
+      const text: string = query.search;
+      return [page, search, note, text];
+    },
+  });
+  assert.equal(added.name, "POST /notes");
+  route("GET /hello", {
+    handle({ body }) {
+      const nothing: undefined = body;
+      return nothing;
+    },
+  });
+});

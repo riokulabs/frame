@@ -203,7 +203,7 @@ function watching<First>(
         return never();
       }
       const answer = begin(called, work);
-      // Whoever waits still gets the error. Without this, a forgotten `await` would end the whole app.
+      // Whoever waits still gets the error. Without this, a forgotten `await` would be reported twice.
       answer.catch(() => {});
       return answer;
     },
@@ -214,7 +214,7 @@ function watching<First>(
   };
 }
 
-/** For a call after the end of the code. Nobody may be waiting for it, and an error would then end the whole app. */
+/** For a call after the end of the code. Nobody may be waiting for it, and an error would then only fill the log. */
 const never = <T>(): Promise<T> => new Promise(() => {});
 
 /** Code can change an error that it catches, so this is a copy of what counts. */

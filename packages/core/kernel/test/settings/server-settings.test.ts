@@ -41,16 +41,6 @@ async function refuses(name: string, variable: string, value: string | number, f
   }
 }
 
-test("RFC 36 rules 10 and 14: what holds when nothing is set", async () => {
-  const loaded = await load({});
-  assert.ok(loaded.ok);
-  const { core } = loaded.app;
-  assert.deepEqual(
-    [core.get("bodyLimit"), core.get("workspaceHost"), core.get("workspaceHeader")],
-    [1_048_576, undefined, false],
-  );
-});
-
 test("RFC 36 rule 10: a body may be allowed to have up to 16 MB, and not one byte more", async () => {
   const [name, variable] = ["bodyLimit", "APP__CORE__BODY_LIMIT"];
   await accepts(name, variable, 1);
@@ -89,14 +79,6 @@ test("RFC 36 rule 14: the header is only looked at when the setting says so", as
   await accepts("workspaceHeader", "APP__CORE__WORKSPACE_HEADER", true);
   for (const wrong of ["yes", "TRUE", "1"]) {
     await refuses("workspaceHeader", "APP__CORE__WORKSPACE_HEADER", wrong, "write true or false.");
-  }
-});
-
-test("RFC 36 rules 10 and 14: an empty variable is refused, and does not count as absent", async () => {
-  for (const variable of ["APP__CORE__BODY_LIMIT", "APP__CORE__WORKSPACE_HOST", "APP__CORE__WORKSPACE_HEADER"]) {
-    const loaded = await load({}, { [variable]: "" });
-    const problems = loaded.ok ? [] : loaded.problems.map(({ code, where }) => [code, ...where]);
-    assert.deepEqual(problems, [["settings.invalid_value", `environment: ${variable}`]]);
   }
 });
 

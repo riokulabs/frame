@@ -73,7 +73,8 @@ for (const engine of engines) {
       });
       assert.equal(await saved(), 1);
 
-      // It cannot be cleaned while a statement still runs, so after a second it is closed and the next caller gets another.
+      // It cannot be cleaned while a statement still runs, so after 5 seconds it is closed. Until then its
+      // place is taken, and with one place whoever waits for 2 seconds hears that.
       const last = (await seen()).number;
       const began = performance.now();
       await pool.use(async ({ query }) => {
@@ -83,8 +84,12 @@ for (const engine of engines) {
         }
         void query(engine === "postgres" ? "SELECT pg_sleep(9)" : "SELECT SLEEP(9)", []).catch(() => {});
       });
+      const busy = { name: "DatabaseError", code: "database.busy" };
+      await assert.rejects(seen(), busy);
+      await assert.rejects(seen(), busy);
       assert.notEqual((await seen()).number, last);
-      assert.ok(performance.now() - began < 3000);
+      const ms = performance.now() - began;
+      assert.ok(ms > 4900 && ms < 7000, `${ms} ms`);
     } finally {
       await pool.close(AbortSignal.timeout(2000));
     }

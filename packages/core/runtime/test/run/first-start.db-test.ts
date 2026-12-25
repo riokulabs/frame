@@ -7,9 +7,9 @@ import { writeFile } from "node:fs/promises";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { expand, makeTestDatabase, openDatabase, readHistory, type Table, tablesOf } from "@unpublished/database";
-import { readModel } from "@unpublished/runtime";
+import { expand, makeTestDatabase, readHistory, type Table } from "@unpublished/database";
 import { appWith, example, listening, migrated, production } from "../support/example-app.ts";
+import { databaseWithJournal } from "../support/newer-release.ts";
 import { development, freePort, isRunning, plainStart } from "../support/started-app.ts";
 import { engine, first, server, setup, watched } from "../support/watched-server.ts";
 
@@ -40,47 +40,6 @@ async function databaseFor(t: TestContext, app: string): Promise<string> {
   const name = await emptyDatabase(t);
   const outcome = await expand({ database: { ...setup, name }, history: await historyOf(app) });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  return name;
-}
-
-/** One that was changed for a newer release. A session writes only to tables with a workspace, so this one has it too. */
-async function newerDatabase(t: TestContext, app: string): Promise<string> {
-  const read = await readModel(app);
-  assert.ok(read.ok);
-  const made = tablesOf(engine, read.value.model);
-  assert.ok(made.ok);
-  const customer = made.tables.find(({ name }) => name === "customer");
-  const like = (name: string, column: string) => {
-    const found = customer?.columns.find((one) => one.name === column);
-    assert.ok(found);
-    return { name, form: found.form, type: found.type, required: false };
-  };
-  const columns = [
-    like("workspace_id", "workspace_id"),
-    ...["migration", "part", "step", "name"].map((name) => like(name, "name")),
-    ...["started_at", "finished_at"].map((name) => like(name, "created_at")),
-  ];
-  const name = await emptyDatabase(t, [
-    { name: "sys_migration", collection: { owner: "core", id: "sys_migration" }, columns, keys: [] },
-    {
-      ...{ name: "sys_process", collection: { owner: "core", id: "sys_process" } },
-      columns: [like("id", "id"), like("migration", "name"), like("seen_at", "created_at")],
-      keys: [{ kind: "pk", name: "pk_sys_process", columns: ["id"] }],
-    },
-  ]);
-  const database = await openDatabase({ ...setup, name });
-  const workspace = "019b0000-0000-7000-8000-00000000000a";
-  const [own] = (await historyOf(app)).finished;
-  await database.transaction(workspace, async (session) => {
-    const line = { workspace_id: workspace, started_at: "2026-01-01 00:00:00", finished_at: "2026-01-01 00:00:00" };
-    await session.run(
-      session.build.insertInto("sys_migration").values([
-        { ...line, migration: own?.migration.hash, part: "expand", step: "end", name: own?.name },
-        { ...line, migration: "sha256:newer", part: "contract", step: "end", name: "20270101000000-newer" },
-      ]),
-    );
-  });
-  await database.close();
   return name;
 }
 
@@ -248,7 +207,9 @@ test(`${engine}: S-014.2 the app comes first, then its database, then the migrat
 test(`${engine}: RFC 20 rule 38: on a database of a newer release, no plugin starts, and its own row is gone`, async (t) => {
   const app = await appOf(`start() { ${says("started")} }`);
   const { seen, processes, port } = await watched(t, server);
-  const { status, stdout, stderr } = await run(app, { port, name: await newerDatabase(t, app) });
+  const { name, contractNewer } = await databaseWithJournal(t, app);
+  await contractNewer();
+  const { status, stdout, stderr } = await run(app, { port, name });
   assert.deepEqual(processes(), rowIsGone);
   assert.deepEqual([status, stdout, stderr.split("\n", 1)], [1, "", ["error migration.release_too_old"]]);
   assert.deepEqual(seen, { opened: 1, open: 0, goodbyes: 1 });

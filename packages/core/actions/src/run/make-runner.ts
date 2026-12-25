@@ -69,6 +69,11 @@ export interface RunnerOptions {
   /** What is not here stays closed: `action.unknown`. */
   readonly tokens?: TokenActions;
   readonly report: (entry: ActionReport) => void;
+  /**
+   * Runs one try of an action. `isClean` says, after the event loop has turned once, whether no promise was rejected in this
+   * try that nobody handles. Without it, nobody knows of them.
+   */
+  readonly inTry?: <T>(action: string, run: (isClean: () => Promise<boolean>) => Promise<T>) => Promise<T>;
   /** For tests, like `newIds`. Without it, the clock of the computer. */
   readonly now?: () => Date;
   /** Called once for each request, when it comes in. What it gives makes every ID of this request. */

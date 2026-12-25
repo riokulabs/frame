@@ -1,11 +1,12 @@
 // An app inside somebody else's program. It leaves the process alone: only `listen` handles signals, and nothing here ends
 // the process.
 import { resolve } from "node:path";
-import type { RequestFrom } from "@unpublished/http";
+import type { AppListener, RequestFrom } from "@unpublished/http";
 import { inWords, placeText } from "@unpublished/kernel";
 import { AppLife } from "./app-life.ts";
 import { type LifeProblem, report } from "./report.ts";
 import { type LogTarget, ProgramReporter } from "./reporter.ts";
+import { listenForRequests } from "./shared-listener.ts";
 
 export interface CreateAppOptions {
   /** The one with `app.config.json`. */
@@ -23,6 +24,11 @@ export interface App {
    */
   fetch(request: Request, from: RequestFrom): Promise<Response>;
   /**
+   * Does the same for a server of `node:http`, and as a handler of Express. There, a request for an address that the app
+   * does not have goes to the next handler. Put it before whatever reads the body, such as `express.json()`.
+   */
+  readonly listener: AppListener;
+  /**
    * Answers requests at the host and the port of the settings. From then on, SIGTERM and SIGINT close the app. In
    * development, the link that lets a developer in is written to standard error.
    */
@@ -30,6 +36,9 @@ export interface App {
   /**
    * Finishes the requests that run, stops the plugins and closes the database. Every call waits for the same end. It rejects
    * if something could not stop in order. Also then, nothing is open any more.
+   *
+   * An app whose release became too old for its database stops by itself, and `close` rejects with that problem. A program
+   * that never calls it hears of it only in the log.
    */
   close(): Promise<void>;
 }
@@ -77,6 +86,7 @@ export class OpenedApp implements App {
 
   /** Bound to the app, because a program may hand it on alone. */
   readonly fetch = (request: Request, from: RequestFrom): Promise<Response> => this.#life.fetch(request, from);
+  readonly listener: AppListener = (...given) => this.#life.answer(...given);
 
   async listen(): Promise<void> {
     if (this.#closing !== undefined) {
@@ -137,6 +147,7 @@ export class OpenedApp implements App {
 /** Loads the app, opens its database and starts its plugins. If that is not possible, nothing of it is left. */
 export async function createApp({ folder, log, signal }: CreateAppOptions): Promise<App> {
   signal?.throwIfAborted();
+  listenForRequests();
   const life = new AppLife(resolve(folder), {
     reporterFor: (prepared) => ProgramReporter.for(prepared, log),
     listensFirst: false,

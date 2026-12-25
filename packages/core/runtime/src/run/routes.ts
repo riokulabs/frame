@@ -1,0 +1,182 @@
+// The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
+import type { Asker } from "@unpublished/access";
+import { CallFailed } from "@unpublished/actions";
+import type { Failure, ReadAccess, ReadCollection } from "@unpublished/contracts";
+import { makeRecordStore, roleStore } from "@unpublished/data";
+import type { FindRoute, RouteCall, RouteMember, RouteOutcome } from "@unpublished/http";
+import {
+  type FoundRoute,
+  type RequestLife,
+  type RouteCaller,
+  RouteRefusal,
+  routeKind,
+  runRoute,
+} from "@unpublished/routes";
+import type { ShownError } from "../observe/observe.ts";
+import { tablesFor } from "../open/open.ts";
+import type { PreparedApp } from "../prepare/prepare.ts";
+import { failureOf, reached } from "./edge-context.ts";
+import { loggedRoute } from "./logged-route.ts";
+import type { OpenedDatabase } from "./open.ts";
+import type { KnownCause } from "./reporter.ts";
+import { nameRequest } from "./request-context.ts";
+import { databaseForRequest } from "./request-database.ts";
+
+export interface RouteFailure {
+  /** As the log names it. */
+  readonly route: string;
+  readonly error: ShownError;
+  readonly known?: KnownCause;
+}
+export interface RouteOptions {
+  readonly show: (error: unknown) => ShownError;
+  readonly report: (failure: RouteFailure) => void;
+}
+
+export function findRouteIn(
+  app: PreparedApp,
+  open: OpenedDatabase | undefined,
+  options: RouteOptions,
+): FindRoute<Asker> {
+  const router = app.entries.of(routeKind);
+  const recordsFor = open === undefined || app.database === undefined ? undefined : recordsOn(app, open);
+  const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
+  return (method, path) => {
+    const found = router.find(method, path);
+    if (found === undefined || "allowed" in found) {
+      return found;
+    }
+    return {
+      isOpen: found.route.isOpen,
+      begin: () =>
+        callFor(found, {
+          ...options,
+          collections,
+          nameInLog: loggedRoute(found.route, app.app),
+          records: recordsFor?.(),
+        }),
+    };
+  };
+}
+
+const askedLate: KnownCause = {
+  what: "asked for records after its answer, so nothing came back",
+  fix: "write await before each question to data. Never keep data for another request.",
+};
+const readsWithoutRights: KnownCause = {
+  what: "is open to anybody and asked for records, but nobody's rights count there",
+  fix: "add runsAs with a role that may read them, once a route can have one. Or let only members in.",
+};
+
+/** What one request reaches in the database. */
+interface RequestRecords {
+  readonly store: Pick<ReturnType<typeof makeRecordStore>, "at" | "read">;
+  end(): void;
+}
+
+function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => RequestRecords {
+  const { model, actions } = app;
+  const options = { model, tables: tablesFor(app, database.engine), access: app, catalog: actions.catalog };
+  return () => {
+    const request = databaseForRequest(database);
+    return { store: makeRecordStore(request.database, options), end: request.end };
+  };
+}
+
+interface CallOptions extends RouteOptions {
+  readonly collections: readonly string[];
+  readonly nameInLog: string;
+  /** Absent for an app without a database. It has no members, so only open routes get as far as this. */
+  readonly records: RequestRecords | undefined;
+}
+
+function callFor(found: FoundRoute, { collections, nameInLog, records, show, report }: CallOptions): RouteCall<Asker> {
+  let ended: "answered" | "left" | undefined;
+  let isReported = false;
+  const life: RequestLife = {
+    get isOver() {
+      return ended !== undefined;
+    },
+    askedLate() {
+      // Whoever left could not wait until all questions were asked. That is no mistake of the author.
+      if (ended === "answered" && !isReported) {
+        isReported = true;
+        report({ route: nameInLog, error: show(new Error("asked late")), known: askedLate });
+      }
+    },
+  };
+  return {
+    async memberOf(user, workspaceId) {
+      if (records === undefined) {
+        return undefined;
+      }
+      const member = await reached(records.store.at(workspaceId, (at) => roleStore.memberOf(at, user)));
+      return member === undefined ? undefined : { kind: "member", member };
+    },
+    async answer(request, member): Promise<RouteOutcome> {
+      nameRequest({ route: nameInLog });
+      try {
+        const caller = member && records && callerOf(member, records.store);
+        return await runRoute(found, { request, life, collections, ...(caller && { caller }) });
+      } catch (error) {
+        const { failure, isFault, known } = whatFailed(error);
+        if (isFault) {
+          report({ route: nameInLog, error: show(error), ...(known && { known }) });
+        }
+        return { failure };
+      }
+    },
+    end(how) {
+      ended ??= how;
+      records?.end();
+    },
+  };
+}
+
+interface Failed {
+  /** What the caller hears. */
+  readonly failure: Failure;
+  /** The author of the route has to change something, so the log says it. */
+  readonly isFault: boolean;
+  readonly known?: KnownCause;
+}
+
+/** The code that the caller would have heard, had the code waited for it. Without one, it is a mistake in the code. */
+export function refusalIn(error: unknown): string | undefined {
+  if (error instanceof CallFailed) {
+    return error.code;
+  }
+  const { failure, isFault } = whatFailed(error);
+  return isFault ? undefined : failure.code;
+}
+
+function whatFailed(error: unknown): Failed {
+  if (error instanceof RouteRefusal) {
+    const { failure, isFaultOfRoute } = error;
+    return { failure, isFault: isFaultOfRoute, ...(isFaultOfRoute && { known: readsWithoutRights }) };
+  }
+  const failure = failureOf(error);
+  return { failure: failure ?? { code: "system.unexpected" }, isFault: failure === undefined };
+}
+
+function callerOf({ workspaceId, asker }: RouteMember<Asker>, store: RequestRecords["store"]): RouteCaller {
+  const principals = () => reached(store.at(workspaceId, (at) => roleStore.principalsOf(at, asker)));
+  /** The roles are looked up for each question, so a right that ended counts at once. */
+  const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> => {
+    const bearers = await principals();
+    return reached(question(store.read(workspaceId, bearers)(name)));
+  };
+  const collectionOf = (name: string): ReadCollection => ({
+    get: (id, options) => ask(name, (collection) => collection.get(id, options)),
+    find: (question, options) => ask(name, (collection) => collection.find(question, options)),
+    findOne: (values, options) => ask(name, (collection) => collection.findOne(values, options)),
+    exists: (values) => ask(name, (collection) => collection.exists(values)),
+    count: (...which) => ask(name, (collection) => collection.count(...which)),
+  });
+  return {
+    mayOnlyRead: asker.kind === "token" && asker.scope !== "everything",
+    // Agents and services cannot call a route yet, so nobody else has roles here.
+    roles: async () => (await principals()).flatMap((one) => (one.kind === "member" ? one.roles : [])),
+    data: collectionOf as ReadAccess,
+  };
+}

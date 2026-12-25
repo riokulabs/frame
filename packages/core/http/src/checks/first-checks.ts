@@ -11,8 +11,9 @@ import {
 import { type RawRequest, type ReadRequest, readRequest } from "../request/request.ts";
 import type { Link, Visitor } from "../try-out/try-out.ts";
 import type { Sites } from "./cross-site.ts";
+import { checkForRoute, type FindRoute, type PassedToRoute } from "./route-checks.ts";
 import { type WhoAsks, whoIs } from "./who.ts";
-import { type KnownAsker, type MeantWorkspace, splitWorkspace } from "./workspace.ts";
+import { type FindMeantWorkspace, splitWorkspace } from "./workspace.ts";
 
 export interface EdgeAddresses {
   readonly key: string;
@@ -21,13 +22,15 @@ export interface EdgeAddresses {
 }
 export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
   readonly edges: readonly Edge[];
+  /** The routes that the code of the app brings. An edge at the same address comes first. */
+  readonly findRoute?: FindRoute<Asker>;
   readonly workspaces: "one" | "many";
   readonly signInCookies: readonly string[];
   /** What may stand behind `/.auth/` (RFC 45 rule 21). */
   readonly signInAddresses?: readonly string[];
   readonly sites: Sites;
   readonly whoAsks: WhoAsks<Asker>;
-  readonly meantWorkspace: (request: ReadRequest, who: KnownAsker<Asker>) => Promise<MeantWorkspace<Asker>>;
+  readonly meantWorkspace: FindMeantWorkspace<Asker>;
   /** In development alone. */
   readonly tryOut?: {
     readonly visitorOf: (request: ReadRequest) => Visitor;
@@ -55,8 +58,14 @@ export interface SigningIn extends Pick<Passed<unknown>, "request" | "headers"> 
 }
 export type Checked<Asker, Edge extends EdgeAddresses = EdgeAddresses> =
   | { readonly passed: Passed<Asker, Edge> }
-  | { readonly passed?: undefined; readonly signingIn: SigningIn }
-  | { readonly passed?: undefined; readonly signingIn?: undefined; readonly answer: OwnAnswer };
+  | { readonly passed?: undefined; readonly routed: PassedToRoute<Asker> }
+  | { readonly passed?: undefined; readonly routed?: undefined; readonly signingIn: SigningIn }
+  | {
+      readonly passed?: undefined;
+      readonly routed?: undefined;
+      readonly signingIn?: undefined;
+      readonly answer: OwnAnswer;
+    };
 
 /** What the server knows of this moment. */
 export interface Moment {
@@ -97,6 +106,20 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
 
     const { name: workspace, rest } = splitWorkspace(request.path, workspaces);
     const found = edgeAt(rest);
+    const match = found === undefined ? options.findRoute?.(request.method, rest) : undefined;
+    if (match !== undefined) {
+      return checkForRoute({
+        match,
+        request,
+        maybeStranger,
+        ready: readyAnswer(moment.isReady),
+        headers,
+        failed,
+        checkSite: sites.check,
+        whoIs: () => whoIs(request, signInCookies, whoAsks),
+        meantWorkspace: (who, memberOf) => meantWorkspace(request, who, memberOf),
+      });
+    }
     const isAtStart = request.method === "GET" && request.path.length === 0;
     if (options.tryOut !== undefined && found === undefined && isAtStart && !maybeStranger) {
       return { answer: withHeaders(options.tryOut.startPage, headers) };

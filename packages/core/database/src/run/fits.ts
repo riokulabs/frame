@@ -1,5 +1,5 @@
 // A release knows if the database is right for it, and says that it is in use (RFC 19 rules 36 to 41).
-import { type Database, type Engine, poolOf } from "../connect/connect.ts";
+import { type Database, type Engine, type Pool, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
 import { isOnlyChecking, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
 import { isLeased } from "./lease.ts";
@@ -8,12 +8,21 @@ import { isLeased } from "./lease.ts";
 const releaseOf = ({ finished }: History): string => finished.at(-1)?.migration.hash ?? "";
 
 /** What keeps this release from using the database now, or nothing. It changes nothing (rule 41). */
-export function fits(database: Database, { finished }: History): Promise<MigrationProblem | undefined> {
-  return onServer(poolOf(database), database.engine, async (query) => {
-    const names = await namesOnServer(query, database.engine);
+export const fits = (database: Database, history: History): Promise<MigrationProblem | undefined> =>
+  fitsOver({ pool: poolOf(database), engine: database.engine }, history);
+
+/** The server, and the way to it. */
+export interface ServerAccess {
+  readonly pool: Pick<Pool, "use">;
+  readonly engine: Engine;
+}
+
+export function fitsOver({ pool, engine }: ServerAccess, { finished }: History): Promise<MigrationProblem | undefined> {
+  return onServer(pool, engine, async (query) => {
+    const names = await namesOnServer(query, engine);
     const isThere = names.has("sys_migration");
     // Before the journal: a run that takes the lease after this looks for this process once it has written its beginning.
-    const isRunning = names.has("sys_migration_lease") && (await isLeased(query, database.engine));
+    const isRunning = names.has("sys_migration_lease") && (await isLeased(query, engine));
     const lines = isThere ? await readJournal(query) : [];
     const known = new Set(finished.map(({ migration }) => migration.hash));
     // First, because waiting helps against the other one, and not against this.
@@ -48,49 +57,77 @@ export function fits(database: Database, { finished }: History): Promise<Migrati
 const dialects = {
   postgres: {
     now: "clock_timestamp()",
-    gone: "clock_timestamp() - interval '60 seconds'",
+    ago: (seconds: number) => `clock_timestamp() - interval '${seconds} seconds'`,
     marks: ["$1", "$2"],
     onSame: "ON CONFLICT (id) DO UPDATE SET migration = EXCLUDED.migration, seen_at = EXCLUDED.seen_at",
   },
   mariadb: {
     now: "UTC_TIMESTAMP(3)",
-    gone: "UTC_TIMESTAMP(3) - INTERVAL 60 SECOND",
+    ago: (seconds: number) => `UTC_TIMESTAMP(3) - INTERVAL ${seconds} SECOND`,
     marks: ["?", "?"],
     onSame: "ON DUPLICATE KEY UPDATE migration = VALUES(migration), seen_at = VALUES(seen_at)",
   },
 };
 
+/** In seconds. A process that said nothing for so long is silent. */
+const silentAfter = 60;
+/**
+ * In seconds. Until then the row of a silent process stays, because after an outage of the database every row is old, and
+ * `contract` has to see whose process may still live.
+ */
+const forgottenAfter = 24 * 3600;
+
 /** Without the table, no migration ran yet, and nothing can be taken away from anybody (rule 40). */
-const withProcesses = (database: Database, work: (query: Query) => Promise<unknown>): Promise<void> =>
-  onServer(poolOf(database), database.engine, async (query) => {
-    if ((await namesOnServer(query, database.engine)).has("sys_process")) {
+const withProcesses = ({ pool, engine }: ServerAccess, work: (query: Query) => Promise<unknown>): Promise<void> =>
+  onServer(pool, engine, async (query) => {
+    if ((await namesOnServer(query, engine)).has("sys_process")) {
       await work(query);
     }
   });
 
 /**
- * Says that this process uses this release. Call it before `fits` and every 15 seconds after that (rules 37 and 39). It
- * also takes away the rows of those that did not say so for a minute.
+ * Says that this process uses this release. Call it before `fits`, and let `startSigns` repeat it after that. It also takes
+ * away the rows of those that did not say so for a day.
  */
-export function announce(database: Database, history: History, processId: string): Promise<void> {
-  const { now, gone, marks, onSame } = dialects[database.engine];
-  return withProcesses(database, async (query) => {
+export const announce = (database: Database, history: History, processId: string): Promise<void> =>
+  announceOver({ pool: poolOf(database), engine: database.engine }, history, processId);
+
+export function announceOver(server: ServerAccess, history: History, processId: string): Promise<void> {
+  const { now, ago, marks, onSame } = dialects[server.engine];
+  return withProcesses(server, async (query) => {
     await query(`INSERT INTO sys_process (id, migration, seen_at) VALUES (${marks.join(", ")}, ${now}) ${onSame}`, [
       processId,
       releaseOf(history),
     ]);
-    await query(`DELETE FROM sys_process WHERE seen_at <= ${gone}`, []);
+    await query(`DELETE FROM sys_process WHERE seen_at <= ${ago(forgottenAfter)}`, []);
   });
 }
 
 /** This process has stopped. */
 export const withdraw = (database: Database, processId: string): Promise<void> =>
-  withProcesses(database, (query) =>
+  withProcesses({ pool: poolOf(database), engine: database.engine }, (query) =>
     query(`DELETE FROM sys_process WHERE id = ${dialects[database.engine].marks[0]}`, [processId]),
   );
 
 /** The releases that a process uses now. */
 export async function releasesInUse(query: Query, engine: Engine): Promise<ReadonlySet<string>> {
-  const text = `SELECT DISTINCT migration FROM sys_process WHERE seen_at > ${dialects[engine].gone}`;
+  const text = `SELECT DISTINCT migration FROM sys_process WHERE seen_at > ${dialects[engine].ago(silentAfter)}`;
   return new Set((await query(text, [])).rows.map(({ migration }) => String(migration)));
+}
+
+export interface SilentProcess {
+  readonly id: string;
+  readonly release: string;
+}
+
+/** Those that said nothing for a minute and did not take their row away. They may still live. */
+export async function silentProcesses(query: Query, engine: Engine): Promise<readonly SilentProcess[]> {
+  const text = `SELECT id, migration FROM sys_process WHERE seen_at <= ${dialects[engine].ago(silentAfter)}`;
+  return (await query(text, [])).rows.map(({ id, migration }) => ({ id: String(id), release: String(migration) }));
+}
+
+/** Takes away the row of a process that is still silent. */
+export async function removeSilent(query: Query, engine: Engine, id: string): Promise<void> {
+  const { ago, marks } = dialects[engine];
+  await query(`DELETE FROM sys_process WHERE id = ${marks[0]} AND seen_at <= ${ago(silentAfter)}`, [id]);
 }

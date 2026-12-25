@@ -255,11 +255,12 @@ export async function loadPlugins(
 }
 
 const exportedFrom: Readonly<Record<string, string>> = {
+  actions: "an action",
   hooks: "a hook",
   jobs: "a job",
   access: "a role, restriction or attribute",
 };
-const exported = (file: string) => exportedFrom[file.split("/")[0] ?? ""] ?? "an action";
+const exported = (file: string) => exportedFrom[file.split("/")[0] ?? ""] ?? "something that the framework reads there";
 const empty = (file: string): Reason => ({
   message: "The file exports nothing.",
   fix: `export ${exported(file)}, or move the file out of ${file.split("/")[0]}.`,

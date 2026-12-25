@@ -6,7 +6,7 @@ import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { findingIn } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
-import { type About, type Changing, update } from "./apply.ts";
+import { type About, type Updating, update } from "./apply.ts";
 import { create } from "./create.ts";
 import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
@@ -29,7 +29,7 @@ interface Options {
 }
 
 /** What one try has done so far, in memory. */
-interface Try extends Changing {
+interface Try extends Updating {
   readonly access: Options["access"];
   /** By ID. One that was changed since is not here. */
   readonly made: Map<string, NewRecord>;
@@ -51,7 +51,9 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     /** Those of the transitions. */
     const moved: Emitted[] = [];
     const { during, end } = untilEnd();
-    const own: Try = { ...place, head, history, locks: seen.noting(locksOf(place)), seen, finals, made, during };
+    const late = new Set<string>();
+    const locks = seen.noting(locksOf(place));
+    const own: Try = { ...place, head, history, locks, seen, finals, made, during, late };
     const save: Save = {
       part(part, bearers): PartAccess {
         let repeated = false;
@@ -79,7 +81,11 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
       },
       async load(named) {
         const since = seen.now();
-        const { locked, asked } = await loadNamed(place, own.locks, head.action, named);
+        const loaded = await loadNamed(place, own.locks, head.action, named);
+        const { locked, asked } = loaded;
+        if (loaded.late !== undefined) {
+          late.add(loaded.late);
+        }
         seen.loaded(locked, since);
         asked.forEach(finals.asked);
       },

@@ -1,0 +1,149 @@
+// Runs the code of a route for one request.
+import { type Failure, type ReadAccess, type ReadCollection, safeValue } from "@unpublished/contracts";
+import { readingMethods } from "./address.ts";
+import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
+import { checkedAddress, checkedInput, checkedQuery, type QueryPart } from "./input.ts";
+import type { FoundRoute } from "./router.ts";
+
+/** A member who was found in the workspace of the request. */
+export interface RouteCaller {
+  /** They came with a token that may only read. */
+  readonly mayOnlyRead: boolean;
+  /** Their roles as they are now. */
+  roles(): Promise<readonly string[]>;
+  /** The records that they may see. */
+  readonly data: ReadAccess;
+}
+
+/** What came behind the address. */
+export interface ReceivedByRoute {
+  /** In the order of the address, each decoded. */
+  readonly query: readonly QueryPart[];
+  hasBody(): Promise<boolean>;
+  /** Reads the body as JSON, and never more of it than is allowed. */
+  json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
+}
+/** Of one request: until its answer is given, or whoever asked is gone. */
+export interface RequestLife {
+  readonly isOver: boolean;
+  /** Called when the code of the route asks for records after that. */
+  askedLate(): void;
+}
+interface RouteRun {
+  readonly request: ReceivedByRoute;
+  readonly life: RequestLife;
+  /** Absent on an open route, also if somebody is signed in. */
+  readonly caller?: RouteCaller;
+  /** The names of all collections. */
+  readonly collections: readonly string[];
+}
+
+/** Throws a `RouteRefusal` before any code of the route has run if the caller may not call it, or something that came is wrong. */
+export async function runRoute(
+  { route, parts }: FoundRoute,
+  { caller, collections, request, life }: RouteRun,
+): Promise<RouteAnswer> {
+  if (!route.isOpen) {
+    await checkCaller(route, caller);
+  }
+  const params = await checkedAddress(route.params, parts);
+  const query = await checkedQuery(route.query, request.query);
+  const body = await checkedBody(route, request);
+  const asked = askedIn(life);
+  const read = route.isOpen ? undefined : caller?.data;
+  const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
+  return routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data })));
+}
+
+async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRoute): Promise<unknown> {
+  if (body === undefined) {
+    if (await request.hasBody()) {
+      throw new RouteRefusal({ code: "input.invalid", message: "This address takes no body." });
+    }
+    return undefined;
+  }
+  const read = await request.json();
+  if ("failure" in read) {
+    throw new RouteRefusal(read.failure);
+  }
+  return checkedInput("body", body, read.value);
+}
+
+async function checkCaller({ address, roles }: FoundRoute["route"], caller: RouteCaller | undefined): Promise<void> {
+  if (caller === undefined) {
+    throw new RouteRefusal({ code: "auth.required" });
+  }
+  if (caller.mayOnlyRead && !readingMethods.includes(address.method)) {
+    throw new RouteRefusal({ code: "auth.missing_scope", message: "This token may only read." });
+  }
+  if (roles !== undefined) {
+    const own = await caller.roles();
+    if (!roles.some((role) => own.includes(role))) {
+      throw new RouteRefusal({ code: "access.denied" });
+    }
+  }
+}
+
+const never = <Answer>(): Promise<Answer> => new Promise(() => {});
+
+/**
+ * A question to the records, as the code of a route may ask it. After the end of its request, nothing comes back any more,
+ * not even an error: nobody waits for it then, and an error that nobody catches would only fill the log.
+ */
+const askedIn =
+  (life: RequestLife) =>
+  <Given extends readonly unknown[], Answer>(ask: (...given: Given) => Promise<Answer>) =>
+  (...given: Given): Promise<Answer> => {
+    if (life.isOver) {
+      life.askedLate();
+      return never();
+    }
+    const answer = ask(...given).then(
+      (value) => (life.isOver ? never<Answer>() : value),
+      (error) => (life.isOver ? never<Answer>() : Promise.reject(error)),
+    );
+    // Whoever waits still gets the error. This is for a question that somebody forgot to wait for.
+    answer.catch(() => {});
+    return answer;
+  };
+type AskedIn = ReturnType<typeof askedIn>;
+
+/** For an open route: nobody asks, so there are no rights that could count. */
+const noRecords = (asked: AskedIn) => (): ReadCollection => {
+  const refuse = asked(async () => {
+    const message = "This route is open to anybody, so it reads no records.";
+    throw new RouteRefusal({ code: "access.denied", message }, true);
+  });
+  return { get: refuse, find: refuse, findOne: refuse, exists: refuse, count: refuse };
+};
+
+/** `data.invoice` in place of `data("invoice")`. It has nothing that could change a record. */
+function dataOf(names: readonly string[], collectionOf: (name: string) => ReadCollection): object {
+  const known = new Map<string, ReadCollection>();
+  return new Proxy(Object.freeze({}), {
+    get(_, name) {
+      // JavaScript itself asks for these two, of anything that is returned or written as JSON.
+      if (typeof name !== "string" || name === "then" || name === "toJSON") {
+        return undefined;
+      }
+      if (!names.includes(name)) {
+        const there = names.map(safeValue).join(", ");
+        throw new TypeError(`There is no collection ${safeValue(name)}. These are the collections: ${there}.`);
+      }
+      const collection = known.get(name) ?? collectionOf(name);
+      known.set(name, collection);
+      return collection;
+    },
+  });
+}
+
+const onlyReading = (collection: ReadCollection, asked: AskedIn): ReadCollection =>
+  Object.freeze<ReadCollection>({
+    get: asked(async (id, options) =>
+      collection.get(id, options && { ...(options.select && { select: options.select }) }),
+    ),
+    find: asked(async (question, options) => collection.find(question, options)),
+    findOne: asked(async (values, options) => collection.findOne(values, options)),
+    exists: asked(async (values) => collection.exists(values)),
+    count: asked(async (...which) => collection.count(...which)),
+  });

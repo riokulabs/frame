@@ -8,6 +8,8 @@ import { signingInOf } from "./accounts.ts";
 import { edgesOf } from "./edge-context.ts";
 import type { OpenedDatabase } from "./open.ts";
 import type { Reporter } from "./reporter.ts";
+import { inRequest } from "./request-context.ts";
+import { findRouteIn, refusalIn } from "./routes.ts";
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
@@ -51,7 +53,17 @@ export function serve(
         reporter.unknownSender();
       }
     },
+    around: (request, run) =>
+      inRequest(
+        request,
+        ({ error, ...entry }) => reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) }),
+        run,
+      ),
     ...edgesOf(prepared, open, ({ action, error }) => reporter.failure({ action }, error)),
+    findRoute: findRouteIn(prepared, open, {
+      show,
+      report: ({ route, error, known }) => reporter.failure({ route }, error, known),
+    }),
     ...(signingIn && { signingIn }),
   });
   return { server, end: () => signingIn?.end() };

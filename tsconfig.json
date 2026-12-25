@@ -8,5 +8,5 @@
     "checkJs": true
   },
   "include": ["scripts", "tests", "packages/*/*/test", "comparisons/payload"],
-  "exclude": ["**/node_modules", "comparisons/payload/with-payload"]
+  "exclude": ["**/node_modules", "comparisons/payload/with-payload", "tests/servers"]
 }

@@ -57,6 +57,28 @@ test("after a collision the action runs again, 3 times at most, so 4 times in al
   }
 });
 
+test("each try is watched for itself, and only a clean one is saved (RFC 11 rule 52)", async () => {
+  const outcomes = [
+    [true, true],
+    [true, false],
+  ] as const;
+  for (const [index, clean] of outcomes.entries()) {
+    const names: string[] = [];
+    const inTry: NonNullable<AppOptions["more"]>["inTry"] = (name, run) => {
+      const isClean = clean[names.push(name) - 1] ?? assert.fail();
+      return run(async () => isClean);
+    };
+    const code = async (ctx: ActionContext) => {
+      await ctx.data("note").create({ title: "a" });
+      return {};
+    };
+    const app = appOf({ definitions: [actionOf(code)], collisions: 1, more: { inTry } });
+    const answer = await app.run("note.odd", {});
+    assert.deepEqual([names, app.data.saved.length], [["note.odd", "note.odd"], 1 - index]);
+    assert.equal(codeOf(answer), index === 0 ? answer : "action.failed");
+  }
+});
+
 test("only a collision leads to another try, also one that the code caught", async () => {
   let runs = 0;
   const create = async (ctx: ActionContext) => {

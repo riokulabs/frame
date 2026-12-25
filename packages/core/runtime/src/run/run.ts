@@ -5,9 +5,10 @@ import type { Output } from "../observe/observe.ts";
 import { AppLife } from "./app-life.ts";
 import { type FixOf, report } from "./report.ts";
 import { TerminalReporter } from "./reporter.ts";
+import { takeHandled, takeRejected } from "./request-context.ts";
 import type { WhoAsks } from "./serve.ts";
 
-export type { RequestFrom } from "@unpublished/http";
+export type { AppListener, RequestFrom } from "@unpublished/http";
 export {
   type App,
   AppError,
@@ -68,7 +69,12 @@ export async function runFor(
   }
 
   process.on("exit", onExit).on("SIGTERM", onSignal).on("SIGINT", onSignal);
-  process.on("uncaughtException", onError).on("unhandledRejection", onError);
+  process.on("uncaughtException", onError).on("rejectionHandled", takeHandled);
+  process.on("unhandledRejection", (error, promise) => {
+    if (!takeRejected(error, promise)) {
+      onError(error);
+    }
+  });
   setInterval(() => {}, 2 ** 30); // Keeps the process alive when the app has nothing open.
 
   const started = await life.start();

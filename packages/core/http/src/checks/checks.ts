@@ -9,6 +9,15 @@ export {
   type Passed,
   type SigningIn,
 } from "./first-checks.ts";
+export type {
+  FindRoute,
+  PassedToRoute,
+  RouteCall,
+  RouteMatch,
+  RouteMember,
+  RouteOutcome,
+  RouteRequest,
+} from "./route-checks.ts";
 export { type Credentials, type Nobody, twice, type Who, type WhoAsks } from "./who.ts";
 export {
   type KnownAsker,

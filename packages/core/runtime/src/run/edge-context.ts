@@ -10,15 +10,26 @@ import { describedOf } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
+import { inTry, nameRequest } from "./request-context.ts";
 
 type Ways = Pick<ServerOptions<Asker>, "edges" | "find" | "memberOf" | "contextOf">;
 type At = Parameters<Ways["contextOf"]>[1];
+
+/** The log says whose code did not wait for something. */
+const named =
+  (plugin: string, answer: Edge["answer"]): Edge["answer"] =>
+  (ctx, request) => {
+    nameRequest({ plugin });
+    return answer(ctx, request);
+  };
 
 /** Without a database an app has no workspace, so nobody gets as far as an edge. */
 export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, report: (entry: AppReport) => void): Ways {
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
-    return answers && answer ? [{ key, answers, answer: (ctx, request) => answer.call(code, ctx, request) }] : [];
+    return answers && answer
+      ? [{ key, answers, answer: named(key, (ctx, request) => answer.call(code, ctx, request)) }]
+      : [];
   });
   if (open === undefined || app.database === undefined) {
     return {
@@ -30,7 +41,9 @@ export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, repo
   }
   const { database, workspaceId, markKeys, tokens } = open;
   const { principalsOf } = roleStore;
-  const parts = partsOn(database, app, tablesFor(app, app.database.engine), { principalsOf, report, markKeys, tokens });
+  const parts = partsOn(database, app, tablesFor(app, app.database.engine), {
+    ...{ principalsOf, report, markKeys, tokens, inTry },
+  });
   // Once for each edge: it may keep what it makes of this.
   const described = new Map(
     app.app.plugins
@@ -90,7 +103,7 @@ function contextFor(
 const away: readonly string[] = ["database.unavailable", "database.busy", "database.conflict", "database.too_slow"];
 
 /** Whoever asks can only try again later. Any other error is a fault of the app or of the framework. */
-async function reached<T>(work: Promise<T>): Promise<T> {
+export async function reached<T>(work: Promise<T>): Promise<T> {
   try {
     return await work;
   } catch (error) {
@@ -99,7 +112,7 @@ async function reached<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-function failureOf(error: unknown): Failure | undefined {
+export function failureOf(error: unknown): Failure | undefined {
   if (error instanceof WorkspaceError) {
     return { code: error.code, message: error.message };
   }

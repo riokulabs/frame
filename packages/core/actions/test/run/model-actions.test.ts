@@ -74,6 +74,12 @@ const notFound = (...fields: string[]) => ({
 const done = (output: object) => ({ ok: true, output, hidden: false, repeated: false });
 const nothingAsked = ({ data }: App) => assert.deepEqual([data.asked, data.saved], [[], []]);
 
+test("an action of the model hands over the version of its caller, but only for the record that it changes", async () => {
+  const app = appOf();
+  assert.equal((await app.run("ticket.update", { ...good, requester: acme })).ok, true);
+  assert.deepEqual(app.data.loaded, [{ version: 3 }, undefined]);
+});
+
 test("an update asks data for what was given, with the version and as asked, and for nothing else", async () => {
   const { run, data } = appOf();
   // `priority` has a default, which must not overwrite what the record holds.

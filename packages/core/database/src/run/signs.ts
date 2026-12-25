@@ -1,0 +1,150 @@
+// A running process says regularly that it uses its release, and hears when that release is too old.
+import { type AppPool, type Database, poolOf } from "../connect/connect.ts";
+import type { History, MigrationProblem } from "../plan/plan.ts";
+import { DatabaseError, unavailable } from "../transaction/transaction.ts";
+import { announceOver, fitsOver, type ServerAccess } from "./fits.ts";
+
+/** In milliseconds. A test makes them shorter. */
+export interface SignLimits {
+  readonly everyMs: number;
+  /** For one sign. It is less than `everyMs`, so there are never two at once. */
+  readonly answerMs: number;
+  /** After so long without a sign, `contract` may take this process for one that is gone. */
+  readonly silentMs: number;
+  /** How long a call waits for the sign that has to come first. */
+  readonly waitMs: number;
+  /** After a sign that failed, no call asks for another one before that. */
+  readonly againMs: number;
+}
+export const usualSignLimits: SignLimits = {
+  ...{ everyMs: 15_000, answerMs: 10_000, silentMs: 60_000, waitMs: 2_000, againMs: 1_000 },
+};
+
+export interface SignsOfLife {
+  /**
+   * From now on, each sign also asks whether the release still fits. `onTooOld` is called once, when it does not. After
+   * that no call reaches the database until `stop`. A process that gave no sign for a minute asks before its next call.
+   */
+  checkRelease(onTooOld: (problem: MigrationProblem) => void): void;
+  /** Waits for the sign that is on its way, so that none comes after `withdraw`. */
+  stop(): Promise<void>;
+}
+export interface SignOptions {
+  readonly history: History;
+  readonly processId: string;
+  /** Called once for each outage, with the code of the first error. */
+  readonly onFailure: (code: string) => void;
+}
+
+/** Call it after the first `announce`. The signs use a connection of their own, and do not keep the program alive. */
+export const startSigns = (
+  database: Database,
+  options: SignOptions,
+  limits: SignLimits = usualSignLimits,
+): SignsOfLife => new Signs(database, options, limits);
+
+/** Counts on while somebody changes the clock, and also when the computer slept. */
+class Elapsed {
+  readonly #counter = performance.now();
+  readonly #clock = Date.now();
+
+  get milliseconds(): number {
+    return Math.max(performance.now() - this.#counter, Date.now() - this.#clock);
+  }
+}
+
+class Signs implements SignsOfLife {
+  readonly #pool: AppPool;
+  readonly #engine: Database["engine"];
+  readonly #options: SignOptions;
+  readonly #limits: SignLimits;
+  readonly #timer: NodeJS.Timeout;
+  #sinceSign = new Elapsed();
+  #sinceFailure: Elapsed | undefined;
+  #running: Promise<void> | undefined;
+  #onTooOld: ((problem: MigrationProblem) => void) | undefined;
+  #isTooOld = false;
+
+  constructor(database: Database, options: SignOptions, limits: SignLimits) {
+    this.#pool = poolOf(database);
+    this.#engine = database.engine;
+    this.#options = options;
+    this.#limits = limits;
+    this.#timer = setInterval(() => {
+      this.#sign().catch(() => {}); // `onFailure` has it.
+    }, limits.everyMs).unref();
+  }
+
+  checkRelease(onTooOld: (problem: MigrationProblem) => void): void {
+    this.#onTooOld = onTooOld;
+    this.#pool.checkBeforeUse(() => {
+      if (this.#isTooOld) {
+        return Promise.reject(unavailable());
+      }
+      return this.#sinceSign.milliseconds < this.#limits.silentMs ? undefined : this.#signFirst();
+    });
+  }
+
+  async stop(): Promise<void> {
+    clearInterval(this.#timer);
+    this.#pool.checkBeforeUse(undefined);
+    await this.#running?.catch(() => {});
+  }
+
+  #sign(): Promise<void> {
+    this.#running ??= this.#signOnce().finally(() => {
+      this.#running = undefined;
+    });
+    return this.#running;
+  }
+
+  async #signOnce(): Promise<void> {
+    const began = new Elapsed();
+    const giveUp = new AbortController();
+    const limit = setTimeout(() => giveUp.abort(unavailable()), this.#limits.answerMs).unref();
+    const beside: ServerAccess = {
+      engine: this.#engine,
+      pool: { use: (run) => this.#pool.useBeside(run, giveUp.signal) },
+    };
+    const { history, processId, onFailure } = this.#options;
+    try {
+      await announceOver(beside, history, processId);
+      const problem = this.#onTooOld && (await fitsOver(beside, history));
+      if (problem?.code === "migration.release_too_old" && !this.#isTooOld) {
+        this.#isTooOld = true;
+        this.#onTooOld?.(problem);
+      }
+      this.#sinceSign = began;
+      this.#sinceFailure = undefined;
+    } catch (error) {
+      const isFirst = this.#sinceFailure === undefined;
+      this.#sinceFailure = new Elapsed();
+      if (isFirst) {
+        onFailure(error instanceof DatabaseError ? error.code : "system.unexpected");
+      }
+      throw error;
+    } finally {
+      clearTimeout(limit);
+    }
+  }
+
+  /** What this release uses may be gone since the last sign, so nobody reads or writes before the next one. */
+  async #signFirst(): Promise<void> {
+    const { againMs, waitMs } = this.#limits;
+    if (this.#running === undefined && (this.#sinceFailure?.milliseconds ?? againMs) < againMs) {
+      throw unavailable();
+    }
+    const late = Promise.withResolvers<never>();
+    const limit = setTimeout(() => late.reject(unavailable()), waitMs);
+    try {
+      await Promise.race([this.#sign(), late.promise]);
+    } catch {
+      throw unavailable();
+    } finally {
+      clearTimeout(limit);
+    }
+    if (this.#isTooOld) {
+      throw unavailable();
+    }
+  }
+}

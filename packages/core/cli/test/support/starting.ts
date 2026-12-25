@@ -4,23 +4,15 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { rmSync, writeFileSync } from "node:fs";
-import { type AddressInfo, createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { freePort } from "../../../../../tests/shared/free-port.ts";
 
 /** On a server: in development, the window has a link that is another one each time. */
 export const production = {
   ...{ APP__CORE__HOST: "127.0.0.1", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
   ...{ APP__CORE__APP_KEY: "env:KEY_OF_THE_APP", KEY_OF_THE_APP: "a key for these tests alone, long" },
 };
-export async function freePort(): Promise<string> {
-  const free = createServer().listen(0, "127.0.0.1");
-  await once(free, "listening");
-  const { port } = free.address() as AddressInfo;
-  free.close();
-  await once(free, "close");
-  return String(port);
-}
 const main = fileURLToPath(new URL("../../dist/command.js", import.meta.url));
 const listener = `
   if (process.argv[1].endsWith("app-in-child.js")) {
@@ -73,7 +65,7 @@ export async function startAnywhere(
   app: string,
   variables: Readonly<Record<string, string>>,
   whileRunning?: () => void,
-  choose = freePort,
+  choose = async () => String(await freePort()),
 ) {
   for (let attempt = 1; ; attempt += 1) {
     const port = await choose();

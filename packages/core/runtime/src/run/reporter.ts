@@ -2,7 +2,7 @@
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
 import type { HttpServer } from "@unpublished/http";
-import { inWords } from "@unpublished/kernel";
+import { inWords, warningInWords } from "@unpublished/kernel";
 import {
   type Log,
   type LogOptions,
@@ -13,8 +13,18 @@ import {
   type WindowLog,
 } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import { loggedRoute } from "./logged-route.ts";
 import { releaseOf } from "./release.ts";
-import { type FixOf, report, runningInWords, sayResting, sayWaiting, type Warning, write } from "./report.ts";
+import {
+  type FixOf,
+  type LifeProblem,
+  report,
+  runningInWords,
+  sayResting,
+  sayWaiting,
+  type Warning,
+  write,
+} from "./report.ts";
 
 type WaitingProblem = Parameters<typeof sayWaiting>[0];
 
@@ -22,6 +32,23 @@ type WaitingProblem = Parameters<typeof sayWaiting>[0];
 export interface FailedCode {
   readonly action?: string;
   readonly plugin?: string;
+  /** The method and the address, as its author wrote them. */
+  readonly route?: string;
+}
+
+/** What the framework itself knows of an error. */
+export interface KnownCause {
+  /** Follows the name of whose code it is, such as "asked for records". */
+  readonly what: string;
+  readonly fix: string;
+}
+
+export interface NotAwaitedEntry extends FailedCode {
+  /** The number of the request. */
+  readonly request: string;
+  readonly error: ShownError;
+  /** What the caller would have heard with `await`, and the log would not. */
+  readonly refusal: string | undefined;
 }
 
 export interface Reporter {
@@ -30,7 +57,14 @@ export interface Reporter {
   warnings(warnings: readonly Warning[]): void;
   waiting(problem: WaitingProblem): void;
   restingHooks(hooks: PreparedApp["resting"]): void;
-  failure(code: FailedCode, error: ShownError): void;
+  /** Called once for each outage, with the code of its first error. */
+  signFailure(code: string): void;
+  /** The app stops now because of it. */
+  releaseTooOld(problem: LifeProblem): void;
+  /** `known` stands in the text alone. */
+  failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
+  /** Nobody waited for a promise in a request, and it was rejected. */
+  notAwaited(entry: NotAwaitedEntry): void;
   unknownProxy(): void;
   unknownSender(): void;
   listening(server: HttpServer): void;
@@ -42,20 +76,56 @@ export interface Reporter {
 }
 
 /** The text of an error may hold anything, so only its code and its places are shown. */
-function writeFailure({ action, plugin }: FailedCode, { code, at }: ShownError): void {
-  const named = action === undefined ? undefined : `The action ${safeText(action)}`;
-  const subject = named ?? (plugin === undefined ? "The server" : `The plugin ${safeText(plugin)}`);
-  const message = `${subject} had an error that nobody caught${code === undefined ? "" : `: ${code}`}.`;
+function writeFailure(names: FailedCode, { code, at }: ShownError, known?: KnownCause): void {
+  const subject = whoseCode(names);
+  const what = known?.what ?? `had an error that nobody caught${code === undefined ? "" : `: ${code}`}`;
   const where = typeof at === "string" ? [] : at;
-  write(2, inWords({ code: "system.unexpected", message, where, fix: "look at these places. The app goes on." }));
+  const fix = known?.fix ?? "look at these places. The app goes on.";
+  write(2, inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix }));
 }
 
-async function logOptionsFor({ app, actions }: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
+function whoseCode({ action, plugin, route }: FailedCode): string {
+  const ofPlugin = plugin === undefined ? "server" : `plugin ${safeText(plugin)}`;
+  const ofRoute = route === undefined ? ofPlugin : `route ${safeText(route)}`;
+  return action === undefined ? ofRoute : `action ${safeText(action)}`;
+}
+
+function writeNotAwaited({ request, error, refusal, ...names }: NotAwaitedEntry): void {
+  const { code = refusal, at } = error;
+  const what = `did not wait for a promise that was rejected${code === undefined ? "" : `: ${code}`}`;
+  const problem = {
+    code: "app.not_awaited",
+    message: `In the request ${request}, the ${whoseCode(names)} ${what}.`,
+    where: typeof at === "string" ? [] : at,
+    fix: "write await before the call, or wait for several together with Promise.all.",
+  };
+  write(2, refusal === undefined ? inWords(problem) : warningInWords(problem));
+}
+
+const addNotAwaited = (log: Log, { refusal, error, ...about }: NotAwaitedEntry): void =>
+  refusal === undefined
+    ? log.addStated("app.not_awaited", { level: "error" }, { ...about, error })
+    : log.addStated("app.not_awaited", { level: "warn" }, { ...about, error: { ...error, code: refusal } });
+
+function writeSignFailure(code: string): void {
+  const message = `The app could not write into its database that it is still running: ${code}. It tries again.`;
+  const fix = "check that the database runs. Until then the app may not answer, and it goes on by itself.";
+  write(2, inWords({ code: "database.sign_failed", message, where: ['settings["core"]'], fix }));
+}
+
+async function logOptionsFor({
+  app,
+  actions,
+  entries,
+}: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
   const { release, warning } = await releaseOf(app.folder, app.mode.mode);
   const names = {
     action: new Set(actions.catalog.map(({ name }) => name)),
     job: new Set<string>(),
     plugin: new Set(app.plugins.map(({ key }) => key)),
+    route: new Set(
+      entries.entries.flatMap(({ kind, name, file }) => (kind === "route" ? [loggedRoute({ name, file }, app)] : [])),
+    ),
   };
   return { options: { release, names }, warnings: warning === undefined ? [] : [warning] };
 }
@@ -117,8 +187,29 @@ export class TerminalReporter implements Reporter {
     sayResting(hooks);
   }
 
-  failure(code: FailedCode, error: ShownError): void {
-    writeFailure(code, error);
+  signFailure(code: string): void {
+    if (this.#log === undefined) {
+      writeSignFailure(code);
+    } else {
+      this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  /** The command writes all problems when the app has stopped. */
+  releaseTooOld(): void {
+    this.#log?.add("app.release_too_old");
+  }
+
+  failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
+    writeFailure(code, error, known);
+  }
+
+  notAwaited(entry: NotAwaitedEntry): void {
+    if (this.#log === undefined) {
+      writeNotAwaited(entry);
+    } else {
+      addNotAwaited(this.#log, entry);
+    }
   }
 
   unknownProxy(): void {
@@ -246,12 +337,39 @@ export class ProgramReporter implements Reporter {
   /** The program did not ask, and nothing is wrong. */
   restingHooks(): void {}
 
-  failure(code: FailedCode, error: ShownError): void {
+  signFailure(code: string): void {
     if (this.#writesText) {
-      writeFailure(code, error);
+      writeSignFailure(code);
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  releaseTooOld(problem: LifeProblem): void {
+    if (this.#writesText) {
+      report([problem]);
+    }
+    if (this.#hasTarget) {
+      this.#log.add("app.release_too_old");
+    }
+  }
+
+  failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
+    if (this.#writesText) {
+      writeFailure(code, error, known);
     }
     if (this.#hasTarget) {
       this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, error });
+    }
+  }
+
+  notAwaited(entry: NotAwaitedEntry): void {
+    if (this.#writesText) {
+      writeNotAwaited(entry);
+    }
+    if (this.#hasTarget) {
+      addNotAwaited(this.#log, entry);
     }
   }
 

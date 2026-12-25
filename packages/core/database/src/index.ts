@@ -56,6 +56,8 @@ export {
   type RecordWork,
   type RunOptions,
   type RunResult,
+  type SignsOfLife,
+  startSigns,
   withdraw,
 } from "./run/run.ts";
 export {

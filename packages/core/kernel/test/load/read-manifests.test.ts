@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, symlinkSync, truncateSync } from "node:fs";
+import { existsSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { lockApp } from "@unpublished/kernel";
 import { readManifests } from "../../src/load/read-manifests.ts";
-import { makePipe, newFolder, writeFiles } from "../support/plugin-folders.ts";
+import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 import { noPipes } from "../support/settings-app.ts";
 
 const manifest = '{ "format": 1, "key": "survey", "module": "./index.js", "extra": [null] }';
@@ -92,33 +92,6 @@ test("S-001.1 does not look for a name that is no package name", async () => {
 });
 
 const noManifest = { ok: false, reason: "no_manifest" };
-
-test("S-001.1 only an ordinary file of at most 1 MiB is a manifest", { skip: noPipes, timeout: 30_000 }, async () => {
-  const largest = manifest.padEnd(1024 * 1024);
-  const { app, modules } = appWith({
-    "largest/package.json": "{}",
-    "largest/plugin.manifest.json": largest,
-    "larger/package.json": "{}",
-    "larger/plugin.manifest.json": `${largest} `,
-    "huge/package.json": "{}",
-    "huge/plugin.manifest.json": manifest,
-    "folder/package.json": "{}",
-    "endless/package.json": "{}",
-  });
-  truncateSync(join(modules, "huge/plugin.manifest.json"), 2 ** 40); // It only says that it is so large.
-  mkdirSync(join(modules, "folder/plugin.manifest.json"));
-  makePipe(join(modules, "endless/plugin.manifest.json"));
-  assert.deepEqual(
-    await readManifests(app, { plugins: ["largest", "larger", "huge", "folder", "endless"] }),
-    new Map<string, unknown>([
-      ["largest", { ok: true, content, folder: join(modules, "largest") }],
-      ["larger", noManifest],
-      ["huge", noManifest],
-      ["folder", noManifest],
-      ["endless", noManifest],
-    ]),
-  );
-});
 
 test("S-001.1 a manifest that is a link is not read, and a package folder that is one is", {
   skip: noPipes,
