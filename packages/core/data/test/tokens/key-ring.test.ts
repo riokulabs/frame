@@ -68,11 +68,47 @@ test("(S) a damaged key takes nothing away from the others, is told once, and no
     const { ring, damaged } = await server(t, { ...rowOf(text), id: "damaged" }, rowOf(second));
     await ring.renew();
     assert.deepEqual([ring.counting, damaged], [[second], ["damaged"]], text);
-    await assert.rejects(ring.forNewToken(session(rowOf(text))), (error) => {
+    await assert.rejects(server(t, rowOf(text)), (error) => {
       assert.match(String(error), /is damaged/u);
       assert.ok(!inspect(error).includes("AQEBAQEB"), text);
       return true;
     });
   }
   await assert.rejects(server(t), /has no key for tokens yet.*migrate expand/u);
+});
+
+test("(S) an ended key does not go on because the one in its place is damaged, or because there is none", async (t) => {
+  for (const rows of [[], [rowOf("damaged")]]) {
+    const { ring, state, whoAsks } = await server(t, rowOf(first));
+    state.rows = rows;
+    await ring.renew();
+    assert.deepEqual(await whoAsks(makeSecret(acme, first).text), { code: "auth.required" });
+    assert.deepEqual(ring.forSignIn, first, "a sign-in still gets a seal");
+    await assert.rejects(ring.forNewToken(session(...rows)), busy);
+  }
+});
+
+test("(S) while the database gives no answer, one waits for the keys for 2 seconds, and nobody after that", async (t) => {
+  const { ring, pass } = await server(t, rowOf(first));
+  const silent = new TokenKeyRing(
+    (isFirst) => (isFirst ? Promise.resolve([rowOf(first)]) : new Promise(() => {})),
+    assert.fail,
+  );
+  await silent.start();
+  pass(60_000);
+  assert.ok(ring.isOld);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let waiting = 2;
+  const wait = async () => {
+    await silent.ready();
+    waiting -= 1;
+  };
+  const both = [wait(), wait()];
+  t.mock.timers.tick(1999);
+  await new Promise(setImmediate);
+  assert.equal(waiting, 2);
+  t.mock.timers.tick(1);
+  await Promise.all(both);
+  await silent.ready(); // Without another tick this would never end.
+  assert.ok(silent.isOld);
 });

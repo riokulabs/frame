@@ -2,7 +2,7 @@
 import type { Asker } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
 import { knownCallers } from "@unpublished/control-plane";
-import { readSecret } from "@unpublished/data";
+import { isInForm, readSecret } from "@unpublished/data";
 import { refusedOfNow, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
 import { errorShower, type ShownError } from "../observe/observe.ts";
@@ -23,7 +23,8 @@ export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 export const byToken =
   (open: Pick<OpenedDatabase, "tokens" | "tokenKeys"> | undefined, entrance: Entrance): WhoAsks =>
   async ({ bearer }) => {
-    if (open === undefined || bearer === undefined) {
+    // A text that is no token waits for nothing.
+    if (open === undefined || bearer === undefined || !isInForm(bearer)) {
       return { kind: "nobody", code: "auth.required" };
     }
     // An invented one waits in no queue, and nothing is remembered of it.

@@ -134,6 +134,7 @@ export class AppLife {
       onSlowClock: (tookMs) => reporter.slowClock(tookMs),
       onManyConnections: (found) => reporter.manyConnections(found),
       onDamagedKey: (id) => reporter.damagedKey(id),
+      onKeysFailure: (code) => reporter.keysFailure(code),
     });
     return waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
   }

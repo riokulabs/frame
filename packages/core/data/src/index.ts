@@ -34,6 +34,7 @@ export {
   type Save,
 } from "./save/save.ts";
 export {
+  isInForm,
   type MadeToken,
   makeTokenStore,
   type NewToken,
