@@ -266,7 +266,7 @@ test("the check runs for each pull request, for main and for the queue, each tim
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
   merge_group:
