@@ -1,7 +1,14 @@
 // The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
 import type { Asker } from "@unpublished/access";
 import { CallFailed } from "@unpublished/actions";
-import type { Failure, ReadAccess, ReadCollection, RouteVisitor } from "@unpublished/contracts";
+import {
+  type AppServices,
+  type Failure,
+  type ReadAccess,
+  type ReadCollection,
+  type RouteVisitor,
+  serviceKind,
+} from "@unpublished/contracts";
 import { makeRecordStore, roleStore } from "@unpublished/data";
 import type { Database } from "@unpublished/database";
 import { type FindRoute, RefusedAnswer, type RouteCall, type RouteMember, type RouteOutcome } from "@unpublished/http";
@@ -41,6 +48,7 @@ export function findRouteIn(
   options: RouteOptions,
 ): FindRoute<Asker> {
   const router = app.entries.of(routeKind);
+  const services = app.entries.of(serviceKind);
   const recordsFor = open === undefined || app.database === undefined ? undefined : recordsOn(app, open);
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
   return (method, path) => {
@@ -55,6 +63,7 @@ export function findRouteIn(
         callFor(found, {
           ...options,
           collections,
+          services,
           nameInLog: loggedRoute(found.route, app.app),
           records: recordsFor?.(),
         }),
@@ -88,13 +97,17 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
 }
 
 interface CallOptions extends RouteOptions {
+  readonly services: AppServices;
   readonly collections: readonly string[];
   readonly nameInLog: string;
   /** Absent for an app without a database. It has no members, so only open routes get as far as this. */
   readonly records: RequestRecords | undefined;
 }
 
-function callFor(found: FoundRoute, { collections, nameInLog, records, show, report }: CallOptions): RouteCall<Asker> {
+function callFor(
+  found: FoundRoute,
+  { collections, services, nameInLog, records, show, report }: CallOptions,
+): RouteCall<Asker> {
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
@@ -121,7 +134,7 @@ function callFor(found: FoundRoute, { collections, nameInLog, records, show, rep
       nameRequest({ route: nameInLog });
       try {
         const caller = member && records && callerOf(member, records);
-        return await runRoute(found, { request, life, collections, ...(caller && { caller }) });
+        return await runRoute(found, { request, life, collections, services, ...(caller && { caller }) });
       } catch (error) {
         const { failure, isFault, known } = whatFailed(error);
         if (isFault) {

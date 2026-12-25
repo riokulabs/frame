@@ -1,4 +1,4 @@
-// The code of the app itself: the files below `actions/`, `hooks/`, `jobs/`, `access/` and `routes/`.
+// The code of the app itself: the files below `actions/`, `hooks/`, `jobs/`, `access/`, `routes/` and `services/`.
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -26,7 +26,7 @@ export interface OwnCode {
 }
 
 /** Any file in these folders can hold every kind, and the names only help people. So their order counts for nothing. */
-export const folders = ["actions", "hooks", "jobs", "access", "routes"] as const;
+export const folders = ["actions", "hooks", "jobs", "access", "routes", "services"] as const;
 
 const isCode = (name: string) => /\.(?:ts|js|mjs)$/u.test(name) && !name.endsWith(".d.ts");
 

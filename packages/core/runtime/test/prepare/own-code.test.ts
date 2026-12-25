@@ -54,8 +54,9 @@ test("each folder can hold every kind, and what two files export is there once",
     export const teams = { kind: "attribute", name: "teams", written: { from: "team", where: named } };
     const must = ({ record, principal }) => record.team.in(principal.teams);
     export const own = { kind: "restriction", right: "ticket.read", written: { must, message: "Not your team" } };
-    export const hello = { kind: "route", name: "GET /hello", written: { handle: () => "" } };`;
-  for (const folder of ["actions", "hooks", "jobs", "access", "routes"]) {
+    export const hello = { kind: "route", name: "GET /hello", written: { handle: () => "" } };
+    export const names = { kind: "service", name: "names", create: () => ({ all() {} }) };`;
+  for (const folder of ["actions", "hooks", "jobs", "access", "routes", "services"]) {
     const app = await appWith({
       ...{ ...example, ...esModule, [`${folder}/all.js`]: all },
       "routes/again.js": `export * from "../${folder}/all.js";`,
@@ -67,7 +68,7 @@ test("each folder can hold every kind, and what two files export is there once",
       [[...run.keys()], hooks.length, [...jobs.keys()], roles],
       [["ticket.reply"], 1, ["ticket.remind"], ["agent"]],
     );
-    assert.equal(entries.entries.filter(({ kind }) => kind === "route").length, 1);
+    assert.deepEqual(entries.entries.map(({ kind }) => kind).sort(), ["route", "service"]);
     // The restriction needs the attribute, so without that the app would not start.
     const { never, must } = ruleOf([{ kind: "system", roles: ["agent"] }], "ticket.read");
     assert.deepEqual([never, must.map(({ message }) => message)], [false, ["Not your team"]], folder);

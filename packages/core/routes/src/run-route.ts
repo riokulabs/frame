@@ -1,7 +1,10 @@
 // Runs the code of a route for one request.
 import { byName } from "@unpublished/actions";
 import {
+  type AppServices,
+  type Data,
   type Failure,
+  makeUse,
   type ReadAccess,
   type ReadCollection,
   type RouteVisitor,
@@ -45,12 +48,13 @@ interface RouteRun {
   readonly caller?: RouteCaller;
   /** The names of all collections. */
   readonly collections: readonly string[];
+  readonly services: AppServices;
 }
 
 /** Throws a `RouteRefusal` before any code of the route has run if the caller may not call it, or something that came is wrong. */
 export async function runRoute(
   { route, parts }: FoundRoute,
-  { caller, collections, request, life }: RouteRun,
+  { caller, collections, request, life, services }: RouteRun,
 ): Promise<RouteAnswer> {
   if (!route.isOpen) {
     await checkCaller(route, caller);
@@ -61,8 +65,9 @@ export async function runRoute(
   const asked = askedIn(life);
   const read = route.isOpen ? undefined : caller?.data;
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
+  const use = makeUse(services, data as Data); // Its type can also change records. What a route gets cannot.
   const who = route.asksWho ? await caller?.visitor() : undefined;
-  const answer = routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data, who })));
+  const answer = routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data, use, who })));
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
 }
