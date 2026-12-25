@@ -218,6 +218,20 @@ not repeated.
     Another type gives `database.failed`: no table of the framework has one.
 72. `fromOther(form, value)` turns such a value into the form that the column has in a model which knows it. A value that does not fit gives `database.failed`. It never guesses.
 
+### What stays on a connection
+
+84. The settings of rules 28, 42 and 80 and the time of rule 27 are given with each transaction, in the same message as its beginning, and end with it. No setting is expected to be there from before. So it makes no difference whether a program in between shares the connections, and nobody has to find that out.
+85. On PostgreSQL, a kept statement has a name, so that the server reads and checks its text once for each connection. It still makes a new plan each time (`plan_cache_mode` is `force_custom_plan`, with the settings of rule 84): one plan for a small and a huge workspace made a list 59 times slower.
+86. The name is made from the whole text of the statement, and from the types of its values if the driver sends them. It is a hash of at least 128 bits, and has at most 63 characters with all that stands in front of it, because PostgreSQL compares no more. No value stands in the text (rule 31). So one name never means two statements.
+87. A connection has at most 100 names. Further statements go without one. None is taken away again.
+88. After each use, a connection is cleaned of all but its names: `CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD TEMP; DISCARD SEQUENCES`. On MariaDB the reset of its protocol takes the statements too, and there they have no names.
+89. If cleaning fails, or a transaction is still open afterwards, the connection is closed and nobody gets it.
+90. If the server does not know a name (`26000`) or has it already (`42P05`), the process uses no names any more until it is started again, and the log says so once (`database.names_off`). This happens behind PgBouncer if its `max_prepared_statements` is 0.
+91. If the result of a named statement has another form than before (`0A000`), as after a migration, that statement goes without a name from then on, in this process. The others keep theirs.
+92. After an error of rule 90 or 91, the function runs again from its start, once, at once, and without names. Nothing was saved. This does not count for rule 19. If the error comes again, it is `database.failed`.
+
+**Cleaning is certain only on a direct connection.** A program that shares connections by transaction gives them on when the transaction ends. What is sent after that can reach another one. There, only the check of rules 52 to 68 makes sure that nothing is left behind: the statements that it allows cannot leave anything. That `pg_temp` stands last in the `search_path` (rule 42) protects against what somebody else left there.
+
 ## Tables and types
 
 No tables.
@@ -313,7 +327,7 @@ packages/core/database/src/
 | `database.outcome_unknown`    | Rules 21 and 48                                                                           | Look up the saved result of the request before doing it again |
 | `database.unique`             | Another record of the workspace has this value or this ID                                 | Name the field to the person                                  |
 | `database.reference`          | The target does not exist in this workspace, or something still points to what is deleted | The caller knows which of the two it did                      |
-| `database.failed`             | Any other error of the server: a fault in our code                                        | Report it                                                     |
+| `database.failed`             | Any other error of the server: a fault in our code, and rule 92                           | Report it                                                     |
 | `database.unsupported_server` | Rule 2                                                                                    | Install one of the versions that the message names            |
 | `workspace.missing`           | Rule 10                                                                                   | Run the code for a request, a job or an event                 |
 
@@ -327,7 +341,11 @@ packages/core/database/src/
 - **Two at once:** rules 18, 33 and 35.
 - **Secrets:** the password is a `Secret`. It is in no error, and neither are the host and the account.
 
+- **What one workspace could leave for the next one:** rules 84 to 92.
+
 ## What we did not choose, and why
+
+- **To keep the settings on the connection,** and give them once while connecting. It is faster. But behind PgBouncer each transaction can get another connection, and reading the settings back at the start does not show that reliably: with little load, the same connection comes again.
 
 - **To break off a statement whose caller has gone** (rule 26 only starts no further one). It would need the number of the connection in the server. Behind a program that shares connections, that number can belong to somebody else, and their statement would end. The limit of rule 27 ends it after 5 seconds.
 
@@ -361,12 +379,15 @@ All of it needs both databases.
 | 52 to 68 | None, another workspace, only in an `or`, a join by `id` alone, an inner query with the same table, the second half of a union, one row of an insert, an update of `workspace_id`, a query as free text and as the name of a function, a schema in front. All with an ID that both workspaces have. Each of rule 57 on both databases, `on duplicate key update` with another workspace among them. Each kind of node that Kysely has: allowed by the list, or refused. The cases of rules 60 to 68 by hand, each on both databases with two workspaces that have the same IDs. For rule 61 also a table without `workspace_id` under a name used outside, and for rule 65 two halves with their columns in another order. Generated statements: what is let through, at least a third, gives and changes nothing of the other workspace, and with one tie taken away it is refused. A refused one never arrives |
 | 71, 72   | For each form of rule 38, a column that `shape` does not name, with its highest and lowest value: `fromOther` gives what `rows` gives. A row of another workspace: not there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 58, 59   | U+0000 in a value and in a name. An empty `json` column is found by `is null`, on both                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 84 to 92 | Two workspaces on one direct connection: a setting, a role, a temporary table, a lock, a cursor, `LISTEN` and an open transaction are left there, and the second finds none. Through PgBouncer with two connections or more, asked on the one where they were left: no answer of ours changes. With `max_prepared_statements` 0, and with a migration while the app runs: every answer is right                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 **Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database; rules 52 to 57 on the tree of Kysely, without a database, with 76 statements on Kysely 0.28.21 and 0.29.9, at about 0.1 milliseconds each. A column without its table (rule 61) gave records of other workspaces on both. **Not tried:** the cases of rules 60 and 62 to 68 on a server, a broken
 connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a cluster, and the question of rule 5.
 
 ## Left out
 
+- **SQL that an app writes itself.** It can leave a lock or a temporary table on a connection. On a direct connection, the connection has to be closed after it, because `DISCARD ALL` takes the names away and the driver would not know. Behind a program that shares connections it does not run until its design has an answer (rule 88 is not certain there). To be tried then: the end of the transaction and the cleaning in one message.
+- **Support for ProxySQL.** With MariaDB, the first statement of the driver ties each client to one connection, so nothing is shared. With PostgreSQL it works, but single requests took 0.3 seconds in a trial, and names were not tried there.
 - A warning when `tls` is `false` for a server on another computer, or when the account may do more than it needs. It comes with the RFC on how an app starts.
 - The list of workspaces, isolated ones, and the pools for many databases (S-028). One pool for many databases on MariaDB waits for its test.
 - Conditions as SQL. They come with the RFC on reads.
@@ -398,3 +419,4 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - 2026-12-24, rule 77: the younger try is given up, and when "away" begins. With the older one given up, a server that needs 10 seconds to open a connection never got one through. And if all connections broke without a try that failed, each process began with `max`.
 - 2026-12-24, rule 18: 1412. MariaDB gives it to a `read` when a migration has rebuilt a table since the first statement, such as for a field that became required. The table is newer than the moment that the `read` sees (rule 15). The next try sees a newer moment and has its rows. At READ COMMITTED it could not happen. Tried on MariaDB 11.8, and PostgreSQL goes on without an error there.
 - 2026-12-25, by RFC 64, rule 5: 0.2 seconds in place of 2, while far too many wait.
+- 2026-12-25, rules 84 to 92: what stays on a connection, and what is cleaned. Until now no rule said it. Not measured yet: what the names alone save. If it is less than 40 µs for a list, rules 85 to 87 and 90 to 92 are taken out again, and rule 88 becomes `DISCARD ALL`.
