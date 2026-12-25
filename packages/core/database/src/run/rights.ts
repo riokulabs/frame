@@ -25,7 +25,7 @@ const own: ReadonlyMap<string, readonly Right[]> = new Map([
   // Rule 52
   ...[
     ...["sys_member", "sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],
-    ...["sys_made", "sys_outbox", "sys_request_key", "sys_trash", "sys_trash_link"],
+    ...["sys_made", "sys_request_key", "sys_trash", "sys_trash_link"],
     ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret", "sys_job", "sys_job_name"],
   ].map((table) => [table, all] as const),
   // Rule 53. Whoever could write here could say that a migration had run.

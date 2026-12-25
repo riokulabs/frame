@@ -2,6 +2,8 @@
 import type { Asker, Principal } from "@unpublished/access";
 import type { Session } from "@unpublished/database";
 
+export type MemberWithRoles = Extract<Principal, { readonly kind: "member" }>;
+
 /**
  * Read anew each time. An empty list means that nothing is allowed. The name of a role that the app no longer has is in
  * it too: it gives no right.
@@ -28,16 +30,7 @@ export async function principalsOf(session: Session, asker: Asker): Promise<read
  * end does not count here, so a request that began before it is finished.
  */
 async function ofMember(session: Session, member: string, token?: string): Promise<readonly Principal[]> {
-  const ofAll = session.build
-    .selectFrom("sys_member as m")
-    .leftJoin("sys_member_role as r", (join) =>
-      join.onRef("r.member_id", "=", "m.id").on("r.workspace_id", "=", session.workspaceId),
-    )
-    .select("r.role as role")
-    .where("m.workspace_id", "=", session.workspaceId)
-    .where("m.id", "=", member)
-    .where("m.state", "=", "active")
-    .orderBy("r.role");
+  const ofAll = activeWithRoles(session).where("m.id", "=", member);
   const query =
     token === undefined
       ? ofAll
@@ -48,19 +41,31 @@ async function ofMember(session: Session, member: string, token?: string): Promi
             .on("t.id", "=", token)
             .on("t.stopped_at", "is", null),
         );
-  const rows = await session.rows(query, { role: "text" });
-  // A member without a role is one row whose role is empty.
-  return rows.length === 0 ? [] : [{ kind: "member", member, roles: rows.flatMap(({ role }) => role ?? []) }];
+  const found = memberIn(await session.rows(query, { member: "id", role: "text" }));
+  return found === undefined ? [] : [found];
 }
 
-/** The active member that this user is in the workspace. */
-export async function memberOf(session: Session, user: string): Promise<string | undefined> {
-  const query = session.build
-    .selectFrom("sys_member")
-    .select("id")
-    .where("workspace_id", "=", session.workspaceId)
-    .where("user_id", "=", user)
-    .where("state", "=", "active");
-  const [found] = await session.rows(query, { id: "id" });
-  return found?.id ?? undefined;
+/** The active member that this user is in the workspace, with their roles. */
+export async function memberOf(session: Session, user: string): Promise<MemberWithRoles | undefined> {
+  const query = activeWithRoles(session).where("m.user_id", "=", user);
+  return memberIn(await session.rows(query, { member: "id", role: "text" }));
+}
+
+const activeWithRoles = ({ build, workspaceId }: Session) =>
+  build
+    .selectFrom("sys_member as m")
+    .leftJoin("sys_member_role as r", (join) =>
+      join.onRef("r.member_id", "=", "m.id").on("r.workspace_id", "=", workspaceId),
+    )
+    .select(["m.id as member", "r.role as role"])
+    .where("m.workspace_id", "=", workspaceId)
+    .where("m.state", "=", "active")
+    .orderBy("r.role");
+
+/** From one row for each role. A member without any is one row whose role is empty. */
+function memberIn(
+  rows: readonly { readonly member: string | null; readonly role: string | null }[],
+): MemberWithRoles | undefined {
+  const member = rows[0]?.member ?? undefined;
+  return member === undefined ? undefined : { kind: "member", member, roles: rows.flatMap(({ role }) => role ?? []) };
 }

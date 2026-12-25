@@ -2,7 +2,7 @@
 import type { Asker, Principal } from "@unpublished/access";
 import { sessionOf } from "../run/run.ts";
 import type { At } from "../save/save.ts";
-import { memberOf, principalsOf } from "./principals.ts";
+import { type MemberWithRoles, memberOf, principalsOf } from "./principals.ts";
 
 export {
   type ChangeRole,
@@ -18,7 +18,7 @@ export { type ListRoles, listRolesWith, type RolePage } from "./list.ts";
 /** An error of the database stays as it is, and is never an empty answer. */
 export interface RoleStore {
   principalsOf(at: At, asker: Asker): Promise<readonly Principal[]>;
-  memberOf(at: At, user: string): Promise<string | undefined>;
+  memberOf(at: At, user: string): Promise<MemberWithRoles | undefined>;
 }
 
 export const roleStore: RoleStore = {

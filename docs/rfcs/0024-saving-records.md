@@ -118,7 +118,7 @@ async run(ctx, input) {
 
 ### Events and limits
 
-43. An action that has a row in `sys_commit` gets one row in `sys_outbox`, with the events that code and transitions named. Each is `{ event, record, version, part }`: its name, the ID of a record of its collection, the version that this one has at the end, and the place in `parts` of whoever emitted it. It holds no values: whoever hears of it reads the record, with their own rights (S-060.2). `created`, `updated`, `deleted` and `restored` are not in it: whoever fills the feed makes them from `sys_change`.
+43. `events` of the row in `sys_commit` holds the events that code and transitions named, and is an empty list without any. Each is `{ event, record, version, part }`: its name, the ID of a record of its collection, the version that this one has at the end, and the place in `parts` of whoever emitted it. It holds no values: whoever hears of it reads the record, with their own rights (S-060.2). `created`, `updated`, `deleted` and `restored` are not in it: whoever fills the feed makes them from `sys_change`.
 44. At most 500 records are changed in one action, each counted once, with all that hooks and called actions change. The next one gives `data.too_many_records`.
 45. `fill` of RFC 19 takes the same path without rules 5 to 14, 18, 19 and 44, and without hooks. It writes the cause `migration`, and raises `version` alone.
 46. For a dry run, rule 16 holds in the same way. `data` gives what rules 33 to 43 would have written, with the events that the feed would make from `sys_change` (S-051.5), and writes everything before the transaction is undone.
@@ -134,13 +134,13 @@ async run(ctx, input) {
 
 ### In which form it is written
 
-58. `form` is 1. In `sys_commit` it says how `parts`, `fields` and `values` of this commit are written, and by which plain form their hashes were made. `sys_outbox`, `sys_made` and `sys_request_key` have one of their own, for `events`, for the hash, and for the hash and the answer.
+58. `form` is 1. In `sys_commit` it says how `parts`, `events`, `fields` and `values` of this commit are written, and by which plain form their hashes were made. `sys_made` and `sys_request_key` have one of their own, for the hash, and for the hash and the answer.
 59. A change of any of these forms gets the next number. A release can read every lower one, and works out a hash again in the form of the row. So the first release has the number already: old rows would not tell it later (S-076).
 60. A release that meets a higher number does not guess. A repeat key gives `request.in_progress`, because a server of the newer release has the answer. A new record with the ID of that row gives `data.conflict`. Whoever reads the history or the outbox says in its own RFC what happens there.
 
 ### Large values
 
-49. A value whose plain form has more than 8 KB (8,192 bytes) stands once in `sys_change_large`, and the history names it by its SHA-256. So the new value of one change and the old one of the next are one row.
+49. A value whose plain form has more than 8 KB (8,192 bytes) stands once in `sys_change_large` for each month in which a change has it, and the history names it by its SHA-256. So the new value of one change and the old one of the next are one row, if both are of the same month ([RFC 63](./0063-tables-that-can-grow.md)).
 50. Of each field of a record, the latest 100 of these rows are kept, and none longer than 90 days. The history says of an older one that it is not kept any more. Removing the values of a field for good removes these rows too.
 
 ### For the package `actions`
@@ -190,20 +190,22 @@ CREATE TABLE "sys_commit" (
   "cause"        varchar(16)  COLLATE "C"  NOT NULL, -- 'request', 'job', 'import', 'command', 'migration' or 'sign_up'
   "member"       uuid,                               -- the person, also when an agent acted
   "parts"        jsonb                     NOT NULL, -- rule 34
+  "events"       jsonb                     NOT NULL, -- rule 43
   "form"         bigint                    NOT NULL, -- rule 58
-  PRIMARY KEY ("workspace_id", "id")
+  PRIMARY KEY ("workspace_id", "id", "at")
 );
 
 CREATE TABLE "sys_change" (
   "workspace_id" uuid                      NOT NULL,
   "record"       uuid                      NOT NULL,
   "version"      bigint                    NOT NULL,
+  "at"           timestamptz(3)            NOT NULL, -- that of the commit
   "commit"       uuid                      NOT NULL,
   "part"         bigint                    NOT NULL, -- the place in "parts"
   "collection"   varchar(190) COLLATE "C"  NOT NULL,
   "kind"         varchar(16)  COLLATE "C"  NOT NULL, -- 'create', 'update', 'delete', 'restore' or 'merge'
   "fields"       jsonb                     NOT NULL, -- { "<owner and ID>": "sha256:..." }
-  PRIMARY KEY ("workspace_id", "record", "version")
+  PRIMARY KEY ("workspace_id", "record", "version", "at")
 );
 CREATE INDEX ON "sys_change" ("workspace_id", "commit", "record");
 
@@ -213,20 +215,18 @@ CREATE TABLE "sys_change_values" (
   "version"      bigint                    NOT NULL,
   "at"           timestamptz(3)            NOT NULL,
   "values"       jsonb                     NOT NULL, -- { "<owner and ID>": [old, new, salt] }, old and new as { "value": ... } or { "large": "sha256:..." }
-  PRIMARY KEY ("workspace_id", "record", "version")
+  PRIMARY KEY ("workspace_id", "record", "version", "at")
 );
-CREATE INDEX ON "sys_change_values" ("workspace_id", "at", "record");
 
 CREATE TABLE "sys_change_large" (
   "workspace_id" uuid                      NOT NULL,
   "record"       uuid                      NOT NULL,
   "field"        varchar(190) COLLATE "C"  NOT NULL, -- owner and ID
   "digest"       varchar(71)  COLLATE "C"  NOT NULL,
-  "at"           timestamptz(3)            NOT NULL, -- when it was last used
+  "month"        date                      NOT NULL, -- the first day of the month of the change, in UTC
   "value"        jsonb                     NOT NULL,
-  PRIMARY KEY ("workspace_id", "record", "field", "digest")
+  PRIMARY KEY ("workspace_id", "record", "field", "digest", "month")
 );
-CREATE INDEX ON "sys_change_large" ("workspace_id", "at", "record");
 
 CREATE TABLE "sys_made" ( -- rules 28 and 29
   "workspace_id" uuid                      NOT NULL,
@@ -239,18 +239,9 @@ CREATE TABLE "sys_made" ( -- rules 28 and 29
   PRIMARY KEY ("workspace_id", "record")
 );
 CREATE INDEX ON "sys_made" ("workspace_id", "at", "record");
-
-CREATE TABLE "sys_outbox" (
-  "workspace_id" uuid                      NOT NULL,
-  "commit"       uuid                      NOT NULL,
-  "at"           timestamptz(3)            NOT NULL,
-  "events"       jsonb                     NOT NULL,
-  "form"         bigint                    NOT NULL, -- rule 58
-  PRIMARY KEY ("workspace_id", "commit")
-);
 ```
 
-None has a foreign key. They are **not split by month**, unlike in RFC 2: that needs new parts every month, and the account of the app may not change tables (RFC 19). A job removes what is older than DAT-24 says, in small steps.
+None has a foreign key. The time of the change is in the keys of the history, so that a whole month can go at once. [RFC 63](./0063-tables-that-can-grow.md) says how the months are made and emptied.
 
 In `contracts`:
 
@@ -416,7 +407,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
 ## Left out
 
-- When a row of `sys_outbox` goes: the RFC on events. Removing for good need not reach it, because it holds no values. The answers saved by RFC 23 end after 24 hours, and that of a job when the job goes.
+- The events stand with their commit and go with it. Removing for good need not reach them, because they hold no values. The answers saved by RFC 23 end after 24 hours, and that of a job when the job goes.
 - Deleting, what goes along or loses its link, restoring, reading the history, and removing for good: RFC 25.
 - Relations with `many`, files and links to any record. Rules 11 and 39 and `sys_record` leave room for them.
 - Merging, outside IDs and a program that says that it overwrites (S-068). `leads_to` and `'merged'` are there for them.

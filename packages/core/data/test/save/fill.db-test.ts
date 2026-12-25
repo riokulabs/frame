@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Json } from "@unpublished/contracts";
-import { DatabaseError, openDatabase, stored } from "@unpublished/database";
+import { type Database, DatabaseError, openDatabase, type Session, stored } from "@unpublished/database";
 import { fillRecords } from "../../src/save/save.ts";
 import { engine } from "../support/database.ts";
 import { asked, changingDesk, conflict, ticket } from "./support/changing.ts";
@@ -17,9 +17,16 @@ const at = stored("datetime", "2026-12-01T00:00:00Z");
 async function fillDesk(t: TestContext, first: object = {}) {
   const desk = await changingDesk(t, first);
   const { database, tables, everything } = desk;
-  const fill = (collection: string, field: string, value: Json, ids: readonly string[], workspaceId = acme) =>
+  const fill = (
+    collection: string,
+    field: string,
+    value: Json,
+    ids: readonly string[],
+    workspaceId = acme,
+    through: Database = database,
+  ) =>
     fillRecords(
-      { database, model, tables },
+      { database: through, model, tables },
       { ...{ workspaceId, value, ids }, collection: app(`col_${collection}`), field: app(`fld_${field}`) },
     );
   /** A row as the older release left it, without its folded forms. */
@@ -152,17 +159,23 @@ test(`${engine}: when one record is refused, none of the batch has anything, nei
   for (const id of ids.slice(1)) {
     await add("ticket", id, { title: "b", priority: "low", status: "st_new" });
   }
-  // The entry of the last one is there already, so the history refuses the last write of all.
-  await database.transaction(acme, ({ build, run }) =>
-    run(
-      build.insertInto("sys_change").values({
-        ...{ workspace_id: acme, record: idOf(3), version: 2, commit: idOf(901), part: 0, kind: "update" },
-        ...{ collection: "app.col_ticket", fields: stored("json", {}) },
-      }),
-    ),
-  );
+  // The last write of all is sent twice, and the history has a place for one.
+  let entries = 0;
+  const refusing: Database["transaction"] = (workspace, work, options) =>
+    database.transaction(
+      workspace,
+      (session) => {
+        const run: Session["run"] = async (query) => {
+          entries += query.compile().sql.includes("sys_change_values") ? 1 : 0;
+          return entries === ids.length ? session.run(query).then(() => session.run(query)) : session.run(query);
+        };
+        return work({ ...session, run });
+      },
+      options,
+    );
   const before = await everything();
-  await assert.rejects(fill("ticket", "secret", "x", ids), DatabaseError);
+  await assert.rejects(fill("ticket", "secret", "x", ids, acme, { ...database, transaction: refusing }), DatabaseError);
+  assert.equal(entries, 3);
   assert.deepEqual(await everything(), before);
 });
 

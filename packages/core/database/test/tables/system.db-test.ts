@@ -16,15 +16,14 @@ const [one, two, three] = [idOf(1), idOf(2), idOf(3)];
 const rows: Record<string, Record<string, unknown>> = {
   sys_record: { id: one, collection: long(190), state: long(16), leads_to: two, marks: json },
   sys_counter: { field: long(300), last: whole },
-  sys_commit: { id: one, at, action: long(190), cause: long(16), member: two, parts: json, form: whole },
+  sys_commit: { id: one, at, action: long(190), cause: long(16), member: two, parts: json, events: json, form: whole },
   sys_change: {
-    ...{ record: one, version: whole, commit: two, part: whole },
+    ...{ record: one, version: whole, at, commit: two, part: whole },
     ...{ collection: long(190), kind: long(16), fields: json },
   },
   sys_change_values: { record: one, version: whole, at, values: json },
-  sys_change_large: { record: one, field: long(190), digest: long(71), at, value: json },
+  sys_change_large: { record: one, field: long(190), digest: long(71), month: "2026-12-01", value: json },
   sys_made: { record: one, collection: long(190), at, caller: long(190), hash: long(71), form: whole },
-  sys_outbox: { commit: one, at, events: json, form: whole },
   sys_request_key: {
     ...{ caller: long(190), action: long(190), key: long(190), input_hash: long(71) },
     ...{ answer: json, form: whole, saved_at: at },

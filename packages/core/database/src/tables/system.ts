@@ -22,25 +22,27 @@ export function savingTables(engine: Engine): Table[] {
     }),
     // It names a collection and a field, each by owner and ID, which takes more than 190 characters.
     table("sys_counter", ["field"], [], { field: text(engine, "varchar(300)"), last: whole }),
-    table("sys_commit", ["id"], [], {
+    // The history. The time of the change is in each key, so that a whole month can go at once. The rows of one change have
+    // the same, so one finds the other without a search.
+    table("sys_commit", ["id", "at"], [], {
       ...{ id, at, action: name, cause: short },
       member: optional(id),
-      ...{ parts: json, form: whole },
+      ...{ parts: json, events: json, form: whole },
     }),
-    table("sys_change", ["record", "version"], [["commit", "record"]], {
-      ...{ record: id, version: whole, commit: id, part: whole },
+    table("sys_change", ["record", "version", "at"], [["commit", "record"]], {
+      ...{ record: id, version: whole, at, commit: id, part: whole },
       ...{ collection: name, kind: short, fields: json },
     }),
-    table("sys_change_values", ["record", "version"], [["at", "record"]], {
+    table("sys_change_values", ["record", "version", "at"], [], {
       ...{ record: id, version: whole, at, values: json },
     }),
-    table("sys_change_large", ["record", "field", "digest"], [["at", "record"]], {
-      ...{ record: id, field: name, digest, at, value: json },
+    // By the first day of the month: a long text stands there once for each month in which a change has it.
+    table("sys_change_large", ["record", "field", "digest", "month"], [], {
+      ...{ record: id, field: name, digest, month: { form: "date", type: "date" }, value: json },
     }),
     table("sys_made", ["record"], [["at", "record"]], {
       ...{ record: id, collection: name, at, caller: name, hash: digest, form: whole },
     }),
-    table("sys_outbox", ["commit"], [], { commit: id, at, events: json, form: whole }),
     table("sys_request_key", ["caller", "action", "key"], [["saved_at"]], {
       ...{ caller: name, action: name, key: name, input_hash: digest },
       answer: optional(json),

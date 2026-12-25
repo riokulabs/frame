@@ -67,7 +67,8 @@ async function open(t: TestContext) {
     ...{ database, options, places, placesOf, another },
     roles: (member: string, workspace = acme) => places.at(workspace, (at) => rolesIn(at, member)),
     asked: (asker: Asker) => places.at(acme, (at) => roleStore.principalsOf(at, asker)),
-    member: (of: string, workspace = acme) => places.at(workspace, (at) => roleStore.memberOf(at, of)),
+    member: (of: string, workspace = acme) =>
+      places.at(workspace, async (at) => (await roleStore.memberOf(at, of))?.member),
   };
 }
 
@@ -173,7 +174,7 @@ test(`${engine}: (S) S-052.2: a server that is gone is an error, and never an em
   await database.transaction(acme, (session) => addMember(session, ana, { user }, "agent"));
   const questions: readonly [ask: (at: At) => Promise<unknown>, answer: unknown][] = [
     [(at) => rolesIn(at, ana), has(ana, "agent")],
-    [(at) => roleStore.memberOf(at, user), ana],
+    [(at) => roleStore.memberOf(at, user), has(ana, "agent")[0]],
   ];
   for (const [ask, answer] of questions) {
     const line = await breakable(t, options);

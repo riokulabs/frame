@@ -60,8 +60,8 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
   };
   await assert.rejects(act(0, undo), (error) => error === undone);
   const all = sent;
-  // The change, its two entries, the commit and the outbox, and what is locked and read for them.
-  assert.ok(all >= 7, String(all));
+  // The change, its two entries, the commit, and what is locked and read for them.
+  assert.ok(all >= 6, String(all));
   for (let at = 1; at <= all; at += 1) {
     await assert.rejects(act(at), isLost, `at statement ${at}`);
     assert.deepEqual(await everything(), before, `at statement ${at}`);
@@ -72,8 +72,8 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
   // The server has saved it, but nobody could tell. So whoever asked does not hear "saved", and nothing is missing.
   atCommit = "answered";
   await assert.rejects(act(0), isLost);
-  const { sys_outbox: outbox = [], sys_commit: commits = [], changes = [], ticket: tickets = [] } = await everything();
-  assert.deepEqual([outbox.length, commits.length, changes.length], [2, 2, 2]);
+  const { sys_commit: commits = [], changes = [], ticket: tickets = [] } = await everything();
+  assert.deepEqual([commits.length, changes.length], [2, 2]);
   assert.equal((tickets[0] as { title: string }).title, "b");
 });
 
@@ -135,5 +135,5 @@ test(`${engine}: rule 46: a dry run writes the same rows and events, and leaves 
   await act(false);
   const saved = await everything();
   assert.deepEqual(dry, saved);
-  assert.equal(saved.sys_outbox?.length, 2);
+  assert.equal(saved.sys_commit?.length, 2);
 });

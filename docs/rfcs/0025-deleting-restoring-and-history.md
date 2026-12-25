@@ -219,7 +219,7 @@ packages/core/data/src/
 - **What a deletion tells:** the rights to the collections that could go along are asked for every record (rules 10 and 13). So the answer does not tell whether anything pointed to it. `data.in_use` does tell it, as S-049 wants, and says neither which nor how many.
 - **Losing a link can open a record** to those who may read tickets without a team. That is why rule 13 asks for more.
 - **The history follows today's rules.** Who could read a field last month and may not now sees nothing of it, also not its name.
-- **`sys_outbox` holds no value** (RFC 24 rule 43), so rule 37 has nothing to do there. Nothing offers `removeValues` yet (rule 43).
+- **The events in `sys_commit` hold no value** (RFC 24 rule 43), so rule 37 has nothing to do there. Nothing offers `removeValues` yet (rule 43).
 - **Old values that are removed** can still be in backups, in files, in search and in saved answers: those of the last 24 hours, and those of each job that is still kept. S-049.5 leaves these out, and TRU-08 has to name them.
 - **Two at once:** two that restore the same record wait at its row, and the second finds it restored. One that deletes and one that restores do the same.
 - **A crash:** a deletion is one transaction. Rule 38 speaks of the rest.
