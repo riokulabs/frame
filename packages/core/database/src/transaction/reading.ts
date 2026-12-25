@@ -53,6 +53,8 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
   let idle: NodeJS.Timeout | undefined;
   let last: Promise<unknown> = Promise.resolve();
   let isOver = false;
+  /** What runs inside a question. It outlives the question in whatever that left behind. */
+  const questions = new AsyncLocalStorage<{ isOpen: boolean }>();
   const age = () => (held?.began === undefined ? 0 : performance.now() - held.began);
   const letGo = () => {
     clearTimeout(idle);
@@ -73,7 +75,10 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
     held ??= hold(read, workspaceId, { statementMs, ...(signal && { signal }) });
     try {
       const { session, inside } = await held.ready;
-      const value = await inside(() => run(session));
+      const question = { isOpen: true };
+      const value = await inside(() => questions.run(question, run, session)).finally(() => {
+        question.isOpen = false;
+      });
       idle = setTimeout(letGo, Math.max(0, Math.min(idleMs, longestMs - age()))).unref();
       return { value };
     } catch (error) {
@@ -87,6 +92,10 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
   return {
     async read(workspaceId, run, { statementMs = usualMs } = {}) {
       refuseLate();
+      if (questions.getStore()?.isOpen) {
+        // It would wait for the question in which it stands.
+        throw new TypeError("A question stands inside another one of the same request. Use the session of that one.");
+      }
       const answer = last.then(() => repeat(() => ask(workspaceId, run, statementMs), signal));
       last = answer.catch(() => {});
       return answer;

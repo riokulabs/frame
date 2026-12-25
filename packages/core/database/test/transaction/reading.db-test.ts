@@ -37,6 +37,11 @@ for (const engine of engines) {
     await add(2);
     await pause(50);
     assert.deepEqual(await read(acme, ids), [1, 2]);
+    // It would wait for the question in which it stands.
+    await assert.rejects(
+      read(acme, () => read(acme, ids)),
+      TypeError,
+    );
     end();
     await assert.rejects(read(acme, ids), TypeError);
   });
