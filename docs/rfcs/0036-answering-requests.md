@@ -143,7 +143,7 @@ WWW-Authenticate: Bearer
 
     A `Vary` of the edge is kept, and that of rule 21 is added. For `HEAD`, 204 and 304, `http` sends no body, also if the edge gives one.
 30. If `answer` throws, or gives nothing usable, the answer is `system.unexpected`, with the number of the request. The log has the error as RFC 30 rule 11 says. All other requests go on.
-31. If the last byte of the answer was not sent after 30 seconds, the request is broken off as in rule 38.
+31. If the answer has not begun after 30 seconds, the request is broken off as in rule 38. This is never too early, and at most 1 second too late, because one timer looks after all requests. With another limit, such as in a test, it is at most a thirtieth of it. How long an answer may take that has begun stands in [RFC 64](./0064-fair-turns.md) rule 20, and the times of rule 37 are exact.
 32. `describe`, a function of the edge, gets the actions and collections at the start (RFC 37 rules 27 and 28). It gives the patterns of its addresses, what it offers, and its documents, which `http` answers itself. An answer can name one as `route`. The numbers of RFC 30 have that one, and `other` for any that was not given at the start.
 
 ### The form of a failure
@@ -376,3 +376,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-24, rules 27, 31 and 35: headers with the address of the sender, what the 30 seconds cover, and the status of two codes of a migration. They were 500, although the app has no fault.
 - 2026-12-25, by RFC 64, rule 36: `Retry-After` for whoever got no connection, and `limit`.
 - 2026-12-25, by RFC 64, rule 12: step 9, the place among the requests in progress.
+- 2026-12-25, rule 31: up to 1 second late, for one timer in place of one for each request. The 30 seconds end when the answer begins, as in RFC 58 and as the code has it.
