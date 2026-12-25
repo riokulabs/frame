@@ -22,6 +22,7 @@ import {
 import { type AddressResult, placeholdersOf, type RouteAddress, readingMethods, readRouteAddress } from "./address.ts";
 import type { InputForm, InputPlace, QueryRules } from "./input.ts";
 import { limitForm, type RequestLimit, readRequestLimit } from "./limits/limits.ts";
+import { type KnownLoad, readLoads } from "./load.ts";
 import { isSignedBy, type KnownSigned, ofMessage, readSigned } from "./signed/signed.ts";
 
 /** The merged schema of the app. */
@@ -50,6 +51,8 @@ export interface KnownRoute {
   readonly query: QueryRules;
   /** Without it, the route takes no body. */
   readonly body?: InputForm;
+  /** What runs before `handle` and gives it more. Absent for a route without any. */
+  readonly loads?: readonly KnownLoad[];
   readonly handle: (input: object) => unknown;
   /** The role that reads in place of the caller. With `writes`, the action has it. */
   readonly runsAs?: string;
@@ -109,6 +112,7 @@ const forms = {
   calls: { expected: "a list of actions", fits: Array.isArray },
   emits: { expected: "a list of events", fits: Array.isArray },
   later: { expected: "a list of jobs", fits: Array.isArray },
+  load: { expected: "a list of what load gave", fits: Array.isArray },
   handle: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
 } satisfies Record<string, Form>;
 const formNames = Object.keys(forms);
@@ -169,6 +173,10 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
   } else {
     checkOfPlugin({ ...mayCall, writes: at("writes") });
   }
+  const loads = readLoads(report, at("load"), {
+    list: (good.get("load") ?? []) as readonly unknown[],
+    parts: address === undefined ? undefined : placeholdersOf(address.parts),
+  });
   const roles = good.get("roles") as readonly string[] | undefined;
   if (report.found.length > 0 || address === undefined) {
     return { problems: problemsFrom(report, name, result, file) };
@@ -187,6 +195,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     params: params ?? { fields: {} },
     query: { form: query, ignoresOthers: good.has("otherQuery") },
     ...(body && { body }),
+    ...(loads.length > 0 && { loads }),
     handle: good.get("handle") as KnownRoute["handle"],
     ...(good.has("writes") && { action: String(good.get("action")) }),
     ...(good.has("runsAs") && { runsAs: String(good.get("runsAs")) }),
