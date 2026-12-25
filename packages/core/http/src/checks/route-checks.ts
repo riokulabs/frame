@@ -65,8 +65,8 @@ export async function checkForRoute<Asker>(
   // A stranger who is told of a sign-in or of a method would learn that there is an app.
   const isForMembers = "isOpen" in match && !match.isOpen;
   const who = maybeStranger || isForMembers ? await knownFor(checks) : undefined;
-  if (maybeStranger && (who === undefined || "refusal" in who) && !isBusy(who)) {
-    return { answer: ready };
+  if (maybeStranger && who !== undefined && "refusal" in who) {
+    return who.refusal.code === "system.busy" ? checks.failed(who.refusal) : { answer: ready };
   }
   if ("allowed" in match) {
     const { answer } = checks.failed({ code: "request.wrong_method" });
@@ -82,9 +82,6 @@ export async function checkForRoute<Asker>(
 
 type Known<Asker> = Exclude<Who<Asker>, { readonly kind: "nobody" }>;
 type KnownOrRefused<Asker> = { readonly who: Known<Asker> } | { readonly refusal: Failure };
-
-const isBusy = (who: KnownOrRefused<unknown> | undefined) =>
-  who !== undefined && "refusal" in who && who.refusal.code === "system.busy";
 
 async function knownFor<Asker>({
   match,

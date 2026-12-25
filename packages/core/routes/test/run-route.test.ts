@@ -94,3 +94,23 @@ test("(S) the code of a route gets only what reads, and cannot lock a record", a
   assert.equal((await run(reading, ["GET", "/reading"], caller)).body, '["exists","find","findOne","get"]');
   assert.deepEqual(asked, [{ select: ["name"] }]);
 });
+
+test("(S) a question that nobody waits for cannot end the app when it is refused", async (t) => {
+  const uncaught: unknown[] = [];
+  const note = (error: unknown) => uncaught.push(error);
+  process.on("unhandledRejection", note);
+  t.after(() => process.off("unhandledRejection", note));
+  const refuse = async () => Promise.reject(new Error("There is no such record."));
+  const hidden = { get: refuse, find: refuse, findOne: refuse, exists: refuse };
+  const code = {
+    handle({ data }: { data: unknown }) {
+      const { project } = data as { project: ReadCollection };
+      return [project.get("1"), project.find({}), project.findOne({}), project.exists({})].length;
+    },
+  };
+  const caller = member({ data: (() => hidden) as unknown as RouteCaller["data"] });
+  assert.equal((await run(route("GET /members", code), ["GET", "/members"], caller)).body, "4");
+  assert.equal((await run(route("GET /open", { from: "anyone", ...code }), ["GET", "/open"])).body, "4");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(uncaught, []);
+});

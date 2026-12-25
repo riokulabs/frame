@@ -47,12 +47,21 @@ async function checkCaller({ address, roles }: FoundRoute["route"], caller: Rout
   }
 }
 
+/** Whoever waits still gets the error. Without this, a question that nobody waits for would end the whole app when it fails. */
+const caught =
+  <Given extends readonly unknown[], Answer>(ask: (...given: Given) => Promise<Answer>) =>
+  (...given: Given): Promise<Answer> => {
+    const answer = ask(...given);
+    answer.catch(() => {});
+    return answer;
+  };
+
 /** For an open route: nobody asks, so there are no rights that could count. */
 const noRecords = (): ReadCollection => {
-  const refuse = async () => {
+  const refuse = caught(async () => {
     const message = "This route is open to anybody, so it reads no records.";
     throw new RouteRefusal({ code: "access.denied", message }, true);
-  };
+  });
   return { get: refuse, find: refuse, findOne: refuse, exists: refuse };
 };
 
@@ -78,8 +87,10 @@ function dataOf(names: readonly string[], read: ReadAccess): object {
 
 const onlyReading = (collection: ReadCollection): ReadCollection =>
   Object.freeze<ReadCollection>({
-    get: async (id, options) => collection.get(id, options && { ...(options.select && { select: options.select }) }),
-    find: async (question, options) => collection.find(question, options),
-    findOne: async (values, options) => collection.findOne(values, options),
-    exists: async (values) => collection.exists(values),
+    get: caught(async (id, options) =>
+      collection.get(id, options && { ...(options.select && { select: options.select }) }),
+    ),
+    find: caught(async (question, options) => collection.find(question, options)),
+    findOne: caught(async (values, options) => collection.findOne(values, options)),
+    exists: caught(async (values) => collection.exists(values)),
   });

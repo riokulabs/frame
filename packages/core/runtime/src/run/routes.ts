@@ -10,7 +10,7 @@ import type { PreparedApp } from "../prepare/prepare.ts";
 import { failureOf, reached } from "./edge-context.ts";
 import type { OpenedDatabase } from "./open.ts";
 import type { KnownCause } from "./reporter.ts";
-import { databaseForRequest } from "./request-database.ts";
+import { databaseForRequest, RequestEnded } from "./request-database.ts";
 
 export interface RouteFailure {
   /** The method and the address, as its author wrote them. */
@@ -70,6 +70,7 @@ interface CallOptions extends RouteOptions {
 }
 
 function callFor(found: FoundRoute, { collections, records, show, report }: CallOptions): RouteCall<Asker> {
+  let hasEnded = false;
   return {
     async memberOf(user, workspaceId) {
       if (records === undefined) {
@@ -85,13 +86,18 @@ function callFor(found: FoundRoute, { collections, records, show, report }: Call
       } catch (error) {
         const refusal = error instanceof RouteRefusal ? error : undefined;
         const failure: Failure | undefined = refusal?.failure ?? failureOf(error);
-        if (failure === undefined || refusal?.isFaultOfRoute) {
+        // Its code went on after the caller had left. That is no mistake, unless it used the data of another request.
+        const isLate = hasEnded && error instanceof RequestEnded;
+        if (!isLate && (failure === undefined || refusal?.isFaultOfRoute)) {
           report({ route: found.route.name, error: show(error), ...(refusal && { known: readsWithoutRights }) });
         }
         return { failure: failure ?? { code: "system.unexpected" } };
       }
     },
-    end: () => records?.end(),
+    end() {
+      hasEnded = true;
+      records?.end();
+    },
   };
 }
 

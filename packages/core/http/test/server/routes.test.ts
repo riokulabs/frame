@@ -11,6 +11,7 @@ async function withRoutes(
   t: TestContext,
   options: Parameters<typeof running>[1] = {},
   answer = async () => text("ok"),
+  methods: readonly string[] = ["GET", "HEAD"],
 ) {
   const events: string[] = [];
   const members: (RouteMember<string> | undefined)[] = [];
@@ -18,8 +19,8 @@ async function withRoutes(
     if (others.length > 0 || (first !== "hello" && first !== "list")) {
       return undefined;
     }
-    if (method !== "GET" && method !== "HEAD") {
-      return { allowed: ["GET", "HEAD"] };
+    if (!methods.includes(method)) {
+      return { allowed: methods };
     }
     return {
       isOpen: first === "hello",
@@ -100,6 +101,24 @@ test("in development, whoever has neither the link nor a sign-in learns of no ro
   }
   assert.deepEqual(events, []);
   assert.equal((await ask("GET /hello", ["Cookie: s=ada"])).body, "ok");
+});
+
+test("in development, nobody gets as far as a route while the app cannot say who they are", async (t) => {
+  const whoAsks = async () => ({ kind: "nobody", code: "system.busy" }) as const;
+  const { ask, events } = await withRoutes(t, { inDevelopment: true, whoAsks });
+  for (const line of ["GET /hello", "GET /list", "POST /hello"]) {
+    assert.equal(failure(await ask(line, ["Cookie: s=ada"])).body.code, "system.busy", line);
+  }
+  assert.deepEqual(events, []);
+});
+
+test("(S) a page of another site cannot call a route with the sign-in of a member", async (t) => {
+  const { ask, events } = await withRoutes(t, {}, undefined, ["POST"]);
+  const send = (site: string) => ask("POST /list", ["Cookie: s=ada", `Sec-Fetch-Site: ${site}`]);
+  const foreign = failure(await send("cross-site"));
+  assert.deepEqual([foreign.status, foreign.body.code], [403, "auth.cross_site"]);
+  assert.deepEqual(events, []);
+  assert.equal((await send("same-origin")).body, "ok");
 });
 
 test("a request that is broken off is closed at once, also while the code of its route still runs", async (t) => {

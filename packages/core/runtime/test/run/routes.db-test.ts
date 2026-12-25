@@ -1,8 +1,10 @@
 // Routes of a whole app on a real database: each member gets what they may see, and a GET changes nothing.
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, kim, started, stranger, tom } from "../support/app-with-rest.ts";
+import { get } from "../support/started-app.ts";
 
 const named = { name: "name", type: "string", required: true };
 const collection = (name: string, fields: readonly object[]) => ({
@@ -53,6 +55,15 @@ const files = {
     });
     export const margins = route("GET /margins", {
       handle: async ({ data }) => (await data.invoice!.find({})).records.map((invoice) => invoice.margin),
+    });
+    export const slow = route("GET /slow", {
+      async handle({ data }) {
+        const before = (await data.project!.find({})).records.length;
+        console.log("waiting");
+        await new Promise((goOn) => process.once("goOn" as never, goOn));
+        const after = await data.project!.find({}).catch((error) => { console.log("refused"); throw error; });
+        return [before, after.records.length];
+      },
     });
     export const accounts = route("GET /accounts", { roles: ["accountant"], handle: () => "accounts" });
     export const tries = route("GET /tries/:project", {
@@ -135,4 +146,30 @@ test("two hundred requests of two members at once each get only what is theirs",
       assert.deepEqual(json, [names, names]);
     }),
   );
+});
+
+test("(S) a right that ends in the middle of a request is gone for the next question", async (t) => {
+  const { send, said, tell, database, workspace } = await company(t);
+  const answer = send("GET", "/slow", { as: tom });
+  await said("waiting", "stdout");
+  await database.transaction(workspace, ({ build, run }) =>
+    run(build.deleteFrom("sys_member_role").where("workspace_id", "=", workspace).where("role", "=", "worker")),
+  );
+  tell("goOn");
+  assert.deepEqual(codeOf(await answer), [403, "access.denied"]);
+});
+
+test("a caller who leaves is no fault of the route, whose code then gets no more records", async (t) => {
+  const { said, tell, port, output } = await company(t);
+  const caller = request({ host: "127.0.0.1", port, path: "/slow", headers: { Authorization: `Bearer ${ana}` } });
+  caller.on("error", () => {}).end();
+  await said("waiting", "stdout");
+  caller.destroy();
+  // These connections come after the end of that one, so the app has heard of it when they have their answers.
+  await get(port, "/.ready");
+  await get(port, "/.ready");
+  tell("goOn");
+  await said("refused", "stdout");
+  await get(port, "/.ready");
+  assert.doesNotMatch(output.stderr, /slow had an error/u);
 });
