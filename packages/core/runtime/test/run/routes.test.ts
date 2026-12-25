@@ -1,8 +1,12 @@
 // The smallest app with a route: no schema, no plugin and no database.
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdirSync, symlinkSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { pluginApp, program } from "../support/opened-app.ts";
 
 /** Opens the app, follows the link that it writes for its developer, and reports the answer of each address. */
@@ -74,6 +78,47 @@ export const circle = route("GET /circle", { from: "anyone", handle() { const on
     stderr,
     /The route GET \/circle returned a value that cannot be written as JSON\.\n(?: {2}Where: .*\n)? {2}Fix: return texts, /u,
   );
+});
+
+test("a route passes on what another server answered, and the log says why an answer cannot be sent", async (t) => {
+  const other = createServer((_, response) => {
+    response.writeHead(203, {
+      ...{ "content-type": "text/plain", "content-encoding": "gzip", "access-control-allow-origin": "*" },
+      ...{ "alt-svc": 'h3="other.example:443"', "x-from": "other" },
+    });
+    response.end(gzipSync("from there"));
+  }).listen(0, "127.0.0.1");
+  t.after(() => other.close());
+  await once(other, "listening");
+  const { port } = other.address() as AddressInfo;
+  const folder = await appWithRoutes(`import { html, reply, route } from "@unpublished/sdk";
+export const far = route("GET /far", { from: "anyone", handle: () => fetch("http://127.0.0.1:${port}") });
+export const part = route("GET /part", { from: "anyone", handle: () => ({ part: html\`<b>\${"<"}</b>\` }) });
+export const broken = route("GET /broken", {
+  from: "anyone",
+  handle: () => new Response(new ReadableStream({ pull: (pieces) => pieces.error(new Error("no")) })),
+});
+export const status = route("GET /status", { from: "anyone", handle: () => reply("x", { status: 99 }) });
+export const size = route("GET /size", { from: "anyone", handle: () => reply("x", { headers: { "content-length": "7" } }) });
+export const open = route("GET /open", { from: "anyone", handle: () => new Response("x", { headers: { "access-control-allow-origin": "*" } }) });`);
+  const { status, stderr, reports } = await program(
+    asking(["/far", "/part", "/status", "/size", "/open", "/broken"]),
+    folder,
+  );
+  const failed = [500, "system.unexpected"];
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(reports, [[203, "from there"], [200, '{"part":"<b>&lt;</b>"}'], failed, failed, failed, failed]);
+  assert.match(
+    stderr,
+    /The route GET \/status gave an answer whose status is no whole number from 200 to 599\.\n(?: {2}Where: .*\n)? {2}Fix: /u,
+  );
+  assert.match(
+    stderr,
+    /The route GET \/size gave an answer with the header content-length\.\n(?: {2}Where: .*\n)? {2}Fix: /u,
+  );
+  assert.match(stderr, /The route GET \/open gave an answer with a header that begins with access-control-\./u);
+  assert.match(stderr, /The route GET \/broken had an error that nobody caught/u);
+  assert.doesNotMatch(stderr, /The server had an error/u);
 });
 
 test("(S) a route that fails is named by its file when a secret stands in its address", async () => {

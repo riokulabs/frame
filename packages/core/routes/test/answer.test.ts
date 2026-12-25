@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { html, redirect, reply } from "@unpublished/contracts";
-import { routeAnswerFrom } from "../src/answer.ts";
+import { routeAnswerFrom, UnsendableAnswer } from "../src/answer.ts";
 
 test("(S) redirect stays in the app, however an address of another website is written", () => {
   const outside = [
@@ -65,6 +65,26 @@ test("(S) whatever a browser shows as a page may run no script, unless the route
     assert.equal(policyOf(reply("<p>", withType(type))), none, type);
     assert.equal(policyOf(new Response("<p>", withType(type))), none, type);
   }
+  // A browser takes the last type that it knows, and more of them are pages than anybody lists.
+  const twice = new Response("<p>");
+  twice.headers.append("content-type", "text/html");
+  const types = { "content-type": ["text/plain", "text/html"] };
+  for (const one of [twice, reply("<p>", { headers: types })]) {
+    assert.equal(policyOf(one), none);
+  }
+  for (const type of [
+    "text/html,x",
+    "text/plain;a=b,text/html",
+    "text/xsl",
+    "multipart/x-mixed-replace;boundary=a",
+    "a/b",
+    "video/a+xml",
+  ]) {
+    assert.equal(policyOf(reply("<p>", withType(type))), none, type);
+  }
+  for (const type of ["text/plain; charset=utf-8", "IMAGE/PNG", "application/pdf"]) {
+    assert.equal(policyOf(reply("<p>", withType(type))), undefined, type);
+  }
   const own = { "content-type": "text/html", "Content-Security-Policy": "script-src 'self'" };
   assert.equal(policyOf(reply("<p>", { headers: own })), "script-src 'self'");
   assert.equal(policyOf({ plain: "<p>" }), undefined);
@@ -82,7 +102,9 @@ test("reply and Response say the status and the headers, and an answer that cann
   assert.deepEqual(await new Response(body ?? null).bytes(), new Uint8Array([1, 2]));
   const used = new Response("read");
   await used.text();
-  for (const wrong of [used, reply(1, { status: 204 }), reply(redirect("/a")), () => 1, { count: 1n }]) {
-    assert.throws(() => routeAnswerFrom(wrong), TypeError);
+  const named = (name: string, value: string) => reply(1, { headers: { [name]: value } });
+  const refused = [named("a b", "1"), named("a", "1\r\nb: 2"), reply(1, { status: 204 }), reply(1, { status: 205 })];
+  for (const wrong of [...refused, used, reply(redirect("/a")), () => 1, { count: 1n }]) {
+    assert.throws(() => routeAnswerFrom(wrong), UnsendableAnswer);
   }
 });

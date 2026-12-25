@@ -6,22 +6,15 @@ import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import { isGone } from "./call-edge.ts";
 import type { RunningRequest } from "./running-requests.ts";
 
-export interface RouteFault {
-  readonly event: "system.unexpected";
-  readonly request: string;
-  readonly error: unknown;
-}
-
 interface RouteOptions {
   readonly limits: BodyLimits;
   readonly signInCookies: readonly string[];
-  readonly report: (entry: RouteFault) => void;
 }
 
 export async function callRoute<Asker>(
   { request, call, member, headers: added }: PassedToRoute<Asker>,
   running: RunningRequest,
-  { limits, signInCookies, report }: RouteOptions,
+  { limits, signInCookies }: RouteOptions,
 ): Promise<void> {
   const { number, exchange } = running;
   const { signal } = exchange;
@@ -40,7 +33,7 @@ export async function callRoute<Asker>(
       : refuse(outcome.failure));
   } catch (error) {
     if (!isGone(error, signal)) {
-      report({ event: "system.unexpected", request: number, error });
+      call.failed(error); // Only the route knows its name, and its author has to find the place.
     }
     if (exchange.hasBegun && !running.isBrokenOff) {
       exchange.cut(); // So the other side sees that something is missing.

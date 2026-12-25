@@ -8,6 +8,11 @@ export class Html {
   constructor(markup: string) {
     this.markup = markup;
   }
+
+  /** Inside of an object, it is a text. */
+  toJSON(): string {
+    return this.markup;
+  }
 }
 
 const escapes: Readonly<Record<string, string>> = {

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { FindRoute, RouteMember, RouteOutcome, RouteRequest } from "@unpublished/http";
+import { RefusedAnswer } from "../../src/answer/answer.ts";
 import { failure, running } from "../support/app.ts";
 
 const text = (body: string): RouteOutcome => ({ status: 200, headers: { "content-type": "text/plain" }, body });
@@ -14,6 +15,7 @@ async function withRoutes(
   methods: readonly string[] = ["GET", "HEAD"],
 ) {
   const events: string[] = [];
+  const faults: unknown[] = [];
   const members: (RouteMember<string> | undefined)[] = [];
   const findRoute: FindRoute<string> = (method, [first, ...others]) => {
     if (others.length > 0 || !["hello", "list", "welcome"].includes(first ?? "")) {
@@ -35,6 +37,7 @@ async function withRoutes(
           members.push(member);
           return answer(request);
         },
+        failed: (error) => faults.push(error),
         end: () => {
           if (events.at(-1) !== "end") {
             events.push("end");
@@ -44,7 +47,7 @@ async function withRoutes(
     };
   };
   const app = await running(t, { findRoute, ...options }, { workspaces: "one" });
-  return { ...app, events, members };
+  return { ...app, events, faults, members };
 }
 
 test("an open route asks nobody who is there, whatever sign-in comes along", async (t) => {
@@ -86,14 +89,12 @@ test("HEAD has the headers of GET and no body, and another method names those th
 
 test("an error of the code is a 500 without its text, and the request is closed", async (t) => {
   const broken = new Error("The password is hunter2");
-  const { ask, events, reports } = await withRoutes(t, {}, async () => Promise.reject(broken));
+  const { ask, events, faults, reports } = await withRoutes(t, {}, async () => Promise.reject(broken));
   const answer = await ask("GET /hello");
   assert.deepEqual([failure(answer).status, failure(answer).body.code], [500, "system.unexpected"]);
   assert.doesNotMatch(answer.body, /hunter2/);
-  assert.deepEqual(
-    reports.map((entry) => entry.event === "system.unexpected" && entry.error),
-    [broken],
-  );
+  // Only the route can say in the log which one it is.
+  assert.deepEqual([faults, reports], [[broken], []]);
   assert.deepEqual(events, ["answer", "end"]);
 });
 
@@ -183,7 +184,7 @@ test("a body that comes in pieces is let go of when nobody reads it, and no rout
       { highWaterMark: 0 },
     );
   let headers: Record<string, string> = {};
-  const { ask, reports } = await withRoutes(t, {}, async () => ({ status: 200, headers, body: pieces() }));
+  const { ask, reports, faults } = await withRoutes(t, {}, async () => ({ status: 200, headers, body: pieces() }));
   assert.match((await ask("GET /hello")).body, /piece/);
   assert.deepEqual(events, []);
   assert.equal((await ask("HEAD /hello")).body, "");
@@ -191,7 +192,15 @@ test("a body that comes in pieces is let go of when nobody reads it, and no rout
   for (headers of [{ "set-cookie": "s=ada" }, { "content-length": "3" }, { "access-control-allow-origin": "*" }]) {
     assert.equal(failure(await ask("GET /hello")).body.code, "system.unexpected");
   }
-  assert.equal(reports.length, 3);
+  assert.deepEqual(
+    faults.map((error) => error instanceof RefusedAnswer && error.what),
+    [
+      "gave an answer with the cookie of a sign-in",
+      "gave an answer with the header content-length",
+      "gave an answer with a header that begins with access-control-",
+    ],
+  );
+  assert.deepEqual(reports, []);
 });
 
 test("(S) a page that asks who is signed in hears of a member of this company, and of nobody else", async (t) => {

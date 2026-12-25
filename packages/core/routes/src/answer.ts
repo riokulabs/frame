@@ -43,8 +43,8 @@ export function routeAnswerFrom(value: unknown): RouteAnswer {
   const answer = partsOf(value);
   const headers = new Headers(answer.headers);
   // A header of its own replaces ours. Several of one name stay apart only for cookies, and nothing else needs that.
-  const type = headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
-  if (showsAsDocument.test(type) && !headers.has("content-security-policy")) {
+  const canBePage = answer.body !== undefined && !runsNoScript.test(headers.get("content-type") ?? "");
+  if (canBePage && !headers.has("content-security-policy")) {
     headers.set("content-security-policy", withoutScripts);
   }
   const cookies = headers.getSetCookie();
@@ -55,8 +55,13 @@ export function routeAnswerFrom(value: unknown): RouteAnswer {
   };
 }
 
-/** What a browser shows as a page of this address, where a script would have the rights of whoever looks at it. */
-const showsAsDocument = /^(?:text\/html|text\/xml|application\/xml|.+\+xml)$/u;
+/**
+ * One single type that no browser shows as a page. In a page of this address, a script would have the rights of whoever
+ * looks at it, and more types are shown as one than anybody lists. So every other type counts as a page, and so do two
+ * types in one header, of which a browser takes the last.
+ */
+const runsNoScript =
+  /^(?:application\/(?:json|octet-stream|pdf)|text\/(?:plain|css|csv|event-stream|javascript)|image\/(?:png|jpeg|gif|webp|avif)|(?:audio|video|font)\/[\w.-]+)\s*(?:;[^,]*)?$/iu;
 const withoutScripts = "script-src 'none'; object-src 'none'; base-uri 'none'";
 
 interface AnswerParts extends Omit<RouteAnswer, "headers"> {
@@ -81,6 +86,13 @@ function partsOf(value: unknown): AnswerParts {
   return { status: 200, headers: new Headers({ "content-type": type }), body };
 }
 
+/**
+ * What an answer that `fetch` gave says of the other connection, or of the address of the other server. Its body was
+ * unpacked on the way.
+ */
+const ofOtherServer =
+  /^(?:content-length|transfer-encoding|connection|content-encoding|keep-alive|trailer|upgrade|alt-svc|strict-transport-security|access-control-.*)$/u;
+
 function partsOfResponse(response: Response): AnswerParts {
   if (response.bodyUsed) {
     throw new UnsendableAnswer(
@@ -89,10 +101,10 @@ function partsOfResponse(response: Response): AnswerParts {
     );
   }
   const headers = new Headers(response.headers);
-  // One that `fetch` gave has them of the other connection, and its body was unpacked on the way.
-  const foreign = response.url === "" ? [] : ["content-length", "transfer-encoding", "connection", "content-encoding"];
-  for (const name of foreign) {
-    headers.delete(name);
+  if (response.url !== "") {
+    for (const name of [...headers.keys()].filter((name) => ofOtherServer.test(name))) {
+      headers.delete(name);
+    }
   }
   if (response.body !== null && !headers.has("content-type")) {
     headers.set("content-type", "application/octet-stream");
@@ -106,16 +118,22 @@ function partsOfReply({ value, options }: Reply): AnswerParts {
   }
   const inner = partsOf(value);
   const { status = value === undefined ? 204 : 200, headers = {} } = options;
-  if ((status === 204 || status === 304) && value !== undefined) {
+  if ((status === 204 || status === 205 || status === 304) && value !== undefined) {
     throw new UnsendableAnswer(
       `gave a value and the status ${status} to reply`,
       "take another status, or give undefined.",
     );
   }
   for (const [name, given] of Object.entries(headers)) {
-    inner.headers.delete(name);
-    for (const one of typeof given === "string" ? [given] : given) {
-      inner.headers.append(name, one);
+    try {
+      inner.headers.delete(name);
+      for (const one of typeof given === "string" ? [given] : given) {
+        inner.headers.append(name, one);
+      }
+    } catch {
+      // The error repeats the name or the value, and that can come from the request.
+      const fix = "a name has no space, and a value has no line break and only letters of Latin-1.";
+      throw new UnsendableAnswer("gave reply a header with a name or a value that cannot be sent", fix);
     }
   }
   return { ...inner, status };

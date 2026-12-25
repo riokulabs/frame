@@ -31,6 +31,8 @@ export interface RouteCall<Asker> {
   memberOf(user: string, workspaceId: string): Promise<Asker | undefined>;
   /** Without `member` for an open route, unless it asks who is signed in. */
   answer(request: RouteRequest, member?: RouteMember<Asker>): Promise<RouteOutcome>;
+  /** Its answer could not be sent. The error is a `RefusedAnswer`, or it is one of the code that gives the pieces. */
+  failed(error: unknown): void;
   /** Nothing can be asked through it any more. Only the first call counts: `left` if nobody waits for the answer. */
   end(how: "answered" | "left"): void;
 }

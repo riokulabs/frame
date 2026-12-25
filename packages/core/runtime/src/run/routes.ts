@@ -3,7 +3,7 @@ import type { Asker } from "@unpublished/access";
 import type { Failure, ReadAccess, ReadCollection, RouteVisitor } from "@unpublished/contracts";
 import { makeRecordStore, roleStore } from "@unpublished/data";
 import type { Database } from "@unpublished/database";
-import type { FindRoute, RouteCall, RouteMember, RouteOutcome } from "@unpublished/http";
+import { type FindRoute, RefusedAnswer, type RouteCall, type RouteMember, type RouteOutcome } from "@unpublished/http";
 import {
   type FoundRoute,
   type RequestLife,
@@ -126,6 +126,9 @@ function callFor(found: FoundRoute, { collections, nameInLog, records, show, rep
         }
         return { failure };
       }
+    },
+    failed(error) {
+      report({ route: nameInLog, error: show(error), ...(error instanceof RefusedAnswer && { known: error }) });
     },
     end(how) {
       ended ??= how;
