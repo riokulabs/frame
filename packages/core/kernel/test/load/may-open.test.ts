@@ -6,7 +6,9 @@ import { failed, read, wrong } from "../support/config-problems.ts";
 const withMayOpen = (value: unknown) => read(JSON.stringify({ app: "a", plugins: [], mayOpen: value }));
 
 test("(S) mayOpen says for each address of a plugin what is allowed there, and each wrong form is named with its place", () => {
-  const mayOpen = { "@example/survey": { "GET /a": { from: "anyone" }, "GET /b": { runsAs: true } } };
+  const mayOpen = {
+    "@example/survey": { "GET /a": { from: "anyone" }, "GET /b": { runsAs: true }, "POST /c": { from: "signed" } },
+  };
   assert.deepEqual(withMayOpen(mayOpen), { ok: true, config: { app: "a", plugins: [], mayOpen } });
   const cases: [value: unknown, problem: LoadProblem][] = [
     [
@@ -29,8 +31,8 @@ test("(S) mayOpen says for each address of a plugin what is allowed there, and e
       { b: { "GET /a": { from: "everybody" } } },
       wrong(
         'mayOpen["b"]["GET /a"]["from"]',
-        '"anyone" belongs here. This is another text.',
-        'write "anyone", or take it out.',
+        '"anyone" or "signed" belongs here. This is another text.',
+        "write one of them as the route has it, or take it out.",
       ),
     ],
     [

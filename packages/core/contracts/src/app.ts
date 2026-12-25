@@ -32,7 +32,7 @@ export interface AppConfig extends AppPlugins {
 
 /** What is allowed at an address: who may call it, and whether it reads with the role of its plugin. */
 export interface Opened {
-  readonly from?: "anyone";
+  readonly from?: "anyone" | "signed";
   readonly runsAs?: true;
 }
 

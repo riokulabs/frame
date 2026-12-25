@@ -127,21 +127,6 @@ test("(S) a route of a plugin says nothing that only the app may say", () => {
     assert.deepEqual([found, others], [message, []]);
     assert.match(String(where), /^a: contributes\[0\]/u);
   }
-  // Its secret would be one of the app.
-  const from = signed(standardWebhooks, { secret: "env:SECRET" });
-  const hook = route("POST /a", {
-    from,
-    once: false,
-    runsAs: "a.system",
-    action: "note.take",
-    writes: ["note"],
-    handle,
-  });
-  const refused = messagesOf(["a", hook]).map(([message]) => message);
-  assert.deepEqual(refused, [
-    "from is signed, and in a plugin that cannot be done yet.",
-    "writes stands in a plugin, and that cannot be done yet.",
-  ]);
   const mine = route("GET /a", { runsAs: "a.system", handle });
   assert.deepEqual(messagesOf(["a", mine]), []);
   const extended = messagesOf(["app", extend("GET /a", { after: () => undefined })], ["a", mine]);
@@ -250,4 +235,48 @@ test("(S) a yes that is left over stops the start, and what the app has replaced
       ["app.invalid_config", '"mayOpen" names the route GET /plain of @example/a, which needs no yes.'],
     ],
   );
+});
+
+test("(S) the secret of a signed route of a plugin is a setting of its own, and no other place", () => {
+  const hook = (secret: `env:${string}` | `setting:${string}`) =>
+    route("POST /a", {
+      from: signed(standardWebhooks, { secret }),
+      once: false,
+      runsAs: "a.system",
+      action: "note.take",
+      writes: ["project"],
+      handle,
+    });
+  const yes = { from: "signed", runsAs: true } as const;
+  const problemsOf = (
+    owner: string,
+    definition: RouteDefinition,
+    given?: Opened,
+    secrets: RoutedApp["secrets"] = new Map(),
+  ) => {
+    const { routes, known } = started([owner, definition]);
+    const opened = [{ plugin: "a", package: "a", routes: given ? { "POST /a": given } : {} }];
+    const roles = [...known.roles, "a.system"];
+    return routeKind.check(routes, { ...known, roles, opened, secrets }).map(({ message }) => message);
+  };
+  const ofPlugin = "The route POST /a does not name a setting of its plugin as the place of its secret.";
+  assert.deepEqual(problemsOf("a", hook("env:SECRET"), yes), [ofPlugin]);
+  assert.deepEqual(problemsOf("a", hook("env:SECRET")), [ofPlugin]); // Also while it is closed.
+  assert.deepEqual(problemsOf("app", hook("setting:key")), [
+    "The route POST /a does not name the place of its secret.",
+  ]);
+
+  const found = (text: string) => ({ ok: true, secret: { reveal: () => text } }) as const;
+  const key = `whsec_${Buffer.from("0123456789abcdef0123456789abcdef").toString("base64")}`;
+  const own = new Map([["a:setting:key", found(key)]]);
+  assert.deepEqual(problemsOf("a", hook("setting:key"), yes, own), []);
+  const wrong = new Map([["a:setting:key", found("hunter2")]]);
+  assert.deepEqual(problemsOf("a", hook("setting:key"), yes, wrong), [
+    "The secret of the route POST /a cannot be used: it cannot be a key for this signature.",
+  ]);
+  // A closed one needs no secret yet. An old yes for signed messages opens nothing to anybody.
+  assert.deepEqual(problemsOf("a", hook("setting:key"), undefined, wrong), []);
+  const { routes, known } = started(["a", route("POST /a", { from: "anyone", handle })]);
+  const opened = [{ plugin: "a", package: "a", routes: { "POST /a": { from: "signed" } as const } }];
+  assert.equal(answering(routeKind.prepare(routes, { ...known, opened }), "POST", "/a"), undefined);
 });

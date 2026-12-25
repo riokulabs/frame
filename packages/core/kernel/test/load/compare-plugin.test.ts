@@ -320,6 +320,7 @@ test("(S) the manifest states what each route may do, and an update that opens o
   const place = 'routes["POST /surveys"]';
   const changed: [written: Fields, difference: LoadProblem][] = [
     [{ from: "anyone" }, differs(`${place}.from`, "anyone", "nothing")],
+    [{ from: { scheme: {}, secret: "setting:key" } }, differs(`${place}.from`, "signed", "nothing")],
     [{ runsAs: "mail.other" }, differs(`${place}.runsAs`, "mail.other", "mail.system")],
     [{ writes: ["survey", "ticket"] }, differs(`${place}.writes`, "survey, ticket", "survey")],
     [{ writes: [] }, differs(`${place}.writes`, "an empty list", "survey")],

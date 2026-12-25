@@ -1,13 +1,14 @@
 // Routes and services that a plugin brings: whose rights count there, and who finds its services.
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { stored } from "@unpublished/database";
 import { ana, codeOf, kim, started, tom } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
 
-const collection = (name: string, more: readonly object[] = []) => ({
-  ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace" },
+const collection = (name: string, more: readonly object[] = [], of = "") => ({
+  ...{ format: 1, id: `col_${name}`, name: `${of}${name}`, plural: `${name}s`, scope: "workspace" },
   fields: [{ id: `fld_${name}_name`, name: "name", type: "string", required: true, personal: false }, ...more],
 });
 /** The first has another name than its key. */
@@ -18,6 +19,15 @@ const plugin = (key: keyof typeof packages, manifest: object, code: string) => (
   [`node_modules/${packages[key]}/index.js`]: code,
 });
 const tried = `const tried = async (ask) => { try { return await ask(); } catch (error) { return error.code; } };`;
+const ofSender = "secret-that-the-sender-has";
+/** Routes of the plugin that change something: the address, the verb of the action, and what it writes. */
+const changes: readonly (readonly [name: string, action: string, writes: readonly string[], more?: object])[] = [
+  ["POST /survey/projects", "name", ["project"]],
+  ["POST /survey/invoices", "bill", ["invoice"]],
+  ["POST /survey/payments", "pay", ["invoice"], { runsAs: "survey.system" }],
+  ["POST /survey/questions", "ask", []],
+  ["POST /survey/messages", "receive", ["invoice"], { from: "signed", runsAs: "survey.system" }],
+];
 const files = {
   "schema/project.json": collection("project"),
   "schema/invoice.json": collection("invoice", [
@@ -30,22 +40,34 @@ const files = {
       "@example/survey": {
         "GET /survey/numbers": { runsAs: true },
         "GET /survey/open": { from: "anyone", runsAs: true },
+        "POST /survey/messages": { from: "signed", runsAs: true },
       },
     },
+    mayWrite: { "@example/survey": ["project", "invoice"] },
+    settings: { survey: { webhookSecret: "env:SURVEY_SECRET" } },
   },
   // Ana may do everything, Tom reads projects alone, and Kim her own invoices. The plugin reads invoices without the margin.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
-    const all = ["project.create", "project.read", "invoice.create", "invoice.read"];
+    const answers = ["survey.note.name", "survey.note.bill", "survey.note.pay", "survey.note.ask"];
+    const all = ["project.create", "project.read", "invoice.create", "invoice.read", ...answers];
     export const lead = defineRole("lead", { grants: all.map((right) => allow(right)) });
     export const worker = defineRole("worker", { grants: [allow("project.read")] });
-    export const guest = defineRole("guest", { grants: [allow("invoice.create"), allow("invoice.read", own)] });`,
+    export const guest = defineRole("guest", { grants: [
+      allow("invoice.create"), allow("invoice.read", own), allow("survey.note.bill"), allow("survey.note.pay") ] });`,
+  "node_modules/@example/survey/schema/note.json": collection("note", [], "survey."),
   ...plugin(
     "survey",
     {
-      runsAs: { role: "survey.system", grants: [{ right: "invoice.read", fields: { except: ["margin"] } }] },
+      runsAs: {
+        role: "survey.system",
+        grants: [{ right: "invoice.read", fields: { except: ["margin"] } }, "survey.note.receive"],
+      },
+      settings: { type: "object", properties: { webhookSecret: { type: "string", secret: true } } },
       hooks: [{ id: "survey.look", on: "invoice.create", at: "before" }],
+      schema: ["survey.note"],
       routes: [
+        ...changes.map(([name, action, writes, more]) => ({ name, action: `survey.note.${action}`, writes, ...more })),
         { name: "GET /survey" },
         { name: "GET /survey/invoices/:invoice" },
         { name: "GET /survey/hook" },
@@ -54,7 +76,7 @@ const files = {
       ],
       ...{ services: ["reports"], singletons: ["counter"] },
     },
-    `import { defineHook, definePlugin, id, route, service, singleton } from "@unpublished/sdk";
+    `import { defineHook, definePlugin, id, route, service, signature, signed, singleton, string, unchecked } from "@unpublished/sdk";
     ${tried}
     const namesIn = (data, name) => tried(async () => (await data[name].find({ sort: ["name"] })).records.map((one) => one.name));
     export const reports = service("reports", ({ data }) => ({ invoices: () => namesIn(data, "invoice") }));
@@ -80,6 +102,18 @@ const files = {
       route("GET /survey/hook", { handle: () => inHook }),
       route("GET /survey/numbers", { runsAs: "survey.system", handle: all }),
       route("GET /survey/open", { from: "anyone", runsAs: "survey.system", handle: all }),
+      route("POST /survey/projects", { action: "survey.note.name", writes: ["project"], body: { id: string() },
+        handle: ({ body, data }) => data.project.update(body.id, { name: "Changed" }) }),
+      route("POST /survey/invoices", { action: "survey.note.bill", writes: ["invoice"], body: { id: string() },
+        handle: ({ body, data }) => data.invoice.update(body.id, { name: "Changed" }) }),
+      route("POST /survey/payments", { action: "survey.note.pay", writes: ["invoice"], runsAs: "survey.system", body: { id: string() },
+        handle: ({ body, data }) => data.invoice.update(body.id, { name: "Paid" }) }),
+      route("POST /survey/questions", { action: "survey.note.ask", writes: [], handle: () => ["asked"] }),
+      route("POST /survey/messages", {
+        from: signed(signature({ header: "X-Survey", encoding: "hex" }), { secret: "setting:webhookSecret" }),
+        body: unchecked(), once: ({ body }) => body.id, runsAs: "survey.system", action: "survey.note.receive", writes: ["invoice"],
+        handle: async ({ body, data }) => { await data.invoice.create({ name: "By message " + body.id }); return []; },
+      }),
     ] });`,
   ),
   ...plugin(
@@ -103,13 +137,13 @@ const files = {
 const roles = { [ana]: "lead", [tom]: "worker", [kim]: "guest" };
 
 async function company(t: TestContext) {
-  const app = await started(t, undefined, {}, files);
+  const app = await started(t, undefined, { SURVEY_SECRET: ofSender }, files);
   for (const [user, role] of Object.entries(roles)) {
     await addMember(app.database, app.workspace, { user, roles: [role], known: Object.values(roles) });
   }
   const make = async (as: string, plural: string, body: object) =>
     String((await app.send("POST", `/api/v1/${plural}`, { as, body })).json.id);
-  await make(ana, "projects", { name: "Harbor" });
+  const project = await make(ana, "projects", { name: "Harbor" });
   const first = await make(ana, "invoices", { name: "First", margin: 7 });
   const own = await make(kim, "invoices", { name: "Kim's" });
   // An app has one company so far, so the record of another one is written in the database itself.
@@ -122,7 +156,20 @@ async function company(t: TestContext) {
       }),
     ),
   );
-  return { ...app, first, own, foreign };
+  /** All names, and how often the history has a change. */
+  const saved = () =>
+    app.database.read(app.workspace, async ({ build, rows }) => {
+      const namesIn = (table: string) =>
+        rows(build.selectFrom(table).select("name").where("workspace_id", "=", app.workspace).orderBy("name"), {
+          name: "text",
+        });
+      const commits = build.selectFrom("sys_commit").select("id").where("workspace_id", "=", app.workspace);
+      return {
+        names: [...(await namesIn("project")), ...(await namesIn("invoice"))].map(({ name }) => name),
+        commits: (await rows(commits, { id: "id" })).length,
+      };
+    });
+  return { ...app, first, own, foreign, project, saved };
 }
 
 test("(S) a route of a plugin, and its service, read what both the caller and the plugin may read", async (t) => {
@@ -173,4 +220,55 @@ test("(S) only the code of a plugin finds what it keeps for itself, whoever else
   assert.deepEqual((await send("GET", "/own", { as: ana })).json, [refused, refused]);
   assert.deepEqual((await send("GET", "/other", { as: ana })).json, [refused, refused, refused]);
   assert.deepEqual((await send("GET", "/survey/hook", { as: ana })).json, ["object", true]);
+});
+
+test("(S) a route of a plugin that changes something is held to the rights of the plugin inside the transaction too", async (t) => {
+  const { send, project, saved } = await company(t);
+  const before = await saved();
+  // Ana may read this project and call the route, and the app lets the plugin write projects. But the plugin may not read them.
+  const refused = await send("POST", "/survey/projects", { as: ana, body: { id: project } });
+  assert.deepEqual(codeOf(refused), [403, "access.denied"]);
+  assert.deepEqual(await saved(), before);
+});
+
+test("(S) nor does it do more than its caller may, unless it runs as the plugin, and its action always needs a right", async (t) => {
+  const { send, first, own, saved } = await company(t);
+  const change = (as: string, path: string, id: string) => send("POST", `/survey/${path}`, { as, body: { id } });
+  const before = await saved();
+  // The plugin may read all invoices, and Kim her own alone. Tom has no right to the actions.
+  assert.deepEqual(codeOf(await change(kim, "invoices", first)), [404, "data.not_found"]);
+  assert.deepEqual(codeOf(await change(tom, "invoices", first)), [403, "access.denied"]);
+  assert.deepEqual(codeOf(await change(tom, "payments", first)), [403, "access.denied"]);
+  assert.deepEqual(await saved(), before);
+  assert.equal((await change(kim, "invoices", own)).status, 200);
+  assert.equal((await change(kim, "payments", first)).status, 200);
+  assert.deepEqual(await saved(), { names: ["Harbor", "Changed", "Paid"], commits: before.commits + 2 });
+  // Also one that writes nothing asks for the right.
+  assert.deepEqual((await send("POST", "/survey/questions", { as: ana })).json, ["asked"]);
+  assert.deepEqual(codeOf(await send("POST", "/survey/questions", { as: tom })), [403, "access.denied"]);
+});
+
+test("(S) a signed message for a plugin counts once, by the secret in its own setting, and a wrong one runs nothing", async (t) => {
+  const { link, port, saved } = await company(t);
+  const cookie = await link();
+  const body = JSON.stringify({ id: "m1" });
+  const post = (secret: string) => {
+    const signature = createHmac("sha256", secret).update(body).digest("hex");
+    return get(
+      port,
+      "/survey/messages",
+      { ...cookie, "Content-Type": "application/json", "X-Survey": signature },
+      "POST",
+      body,
+    );
+  };
+  const before = await saved();
+  assert.equal((await post("another")).status, 401);
+  assert.deepEqual(await saved(), before);
+  assert.deepEqual([(await post(ofSender)).status, (await post(ofSender)).status], [200, 200]);
+  const { names, commits } = await saved();
+  assert.deepEqual(
+    [names.filter((name) => name?.startsWith("By message")), commits],
+    [["By message m1"], before.commits + 1],
+  );
 });

@@ -192,7 +192,12 @@ function checkPlace(place: JsonPlace, config: Record<string, unknown>): LoadProb
 const openedParts: ReadonlyMap<string, Expected> = new Map([
   [
     "from",
-    { what: '"anyone"', fix: 'write "anyone", or take it out.', isText: true, fits: (value) => value === "anyone" },
+    {
+      what: '"anyone" or "signed"',
+      fix: "write one of them as the route has it, or take it out.",
+      isText: true,
+      fits: (value) => value === "anyone" || value === "signed",
+    },
   ],
   ["runsAs", { what: "true", fix: "write true, or take it out.", fits: (value) => value === true }],
 ]);

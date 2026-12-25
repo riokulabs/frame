@@ -62,8 +62,9 @@ function ofRoute(definition: unknown): Readonly<Record<string, unknown>> {
   if (route === "a getter") {
     return { from: route }; // No manifest says that, so the difference is found.
   }
+  const from = stored(route, "from");
   return {
-    from: stored(route, "from"),
+    from: typeof from === "object" && from !== null ? "signed" : from, // The start checks what `signed` gave.
     who: stored(route, "who"),
     runsAs: stored(route, "runsAs"),
     action: stored(route, "action"),

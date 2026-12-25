@@ -291,7 +291,7 @@ You cannot agree to a part. If the plugin asks for a right that you do not give,
 | -------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
 | `mayWrite`           | a collection, `ticket`         | an action of the plugin has a collection of yours in `writes`                                                      | creating, changing and deleting all its records, with every field            |
 | `mayUse`             | a right, `ticket.read`         | the plugin's role asks for a right to something that is not its own, or has a condition that looks at such records | this right, for as many records and fields as the manifest says at that time |
-| `mayOpen`            | an address, `GET /surveys/:id` | a route of the plugin is open to anybody, or reads with the plugin's role                                          | this method at this address, for exactly what you wrote                      |
+| `mayOpen`            | an address, `GET /surveys/:id` | a route of the plugin is open to anybody, takes signed messages, or reads with the plugin's role                   | this method at this address, for exactly what you wrote                      |
 
 Some things to know:
 
@@ -310,7 +310,12 @@ A plugin can bring routes, services and singletons. They stand in `contributes`,
 - **To change it,** write `replace` or `remove` for its address, as in [Write your first route](./your-first-route.md).
 - **Its services and singletons are private.** Your code and other plugins cannot use them, also if they import them. The `create` of a singleton gets the `settings` of the plugin, and no secret of your app.
 
-A route of a plugin cannot change records or take signed messages yet.
+A route that changes records names its `action` and what it `writes`, in the code and in the manifest. It is an action of the plugin, so all that you read above holds for it:
+
+- **Whoever calls it needs the right to its action,** which you give in a role, such as `allow("reminder.note.add")`. A route for members with `POST`, `PUT`, `PATCH` or `DELETE` always has one, also if its `writes` is empty.
+- **It needs `mayWrite` for your collections,** and inside the change, the rights of the caller and of the plugin both count.
+
+A route for signed messages, such as those of Stripe, needs `"from": "signed"` and `"runsAs": true` in `mayOpen`. Its secret is a setting of the plugin: `signed(stripe, { secret: "setting:webhookSecret" })` in the code, `"webhookSecret": { "type": "string", "secret": true }` in the manifest, and the place of its text under `settings` in your `app.config.json`. The role of the plugin needs the right to the action, because nobody is signed in.
 
 ## 5. See what an update changes
 
