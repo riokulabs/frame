@@ -118,27 +118,11 @@ test("an address that is taken by another route or by a plugin is a problem with
   );
 });
 
-test("in production, one refusal names all open routes", () => {
-  const routes = [
-    route("GET /hello", { from: "anyone", handle }),
-    route("GET /members", { handle }),
-    route("GET /bye", { from: "anyone", handle }),
-  ];
-  assert.deepEqual(
-    problemsOf(routes, { mode: "production" }).map(({ code, message, where }) => [code, message, where]),
-    [
-      [
-        "route.open_not_ready",
-        "Anybody can call these routes, and nothing limits yet how often: GET /hello, GET /bye.",
-        ["routes/a.ts", "routes/c.ts"],
-      ],
-    ],
-  );
-  assert.deepEqual(problemsOf(routes), []);
-  // Where the app runs is not known when it is only checked. So nothing is refused, and nothing answers.
+test("the routes of an app that is only checked answer nothing, because nobody knows where it will run", () => {
+  const entries = entriesFor(route("GET /hello", { from: "anyone", handle }));
   const checked = { ...app, mode: "not known" } as const;
-  assert.deepEqual(routeKind.check(entriesFor(...routes), checked), []);
-  assert.throws(() => routeKind.prepare(entriesFor(...routes), checked).find("GET", ["hello"]), TypeError);
+  assert.deepEqual(routeKind.check(entries, checked), []);
+  assert.throws(() => routeKind.prepare(entries, checked).find("GET", ["hello"]), TypeError);
 });
 
 test("a route that changes records says what it changes and how that is called, and nothing can be read in two ways", () => {

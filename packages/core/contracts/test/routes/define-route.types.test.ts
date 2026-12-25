@@ -38,8 +38,8 @@ test("the compiler knows the parts of an address, and refuses what a route canno
     others.log;
     return [project, (await next()).status];
   });
-  // @ts-expect-error: a rule cannot limit how often yet.
-  around("*", { limit: "60 per minute" });
+  // @ts-expect-error: a limit is for a minute, an hour or a day.
+  around("*", { limit: "60 per week" });
 });
 
 test("the compiler knows what comes in behind the ? and in the body, also from a schema of another library", () => {

@@ -26,6 +26,7 @@ import {
   aroundKind,
   type FoundRoute,
   type KnownRule,
+  makeRequestCounts,
   type RequestLife,
   type RouteCaller,
   type RouteChanges,
@@ -38,6 +39,7 @@ import {
 import type { ShownError } from "../observe/observe.ts";
 import { tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import { countedAs } from "./counted-caller.ts";
 import { failureOf } from "./edge-context.ts";
 import { loggedRoute } from "./logged-route.ts";
 import type { OpenedDatabase } from "./open.ts";
@@ -73,6 +75,7 @@ export function findRouteIn(
   const { around } = app.entries.of(aroundKind);
   const rulesOf = new Map(router.routes.map((route) => [route, around(route)]));
   const keepingIgnored = onceForEach(options.warn);
+  const counts = makeRequestCounts(() => performance.now());
   const recordsFor = open === undefined || app.database === undefined ? undefined : recordsOn(app, open);
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
   return (method, path) => {
@@ -91,6 +94,7 @@ export function findRouteIn(
           rules: rulesOf.get(found.route) ?? [],
           keepingIgnored,
           ruleInLog: (rule) => loggedRoute(rule, app.app),
+          counts,
           nameInLog: loggedRoute(found.route, app.app),
           records: recordsFor?.(),
         }),
@@ -137,7 +141,7 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
   });
 }
 
-interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored"> {
+interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored" | "counts"> {
   readonly ruleInLog: (rule: KnownRule) => string;
   readonly services: AppServices;
   readonly collections: readonly string[];
@@ -146,10 +150,9 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
   readonly records: RequestRecords | undefined;
 }
 
-function callFor(
-  found: FoundRoute,
-  { collections, services, rules, keepingIgnored, ruleInLog, nameInLog, records, runner, show, report }: CallOptions,
-): RouteCall<Asker> {
+function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
+  const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
+  const { show, report } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
@@ -178,6 +181,8 @@ function callFor(
         services,
         rules,
         keepingIgnored,
+        counts,
+        who: () => countedAs(member?.asker, () => request.sender()),
         ...(caller && { caller, workspace: member.workspaceId }),
         now: new Date().toISOString(),
         statusOf: (code) => statusOf(code).status,

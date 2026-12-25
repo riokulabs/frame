@@ -87,6 +87,9 @@ export interface RouteInput<Of extends RouteTypes> {
   readonly who: Of["who"] extends "optional" ? RouteVisitor | undefined : undefined;
 }
 
+/** How often, such as "60 per minute". */
+export type RequestLimitText = `${number} per ${"minute" | "hour" | "day"}`;
+
 export interface RouteCode<Of extends RouteTypes> {
   /** Who may call it. Without it, only members of the workspace. */
   readonly from?: Of["from"];
@@ -110,6 +113,11 @@ export interface RouteCode<Of extends RouteTypes> {
   readonly later?: Changes<Of, readonly string[], never>;
   /** Only members with one of these roles. One for members needs it if its method is not GET or QUERY, unless it has `writes`. */
   readonly roles?: Of["from"] extends "anyone" ? never : readonly [string, ...string[]];
+  /**
+   * For each member, each token by itself, and each sender where nobody is signed in. Without it, a route that is open to
+   * anybody has "60 per minute".
+   */
+  readonly limit?: RequestLimitText;
   /** What a part of the address has to be. */
   readonly params?: Of["params"] &
     (Of["params"] extends StandardSchema

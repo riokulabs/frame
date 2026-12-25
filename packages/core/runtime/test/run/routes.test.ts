@@ -90,6 +90,20 @@ export const after = route("GET /after", { from: "anyone", handle: () => new Pro
   );
 });
 
+test("an open route answers as often as its limit says, and HEAD counts with GET", async () => {
+  const folder = await appWithRoutes(`import { route } from "@unpublished/sdk";
+export const rare = route("GET /rare", { from: "anyone", limit: "2 per hour", handle: () => "yes" });
+export const other = route("GET /other", { from: "anyone", handle: () => "other" });`);
+  const { status, stderr, reports } = await program(asking(["/rare", "HEAD /rare", "/rare", "/other"]), folder);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(reports, [
+    [200, "yes"],
+    [200, ""],
+    [429, "limit.exceeded"],
+    [200, "other"],
+  ]);
+});
+
 test("a route of one line answers in an app without a schema and without a database", async () => {
   const folder = await appWithRoutes(`import { integer, route } from "@unpublished/sdk";
 export const hello = route("GET /hello/:name", { from: "anyone", handle: ({ params }) => \`Hello \${params.name}\` });

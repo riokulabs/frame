@@ -1,72 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import {
-  type AroundDefinition,
-  around,
-  noServices,
-  type RouteDefinition,
-  refuse,
-  reply,
-  route,
-} from "@unpublished/contracts";
-import {
-  aroundKind,
-  type KnownRule,
-  type RouteCaller,
-  RouteRefusal,
-  type RuledRun,
-  runWithRules,
-} from "@unpublished/routes";
-import { app, foundIn, routerFor } from "../support/routed-app.ts";
+import { type AroundDefinition, around, type RouteDefinition, refuse, reply, route } from "@unpublished/contracts";
+import { RouteRefusal } from "@unpublished/routes";
+import { accountant, ask } from "../support/ruled-route.ts";
 
-const none = async () => assert.fail();
-const accountant: RouteCaller = {
-  mayOnlyRead: false,
-  roles: async () => ["accountant"],
-  visitor: async () => ({ id: "1", name: "Ada" }),
-  data: (() => ({ get: none, find: none, findOne: none, exists: none, count: none })) as unknown as RouteCaller["data"],
-  changes: { refusalFor: none, run: none, check: none },
-};
-const statuses: Readonly<Record<string, number>> = { "access.denied": 403 };
-
-/** The rules stand in one file, in this order. `address` has the method in front. */
-async function ask(
-  rules: readonly AroundDefinition[],
-  definition: RouteDefinition,
-  address = definition.name,
-  caller = accountant,
-  life = { isOver: false },
-) {
-  const entries = rules.map((rule) => ({
-    kind: "around",
-    name: rule.name,
-    owner: "app",
-    file: "routes/around.ts",
-    definition: rule,
-  }));
-  assert.deepEqual(aroundKind.check(entries, { ...app, edges: [] }), []);
-  const [method = "", path = ""] = address.split(" ");
-  const found = foundIn(routerFor(definition), method, path);
-  const errors: unknown[] = [];
-  const ignored: KnownRule[] = [];
-  const run: RuledRun = {
-    request: { query: [], hasBody: async () => false, json: none },
-    life: Object.assign(life, { askedLate: none }),
-    collections: [],
-    services: noServices,
-    rules: aroundKind.prepare(entries, app).around(found.route),
-    ...(!found.route.isOpen && { caller, workspace: "w1" }),
-    now: "2026-12-25T09:00:00.000Z",
-    statusOf: (code) => statuses[code] ?? 500,
-    failed(error) {
-      errors.push(error);
-      return { code: error instanceof Error && "code" in error ? String(error.code) : "system.unexpected" };
-    },
-    keepingIgnored: (rule) => ignored.push(rule),
-  };
-  return { outcome: await runWithRules(found, run), errors, ignored: ignored.length };
-}
 const open = (handle: () => unknown = () => "route") => route("GET /a/:part", { from: "anyone", handle });
 
 test("rules run from the outside in, and the first one sees and marks the refusal of a later one", async () => {
@@ -79,7 +17,7 @@ test("rules run from the outside in, and the first one sees and marks the refusa
   });
   const inner = around("/a/:one", { roles: ["owner"] }, () => log.push("never"));
   const definition = route("GET /a/:part", { handle: () => log.push("never") });
-  const { outcome } = await ask([outer, inner], definition, "GET /a/secret");
+  const { outcome } = await ask([outer, inner], definition, { address: "GET /a/secret" });
   assert.deepEqual([outcome.failure, outcome.headers], [{ code: "access.denied" }, { "x-seen": "yes" }]);
   const called = { method: "GET", address: "/a/:part" };
   assert.deepEqual(log, [
@@ -88,7 +26,7 @@ test("rules run from the outside in, and the first one sees and marks the refusa
   ]);
   // Its own part of the address, and on an open route no records.
   const ofPart = around("/a/:one", ({ params, data, who }) => ({ params, hasData: data !== undefined, who }));
-  const heard = await ask([ofPart], open(), "GET /a/x");
+  const heard = await ask([ofPart], open(), { address: "GET /a/x" });
   assert.equal("body" in heard.outcome && heard.outcome.body, '{"params":{"one":"x"},"hasData":false}');
 });
 
@@ -193,7 +131,7 @@ test("the route never starts for somebody who is gone, or was already told that 
   });
   for (const rule of [withCode, around("*", { roles: ["accountant"] })]) {
     life.isOver = false;
-    void ask([rule], definition, "POST /a", { ...accountant, roles: slow }, life);
+    void ask([rule], definition, { caller: { ...accountant, roles: slow }, life });
     for (let turn = 0; turn < 10; turn += 1) {
       await setImmediate();
     }
@@ -252,7 +190,7 @@ test("a rule cannot say no after the route may have changed something, unless th
 test("no rule runs for a token that may only read, where the route may change something", async () => {
   const caller = { ...accountant, mayOnlyRead: true };
   const definition = route("POST /a", { roles: ["accountant"], handle: () => assert.fail("The route ran.") });
-  const { outcome } = await ask([around("*", () => "the rule ran")], definition, "POST /a", caller);
+  const { outcome } = await ask([around("*", () => "the rule ran")], definition, { caller });
   assert.equal(outcome.failure?.code, "auth.missing_scope");
 });
 
