@@ -144,8 +144,8 @@ export class ConnectionExchange implements Exchange {
 
   /**
    * A stream that has nothing to send is left alone: then nothing waits for the other side. What the other side takes shows
-   * here only once the system has room for more, which can be after a megabyte. So whoever reads a large answer very
-   * slowly is cut too.
+   * here only once the system has room for more, which can be after a megabyte. So the time has to be long enough for
+   * that, or somebody who reads slowly is cut although they take something all the time.
    */
   #watch(): void {
     if (this.#isClosed) {

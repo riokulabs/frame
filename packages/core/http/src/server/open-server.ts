@@ -48,8 +48,8 @@ const defaults = {
   closing: 2_000,
   /** Until a request without an answer is broken off. */
   answer: 30_000,
-  /** Until an answer is cut of which the other side takes nothing. */
-  taking: 30_000,
+  /** Until an answer is cut of which the other side takes nothing. Shorter, it would hit an ordinary phone with a bad line. */
+  taking: 120_000,
   ...stopLimits,
 };
 
