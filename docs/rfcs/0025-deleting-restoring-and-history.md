@@ -220,7 +220,7 @@ packages/core/data/src/
 - **Losing a link can open a record** to those who may read tickets without a team. That is why rule 13 asks for more.
 - **The history follows today's rules.** Who could read a field last month and may not now sees nothing of it, also not its name.
 - **The events in `sys_commit` hold no value** (RFC 24 rule 43), so rule 37 has nothing to do there. Nothing offers `removeValues` yet (rule 43).
-- **Old values that are removed** can still be in backups, in files, in search and in saved answers: those of the last 24 hours, and those of each job that is still kept. S-049.5 leaves these out, and TRU-08 has to name them.
+- **Old values that are removed** can still be in backups, in files, in search and in saved answers: those of the last 49 hours, or a day more until the night's work has deleted them, and those of each job that is still kept. S-049.5 leaves these out, and TRU-08 has to name them.
 - **Two at once:** two that restore the same record wait at its row, and the second finds it restored. One that deletes and one that restores do the same.
 - **A crash:** a deletion is one transaction. Rule 38 speaks of the rest.
 
