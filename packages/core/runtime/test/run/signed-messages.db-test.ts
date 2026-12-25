@@ -19,7 +19,7 @@ const files = {
   "jobs/thank.ts": `import { defineJob } from "@unpublished/sdk";
     export const thank = defineJob("payment.thank", { summary: "Says thank you", input: {}, run: async () => {} });`,
   "routes/webhooks.ts": `import { around, refuse, route, signature, signed, stripe, unchecked } from "@unpublished/sdk";
-    interface Event { id: string; type: string; company?: string; name?: string }
+    interface Event { id: string; type: string; company?: string; name?: string; note?: string }
     const calls: Record<string, number> = {};
     const count = (name: string) => { calls[name] = (calls[name] ?? 0) + 1; };
     export const seen = route("GET /calls", { from: "anyone", limit: "1000 per minute", handle: () => calls });
@@ -36,7 +36,7 @@ const files = {
       runsAs: "payments", action: "payment.receive", writes: ["payment"], later: ["payment.thank"],
       async handle({ body, data, later }) {
         count("handle");
-        const { id } = await data.payment.create({ name: body.name ?? body.id });
+        const { id } = await data.payment.create({ name: body.note ? "Note of " + body.note.length : body.name ?? body.id });
         await later("payment.thank", {});
         if (body.type === "refused") refuse("Not this one.");
         if (body.type === "broken" && calls["handle"]! < 2) throw new Error("The first one fails.");
@@ -57,7 +57,12 @@ const stamp = (body: string, { secret = ofStripe, ago = 0 } = {}) => {
 };
 
 async function desk(t: TestContext) {
-  const app = await started(t, undefined, { STRIPE_SECRET: ofStripe, SHOP_SECRET: ofShop }, files);
+  const app = await started(
+    t,
+    undefined,
+    { STRIPE_SECRET: ofStripe, SHOP_SECRET: ofShop, APP__CORE__BODY_LIMIT: "2097152" },
+    files,
+  );
   const cookie = await app.link();
   const post = async (path: string, body: string, headers: Readonly<Record<string, string>>) => {
     const all = { ...cookie, "Content-Type": "application/json", ...headers };
@@ -82,7 +87,7 @@ async function desk(t: TestContext) {
 }
 
 test("(S) without a right signature no code of the app runs, everybody hears the same, and only the log knows why", async (t) => {
-  const { message, calls, saved, output, workspace } = await desk(t);
+  const { message, event, calls, saved, output, workspace } = await desk(t);
   // A name that stands twice, spaces and another way to write é: it counts as it was signed.
   const body = `{ "type":"paid", "id": "m1","id" : "m1",  "company":"${workspace}", "name": "Ren\\u00e9" }`;
   const before = await saved();
@@ -104,6 +109,11 @@ test("(S) without a right signature no code of the app runs, everybody hears the
   assert.equal((await message(body)).status, 200);
   assert.deepEqual(await calls(), { ignore: 1, workspace: 1, once: 1, rule: 1, handle: 1 });
   assert.deepEqual((await saved()).names, ["René"]);
+  // Nobody checks this body, so the limits of a text do not hold for it. Here are too many accents in a row, and too long a text.
+  for (const [id, note] of Object.entries({ m2: `e${"\u0301".repeat(31)}`, m3: "x".repeat(1_000_001) })) {
+    assert.equal((await event({ id, note })).status, 200, id);
+  }
+  assert.deepEqual((await saved()).names, ["Note of 1000001", "Note of 32", "René"]);
 });
 
 test("(S) a message counts once, also twice at the same moment and with another count in it, and at each route by itself", async (t) => {

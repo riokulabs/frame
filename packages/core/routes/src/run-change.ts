@@ -40,15 +40,17 @@ export async function runChange(
   const names = {
     params: [...placeholdersOf(route.address.parts), ...fieldsOf(route.params)],
     query: fieldsOf(route.query.form),
-    body: route.body && fieldsOf(route.body),
+    body: route.body && !isUnchecked(route) ? fieldsOf(route.body) : undefined,
   };
+  const unchecked = isUnchecked(route) ? JSON.stringify(inputs.body) : undefined;
   const change: RouteFunction = async (ctx, values) => {
     [answer, unsendable] = [undefined, undefined];
     const { data, use, now, run, later, emit, newId } = ctx;
     const given = {
       params: partOf(names.params, values),
       query: partOf(names.query, values),
-      body: isUnchecked(route) ? JSON.parse(String(values["body"])) : names.body && partOf(names.body, values),
+      // An unchecked one is made from its text, so each try gets it anew as well.
+      body: unchecked === undefined ? names.body && partOf(names.body, values) : JSON.parse(unchecked),
     };
     const value = await route.handle(Object.freeze({ ...given, data, use, now, run, later, emit, newId }));
     try {
@@ -107,8 +109,12 @@ export async function savedChange(
 const isUnchecked = ({ body }: KnownRoute): boolean =>
   body !== undefined && "schema" in body && body.isUnchecked === true;
 
+/**
+ * A body that nobody checks is not in it: the types of an action have limits, such as the length of a text. They would refuse
+ * a message that is signed and right.
+ */
 const inputOf = (route: KnownRoute, { params, query, body }: CheckedInputs): object =>
-  Object.assign({}, params, query, isUnchecked(route) ? { body: JSON.stringify(body) } : body);
+  Object.assign({}, params, query, isUnchecked(route) ? {} : body);
 /** This file wrote it. */
 const answerOfRepeat = ({ output }: Extract<ActionAnswer, { readonly ok: true }>): RouteAnswer =>
   JSON.parse(String(output["answer"]));

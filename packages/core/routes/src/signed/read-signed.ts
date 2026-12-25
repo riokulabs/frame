@@ -43,10 +43,6 @@ export function readSigned(route: MaybeSigned): KnownSigned | undefined {
   if ("what" in result) {
     report.refuse(at("from"), result.what, result.fix);
   }
-  if (typeof from.secret !== "string" || !/^(?:env:[A-Za-z_]\w*|file:.+)$/u.test(from.secret)) {
-    // It is not shown: somebody may have written the secret itself.
-    report.refuse(at("from"), "does not name the variable with its secret", 'write { secret: "env:STRIPE_SECRET" }');
-  }
   checkParts(route);
   return "what" in result
     ? undefined

@@ -167,7 +167,7 @@ test("(S) a signed route that could pay twice, or whose secret is no key, does n
     [{ ...change, runsAs: undefined }, "runsAs is missing. Nobody is signed in who could have a right."],
     [
       { ...change, from: signed(standardWebhooks, { secret: "whsec_hunter2" as "env:X" }) },
-      "from does not name the variable with its secret.",
+      "The route POST /x does not name the place of its secret.",
     ],
     [
       { ...change, from: signed(signature({ header: "x", encoding: "hex", signs: "v0" }), { secret: "env:SECRET" }) },

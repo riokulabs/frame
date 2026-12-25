@@ -26,6 +26,7 @@ export interface RoutedApp {
   readonly mode: AppMode | "not known";
   /** Whether this role, or some role, may do this action. */
   readonly isAllowed: (action: string, role?: string) => boolean;
+  readonly isSecretReference: (text: unknown) => boolean;
   /** By their references. What is not here was not looked for, because the app is only checked. */
   readonly secrets?: ReadonlyMap<string, FoundSecret>;
 }
@@ -132,7 +133,17 @@ const unknownRunsAs = ({ name, file, runsAs, action }: KnownRoute, known: readon
       ];
 
 /** It names the route and the place of the secret, and never its text. */
-function withoutKey({ name, file, signed }: KnownRoute, { secrets }: RoutedApp): EntryProblem[] {
+function withoutKey({ name, file, signed }: KnownRoute, { secrets, isSecretReference }: RoutedApp): EntryProblem[] {
+  if (signed !== undefined && !isSecretReference(signed.secret)) {
+    return [
+      {
+        code: "route.invalid",
+        message: `The route ${safeText(name)} does not name the place of its secret.`,
+        where: [safeText(file)],
+        fix: 'write { secret: "env:STRIPE_SECRET" } with the name of your variable, or "file:" with a full path.',
+      },
+    ];
+  }
   const found = signed && secrets?.get(signed.secret);
   if (signed === undefined || found === undefined || (found.ok && signed.scheme.keyFrom(found.secret.reveal()))) {
     return [];

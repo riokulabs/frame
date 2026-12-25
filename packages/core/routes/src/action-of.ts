@@ -29,7 +29,7 @@ export function actionOf(entry: RegistryEntry<RouteDefinition>): readonly Regist
   return [{ ...entry, kind: "action", name, definition }];
 }
 
-/** A body that nobody checks is one field: the JSON of all of it. */
+/** Such a body goes to the code of the route, and is no part of what the action checks. */
 const isUnchecked = (fields: unknown) => isPlain(fields) && "isUnchecked" in fields;
 
 /** All three parts together. A part of the address that the route does not describe is a text. */
@@ -38,9 +38,6 @@ function inputOf(address: string, written: ReadonlyMap<string, unknown>): object
   const placeholders = "address" in read ? placeholdersOf(read.address.parts) : [];
   return Object.assign(
     Object.fromEntries(placeholders.map((name) => [name, text({ required: true })])),
-    ...parts
-      .map((part) => written.get(part))
-      .map((fields) => (isUnchecked(fields) ? { body: text({ required: true }) } : fields))
-      .filter((fields) => isPlain(fields)),
+    ...parts.map((part) => written.get(part)).filter((fields) => isPlain(fields) && !isUnchecked(fields)),
   );
 }

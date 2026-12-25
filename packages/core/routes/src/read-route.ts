@@ -260,12 +260,12 @@ function checkNamesRecords({ report, address, good, at, parts }: WrittenRoute): 
   }
 }
 
-/** Nothing for a schema of another library. A body that nobody checks goes into the action as a whole, under this name. */
+/** Nothing for a schema of another library. A body that nobody checks is no part of the action. */
 function fieldNamesOf(form: InputForm = { fields: {} }): readonly string[] | undefined {
   if ("fields" in form) {
     return Object.keys(form.fields);
   }
-  return form.isUnchecked ? ["body"] : undefined;
+  return form.isUnchecked ? [] : undefined;
 }
 
 /** All parts together are the input of the action, so a name can stand in one of them. */
