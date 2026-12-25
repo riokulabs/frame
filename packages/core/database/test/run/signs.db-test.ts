@@ -102,14 +102,24 @@ for (const engine of engines) {
   });
 
   test(`${engine}: (S) a release that became too old is reported once, and no call reaches the database`, async (t) => {
+    let control: Database | undefined;
+    t.after(() => control?.close(AbortSignal.timeout(1000)));
     const { direct, database, options } = await running(t, engine);
-    const signs = startSigns(database, options, often);
+    control = await openDatabase({ ...(await emptyDatabase(t, engine)), max: 1 });
+    const about = { release: "1", role: "web", name: "web-1" } as const;
+    const signs = startSigns(database, { ...options, control, about }, often);
     const problems: string[] = [];
     signs.checkRelease(({ code }) => problems.push(code));
-    assert.equal(await ask(database), "answered");
+    const connections = async () => Number((await askServer(direct, "SELECT * FROM sys_process"))[0]?.["connections"]);
+    await until(async () => (await connections()) === 5, "Both databases count: 2 and 1, and one beside each.");
+    for (const each of [database, control]) {
+      assert.equal(await ask(each), "answered");
+    }
     await contractNewer(direct);
     await until(() => problems.length > 0, "It was not reported.");
-    await assert.rejects(ask(database), refused);
+    for (const each of [database, control]) {
+      await assert.rejects(ask(each), refused);
+    }
     await new Promise((go) => setTimeout(go, 200));
     assert.deepEqual(problems, ["migration.release_too_old"]);
     await signs.stop();

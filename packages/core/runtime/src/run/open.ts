@@ -16,7 +16,6 @@ import {
   type MigrationProblem,
   type NightlyWork,
   type NightProblem,
-  openDatabase,
   openDirectory,
   type ProcessAbout,
   type SignsOfLife,
@@ -26,6 +25,7 @@ import {
   withdraw,
 } from "@unpublished/database";
 import type { AppDatabase } from "../prepare/prepare.ts";
+import { databasesOf } from "./databases.ts";
 import type { AppKeys } from "./page-key.ts";
 
 export interface OpenProblem {
@@ -95,9 +95,6 @@ export interface OpenWatch {
   readonly onKeysFailure?: (code: string) => void;
 }
 
-/** For the few questions about who asks and in which company. One more stands beside them, as for the other database. */
-const controlConnections = 5;
-
 /** The commands work already. Without this, the app would answer for one company alone and hide the others. */
 export const manyNotServed: OpenProblem = {
   code: "settings.invalid_value",
@@ -122,13 +119,7 @@ export function attemptsToOpen(
   }: OpenWatch = {},
 ): Attempts {
   const processId = randomUUID();
-  const { controlName, ...records } = options;
-  const ofControl =
-    controlName === undefined
-      ? undefined
-      : { ...records, name: controlName, max: Math.min(options.max ?? controlConnections, controlConnections) };
-  let opening: Promise<Database> | undefined;
-  let openingControl: Promise<Database> | undefined;
+  const { ofRecords, ofControl, open, begun } = databasesOf(options);
   let announcing: Promise<void> | undefined;
   let clock: DatabaseClock | undefined;
   let signs: SignsOfLife | undefined;
@@ -137,16 +128,7 @@ export function attemptsToOpen(
   return {
     async attempt() {
       try {
-        opening ??= openDatabase(records);
-        const database = await opening.catch((error: unknown) => {
-          opening = undefined;
-          throw error;
-        });
-        openingControl ??= ofControl && openDatabase(ofControl);
-        const other = await openingControl?.catch((error: unknown) => {
-          openingControl = undefined;
-          throw error;
-        });
+        const { records: database, control: other } = await open();
         const control = other ?? database;
         announcing = announce(database, history, processId, about, other);
         await announcing;
@@ -172,7 +154,7 @@ export function attemptsToOpen(
         }
         await tokenKeys.start();
         const tokens = makeTokenStore(database, tokenKeys);
-        const workspaceId = other === undefined ? await makeWorkspace(records) : undefined;
+        const workspaceId = other === undefined ? await makeWorkspace(ofRecords) : undefined;
         nightly ??= startNightlyWork(database, onNightProblem);
         const own = { database, control, processId, clock, signs, nightly, tokens, tokenKeys };
         return { ok: true, open: { ...own, ...keys, ...(workspaceId !== undefined && { workspaceId }) } };
@@ -181,14 +163,14 @@ export function attemptsToOpen(
       }
     },
     async giveUp() {
-      const left = opening?.then(
+      const left = begun().records?.then(
         // A row that is still being written is there first, and then taken away.
         (database) => {
           const lastSign = Promise.resolve(announcing)
             .catch(() => {})
             .then(() => Promise.all([signs?.stop(), nightly?.stop()]));
-          // One that is still being opened is closed as soon as it is open, and nobody waits for that.
-          const control = openingControl?.catch(() => undefined);
+          // Asked only now, because it is opened after the other one. One that is still being opened is closed once it is open.
+          const control = begun().control?.catch(() => undefined);
           return leave({ database, control, processId }, AbortSignal.timeout(longestFarewell), lastSign);
         },
         () => {}, // It was never open.
@@ -206,7 +188,7 @@ export const leaveSoon = (open: OpenedDatabase): Promise<void> =>
 const stopBeside = ({ signs, nightly }: OpenedDatabase) => Promise.all([signs.stop(), nightly.stop()]);
 
 /** The one of an app with a single customer is there from the first start (RFC 35 rule 6). */
-async function makeWorkspace(options: AppDatabase): Promise<string> {
+async function makeWorkspace(options: Omit<AppDatabase, "controlName">): Promise<string> {
   const directory = await openDirectory({ ...options, max: 1 });
   try {
     const id = await makeDefaultWorkspace(directory, "one");

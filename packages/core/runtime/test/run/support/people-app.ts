@@ -1,8 +1,12 @@
 // An app with a plugin made up here, with which people sign up and in. It is also an edge, so that a request can show who
 // it came from.
+import { createHash } from "node:crypto";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { appWith, example, migrated } from "../../support/example-app.ts";
+
+/** As the plugin saves a password. */
+export const hashOf = (password: string) => createHash("sha256").update(password).digest("hex");
 
 const people = (start = "") => `import { createHash, randomBytes } from "node:crypto";
 const hashOf = (password) => createHash("sha256").update(password).digest("hex");
