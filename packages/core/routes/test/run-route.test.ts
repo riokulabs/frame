@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
+import type { ActionAnswer } from "@unpublished/actions";
 import {
+  type ActionContext,
   boolean,
   id,
   integer,
   noServices,
   type ReadCollection,
   type RouteDefinition,
+  refuse,
   route,
   type StandardSchema,
   string,
@@ -22,6 +25,7 @@ const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   roles: async () => ["accountant"],
   visitor: async () => ({ id: "1", name: "Ada" }),
   data: (() => records) as unknown as RouteCaller["data"],
+  changes: { refusalFor: none, run: none, check: () => {} },
   ...changed,
 });
 
@@ -262,4 +266,44 @@ test("(S) after the end of its request, a route hears nothing more, also through
   await new Promise((resolve) => setTimeout(resolve));
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([heard, uncaught, late], [[], [], ["late"]]);
+});
+
+test("(S) a route that changes records reads the body only for whoever may do that, and answers only what was saved", async () => {
+  const rename = route("POST /p/:project", {
+    writes: ["project"],
+    action: "project.rename",
+    params: { project: id("project") },
+    body: { name: string() },
+    handle: ({ params, body }) => ({ ...params, ...body }),
+  });
+  const project = "019b0000-0000-7000-8000-0000000000a1";
+  const at = ["POST", `/p/${project}`];
+  const denied = { ok: false, code: "access.denied", message: "No" } as const;
+  const wrong = { query: [], hasBody: none, json: none };
+  const stranger = member({ changes: { refusalFor: async () => denied, run: none, check: () => {} } });
+  await assert.rejects(run(rename, at, stranger, wrong), refusedWith("access.denied"));
+  let ended: ActionAnswer = { ok: true, output: {}, hidden: false, repeated: false };
+  const changes: RouteCaller["changes"] = {
+    refusalFor: async () => undefined,
+    check: () => {},
+    async run(action, input, change) {
+      assert.deepEqual([action, input], ["project.rename", { project, name: "A" }]);
+      assert.equal(await change({} as ActionContext, { project, name: "A" }), undefined);
+      return ended;
+    },
+  };
+  const { body = "" } = await run(rename, at, member({ changes }), bodyOf({ name: "A" }));
+  assert.deepEqual(JSON.parse(String(body)), { project, name: "A" });
+  // Its code gave the same answer, but nobody knows whether the change was saved.
+  ended = { ok: false, code: "system.outcome_unknown", message: "Look first" };
+  await assert.rejects(run(rename, at, member({ changes }), bodyOf({ name: "A" })), refusedWith(ended.code));
+});
+
+test("a route that only reads can refuse with a sentence of its own", async () => {
+  const closed = route("GET /shop", { from: "anyone", handle: () => refuse("We open at nine.") });
+  await assert.rejects(run(closed, ["GET", "/shop"]), (error) => {
+    assert.ok(error instanceof RouteRefusal);
+    assert.deepEqual(error.failure, { code: "action.refused", message: "We open at nine." });
+    return !error.isFaultOfRoute;
+  });
 });

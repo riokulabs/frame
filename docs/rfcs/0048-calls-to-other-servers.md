@@ -36,7 +36,7 @@ export const orderExists = defineHook("app.order-exists", {
   on: "ticket.create",
   at: "before",
   servers: ["shop"],
-  async run(ctx, { input, refuse }) {
+  async run(ctx, { input }) {
     const answer = await ctx.call("shop", { path: "/orders/{order}", values: { order: input.order } });
     if (answer.status === 404) refuse("The shop does not know this order.");
   },

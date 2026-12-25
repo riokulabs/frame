@@ -7,13 +7,14 @@ import {
   type CatalogAction,
   type Checked,
   noServices,
+  RefusedByCode,
   safeValue,
 } from "@unpublished/contracts";
-import { DataError, type PartAccess } from "@unpublished/data";
+import { DataError, type Emitted, type PartAccess } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
 import { withNames } from "../input/input.ts";
-import { type ActionFailure, failure, failureOfData, type OutputCheck } from "./answer.ts";
+import { type ActionFailure, failure, failureOfData, type OutputCheck, refused } from "./answer.ts";
 import { CallFailed, type Context, type ContextError, contextFor, Undeclared } from "./context.ts";
 import type { Hook } from "./hook-order.ts";
 import type { ActionReport, RunnerOptions } from "./make-runner.ts";
@@ -28,9 +29,17 @@ export interface ActionRequest {
   readonly cause: "request" | "job" | "import" | "command";
 }
 
+/**
+ * The function of a route that changes records. It comes with the request, and the catalog has none for this action. So no
+ * other way to an action can run it. What it gives, if anything, refuses the request, and nothing is saved.
+ */
+export type RouteFunction = (ctx: ActionContext, input: Checked["values"]) => Promise<ActionFailure | undefined>;
+
 export interface World extends RunnerOptions {
   readonly byName: ReadonlyMap<string, CatalogAction>;
   readonly collections: readonly string[];
+  /** The names of the steps of a collection, such as "issue". */
+  readonly stepsOf: (collection: string) => readonly string[];
   /** Those that run before this action, in their order. */
   readonly before: (action: string) => readonly Hook[];
   readonly checkJob: Actions["checkInput"];
@@ -48,6 +57,8 @@ export interface Call {
   /** Which version of the target the caller had seen. */
   readonly seen: Checked["seen"];
   readonly makeId: () => string;
+  /** Only for the action of a route. */
+  readonly ofRoute?: RouteFunction;
 }
 
 /** Ends the request, and undoes the transaction if there is one. `answer` is what the caller hears. */
@@ -65,6 +76,8 @@ export interface Run {
   readonly now: string;
   readonly newId: () => string;
   readonly later: ActionContext["later"];
+  /** Keeps an event for the end of the action. */
+  readonly emit: (event: Emitted) => void;
   /** Aborted when the time of the action is over. */
   readonly signal: AbortSignal;
   /** How deep it is called. The outermost action has 1 (rule 32). */
@@ -83,13 +96,13 @@ export const inputOf = (action: CatalogAction, values: Checked["values"]): Check
 
 /** Step 10. */
 export async function perform(
-  { world, request, action, values, seen }: Omit<Call, "makeId" | "names">,
+  { world, request, action, values, seen, ofRoute }: Omit<Call, "makeId" | "names">,
   part: PartAccess,
   run: Run,
 ): Promise<OutputCheck> {
-  const { bearers, signal, level, call, now, newId, later } = run;
+  const { bearers, signal, level, call, now, newId, later, emit } = run;
   const { workspaceId } = request;
-  const { collections } = world;
+  const { collections, stepsOf } = world;
   const { settings } = world.contextOf(action.owner, { workspaceId, bearers, data: part.data });
   const late = (error: Error) => world.report({ action: action.name, error });
   // An action that it called and did not wait for ends with it.
@@ -99,15 +112,17 @@ export async function perform(
     action,
     data: part.data,
     collections,
+    stepsOf,
     services: world.services ?? noServices,
     settings,
     now,
     newId,
     later,
     late,
+    emit: (name, record) => emit({ name, record, part: part.place }),
     run: (name, input) => call(from, name, input),
   });
-  const code = world.run.get(action.name);
+  const code = ofRoute ?? world.run.get(action.name);
   const work = () =>
     action.source === "code"
       ? code?.(ctx, inputOf(action, values) as never)
@@ -116,6 +131,9 @@ export async function perform(
   const { ran, first, running } = await within(signal, () => closing(work, end), end).finally(() => over.abort());
   if (first !== undefined) {
     throw failureOfContext(world, action, first);
+  }
+  if ("error" in ran && ran.error instanceof RefusedByCode) {
+    throw new Ended(refused("action.refused", ran.error.message, { action: action.name }));
   }
   if ("error" in ran && action.source === "transition") {
     const { error } = ran; // `move` is no part of `ctx`, so nothing has noted it.
@@ -127,6 +145,9 @@ export async function perform(
   if (running.length > 0) {
     const text = `${action.name} ended while a call of ctx still ran: ${running.join(", ")}. Write await before each call.`;
     throw new Ended(failed(world, action, new Error(text)));
+  }
+  if (ofRoute !== undefined && ran.value !== undefined) {
+    throw new Ended(ran.value as ActionFailure);
   }
   try {
     return world.checkOutput(action, ran.value);

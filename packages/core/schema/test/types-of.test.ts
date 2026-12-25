@@ -167,6 +167,9 @@ declare module "@unpublished/sdk" {
         "related"?: readonly Kinds["id"][] | { add: readonly Kinds["id"][]; remove?: readonly Kinds["id"][] } | { add?: readonly Kinds["id"][]; remove: readonly Kinds["id"][] };
       };
       numbers: "count" | "price" | "bytes";
+      steps: {
+        "close": Readonly<Record<string, never>>;
+      };
     };
   }
 }

@@ -28,6 +28,8 @@ export interface Catalog {
   readonly actions: Actions;
   /** The function of each action from code, by the name of the action. */
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
+  /** The names of those that belong to a route with `writes`. They have no function in `run`. */
+  readonly byRoute: ReadonlySet<string>;
   readonly hooks: readonly OwnedHook[];
   /** By their names. */
   readonly jobs: ReadonlyMap<string, KnownJob>;
@@ -106,11 +108,15 @@ export function catalogOf(
     ),
   ];
   const { holdsSecret } = loaded;
-  const problems = plugins.flatMap((plugin) => [
+  const byRoute = new Set(
+    own.entries.flatMap(({ kind, isDerived, name }) => (kind === "action" && isDerived ? name : [])),
+  );
+  const problems: NoCatalog["problems"][number][] = plugins.flatMap((plugin) => [
     ...notNamed(plugin, "actions", actionsOf(plugin, made.actions.catalog), holdsSecret),
     ...notNamed(plugin, "jobs", jobsOf(plugin, jobs.jobs), holdsSecret),
     ...otherHooks(plugin, hooks, holdsSecret),
   ]);
+  problems.push(...callsOfRoutes(made.actions.catalog, own, byRoute));
   if (problems.length > 0) {
     return { ok: false, problems: [...problems, ...useless.problems] };
   }
@@ -129,9 +135,26 @@ export function catalogOf(
   }
   // `makeCatalog` has checked the form of each, and that no name stands twice.
   const all = authors.flatMap((author) => author.definitions as readonly ActionDefinition[]);
-  const run = new Map(all.map(({ name, run }) => [name, run]));
-  return { ok: true, value: { actions: made.actions, run, hooks, jobs: jobs.jobs, resting: checked.resting } };
+  const run = new Map(all.filter(({ name }) => !byRoute.has(name)).map(({ name, run }) => [name, run]));
+  return { ok: true, value: { actions: made.actions, run, byRoute, hooks, jobs: jobs.jobs, resting: checked.resting } };
 }
+
+/** The action of a route runs at its address alone, so a call of it could never work. */
+const callsOfRoutes = (
+  catalog: Actions["catalog"],
+  { entries }: OwnCode,
+  byRoute: ReadonlySet<string>,
+): ActionProblem[] =>
+  catalog.flatMap(({ name, calls }) =>
+    calls
+      .filter((called) => byRoute.has(called))
+      .map((called) => ({
+        ...{ code: "action.forbidden_call", actions: [name] },
+        where: [entries.find((entry) => entry.kind === "action" && entry.name === name)?.file ?? safeText(name)],
+        message: `${safeText(name)} calls ${safeText(called)}, which runs only at the address of its route.`,
+        fix: "move what both need into a service, and use it in both.",
+      })),
+  );
 
 const withEveryYes = ({ collections, core }: Model, authors: readonly Author[]): Author[] =>
   authors.map((author) => ({ ...author, mayWrite: [...collections, ...core].map(({ name }) => name) }));

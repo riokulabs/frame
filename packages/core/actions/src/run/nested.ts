@@ -11,7 +11,7 @@ import { endIf, find, mayAsk, notBuilt, refusedIn, tooRisky } from "./steps.ts";
 const deepest = 8;
 
 /** What all actions of one try have in common. */
-export interface Shared extends Pick<Run, "now" | "newId" | "later"> {
+export interface Shared extends Pick<Run, "now" | "newId" | "later" | "emit"> {
   readonly world: World;
   readonly request: ActionRequest;
   readonly save: Save;
@@ -81,7 +81,7 @@ function partOf({ report }: World, action: string, error: Ended): Ended {
 
 /** Steps 1 to 9. */
 async function ready(
-  { world, request, save, once, watch, now }: Omit<Shared, "newId" | "later">,
+  { world, request, save, once, watch, now }: Omit<Shared, "newId" | "later" | "emit">,
   from: Caller,
   name: string,
   input: unknown,

@@ -3,7 +3,7 @@ import type { AroundAnswer, AroundCode, AroundInput, Failure, RouteData, RouteVi
 import { readingMethods } from "../address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
 import type { FoundRoute } from "../router.ts";
-import { lacksScope, type RouteRun, readingFor, runRoute } from "../run-route.ts";
+import { lacksScope, orRefusal, type RouteRun, readingFor, runRoute } from "../run-route.ts";
 import type { KnownRule } from "./read-rule.ts";
 import { covers } from "./rule-address.ts";
 
@@ -93,7 +93,7 @@ async function runRule(options: RuleRun): Promise<RuledOutcome> {
     if (roles !== undefined) {
       await checkRoles(roles, options);
     }
-    return code === undefined ? inner() : await runCode(code, options);
+    return code === undefined ? inner() : await orRefusal(() => runCode(code, options));
   } catch (error) {
     return { failure: run.failed(error, options.rule) };
   }

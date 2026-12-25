@@ -1,6 +1,7 @@
 // What the edges of a running app reach: only what whoever asks may do, in their own workspace (RFC 36 rules 22, 26 and
 // 27, RFC 38 rules 5 and 8). The edge itself sees neither of the two.
 import type { Asker } from "@unpublished/access";
+import type { Runner } from "@unpublished/actions";
 import type { Described, Failure, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, roleStore } from "@unpublished/data";
@@ -13,6 +14,11 @@ import { inOwnContext, nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
 
 type Ways = Pick<ServerOptions<Asker>, "edges" | "find" | "memberOf" | "contextOf">;
+export interface Edges {
+  readonly ways: Ways;
+  /** Absent without a database. Routes change records through the same one. */
+  readonly runner?: Runner;
+}
 type At = Parameters<Ways["contextOf"]>[1];
 
 /** The log says whose code did not wait for something. */
@@ -24,7 +30,7 @@ const named =
   };
 
 /** Without a database an app has no workspace, so nobody gets as far as an edge. */
-export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, report: (entry: AppReport) => void): Ways {
+export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, report: (entry: AppReport) => void): Edges {
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
     return answers && answer
@@ -32,12 +38,13 @@ export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, repo
       : [];
   });
   if (open === undefined || app.database === undefined) {
-    return {
+    const ways: Ways = {
       ...{ edges, find: async () => undefined, memberOf: async () => undefined },
       contextOf() {
         throw new TypeError("An app without a database has no workspace, so nobody can ask in it.");
       },
     };
+    return { ways };
   }
   const { database, workspaceId, markKeys, tokens } = open;
   const { principalsOf } = roleStore;
@@ -51,7 +58,7 @@ export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, repo
       .filter(({ key }) => edges.some((edge) => edge.key === key))
       .map(({ key, name }) => [key, { name, described: describedFor(app, name) }]),
   );
-  return {
+  const ways: Ways = {
     edges,
     // The app has one workspace, whatever a request calls it.
     find: async (by) => (by === "only" ? { id: workspaceId } : undefined),
@@ -64,25 +71,35 @@ export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, repo
       return contextFor(app, { ...parts, reading: reading() }, { ...about, at });
     },
   };
+  return { ways, runner: parts.runner };
 }
+
+/** That of a route runs at its address alone, so no edge hears of it. */
+const forEdges = ({ actions, byRoute }: Pick<PreparedApp, "actions" | "byRoute">): PreparedApp["actions"] => ({
+  ...actions,
+  catalog: actions.catalog.filter(({ name }) => !byRoute.has(name)),
+});
 
 /**
  * What everybody may read who may read the description. A secret among the settings only says that it is one. `name` is
  * that of the package. For the key of a plugin the app gives empty settings, and no error.
  */
-function describedFor({ app, model, actions }: PreparedApp, name: string): Described {
-  return { ...describedOf(model, actions), settings: JSON.parse(JSON.stringify(app.contextOf(name).settings)) };
+function describedFor({ app, model, actions, byRoute }: PreparedApp, name: string): Described {
+  return {
+    ...describedOf(model, forEdges({ actions, byRoute })),
+    settings: JSON.parse(JSON.stringify(app.contextOf(name).settings)),
+  };
 }
 
 function contextFor(
-  { app, actions }: PreparedApp,
+  { app, actions, byRoute }: PreparedApp,
   { runner, finder, reading }: Pick<AppParts, "runner" | "finder"> & { readonly reading: RequestDatabase },
   { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },
 ): GivenContext {
   const { workspaceId, asker } = at;
   const own = app.contextOf(name);
   return {
-    ...{ settings: own.settings, actions, described, failureOf },
+    ...{ settings: own.settings, actions: forEdges({ actions, byRoute }), described, failureOf },
     use: (capability) => own.use(capability),
     async run(action, input, repeatKey) {
       await reading.renew();

@@ -56,6 +56,7 @@ export function withoutFix<Answer extends object>(answer: Answer): Answer {
   return others as unknown as Answer;
 }
 export const checkingFix = (runner: Runner): Runner => ({
+  ...runner,
   runAction: async (request) => withoutFix(await runner.runAction(request)),
   dryRun: async (request) => withoutFix(await runner.dryRun(request)),
 });

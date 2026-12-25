@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { makeRunner } from "@unpublished/actions";
 import { defineAction, id, period, state, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
-import { ana, appOf, model, tom } from "../support/runner.ts";
+import { ana, appOf, codeOf, model, tom } from "../support/runner.ts";
 
 const version7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const title = { title: string({ required: true }) };
@@ -239,4 +239,42 @@ test("whoever asks stays the same, also when the request changes while the actio
   asker.member = "tom";
   assert.equal((await answer).ok, true);
   assert.deepEqual([data.saved[0]?.part.by, data.saved[0]?.head.member], [ana, "ana"]);
+});
+
+test("(S) the action of a route runs only with the function of that route, and no other action can call it", async () => {
+  const byItself = async () => ({});
+  const ofRoute = defineAction("note.send", {
+    ...{ summary: "POST /notes", input: title, output: {}, risk: "risky", writes: ["note"], run: byItself },
+  });
+  const outer = defineAction("note.outer", {
+    ...{ summary: "Calls it", input: {}, output: {}, risk: "low", calls: ["note.send"] },
+    run: async (ctx) => {
+      await ctx.run("note.send", { title: "by another action" });
+      return {};
+    },
+  });
+  const { run, runner, data } = appOf({
+    definitions: [ofRoute, outer],
+    more: { byRoute: new Set(["note.send"]), run: new Map([[outer.name, outer.run]]) },
+  });
+  assert.equal(codeOf(await run("note.send", { title: "by its name" })), "action.unknown");
+  assert.equal(codeOf(await run("note.outer", {})), "action.unknown");
+  const request = {
+    workspaceId: "A",
+    asker: ana,
+    cause: "request",
+    action: "note.send",
+    input: { title: "a" },
+  } as const;
+  assert.equal(
+    codeOf(await runner.runRoute({ ...request, action: "note.outer" }, async () => undefined)),
+    "action.unknown",
+  );
+  assert.deepEqual(data.saved, []);
+  const answer = await runner.runRoute(request, async (ctx, { title }) => {
+    await ctx.data.note.create({ title });
+    return undefined;
+  });
+  assert.equal(answer.ok, true);
+  assert.equal(data.saved.length, 1);
 });

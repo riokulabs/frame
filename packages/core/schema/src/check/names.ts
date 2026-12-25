@@ -3,6 +3,10 @@ import { isUsedByJavaScript, type JsonPlace } from "@unpublished/contracts";
 import { shownValue } from "../shown.ts";
 import type { FileCheck } from "./file-check.ts";
 
+const actionsOfModel = ["create", "read", "update", "delete", "restore"];
+/** Code takes the step `issue` with `data.invoice.issue(id)`, so a step cannot have the name of what is there already. */
+const methodsInCode = ["get", "find", "findOne", "exists", "count", "sum", "add", "then"];
+
 const longestName = 40;
 const longestId = 64;
 
@@ -25,7 +29,7 @@ const kinds = {
   state: { ...oneWord, isTaken: () => false },
   action: {
     ...oneWord,
-    isTaken: (name: string) => ["create", "read", "update", "delete", "restore"].includes(name),
+    isTaken: (name: string) => [...actionsOfModel, ...methodsInCode].includes(name),
   },
   event: { ...oneWord, isTaken: (name: string) => ["created", "updated", "deleted", "restored"].includes(name) },
 };

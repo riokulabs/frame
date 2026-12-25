@@ -9,8 +9,7 @@ A test follows this page from top to bottom, so it stays true.
 ## What does not work yet
 
 - **This page starts no app.** The file `run-action.ts` calls the action, and a list in memory stands in for the database. It takes any field, also one that a customer does not have. In an app that runs, the same action saves in the database, and people call it over HTTP. [Start the help desk](../../tests/support/first-start/README.md) shows how to sign in and send a request.
-- **Deleting, telling others that something happened, and using a service of a plugin.** An action cannot do this yet. It can create a record, change one, [find records](#7-find-records), and call another action, such as `ticket.close`. This page runs only an action that creates one.
-- **An action cannot refuse with a sentence of yours.** If it throws an error, nothing is saved, but the person hears only a number. If it returns something like `{ ok: false }`, the person even hears that all went well, and what the action wrote is saved. Only the report names `ok`.
+- **Deleting, and using a service of a plugin.** An action cannot do this yet. It can create a record, change one, [find records](#7-find-records), take a step of its state, such as `ctx.data.ticket.close(id)`, and tell others with `ctx.emit`. This page runs only an action that creates one.
 
 ## Before you begin
 
@@ -388,6 +387,7 @@ Write `await` before each of them.
 
 ## 8. What nobody tells you before it runs
 
+- **A sentence for whoever asked.** Only `refuse("An invoice needs a line.")` gives one, and saves nothing; import it from the SDK, like `defineAction`. If your code throws another error, the person hears only a number. If it returns something like `{ ok: false }`, they even hear that all went well, and what the action wrote is saved. Only the report names `ok`.
 - **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. `npx tsc` finds it.
 - **A wrong name in a function for `risk`.** `risk` can be a function, `({ input }) => …`. With a mistake in it, the answer can be `low` each time. `npx tsc` finds this too.
 - **Two values that the types do not know.** They can come while an old and a new release run side by side, so do not count on the type alone there:

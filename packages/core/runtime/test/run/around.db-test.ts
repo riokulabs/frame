@@ -12,10 +12,17 @@ const files = {
     export const desk = around("/desk/*", { roles: ["agent"] }, look as never);
     export const own = around("/own/*", look as never);
     export const list = route("GET /:area/list", { handle: () => "list" });
+    export const change = around("/new/*", async ({ data }, next) => {
+      const before = await (data as any).ticket.count();
+      const { status } = await next();
+      return { before, status, after: await (data as any).ticket.count() };
+    });
+    export const make = route("POST /new/ticket", { writes: ["ticket"], action: "ticket.make",
+      handle: async ({ data }: any) => void (await data.ticket.create({ name: "B" })) });
     export const guests = route("GET /desk/guests", { roles: ["guest"], handle: () => "guests" });`,
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
-    export const agent = defineRole("agent", { grants: [allow("ticket.create"), allow("ticket.read")] });
+    export const agent = defineRole("agent", { grants: [allow("ticket.create"), allow("ticket.read"), allow("ticket.make")] });
     export const guest = defineRole("guest", { grants: [allow("ticket.create"), allow("ticket.read", own)] });`,
 };
 
@@ -36,4 +43,6 @@ test("(S) a rule refuses whoever has none of its roles, spares nobody the rights
   assert.deepEqual(await ask("/desk/guests", kim), [403, "access.denied"]);
   assert.deepEqual(await ask("/own/list", kim), { seen: 1, status: 200 });
   assert.deepEqual(await ask("/own/list", await link()), [401, "auth.required"]);
+  // Around a route that changes records, the rule reads what was there before and what is saved.
+  assert.deepEqual((await send("POST", "/new/ticket", { as: ana })).json, { before: 3, status: 204, after: 4 });
 });

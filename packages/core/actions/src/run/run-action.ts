@@ -2,7 +2,7 @@
 import { randomBytes, randomUUIDv7 } from "node:crypto";
 import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Json, Refusal } from "@unpublished/contracts";
-import type { Attempt } from "@unpublished/data";
+import type { Attempt, Emitted } from "@unpublished/data";
 import { hashOf, plainForm } from "@unpublished/schema";
 import {
   type ActionAnswer,
@@ -17,7 +17,17 @@ import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runB
 import { enqueuedBy } from "./later.ts";
 import { bearersOf, Hidden, loadNamed, missingFrom, type Name, namesIn, readBy, withTarget } from "./names.ts";
 import { callerIn } from "./nested.ts";
-import { type ActionRequest, type Call, Ended, failed, outputOf, perform, type World, within } from "./perform.ts";
+import {
+  type ActionRequest,
+  type Call,
+  Ended,
+  failed,
+  outputOf,
+  perform,
+  type RouteFunction,
+  type World,
+  within,
+} from "./perform.ts";
 import { changeRole, findOfRole, isOfRole, noSuchRole, notInPerson, notProven } from "./role-actions.ts";
 import { endIf, find, findOfMember, mayAsk, notBuilt, refusedAtEnd, refusedIn, tooRisky } from "./steps.ts";
 import {
@@ -47,11 +57,12 @@ const ownCopy = <R extends Omit<ActionRequest, "key">>(given: R): R => ({
   asker: structuredClone(given.asker),
 });
 
-export async function runAction(world: World, given: ActionRequest): Promise<ActionAnswer> {
+/** `ofRoute` is there if a route asks, and then for the action of that route. */
+export async function runAction(world: World, given: ActionRequest, ofRoute?: RouteFunction): Promise<ActionAnswer> {
   const request = ownCopy(given);
   checkScope(request);
   const makeId = world.newIds?.(request.workspaceId) ?? (() => randomUUIDv7());
-  const action = findAsked(world, request.action);
+  const action = ofRoute === undefined ? findAsked(world, request.action) : actionOfRoute(world, request.action);
   if (action === undefined) {
     return failure("action.unknown");
   }
@@ -61,7 +72,16 @@ export async function runAction(world: World, given: ActionRequest): Promise<Act
     const signal = AbortSignal.timeout(mostMs);
     time = signal;
     const now = (world.now?.() ?? new Date()).toISOString();
-    const call = { world, request, action, seen: checked.seen, makeId, now, watch: makeWatch(world) };
+    const call = {
+      world,
+      request,
+      action,
+      seen: checked.seen,
+      makeId,
+      now,
+      watch: makeWatch(world),
+      ...(ofRoute && { ofRoute }),
+    };
     const prepared = await prepare(call, asking, checked, signal);
     const oneTry = tries({ ...call, ...prepared }, signal);
     const watched = (attempt: Attempt) => call.watch.attempt(action, (look) => oneTry(attempt, look));
@@ -143,11 +163,37 @@ export async function dryRun(world: World, given: Omit<ActionRequest, "key">): P
   }
 }
 
-/** Steps 2 and 3: the right, and then the input. */
-async function checkedFor(world: World, request: ActionRequest, action: CatalogAction) {
+/** The right to the action of a route. Its body is read only after that. */
+export async function refusalFor(
+  world: World,
+  given: Omit<ActionRequest, "input" | "key">,
+): Promise<ActionFailure | undefined> {
+  const request = ownCopy({ ...given, input: undefined });
+  const action = actionOfRoute(world, request.action);
+  if (action === undefined) {
+    return failure("action.unknown");
+  }
+  try {
+    await askingFor(world, request, action);
+    return undefined;
+  } catch (error) {
+    return error instanceof Ended ? error.answer : outside(world, action, error);
+  }
+}
+
+const actionOfRoute = ({ byRoute, byName }: World, name: string) => (byRoute?.has(name) ? byName.get(name) : undefined);
+
+/** Step 2: whoever asks, if they have the right. */
+async function askingFor(world: World, request: ActionRequest, action: CatalogAction): Promise<readonly Principal[]> {
   endIf(notInPerson(action, request) ?? missingScope(request));
   const asking = await world.data.at(request.workspaceId, (at) => world.principalsOf(at, request.asker));
   endIf(mayReach(world, asking, action) ? notProven(action, request) : failure("access.denied"));
+  return asking;
+}
+
+/** Steps 2 and 3: the right, and then the input. */
+async function checkedFor(world: World, request: ActionRequest, action: CatalogAction) {
+  const asking = await askingFor(world, request, action);
   const checked = world.actions.checkInput(action.name, request.input);
   if (!checked.ok) {
     throw new Ended(failure("input.invalid", checked.code === "input.invalid" ? wrongIn(checked) : {}));
@@ -173,7 +219,7 @@ function tries(
   call: Ready,
   signal: AbortSignal,
 ): (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => Promise<ActionAnswer> {
-  const { world, request, action, names, brought, values, seen, makeId, now, watch } = call;
+  const { world, request, action, names, brought, values, seen, makeId, now, watch, ofRoute } = call;
   const { asker, cause } = request;
   const id = makeId();
   const number = randomBytes(16).toString("hex");
@@ -204,18 +250,24 @@ function tries(
     const asked = action.source === "code" ? {} : ({ asked: true } as const);
     const about = { name: action.name, by: asker, ...asked };
     const part = save.part(about, bearers);
+    const events: Emitted[] = [];
+    const emit = (event: Emitted) => void events.push(event);
     const { later, jobs } = enqueuedBy(world.checkJob, asker, number);
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal })
-      : await perform({ world, request, action, seen, values: structuredClone(values) }, part, {
-          ...{ bearers, now, newId, later, signal, level: 1 },
-          call: callerIn({ world, request, save, now, newId, later, once: nextTry(), watch }),
-        });
+      : await perform(
+          { world, request, action, seen, values: structuredClone(values), ...(ofRoute && { ofRoute }) },
+          part,
+          {
+            ...{ bearers, now, newId, later, emit, signal, level: 1 },
+            call: callerIn({ world, request, save, now, newId, later, emit, once: nextTry(), watch }),
+          },
+        );
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
-      await save.end([], jobs).catch((error: unknown) => refusedAtEnd(error, action));
+      await save.end(events, jobs).catch((error: unknown) => refusedAtEnd(error, action));
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
     const sight = sightOf(save, about, asking);

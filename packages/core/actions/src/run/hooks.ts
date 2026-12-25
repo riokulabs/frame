@@ -8,6 +8,7 @@ import {
   type DataAccess,
   noServices,
   type ReadAccess,
+  RefusedByCode,
 } from "@unpublished/contracts";
 import type { NamedRecord } from "@unpublished/data";
 import { isPlain } from "../plain-object.ts";
@@ -18,8 +19,8 @@ import { bearersOf, type Name, namesIn } from "./names.ts";
 import { type ActionRequest, closing, Ended, failed, inputOf, type World, within } from "./perform.ts";
 import type { Watch } from "./watch.ts";
 
-const mostMs = 2_000;
 const longestMessage = 200;
+const mostMs = 2_000;
 
 type Values = Checked["values"];
 /** As `checkInput` gave it. */
@@ -192,6 +193,9 @@ async function changedBy(around: Before, hook: Hook, given: Given): Promise<Valu
   const { message, wrong } = heard();
   if (message !== undefined) {
     throw new Ended(refused("action.refused", message, { hook: hook.id }));
+  }
+  if ("error" in ran && ran.error instanceof RefusedByCode) {
+    throw new Ended(refused("action.refused", ran.error.message, { hook: hook.id }));
   }
   if ("isLate" in ran) {
     // A call that still runs inside the transaction would go on beside the action (rule 24).

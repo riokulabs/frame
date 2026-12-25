@@ -1,6 +1,6 @@
 // The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
 import type { Asker } from "@unpublished/access";
-import { CallFailed } from "@unpublished/actions";
+import { CallFailed, type Runner } from "@unpublished/actions";
 import {
   type AppServices,
   type EntryProblem,
@@ -19,6 +19,7 @@ import {
   type RouteCall,
   type RouteMember,
   type RouteOutcome,
+  type RouteRequest,
   statusOf,
 } from "@unpublished/http";
 import {
@@ -27,6 +28,7 @@ import {
   type KnownRule,
   type RequestLife,
   type RouteCaller,
+  type RouteChanges,
   RouteRefusal,
   type RuledRun,
   routeKind,
@@ -57,6 +59,8 @@ export interface RouteOptions {
   readonly warn: (warning: EntryProblem) => void;
   readonly show: (error: unknown) => ShownError;
   readonly report: (failure: RouteFailure) => void;
+  /** Absent for an app without a database. */
+  readonly runner: Runner | undefined;
 }
 
 export function findRouteIn(
@@ -144,7 +148,7 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
 
 function callFor(
   found: FoundRoute,
-  { collections, services, rules, keepingIgnored, ruleInLog, nameInLog, records, show, report }: CallOptions,
+  { collections, services, rules, keepingIgnored, ruleInLog, nameInLog, records, runner, show, report }: CallOptions,
 ): RouteCall<Asker> {
   let ended: "answered" | "left" | undefined;
   let isReported = false;
@@ -164,7 +168,9 @@ function callFor(
     memberOf: async (user, workspaceId) => records?.memberOf(user, workspaceId),
     async answer(request, member): Promise<RouteOutcome> {
       nameRequest({ route: nameInLog });
-      const caller = member && records && callerOf(member, records);
+      const caller = member &&
+        records &&
+        runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
       return runWithRules(found, {
         request,
         life,
@@ -217,14 +223,34 @@ function whatFailed(error: unknown): Failed {
     const { failure, isFaultOfRoute } = error;
     return { failure, isFault: isFaultOfRoute, ...(isFaultOfRoute && { known: readsWithoutRights }) };
   }
-  if (error instanceof UnsendableAnswer) {
+  if (error instanceof UnsendableAnswer || error instanceof RefusedAnswer) {
     return { failure: { code: "system.unexpected" }, isFault: true, known: error };
   }
   const failure = failureOf(error);
   return { failure: failure ?? { code: "system.unexpected" }, isFault: failure === undefined };
 }
 
-function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): RouteCaller {
+/** The way to the action of a route: with the same steps and the same rights as for any other. */
+function changesOf(
+  runner: Runner,
+  { workspaceId, asker }: RouteMember<Asker>,
+  records: RequestRecords,
+  { repeatKey: key, check }: Pick<RouteRequest, "repeatKey" | "check">,
+): RouteChanges {
+  const from = { workspaceId, asker, cause: "request" } as const;
+  return {
+    async refusalFor(action) {
+      // The runner takes a connection of its own. A request holds only one at a time.
+      await records.renew();
+      return runner.refusalFor({ ...from, action });
+    },
+    run: (action, input, change) =>
+      runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change),
+    check,
+  };
+}
+
+function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): Omit<RouteCaller, "changes"> {
   const bearers = records.bearersOf(asker);
   const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> =>
     reached(question(records.read(workspaceId, bearers)(name)));

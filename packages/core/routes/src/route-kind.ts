@@ -9,6 +9,7 @@ import {
   safeText,
   safeValue,
 } from "@unpublished/contracts";
+import { actionOf } from "./action-of.ts";
 import { requestShapeOf } from "./address.ts";
 import { type KnownRoute, type RoutedModel, readRoute } from "./read-route.ts";
 import { makeRouter, type Router } from "./router.ts";
@@ -22,6 +23,8 @@ export interface RoutedApp {
   readonly edges: readonly { readonly plugin: string; readonly address: string }[];
   /** `not known` for an app that is only checked: nobody knows where it will run, so its routes answer nothing. */
   readonly mode: AppMode | "not known";
+  /** Whether some role may do this action. */
+  readonly isAllowed: (action: string) => boolean;
 }
 
 type Entries = readonly RegistryEntry<RouteDefinition>[];
@@ -29,7 +32,7 @@ type Entries = readonly RegistryEntry<RouteDefinition>[];
 export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
   kind: "route",
   fromPlugins: false, // Until a plugin has a place in its code for them.
-  derive: () => [],
+  derive: (entry) => actionOf(entry),
   manifest: () => ({}),
   check(entries, app) {
     const { routes, problems } = readAll(entries, app);
@@ -44,7 +47,10 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
   notes(entries, app) {
     const { routes } = readAll(entries, app);
     const open = routes.filter(({ isOpen }) => isOpen);
-    const forMembers = routes.filter(({ isOpen, roles }) => !isOpen && roles === undefined);
+    const forMembers = routes.filter(
+      ({ isOpen, roles, action }) => !isOpen && roles === undefined && action === undefined,
+    );
+    const closed = routes.filter(({ action }) => action !== undefined && !app.isAllowed(action));
     return [
       ...noteOn(open, {
         code: "route.open",
@@ -55,6 +61,11 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
         code: "route.for_all_members",
         message: "Every member can call these routes:",
         fix: "name roles where only some members should get in. Which records they see is limited by their rights in any case.",
+      }),
+      ...noteOn(closed, {
+        code: "route.for_nobody",
+        message: "Nobody can call these routes, because no role allows their action:",
+        fix: 'allow the action in a role, such as allow("invoice.send").',
       }),
     ];
   },

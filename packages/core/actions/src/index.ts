@@ -33,6 +33,7 @@ export {
   type PluginRun,
   type ReplacedToken,
   type RestingHook,
+  type RouteFunction,
   type Runner,
   type RunnerOptions,
   type TokenActions,

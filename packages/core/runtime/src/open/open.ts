@@ -52,7 +52,8 @@ export interface AppParts {
   readonly finder: Finder;
 }
 export interface OpenApp {
-  readonly runner: Runner;
+  /** Routes are not here: they run only at their address. */
+  readonly runner: Pick<Runner, "runAction" | "dryRun">;
   /**
    * Gives the ID of the new member, for a test. A role that the app does not have is a `MemberError` that names it, and
    * then there is no member.
@@ -117,6 +118,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
       actions: app.actions,
       model: app.model,
       run: app.run,
+      byRoute: app.byRoute,
       hooks: app.hooks,
       jobs: app.jobs,
       services: withFakes(app.entries.of(serviceKind), fakes),
@@ -176,7 +178,7 @@ function closing(
     return request.finally(() => running.delete(request));
   }
   return Object.freeze<OpenApp>({
-    runner: Object.freeze<Runner>({
+    runner: Object.freeze<OpenApp["runner"]>({
       runAction: (request) => run(() => runner.runAction(request)),
       dryRun: (request) => run(() => runner.dryRun(request)),
     }),

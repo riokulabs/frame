@@ -39,6 +39,7 @@ export function serve(
   const { app } = prepared;
   const signingIn = signingInOf(prepared, open, (mail) => reporter.mail(mail));
   const show = errorShower(app);
+  const { ways, runner } = edgesOf(prepared, open, ({ action, error }) => reporter.failure({ action }, error));
   const server = makeServer<Asker>({
     core: settingsOf(app),
     inDevelopment: app.mode.mode === "development",
@@ -59,9 +60,9 @@ export function serve(
         ({ error, ...entry }) => reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) }),
         run,
       ),
-    ...edgesOf(prepared, open, ({ action, error }) => reporter.failure({ action }, error)),
+    ...ways,
     findRoute: findRouteIn(prepared, open, {
-      show,
+      ...{ show, runner },
       warn: (warning) => app.mode.mode === "development" && reporter.warnings([warning]),
       report: ({ route, rule, error, known }) =>
         reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known),

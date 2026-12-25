@@ -7,6 +7,7 @@ import {
   makeUse,
   type ReadAccess,
   type ReadCollection,
+  RefusedByCode,
   type RouteVisitor,
   safeValue,
   type UseService,
@@ -15,6 +16,7 @@ import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type QueryPart } from "./input.ts";
 import type { FoundRoute } from "./router.ts";
+import { type RouteChanges, runChange } from "./run-change.ts";
 
 /** A member who was found in the workspace of the request. */
 export interface RouteCaller {
@@ -26,6 +28,8 @@ export interface RouteCaller {
   visitor(): Promise<RouteVisitor | undefined>;
   /** The records that they may see. */
   readonly data: ReadAccess;
+  /** For a route with `writes`. */
+  readonly changes: RouteChanges;
 }
 
 /** What came behind the address. */
@@ -55,15 +59,17 @@ export interface RouteRun {
 /** Throws a `RouteRefusal` before any code of the route has run if the caller may not call it, or something that came is wrong. */
 export async function runRoute({ route, parts }: FoundRoute, run: RouteRun): Promise<RouteAnswer> {
   const { caller, request } = run;
-  if (!route.isOpen) {
-    await checkCaller(route, caller);
-  }
+  const changes = route.isOpen ? undefined : await checkCaller(route, caller);
   const params = await checkedAddress(route.params, parts);
   const query = await checkedQuery(route.query, request.query);
   const body = await checkedBody(route, request);
+  if (route.action !== undefined && changes !== undefined) {
+    return runChange(route, route.action, changes, { params, query, body });
+  }
   const { data, use } = readingFor(route, run);
   const who = route.asksWho ? await caller?.visitor() : undefined;
-  const answer = routeAnswerFrom(await route.handle(Object.freeze({ params, query, body, data, use, who })));
+  const given = Object.freeze({ params, query, body, data, use, who });
+  const answer = routeAnswerFrom(await orRefusal(() => route.handle(given)));
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
 }
@@ -77,6 +83,15 @@ export function readingFor(
   const read = isOpen ? undefined : caller?.data;
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
   return { data, use: makeUse(services, data as Data) }; // Its type can also change records. What a route gets cannot.
+}
+
+/** What the code gives, or its refusal with its own sentence. */
+export async function orRefusal<Value>(code: () => Value | Promise<Value>): Promise<Value> {
+  try {
+    return await code();
+  } catch (error) {
+    throw error instanceof RefusedByCode ? new RouteRefusal({ code: "action.refused", message: error.message }) : error;
+  }
 }
 
 async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRoute): Promise<unknown> {
@@ -97,8 +112,9 @@ async function checkedBody({ body }: FoundRoute["route"], request: ReceivedByRou
 export const lacksScope = ({ address }: FoundRoute["route"], { mayOnlyRead }: RouteCaller): boolean =>
   mayOnlyRead && !readingMethods.includes(address.method);
 
-async function checkCaller(route: FoundRoute["route"], caller: RouteCaller | undefined): Promise<void> {
-  const { roles } = route;
+/** Gives the way to change something, for whoever may call the route. */
+async function checkCaller(route: FoundRoute["route"], caller: RouteCaller | undefined): Promise<RouteChanges> {
+  const { roles, action } = route;
   if (caller === undefined) {
     throw new RouteRefusal({ code: "auth.required" });
   }
@@ -111,6 +127,11 @@ async function checkCaller(route: FoundRoute["route"], caller: RouteCaller | und
       throw new RouteRefusal({ code: "access.denied" });
     }
   }
+  const refusal = action === undefined ? undefined : await caller.changes.refusalFor(action);
+  if (refusal !== undefined) {
+    throw new RouteRefusal(refusal);
+  }
+  return caller.changes;
 }
 
 const never = <Answer>(): Promise<Answer> => new Promise(() => {});

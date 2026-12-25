@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { id, money, type RouteDefinition, route, text } from "@unpublished/contracts";
+import { id, money, type RouteDefinition, route, string, text } from "@unpublished/contracts";
 import { routeKind } from "@unpublished/routes";
 import { app, entriesFor } from "./support/routed-app.ts";
 
 const handle = () => "";
+const schema = { "~standard": { version: 1, vendor: "test", validate: () => ({ value: 1 }) } };
 /** As somebody without TypeScript can write it. */
 const written = (address: unknown, code: unknown) =>
   Reflect.apply(route, undefined, [address, code]) as RouteDefinition;
@@ -35,7 +36,7 @@ test("a wrong address is a problem that says which part", () => {
 test("a definition with several mistakes gives them all at once", () => {
   const wrong = written("GET /projects/:project", {
     from: "everybody",
-    writes: ["project"],
+    colour: "red",
     params: { project: id("projekt"), other: text(), price: 5 },
   });
   assert.deepEqual(messagesOf(wrong), [
@@ -44,7 +45,7 @@ test("a definition with several mistakes gives them all at once", () => {
     ["route.invalid", "params.other is no part of the address."],
     ["route.invalid", "params.price has a wrong form."],
     ["route.invalid", "handle is missing."],
-    ["route.invalid", "writes is unknown."],
+    ["route.invalid", "colour is unknown."],
   ]);
 });
 
@@ -138,4 +139,36 @@ test("in production, one refusal names all open routes", () => {
   const checked = { ...app, mode: "not known" } as const;
   assert.deepEqual(routeKind.check(entriesFor(...routes), checked), []);
   assert.throws(() => routeKind.prepare(entriesFor(...routes), checked).find("GET", ["hello"]), TypeError);
+});
+
+test("a route that changes records says what it changes and how that is called, and nothing can be read in two ways", () => {
+  const change = { writes: ["project"], action: "project.rename", handle };
+  const wrong: [string, object, ...string[]][] = [
+    ["GET /a", change, "writes stands at a route with GET."],
+    ["POST /a", { ...change, action: 5 }, "action has a wrong form."],
+    ["POST /a", { writes: ["project"], handle }, "action is missing."],
+    [
+      "POST /a",
+      { roles: ["owner"], action: "project.rename", handle },
+      "action is only for a route that changes records.",
+    ],
+    ["POST /a", { ...change, from: "anyone" }, "writes stands at a route that is open to anybody."],
+    ["POST /:name", { ...change, body: { name: string() } }, "body.name has the same name as one in params."],
+    [
+      "POST /a",
+      { ...change, body: schema },
+      "body is a schema of another library, and that cannot stand beside writes yet.",
+    ],
+  ];
+  for (const [address, code, ...messages] of wrong) {
+    const found = messagesOf(written(address, code)).map(([, message]) => message);
+    assert.deepEqual(found, messages, JSON.stringify([address, messages]));
+  }
+  assert.deepEqual(messagesOf(written("POST /a", change)), []);
+  // Nobody can call it until a role allows its action, so somebody should hear of that.
+  const entries = entriesFor(written("POST /a", change), written("POST /b", { ...change, action: "project.forget" }));
+  assert.deepEqual(
+    routeKind.notes(entries, app).map(({ code, message }) => [code, message]),
+    [["route.for_nobody", "Nobody can call these routes, because no role allows their action: POST /b."]],
+  );
 });

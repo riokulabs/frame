@@ -1,7 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type AroundDefinition, around, noServices, type RouteDefinition, reply, route } from "@unpublished/contracts";
-import { aroundKind, type KnownRule, type RouteCaller, type RuledRun, runWithRules } from "@unpublished/routes";
+import {
+  type AroundDefinition,
+  around,
+  noServices,
+  type RouteDefinition,
+  refuse,
+  reply,
+  route,
+} from "@unpublished/contracts";
+import {
+  aroundKind,
+  type KnownRule,
+  type RouteCaller,
+  RouteRefusal,
+  type RuledRun,
+  runWithRules,
+} from "@unpublished/routes";
 import { app, foundIn, routerFor } from "../support/routed-app.ts";
 
 const none = async () => assert.fail();
@@ -10,6 +25,7 @@ const accountant: RouteCaller = {
   roles: async () => ["accountant"],
   visitor: async () => ({ id: "1", name: "Ada" }),
   data: (() => ({ get: none, find: none, findOne: none, exists: none, count: none })) as unknown as RouteCaller["data"],
+  changes: { refusalFor: none, run: none, check: none },
 };
 const statuses: Readonly<Record<string, number>> = { "access.denied": 403 };
 
@@ -153,6 +169,18 @@ test("a rule that forgets to wait for its own check never lets the route run aft
     { status: "rejected", reason: error },
     { status: "rejected", reason: error },
   ]);
+});
+
+test("a rule refuses with its own sentence before the route has run, and not after it", async () => {
+  const definition = route("POST /a", { roles: ["accountant"], handle: () => "saved" });
+  const before = await ask([around("*", () => refuse("Come back at nine."))], definition);
+  assert.ok(before.errors[0] instanceof RouteRefusal);
+  assert.deepEqual(before.errors[0].failure, { code: "action.refused", message: "Come back at nine." });
+  const late = around("*", async (_, next) => {
+    await next();
+    refuse("Come back at nine.");
+  });
+  assert.equal((await ask([late], definition)).outcome.failure?.code, "system.outcome_unknown");
 });
 
 test("a rule cannot say no after the route may have changed something, unless the route has said no itself", async () => {

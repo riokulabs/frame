@@ -15,8 +15,11 @@ const collection = (name: string, fields: object[], more: object = {}) => ({
   },
 });
 const field = (name: string, type: string, more: object = {}) => ({ id: `fld_${name}`, name, type, ...more });
-const stateOf = (collection: string) => ({
-  ...field("status", "state", { initial: "open", transitions: [{ action: "close", from: ["open"], to: "done" }] }),
+const stateOf = (collection: string, more: object = {}) => ({
+  ...field("status", "state", {
+    initial: "open",
+    transitions: [{ action: "close", from: ["open"], to: "done", ...more }],
+  }),
   id: `fld_${collection}_status`,
   states: [
     { id: `st_${collection}_open`, name: "open", category: "active" },
@@ -40,7 +43,7 @@ const schema = {
     field("weight", "float"),
     field("kind", "enum", { options: ["bug", odd] }),
     field("serial", "number"),
-    stateOf("ticket"),
+    stateOf("ticket", { require: ["body"] }),
   ]),
 };
 /** What no file can describe yet, but the model can. */
@@ -81,6 +84,7 @@ const right = [
   `await tickets.update("1", { kind: ${JSON.stringify('it\'s "odd" */ \n')} });`,
   'await notes.create({ text: "a" });',
   "await lights.create({});",
+  'await lights.close("1"); await tickets.close("1", { body: "b" }, { version: 1 }).then(({ version }) => version);',
   'await tickets.update("1", {});',
   'const names = ["subject", "kind"] as const; await tickets.get("1", { select: names }).then(({ subject }) => subject.length);',
   'const load = (name: CollectionName) => (read[name] as ReadCollection).get("1"); await load("ticket").then(({ id, version }) => [id, version]);',
@@ -131,6 +135,8 @@ const wrong = [
   'await members.update("1", { name: "a" });',
   'await members.add("1", { name: 1 });',
   'await lights.update("1", { anything: 1 });',
+  'await lights.open("1");',
+  'await tickets.close("1", { subject: "b" });',
   'await data[either].get("1").then(({ subject }) => subject);',
 ];
 

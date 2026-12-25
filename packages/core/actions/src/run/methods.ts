@@ -9,7 +9,8 @@ export function onlyKnown(collection: Collection): Collection {
     get(target, key) {
       // JavaScript itself asks for these two, of anything that is returned or written as JSON.
       if (typeof key === "string" && !(key in target) && key !== "then" && key !== "toJSON") {
-        const there = `There are ${methods.slice(0, -1).join(", ")} and ${methods.at(-1)}.`;
+        const names = [...methods, ...Object.keys(target).filter((name) => !methods.includes(name))];
+        const there = `There are ${names.slice(0, -1).join(", ")} and ${names.at(-1)}.`;
         throw new TypeError(`A collection has no ${safeValue(key)}. ${there} Deleting comes later.`);
       }
       return Reflect.get(target, key);

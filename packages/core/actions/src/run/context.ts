@@ -9,6 +9,7 @@ import {
   makeUse,
   type ReadAccess,
   type RecordValues,
+  type Seen,
   type ServiceDefinition,
   type Settings,
   safeText,
@@ -27,6 +28,8 @@ export interface Around {
   /** The names of all that there are. */
   readonly collections: readonly string[];
   readonly services: AppServices;
+  /** The names of the steps of a collection, such as "issue". */
+  readonly stepsOf: (collection: string) => readonly string[];
   readonly settings: Settings;
   readonly now: string;
   readonly newId: () => string;
@@ -34,6 +37,8 @@ export interface Around {
   readonly run: ActionContext["run"];
   /** Checks a job and keeps it for the end of the action. */
   readonly later: ActionContext["later"];
+  /** Keeps an event for the end of the action. */
+  readonly emit: ActionContext["emit"];
   /** Hears of a use of `ctx` after its end. Nobody may be waiting for that call. */
   readonly late: (error: Error) => void;
 }
@@ -68,12 +73,12 @@ export interface Context {
 }
 
 export function contextFor(around: Around): Context {
-  const { action, data, collections, services, settings, now, newId, run, later, late } = around;
+  const { action, data, collections, services, settings, now, newId, run, later, emit, late } = around;
   const watch = watching(action.name, late, (error) => firstOf(error, action));
   const open = <T>(value: () => T): T => watch.now(value);
   const collectionFor = (name: string): Collection => {
     const own = () => collectionIn(data, collections, name);
-    const make = () => collectionOf(action, name, own, watch);
+    const make = () => collectionOf(around, name, own, watch);
     return watch.now(() => own() && make(), make);
   };
   const records = byName(collectionFor);
@@ -93,9 +98,17 @@ export function contextFor(around: Around): Context {
         needs(action, "calls", [name]);
         return run(name, input);
       }),
-    emit: (name) =>
+    emit: (name, record) =>
       watch.now(
-        () => notYet("ctx.emit", () => needs(action, "emits", [name])),
+        () => {
+          needs(action, "emits", [name]);
+          if (typeof record !== "string") {
+            throw new TypeError(
+              `The event ${name} needs the ID of a record. Anybody who hears of it reads the record.`,
+            );
+          }
+          emit(name, record);
+        },
         () => {},
       ),
     later: (name, input, options) =>
@@ -252,9 +265,7 @@ const copyOf = ({ code, message, fields, current, stack }: DataError) =>
 const toldOf = (error: DataError, action: CatalogAction): Pick<ContextError, "failure"> =>
   error.code === "input.invalid" && action.source === "code" ? {} : { failure: failureOfData(error, action) };
 
-/** `check` comes first, so that a mistake in the definition is not hidden until the framework can do it. */
-function notYet(what: string, check: () => void = () => {}): never {
-  check();
+function notYet(what: string): never {
   throw new Error(`The framework cannot do this yet: ${what}.`);
 }
 
@@ -276,7 +287,7 @@ function collectionIn(data: (name: string) => Collection, collections: readonly 
 }
 
 function collectionOf(
-  action: CatalogAction,
+  { action, stepsOf, run }: Pick<Around, "action" | "stepsOf" | "run">,
   name: string,
   own: () => Collection,
   { call: watched }: Pick<Watch, "call">,
@@ -300,8 +311,17 @@ function collectionOf(
     }
   };
   const call = <T>(method: string, work: () => Promise<T>) => watched(`${writtenAs(name)}.${method}`, work);
+  /** The same as `ctx.run`: its right, its hooks and its restrictions count, and `calls` has to name it. */
+  const step = (own: string) => async (id: string, given?: RecordValues, seen?: Seen) =>
+    call(own, async () => {
+      const whole = `${name}.${own}`;
+      needs(action, "calls", [whole]);
+      const { version } = await run(whole, { ...given, ...seen, id });
+      return { version };
+    });
   // Each gets a copy of the values, so that what was checked is what is saved.
   return onlyKnown({
+    ...Object.fromEntries(stepsOf(name).map((own) => [own, step(own)])),
     get: (id, options) => call("get", async () => own().get(id, options)),
     ...findingOf(own, call),
     create: (given) =>
