@@ -2,8 +2,8 @@ name: CI
 
 on:
   pull_request:
-    # "edited" runs the check again when only the title or the text of the pull request changes.
-    types: [opened, synchronize, reopened, edited]
+    # Not "edited": pull-request.yml looks at a new title or text, and the merge queue looks at them again here.
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
   # The merge queue: this pull request on top of main and of those ahead of it. "github.sha" below is that commit.
