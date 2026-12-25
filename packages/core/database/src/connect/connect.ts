@@ -13,7 +13,7 @@ import {
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
-import { certificateCode, codeAlone } from "./reason.ts";
+import { certificateCode, codeAlone, isMissing } from "./reason.ts";
 
 export type { Forms } from "@unpublished/contracts";
 
@@ -87,8 +87,8 @@ export interface Pool {
 const openMs = 5000;
 const endMs = 1000;
 const drivers = {
-  postgres: { open: openPostgres, refusalOf: refusalInPostgres },
-  mariadb: { open: openMariadb, refusalOf: refusalInMariadb },
+  postgres: { name: "pg", open: openPostgres, refusalOf: refusalInPostgres },
+  mariadb: { name: "mariadb", open: openMariadb, refusalOf: refusalInMariadb },
 };
 const questions = {
   postgres: "SELECT current_setting('server_version_num') AS version, current_setting('server_encoding') AS encoding",
@@ -201,6 +201,11 @@ async function connect(options: DatabaseOptions, signal: AbortSignal | undefined
     signal?.throwIfAborted();
     if (error instanceof DatabaseError) {
       throw error.code === "database.unsupported_server" ? error : unavailable(codeAlone(error.cause?.code));
+    }
+    if (isMissing(error)) {
+      throw new Error(
+        `The driver of the database is not installed. Run "npm install ${drivers[options.engine].name}".`,
+      );
     }
     throw unavailable(codeAlone(drivers[options.engine].refusalOf(error, "")?.code ?? certificateCode(error)));
   } finally {

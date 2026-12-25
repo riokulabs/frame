@@ -1,7 +1,6 @@
 // Answers the six addresses under `/.auth/` (RFC 45 rules 4, 11 to 16 and 19 to 21, RFC 51 rules 16 and 17, RFC 52 rules 8 to 14). None of them is an action.
-import type { IncomingMessage } from "node:http";
 import type { Failure } from "@unpublished/contracts";
-import { type Exchange, headersOfAll, problemOf, transmit } from "../answer/answer.ts";
+import { type Exchange, headersOfAll, problemOf } from "../answer/answer.ts";
 import { type SigningIn, twice } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import type { KnownCookie, SignInCookie } from "./cookie.ts";
@@ -51,7 +50,7 @@ export interface AnswerOptions {
   readonly cookie: SignInCookie;
   readonly known: KnownCookie;
   /** The address of the sender (RFC 47 rule 6). */
-  readonly senderOf: (incoming: IncomingMessage) => string;
+  readonly senderOf: (exchange: Exchange) => string;
   readonly body: BodyLimits;
   readonly report: (entry: {
     readonly event: "system.unexpected";
@@ -152,14 +151,9 @@ export function makeAnswer(options: AnswerOptions) {
   const ways = waysOf(options);
 
   return async ({ address, request, headers }: SigningIn, exchange: Exchange, number: string): Promise<void> => {
-    const { incoming, response } = exchange;
     const unexpected = (error: unknown) => report({ event: "system.unexpected", request: number, error });
     const way = addresses.find((name) => name === address);
-    const { bytes, json } = bodyOf(incoming, limits, () => {
-      if (request.received.get("expect")?.toLowerCase() === "100-continue") {
-        response.writeContinue();
-      }
-    });
+    const { bytes, json } = bodyOf(exchange.incoming, limits, () => exchange.goOn());
     /** Signing out needs no body, and so no type of one. */
     const read = async () => (way === "sign-out" && (await bytes()).length === 0 ? {} : json());
 
@@ -172,7 +166,7 @@ export function makeAnswer(options: AnswerOptions) {
       }
       const secrets = cookie.secretsIn(request);
       const browser = known.valueIn(request);
-      const from = { sender: senderOf(incoming), ...(browser !== undefined && { known: browser }) };
+      const from = { sender: senderOf(exchange), ...(browser !== undefined && { known: browser }) };
       return secrets.length > mostCookies[way]
         ? { ok: false, code: "auth.required", message: twice }
         : ways[way](read, [...new Set(secrets)], from);
@@ -195,7 +189,7 @@ export function makeAnswer(options: AnswerOptions) {
         }
       });
     }
-    await transmit(exchange, done.ok ? success(done, headers) : refusal(done, headers, number));
+    await exchange.send(done.ok ? success(done, headers) : refusal(done, headers, number));
   };
 }
 

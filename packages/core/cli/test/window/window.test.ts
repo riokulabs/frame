@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { lockApp } from "@unpublished/kernel";
 import { freePort, production } from "../support/starting.ts";
 
-const main = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
+const main = fileURLToPath(new URL("../../dist/command.js", import.meta.url));
 const development = { APP__CORE__ENVIRONMENT: "development" };
 /** Calls the listener of the app for a stop, once it runs. */
 const stops = "setTimeout(() => process.emit('SIGTERM'), 100);";
