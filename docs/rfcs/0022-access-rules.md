@@ -54,7 +54,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 
 ### What an app writes
 
-1. Each export of a file in `access/` is one attribute, role or restriction. The files are loaded as those of `actions/` (RFC 20 rules 11 to 14, 16 and 17), and an export that is something else gives `access.invalid_rule`.
+1. An attribute, a role or a restriction is an export of a file in any folder with code, usually in `access/`. RFC 20 rules 11 to 17 say how these files are loaded, and what an export that is something else gives. Only the app can bring one: a plugin that makes one does not start.
 
    Nothing is lost without a word: if `defineRole`, `defineRestriction` or `defineAttribute` makes something while a file of `access/` is loaded, and no file there exports it, that file gives `access.invalid_rule`. The fix says to export it or to take it out. It counts also when a shared file outside `access/` made it. A shared file that offers a choice exports functions which make them.
 2. The name of a role matches `^[a-z][a-z0-9-]*$`, that of an attribute `^[a-z][a-zA-Z0-9]*$`. Both have at most 40 characters. No name comes twice, and no attribute is called `member`. `owner` and `public` are no names for a role in `access/`: RFC 38 rule 9 says what `owner` is, and a later design gives `public` a meaning.
@@ -315,3 +315,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-23: a role that says nothing about drafts gives none.
 - 2026-12-23, rules 8 and 11: a field that a plugin added is called `csat_skip` here too, as everywhere (RFC 49). With a dot, it could be taken for a field behind a relation.
 - 2026-12-24, rule 40: a warning for the field of a plugin that nobody can see (S-073.1).
+- 2026-12-24, by RFC 59, rule 1: every folder with code takes every kind. A plugin that makes a role, a restriction or an attribute stops the start, because only the app says who may do what.
