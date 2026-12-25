@@ -7,6 +7,7 @@ import {
   makeUse,
   type ReadAccess,
   type ReadCollection,
+  type ReceivedRequest,
   RefusedByCode,
   type RouteVisitor,
   safeValue,
@@ -17,6 +18,7 @@ import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type InputForm, type QueryPart } from "./input.ts";
 import type { FoundRoute } from "./router.ts";
 import { type CheckedInputs, type RouteChanges, runChange } from "./run-change.ts";
+import type { TakenMessage } from "./signed/signed.ts";
 
 /** A member who was found in the workspace of the request. */
 export interface RouteCaller {
@@ -44,14 +46,11 @@ export interface RoleRights {
 type NamedFields = Extract<InputForm, { readonly fields: unknown }>["fields"];
 
 /** What came behind the address. */
-export interface ReceivedByRoute {
+export interface ReceivedByRoute extends ReceivedRequest {
   /** In the order of the address, each decoded. */
   readonly query: readonly QueryPart[];
   /** The code of a route begins that is no action, and may do something outside of the app. */
   beginOutside(): void;
-  hasBody(): Promise<boolean>;
-  /** Reads the body as JSON, and never more of it than is allowed. */
-  json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
 }
 /** Of one request: until its answer is given, or whoever asked is gone. */
 export interface RequestLife {
@@ -66,8 +65,10 @@ export interface RouteRun {
   readonly life: RequestLife;
   /** Absent on an open route that does not ask who is signed in. */
   readonly caller?: RouteCaller;
-  /** Rejects if the request is for no company that there is. */
-  readonly asRole: (role: string) => Promise<RoleRights>;
+  /** Rejects if the request is for no company that there is. `company` is that of a signed message. */
+  readonly asRole: (role: string, company?: string) => Promise<RoleRights>;
+  /** A signed message that was taken. Its signature is right, and all that it says is checked. */
+  readonly message?: TakenMessage;
   /** The names of all collections. */
   readonly collections: readonly string[];
   readonly services: AppServices;
@@ -77,12 +78,12 @@ export interface RouteRun {
 export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteAnswer> {
   const { route } = found;
   const { caller, request } = run;
-  const changes = route.isOpen ? undefined : await checkCaller(route, caller);
-  const { params, query, body } = await checkedInputs(found, request);
+  const changes = run.message?.changes ?? (route.isOpen ? undefined : await checkCaller(route, caller));
+  const { params, query, body } = run.message?.inputs ?? (await checkedInputs(found, request));
   if (route.action !== undefined && changes !== undefined) {
     return runChange(route, route.action, changes, { params, query, body });
   }
-  const role = route.runsAs === undefined ? undefined : await run.asRole(route.runsAs);
+  const role = route.runsAs === undefined ? undefined : await run.asRole(route.runsAs, run.message?.company);
   if (role !== undefined) {
     await checkNamed(route, role, { params, query, body });
   }

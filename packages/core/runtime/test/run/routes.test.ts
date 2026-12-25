@@ -93,6 +93,61 @@ export const after = route("GET /after", { from: "anyone", handle: () => new Pro
   );
 });
 
+test("(S) routes share what is made once, no secret of it is shown, and it is closed after the last request", async () => {
+  const folder = await appWithRoutes(
+    `import { route, singleton } from "@unpublished/sdk";
+const { events } = globalThis as any;
+const secrets = { url: "env:SEARCH_URL" } as const;
+export const search = singleton("search", { secrets,
+  create: async (given) => { events.push(\`made with \${JSON.stringify(given)}\`); console.log(given);
+    return { find: () => given.url.reveal().length }; },
+  close: (client) => { events.push(\`closed \${client.find()}\`); } });
+export const broken = singleton("broken", { secrets, create: ({ url }) => { throw new Error("no answer from " + url.reveal()); } });
+const away = singleton("away", { create: async () => { throw new Error("away"); } });
+export { away };
+const open = { from: "anyone" } as const;
+export const leaves = route("GET /leaves", { ...open, handle({ use }) { void use(away); return "nothing there"; } });
+export const find = route("GET /find", { ...open, handle: async ({ use }) => (await use(search)).find() });
+export const fails = route("GET /fails", { ...open, handle: ({ use }) => use(broken) });
+export const slow = route("GET /slow", { ...open, async handle({ use }) {
+  events.push("asked"); await new Promise((goOn) => setTimeout(goOn, 200));
+  events.push("answered"); return (await use(search)).find(); } });`,
+    { SEARCH_URL: "hunter2.example.com" },
+  );
+  const { status, stdout, stderr, reports } = await program(
+    `globalThis.events = [];
+    ${opened}
+    const ask = async (path) => { const answer = await fetch(link.origin + path, { headers: { cookie } }); return [answer.status, await answer.text()]; };
+    report(await Promise.all([ask("/find"), ask("/find")]));
+    report(await ask("/fails"));
+    report(await ask("/leaves"));
+    const slow = ask("/slow");
+    while (!events.includes("asked")) await new Promise((goOn) => setTimeout(goOn, 5));
+    await Promise.all([app.close(), slow.then(report)]);
+    report(events);`,
+    folder,
+  );
+  assert.equal(status, 0, stderr);
+  const [found, failed, left, late, events] = reports as [unknown, [number, string], unknown, unknown, unknown];
+  assert.deepEqual(
+    [found, failed[0], late],
+    [
+      [
+        [200, "19"],
+        [200, "19"],
+      ],
+      500,
+      [200, "19"],
+    ],
+  );
+  // Nobody waited for this one. The app goes on, and says it once.
+  assert.deepEqual(left, [200, "nothing there"]);
+  assert.equal(stderr.match(/The singleton away had an error that nobody caught/gu)?.length, 1);
+  assert.deepEqual(events, ['made with {"url":"[secret]"}', "asked", "answered", "closed 19"]);
+  assert.match(stdout, /\{ url: \[secret\] \}/u);
+  assert.doesNotMatch([stdout, stderr, failed[1]].join(), /hunter2/u);
+});
+
 test("(S) whoever is cut off after the code of a route may have done something is not told to send it again", async () => {
   const folder = await appWithRoutes(`import { around, integer, refuse, route } from "@unpublished/sdk";
 const hang = () => { (globalThis as any).arrived += 1; return new Promise<never>(() => {}); };

@@ -25,11 +25,14 @@ export const forgetSecrets = (why: keyof typeof reasons = "not known"): void => 
   reason = why;
 };
 
-/** `settings` has every plugin in `plugins`, by its name. `core` has those of the framework itself. */
+/**
+ * `settings` has every plugin in `plugins`, by its name. `core` has those of the framework itself. `add` is for a secret that
+ * the code of the app names, which is loaded later.
+ */
 export function secretsOf(
   plugins: readonly { name: string; manifest: PluginManifest }[],
   { settings, core }: { settings: ReadonlyMap<string, Settings>; core: Settings },
-): HoldsSecret {
+): { readonly holdsSecret: HoldsSecret; readonly add: (secret: Secret) => void } {
   const secrets = [
     ...secretsIn(coreWith().properties, core),
     ...plugins.flatMap(({ name, manifest }) => {
@@ -39,7 +42,7 @@ export function secretsOf(
   ];
   const holdsSecret: HoldsSecret = (text) => secrets.some((secret) => text.includes(secret));
   latest = holdsSecret;
-  return holdsSecret;
+  return { holdsSecret, add: (secret) => secrets.push(secret.reveal()) };
 }
 
 const secretsIn = (properties: Statement["properties"], settings: Settings | undefined): string[] =>

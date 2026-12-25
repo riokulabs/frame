@@ -22,11 +22,12 @@ import { createSettings } from "./plugin-settings.ts";
 import type { SettingsProblem } from "./problem.ts";
 import { readOutside } from "./read-outside.ts";
 
+export { isSecretReference } from "./check-given.ts";
 export { checkStatement, type Statement } from "./check-statement.ts";
 export { coreWith } from "./core-settings.ts";
 export { type Network, plainAddress, readNetwork } from "./network.ts";
 export { noSettings } from "./plugin-settings.ts";
-export type { Environment };
+export type { Environment, Followed };
 
 /** `settings` has every plugin, by the name of its package, and never those of the framework. */
 export type SettingsRead =
@@ -38,6 +39,8 @@ export type SettingsRead =
       mark: string;
       /** Each secret whose reference nobody followed, such as `settings["core"]["databaseMigrationPassword"]`. */
       notFollowed: string[];
+      /** Gets more secrets, from the same variables. With `outside: false` it finds nothing, and says nothing of them. */
+      follow: (references: readonly string[]) => Promise<ReadonlyMap<string, Followed>>;
     }
   | { ok: false; problems: SettingsProblem[] };
 
@@ -237,6 +240,7 @@ export async function readSettings(
     ),
     core: createSettings({ ...framework, name: framework.key }, ofFramework),
     notFollowed: finished.flatMap((one) => one.notFollowed),
+    follow: (more) => followReferences(outside ? more : [], variables, milliseconds),
     mode,
     mark: markOf(finished.map(({ plugin: { key }, counted }) => ({ key, values: counted }))),
   };

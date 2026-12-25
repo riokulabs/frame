@@ -183,6 +183,39 @@ Steps 2 and 3 know no kind by name. From step 4 on, each kind does its own part 
 
 **What a plugin may bring:** routes, actions, hooks, services, singletons and providers. Everything else stops the start: roles, restrictions and attributes, and `extend`, `replace`, `remove` and `around`. Those say who may do what in the app, and come from the app alone. The one role of a plugin itself stands in its manifest, as today.
 
+### Routes that a plugin brings
+
+- **Rights count twice,** for the caller and for the role of the plugin, also for the services that the route uses and inside the transaction of a change. With `runsAs` it is the role of the plugin alone, and no other role can stand there. A record that an `id()` names has to be there for the caller all the same. An open or a signed route has no caller, so it needs `runsAs` to read anything.
+- **The right to the action of a route is asked of the caller alone,** as in the app ([RFC 58](./0058-routes.md)). Only on an open or a signed route does the role of the plugin need it, because nobody else is there.
+- **`roles` cannot stand there,** because a plugin does not know the roles of the app. The app says who may call it: with a rule around the address ([RFC 60](./0060-around.md)), or by giving the right to its action. So a route for members with another method than `GET` or `QUERY` needs `writes`, which can be empty. The price: such a route runs in a transaction and calls no other server ([RFC 58](./0058-routes.md)). A plugin that has to ask one, such as a service for translations, does it in a job.
+- **What it changes** is limited by its `writes`, and for the collections of others by `mayWrite`, as for every action of a plugin ([RFC 14](./0014-action-definitions-and-the-catalog.md) rules 55 and 56).
+- **The app opens it, never the plugin.** Three kinds of routes are closed until the app names them: those for anybody, those for signed messages, and those that read with `runsAs`, also for members. With `runsAs` a guest would read all that the plugin may read, and nobody would have asked the app. The yes stands in `app.config.json`, with method and address, and says what is allowed there:
+
+  ```json
+  {
+    "mayOpen": {
+      "@example/survey": {
+        "GET /surveys/:id": { "from": "anyone" },
+        "POST /surveys/hook": { "from": "signed", "runsAs": true },
+        "GET /surveys/numbers": { "runsAs": true }
+      }
+    }
+  }
+  ```
+
+  **It has to say the same as the route,** no less and no more. `writes` and `who` are not part of it. A route changes only what belongs to its plugin, and for everything else there is `mayWrite`. And `who` tells the code only who is asking, for the answer to this person. The manifest shows both.
+
+  If an update turns `signed` into `anyone`, or gives an open page `runsAs`, the old yes no longer fits and the route is closed. Until there is one that fits, the app starts, and the start and `check` name the route, what is different, and what to write (`route.closed`).
+
+  **A closed route is as if the plugin did not bring it.** With `GET /files/:name` in the app and a closed `GET /files/new`, the app answers for `/files/new` as before. A route of the app at the same address is no conflict, until somebody opens the other one. Where nothing else fits, the answer is `request.unknown_address`, or `request.wrong_method` if another method is there. So an update of a plugin takes no address away.
+
+  An address that this plugin does not have, or one that needs no yes, stops the start.
+  A route for members with `writes` needs none, also with `runsAs`: whoever calls it needs the right to its action, and the app gives that.
+- **The secret of a signed route is a setting of the plugin:** `signed(stripe, { secret: "setting:webhookSecret" })`, and the manifest says that this setting is a secret. With `env:` or `file:` the app does not start: a plugin could read every secret of the app that way. In the app itself, `setting:` is refused.
+- **In the manifest,** each route stands with its name, and with `from`, `who`, `runsAs`, `writes`, `calls`, `emits`, `later` and `action` if it has them. Its action is not named a second time. Services and singletons stand there by their names, which give no right.
+- **`replace` and `remove` of the app** work there as at every address of a plugin, also at a closed one. A route that the app has replaced or removed needs no yes, and nobody is told that it is closed. So an update that turns such a page into an open one changes nothing for the app. `extend` stops the start until slice 9 of [RFC 58](./0058-routes.md).
+- **The `create` of its singletons** gets `{ settings }`. So no secret of an app can have the name `settings`.
+
 ```ts
 export default definePlugin({ contributes: [closeTicket, onHold, surveyRoute, byMail] });
 ```
@@ -225,3 +258,4 @@ Rules around many routes (S-109.7) are the next design. They become one more kin
 ## Changes
 
 - 2026-12-25, singletons: `use` gives what `create` returned, and `create` may be `async`. How long it may take, what the stop does with one that is still being made, its `fake`, and what happens if its `close` fails.
+- 2026-12-25, routes that a plugin brings: whose rights count, who opens them, where the secret of a signed one stands, and what the manifest says.

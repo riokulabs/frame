@@ -26,9 +26,19 @@ export function makeNotes<T>(): Notes<T> {
   };
 }
 
-/** What one of the `define` functions, `route`, `around` or `service` gave. Nobody has checked it yet. */
+/** What one of the `define` functions, `route`, `around`, `service` or `singleton` gave. Nobody has checked it yet. */
 export interface Defined {
-  readonly kind: "action" | "hook" | "job" | "route" | "around" | "service" | "role" | "restriction" | "attribute";
+  readonly kind:
+    | "action"
+    | "hook"
+    | "job"
+    | "route"
+    | "around"
+    | "service"
+    | "singleton"
+    | "role"
+    | "restriction"
+    | "attribute";
   readonly definition: object;
   /** The ID of a hook, the address of a route, the right of a restriction, and otherwise the name. */
   readonly name: unknown;

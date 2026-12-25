@@ -1,6 +1,7 @@
 // Answers a request that came to a server which is not ours, such as one of Node.js or Express.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ConnectionExchange, type Exchange } from "../answer/answer.ts";
+import type { TakeTurn } from "./connection-turns.ts";
 
 /** Fits `createServer` of `node:http`, and `use` of Express. */
 export type AppListener = (incoming: IncomingMessage, response: ServerResponse, next?: () => void) => void;
@@ -8,6 +9,7 @@ export type AppListener = (incoming: IncomingMessage, response: ServerResponse, 
 interface AppListenerOptions {
   /** Has to answer the exchange, or to cut it. */
   readonly begin: (exchange: Exchange) => void;
+  readonly takeTurn: TakeTurn;
   readonly hasAddress: (url: string) => boolean;
   /** In milliseconds, as `ConnectionExchange` has them. */
   readonly limits: { readonly closing: number; readonly taking: number };
@@ -34,7 +36,7 @@ function wholeAddress(incoming: IncomingMessage): string {
   return typeof whole === "string" ? whole : (incoming.url ?? "");
 }
 
-export function makeListener({ begin, hasAddress, limits }: AppListenerOptions): AppListener {
+export function makeListener({ begin, takeTurn, hasAddress, limits }: AppListenerOptions): AppListener {
   return (incoming, response, next) => {
     const url = wholeAddress(incoming);
     if (next !== undefined && !hasAddress(url)) {
@@ -44,6 +46,6 @@ export function makeListener({ begin, hasAddress, limits }: AppListenerOptions):
     if (response.destroyed || response.writableEnded) {
       return; // The caller is gone, or somebody has answered.
     }
-    begin(new GuestExchange(incoming, response, limits, url));
+    takeTurn(incoming, response, () => begin(new GuestExchange(incoming, response, limits, url)));
   };
 }

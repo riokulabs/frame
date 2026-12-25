@@ -1,13 +1,20 @@
 // Turns the folder of an app into everything that a running app needs (RFC 20). It asks no database.
 import { resolve } from "node:path";
 import type { Access, AccessProblem, AccessRead } from "@unpublished/access";
-import type { EntryProblem, LoadedApp } from "@unpublished/contracts";
+import type { EntryProblem, Fake, FoundSecret, LoadedApp } from "@unpublished/contracts";
 import type { History } from "@unpublished/database";
-import { type Environment, type LoadOptions, loadApp, type PreparedEntries } from "@unpublished/kernel";
+import {
+  type Environment,
+  isSecretReference,
+  type LoadOptions,
+  loadApp,
+  type PreparedEntries,
+} from "@unpublished/kernel";
+import { secretNamedBy } from "@unpublished/routes";
 import { accessOf, rolesIn } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
-import { type EntriesResult, entriesOf, kindsOfApp, withDerived } from "./entries.ts";
+import { type EntriesResult, entriesOf, kindsOfApp, routesIn, singletonsIn, withDerived } from "./entries.ts";
 import { readOwnCode } from "./own-code.ts";
 import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
@@ -25,6 +32,8 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
   readonly roles: readonly string[];
   /** What the code of the app brings through the registry, such as its routes. */
   readonly entries: PreparedEntries;
+  /** Those of the singletons, by their references. */
+  readonly secrets: ReadonlyMap<string, FoundSecret>;
   /** What `openDatabase` takes. Absent for an app without a collection, and for one that is checked without an address. */
   readonly database?: AppDatabase;
   /** The steps that compared nothing, because the app is only checked and has nothing for them yet. */
@@ -52,6 +61,8 @@ export interface PrepareOptions {
   readonly outside?: boolean;
   /** The database is opened with the account for migrations, if there is one. Never for an app that starts. */
   readonly forMigrations?: boolean;
+  /** Only `testing` gives them. Nobody asks for the secrets of a singleton that a test replaces. */
+  readonly fakes?: readonly Fake[];
   /** Called before each step that runs, and once more after it, with its problems (RFC 26 rule 24). */
   readonly onStep?: (step: Step, problems?: readonly AppProblem[]) => void;
   /** Called before each plugin and each file of the app is loaded (RFC 26 rule 23). */
@@ -66,7 +77,7 @@ export interface PrepareOptions {
 export async function prepareApp(
   appFolder: string,
   environment?: Environment,
-  { testRole, migrationsIn, outside = true, forMigrations = false, onStep, onLoad }: PrepareOptions = {},
+  { testRole, migrationsIn, outside = true, forMigrations = false, fakes = [], onStep, onLoad }: PrepareOptions = {},
 ): Promise<Prepared<PreparedApp>> {
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
   const withMigrations = migrationsIn === undefined ? folder : resolve(migrationsIn);
@@ -110,6 +121,8 @@ export async function prepareApp(
     return failed([model, past, loaded, own, stored], "actions", "access");
   }
   const catalog = await ran("actions", () => catalogOf(model.value.model, own.code, read.app, loaded.app));
+  const named = secretsNamedIn(own.code.entries, fakes);
+  const secrets = await loaded.follow(named.map(({ reference }) => reference));
   const actions = catalog.ok ? catalog.value.actions.catalog : catalog.withEveryYes;
   const access =
     actions &&
@@ -121,7 +134,10 @@ export async function prepareApp(
       });
       const mode = outside ? loaded.app.mode.mode : "not known";
       const ruleOf = rules.ok ? rules.access.ruleOf : undefined;
-      return withEntries(rules, entriesOf({ model: model.value.model, own: own.code, app: loaded.app, mode, ruleOf }));
+      return withEntries(
+        rules,
+        entriesOf({ model: model.value.model, own: own.code, app: loaded.app, mode, ruleOf, secrets }),
+      );
     }));
   if (!past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
     return failed([past, stored, catalog, access], ...(access === undefined ? ["access" as const] : []));
@@ -130,14 +146,36 @@ export async function prepareApp(
   const { database } = stored;
   const value = {
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
-    ...{ entries: access.entries, notes: access.notes },
+    ...{ entries: access.entries, notes: access.notes, secrets },
     roles: rolesIn(own.code.entries),
     ...(database === undefined ? {} : { database }),
-    notFollowed: loaded.notFollowed,
+    notFollowed: [
+      ...loaded.notFollowed,
+      ...named.filter(({ reference }) => !secrets.has(reference)).map(({ place }) => place),
+    ],
     notChecked: isCompared ? [] : ["migrations" as const],
     warnings: [...model.value.warnings, ...access.warnings, ...access.notes],
   };
   return { ok: true, value };
+}
+
+/** One that is no reference is a problem of its entry, and nobody looks for it. */
+function secretsNamedIn(entries: PreparedEntries["entries"], fakes: readonly Fake[]) {
+  const faked = new Set(fakes.map((fake) => ("singleton" in fake ? fake.singleton : undefined)));
+  const ofRoutes = routesIn(entries).flatMap(({ name, definition }) => {
+    const reference = secretNamedBy(definition);
+    return reference !== undefined && isSecretReference(reference)
+      ? [{ reference, place: `route ${name}: from.secret` }]
+      : [];
+  });
+  const ofSingletons = singletonsIn(entries)
+    .filter(({ definition }) => !faked.has(definition))
+    .flatMap(({ name, definition: { secrets } }) =>
+      Object.entries(typeof secrets === "object" ? (secrets ?? {}) : {}).flatMap(([secret, reference]) =>
+        isSecretReference(reference) ? [{ reference, place: `singleton ${name}: secrets.${secret}` }] : [],
+      ),
+    );
+  return [...ofRoutes, ...ofSingletons];
 }
 
 /** Who may call an entry is part of who may do what, so both belong to one step. All their problems come together. */

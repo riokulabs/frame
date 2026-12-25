@@ -7,11 +7,23 @@ import type { RecordStore, RequestKey } from "./save.ts";
 /** How the answer is written. A server of an older release does not guess what a higher number means. */
 const form = 1;
 const keptMs = 24 * 60 * 60 * 1000;
+const day = 24 * 60 * 60 * 1000;
 const table = "sys_request_key";
 
 type Claimed = Awaited<ReturnType<Session["claim"]>>;
 
 const oldest = ({ now }: RequestKey) => stored("datetime", new Date(Date.parse(now) - keptMs).toISOString());
+
+/** The last day that both databases know. */
+const never = "9999-12-31T00:00:00.000Z";
+/**
+ * Whatever counts for longer than 24 hours is written as saved later by so much. So everybody who looks for old keys leaves
+ * it alone until then, also the deletion at night.
+ */
+function savedAt({ keptFor, now }: RequestKey) {
+  const from = keptFor === "30 days" ? new Date(Date.parse(now) + 30 * day - keptMs).toISOString() : now;
+  return stored("datetime", keptFor === "always" ? never : from);
+}
 
 export async function claimKey(session: Session, key: RequestKey, inputHash: string): Promise<Claimed> {
   const { build, rows, run, workspaceId } = session;
@@ -40,7 +52,7 @@ export async function claimKey(session: Session, key: RequestKey, inputHash: str
   }
   return session.claim(table, {
     ...{ workspace_id: workspaceId, caller: key.caller, action: key.action, key: key.key },
-    ...{ input_hash: inputHash, form, saved_at: stored("datetime", key.now) },
+    ...{ input_hash: inputHash, form, saved_at: savedAt(key) },
   });
 }
 
@@ -72,7 +84,7 @@ export const answersIn =
     const ask = async (session: Session) => {
       claimed = await session.claim(table, {
         ...{ workspace_id: workspaceId, caller: key.caller, action: key.action, key: key.key },
-        ...{ input_hash: "", form, saved_at: stored("datetime", key.now) },
+        ...{ input_hash: "", form, saved_at: savedAt(key) },
       });
       throw new OnlyAsked();
     };

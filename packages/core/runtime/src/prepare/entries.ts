@@ -1,14 +1,26 @@
 // The entries that the code of the app brings through the registry, checked and prepared. A new kind is added to the list
 // here, and no file that loads code changes.
 import type { Access } from "@unpublished/access";
-import { type EntryProblem, type LoadedApp, pluginKinds, serviceKind } from "@unpublished/contracts";
-import { type PreparedEntries, prepareEntries } from "@unpublished/kernel";
+import {
+  type AppWithSecrets,
+  type EntryProblem,
+  type FoundSecret,
+  type LoadedApp,
+  pluginKinds,
+  type RegistryEntry,
+  type RouteDefinition,
+  type ServiceDefinition,
+  type SingletonDefinition,
+  serviceKind,
+  singletonKind,
+} from "@unpublished/contracts";
+import { isSecretReference, type PreparedEntries, prepareEntries } from "@unpublished/kernel";
 import { aroundKind, type RoutedApp, routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
 import { rolesIn } from "./access.ts";
 import type { OwnCode } from "./own-code.ts";
 
-const kinds = [routeKind, aroundKind, serviceKind];
+const kinds = [routeKind, aroundKind, serviceKind, singletonKind];
 /** All that a file of the app can bring. The catalog and the access rules read theirs by themselves. */
 export const kindsOfApp = [...pluginKinds, ...["role", "restriction", "attribute"].map((kind) => ({ kind })), ...kinds];
 
@@ -19,10 +31,17 @@ interface EntryOptions {
   readonly mode: RoutedApp["mode"];
   /** Absent if the access rules have a mistake. */
   readonly ruleOf: Access["ruleOf"] | undefined;
+  /** Those of the singletons, by their references. */
+  readonly secrets: ReadonlyMap<string, FoundSecret>;
 }
 export type EntriesResult =
   | { readonly ok: true; readonly entries: PreparedEntries; readonly notes: readonly EntryProblem[] }
   | { readonly ok: false; readonly problems: readonly EntryProblem[] };
+
+export const routesIn = (entries: readonly RegistryEntry[]): readonly RegistryEntry<RouteDefinition>[] =>
+  entries.filter((entry): entry is RegistryEntry<RouteDefinition> => entry.kind === routeKind.kind);
+export const singletonsIn = (entries: readonly RegistryEntry[]): readonly RegistryEntry<SingletonDefinition>[] =>
+  entries.filter((entry): entry is RegistryEntry<SingletonDefinition> => entry.kind === singletonKind.kind);
 
 /** With what follows from an entry, such as the action of a route with `writes`. */
 export function withDerived(entries: OwnCode["entries"]): OwnCode["entries"] {
@@ -33,19 +52,29 @@ export function withDerived(entries: OwnCode["entries"]): OwnCode["entries"] {
   });
 }
 
+type Service = OwnCode["entries"][number] & RegistryEntry<ServiceDefinition>;
 const ownerRole = "owner"; // Every app has it, and no file of the app says so.
 
-export function entriesOf({ model, own, app, mode, ruleOf }: EntryOptions): EntriesResult {
+export function entriesOf({ model, own, app, mode, ruleOf, secrets }: EntryOptions): EntriesResult {
   const roles = rolesIn(own.entries);
-  const known: RoutedApp = {
+  const known: RoutedApp & AppWithSecrets = {
+    services: own.entries.filter((entry): entry is Service => entry.kind === serviceKind.kind),
+    isSecretReference,
+    secrets,
     model,
     roles: [ownerRole, ...roles],
     edges: app.plugins.flatMap(({ name, answers = [] }) => answers.map((address) => ({ plugin: name, address }))),
     mode,
-    isAllowed: (action) =>
-      ruleOf === undefined || roles.some((role) => !ruleOf([{ kind: "system", roles: [role] }], action).never),
+    isAllowed: (action, only) =>
+      ruleOf === undefined ||
+      (only === undefined ? roles : [only]).some((role) => !ruleOf([{ kind: "system", roles: [role] }], action).never),
   };
   const entries = own.entries.filter(({ kind }) => kinds.some((one) => one.kind === kind));
-  const result = prepareEntries({ kinds, entries, app: known, holdsSecret: app.holdsSecret });
+  const result = prepareEntries<RoutedApp & AppWithSecrets>({
+    kinds,
+    entries,
+    app: known,
+    holdsSecret: app.holdsSecret,
+  });
   return result.ok ? { ok: true, entries: result.prepared, notes: result.notes } : result;
 }

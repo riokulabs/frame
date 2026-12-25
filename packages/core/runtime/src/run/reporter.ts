@@ -42,6 +42,8 @@ export interface FailedCode {
   readonly route?: string;
   /** The address of the rule around this route. It stands in the text alone. */
   readonly rule?: string;
+  /** Something that the app makes once, by its name. It stands in the text alone. */
+  readonly singleton?: string;
 }
 
 /** What the framework itself knows of an error. */
@@ -98,7 +100,10 @@ function failureInWords(names: FailedCode, { code, at }: ShownError, known?: Kno
   return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix });
 }
 
-function whoseCode({ action, hook, plugin, route, rule }: FailedCode): string {
+function whoseCode({ action, hook, plugin, route, rule, singleton }: FailedCode): string {
+  if (singleton !== undefined) {
+    return `singleton ${safeText(singleton)}`;
+  }
   const ofPlugin = plugin === undefined ? "server" : `plugin ${safeText(plugin)}`;
   const ofRoute = route === undefined ? ofPlugin : `route ${safeText(route)}`;
   const ofRule = rule === undefined ? ofRoute : `rule around ${safeText(rule)} at the ${ofRoute}`;

@@ -466,6 +466,77 @@ curl --silent --cookie .env.ana "$APP/projects/harbor/summary"
 
 **With `runsAs`, let the caller choose no filter that narrows below what they may know.** Somebody who asks for the sum of all invoices due up to the 3rd, and then up to the 4th, subtracts the two and knows the invoice of the 4th. `count` tells as much in the same way.
 
+## 8. Make something once for all routes
+
+A client for another program, such as one for search, is made once for the whole app. Write it into a file in `services/`:
+
+`services/search.ts`:
+
+```ts
+import { singleton } from "@unpublished/sdk";
+
+/** In your app, this class comes from the package of the other program. */
+class SearchClient {
+  readonly #url: string;
+  constructor(url: string) {
+    this.#url = url;
+  }
+  addressOf(words: string) {
+    return `${this.#url}/search?q=${encodeURIComponent(words)}`;
+  }
+  close() {}
+}
+
+export const search = singleton("search", {
+  secrets: { url: "env:SEARCH_URL" },
+  create: ({ url }) => new SearchClient(url.reveal()),
+  close: (client) => client.close(),
+});
+```
+
+- **A route, an action or a hook gets it with `use`,** as in `handle: ({ use }) => use(search).addressOf("harbor")`. It is made at the first use, and everybody gets the same one. So keep nothing in it that belongs to one caller.
+- **`secrets`** says where each secret is, here in the variable `SEARCH_URL`. `.env` works too. If it is missing, the app does not start and names it. In a text or in the log it shows as `[secret]`, and only `reveal()` gives it.
+- **If the client has to connect first,** make `create` an `async` function, and write `await use(search)`.
+- **`close`** runs when the app stops, after the last request.
+- **In a test,** `fake(search, { addressOf: () => "https://example.com" })` takes its place. Then nobody asks for the secret.
+
+## 9. Take a message that another program has signed
+
+Your payment service tells you when somebody has paid. It has no account, and it signs each message with a secret that only the two of you know.
+
+`routes/paid.ts`:
+
+```ts
+import { route, signed, stripe, unchecked } from "@unpublished/sdk";
+
+interface PaymentEvent {
+  id: string;
+  type: string;
+  data: { object: { metadata: { invoice: string } } };
+}
+
+export const paid = route("POST /webhooks/stripe", {
+  from: signed(stripe, { secret: "env:STRIPE_SECRET" }),
+  body: unchecked<PaymentEvent>(),
+  ignore: ({ body }) => body.type !== "invoice.paid",
+  once: ({ body }) => body.id,
+  runsAs: "payments",
+  action: "invoice.receivePayment",
+  writes: ["invoice"],
+  async handle({ body, data }) {
+    const { invoice } = body.data.object.metadata;
+    await data.invoice.get(invoice, { lock: true });
+    await data.invoice.update(invoice, { status: "paid" });
+  },
+});
+```
+
+- **None of your code runs before the signature is right,** and the message is not older than 5 minutes. Everybody else hears 401, and the log says what was wrong. Only the body is signed, and not the address. So take nothing that matters from `params` or `query`.
+- **`once`** gives the ID of the message. Such services send a message again if they get no answer. The second one changes nothing and gets the same status with an empty body, also if both come at the same moment. Of your answer, only the status is kept, because it could hold personal data. The ID belongs to the `action`: you can move the route to another address, but with another name for the action, old messages count again. If `handle` fails, nothing is saved, and the next try counts.
+- **`ignore`** answers 204 to what you do not need, and asks no database.
+- **`runsAs`** is needed here, because nobody is signed in. Define the role `payments` and allow `invoice.read`, `invoice.update` and `invoice.receivePayment` in it. Without the last one, or without the secret, the app does not start.
+- **For other senders,** take `standardWebhooks`, or describe the signature: `signature({ header: "x-hub-signature-256", prefix: "sha256=", encoding: "hex" })` is the one of GitHub, which signs no time. So the app never forgets the ID of such a message.
+
 ## Clean up
 
 Stop the app with Ctrl+C. This removes the database with everything in it, and both folders:

@@ -14,7 +14,7 @@ import type {
 import { connect } from "../connect.ts";
 import { lockProblemOf, updateLock } from "../lock/lock.ts";
 import { resolve, startOrder } from "../resolve/resolve.ts";
-import { type Environment, readSettings } from "../settings/settings.ts";
+import { type Environment, type Followed, readSettings } from "../settings/settings.ts";
 import { checkAddresses } from "./check-addresses.ts";
 import { checkKeys } from "./check-keys.ts";
 import { forgetSecrets, secretsOf } from "./holds-secret.ts";
@@ -70,6 +70,16 @@ export interface LoadOptions {
    * a file with settings cannot be read, or if the app fails before that.
    */
   onMode?: (mode: LoadedApp["mode"]) => void;
+}
+interface Loaded {
+  readonly ok: true;
+  readonly app: LoadedApp;
+  readonly notFollowed: readonly string[];
+  /**
+   * Gets the secrets that the code of the app names, from the same variables and `.env` as those of the settings. From
+   * then on, `holdsSecret` knows them.
+   */
+  follow(references: readonly string[]): Promise<ReadonlyMap<string, Followed>>;
 }
 interface UnlockedApp {
   ok: true;
@@ -162,7 +172,7 @@ export async function loadApp(
   appFolder: string,
   environment?: Environment,
   options: LoadOptions = {},
-): Promise<{ ok: true; app: LoadedApp; notFollowed: readonly string[] } | Failed> {
+): Promise<Loaded | Failed> {
   const folder = absolutePath(appFolder); // Before the code of a plugin can change the current folder.
   forgetSecrets(); // Those of an app that was loaded before.
   const { config: given, only, required = [], outside = true, forMigrations = false } = options;
@@ -187,7 +197,7 @@ export async function loadApp(
   if (!settled.ok) {
     return settled;
   }
-  const holdsSecret = secretsOf(plugins, settled); // Of the whole app, also with `only`.
+  const { holdsSecret, add } = secretsOf(plugins, settled); // Of the whole app, also with `only`.
   if (!outside) {
     forgetSecrets("not read"); // It has found none, but the code of a plugin can still know one.
   }
@@ -203,6 +213,15 @@ export async function loadApp(
   return {
     ok: true,
     notFollowed: settled.notFollowed,
+    async follow(references) {
+      const followed = await settled.follow(references);
+      for (const outcome of followed.values()) {
+        if (outcome.ok) {
+          add(outcome.secret);
+        }
+      }
+      return followed;
+    },
     app: {
       config,
       resolution,

@@ -33,12 +33,17 @@ type Sent = Pick<Checked, "values"> & { readonly seen: Checked["seen"] };
 export type Taken = "there" | "busy";
 
 export function repeatOf(request: ActionRequest, { values, seen }: Sent, now: string): Repeat | undefined {
-  const { key, action, cause } = request;
+  const { key, action, cause, once } = request;
+  const isOnce = once !== undefined;
   return key === undefined
     ? undefined
     : {
-        key: { caller: callerOf(request), action, key, ofJob: cause === "job", now },
-        inputHash: hashOf(plainForm({ values, seen: seen ?? null } as unknown as Json)),
+        key: {
+          // Not under the role: with another name, it would take each old message for a new one.
+          ...{ caller: isOnce ? "message" : callerOf(request), action, key, ofJob: cause === "job", now },
+          ...(isOnce && { keptFor: once }),
+        },
+        inputHash: isOnce ? "message" : hashOf(plainForm({ values, seen: seen ?? null } as unknown as Json)),
       };
 }
 
