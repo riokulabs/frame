@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { connect } from "node:net";
 import { test } from "node:test";
-import { setImmediate as turn } from "node:timers/promises";
 import { open, ping } from "../support/app.ts";
 
 const full = { isShort: false, takesTooMuch: true, limit: "core.requestsAtOnce" };
@@ -64,7 +63,7 @@ test("(S) whoever leaves while it is looked up who they are gets no code of an e
   let [asked, known] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   let closed = Promise.resolve();
   const origin = "http://localhost";
-  const { port, server } = await open(
+  const { port, server, ask } = await open(
     t,
     {
       edges: [edge],
@@ -88,19 +87,17 @@ test("(S) whoever leaves while it is looked up who they are gets no code of an e
   socket.destroy();
   await closed;
   known.resolve();
-  await turn();
-  await turn();
-  assert.equal(ran, 0, "over a connection");
+  // Whoever asks after that and stays gets an answer. By then, the code for the one who left would have begun too.
+  const url = `${origin}/w/acme/api/ping`;
+  assert.deepEqual([(await ask("GET /w/acme/api/ping", [ada])).body, ran], ["ran", 1], "over a connection");
   [asked, known] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   const leaving = new AbortController();
-  const url = `${origin}/w/acme/api/ping`;
   const request = new Request(url, { headers: { cookie: "s=ada" }, signal: leaving.signal });
   const answer = server.fetch(request, { address: "127.0.0.1" });
   await asked.promise;
   leaving.abort();
   known.resolve();
-  assert.deepEqual([(await answer).status, ran], [503, 0], "a program that ends its own request still gets an answer");
-  // Nobody left here, so it runs as always.
+  assert.equal((await answer).status, 503, "a program that ends its own request still gets an answer");
   const stays = await server.fetch(new Request(url, { headers: { cookie: "s=ada" } }), { address: "127.0.0.1" });
-  assert.deepEqual([await stays.text(), ran], ["ran", 1]);
+  assert.deepEqual([await stays.text(), ran], ["ran", 2], "through fetch");
 });
