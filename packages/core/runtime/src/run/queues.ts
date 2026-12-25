@@ -1,6 +1,6 @@
 // In which queue for the database a request waits, from its first look at the sign-in to its end (RFC 64).
 import { type Caller, type Heard, type KnownCallers, WaitedTooLong } from "@unpublished/control-plane";
-import { refuseNow, standIn, strangers, withPlace } from "@unpublished/database";
+import { newSignIns, refuseNow, standIn, strangers, withPlace } from "@unpublished/database";
 import type { Counts } from "./in-progress.ts";
 import { isInRequest, perRequest } from "./request-context.ts";
 import { beginInLine, movePlaceTo } from "./request-place.ts";
@@ -11,6 +11,23 @@ export const asStranger = <T>(run: () => T): T =>
     standIn(strangers);
     return run();
   });
+
+/** For the database, and with its place in the server. */
+function waitIn(line: string, waitedMs = 0): void {
+  standIn(line, waitedMs);
+  movePlaceTo(line);
+}
+
+/**
+ * For a message with a right signature. While its company is looked for, it waits like a sign-in that is new here, and never
+ * with the strangers: they can be so many that a payment would get no connection.
+ */
+export async function asCompany(find: () => Promise<string>): Promise<string> {
+  waitIn(newSignIns);
+  const workspaceId = await find();
+  waitIn(workspaceId);
+  return workspaceId;
+}
 
 const turnOfRequest = perRequest((signal) => {
   let entered: { readonly workspaceId: string; readonly done: (heard: Heard | undefined) => void } | undefined;
@@ -23,9 +40,7 @@ const turnOfRequest = perRequest((signal) => {
     entered = undefined;
     done(answer);
     if (answer !== undefined) {
-      const line = answer === "counts" ? workspaceId : strangers;
-      standIn(line);
-      movePlaceTo(line);
+      waitIn(answer === "counts" ? workspaceId : strangers);
     }
   };
   return {
@@ -51,8 +66,7 @@ const turnOfRequest = perRequest((signal) => {
         return false;
       }
       entered = { workspaceId: caller.workspaceId, done };
-      standIn(queue, performance.now() - began);
-      movePlaceTo(queue);
+      waitIn(queue, performance.now() - began);
       return true;
     },
     heard,

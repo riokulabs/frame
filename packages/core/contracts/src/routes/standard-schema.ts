@@ -20,3 +20,12 @@ export interface StandardSchema<Output = unknown> {
 
 /** What comes out of a schema, which may be something else than what went in. */
 export type OutputOf<Schema extends StandardSchema> = NonNullable<Schema["~standard"]["types"]>["output"];
+
+/** A body that nobody checks. Only a route for signed messages can have it: somebody whom the app trusts wrote it. */
+export interface Unchecked<Body = unknown> extends StandardSchema<Body> {
+  readonly isUnchecked: true;
+}
+export const unchecked = <Body>(): Unchecked<Body> => ({
+  isUnchecked: true,
+  "~standard": { version: 1, vendor: "unchecked", validate: (value) => ({ value: value as Body }) },
+});

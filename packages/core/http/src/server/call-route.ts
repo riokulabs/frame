@@ -104,7 +104,8 @@ function requestFor(
 ): RouteRequest {
   const { exchange } = running;
   const { bytes, json } = bodyOf(exchange.incoming, limits, () => exchange.goOn());
-  const { "content-length": length, "transfer-encoding": pieces, "idempotency-key": given } = exchange.incoming.headers;
+  const { headers } = exchange.incoming;
+  const { "content-length": length, "transfer-encoding": pieces, "idempotency-key": given } = headers;
   const key = Array.isArray(given) ? given[0] : given; // The server refuses a request that has it twice.
   return {
     query,
@@ -123,6 +124,11 @@ function requestFor(
       const read = method === "GET" || method === "HEAD" ? undefined : await outcomeOf(bytes());
       return read !== undefined && ("failure" in read || read.value.length > 0);
     },
+    header(name) {
+      const value = Object.hasOwn(headers, name) ? headers[name] : undefined;
+      return Array.isArray(value) ? value.join(", ") : value;
+    },
+    bytes: () => outcomeOf(bytes()),
     json: () => outcomeOf(json()),
   };
 }
