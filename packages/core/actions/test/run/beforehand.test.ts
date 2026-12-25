@@ -26,3 +26,19 @@ test("whoever leaves before the action begins ends it with their reason, and not
     assert.deepEqual([reports, data.begun], [[], 0], step);
   }
 });
+
+test("the transaction of the first questions is over before the action begins its own", async () => {
+  const { unchecked, data } = appOf({ definitions: [look], there: [{ collection: "task", id: task }] });
+  const begunAtEnd: number[] = [];
+  const before: Beforehand = {
+    principals: async () => [{ kind: "member", member: "ana", roles: ["writer"] }],
+    ...{ answerOf: data.answerOf, missing: data.missing, read: data.read },
+    async end() {
+      await new Promise((goOn) => setImmediate(goOn)); // The database needs a moment for it.
+      begunAtEnd.push(data.begun);
+    },
+  };
+  const request = { workspaceId: "A", asker: ana, cause: "request", action: "task.look", input: { task } } as const;
+  assert.equal((await unchecked.runAction(request, before)).ok, true);
+  assert.deepEqual([begunAtEnd, data.begun], [[0], 1]);
+});
