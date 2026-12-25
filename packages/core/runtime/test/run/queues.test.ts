@@ -4,10 +4,10 @@ import { createHmac } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { type KnownCallers, knownCallers, sealSignIn } from "@unpublished/control-plane";
 import { roleStore } from "@unpublished/data";
-import { DatabaseError } from "@unpublished/database";
+import { DatabaseError, strangers } from "@unpublished/database";
 import { sealed } from "../../src/run/accounts.ts";
-import { countRequests } from "../../src/run/in-progress.ts";
-import { asStranger, enterQueue } from "../../src/run/queues.ts";
+import { type Counts, countRequests } from "../../src/run/in-progress.ts";
+import { asStranger, enterQueue, heardOfCaller } from "../../src/run/queues.ts";
 import { inRequest } from "../../src/run/request-context.ts";
 import { databaseForRequest } from "../../src/run/request-database.ts";
 import { byToken } from "../../src/run/serve.ts";
@@ -120,4 +120,31 @@ test("(S) a server remembers of a sign-in whether it has a member here, and that
     seen: [["a secret", "sign-in", undefined]],
     answer: "workspace.unavailable",
   });
+});
+
+test("(S) of those who wait for one secret, 20 count for its workspace, and any more for the strangers", async () => {
+  const lines: string[] = [];
+  const counts: Counts = {
+    begin(line) {
+      lines.push(line);
+      return { moveTo: () => {}, becomeStream: () => undefined, end: () => {} };
+    },
+  };
+  const entrance = { known: knownCallers(), counts };
+  const caller = { secret: tokenText, workspaceId, seal: "token" } as const;
+  const first = await entrance.known.enter(caller);
+  const others = Array.from({ length: 25 }, (_, index) =>
+    inRequest(
+      { number: String(index), signal: new AbortController().signal },
+      () => {},
+      () =>
+        asStranger(async () => {
+          await enterQueue(entrance, caller);
+          heardOfCaller("counts");
+        }),
+    ),
+  );
+  first.done("counts");
+  await Promise.all(others);
+  assert.deepEqual(lines, [...Array(20).fill(workspaceId), ...Array(5).fill(strangers)]);
 });

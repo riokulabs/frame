@@ -1,7 +1,7 @@
 // When the place of a request is free again, however the request ends.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { strangers } from "@unpublished/database";
+import { newSignIns, strangers } from "@unpublished/database";
 import { countRequests } from "../../src/run/in-progress.ts";
 import { inRequest } from "../../src/run/request-context.ts";
 import {
@@ -76,8 +76,8 @@ test("(S) after 2,000 requests that ended in every way, all places are free", as
     await ask(over, async () => {});
     await assert.rejects(ask(over, broken));
     await ask(over, async () => {
+      movePlaceTo(newSignIns);
       movePlaceTo("acme");
-      movePlaceTo("birch");
       assert.equal(beginStream(), true);
     });
     // The framework never answers this code again. Its request goes on without it, as `http` does when somebody leaves.

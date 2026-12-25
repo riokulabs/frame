@@ -1,5 +1,5 @@
 // Lets an edge answer one request, for the workspace and the asker that the checks found (RFC 36 rules 26 to 30 and 32).
-import type { EdgeContext, EdgeRequest, Failure, PluginCode } from "@unpublished/contracts";
+import type { EdgeAnswer, EdgeContext, EdgeRequest, Failure, PluginCode } from "@unpublished/contracts";
 import { checkAnswer, isStream, makeLinkTo, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
 import type { EdgeAddresses, Passed } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
@@ -89,7 +89,7 @@ export function makeCallEdge<Asker>({
       given = contextOf(edge.key, { workspaceId, asker, request: number });
       const context = contextFor(given, { state, running, failed, linkTo: makeLinkTo(passed.base) });
       const answer = await edge.answer(context, request);
-      await send(canBeSent(answer, running, mayStream) ? answer : failed({ code: "system.busy" }));
+      await send(sendable(answer, running, mayStream) ?? failed({ code: "system.busy" }));
     } catch (error) {
       const known = failureIn(given, error);
       if (known === undefined && !isGone(error, signal)) {
@@ -106,12 +106,14 @@ export function makeCallEdge<Asker>({
   };
 }
 
-/** A stream needs a place of its own. Nobody asks for one if the request has another answer already. */
-const canBeSent = (
-  { body }: Awaited<ReturnType<Edge["answer"]>>,
+/** Nothing for a stream that has no place. Nobody asks for one if the request has another answer already. */
+function sendable(
+  answer: EdgeAnswer,
   { isBrokenOff }: RunningRequest,
   mayStream: (() => boolean) | undefined,
-): boolean => !isStream(body) || isBrokenOff || mayStream?.() !== false;
+): EdgeAnswer | undefined {
+  return isStream(answer.body) && !isBrokenOff && mayStream?.() === false ? undefined : answer;
+}
 
 interface Own extends Pick<EdgeContext, "failed" | "linkTo"> {
   readonly state: { readonly isOver: boolean };

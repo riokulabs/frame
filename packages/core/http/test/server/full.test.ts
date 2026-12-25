@@ -15,7 +15,11 @@ test("(S) without a place, no code runs and no body is read, and `/.ready` answe
   const { ask, server } = await open(t, { edges: [edge], mayBegin: () => false, whyRefused: () => full });
   server.running();
   // It promises a body and never sends it. Whoever waited for that would not answer.
-  const { status, headers, body } = await ask("POST /w/acme/api/ping", [ada, "Origin: https://app.example", "Content-Length: 900"]);
+  const { status, headers, body } = await ask("POST /w/acme/api/ping", [
+    ada,
+    "Origin: https://app.example",
+    "Content-Length: 900",
+  ]);
   const { code, limit, retry } = JSON.parse(body);
   assert.deepEqual([status, code, limit, retry, ran], [429, "limit.exceeded", "core.requestsAtOnce", true, 0]);
   assert.match(headers["retry-after"] ?? "", /^[1-5]$/u);
