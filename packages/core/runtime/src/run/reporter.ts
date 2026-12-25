@@ -13,6 +13,7 @@ import {
   type WindowLog,
 } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import { loggedRoute } from "./logged-route.ts";
 import { releaseOf } from "./release.ts";
 import { type FixOf, report, runningInWords, sayResting, sayWaiting, type Warning, write } from "./report.ts";
 
@@ -72,7 +73,9 @@ async function logOptionsFor({
     action: new Set(actions.catalog.map(({ name }) => name)),
     job: new Set<string>(),
     plugin: new Set(app.plugins.map(({ key }) => key)),
-    route: new Set(entries.entries.flatMap(({ kind, name }) => (kind === "route" ? [name] : []))),
+    route: new Set(
+      entries.entries.flatMap(({ kind, name, file }) => (kind === "route" ? [loggedRoute({ name, file }, app)] : [])),
+    ),
   };
   return { options: { release, names }, warnings: warning === undefined ? [] : [warning] };
 }

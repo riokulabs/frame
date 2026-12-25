@@ -8,12 +8,13 @@ import type { ShownError } from "../observe/observe.ts";
 import { tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { failureOf, reached } from "./edge-context.ts";
+import { loggedRoute } from "./logged-route.ts";
 import type { OpenedDatabase } from "./open.ts";
 import type { KnownCause } from "./reporter.ts";
 import { databaseForRequest, RequestEnded } from "./request-database.ts";
 
 export interface RouteFailure {
-  /** The method and the address, as its author wrote them. */
+  /** As the log names it. */
   readonly route: string;
   readonly error: ShownError;
   readonly known?: KnownCause;
@@ -38,7 +39,13 @@ export function findRouteIn(
     }
     return {
       isOpen: found.route.isOpen,
-      begin: () => callFor(found, { ...options, collections, records: recordsFor?.() }),
+      begin: () =>
+        callFor(found, {
+          ...options,
+          collections,
+          nameInLog: loggedRoute(found.route, app.app),
+          records: recordsFor?.(),
+        }),
     };
   };
 }
@@ -65,11 +72,12 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
 
 interface CallOptions extends RouteOptions {
   readonly collections: readonly string[];
+  readonly nameInLog: string;
   /** Absent for an app without a database. It has no members, so only open routes get as far as this. */
   readonly records: RequestRecords | undefined;
 }
 
-function callFor(found: FoundRoute, { collections, records, show, report }: CallOptions): RouteCall<Asker> {
+function callFor(found: FoundRoute, { collections, nameInLog, records, show, report }: CallOptions): RouteCall<Asker> {
   let hasEnded = false;
   return {
     async memberOf(user, workspaceId) {
@@ -84,14 +92,13 @@ function callFor(found: FoundRoute, { collections, records, show, report }: Call
         const caller = member && records && callerOf(member, records.store);
         return await runRoute(found, { collections, ...(caller && { caller }) });
       } catch (error) {
-        const refusal = error instanceof RouteRefusal ? error : undefined;
-        const failure: Failure | undefined = refusal?.failure ?? failureOf(error);
+        const { failure, isFault, known } = whatFailed(error);
         // Its code went on after the caller had left. That is no mistake, unless it used the data of another request.
         const isLate = hasEnded && error instanceof RequestEnded;
-        if (!isLate && (failure === undefined || refusal?.isFaultOfRoute)) {
-          report({ route: found.route.name, error: show(error), ...(refusal && { known: readsWithoutRights }) });
+        if (isFault && !isLate) {
+          report({ route: nameInLog, error: show(error), ...(known && { known }) });
         }
-        return { failure: failure ?? { code: "system.unexpected" } };
+        return { failure };
       }
     },
     end() {
@@ -99,6 +106,23 @@ function callFor(found: FoundRoute, { collections, records, show, report }: Call
       records?.end();
     },
   };
+}
+
+interface Failed {
+  /** What the caller hears. */
+  readonly failure: Failure;
+  /** The author of the route has to change something, so the log says it. */
+  readonly isFault: boolean;
+  readonly known?: KnownCause;
+}
+
+function whatFailed(error: unknown): Failed {
+  if (error instanceof RouteRefusal) {
+    const { failure, isFaultOfRoute } = error;
+    return { failure, isFault: isFaultOfRoute, ...(isFaultOfRoute && { known: readsWithoutRights }) };
+  }
+  const failure = failureOf(error);
+  return { failure: failure ?? { code: "system.unexpected" }, isFault: failure === undefined };
 }
 
 function callerOf({ workspaceId, asker }: RouteMember<Asker>, store: RequestRecords["store"]): RouteCaller {
