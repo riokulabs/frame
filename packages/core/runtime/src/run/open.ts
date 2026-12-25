@@ -5,6 +5,7 @@ import { ListElsewhereError, makeDefaultWorkspace } from "@unpublished/control-p
 import { makeTokenStore, readTokenKey, type TokenStore } from "@unpublished/data";
 import {
   announce,
+  type ConnectionsFound,
   clockOf,
   type Database,
   type DatabaseClock,
@@ -16,6 +17,7 @@ import {
   type NightProblem,
   openDatabase,
   openDirectory,
+  type ProcessAbout,
   type SignsOfLife,
   startNightlyWork,
   startSigns,
@@ -65,14 +67,27 @@ export interface Attempts {
   giveUp(): Promise<void>;
 }
 
+/** What the app says of itself, and what it wants to hear. */
+export interface OpenWatch {
+  readonly about?: ProcessAbout;
+  readonly onSignFailure?: (code: string) => void;
+  readonly onNightProblem?: (problem: NightProblem) => void;
+  readonly onSlowClock?: (tookMs: number) => void;
+  readonly onManyConnections?: (found: ConnectionsFound) => void;
+}
+
 /** To open the database, and to say that this release uses it. */
 export function attemptsToOpen(
   options: AppDatabase,
   history: History,
   keys: AppKeys,
-  onSignFailure: (code: string) => void = () => {},
-  onNightProblem: (problem: NightProblem) => void = () => {},
-  onSlowClock: (tookMs: number) => void = () => {},
+  {
+    about,
+    onSignFailure = () => {},
+    onNightProblem = () => {},
+    onSlowClock = () => {},
+    onManyConnections,
+  }: OpenWatch = {},
 ): Attempts {
   const processId = randomUUID();
   let opening: Promise<Database> | undefined;
@@ -88,13 +103,17 @@ export function attemptsToOpen(
           opening = undefined;
           throw error;
         });
-        announcing = announce(database, history, processId);
+        announcing = announce(database, history, processId, about);
         await announcing;
         clock ??= clockOf(database, onSlowClock);
         if (!clock.isRight) {
           await clock.start(); // Once: the next attempt has the time already.
         }
-        signs ??= startSigns(database, { history, processId, onFailure: onSignFailure, clock });
+        signs ??= startSigns(database, {
+          ...{ history, processId, onFailure: onSignFailure, clock },
+          ...(about && { about }),
+          ...(onManyConnections && { onManyConnections }),
+        });
         const problem = await fits(database, history);
         if (problem !== undefined) {
           return { ok: false, problem };

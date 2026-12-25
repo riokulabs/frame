@@ -30,6 +30,7 @@ function entriesIn(mode: string) {
   reporter.nightProblem({ work: "months", reason: "held", code: "database.failed", months: 2 });
   reporter.nightProblem({ work: "old_keys", reason: "not_allowed", code: "database.failed" });
   reporter.slowClock(700.4);
+  reporter.manyConnections({ together: 110, allowed: 97 });
   reporter.releaseTooOld({ ...waiting, code: "migration.release_too_old" } as never);
   reporter.unknownSender();
   return entries;
@@ -57,6 +58,10 @@ const all = [
     ...{ values: { reason: "not_allowed" }, error: { code: "database.failed", at: "not known" } },
   },
   { level: "warn", event: "database.slow_clock", release: "1", values: { duration_ms: 700 } },
+  {
+    ...{ level: "warn", event: "database.many_connections", release: "1" },
+    values: { connections: 110, allowed: 97 },
+  },
   { level: "error", event: "app.release_too_old", release: "1" },
   { level: "error", event: "server.sender_unknown", release: "1" },
 ];

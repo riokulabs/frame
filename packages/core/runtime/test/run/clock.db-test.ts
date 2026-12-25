@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import { request } from "node:http";
+import { hostname } from "node:os";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, known, started } from "../support/app-with-rest.ts";
@@ -131,4 +132,9 @@ test("(S) after a jump of the clock, nobody gets an answer by a wrong time while
   assert.equal((await create("third")).status, 201);
   const { json: counts } = await later();
   assert.deepEqual([counts.before, counts.after, (await message(1)).status], [2, 0, 200]);
+});
+
+test("a server that starts tells the database what its computer is called", async (t) => {
+  const { hasSent } = await started(t, undefined, { HOOK_SECRET: secret }, files);
+  assert.ok(hasSent(hostname()));
 });

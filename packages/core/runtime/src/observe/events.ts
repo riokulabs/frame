@@ -59,6 +59,11 @@ export const events = {
    * times of this server can be wrong by half of `duration_ms`.
    */
   "database.slow_clock": { level: "warn", values: { duration_ms: "integer" } },
+  /**
+   * All running processes of the app together may open more connections than the database allows, so some would get none.
+   * Once, and again when it has become worse.
+   */
+  "database.many_connections": { level: "warn", values: { connections: "integer", allowed: "integer" } },
   /** The database was changed for a newer release, so the app stops. */
   "app.release_too_old": { level: "error" },
   /** Somebody recorded what nobody had stated. */
