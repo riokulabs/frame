@@ -10,7 +10,7 @@ import { describedOf } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
-import { inTry, nameRequest } from "./request-context.ts";
+import { inOwnContext, nameRequest } from "./request-context.ts";
 
 type Ways = Pick<ServerOptions<Asker>, "edges" | "find" | "memberOf" | "contextOf">;
 type At = Parameters<Ways["contextOf"]>[1];
@@ -42,7 +42,7 @@ export function edgesOf(app: PreparedApp, open: OpenedDatabase | undefined, repo
   const { database, workspaceId, markKeys, tokens } = open;
   const { principalsOf } = roleStore;
   const parts = partsOn(database, app, tablesFor(app, app.database.engine), {
-    ...{ principalsOf, report, markKeys, tokens, inTry },
+    ...{ principalsOf, report, markKeys, tokens, inOwnContext },
   });
   // Once for each edge: it may keep what it makes of this.
   const described = new Map(
