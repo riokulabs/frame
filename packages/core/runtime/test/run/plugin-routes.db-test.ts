@@ -83,7 +83,8 @@ const files = {
     const namesIn = (data, name) => tried(async () => (await data[name].find({ sort: ["name"] })).records.map((one) => one.name));
     export const reports = service("reports", ({ data }) => ({ invoices: () => namesIn(data, "invoice") }));
     export const counter = singleton("counter", { create: () => ({ count: 0 }) });
-    const found = load("found", { params: ["from", "record"], get: ({ params, data }) => data[params.from].get(params.record) });
+    const found = load("found", { params: ["from", "record"], get: async ({ params, data }) =>
+      [(await data[params.from].get(params.record)).name, typeof data.invoice.create] });
     let inHook;
     const renamed = async (data, invoice, name) => {
       await data.invoice.get(invoice, { lock: true });
@@ -117,7 +118,7 @@ const files = {
         handle: ({ body, data }) => renamed(data, body.id, "Paid") }),
       route("POST /survey/questions", { action: "survey.note.ask", writes: [], handle: () => ["asked"] }),
       route("POST /survey/loaded/:from/:record", { action: "survey.note.look", writes: ["invoice"], load: [found],
-        handle: ({ found }) => [found.name] }),
+        handle: ({ found, data }) => [...found, typeof data.invoice.create] }),
       route("POST /survey/messages", {
         from: signed(signature({ header: "X-Survey", encoding: "hex" }), { secret: "setting:webhookSecret" }),
         body: unchecked(), once: ({ body }) => body.id, runsAs: "survey.system", action: "survey.note.receive", writes: ["invoice"],
@@ -253,9 +254,9 @@ test("(S) nor does it do more than its caller may, unless it runs as the plugin,
   assert.equal((await change(kim, "invoices", own)).status, 200);
   assert.equal((await change(kim, "payments", first)).status, 200);
   assert.deepEqual(await saved(), { names: ["Harbor", "Changed", "Paid"], commits: before.commits + 2 });
-  // The same for what such a route loads. The plugin may not read projects, and Kim only her own invoice.
+  // The same for what such a route loads, which only reads. The plugin may not read projects, and Kim only her own invoice.
   const loaded = (as: string, record: string) => send("POST", `/survey/loaded/${record}`, { as });
-  assert.deepEqual((await loaded(kim, `invoice/${own}`)).json, ["Changed"]);
+  assert.deepEqual((await loaded(kim, `invoice/${own}`)).json, ["Changed", "undefined", "function"]);
   assert.deepEqual(codeOf(await loaded(kim, `invoice/${first}`)), [404, "data.not_found"]);
   assert.deepEqual(codeOf(await loaded(ana, `project/${project}`)), [404, "data.not_found"]);
   // Also one that writes nothing asks for the right.
