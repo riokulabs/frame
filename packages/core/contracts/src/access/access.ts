@@ -15,7 +15,6 @@ export {
   type RestrictionRule,
   type Role,
   type RoleRule,
-  watchRules,
 } from "./define.ts";
 export {
   type AttributeValue,

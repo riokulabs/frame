@@ -93,7 +93,9 @@ function unknownRoles({ name, file, roles = [] }: KnownRoute, known: readonly st
         message: `The route ${safeText(name)} is for the role ${safeValue(role)}, and the app has no such role.`,
         where: [safeText(file)],
         fix:
-          close === undefined ? "name a role that stands in access/." : `write ${safeValue(close)} if you mean that.`,
+          close === undefined
+            ? "name a role that the app defines with defineRole."
+            : `write ${safeValue(close)} if you mean that.`,
       };
     });
 }

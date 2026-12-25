@@ -39,7 +39,7 @@ async function toldBy(app: string): Promise<string[]> {
 
 test("RFC 26 rules 23 and 24: each step, each plugin and each file is told before it runs", async () => {
   const action =
-    'export const a = { name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };';
+    'export const a = { kind: "action", name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };';
   const app = await appWith({
     ...files,
     ...pluginOf("mail", `${says("mail")} export default { key: "mail" };`),

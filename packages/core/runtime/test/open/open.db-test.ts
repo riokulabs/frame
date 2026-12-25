@@ -220,7 +220,7 @@ test("an app that cannot open leaves no connection open", async () => {
 
 test("an app with a hook that cannot run yet does not open, and leaves no connection open", async () => {
   const app = await prepared();
-  const hook = { id: "app.named", on: "team.create", at: "inside", run: async () => {} };
+  const hook = { kind: "hook", id: "app.named", on: "team.create", at: "inside", run: async () => {} };
   const options = optionsFor({ postgres: "postgres", mariadb: "mysql" }[server.engine]);
   await assert.rejects(openApp({ ...app, hooks: [{ owner: "app", place: "hooks/team.ts", hook }] }, options), {
     message:
@@ -239,7 +239,7 @@ test("RFC 23 rules 20 and 23: a hook before an action reads a record, changes th
     }
     return first.id === "" ? undefined : { input: { name: `After ${(await ctx.data.team.get(first.id))["name"]}` } };
   };
-  const hook = { id: "app.named", on: "team.create", at: "before", run };
+  const hook = { kind: "hook", id: "app.named", on: "team.create", at: "before", run };
   const { runner, teams } = await opened(t, { ...app, hooks: [{ owner: "app", place: "hooks/team.ts", hook }] });
   const create = (name: string) => runner.runAction(ask("team.create", { name }));
   const made = await create("Day");

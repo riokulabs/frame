@@ -59,7 +59,7 @@ const files = {
       console.log("waiting"); await new Promise((goOn) => process.once("goOn" as never, goOn)); throw new Error("fault"); });`,
   "hooks/ticket.ts": `import { lost, late } from "../lib/kinds.ts";
     const before = (name: string, run: (ctx: any, call: any) => unknown, more = {}) => (
-      { id: \`app.\${name}\`, on: \`ticket.\${name}\`, at: "before", run, ...more });
+      { kind: "hook", id: \`app.\${name}\`, on: \`ticket.\${name}\`, at: "before", run, ...more });
     const forgets = () => lost("mistake", undefined);
     export const [hooked, create] = ["hooked", "create"].map((name) => before(name, forgets));
     export const optional = before("optional", forgets, { optional: true });

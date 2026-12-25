@@ -7,7 +7,8 @@ import { prepareApp } from "@unpublished/runtime";
 import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
-const imports = 'import { defineAction, defineHook } from "@unpublished/contracts";';
+const imports =
+  'import { allow, defineAction, defineAttribute, defineHook, defineRestriction, defineRole } from "@unpublished/contracts";';
 const hook = (id: string) => `defineHook("${id}", { on: "crm.deal.close", at: "inside", async run() {} })`;
 const action = (name: string) =>
   `defineAction("${name}", { summary: "x", input: {}, output: {}, risk: "low", async run() { return {}; } })`;
@@ -23,13 +24,13 @@ async function problemsOf(files: Readonly<Record<string, string>>, environment =
   const outcome = await prepareApp(await migrated(folder), { ...address, ...environment });
   return outcome.ok ? [] : outcome.problems;
 }
-const lost = (file: string, kind: "action" | "hook", name?: string) => ({
-  ...(kind === "hook"
-    ? { code: "action.invalid_hook" }
-    : { code: "action.invalid_definition", actions: name === undefined ? [] : [name] }),
-  message: `This file defines the ${kind}${name === undefined ? "" : ` "${name}"`}, and no file in ${kind}s/ exports it.`,
+const lost = (file: string, kind: string, name?: string) => ({
+  ...(kind === "action"
+    ? { code: "action.invalid_definition", actions: name === undefined ? [] : [name] }
+    : { code: kind === "hook" ? "action.invalid_hook" : "access.invalid_rule" }),
+  message: `This file defines the ${kind}${name === undefined ? "" : ` "${name}"`}, and no file exports it, so it would have no effect.`,
   where: [file],
-  fix: `export it from a file in ${kind}s/, or take it out. What several of them share is a plain object or a function, and no finished definition.`,
+  fix: "export it from a file in actions/, hooks/, jobs/, access/ or routes/, or take it out. What several of them share is a plain object or a function, and no finished definition.",
 });
 
 test("RFC 20 rule 15: what a file defines and nobody exports is named, beside the other mistakes", async () => {
@@ -40,7 +41,7 @@ test("RFC 20 rule 15: what a file defines and nobody exports is named, beside th
       defineHook(undefined as never, 5 as never);`,
   };
   const [first, ...others] = await problemsOf(files);
-  assert.deepEqual(first?.where, ["actions/b.ts: actions[1]"]);
+  assert.deepEqual(first?.where, ["actions/b.ts"]);
   assert.deepEqual(others, [
     lost("actions/a.ts", "action", "ticket.late"),
     lost("hooks/a.ts", "hook", "app.guard"),
@@ -65,23 +66,31 @@ test("RFC 20 rule 15: a shared file counts too, and what any file exports is not
   // Loaded first by a file in actions/, and exported by the one in hooks/.
   const reply = `import "../hooks/b.ts"; export const reply = ${action("ticket.reply")};`;
   assert.deepEqual(await problemsOf({ "actions/a.ts": reply, "hooks/b.ts": `export const b = ${hook("app.b")};` }), []);
-  // The same one from two files stands there twice, and is not lost.
+  // The same one from two files is there once, and is not lost.
   const twice = { "hooks/a.ts": `export const a = ${hook("app.a")};`, "hooks/b.ts": 'export { a } from "./a.ts";' };
-  assert.deepEqual(
-    (await problemsOf(twice)).filter(({ message }) => message.includes("exports it")),
-    [],
-  );
+  assert.deepEqual(await problemsOf(twice), []);
 });
 
-test("RFC 20 rule 15: a hook in actions/ and an action in hooks/ are named as what they are, and not as lost", async () => {
-  const problems = await problemsOf({
-    "actions/a.ts": `export const ask = ${hook("app.ask")};`,
-    "hooks/a.ts": `export const reply = ${action("ticket.reply")};`,
-  });
-  assert.ok(problems.length > 0);
+test("(S) a rule that no file exports stops the start, whichever file loads it first, beside the mistakes of others", async () => {
+  const files = {
+    "actions/a.ts": `import "../access/a.ts"; export const reply = ${action("ticket.reply")};`,
+    "access/a.ts": `export const wrong = defineRole("agent", { grants: [allow("nothing.read")] });
+      defineRestriction("ticket.delete", { must: ({ record }) => record.name.isSet(), message: "No" });
+      defineRole("lead", { grants: [] });
+      defineAttribute("teams", { from: "ticket", where: ({ record }) => record.name.isSet() });`,
+  };
+  const [first, second, third, ...others] = await problemsOf(files);
   assert.deepEqual(
-    problems.filter(({ message }) => message.includes("exports it")),
-    [],
+    [first, second, third],
+    [
+      lost("actions/a.ts", "restriction", "ticket.delete"),
+      lost("actions/a.ts", "role", "lead"),
+      lost("actions/a.ts", "attribute", "teams"),
+    ],
+  );
+  assert.deepEqual(
+    others.map(({ where }) => where),
+    [["access/a.ts: wrong: grants[0].right"]],
   );
 });
 

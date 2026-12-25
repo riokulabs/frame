@@ -9,6 +9,7 @@ import {
   inside,
   isPlain,
   type makeCatalog,
+  markOf,
   Report,
   readFields,
   readObject,
@@ -85,6 +86,7 @@ function formsFor(owner: string) {
     runsAs: { expected: "the name of a role", fits: (value) => typeof value === "string" },
     tries: wholeTo(mostTries, ""),
     tryFor: wholeTo(mostSeconds, ", in seconds"),
+    kind: markOf("job"),
   } satisfies Record<string, Form>;
 }
 

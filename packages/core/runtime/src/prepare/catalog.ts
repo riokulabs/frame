@@ -22,6 +22,7 @@ import { type JobProblem, type KnownJob, makeJobs } from "@unpublished/jobs";
 import type { ReadApp } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
 import type { OwnCode } from "./own-code.ts";
+import { withoutEffect } from "./without-effect.ts";
 
 export interface Catalog {
   readonly actions: Actions;
@@ -63,11 +64,10 @@ export function catalogOf(
   { config, plugins }: ReadApp,
   loaded: Pick<LoadedApp, "plugins" | "holdsSecret">,
 ): { ok: true; value: Catalog } | NoCatalog {
-  const { definitions, places, exports, hooks: ownHooks } = own;
   const codeOf = new Map(loaded.plugins.map(({ name, code }) => [name, code]));
   const others = Object.keys(config.mayWrite ?? {}).filter((name) => plugins.every((plugin) => plugin.name !== name));
   const authors: Author[] = [
-    { owner: "app", definitions: definitions.map(readOnce), places, exports },
+    ownOf(own, "action"),
     ...plugins.map(({ name, key }) => ({
       ...{ owner: key, package: name, definitions: definitionsIn(codeOf.get(name), "actions") },
       mayWrite: allowedFor(config.mayWrite, name),
@@ -77,7 +77,7 @@ export function catalogOf(
   const jobs = makeJobs(
     model,
     [
-      { owner: "app", ...own.jobs, definitions: own.jobs.definitions.map(readOnce) },
+      ownOf(own, "job"),
       ...plugins.map(({ name, key }) => ({
         owner: key,
         package: name,
@@ -87,17 +87,18 @@ export function catalogOf(
     loaded.holdsSecret,
   );
   const made = makeCatalog(model, authors, loaded.holdsSecret, jobs.names);
-  const lost = lostIn(own, loaded.holdsSecret);
-  if (!made.ok || !jobs.ok || lost.length > 0) {
-    const problems = [...(made.ok ? [] : made.problems), ...(jobs.ok ? [] : jobs.problems), ...lost];
+  const useless = withoutEffect(own, loaded.holdsSecret);
+  if (!made.ok || !jobs.ok || useless.areNamesMissing) {
+    const problems = [...(made.ok ? [] : made.problems), ...(jobs.ok ? [] : jobs.problems), ...useless.problems];
     const asked =
-      jobs.ok && lost.length === 0
+      jobs.ok && !useless.areNamesMissing
         ? makeCatalog(model, withEveryYes(model, authors), loaded.holdsSecret, jobs.names)
         : undefined;
     return { ok: false, problems, ...(asked?.ok === true ? { withEveryYes: asked.actions.catalog } : {}) };
   }
+  const ofApp = ownOf(own, "hook");
   const hooks: OwnedHook[] = [
-    ...ownHooks.map(({ place, hook }) => ({ owner: "app", place, hook: readOnce(hook) })),
+    ...ofApp.definitions.map((hook, index) => ({ owner: "app", place: ofApp.places[index] ?? "", hook })),
     ...plugins.flatMap(({ name, key }) =>
       definitionsIn(codeOf.get(name), "hooks").map((hook) => ({
         ...{ owner: key, package: name, mayWrite: allowedFor(config.mayWrite, name), hook },
@@ -111,7 +112,7 @@ export function catalogOf(
     ...otherHooks(plugin, hooks, holdsSecret),
   ]);
   if (problems.length > 0) {
-    return { ok: false, problems };
+    return { ok: false, problems: [...problems, ...useless.problems] };
   }
   const checked = checkHooks({
     model,
@@ -121,7 +122,10 @@ export function catalogOf(
     holdsSecret: loaded.holdsSecret,
   });
   if (!checked.ok) {
-    return checked;
+    return { ok: false, problems: [...checked.problems, ...useless.problems] };
+  }
+  if (useless.problems.length > 0) {
+    return { ok: false, problems: useless.problems, withEveryYes: made.actions.catalog };
   }
   // `makeCatalog` has checked the form of each, and that no name stands twice.
   const all = authors.flatMap((author) => author.definitions as readonly ActionDefinition[]);
@@ -132,30 +136,19 @@ export function catalogOf(
 const withEveryYes = ({ collections, core }: Model, authors: readonly Author[]): Author[] =>
   authors.map((author) => ({ ...author, mayWrite: [...collections, ...core].map(({ name }) => name) }));
 
-/** What was defined and no file exports has no effect. Nobody would notice that (RFC 20 rule 15). */
-function lostIn(
-  { defined, exported }: OwnCode,
-  holdsSecret: LoadedApp["holdsSecret"],
-): (ActionProblem | HookProblem | JobProblem | EntryProblem)[] {
-  return defined
-    .filter(({ definition }) => !exported.has(definition))
-    .map(({ kind, name, file }) => {
-      const shown = typeof name === "string" && !holdsSecret(name) ? [name] : [];
-      const problem = {
-        message: `This file defines the ${[kind, ...shown.map(safeValue)].join(" ")}, and no file in ${kind}s/ exports it.`,
-        where: [safeText(file)],
-        fix: `export it from a file in ${kind}s/, or take it out. What several of them share is a plain object or a function, and no finished definition.`,
-      };
-      if (kind === "action") {
-        return { code: "action.invalid_definition", actions: shown, ...problem };
-      }
-      const codes = { hook: "action.invalid_hook", job: "job.invalid_definition", route: "route.invalid" } as const;
-      return { code: codes[kind], ...problem };
-    });
+/** What the files of the app bring of this kind. */
+function ownOf({ entries }: OwnCode, kind: string) {
+  const own = entries.filter((entry) => entry.kind === kind);
+  return {
+    owner: "app",
+    definitions: own.map(({ definition }) => readOnce(definition)),
+    places: own.map(({ file }) => file),
+    exports: own.map(({ exportedAs }) => exportedAs),
+  };
 }
 
 /** Runs no code of the plugin: a getter counts as nothing. */
-export const storedValue = (holder: object, name: string | number): unknown =>
+const storedValue = (holder: object, name: string | number): unknown =>
   Object.getOwnPropertyDescriptor(holder, name)?.value;
 
 /** A list of its own, so that the plugin cannot change it any more. */

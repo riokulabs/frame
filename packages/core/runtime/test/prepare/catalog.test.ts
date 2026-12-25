@@ -13,7 +13,7 @@ interface Plugin {
 }
 
 const define =
-  'const define = (name, writes) => ({ name, summary: "Does it.", input: {}, output: {}, risk: "low", writes, run: () => name });';
+  'const define = (name, writes) => ({ kind: "action", name, summary: "Does it.", input: {}, output: {}, risk: "low", writes, run: () => name });';
 
 const noteOf = (key: string) => ({
   ...{ format: 1, id: "col_note", name: `${key}.note`, plural: "notes", scope: "workspace" },

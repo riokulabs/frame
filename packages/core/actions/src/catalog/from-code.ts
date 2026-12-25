@@ -6,7 +6,7 @@ import { isLevel, type RiskFunction } from "../risk.ts";
 import { chooseAnother, fieldNameForm, isFieldName, isReserved, type ReadField, readFields } from "./fields.ts";
 import { stateSettings } from "./from-schema.ts";
 import { definitionPlace, inside, type Place } from "./place.ts";
-import { entriesOf, type Form, Report, readList, readObject } from "./read-object.ts";
+import { entriesOf, type Form, markOf, Report, readList, readObject } from "./read-object.ts";
 
 export interface Author {
   /** `app`, or the key of a plugin. */
@@ -80,6 +80,7 @@ const entries = {
   emits: list,
   later: list,
   runsAs: { expected: "the name of a role", fits: text.fits },
+  kind: markOf("action"),
 } satisfies Record<string, Form>;
 
 /** The place says only which definition it is, so the message says what was written, and in which export. */
@@ -140,7 +141,7 @@ function read(author: Author, index: number, definition: unknown): Draft {
     const shown = safeValue(isActionName(inner) ? inner : "ticket.reply");
     report.refuse(at("name"), "is missing", `write it first, before the object: defineAction(${shown}, { ... })`);
   } else if (given === undefined && own?.has("on") === true && own.has("at")) {
-    const fix = author.places === undefined ? 'put it in "hooks" of the plugin' : "move it to a file in hooks/";
+    const fix = author.places === undefined ? 'put it in "hooks" of the plugin' : "write it with defineHook";
     report.refuse(place, "has the form of a hook", fix);
   } else if (isPlain(definition)) {
     good = readObject(report, place, definition, { ...entries, name: nameForm(author.exports?.[index]) });
@@ -151,8 +152,8 @@ function read(author: Author, index: number, definition: unknown): Draft {
     } else {
       report.found.push({
         ...{ code: "action.invalid_definition", actions: [], places: [place] },
-        message: `The export ${safeText(exported)} is no action, and a file in actions/ may export nothing else.`,
-        fix: "write what defineAction gives, or move it to a file outside of actions/.",
+        message: `The export ${safeText(exported)} is no action.`,
+        fix: "write what defineAction gives.",
       });
     }
   }

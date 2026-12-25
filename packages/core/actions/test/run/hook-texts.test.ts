@@ -159,14 +159,14 @@ for (const [name, [wrong, expected, repaired]] of Object.entries(cases)) {
 test("RFC 23 rule 17, T3: a hook among the actions and an action among the hooks are one problem each", () => {
   const action = defineAction("ticket.reply", least as never);
   const inHooks = "The hook has the form of an action.";
-  assert.deepEqual(told(action), [["hooks/guard.ts: hooks[0]", inHooks, "move it to a file in actions/."]]);
+  assert.deepEqual(told(action), [["hooks/guard.ts: hooks[0]", inHooks, "write it with defineAction."]]);
   assert.deepEqual(told(action, "legal"), [
     ["legal (@kite/legal): hooks[0]", inHooks, 'put it in "actions" of the plugin.'],
   ]);
   const authors: readonly [Author, Told][] = [
     [
       { owner: "app", definitions: [good], places: ["actions/guard.ts"], exports: ["guard"] },
-      ["actions/guard.ts: actions[0]", "The definition has the form of a hook.", "move it to a file in hooks/."],
+      ["actions/guard.ts: actions[0]", "The definition has the form of a hook.", "write it with defineHook."],
     ],
     [
       { owner: "legal", package: "@kite/legal", definitions: [{ ...good, id: "legal.guard" }] },

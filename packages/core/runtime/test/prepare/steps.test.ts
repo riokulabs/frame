@@ -54,7 +54,7 @@ test("RFC 20 rule 1: a mistake in one step keeps only those from running that ne
     fields: [{ id: "fld_text", name: "text", type: "text", personal: false }],
   };
   const twice =
-    'export const a = { name: "ticket.close", summary: "x", input: {}, output: {}, risk: "low", run() {} };';
+    'export const a = { kind: "action", name: "ticket.close", summary: "x", input: {}, output: {}, risk: "low", run() {} };';
   const steps = {
     app: [{ "app.config.json": { app: "helpdesk", plugins: [], unknown: true } }, "app.invalid_config"],
     schema: [{ "schema/ticket.json": "[]" }, "schema.invalid_value"],
@@ -63,7 +63,7 @@ test("RFC 20 rule 1: a mistake in one step keeps only those from running that ne
     code: [{ "actions/a.js": 'throw new Error("no");' }, "app.load_failed"],
     tables: [{ "schema/note.json": noTable }, "database.unsupported_collection"],
     actions: [{ "actions/a.js": twice }, "action.duplicate_name"],
-    access: [{ "access/a.js": "export const a = 7;" }, "access.invalid_rule"],
+    access: [{ "access/a.js": 'export const a = { kind: "role", name: "a" };' }, "access.invalid_rule"],
   } as const;
   const notRun: Record<string, unknown> = {};
   for (const [step, [files, code]] of Object.entries(steps)) {
@@ -105,7 +105,7 @@ test("RFC 20 rule 52: prepareApp and readModel write no file and print nothing",
   const app = await appWith({
     ...{ ...example, ...esModule, ...plugin('export default { key: "mail" };') },
     "actions/reply.js":
-      'export const a = { name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };',
+      'export const a = { kind: "action", name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };',
   });
   const list = () =>
     ["", ...readdirSync(app, { recursive: true, encoding: "utf8" }).sort()].map((path) => {

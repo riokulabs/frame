@@ -30,7 +30,14 @@ test("RFC 23 rule 16: a hook is what its author wrote, with its ID, and each kin
     // @ts-expect-error: there is no such place.
     defineHook("app.c", { on: "ticket.reply", at: "after", run }),
   ];
-  assert.deepEqual(hooks[1], { id: "csat.ask", on: "ticket.close", at: "inside", writes: ["csat.survey"], run });
+  assert.deepEqual(hooks[1], {
+    kind: "hook",
+    id: "csat.ask",
+    on: "ticket.close",
+    at: "inside",
+    writes: ["csat.survey"],
+    run,
+  });
 });
 
 test("RFC 23 rule 17: nonsense throws nothing, and no getter runs", () => {
@@ -38,7 +45,7 @@ test("RFC 23 rule 17: nonsense throws nothing, and no getter runs", () => {
   for (const nonsense of [null, undefined, 5, [], () => {}]) {
     assert.doesNotThrow(() => define(nonsense, nonsense));
   }
-  assert.deepEqual(define("app.a", null), { id: "app.a" });
+  assert.deepEqual(define("app.a", null), { kind: "hook", id: "app.a" });
   let runs = 0;
   const hook = define("app.a", Object.defineProperty({}, "on", { enumerable: true, get: () => (runs += 1) }));
   assert.equal(typeof Object.getOwnPropertyDescriptor(hook, "on")?.get, "function");

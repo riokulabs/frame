@@ -2,44 +2,31 @@
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  type AccessRule,
   type AppCode,
   type Defined,
   type LoadProblem,
   type RegistryEntry,
-  safeValue,
   watchDefinitions,
-  watchRules,
 } from "@unpublished/contracts";
 import { entriesIn, type LoadOptions, loadFiles, shownPath } from "@unpublished/kernel";
 
 interface Export {
   readonly file: string;
+  /** The name under which the file exports it. */
   readonly name: string;
   readonly value: unknown;
 }
-interface Definitions {
-  readonly definitions: readonly unknown[];
-  /** The file of each definition. */
-  readonly places: readonly string[];
-  /** The name under which its file exports each definition. */
-  readonly exports: readonly string[];
-}
-/** Its own definitions are the actions. */
-export interface OwnCode extends Definitions {
-  readonly jobs: Definitions;
-  readonly hooks: readonly { readonly place: string; readonly hook: unknown }[];
-  /** The exports of the files in `access/`. */
-  readonly access: readonly Export[];
-  /** Each role, restriction and attribute that was made while the file was loaded, exported or not. */
-  readonly made: readonly { readonly file: string; readonly rule: AccessRule }[];
-  /** What belongs to a kind of the registry, in whichever folder it stands. */
-  readonly entries: readonly RegistryEntry[];
-  /** The same for each action, hook, job and route. */
+export interface OwnCode {
+  /** What belongs to a kind, in whichever folder it stands. What two files export is there once, with the first of them. */
+  readonly entries: readonly (RegistryEntry & { readonly exportedAs: string })[];
+  /** What files export and no `define` function gave. */
+  readonly others: readonly Export[];
+  /** All that was defined while a file was loaded, exported or not. */
   readonly defined: readonly (Defined & { readonly file: string })[];
-  /** All that a file exports, in whichever folder. */
-  readonly exported: ReadonlySet<unknown>;
 }
+
+/** Any file in these folders can hold every kind, and the names only help people. So their order counts for nothing. */
+export const folders = ["actions", "hooks", "jobs", "access", "routes"] as const;
 
 const isCode = (name: string) => /\.(?:ts|js|mjs)$/u.test(name) && !name.endsWith(".d.ts");
 
@@ -135,44 +122,6 @@ async function findFiles(folder: string, name: string): Promise<{ files: string[
   return { files: found.files.sort(), problems: refused.map((entry) => entry.problem) };
 }
 
-const ruleKinds: readonly unknown[] = ["role", "restriction", "attribute"];
-/** What `defineRole` and the others give. Elsewhere it would be read as an action, a hook or a job, with a mistake in every part. */
-function isRule(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  try {
-    return ruleKinds.includes(Object.getOwnPropertyDescriptor(value, "kind")?.value) && Object.hasOwn(value, "written");
-  } catch {
-    return false; // A proxy. Whoever reads the actions or hooks says what is wrong.
-  }
-}
-
-/** One problem for a file of another folder with a rule in it, however many it has. */
-function misplacedRules(file: string, exports: readonly Export[]): LoadProblem[] {
-  if (file.startsWith("access/") || !exports.some(({ value }) => isRule(value))) {
-    return [];
-  }
-  const [folder = ""] = file.split("/");
-  const what = folder.slice(0, -1);
-  const message = `${shownPath(file)} exports a role, a restriction or an attribute, and no ${what}.`;
-  return [problem("app.unexpected_file", file, message, "move that to a file in access/.")];
-}
-
-/** Only what belongs to a kind of the registry can stand in `routes/`. The rest would have no effect there. */
-function withoutEffect(others: readonly Export[]): LoadProblem[] {
-  const files = new Set(
-    others.flatMap(({ file, value }) => (file.startsWith("routes/") && !isRule(value) ? file : [])),
-  );
-  return [...files].map((file) => {
-    const names = others.flatMap((one) => (one.file === file && !isRule(one.value) ? one.name : []));
-    const message = `${shownPath(file)} exports ${names.map(safeValue).join(", ")}, and that is no route.`;
-    const fix =
-      "write it with route(...), or move it: actions belong in actions/, and code that files share outside of routes/.";
-    return problem("app.unexpected_file", file, message, fix);
-  });
-}
-
 /** The step `code`. `folder` is the full path of the folder of the app. `onLoad` is called before each file runs. */
 export async function readOwnCode(
   folder: string,
@@ -181,42 +130,27 @@ export async function readOwnCode(
 ): Promise<{ ok: true; code: OwnCode } | { ok: false; problems: readonly LoadProblem[] }> {
   const problems = await checkUnsupported(folder);
   const files: string[] = [];
-  for (const name of ["actions", "hooks", "jobs", "access", "routes"]) {
+  for (const name of folders) {
     const found = await findFiles(folder, name);
     problems.push(...found.problems);
     files.push(...found.files);
   }
   const exports: Export[] = [];
-  const made: OwnCode["made"][number][] = [];
   const defined: OwnCode["defined"][number][] = [];
-  // Also after a problem, so that one run gives them all. Watched in each folder: any file can import one of `access/`.
+  // Also after a problem, so that one run gives them all.
   for (const file of files) {
     onLoad?.({ file });
-    const [stop, stopDefinitions] = [watchRules(), watchDefinitions()];
+    const stop = watchDefinitions();
     const loaded = await loadFiles(folder, [file]);
-    made.push(...stop().map((rule) => ({ file, rule })));
-    defined.push(...stopDefinitions().map((one) => ({ ...one, file })));
+    defined.push(...stop().map((one) => ({ ...one, file })));
     problems.push(...(loaded.ok ? [] : loaded.problems));
     exports.push(...(loaded.ok ? loaded.exports : []));
-    problems.push(...(loaded.ok ? misplacedRules(file, loaded.exports) : []));
   }
-  const { entries, others } = entriesIn(kinds, "app", exports);
-  problems.push(...withoutEffect(others));
   if (problems.length > 0) {
     return { ok: false, problems };
   }
-  const from = (name: string) => others.filter(({ file }) => file.startsWith(`${name}/`));
-  const definitionsIn = (name: string): Definitions => ({
-    definitions: from(name).map(({ value }) => value),
-    places: from(name).map(({ file }) => file),
-    exports: from(name).map((one) => one.name),
-  });
-  const code = {
-    ...definitionsIn("actions"),
-    jobs: definitionsIn("jobs"),
-    hooks: from("hooks").map(({ file, value }) => ({ place: file, hook: value })),
-    ...{ access: from("access"), made, defined, entries },
-    exported: new Set(exports.map(({ value }) => value)),
-  };
-  return { ok: true, code };
+  const { entries, others } = entriesIn(kinds, "app", exports);
+  const nameOf = new Map(exports.toReversed().map(({ value, name }) => [value, name]));
+  const named = entries.map((entry) => ({ ...entry, exportedAs: nameOf.get(entry.definition) ?? "" }));
+  return { ok: true, code: { entries: named, others, defined } };
 }

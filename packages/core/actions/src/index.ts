@@ -10,6 +10,7 @@ export {
   type Form,
   inside,
   makeCatalog,
+  markOf,
   Report,
   readFields,
   readObject,

@@ -44,7 +44,7 @@ test("RFC 20 rule 35: mistakes in a schema file and in an action's file are repo
 
 test("RFC 20 rule 35: an action that does not fit the model is reported, and nothing is started", async () => {
   const action = `export default {
-    name: "ticket.escalate", summary: "Does it.", input: {}, output: {}, risk: "low", writes: ["ticket.status"], run() {},
+    kind: "action", name: "ticket.escalate", summary: "Does it.", input: {}, output: {}, risk: "low", writes: ["ticket.status"], run() {},
   };`;
   const { status, stdout, stderr } = await run(await appOf({ "actions/escalate.ts": action }));
   assert.deepEqual([status, stdout], [1, ""]);
@@ -80,7 +80,7 @@ test("RFC 20 rule 9: a warning of merging is not printed, and the start goes on 
 
 test("RFC 23 rule 17: a hook that would have to run stops the start, and one that rests is named", async () => {
   const hook = (on: string) =>
-    `export default { id: "app.guard", on: "${on}", at: "inside", run() { console.log("ran"); } };`;
+    `export default { kind: "hook", id: "app.guard", on: "${on}", at: "inside", run() { console.log("ran"); } };`;
   const refused = await run(await appOf({ "hooks/guard.ts": hook("ticket.close") }));
   assert.deepEqual(refused, {
     ...{ status: 1, stdout: "" },
@@ -109,7 +109,7 @@ test("S-057.4 no message of the start shows a secret that stands in a hook", asy
       ...{ format: 1, key: "survey", module: "./index.js" },
       settings: { type: "object", properties: { password: { type: "string", secret: true } } },
     },
-    "hooks/guard.ts": `export default { id: "${id}", on: "${on}", at: "before", run() {} };`,
+    "hooks/guard.ts": `export default { kind: "hook", id: "${id}", on: "${on}", at: "before", run() {} };`,
   });
   process.env.SURVEY_PASSWORD = "hunter2";
   try {

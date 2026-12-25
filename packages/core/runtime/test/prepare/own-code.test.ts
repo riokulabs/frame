@@ -8,7 +8,7 @@ import { address, appWith, example, migrated } from "../support/example-app.ts";
 const esModule = { "package.json": { type: "module" } };
 /** The code of a definition without a mistake. `more` stands behind its other entries, so it wins. */
 const action = (name: string, more = "") =>
-  `{ name: "${name}", summary: "x", input: {}, output: {}, risk: "low", run: () => "${name}", ${more} }`;
+  `{ kind: "action", name: "${name}", summary: "x", input: {}, output: {}, risk: "low", run: () => "${name}", ${more} }`;
 
 test("S-022.1 the app's own actions stand in the catalog, each with its function", async () => {
   const prepared = await prepareApp(
@@ -43,6 +43,35 @@ test("S-022.1 the app's own actions stand in the catalog, each with its function
     ["team.rename", "team.rename"],
     ["ticket.merge", "ticket.merge"],
   ]);
+});
+
+test("each folder can hold every kind, and what two files export is there once", async () => {
+  const all = `export const reply = ${action("ticket.reply")};
+    export const look = { kind: "hook", id: "app.look", on: "ticket.reply", at: "before", run() {} };
+    export const remind = { kind: "job", name: "ticket.remind", summary: "x", input: {}, run() {} };
+    export const agent = { kind: "role", name: "agent", written: { grants: [{ right: "ticket.read" }] } };
+    const named = ({ record }) => record.name.isSet();
+    export const teams = { kind: "attribute", name: "teams", written: { from: "team", where: named } };
+    const must = ({ record, principal }) => record.team.in(principal.teams);
+    export const own = { kind: "restriction", right: "ticket.read", written: { must, message: "Not your team" } };
+    export const hello = { kind: "route", name: "GET /hello", written: { handle: () => "" } };`;
+  for (const folder of ["actions", "hooks", "jobs", "access", "routes"]) {
+    const app = await appWith({
+      ...{ ...example, ...esModule, [`${folder}/all.js`]: all },
+      "routes/again.js": `export * from "../${folder}/all.js";`,
+    });
+    const prepared = await prepareApp(app, {}, { outside: false });
+    assert.ok(prepared.ok, JSON.stringify(prepared));
+    const { run, hooks, jobs, roles, entries, ruleOf } = prepared.value;
+    assert.deepEqual(
+      [[...run.keys()], hooks.length, [...jobs.keys()], roles],
+      [["ticket.reply"], 1, ["ticket.remind"], ["agent"]],
+    );
+    assert.equal(entries.entries.filter(({ kind }) => kind === "route").length, 1);
+    // The restriction needs the attribute, so without that the app would not start.
+    const { never, must } = ruleOf([{ kind: "system", roles: ["agent"] }], "ticket.read");
+    assert.deepEqual([never, must.map(({ message }) => message)], [false, ["Not your team"]], folder);
+  }
 });
 
 test("RFC 20 rules 11 and 17: the files are loaded by their path, after the plugins", async () => {
@@ -83,8 +112,8 @@ test("RFC 20 rules 15 and 25: a problem of a definition names its file", async (
       "actions/reply.ts": `export const x = ${action("ticket.answer", 'writes: ["ticket", "nobody"]')};`,
     }),
     [
-      ["action.invalid_definition", "actions/a.js: actions[0]"],
       ["action.unknown_write", "actions/reply.ts: ticket.answer: writes[1]"],
+      ["app.unexpected_file", "actions/a.js"],
     ],
   );
 });
@@ -134,7 +163,7 @@ test("S-057.4 a name with a secret that a plugin takes back after it was compare
     "node_modules/mail/index.js": `const ${list} = [${JSON.stringify(inCode)}]; export default { key: "mail", ${list} };
       globalThis.changePlugin = () => { ${list}.length = 0; };`,
     // The files of the app are loaded after the plugins were compared.
-    "hooks/a.js": 'globalThis.changePlugin(); export const a = { id: "app.a" };',
+    "hooks/a.js": 'globalThis.changePlugin(); export const a = { kind: "hook", id: "app.a" };',
   });
   const hook = { id: "mail.hunter2", on: "ticket.close", at: "before" };
   for (const app of [later("actions", "ticket.hunter2", { name: "ticket.hunter2" }), later("hooks", hook, hook)]) {

@@ -1,4 +1,4 @@
-// An action, a hook or a job that a plugin defines and does not export. It would have no effect, and nobody would notice.
+// What a plugin defines and does not hand over. It would have no effect, and nobody would notice.
 import {
   type Defined,
   type LoadProblem,
@@ -57,7 +57,7 @@ export function lostDefinitions(holdsSecret: HoldsSecret) {
       where: [`${shown}: ${safeText(plugin.manifest.module)}`],
       fix: listed.includes(kind)
         ? `if the plugin is yours, add it to the list "${kind}s" of its code, or take it out. Otherwise tell its author.`
-        : `a plugin cannot bring a ${kind} yet. If the plugin is yours, take it out. Otherwise tell its author.`,
+        : `a plugin cannot bring a ${kind}. If the plugin is yours, take it out. Otherwise tell its author.`,
     };
   }
 }

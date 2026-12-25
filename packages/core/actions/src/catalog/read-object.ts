@@ -1,5 +1,5 @@
 // Reads the objects and lists of a definition without running any code in them (RFC 14 rule 3).
-import type { ActionCodeName } from "@unpublished/contracts";
+import { type ActionCodeName, safeValue } from "@unpublished/contracts";
 import { isPlain } from "../plain-object.ts";
 import { entryAt, type Found, inside, type Place } from "./place.ts";
 
@@ -7,12 +7,20 @@ export interface Form {
   /** Such as "true or false". */
   readonly expected: string;
   readonly isNeeded?: true;
+  /** A `define` function writes it, and no author. So nobody is told to. */
+  readonly isMark?: true;
   fits(value: unknown): boolean;
   /** What to say of a value that does not fit, if there is more to say than that its form is wrong. */
   explain?(value: unknown): { readonly what: string; readonly fix: string } | undefined;
 }
 /** `expected` of an entry that is known, and that cannot stand there. */
 export const nothing = "nothing";
+/** By its mark, whoever loads files knows what a definition is. */
+export const markOf = (kind: string): Form => ({
+  expected: safeValue(kind),
+  isMark: true,
+  fits: (value) => value === kind,
+});
 export type Forms = Readonly<Record<string, Form>>;
 
 /** Collects the problems of one definition. */
@@ -66,7 +74,7 @@ export function hasForm(report: Report, place: Place, value: unknown, form: Omit
 /** The entries that have the right form. Reports the others, those that are absent, and the unknown ones. */
 export function readObject(report: Report, place: Place, value: object, forms: Forms): Map<string, unknown> {
   const known = Object.keys(forms);
-  const usable = known.filter((name) => forms[name]?.expected !== nothing);
+  const usable = known.filter((name) => forms[name]?.expected !== nothing && !forms[name]?.isMark);
   const entries = entriesOf(value) ?? new Map<string, unknown>();
   for (const name of entries.keys()) {
     if (!known.includes(name)) {
