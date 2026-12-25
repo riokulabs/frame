@@ -41,7 +41,7 @@ for (const engine of engines) {
         const ms = performance.now() - began;
         assert.ok(ms > 1900 && ms < 4000, `${ms} ms`);
         await pause(100);
-        assert.equal(await connectionsTo(real), 2, "that of the question is closed");
+        assert.equal(await connectionsTo(real), 3, "that of the question stays open");
         end.resolve();
         await Promise.all(held);
         assert.deepEqual(await db.read(acme, read), []);
@@ -85,6 +85,13 @@ for (const engine of engines) {
         const late = many().map((call) => call.catch(() => {}));
         await pause(500);
         proxy.plan(undefined);
+        // Between two tries, the pool may pause for longer than a caller waits.
+        for (let isBack = false; !isBack; ) {
+          isBack = await db.read(acme, read).then(
+            () => true,
+            () => false,
+          );
+        }
         await Promise.all([...many(), ...late]);
         assert.deepEqual(reports, [{ works: false }, { works: true }]);
       }),

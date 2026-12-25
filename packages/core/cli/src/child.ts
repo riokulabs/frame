@@ -33,6 +33,9 @@ const variables = ["PATH", "HOME", "TMPDIR", "LANG"];
 /** The `environment` for a child that loads an app. */
 export const forAppCode = () => Object.fromEntries(variables.map((name) => [name, process.env[name]]));
 
+/** A process does not take over the switch of the one that starts it. */
+export const sourceMaps = ["--enable-source-maps"];
+
 const mostBytes = 10_000_000;
 /** For what is still in the pipe when the child has ended. A program that it started could keep the pipe open. */
 const lastWords = 1000;
@@ -51,7 +54,7 @@ export async function inChild<Result extends Json>(call: ChildCall<Result>): Pro
 }
 
 function listen(call: ChildCall<Json>, heard: Heard<Json>): Promise<End> {
-  const child = spawn(process.execPath, [fileURLToPath(call.module), call.folder], {
+  const child = spawn(process.execPath, [...sourceMaps, fileURLToPath(call.module), call.folder], {
     env: { ...call.environment },
     stdio: ["ignore", "ignore", "ignore", "pipe"],
   });

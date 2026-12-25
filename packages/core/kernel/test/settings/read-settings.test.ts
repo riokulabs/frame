@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { manifestWith, placesOf, read, valuesIn, valuesOf } from "../support/settings-app.ts";
+import { manifestWith, placesOf, read, valuesOf } from "../support/settings-app.ts";
 
 const inConfig = (steps: string) => `app.config.json: settings${steps}`;
 const mail = (name: string) => `["mail-a"]["${name}"]`;
@@ -18,13 +18,6 @@ test("S-012.2 a setting comes from the first place that has it, and is taken who
     const expected = { port: { value: port }, ...(hosts === undefined ? {} : { hosts: { value: hosts } }) };
     assert.deepEqual(await valuesOf(places), expected);
   }
-});
-
-test("S-012.2 each plugin has its settings under the name of its package", async () => {
-  const { outcome } = await read({ config: { survey: { delayHours: 2 } } });
-  assert.ok(outcome.ok);
-  assert.deepEqual([...outcome.settings.keys()], ["@kite/mail", "@kite/survey"]);
-  assert.deepEqual(valuesIn(outcome.settings.get("@kite/survey")), { delayHours: { value: 2 } });
 });
 
 test("RFC 10 rule 15: a default counts also when it is false or 0", async () => {

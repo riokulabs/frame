@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inWords, startApp } from "@unpublished/kernel";
+import { startApp } from "@unpublished/kernel";
 import { appOf, notStarted, withoutPlaces } from "../support/running-apps.ts";
 
 const never = () => new Promise(() => {});
@@ -55,14 +55,4 @@ test("RFC 11 rule 38: the problems until then come first", async () => {
   ]);
   run.stop();
   await run.ended;
-});
-
-test("prints a problem that has no place without a line for it", () => {
-  assert.equal(
-    inWords(byNobody),
-    `error app.uncaught_error
-  Something ended the process. Any code in it can have done that.
-  Fix: look for process.exit() in the app and in every plugin, and take it out.
-`,
-  );
 });

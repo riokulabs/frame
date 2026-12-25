@@ -1,6 +1,6 @@
 // Lets an edge answer one request, for the workspace and the asker that the checks found (RFC 36 rules 26 to 30 and 32).
 import type { EdgeContext, EdgeRequest, Failure, PluginCode } from "@unpublished/contracts";
-import { checkAnswer, makeLinkTo, problemOf, transmit } from "../answer/answer.ts";
+import { checkAnswer, makeLinkTo, problemOf } from "../answer/answer.ts";
 import type { EdgeAddresses, Passed } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import type { RunningRequest } from "./running-requests.ts";
@@ -43,7 +43,7 @@ export interface CallOptions<Asker> {
 export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: CallOptions<Asker>) {
   return async (passed: Passed<Asker, Edge>, running: RunningRequest): Promise<void> => {
     const { exchange, number } = running;
-    const { incoming, response, signal } = exchange;
+    const { signal } = exchange;
     const { edge, workspaceId, asker, headers: added } = passed;
     const rules = { signInCookies, added, routes: edge.routes ?? [] };
     const state = { isOver: false };
@@ -54,7 +54,7 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: 
         return; // It has another answer already, or none.
       }
       const checked = checkAnswer(answer, rules);
-      await transmit(exchange, checked);
+      await exchange.send(checked);
       report({
         event: "request.answered",
         request: number,
@@ -66,18 +66,13 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: 
     let given: GivenContext | undefined;
     try {
       const { method, query, headers } = passed.request;
-      const goOn = () => {
-        if (headers.expect?.toLowerCase() === "100-continue" && !response.headersSent) {
-          response.writeContinue();
-        }
-      };
       const request: EdgeRequest = {
         method,
         path: passed.path,
         query,
         headers,
         signal,
-        ...bodyOf(incoming, body, goOn),
+        ...bodyOf(exchange.incoming, body, () => exchange.goOn()),
       };
       given = contextOf(edge.key, { workspaceId, asker, request: number });
       const context = contextFor(given, { state, running, failed, linkTo: makeLinkTo(passed.base) });
@@ -87,8 +82,8 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report }: 
       if (known === undefined && !isGone(error, signal)) {
         report({ event: "system.unexpected", request: number, edge: edge.key, error });
       }
-      if (response.headersSent && !running.isBrokenOff) {
-        response.destroy(); // So the other side sees that something is missing.
+      if (exchange.hasBegun && !running.isBrokenOff) {
+        exchange.cut(); // So the other side sees that something is missing.
       } else {
         await send(failed(known ?? { code: "system.unexpected" }));
       }

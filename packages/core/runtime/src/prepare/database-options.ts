@@ -1,5 +1,5 @@
 // The history, the tables and the address of the database of an app (RFC 20 rules 29 to 34). It asks no database.
-import type { LoadProblem, Secret, Settings } from "@unpublished/contracts";
+import type { LoadedApp, LoadProblem, Secret, Settings } from "@unpublished/contracts";
 import {
   checkHistory,
   type DatabaseOptions,
@@ -48,7 +48,7 @@ export async function historyOf(
 
 /** The step `tables`. Without a collection, or without an address when nothing from outside is read, there is no database. */
 export function databaseOf(
-  core: Settings,
+  { core, mode }: Pick<LoadedApp, "core" | "mode">,
   model: Model,
   history: History,
   forMigrations: boolean,
@@ -71,7 +71,13 @@ export function databaseOf(
   if (address === undefined) {
     return { ok: true };
   }
-  return { ok: true, database: { ...address, keyOf: keyOf(outcomes.flatMap((one) => (one.ok ? one.tables : []))) } };
+  // Everywhere else each kept statement is built anew as well, and compared (RFC 58).
+  const usual = mode.mode === "production" ? "kept" : "compared";
+  const statements = core.get<DatabaseOptions["statements"]>("databaseStatements") ?? usual;
+  return {
+    ok: true,
+    database: { ...address, statements, keyOf: keyOf(outcomes.flatMap((one) => (one.ok ? one.tables : []))) },
+  };
 }
 
 /** Where the database is and who opens it, for whoever needs no model. Nothing if one of the needed settings is absent. */

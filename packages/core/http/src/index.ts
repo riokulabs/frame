@@ -4,12 +4,14 @@ export type { AccountMail, Accounts, From, Outcome, SignedIn } from "./accounts/
 export { proxiesOf, senderOf } from "./request/request.ts";
 export type { Answered, Edge, EdgeFault, GivenContext } from "./server/server.ts";
 export {
+  type AppListener,
   type HttpReport,
   type HttpServer,
   type ListenProblem,
   makeServer,
   type OpenedServer,
   openServer,
+  type RequestFrom,
   type ServerOptions,
   type ServerSettings,
 } from "./server/server.ts";

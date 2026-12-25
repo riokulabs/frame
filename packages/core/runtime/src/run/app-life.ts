@@ -1,7 +1,7 @@
 // One app, from its folder until nothing of it is left. It knows nothing of the process that it runs in: whoever has it
 // decides about signals, about the end of the process, and about what is written.
 import type { AppRun, RunProblem } from "@unpublished/contracts";
-import type { HttpServer, ListenProblem } from "@unpublished/http";
+import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
 import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime } from "./open.ts";
@@ -142,6 +142,18 @@ export class AppLife {
       throw new TypeError("The app has no server before it is started.");
     }
     return { server: this.#server.server, reporter: this.#reporter };
+  }
+
+  fetch(request: Request, from: RequestFrom): Promise<Response> {
+    const { server, reporter } = this.#started();
+    reporter.answering(server);
+    return server.fetch(request, from);
+  }
+
+  answer(...given: Parameters<HttpServer["listener"]>): void {
+    const { server, reporter } = this.#started();
+    reporter.answering(server);
+    server.listener(...given);
   }
 
   /** Gives the problem if it cannot. */

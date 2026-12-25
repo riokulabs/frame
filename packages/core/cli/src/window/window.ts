@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import inspector from "node:inspector";
 import { fileURLToPath } from "node:url";
 import { inWords } from "@unpublished/kernel";
+import { sourceMaps } from "../child.ts";
 import { Shower } from "./shower.ts";
 
 const module = fileURLToPath(new URL("./app-in-child.js", import.meta.url));
@@ -10,7 +11,7 @@ const module = fileURLToPath(new URL("./app-in-child.js", import.meta.url));
 /** Runs the app until it ends, and then ends this process with its exit code. `app` is its name. */
 export async function runInWindow(folder: string, app: string): Promise<never> {
   inspector.close(); // Otherwise the app could not listen at the same port, and the debugger would find this process.
-  const child = spawn(process.execPath, [...process.execArgv, module, folder], {
+  const child = spawn(process.execPath, [...process.execArgv, ...sourceMaps, module, folder], {
     detached: true, // A group of its own: Ctrl+C reaches only this process.
     stdio: ["ignore", "pipe", "pipe", "pipe"],
   });

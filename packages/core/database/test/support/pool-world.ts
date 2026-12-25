@@ -5,15 +5,27 @@ import { poolOver } from "../../src/connect/pool.ts";
 import { unavailable } from "../../src/transaction/errors.ts";
 
 export const isGone = { name: "DatabaseError", code: "database.unavailable" };
-type Behaviour = "answers" | "hangs" | { readonly code: string | number } | "refuses";
+type Behaviour =
+  | "answers"
+  | "hangs"
+  | "refuses"
+  | { readonly code: string | number }
+  /** Until a connection is there, and for cleaning one, in milliseconds. */
+  | { readonly slow: number };
 
 /** A server whose behaviour a test changes. It counts the connections that are open. */
-export function world(t: TestContext, max = 2, options: Parameters<typeof poolOver>[2] = {}) {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+/** With `isFirst` false, the timers of an earlier world hold for this one too. */
+export function world(t: TestContext, max = 2, options: Parameters<typeof poolOver>[2] = {}, isFirst = true) {
+  if (isFirst) {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+  }
   const open = new Set<Connection>();
   const reports: unknown[] = [];
-  const seen = { made: 0 };
+  /** How often somebody connected, and how often a connection was asked. */
+  const seen = { made: 0, asked: 0 };
   let now: Behaviour = "answers";
+  /** What the server says to somebody who connects, if a test decides that each time. */
+  let decide: (() => Behaviour) | undefined;
   const make = (): Connection => {
     let works = true;
     const breakOff = () => {
@@ -21,14 +33,26 @@ export function world(t: TestContext, max = 2, options: Parameters<typeof poolOv
       open.delete(connection);
     };
     const connection: Connection = {
-      ...{ breakOff, works: () => works, clean: async () => {}, end: async () => breakOff() },
-      query: async () => ({ rows: [], columns: [], types: [], count: 0 }),
+      ...{ breakOff, works: () => works, clean: async () => slowly(), end: async () => breakOff() },
+      query: async () => {
+        seen.asked += 1;
+        return { rows: [], columns: [], types: [], count: 0 };
+      },
     };
     open.add(connection);
     return connection;
   };
+  const slowly = () => {
+    if (typeof now !== "object" || !("slow" in now)) {
+      return undefined;
+    }
+    const { promise, resolve } = Promise.withResolvers<void>();
+    setTimeout(resolve, now.slow); // Not that of node:timers/promises: it would wait for real.
+    return promise;
+  };
   const connect = async (signal?: AbortSignal): Promise<Connection> => {
     seen.made += 1;
+    now = decide?.() ?? now;
     if (now === "hangs") {
       const { promise, reject } = Promise.withResolvers<never>();
       const connection = make();
@@ -38,8 +62,13 @@ export function world(t: TestContext, max = 2, options: Parameters<typeof poolOv
       });
       return promise;
     }
-    if (now === "answers") {
-      return make();
+    if (now === "answers" || (typeof now === "object" && "slow" in now)) {
+      const wait = slowly();
+      if (wait !== undefined) {
+        await wait;
+        signal?.throwIfAborted();
+      }
+      return make(); // At once if it is not slow, so that whoever counts the connections sees each one.
     }
     throw unavailable(now === "refuses" ? undefined : now);
   };
@@ -58,6 +87,9 @@ export function world(t: TestContext, max = 2, options: Parameters<typeof poolOv
   const nothing = async () => {};
   return {
     ...{ pool, make, open, reports, seen, pass, fill, nothing, end: end.resolve },
+    limit: (next: () => Behaviour) => {
+      decide = next;
+    },
     set: (next: Behaviour) => {
       now = next;
     },

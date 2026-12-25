@@ -72,6 +72,32 @@ test("starts the plugins, answers once it listens, and stops the plugins once, h
   await assert.rejects(statusOf(port));
 });
 
+test("fetch and the listener answer in a server of the program, show the link once, handle no signal, and give 503 after close", async () => {
+  const { folder, port } = await pluginApp({ plugins: { survey: talking("survey") } });
+  const code = `${seen}
+    const app = await createApp({ folder });
+    const { fetch, listener } = app; // A program may hand on each of them alone.
+    const { createServer } = await import("node:http");
+    const server = createServer(listener);
+    await new Promise((go) => server.listen(0, "127.0.0.1", go));
+    const inServer = async () => (await globalThis.fetch(\`http://localhost:\${server.address().port}/.ready\`)).status;
+    const ask = async () => (await fetch(new Request("http://localhost:${port}/.ready"), { address: "127.0.0.1" })).status;
+    const before = seen();
+    report([await ask(), await inServer()]);
+    const after = seen();
+    await app.close();
+    report([before, after]);
+    report([await ask(), await inServer()]);
+    server.closeAllConnections();
+    server.close();`;
+  const { status, stdout, stderr, reports, endedAfter } = await program(code, folder);
+  assert.deepEqual([status, stdout, reports[0], reports[2]], [0, "", [200, 200], [503, 503]]);
+  const [before, after] = reports[1] as unknown[];
+  assert.deepEqual(after, before);
+  assert.equal(stderr.split(`http://localhost:${port}/.try/`).length, 2);
+  assert.ok(endedAfter < 5_000, `${endedAfter} milliseconds`);
+});
+
 test("listen a second time and after close is an error with a code", async () => {
   const { folder } = await pluginApp({ plugins: {} });
   const app = await createApp({ folder });

@@ -7,6 +7,7 @@ import { type FixOf, report } from "./report.ts";
 import { TerminalReporter } from "./reporter.ts";
 import type { WhoAsks } from "./serve.ts";
 
+export type { AppListener, RequestFrom } from "@unpublished/http";
 export {
   type App,
   AppError,

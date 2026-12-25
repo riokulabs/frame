@@ -2,8 +2,11 @@
 import { type Address, readAddress } from "./address.ts";
 import { withoutSpaces } from "./spaces.ts";
 
-export { type Body, BodyError, type BodyLimits, bodyOf } from "./body.ts";
-export { isProxy, proxiesOf, senderOf } from "./sender.ts";
+export { readAddress } from "./address.ts";
+export { type Body, BodyError, type BodyLimits, type BodySource, bodyOf } from "./body.ts";
+export { type AddressedRequest, makeCountedSender, usableAddress, watchProxies } from "./count-sender.ts";
+export { givenBody } from "./given-body.ts";
+export { proxiesOf, senderOf } from "./sender.ts";
 
 /** As Node.js gives it. `rawHeaders` has each name and then its value, and also what `headers` leaves out. */
 export interface RawRequest {

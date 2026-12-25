@@ -16,6 +16,8 @@ export const table: Record<string, string[]> = {
   http: ["contracts", "kernel"],
   calls: ["contracts"], // RFC 48
   mail: ["contracts"], // RFC 51
+  // `schema` checks the values in an address, and `actions` reads the fields of a definition.
+  routes: ["contracts", "schema", "actions"],
   runtime: [
     "contracts",
     "conditions",

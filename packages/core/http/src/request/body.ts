@@ -1,7 +1,10 @@
 // Reads the body of a request, only when somebody asks for it, and never more than is allowed (RFC 36 rules 10 and 11).
-import type { IncomingMessage } from "node:http";
+import type { IncomingHttpHeaders } from "node:http";
+import type { Readable } from "node:stream";
 import { type EdgeRequest, readJson } from "@unpublished/contracts";
 
+/** A request of Node.js is one. */
+export type BodySource = Readable & { readonly headers: IncomingHttpHeaders };
 export interface BodyLimits {
   /** `core.bodyLimit`. */
   readonly bytes: number;
@@ -31,7 +34,7 @@ const reasons = {
 };
 
 /** `goOn` tells the other side to send the body, if it waits for that (`Expect: 100-continue`). */
-export function bodyOf(request: IncomingMessage, limits: BodyLimits, goOn?: () => void): Body {
+export function bodyOf(request: BodySource, limits: BodyLimits, goOn?: () => void): Body {
   const bytes = once(() => readBytes(request, limits, goOn));
   const json = once(async () => {
     checkType(request);
@@ -52,7 +55,7 @@ function once<T>(work: () => Promise<T>): () => Promise<T> {
   };
 }
 
-function checkType({ headers }: IncomingMessage): void {
+function checkType({ headers }: BodySource): void {
   if (!jsonType.test(headers["content-type"] ?? "")) {
     throw new BodyError("request.invalid", 'Header content-type: expected "application/json", in UTF-8.');
   }
@@ -75,10 +78,22 @@ function parsed(bytes: Uint8Array): unknown {
 }
 
 /** Rejects at once when it is clear that the body cannot be taken, and then reads no more. */
-function readBytes(request: IncomingMessage, limits: BodyLimits, goOn?: () => void): Promise<Uint8Array> {
+function readBytes(request: BodySource, limits: BodyLimits, goOn?: () => void): Promise<Uint8Array> {
   const tooLarge = () => new BodyError("request.too_large", `The body has more than ${limits.bytes} bytes.`);
+  const used = () =>
+    Object.assign(new TypeError("The body of this request was read already. Put the app before what reads it."), {
+      code: "request.body_used",
+    });
   const broken = () => new BodyError("request.invalid", "The body ended before all of it was there.");
   return new Promise((resolve, reject) => {
+    if (request.readableDidRead) {
+      reject(used()); // By the program that handed in the request. It would never end again.
+      return;
+    }
+    if (request.readableEnded) {
+      resolve(new Uint8Array()); // Read before as well, and there was nothing in it.
+      return;
+    }
     if (Number(request.headers["content-length"] ?? 0) > limits.bytes) {
       reject(tooLarge());
       return;

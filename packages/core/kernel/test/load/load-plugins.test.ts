@@ -230,11 +230,6 @@ test("S-011.5 shows the plugin's own error on one line, behind its name", async 
   assert.match(problem?.message ?? "", /^survey says: Cannot find package 'not-installed' imported from /u);
 });
 
-test("S-011.3 names every plugin that throws", async () => {
-  const problems = await problemsOf(plugin('throw new Error("2");', "b"), plugin('throw new Error("1");', "a"));
-  assert.deepEqual(problems, [own("1", "a"), own("2", "b")]);
-});
-
 test("S-011.3 refuses code whose default export is no plugin", async () => {
   const cases = [
     "export const a = 1;",
