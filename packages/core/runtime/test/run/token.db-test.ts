@@ -33,6 +33,8 @@ const files = {
       const told = new Promise((goOn) => process.once("goOn", goOn));
       console.log("waiting");
       await told;
+      // The transaction of the first question stays open for 20 ms, with the rights of its beginning.
+      await new Promise((goOn) => setTimeout(goOn, 100));
       return [first, await names(data)];
     } })] });`,
   "routes/refund.ts": `import { route } from "@unpublished/sdk";
