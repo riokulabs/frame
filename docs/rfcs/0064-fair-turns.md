@@ -60,7 +60,7 @@ A request that waits for something else, such as another server, holds no connec
    | Nothing yet, and the sign-in has no right seal                         | That of those who are not signed in |
 
 4. What is remembered chooses a line and nothing else. Who asks and what they may do is read from the database each time.
-5. **As long as a server knows nothing about a token, or about a sign-in in this company, only one request of that token or sign-in asks the database at a time.** The others wait for what that one hears, for 2 seconds at most, and then stand in the line of rule 3. Until then they count among those who are not signed in (rules 18 and 19). So a token that was stopped, or a sign-in that has ended, takes one turn on each server and then none of its company or of the newcomers any more, however often it asks.
+5. **As long as a server knows nothing about a token, or about a sign-in in this company, only one request of that token or sign-in asks the database at a time,** over all companies. The others wait for what that one hears, and then go into the line of rule 3. If it is refused without having heard anything, the next one asks at once. While they wait, up to 20 of them count for the line in which the first one stands (rules 18 and 19), and any more for those who are not signed in. So a member who comes to a new server gets in, however many strangers there are. And a token that was stopped, or a sign-in that has ended, takes one turn on each server and then none of its company or of the newcomers any more, however often it asks.
 6. A signed message counts for its company once the signature is right, and before that for those who are not signed in.
 
 ### Who is next
@@ -73,10 +73,10 @@ A request that waits for something else, such as another server, holds no connec
 
 ### When it is refused
 
-12. Whoever waits 2 seconds for a connection is refused, as today.
+12. Whoever waits 2 seconds for a connection is refused, as today. The time that a request waits by rule 5 is part of these 2 seconds.
 13. If somebody was waiting in the line at every moment of the last 2 seconds, whoever comes new waits 200 milliseconds at most. This ends as soon as the line is empty. Jobs in the line do not count for this, and neither they nor requests of rule 9 wait shorter.
 14. Rule 13 needs a connection that came back within the last second. If none did, the database may be the cause. Then everybody waits 2 seconds, and [RFC 16](./0016-connections-and-transactions.md) rule 5 finds out.
-15. The answer is `limit.exceeded` with the limit `core.turns` if another line asked within the last 60 seconds, and the own line has at least half of the connections, or more than another one that waits. It is the same for a company that is slowed down. Otherwise it is `system.busy`. For those who are not signed in and for new sign-ins, it is always `system.busy`. If a request had a connection before, its code may have done something. Then it is answered as one that is broken off ([RFC 36](./0036-answering-requests.md) rule 38).
+15. The answer is `limit.exceeded` with the limit `core.turns` if another line asked within the last 60 seconds, and the own line has at least half of the connections, or more than another one that waits. It is the same for a company that is slowed down. Otherwise it is `system.busy`. For those who are not signed in and for new sign-ins, it is always `system.busy`. If the handler had begun already, it may have done something outside. Then the answer is `system.outcome_unknown`, unless the request is a `GET` or a `QUERY`, so that no program sends it again by itself.
 16. `Retry-After` is a random whole number from 1 to 5, and from 2 to 10 under rule 13. So not all come back at once.
 17. The answer names no other company and no number of one.
 
@@ -84,7 +84,7 @@ A request that waits for something else, such as another server, holds no connec
 
 18. A server has at most `core.requestsAtOnce` requests in progress, from 10 to 100,000 and normally 1,000. The next one gets `system.busy` at once. But a line with fewer than 20 in progress still gets in, until there are a tenth more in all. So nobody is shut out because another one filled the server first. This protects the memory, also from requests that need no database.
 19. While a second line asked for anything within the last 60 seconds, one line has at most half of these. The next one gets `limit.exceeded` with the limit `core.requestsAtOnce`, or `system.busy` as in rule 15.
-20. A request is in progress until the last byte of its answer is sent. An answer that is a stream, such as live updates, counts from its first byte on in a number of its own, ten times as large, and rules 18 and 19 hold there too. If that is full, there is no stream. The code of the route has run by then, so the answer is that of a request that had a connection before (rule 15). `/.ready` is always answered, and does not count.
+20. A request is in progress until the last byte of its answer is sent. An answer that is a stream, such as live updates, counts from its first byte on in a number of its own, ten times as large, and rules 18 and 19 hold there too. If that is full, there is no stream. The handler has run by then, so the last part of rule 15 gives the answer. `/.ready` is always answered, and does not count.
 21. Rules 18 and 19 are checked as soon as the line is known, before who asks is looked up and before the body is read.
 
 ### Jobs, and the switch
