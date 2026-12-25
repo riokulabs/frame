@@ -60,6 +60,8 @@ test("the tests of an example run on the databases, and one that stands beside t
   });
   const { problems } = checkTestFiles([...files, "examples/shop/roles.test.ts"], scripts.test, "", scripts["test:db"]);
   assert.match(problems.join("\n"), /^examples\/shop\/roles\.test\.ts: no test run reads this file\.[^\n]*$/u);
+  const hidden = { "examples/shop/tests/roles.test-db.ts": 'import { test } from "node:test";\n' };
+  assert.equal(checkHiddenTests(hidden, `${scripts.test} ${scripts["test:db"]}`).length, 1);
 });
 
 test("knows the tests that need a database, and says that check leaves them out", () => {

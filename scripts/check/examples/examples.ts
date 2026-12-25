@@ -1,8 +1,16 @@
 // The types of each app in examples/. Each is checked alone and by its own settings, as whoever copies it would: the names
 // of its collections count for the whole program, so two apps in one would mix.
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, matchesGlob } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { Result } from "../result.ts";
+
+/** The tsconfig.json that `create` writes. With other settings, an example could be right here and wrong for its reader. */
+export const settingsOfNewApp = {
+  compilerOptions: { module: "nodenext", target: "es2024", types: ["node"], strict: true, noEmit: true },
+  include: ["**/*.ts", ".types/**/*"],
+};
 
 /** The folders right below examples/. */
 const examplesIn = (files: readonly string[]) => [
@@ -19,8 +27,15 @@ export function checkExamples(root: string, files: readonly string[], command: s
 }
 
 function problemsOf(root: string, example: string, files: readonly string[], command: string): string[] {
-  if (!files.includes(`${example}/tsconfig.json`)) {
+  const settings = `${example}/tsconfig.json`;
+  if (!files.includes(settings)) {
     return [`${example}: tsconfig.json is missing, so nothing checks the types of this example. Add it.`];
+  }
+  if (!isDeepStrictEqual(JSON.parse(readFileSync(join(root, settings), "utf8")), settingsOfNewApp)) {
+    return [`${settings}: these are not the settings of a new app. Write what "${command} create" writes.`];
+  }
+  if (!files.some((file) => matchesGlob(file, `${example}/tests/**/*.test.ts`))) {
+    return [`${example}: it has no test, so nobody notices when it breaks. Add tests/<name>.test.ts.`];
   }
   const steps = [
     [command, "types"], // Writes the names of the collections, which git ignores.
