@@ -6,6 +6,7 @@ import {
   type Forms,
   type HoldsSecret,
   inside,
+  markOf,
   nothing,
   type Place,
   Report,
@@ -129,6 +130,7 @@ function formsOf(owner: string, at: At | undefined): Forms {
     // Without a usable `at`, nobody knows which of these belong there. The hook gets its problem for `at`.
     ...(at === undefined ? { optional: anything, ...effects(anything), runsAs: anything } : more[at]),
     run: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
+    kind: markOf("hook"),
   };
 }
 const anything: Form = { expected: "anything", fits: () => true };
@@ -159,14 +161,15 @@ function read(source: GivenHook, index: number, holdsSecret: HoldsSecret): HookD
   const place: Place = { head, path: "", order: [owner, index] };
   const report = new Report([], "The hook");
   let good: ReadonlyMap<string, unknown> = new Map();
-  if (entries?.size === 1 && isPlain(given)) {
+  const hasOnlyId = [...(entries?.keys() ?? [])].every((name) => name === "id" || name === "kind");
+  if (hasOnlyId && isPlain(given)) {
     // `defineHook({ ... })`: every other entry stands in the place of the ID.
     const inner = entriesOf(given)?.get("id");
     const example = safeValue(isId(inner) && keyOf(inner) === owner ? inner : `${owner}.guard`);
     const fix = `write it first, before the object: defineHook(${example}, { ... })`;
     report.refuse(inside(place, "id", Object.keys(forms)), "is missing", fix);
   } else if (isAction(entries)) {
-    const fix = file === undefined ? 'put it in "actions" of the plugin' : "move it to a file in actions/";
+    const fix = file === undefined ? 'put it in "actions" of the plugin' : "write it with defineAction";
     report.refuse(place, "has the form of an action", fix);
   } else if (isPlain(hook)) {
     good = readObject(report, place, hook, forms);

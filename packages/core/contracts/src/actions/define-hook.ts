@@ -63,12 +63,12 @@ interface ChangeHook extends Neighbors, HookEffects {
 }
 export type HookCode = BeforeHook | InsideHook | ChangeHook;
 
-export type HookDefinition = { readonly id: string } & HookCode;
+export type HookDefinition = { readonly kind: "hook"; readonly id: string } & HookCode;
 
 /** `id` is the key of the plugin, or `app`, then a dot and a word of lowercase letters, digits and hyphens. */
 export function defineHook(id: string, code: HookCode): HookDefinition {
   // Without running a getter. A hook with one is refused later.
   const entries = Object.getOwnPropertyDescriptors(Object(code) as object);
-  const hook = Object.defineProperties({}, { ...entries, ...Object.getOwnPropertyDescriptors({ id }) });
+  const hook = Object.defineProperties({}, { ...entries, ...Object.getOwnPropertyDescriptors({ kind: "hook", id }) });
   return noteDefinition("hook", id, hook as HookDefinition);
 }

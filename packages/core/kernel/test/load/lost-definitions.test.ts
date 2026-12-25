@@ -8,7 +8,7 @@ import { plugin, root, type TestPlugin } from "../support/plugin-folders.ts";
 
 mkdirSync(join(root, "node_modules/@unpublished"), { recursive: true });
 symlinkSync(join(import.meta.dirname, "../../../contracts"), join(root, "node_modules/@unpublished/contracts"));
-const imports = 'import { defineAction, defineHook } from "@unpublished/contracts";';
+const imports = 'import { defineAction, defineHook, defineRestriction } from "@unpublished/contracts";';
 const hook = (id: string) => `defineHook("${id}", { on: "ticket.close", at: "inside", async run() {} })`;
 const action = (name: string) =>
   `defineAction("${name}", { summary: "x", input: {}, output: {}, risk: "low", async run() { return {}; } })`;
@@ -36,6 +36,19 @@ test("RFC 20 rule 15: a hook or action that is in no list of the plugin is named
     lost("action", ' "survey.send"'),
     lost("hook", ""),
   ]);
+});
+
+test("(S) a plugin that makes a restriction does not start, because only the app says who may do what", async () => {
+  const code = `defineRestriction("ticket.read", { must: () => {}, message: "No" }); export default { key: "survey" };`;
+  assert.deepEqual(
+    (await problemsOf([made(code)])).map(({ message, fix }) => [message, fix]),
+    [
+      [
+        'The code of survey defines the restriction "ticket.read", and does not hand it over. It would have no effect.',
+        "a plugin cannot bring a restriction. If the plugin is yours, take it out. Otherwise tell its author.",
+      ],
+    ],
+  );
 });
 
 test("RFC 20 rule 15: a hook that another plugin hands over is not lost, whoever loads it first", async () => {

@@ -93,9 +93,9 @@ const cases: [what: string, code: string, ...problem: [message: string, where: s
   [
     "something else in actions/",
     "() => {}",
-    "The export register is no action, and a file in actions/ may export nothing else.",
-    "actions/register.js: actions[0]",
-    "write what defineAction gives, or move it to a file outside of actions/.",
+    'This file exports "register", and no function of the framework gave that, so it would have no effect.',
+    "actions/register.js",
+    "write it with the function for it, such as defineAction, defineHook, defineRole or route. What files only share stands outside of actions/, hooks/, jobs/, access/ or routes/.",
   ],
 ];
 for (const [what, code, ...problem] of cases) {

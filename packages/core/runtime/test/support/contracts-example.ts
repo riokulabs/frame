@@ -16,7 +16,14 @@ export const inRecord = (one: CatalogField, rest: Partial<DescribedField> = {}):
   ...rest,
 });
 export const close: CatalogAction = {
-  ...{ name: "ticket.close", owner: "app", source: "transition", version: 1, summary: "Close a ticket" },
+  ...{
+    kind: "action",
+    name: "ticket.close",
+    owner: "app",
+    source: "transition",
+    version: 1,
+    summary: "Close a ticket",
+  },
   input: {
     id: field("id", { collection: "ticket", target: true }, always),
     reason: field("string", { max: 200 }),

@@ -9,7 +9,7 @@ import { appWith, example } from "../support/example-app.ts";
 const esModule = { "package.json": { type: "module" } };
 /** On something of a plugin that is not enabled, so it rests and the app can start. */
 const hook = (id: string, more = "") =>
-  `{ id: "${id}", on: "crm.deal.close", at: "inside", run: () => "${id}", ${more} }`;
+  `{ kind: "hook", id: "${id}", on: "crm.deal.close", at: "inside", run: () => "${id}", ${more} }`;
 /** The example app with the plugin mail, which has this code and these hooks in its manifest. */
 const withMail = (code: string, hooks: unknown, files: Readonly<Record<string, unknown>> = {}) =>
   appWith({
@@ -35,7 +35,7 @@ test("RFC 23 rule 19: the hooks of the app and of its plugins are there, each wi
       "hooks/legal/a.ts": `export const one = ${hook("app.one")};`,
       "hooks/.hidden.ts": "throw new Error();",
       "actions/reply.ts":
-        'export const a = { name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };',
+        'export const a = { kind: "action", name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} };',
     },
   );
   const prepared = await prepareApp(app, {}, { outside: false });
@@ -104,7 +104,7 @@ test("RFC 23 rule 19: what was compared with the manifest is what counts, whatev
   const inManifest = [{ id: "mail.ask", on: "crm.deal.close", at: "inside", ...lists }];
   const code = (list: string) => `const lists = ${JSON.stringify(lists)};
     const listOf = (name) => ${list};
-    const ask = { id: "mail.ask", on: "crm.deal.close", at: "inside", run() {}, writes: listOf("writes"),
+    const ask = { kind: "hook", id: "mail.ask", on: "crm.deal.close", at: "inside", run() {}, writes: listOf("writes"),
       calls: listOf("calls"), emits: listOf("emits") };
     globalThis.changeHooks = () => {
       for (const list of Object.values(lists)) { list[0] = "plan"; list.push("message"); }
@@ -142,26 +142,23 @@ test("RFC 20 rule 25: a definition of the app that throws when it is read is nam
     export default new Proxy({}, { get: no, has: no, ownKeys: no, getPrototypeOf: no, getOwnPropertyDescriptor: no });`;
   const files = { ...example, ...esModule };
   assert.deepEqual(await problemsOf(await appWith({ ...files, "actions/a.js": closed })), [
-    ["action.invalid_definition", "actions/a.js: actions[0]"],
+    ["app.unexpected_file", "actions/a.js"],
   ]);
-  const noKeys = `export default new Proxy({}, { ownKeys() { throw new Error("read"); } });`;
-  const wrong = `export default { name: "ticket.reply", summary: "", input: {}, output: {}, risk: "low", run() {} };`;
+  const noKeys = `export default new Proxy({ kind: "action" }, { ownKeys() { throw new Error("read"); } });`;
+  const wrong = `export default { kind: "action", name: "ticket.reply", summary: "", input: {}, output: {}, risk: "low", run() {} };`;
   assert.deepEqual(await problemsOf(await appWith({ ...files, "actions/a.js": noKeys, "actions/b.js": wrong })), [
     ["action.invalid_definition", "actions/a.js: actions[0]"],
     ["action.invalid_definition", "actions/b.js: ticket.reply: summary"],
   ]);
   // This one shows what it stores, and throws only when a value is asked for. Nobody asks.
-  const shy = `export default new Proxy({ name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} },
+  const shy = `export default new Proxy({ kind: "action", name: "ticket.reply", summary: "x", input: {}, output: {}, risk: "low", run() {} },
     { get() { throw new Error("read"); } });`;
   assert.deepEqual(await problemsOf(await appWith({ ...files, "actions/a.js": shy })), []);
-  assert.deepEqual(await problemsOf(await appWith({ ...files, "hooks/a.js": closed })), [
-    ["action.invalid_hook", "hooks/a.js: hooks[0]"],
-  ]);
 });
 
 test("RFC 23 rule 17: an app with a hook that cannot run yet is refused, each with its file, and one before an action can", async () => {
   const running = (id: string, on: string, at: string) =>
-    `{ id: "${id}", on: "${on}", at: "${at}", run() { throw new Error("ran"); } }`;
+    `{ kind: "hook", id: "${id}", on: "${on}", at: "${at}", run() { throw new Error("ran"); } }`;
   const files = {
     "hooks/before.ts": `export default ${running("app.guard", "ticket.close", "before")};`,
     "hooks/inside.ts": `export default ${running("app.note", "ticket.close", "inside")};`,
@@ -195,20 +192,20 @@ test("RFC 23 rule 17: an app with a hook that cannot run yet is refused, each wi
   };
   assert.deepEqual(await problemsOf(await appWith({ ...example, ...esModule, ...wrong })), [
     ["action.invalid_hook", "hooks/a.ts: app.guard: on"],
-    ["action.invalid_hook", "hooks/b.ts: hooks[2]"],
+    ["app.unexpected_file", "hooks/b.ts"],
   ]);
 });
 
 test("RFC 23 rule 17: a wrong name of something of an enabled plugin is a mistake, and the hook does not rest", async () => {
   const app = await withMail('export default { key: "mail" };', undefined, {
-    "hooks/a.ts": 'export default { id: "app.guard", on: "mail.note.sned", at: "before", run() {} };',
+    "hooks/a.ts": 'export default { kind: "hook", id: "app.guard", on: "mail.note.sned", at: "before", run() {} };',
   });
   assert.deepEqual(await problemsOf(app), [["action.invalid_hook", "hooks/a.ts: app.guard: on"]]);
 });
 
 test("RFC 23 rule 17: a hook that rests is no reason to refuse, and one inside an action of the model or on a change is", async () => {
   const at = (id: string, on: string, more: string) =>
-    `export default { id: "${id}", on: "${on}", at: "${more}", run() {} };`;
+    `export default { kind: "hook", id: "${id}", on: "${on}", at: "${more}", run() {} };`;
   const app = await appWith({
     ...{ ...example, ...esModule },
     "hooks/a.js": at("app.rests", "crm.deal.close", "inside"),

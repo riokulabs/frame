@@ -76,7 +76,7 @@ test("RFC 22 rule 37: access/ is loaded after the plugins and actions/, and neve
     "node_modules/mail/package.json": { type: "module" },
     "node_modules/mail/plugin.manifest.json": { format: 1, key: "mail", module: "./index.js" },
     "node_modules/mail/index.js": `${log("mail")} export default { key: "mail" };`,
-    "actions/z.ts": `${log("actions/z.ts")} export const reply = { name: "ticket.reply", summary: "x", input: {},
+    "actions/z.ts": `${log("actions/z.ts")} export const reply = { kind: "action", name: "ticket.reply", summary: "x", input: {},
       output: {}, risk: "low", run() {} };`,
     "access/b.ts": `${imports} ${log("access/b.ts")} export const b = ${role("b")};`,
     "access/a.ts": `${imports} ${log("access/a.ts")} export const a = ${role("a", "ticket.reply")};`,
@@ -113,7 +113,14 @@ test("RFC 22 rule 37: files of both folders fail in one run, and each earlier st
     "node_modules/mail/index.js": "export default 7;",
   };
   for (const [files, code, notRun] of [
-    [{ "actions/b.ts": "export const b = 7;" }, "action.invalid_definition", ["access"]],
+    [
+      {
+        "actions/b.ts":
+          'export const b = { kind: "action", name: "ticket.reply", summary: "", input: {}, output: {}, risk: "low", run() {} };',
+      },
+      "action.invalid_definition",
+      ["access"],
+    ],
     [{ "schema/ticket.json": "[]" }, "schema.invalid_value", ["migrations", "tables", "actions", "access"]],
     [{ ...plugin, ...mail }, "plugin.load_failed", ["tables", "actions", "access"]],
   ] as const) {
@@ -123,10 +130,8 @@ test("RFC 22 rule 37: files of both folders fail in one run, and each earlier st
 });
 
 test("RFC 22 rules 1 and 2: every mistake in access/ is named in one run, with its file and export", async () => {
-  const only =
-    "export only what `defineRole`, `defineRestriction` or `defineAttribute` gives. What several files share stands outside access/.";
   const folder = await app({
-    "access/a.ts": `${imports} export const agent = ${role("agent", "nothing.read")}; export const helper = 7;`,
+    "access/a.ts": `${imports} export const agent = ${role("agent", "nothing.read")}`,
     "access/b.ts": `${imports} export const again = ${role("agent")};`,
   });
   assert.deepEqual(await prepareApp(folder, {}, { outside: false }), {
@@ -137,12 +142,6 @@ test("RFC 22 rules 1 and 2: every mistake in access/ is named in one run, with i
         'No collection and no action gives the right "nothing.read".',
         ["access/a.ts: agent: grants[0].right"],
         'write "<collection>.read" or the name of one action. There is no sign for "all".',
-      ),
-      problem(
-        "access.invalid_rule",
-        "This export is no role, restriction or attribute.",
-        ["access/a.ts: helper"],
-        only,
       ),
       problem(
         "access.invalid_rule",
@@ -237,7 +236,7 @@ test("S-057.4 no problem of access/ shows a secret, whether the file or a rule t
 test("S-057.4 no problem of actions/ shows a secret that is used as a name", async () => {
   process.env.TEST_SECRET = "xyzzy";
   try {
-    const definition = `{ name: "ticket." + process.env.TEST_SECRET, summary: "", input: {}, output: {}, risk: "low", run() {} }`;
+    const definition = `{ kind: "action", name: "ticket." + process.env.TEST_SECRET, summary: "", input: {}, output: {}, risk: "low", run() {} }`;
     const folder = await app({ ...withSecret({}, []), "actions/a.ts": `export const a = ${definition};` });
     const { problems } = await failed(folder, { MAIL_PASSWORD: "xyzzy" });
     assert.deepEqual(
@@ -261,11 +260,11 @@ test("S-057.4 an action that a plugin adds late and calls like a secret is refus
       fields: [{ id: "fld_text", name: "text", type: "text" }],
     },
     "node_modules/mail/index.js": `const actions = []; const run = () => {};
-      const late = { name: "${secret}", summary: "Does it.", input: {}, output: {}, risk: "low", run };
+      const late = { kind: "action", name: "${secret}", summary: "Does it.", input: {}, output: {}, risk: "low", run };
       setImmediate(() => setImmediate(() => actions.push(late)));
       export default { key: "mail", actions };`,
     "actions/slow.ts": `await new Promise((resolve) => setTimeout(resolve, 20));
-      export const a = { name: "ticket.reply", summary: "Does it.", input: {}, output: {}, risk: "low", run() {} };`,
+      export const a = { kind: "action", name: "ticket.reply", summary: "Does it.", input: {}, output: {}, risk: "low", run() {} };`,
   });
   const { problems } = await failed(folder, { MAIL_PASSWORD: secret });
   assert.deepEqual(
