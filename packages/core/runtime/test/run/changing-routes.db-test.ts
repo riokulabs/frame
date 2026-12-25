@@ -27,7 +27,7 @@ const files = {
   "hooks/review.ts": `import { defineHook } from "@unpublished/sdk";
     export const review = defineHook("app.review", { on: "project.pay", at: "before",
       run: (ctx, { input }: any) => input.amount > 1000 ? { input: { ...input, review: true, reason: "large" } } : undefined });`,
-  "routes/projects.ts": `import { boolean, id, integer, route, string } from "@unpublished/sdk";
+  "routes/projects.ts": `import { boolean, id, integer, reply, route, string } from "@unpublished/sdk";
     export const pay = route("POST /pay", {
       writes: ["project"], action: "project.pay",
       query: { reason: string() }, body: { amount: integer({ required: true }), review: boolean() },
@@ -53,6 +53,9 @@ const files = {
           throws: () => { throw new Error("no"); },
           response: () => new Response("saved"),
           value: () => () => 1,
+          status: () => reply("saved", { status: 99 }),
+          header: () => reply("saved", { headers: { "Access-Control-Allow-Origin": "*" } }),
+          character: () => reply("saved", { headers: { "X-Note": "a\\u0001" } }),
           undeclared: () => data.team.create({ name: "Night" }),
           forgets: () => { void (async () => { await null; throw new Error("late"); })(); return "saved"; },
         };
@@ -168,6 +171,7 @@ test("(S) if its code fails in any way, nothing of it is saved, and the log says
   const harbor = await make(ana, "Harbor");
   const codes = {
     ...{ throws: "action.failed", response: "system.unexpected", value: "system.unexpected" },
+    ...{ status: "system.unexpected", header: "system.unexpected", character: "system.unexpected" },
     ...{ undeclared: "action.undeclared", forgets: "action.failed" },
   };
   for (const [how, code] of Object.entries(codes)) {

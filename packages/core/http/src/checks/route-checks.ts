@@ -1,5 +1,5 @@
 // The checks before a route of the app gets a request. They are those before an edge, and an open route needs fewer.
-import type { EdgeRequest, Failure } from "@unpublished/contracts";
+import type { EdgeAnswer, EdgeRequest, Failure } from "@unpublished/contracts";
 import type { OwnAnswer } from "../answer/answer.ts";
 import type { ReadRequest } from "../request/request.ts";
 import type { SiteRefusal } from "./cross-site.ts";
@@ -15,6 +15,8 @@ export interface RouteMember<Asker> {
 export interface RouteRequest extends Pick<EdgeRequest, "query"> {
   /** What stands in `Idempotency-Key`. */
   readonly repeatKey?: string;
+  /** Throws for an answer that cannot be sent. A route that changes records has to know that before they are saved. */
+  check(answer: EdgeAnswer): void;
   hasBody(): Promise<boolean>;
   json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
 }

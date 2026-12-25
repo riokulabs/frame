@@ -11,6 +11,8 @@ export interface RouteChanges {
   /** Before anybody reads what was sent. */
   refusalFor(action: string): Promise<ActionFailure | undefined>;
   run(action: string, input: object, change: RouteFunction): Promise<ActionAnswer>;
+  /** Throws for an answer that the server cannot send. */
+  check(answer: RouteAnswer): void;
 }
 export interface CheckedInputs {
   readonly params: unknown;
@@ -25,7 +27,7 @@ export async function runChange(
   inputs: CheckedInputs,
 ): Promise<RouteAnswer> {
   let answer: RouteAnswer | undefined;
-  let unsendable: UnsendableAnswer | undefined;
+  let unsendable: { readonly error: unknown } | undefined;
   const names = {
     params: [...placeholdersOf(route.address.parts), ...fieldsOf(route.params)],
     query: fieldsOf(route.query.form),
@@ -41,13 +43,12 @@ export async function runChange(
     };
     const value = await route.handle(Object.freeze({ ...given, data, now, run, later, newId }));
     try {
-      answer = answerFrom(value);
+      const made = answerFrom(value);
+      changes.check(made);
+      answer = made;
       return undefined;
     } catch (error) {
-      if (!(error instanceof UnsendableAnswer)) {
-        throw error;
-      }
-      unsendable = error;
+      unsendable = { error };
       return { ok: false, code: "system.unexpected", message: "" }; // Nobody hears this: the error itself is thrown below.
     }
   };
@@ -56,7 +57,9 @@ export async function runChange(
   if (ended.ok && answer !== undefined) {
     return answer;
   }
-  throw unsendable ?? new RouteRefusal(ended.ok ? { code: "system.unexpected" } : ended);
+  throw unsendable === undefined
+    ? new RouteRefusal(ended.ok ? { code: "system.unexpected" } : ended)
+    : unsendable.error;
 }
 
 const fieldsOf = (form: InputForm = { fields: {} }): readonly string[] =>

@@ -23,7 +23,7 @@ const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   roles: async () => ["accountant"],
   visitor: async () => ({ id: "1", name: "Ada" }),
   data: (() => records) as unknown as RouteCaller["data"],
-  changes: { refusalFor: none, run: none },
+  changes: { refusalFor: none, run: none, check: () => {} },
   ...changed,
 });
 
@@ -278,11 +278,12 @@ test("(S) a route that changes records reads the body only for whoever may do th
   const at = ["POST", `/p/${project}`];
   const denied = { ok: false, code: "access.denied", message: "No" } as const;
   const wrong = { query: [], hasBody: none, json: none };
-  const stranger = member({ changes: { refusalFor: async () => denied, run: none } });
+  const stranger = member({ changes: { refusalFor: async () => denied, run: none, check: () => {} } });
   await assert.rejects(run(rename, at, stranger, wrong), refusedWith("access.denied"));
   let ended: ActionAnswer = { ok: true, output: {}, hidden: false, repeated: false };
   const changes: RouteCaller["changes"] = {
     refusalFor: async () => undefined,
+    check: () => {},
     async run(action, input, change) {
       assert.deepEqual([action, input], ["project.rename", { project, name: "A" }]);
       assert.equal(await change({} as ActionContext, { project, name: "A" }), undefined);

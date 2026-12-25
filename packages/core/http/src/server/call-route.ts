@@ -1,5 +1,5 @@
 // Lets a route of the app answer one request that passed the checks.
-import type { Failure } from "@unpublished/contracts";
+import type { EdgeAnswer, Failure } from "@unpublished/contracts";
 import { checkAnswer, problemOf } from "../answer/answer.ts";
 import type { PassedToRoute, RouteOutcome, RouteRequest } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
@@ -22,15 +22,14 @@ export async function callRoute<Asker>(
     const problem = problemOf(failure, { request: number });
     return exchange.send({ ...problem, headers: { ...problem.headers, ...added } });
   };
+  const check = (answer: EdgeAnswer) => checkAnswer(answer, { signInCookies, added, routes: [] });
   let outcome: RouteOutcome | undefined;
   try {
-    outcome = await untilLeft(call, signal, () => call.answer(requestFor(request, running, limits), member));
+    outcome = await untilLeft(call, signal, () => call.answer(requestFor(request, running, limits, check), member));
     if (running.isBrokenOff) {
       return; // It has another answer already, or none.
     }
-    await (outcome.failure === undefined
-      ? exchange.send(checkAnswer(outcome, { signInCookies, added, routes: [] }))
-      : refuse(outcome.failure));
+    await (outcome.failure === undefined ? exchange.send(check(outcome)) : refuse(outcome.failure));
   } catch (error) {
     if (!isGone(error, signal)) {
       call.failed(error); // Only the route knows its name, and its author has to find the place.
@@ -85,12 +84,14 @@ function requestFor(
   { method, query }: PassedToRoute<unknown>["request"],
   { exchange }: RunningRequest,
   limits: BodyLimits,
+  check: RouteRequest["check"],
 ): RouteRequest {
   const { bytes, json } = bodyOf(exchange.incoming, limits, () => exchange.goOn());
   const { "content-length": length, "transfer-encoding": pieces, "idempotency-key": given } = exchange.incoming.headers;
   const key = Array.isArray(given) ? given[0] : given; // The server refuses a request that has it twice.
   return {
     query,
+    check,
     ...(key !== undefined && { repeatKey: key }),
     async hasBody() {
       if (length !== undefined || pieces !== undefined) {

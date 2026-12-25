@@ -3,7 +3,14 @@ import type { Asker } from "@unpublished/access";
 import { CallFailed, type Runner } from "@unpublished/actions";
 import type { Failure, ReadAccess, ReadCollection, RouteVisitor } from "@unpublished/contracts";
 import { makeRecordStore } from "@unpublished/data";
-import { type FindRoute, RefusedAnswer, type RouteCall, type RouteMember, type RouteOutcome } from "@unpublished/http";
+import {
+  type FindRoute,
+  RefusedAnswer,
+  type RouteCall,
+  type RouteMember,
+  type RouteOutcome,
+  type RouteRequest,
+} from "@unpublished/http";
 import {
   type FoundRoute,
   type RequestLife,
@@ -120,7 +127,7 @@ function callFor(
       try {
         const caller = member &&
           records &&
-          runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request.repeatKey) };
+          runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
         return await runRoute(found, { request, life, collections, ...(caller && { caller }) });
       } catch (error) {
         const { failure, isFault, known } = whatFailed(error);
@@ -162,7 +169,7 @@ function whatFailed(error: unknown): Failed {
     const { failure, isFaultOfRoute } = error;
     return { failure, isFault: isFaultOfRoute, ...(isFaultOfRoute && { known: readsWithoutRights }) };
   }
-  if (error instanceof UnsendableAnswer) {
+  if (error instanceof UnsendableAnswer || error instanceof RefusedAnswer) {
     return { failure: { code: "system.unexpected" }, isFault: true, known: error };
   }
   const failure = failureOf(error);
@@ -174,7 +181,7 @@ function changesOf(
   runner: Runner,
   { workspaceId, asker }: RouteMember<Asker>,
   records: RequestRecords,
-  key: string | undefined,
+  { repeatKey: key, check }: Pick<RouteRequest, "repeatKey" | "check">,
 ): RouteChanges {
   const from = { workspaceId, asker, cause: "request" } as const;
   return {
@@ -185,6 +192,7 @@ function changesOf(
     },
     run: (action, input, change) =>
       runner.runRoute({ ...from, action, input, ...(key !== undefined && { key }) }, change),
+    check,
   };
 }
 
