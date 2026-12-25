@@ -65,8 +65,8 @@ async function letGoUntil(proxy: Awaited<ReturnType<typeof proxyTo>>, over: Prom
 for (const engine of engines) {
   test(`${engine}: a key that a request renews after it was found, and before it is deleted, stays`, async (t) => {
     const { ask, open, options, save, name, ago } = await prepare(t, engine);
-    await save(acme, "renewed", 26 * hour);
-    await save(acme, "old", 26 * hour);
+    await save(acme, "renewed", 50 * hour);
+    await save(acme, "old", 50 * hour);
     const proxy = await proxyTo(t, options);
     const database = await open(proxy.options);
     proxy.plan({ at: /ORDER BY saved_at/, does: "hold" });
@@ -81,12 +81,12 @@ for (const engine of engines) {
 
   test(`${engine}: 1,000 go in one transaction, over all workspaces, until none is left, and a stop lets no other one begin`, async (t) => {
     const { open, options, save, saveMany, count, keys } = await prepare(t, engine);
-    await saveMany(acme, 1200, 26 * hour);
-    await saveMany(birch, 700, 26 * hour);
-    await saveMany(cedar, 600, 25 * hour + 1);
+    await saveMany(acme, 1200, 50 * hour);
+    await saveMany(birch, 700, 50 * hour);
+    await saveMany(cedar, 600, 49 * hour + 1);
     // One hour longer than a key counts, for a request that still waits.
-    await save(birch, "just over a day", 24 * hour + 30);
-    await save(cedar, "young", 23 * hour);
+    await save(birch, "just over two days", 48 * hour + 30);
+    await save(cedar, "young", 47 * hour);
     const proxy = await proxyTo(t, options);
     const database = await open(proxy.options);
     proxy.plan({ at: /DELETE FROM sys_request_key/, does: "hold" });
@@ -97,7 +97,7 @@ for (const engine of engines) {
     await letGoUntil(proxy, stopped);
     assert.equal(await count(), 1502);
     await Promise.all([deleteOldKeys(database, never), deleteOldKeys(await open(), never)]);
-    assert.deepEqual(await keys(), ["just over a day", "young"]);
+    assert.deepEqual(await keys(), ["just over two days", "young"]);
   });
 
   test(`${engine}: the key of a job stays as long as the job, also with a part, and nobody else's`, async (t) => {
@@ -113,7 +113,7 @@ for (const engine of engines) {
     await save(birch, `${idOf(1)}:of birch`, old);
     // More than go at once: those that stay must not stop it.
     await saveMany(acme, 1100, old, idOf(1) + ":part");
-    await saveMany(acme, 5, 26 * hour);
+    await saveMany(acme, 5, 50 * hour);
     const database = await open();
     await deleteOldKeys(database, never);
     const left = await keys();
@@ -128,8 +128,8 @@ for (const engine of engines) {
 
   test(`${engine}: requests that save keys meanwhile do not wait, and a key that one of them holds does not stop the rest`, async (t) => {
     const { open, pool, save, saveMany, keys, name } = await prepare(t, engine);
-    await saveMany(acme, 5000, 26 * hour);
-    await save(acme, "held", 27 * hour);
+    await saveMany(acme, 5000, 50 * hour);
+    await save(acme, "held", 51 * hour);
     const database = await open();
     const isHeld = Promise.withResolvers<void>();
     const letGo = Promise.withResolvers<void>();

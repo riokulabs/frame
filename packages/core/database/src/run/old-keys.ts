@@ -4,10 +4,10 @@ import { type Table, tableOf } from "../jobs/jobs.ts";
 import { type Calls, inTransaction } from "../transaction/transaction.ts";
 
 /**
- * A key counts for 24 hours from the time when a request came. One hour more, because that request may still be waiting,
+ * A key counts for 48 hours from the time when a request came. One hour more, because that request may still be waiting,
  * or its server has a clock that is late: without its key it would run a second time.
  */
-const keptHours = 25;
+const keptHours = 49;
 const mostAtOnce = 1000;
 /** So many in one statement. PostgreSQL takes much longer to plan a long list. */
 const portion = 25;
