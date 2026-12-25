@@ -66,7 +66,7 @@ test("RFC 26 rule 3: (S) root does not read the app of another user", async () =
   assert.notEqual(statSync(foreign).uid, 0);
   const app = mkdtempSync(join(tmpdir(), "app-"));
   symlinkSync(foreign, join(app, "app.config.json"));
-  const { code, stdout } = await atTerminal("dist/main.js resolve", "", app);
+  const { code, stdout } = await atTerminal("dist/command.js resolve", "", app);
   assert.equal(code, 2);
   assert.match(stdout, /^error cli\.foreign_folder\n/u);
 });
@@ -89,13 +89,13 @@ for (const [answer, code] of [
         }),
       );
     const run = (...args: string[]) =>
-      assert.equal(spawnSync(process.execPath, [join(cli, "dist/main.js"), ...args], { cwd: app }).status, 0);
+      assert.equal(spawnSync(process.execPath, [join(cli, "dist/command.js"), ...args], { cwd: app }).status, 0);
     write(field("note"));
     run("resolve");
     run("migrate", "plan");
     run("migrate", "finish", "--name=first");
     write();
-    const asked = await atTerminal("dist/main.js migrate plan", `${answer}\r`, app, 'Write "yes" to agree: ');
+    const asked = await atTerminal("dist/command.js migrate plan", `${answer}\r`, app, 'Write "yes" to agree: ');
     assert.deepEqual([asked.code, asked.wasAsked], [code, true]);
     const { changes } = JSON.parse(readFileSync(join(app, "migrations/next.json"), "utf8"));
     assert.equal(changes[0].confirmed, code === 0 ? true : undefined);
