@@ -23,14 +23,14 @@ async function problemsOf(plugins: TestPlugin[], secret = "hunter2") {
 }
 const hooks = [{ id: "survey.ask", on: "ticket.close", at: "inside" as const }];
 
-test("RFC 20 rule 15: a hook or action that is in no list of the plugin is named, with its file", async () => {
+test("RFC 20 rule 15: a hook or action that the plugin does not contribute is named, with its file", async () => {
   const lost = (kind: string, which: string) => ({
     ...{ code: "plugin.manifest_mismatch", plugins: ["survey"], where: ["survey: ./index.js"] },
     message: `The code of survey defines the ${kind}${which}, and does not hand it over. It would have no effect.`,
-    fix: `if the plugin is yours, add it to the list "${kind}s" of its code, or take it out. Otherwise tell its author.`,
+    fix: `if the plugin is yours, add it to "contributes" in its code, or take it out. Otherwise tell its author.`,
   });
   const code = `const ask = ${hook("survey.ask")}; ${hook("survey.guard")}; export const send = ${action("survey.send")};
-    ${hook("survey.hunter2")}; export default { key: "survey", hooks: [ask, ask], actions: [${action("survey.count")}] };`;
+    ${hook("survey.hunter2")}; export default { key: "survey", contributes: [ask, ask, ${action("survey.count")}] };`;
   assert.deepEqual(await problemsOf([made(code, "survey", { hooks, actions: ["survey.count"] })]), [
     lost("hook", ' "survey.guard"'),
     lost("action", ' "survey.send"'),
@@ -52,7 +52,7 @@ test("(S) a plugin that makes a restriction does not start, because only the app
 });
 
 test("RFC 20 rule 15: a hook that another plugin hands over is not lost, whoever loads it first", async () => {
-  const other = made(`export default { key: "survey", hooks: [${hook("survey.ask")}] };`, "survey", { hooks });
+  const other = made(`export default { key: "survey", contributes: [${hook("survey.ask")}] };`, "survey", { hooks });
   const first = made(`import "${join(other.folder, "index.js")}"; export default { key: "survey" };`, "a-first");
   assert.deepEqual(await problemsOf([first, other]), []);
 });

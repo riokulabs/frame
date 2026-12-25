@@ -13,7 +13,7 @@ export function appOf(plugins: Record<string, Partial<PluginCode>>, more: Partia
   return {
     config: { app: "helpdesk", plugins: names },
     resolution,
-    plugins: [...code].map(([name, own]) => ({ name, key: name, folder: `/app/${name}`, code: own })),
+    plugins: [...code].map(([name, own]) => ({ name, key: name, folder: `/app/${name}`, code: own, entries: [] })),
     contextOf: connect(resolution, code, new Map()),
     core: noSettings("core"),
     mode: { mode: "development" },

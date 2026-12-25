@@ -122,7 +122,7 @@ function folders() {
   mkdirSync(join(root, "app/folder.js"));
   const app = join(root, "app");
   const plugins = ["survey", "linked"].map((name) => ({
-    ...{ name, key: name, folder: join(app, "node_modules", name), code: { key: name } },
+    ...{ name, key: name, folder: join(app, "node_modules", name), code: { key: name }, entries: [] },
   }));
   return { root, app, plugins };
 }

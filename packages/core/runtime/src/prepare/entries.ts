@@ -1,7 +1,7 @@
 // The entries that the code of the app brings through the registry, checked and prepared. A new kind is added to the list
 // here, and no file that loads code changes.
 import type { Access } from "@unpublished/access";
-import { type EntryProblem, type LoadedApp, serviceKind } from "@unpublished/contracts";
+import { type EntryProblem, type LoadedApp, pluginKinds, serviceKind } from "@unpublished/contracts";
 import { type PreparedEntries, prepareEntries } from "@unpublished/kernel";
 import { aroundKind, type RoutedApp, routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
@@ -10,10 +10,7 @@ import type { OwnCode } from "./own-code.ts";
 
 const kinds = [routeKind, aroundKind, serviceKind];
 /** All that a file of the app can bring. The catalog and the access rules read theirs by themselves. */
-export const kindsOfApp = [
-  ...["action", "hook", "job", "role", "restriction", "attribute"].map((kind) => ({ kind })),
-  ...kinds,
-];
+export const kindsOfApp = [...pluginKinds, ...["role", "restriction", "attribute"].map((kind) => ({ kind })), ...kinds];
 
 interface EntryOptions {
   readonly model: Model;

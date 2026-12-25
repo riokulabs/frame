@@ -1,4 +1,5 @@
-// The code of the app itself: the files below `actions/`, `hooks/`, `jobs/`, `access/`, `routes/` and `services/`.
+// The code of the app itself: the files below `actions/`, `hooks/`, `jobs/`, `access/`, `routes/`, `services/` and
+// `features/`.
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -30,7 +31,7 @@ export interface OwnCode {
 }
 
 /** Any file in these folders can hold every kind, and the names only help people. So their order counts for nothing. */
-export const folders = ["actions", "hooks", "jobs", "access", "routes", "services"] as const;
+export const folders = ["actions", "hooks", "jobs", "access", "routes", "services", "features"] as const;
 
 const isCode = (name: string) => /\.(?:ts|js|mjs)$/u.test(name) && !name.endsWith(".d.ts");
 
@@ -129,7 +130,7 @@ async function findFiles(folder: string, name: string): Promise<{ files: string[
 /** The step `code`. `folder` is the full path of the folder of the app. `onLoad` is called before each file runs. */
 export async function readOwnCode(
   folder: string,
-  kinds: readonly { readonly kind: string }[],
+  kinds: Parameters<typeof entriesIn>[0],
   onLoad?: LoadOptions["onLoad"],
 ): Promise<{ ok: true; code: OwnCode } | { ok: false; problems: readonly LoadProblem[] }> {
   const problems = await checkUnsupported(folder);
