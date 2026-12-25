@@ -114,7 +114,6 @@ test(`${engine}: RFC 24 rules 17 and 35: a new record that the same action chang
 
 test(`${engine}: (S) after two changes of one record at the same moment, the next one begins with both of them`, async (t) => {
   const { act, row, entries } = await changingDesk(t, { title: "a", team: "sales" });
-
   await act(code(), async ({ data }) => {
     const { update } = data("ticket");
     await data("ticket").get(ticket, { lock: true });
@@ -131,8 +130,16 @@ test(`${engine}: (S) after two changes of one record at the same moment, the nex
 
 test(`${engine}: (S) the ID of a ticket is that of no customer, also after the ticket was changed`, async (t) => {
   const { act } = await changingDesk(t);
-
-  const mixing = act(code(), async ({ data }) => {
+  // Both roles together may read customers, so nothing but the collection can refuse them here.
+  const both = [member("editor", "task-editor")];
+  // The first of these actions may change customers too, and the second one only tickets.
+  for (const action of ["ticket.raise", "ticket.update"]) {
+    const naming = act({ ...code(), bearers: both, head: { action } }, ({ save }) =>
+      save.load(["ticket", "customer"].map((collection) => ({ collection, id: ticket, readers: both }))),
+    );
+    await assert.rejects(naming, refusedWith("data.not_found"), action);
+  }
+  const mixing = act({ ...code(), bearers: both }, async ({ data }) => {
     await data("ticket").get(ticket, { lock: true });
     await data("ticket").update(ticket, { title: "b" });
     await data("customer").update(ticket, { name: "b" }, { version: 2 });
