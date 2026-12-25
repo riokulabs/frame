@@ -3,8 +3,11 @@
 import type { Counts, InProgress, Refusal } from "./in-progress.ts";
 import { isInRequest, perRequest } from "./request-context.ts";
 
-/** Code that never ends would keep its place for ever. */
-const longestMs = 10 * 60_000;
+/**
+ * After the end of the answer. Code that waits longer for something else, such as a program that does not answer, would
+ * otherwise fill the server with requests for which nobody waits any more.
+ */
+const longestMs = 30_000;
 
 export interface RunsOn {
   /** Whose code it is, as the log names it. */
@@ -17,7 +20,7 @@ class RequestPlace {
   #refusal: Refusal | undefined;
   /** How many pieces of code run for it now. */
   #running = 0;
-  /** The framework never answers its code any more, because whoever asked has left. So the code has ended. */
+  /** The framework never answers a question of its code, because whoever asked has left. That counts as its end. */
   #isHeld = false;
   #isClosed = false;
   #late: NodeJS.Timeout | undefined;
@@ -110,7 +113,7 @@ export const beginStream = (): boolean => placeOfRequest().place.becomeStream();
 
 export const refusedPlace = (): Refusal | undefined => (isInRequest() ? placeOfRequest().place.refusal : undefined);
 
-/** Runs code of the app or of a plugin. `tooLong` is called if it still runs 10 minutes after the end of the answer. */
+/** Runs code of the app or of a plugin. `tooLong` is called if it still runs 30 seconds after the end of the answer. */
 export const duringRequest = <T>(code: () => Promise<T>, tooLong: () => void): Promise<T> =>
   placeOfRequest().place.during(code, tooLong);
 

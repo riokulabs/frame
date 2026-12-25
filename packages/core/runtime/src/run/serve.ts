@@ -14,7 +14,7 @@ import type { OpenedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { Reporter } from "./reporter.ts";
 import { inRequest } from "./request-context.ts";
-import { beginInLine, beginStream, closeWith, refusedPlace } from "./request-place.ts";
+import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, refusalIn } from "./routes.ts";
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
@@ -51,6 +51,20 @@ function whyRefused() {
     : { isShort: false, takesTooMuch: refusal === "share", limit: requestsAtOnce };
 }
 
+const minuteMs = 60_000;
+/** Each request could say it again. */
+function onceAMinute(tell: (whose: RunsOn) => void): (whose: RunsOn) => void {
+  const told = new Map<string, number>();
+  return (whose) => {
+    const name = `${whose.route ?? ""} ${whose.plugin ?? ""}`;
+    const now = performance.now();
+    if (now - (told.get(name) ?? -minuteMs) >= minuteMs) {
+      told.set(name, now);
+      tell(whose);
+    }
+  };
+}
+
 export interface AppServer {
   /** It does not listen yet. */
   readonly server: HttpServer;
@@ -66,15 +80,11 @@ export function serve(
 ): AppServer {
   const { app } = prepared;
   const counts = countRequests(app.core.get<number>("requestsAtOnce"));
+  const runsOn = onceAMinute((whose) => reporter.runsOn(whose));
   const entrance = { known: knownCallers(), counts };
   const signingIn = signingInOf(prepared, open, entrance, (mail) => reporter.mail(mail));
   const show = errorShower(app);
-  const { ways, runner } = edgesOf(
-    prepared,
-    open,
-    ({ action, error }) => reporter.failure({ action }, error),
-    (whose) => reporter.runsOn(whose),
-  );
+  const { ways, runner } = edgesOf(prepared, open, ({ action, error }) => reporter.failure({ action }, error), runsOn);
   const server = makeServer<Asker>({
     core: settingsOf(app),
     inDevelopment: app.mode.mode === "development",
@@ -104,7 +114,7 @@ export function serve(
     ...ways,
     findRoute: findRouteIn(prepared, open, {
       ...{ show, runner },
-      runsOn: (whose) => reporter.runsOn(whose),
+      runsOn,
       warn: (warning) => app.mode.mode === "development" && reporter.warnings([warning]),
       report: ({ route, rule, error, known }) =>
         reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known),

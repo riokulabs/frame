@@ -37,7 +37,7 @@ export const events = {
   /** Something that does not keep the app from running. The code is in `error`. */
   "run.warning": { level: "warn" },
   /**
-   * The code of a route or a plugin still runs 10 minutes after the end of its answer. From now on it does not count among
+   * The code of a route or a plugin still runs 30 seconds after the end of its answer. From now on it does not count among
    * the requests in progress any more, so the app takes more than `core.requestsAtOnce` says.
    */
   "request.runs_on": { level: "warn" },

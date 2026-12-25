@@ -48,6 +48,8 @@ const defaults = {
   closing: 2_000,
   /** Until a request without an answer is broken off. */
   answer: 30_000,
+  /** Until an answer is cut of which the other side takes nothing. */
+  taking: 30_000,
   ...stopLimits,
 };
 
@@ -236,9 +238,9 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   const stop = makeStop({ servers, sockets, requests, limits, closesAtOnce, onClosed });
   return {
     ...(link && { window: link.window() }),
-    fetch: makeFetch({ begin, report }),
+    fetch: makeFetch({ begin, report, taking: limits.taking }),
     listener: makeListener({
-      ...{ begin, closing: limits.closing },
+      ...{ begin, limits },
       hasAddress: makeHasAddress({
         ...{ edges: options.edges, workspaces: core.workspaces, hasLink: link !== undefined },
         signInAddresses: signingIn?.addresses ?? [],
@@ -251,7 +253,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
         port: core.port,
         inDevelopment,
         answer(incoming, response) {
-          begin(new ConnectionExchange(incoming, response, limits.closing));
+          begin(new ConnectionExchange(incoming, response, limits));
         },
         onConnection: (socket) => sockets.add(socket.once("close", () => sockets.delete(socket))),
         onError: (error) => report({ event: "system.unexpected", error }),

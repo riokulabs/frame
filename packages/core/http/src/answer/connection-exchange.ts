@@ -1,9 +1,32 @@
 // A request over a connection of our server. It is answered so that nothing of it runs into the next.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
+import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { type Answer, type Exchange, isWhole, isWithoutBody, lengthOf } from "./exchange.ts";
 import { begunPieces } from "./pieces.ts";
+
+/** A large answer goes out in parts of this size. */
+const partBytes = 16_384;
+/** So often within the time it is looked whether the other side takes something. */
+const looks = 6;
+
+/** Any piece that is not larger goes on as it came. */
+const inSmallParts = () =>
+  new Transform({
+    objectMode: true,
+    transform(piece: unknown, _, done) {
+      const large = typeof piece === "string" ? Buffer.from(piece) : piece;
+      if (large instanceof Uint8Array && large.length > partBytes) {
+        for (let from = 0; from < large.length; from += partBytes) {
+          this.push(large.subarray(from, from + partBytes));
+        }
+        done();
+      } else {
+        done(null, piece);
+      }
+    },
+  });
 
 export class ConnectionExchange implements Exchange {
   readonly method: string;
@@ -13,16 +36,27 @@ export class ConnectionExchange implements Exchange {
   readonly closed: Promise<void>;
   readonly #response: ServerResponse;
   readonly #closing: number;
+  readonly #taking: number;
+  /** All of a large answer was handed over, and goes out part by part. */
+  #isGiven = false;
   readonly #gone = new AbortController();
 
-  /** `closing`: how long a connection stays half open if its body was not read to the end, in milliseconds. */
-  constructor(incoming: IncomingMessage, response: ServerResponse, closing: number) {
+  /**
+   * In milliseconds, `closing`: how long a connection stays half open if its body was not read to the end. `taking`: after
+   * how long an answer is cut of which the other side takes nothing.
+   */
+  constructor(
+    incoming: IncomingMessage,
+    response: ServerResponse,
+    { closing, taking }: { readonly closing: number; readonly taking: number },
+  ) {
     this.method = incoming.method ?? "";
     this.url = incoming.url ?? "";
     this.rawHeaders = incoming.rawHeaders;
     this.incoming = incoming;
     this.#response = response;
     this.#closing = closing;
+    this.#taking = taking;
     this.closed = new Promise((resolve) => {
       response.once("close", () => {
         if (!response.writableFinished) {
@@ -47,7 +81,7 @@ export class ConnectionExchange implements Exchange {
   }
 
   get isAnswered(): boolean {
-    return this.#response.writableEnded;
+    return this.#isGiven || this.#response.writableEnded;
   }
 
   get isCut(): boolean {
@@ -76,6 +110,7 @@ export class ConnectionExchange implements Exchange {
     const begin = (more: Readonly<Record<string, string>>) =>
       response.writeHead(status, { ...headers, ...more, ...(incoming.complete ? {} : { connection: "close" }) });
     const isEmpty = isWithoutBody(this.method, status);
+    this.#watch();
     if (isWhole(body)) {
       begin(lengthOf(status, body));
     } else if (isEmpty) {
@@ -83,12 +118,44 @@ export class ConnectionExchange implements Exchange {
     } else {
       const pieces = await begunPieces(body, this.signal);
       begin({});
-      await pipeline(pieces, response, { end: false });
+      await pipeline(pieces, inSmallParts(), response, { end: false });
     }
     if (!incoming.complete) {
       this.#closeSoon();
     }
-    response.end(isWhole(body) && !isEmpty ? body : undefined);
+    if (isWhole(body) && !isEmpty && Buffer.byteLength(body) > partBytes) {
+      this.#isGiven = true;
+      void this.#sendInParts(Buffer.from(body));
+    } else {
+      response.end(isWhole(body) && !isEmpty ? body : undefined);
+    }
+  }
+
+  /** In one piece, nobody could see whether the other side takes any of it. */
+  async #sendInParts(body: Buffer): Promise<void> {
+    const response = this.#response;
+    for (let from = 0; from < body.length && !response.destroyed; from += partBytes) {
+      await new Promise<unknown>((done) => response.write(body.subarray(from, from + partBytes), done));
+    }
+    response.end();
+  }
+
+  /** A stream that has nothing to send is left alone: then nothing waits for the other side. */
+  #watch(): void {
+    const response = this.#response;
+    const { socket } = this.incoming;
+    const eachMs = Math.ceil(this.#taking / looks);
+    let [takenBefore, quiet] = [-1, 0];
+    const timer = setInterval(() => {
+      const waiting = response.writableLength;
+      const taken = socket.bytesWritten - waiting;
+      quiet = waiting > 0 && taken === takenBefore ? quiet + 1 : 0;
+      takenBefore = taken;
+      if (quiet >= looks) {
+        this.cut();
+      }
+    }, eachMs).unref();
+    response.once("close", () => clearInterval(timer));
   }
 
   abort(): void {

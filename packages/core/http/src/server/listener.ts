@@ -9,16 +9,16 @@ interface AppListenerOptions {
   /** Has to answer the exchange, or to cut it. */
   readonly begin: (exchange: Exchange) => void;
   readonly hasAddress: (url: string) => boolean;
-  /** How long a connection stays half open if its body was not read to the end, in milliseconds. */
-  readonly closing: number;
+  /** In milliseconds, as `ConnectionExchange` has them. */
+  readonly limits: { readonly closing: number; readonly taking: number };
 }
 
 /** Its connection belongs to the other server, which goes on when the app stops. */
 class GuestExchange extends ConnectionExchange {
   override readonly url: string;
 
-  constructor(incoming: IncomingMessage, response: ServerResponse, closing: number, url: string) {
-    super(incoming, response, closing);
+  constructor(incoming: IncomingMessage, response: ServerResponse, limits: AppListenerOptions["limits"], url: string) {
+    super(incoming, response, limits);
     this.url = url;
   }
 
@@ -34,7 +34,7 @@ function wholeAddress(incoming: IncomingMessage): string {
   return typeof whole === "string" ? whole : (incoming.url ?? "");
 }
 
-export function makeListener({ begin, hasAddress, closing }: AppListenerOptions): AppListener {
+export function makeListener({ begin, hasAddress, limits }: AppListenerOptions): AppListener {
   return (incoming, response, next) => {
     const url = wholeAddress(incoming);
     if (next !== undefined && !hasAddress(url)) {
@@ -44,6 +44,6 @@ export function makeListener({ begin, hasAddress, closing }: AppListenerOptions)
     if (response.destroyed || response.writableEnded) {
       return; // The caller is gone, or somebody has answered.
     }
-    begin(new GuestExchange(incoming, response, closing, url));
+    begin(new GuestExchange(incoming, response, limits, url));
   };
 }

@@ -91,20 +91,42 @@ test("(S) after 2,000 requests that ended in every way, all places are free", as
   assert.equal(free(), 11);
 });
 
-test("(S) code that never ends keeps its place for 10 minutes, and then somebody hears of it", async (t: TestContext) => {
+test("(S) of 2,000 who leave before their code asks for records, nobody keeps a place", async () => {
+  const { ask, free } = server();
+  for (let round = 0; round < 2000; round += 1) {
+    // Something else of this code can still run beside the question that is held.
+    void ask(Promise.resolve(), () => {
+      holdForGood();
+      return new Promise(() => {});
+    });
+    await Promise.resolve();
+  }
+  await turn();
+  assert.equal(free(), 11);
+});
+
+test("(S) code that runs on keeps its place for 30 seconds after the answer, and gives it back only once", async (t: TestContext) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { ask, free } = server();
   let told = 0;
-  void ask(
+  const code = later();
+  const request = ask(
     Promise.resolve(),
-    () => new Promise(() => {}),
+    () => code.promise,
     () => {
       told += 1;
     },
   );
   await turn();
-  t.mock.timers.tick(10 * 60_000 - 1);
+  t.mock.timers.tick(29_999);
   assert.deepEqual([free(), told], [10, 0]);
   t.mock.timers.tick(1);
   assert.deepEqual([free(), told], [11, 1]);
+  const other = later();
+  void ask(other.promise, async () => {});
+  assert.equal(free(), 10);
+  code.resolve(); // It ends after all. The place is somebody else's now.
+  await request;
+  await turn();
+  assert.equal(free(), 10);
 });

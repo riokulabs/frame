@@ -75,7 +75,7 @@ export interface Reporter {
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
-  /** Code that still runs 10 minutes after the end of its answer. */
+  /** Code that still runs 30 seconds after the end of its answer. */
   runsOn(whose: RunsOn): void;
   /** In development no mail is sent. It lets somebody in, so it stands in no log. */
   mail(text: string): void;
@@ -142,7 +142,7 @@ const fewMonthsEntry = ({ months, code }: FewMonths) => ({
 
 function runsOnInWords({ route, plugin }: RunsOn): string {
   const whose = route === undefined ? `the plugin ${plugin}` : `the route ${route}`;
-  const message = `Code of ${whose} still runs 10 minutes after the end of its answer.`;
+  const message = `Code of ${whose} still runs 30 seconds after the end of its answer.`;
   const fix = "end what it waits for, such as a call to another server, when the signal of the request is aborted.";
   return inWords({ code: "request.runs_on", message, where: [], fix });
 }

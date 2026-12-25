@@ -58,7 +58,7 @@ export interface RouteFailure {
   readonly known?: KnownCause;
 }
 export interface RouteOptions {
-  /** Its code still runs 10 minutes after the end of the answer. */
+  /** Its code still runs 30 seconds after the end of the answer. */
   readonly runsOn: (whose: RunsOn) => void;
   /** Something that its author should know, in development. */
   readonly warn: (warning: EntryProblem) => void;
