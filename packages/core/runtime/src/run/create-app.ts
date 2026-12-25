@@ -1,6 +1,7 @@
 // An app inside somebody else's program. It leaves the process alone: only `listen` handles signals, and nothing here ends
 // the process.
 import { resolve } from "node:path";
+import type { RequestFrom } from "@unpublished/http";
 import { inWords, placeText } from "@unpublished/kernel";
 import { AppLife } from "./app-life.ts";
 import { type LifeProblem, report } from "./report.ts";
@@ -16,6 +17,11 @@ export interface CreateAppOptions {
 }
 
 export interface App {
+  /**
+   * Answers a request of a server that is there already, in the same way as `listen` does. It never rejects: what goes wrong
+   * is an answer too. `address` is that of the connection, for what is counted for each sender.
+   */
+  fetch(request: Request, from: RequestFrom): Promise<Response>;
   /**
    * Answers requests at the host and the port of the settings. From then on, SIGTERM and SIGINT close the app. In
    * development, the link that lets a developer in is written to standard error.
@@ -68,6 +74,9 @@ export class OpenedApp implements App {
   constructor(life: AppLife) {
     this.#life = life;
   }
+
+  /** Bound to the app, because a program may hand it on alone. */
+  readonly fetch = (request: Request, from: RequestFrom): Promise<Response> => this.#life.fetch(request, from);
 
   async listen(): Promise<void> {
     if (this.#closing !== undefined) {

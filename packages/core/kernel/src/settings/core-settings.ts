@@ -78,6 +78,8 @@ const properties: Statement["properties"] = {
   databaseTls: { type: "boolean", default: true },
   databaseCa: secret,
   databaseConnections: { type: "integer", minimum: 1, maximum: 1000, default: 10 },
+  // To switch the keeping of statements off, until the first release. No default: it depends on the mode.
+  databaseStatements: { ...text, enum: ["kept", "compared", "anew"] },
   databaseAppHost: text,
   appKey: secret,
   // Its default is in `withHost`, because it holds in development alone.

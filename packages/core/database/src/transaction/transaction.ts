@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
 import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import { DatabaseError, isAway, isFull, notBegun, readOnly, unavailable } from "./errors.ts";
+import { checkFor, type Keeping } from "./kept.ts";
 import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 import { type Ask, checkedMs, limitsOf } from "./sharing.ts";
@@ -21,11 +22,12 @@ export {
   type ServerCause,
   unavailable,
 } from "./errors.ts";
+export type { Keeping } from "./kept.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
-export { maximumValues } from "./to-sql.ts";
+export { TooManyValues } from "./to-sql.ts";
 export { type ColumnType, fromDriver, fromOther, stored } from "./values.ts";
 
 export interface CallOptions {
@@ -43,17 +45,19 @@ export interface Calls {
 
 // Each time and not once for a connection, because a program between app and server may share it with others (rule 42).
 // On PostgreSQL they end with the transaction. The schema stands before the function, because the path is not ours yet.
-// The two limits of time are those of rules 27 and 28. MariaDB counts in seconds.
+// The limits of time: for a row that somebody else has, for a transaction in which nothing is sent, so that a process that
+// stands still lets go of its locks, and for a statement. MariaDB counts in seconds.
 const settings = {
   postgres: (statementMs: number) =>
     "SELECT pg_catalog.set_config('search_path', 'public', true), pg_catalog.set_config('TimeZone', 'UTC', true), " +
     "pg_catalog.set_config('DateStyle', 'ISO', true), pg_catalog.set_config('extra_float_digits', '1', true), " +
     "pg_catalog.set_config('client_encoding', 'UTF8', true), pg_catalog.set_config('lock_timeout', '3000', true), " +
+    "pg_catalog.set_config('idle_in_transaction_session_timeout', '10000', true), " +
     `pg_catalog.set_config('statement_timeout', '${statementMs}', true)`,
   mariadb: (statementMs: number) =>
     "SET NAMES utf8mb4, time_zone = '+00:00', foreign_key_checks = 1, sql_select_limit = 18446744073709551615, " +
     "sql_mode = 'STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION,NO_ZERO_DATE,NO_ZERO_IN_DATE', " +
-    `innodb_lock_wait_timeout = 3, max_statement_time = ${statementMs / 1000}`,
+    `innodb_lock_wait_timeout = 3, idle_transaction_timeout = 10, max_statement_time = ${statementMs / 1000}`,
 };
 
 // READ COMMITTED each time, because MariaDB has another level, and a server can be set to any (rules 14 and 15).
@@ -70,11 +74,12 @@ const beginnings = {
   ],
 };
 
-export function callsOf(engine: Engine, pool: Pool): Calls {
+export function callsOf(engine: Engine, pool: Pool, keeping?: Keeping): Calls {
+  const server = { engine, check: checkFor(engine, keeping) };
   const call =
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
-      const inSession = (query: Ask, work: Work) => run(makeSession(engine, workspaceId, query, work));
+      const inSession = (query: Ask, work: Work) => run(makeSession(server, workspaceId, query, work));
       return inWorkspace(engine, pool, kind, workspaceId, inSession, options);
     };
   return { read: call("read"), transaction: call("transaction") };

@@ -69,7 +69,7 @@ export const unfinished: Unfinished = {
   },
   scripts: {
     rules: ["words", "unique names", "references", "spreads"],
-    complicated: 8,
+    complicated: 7,
   },
   tests: {
     rules: ["words", "references", "spreads"],

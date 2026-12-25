@@ -1,9 +1,12 @@
 // The driver for MariaDB.
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
-import { type ConnectionConfig, createConnection, type FieldInfo, SqlError, type UpsertResult } from "mariadb";
+import type { ConnectionConfig, FieldInfo, UpsertResult } from "mariadb";
 import type { ColumnType, Refusal } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
+
+/** Loaded with the first connection, as in postgres.ts. */
+let driver: typeof import("mariadb") | undefined;
 
 /** What the driver is told. A test looks at it, because no result shows whether `pipelining` is off. */
 export function settingsOf(options: DatabaseOptions, socket: Socket) {
@@ -67,7 +70,7 @@ type Rows = Record<string, unknown>[] & { readonly meta: readonly FieldInfo[] };
  * the rest, so only the end counts. That text does not name the table, so it comes from the statement (rule 46).
  */
 export function refusalInMariadb(error: unknown, statement: string): Refusal | undefined {
-  if (!(error instanceof SqlError)) {
+  if (driver === undefined || !(error instanceof driver.SqlError)) {
     return undefined;
   }
   const { errno: code, sqlMessage } = error;
@@ -86,7 +89,12 @@ export function refusalInMariadb(error: unknown, statement: string): Refusal | u
 }
 
 export async function openMariadb(options: DatabaseOptions, socket: Socket): Promise<Line> {
-  const connection = await createConnection(settingsOf(options, socket));
+  driver ??= await import("mariadb");
+  // As in postgres.ts.
+  if (socket.destroyed) {
+    throw new Error("The connection was given up.");
+  }
+  const connection = await driver.createConnection(settingsOf(options, socket));
   // As in postgres.ts.
   connection.on("error", () => {});
   return {
