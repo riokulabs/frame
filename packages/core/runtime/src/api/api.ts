@@ -2,3 +2,4 @@
 
 export { type Break, breaksOf, type Contract, type ContractRead, contractText, readContract } from "./compare.ts";
 export { describedOf } from "./described.ts";
+export { describedFor, forEdges } from "./described-for.ts";

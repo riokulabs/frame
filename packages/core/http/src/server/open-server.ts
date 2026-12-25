@@ -69,12 +69,14 @@ export interface ServerSettings {
 }
 export interface ServerOptions<Asker>
   extends Pick<WorkspaceWays<Asker>, "find" | "memberOf">,
-    Pick<CallOptions<Asker>, "contextOf" | "signInCookies"> {
+    Pick<CallOptions<Asker>, "contextOf" | "signInCookies" | "addTo"> {
   readonly core: ServerSettings;
   readonly inDevelopment: boolean;
   readonly edges: readonly Edge[];
   /** The routes that the code of the app brings. */
   readonly findRoute?: FindRoute<Asker>;
+  /** Whether the app has replaced or closed this address of an edge. Then no edge hears of the request. */
+  readonly isTaken?: (method: string, path: readonly string[]) => boolean;
   readonly whoAsks: WhoAsks<Asker>;
   /** Counts in development alone (RFC 45 rule 1). Without it, nobody can sign in with a password. */
   readonly signingIn?: { readonly accounts: Accounts; readonly sendMail: (mail: AccountMail) => Promise<void> };
@@ -216,6 +218,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
         ...{ edges: options.edges, workspaces: core.workspaces, hasLink: link !== undefined },
         signInAddresses: signingIn?.addresses ?? [],
         findRoute: options.findRoute,
+        isTaken: options.isTaken,
       }),
     }),
     async listen() {

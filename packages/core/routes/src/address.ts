@@ -13,6 +13,8 @@ export interface RouteAddress {
 
 const mostParts = 16;
 const wordForm = /^[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/u;
+/** Such as ".query" of the plugin for REST. */
+const wordOfPlugin = /^\.?[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/u;
 const placeholderForm = /^:[a-z][A-Za-z0-9]{0,39}$/u;
 
 /** Behind `/w/` stands the name of a workspace, and all that begins with a dot is an address of the framework. */
@@ -22,8 +24,8 @@ export const isOfFramework = (firstPart: string | undefined): boolean =>
 export type AddressResult =
   { readonly address: RouteAddress } | { readonly mistake: string; readonly fix: string; readonly isTaken?: true };
 
-/** Reads the address, or says the first thing that is wrong with it. */
-export function readRouteAddress(text: string): AddressResult {
+/** Reads the address, or says the first thing that is wrong with it. `ofPlugin`: one that a plugin answers already. */
+export function readRouteAddress(text: string, ofPlugin = false): AddressResult {
   const [method = "", path = "", ...others] = text.split(" ");
   if (!methods.includes(method) || !path.startsWith("/") || others.length > 0) {
     return {
@@ -39,7 +41,8 @@ export function readRouteAddress(text: string): AddressResult {
       isTaken: true,
     };
   }
-  const wrong = written.find((part) => !wordForm.test(part) && !placeholderForm.test(part));
+  const form = ofPlugin ? wordOfPlugin : wordForm;
+  const wrong = written.find((part) => !form.test(part) && !placeholderForm.test(part));
   if (wrong !== undefined || written.length > mostParts) {
     return {
       mistake: `has an address with ${wrong === undefined ? `more than ${mostParts} parts` : `the part ${safeValue(wrong)}`}`,

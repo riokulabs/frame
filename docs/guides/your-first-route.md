@@ -504,6 +504,33 @@ export const search = singleton("search", {
 - **`close`** runs when the app stops, after the last request.
 - **In a test,** `fake(search, { addressOf: () => "https://example.com" })` takes its place. Then nobody asks for the secret.
 
+## 9. Change an address that is there already
+
+The plugin for REST answers at `/api/v1` for each of your collections and actions. If one address does not fit your app, change that one alone:
+
+`routes/changes.ts`:
+
+```ts
+import { extend, remove, replace } from "@unpublished/sdk";
+
+export const withPage = extend("GET /api/v1/invoices/:id", {
+  after: ({ params, answer }) => ({ ...answer, page: `/invoices/${params.id}` }),
+});
+export const newest = replace("GET /api/v1/invoices", {
+  handle: ({ data }) => data.invoice.find({ limit: 10 }),
+});
+export const noDelete = remove("DELETE /api/v1/invoices/:id");
+```
+
+- **`extend` adds to an answer.** `after` runs if the request succeeds, and gets what this person would have got, so nothing that they may not read. What it returns is sent in its place. It works for addresses that read. For one that changes something, use `replace`.
+- **`after` hides nothing.** A field that it takes out here still stands in the list and in what `.query` finds. To hide a field, take the right to it out of the roles.
+- **`replace` puts a route of your own there.** Who may call it is what you write there, and nothing of the old one counts any more.
+- **`remove` closes an address.** Whoever asks gets `request.wrong_method`, or `request.unknown_address` if no other method is left.
+
+`npx fw-dev routes` shows what is left. An address that does not exist stops the start, with the nearest name.
+
+**Closing an address takes no right away.** The action can still run in other ways, such as inside another action, and `npx fw-dev check` names those. If nobody should run it, take the right to it out of the roles.
+
 ## Clean up
 
 Stop the app with Ctrl+C. This removes the database with everything in it, and both folders:

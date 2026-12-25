@@ -11,16 +11,15 @@ import {
 } from "@unpublished/contracts";
 import { actionOf } from "./action-of.ts";
 import { requestShapeOf } from "./address.ts";
+import { type ChangedApp, changedAddresses, isBelow, notesOnChanges, problemsOfChanges } from "./changes/changes.ts";
 import { type KnownRoute, type RoutedModel, readRoute } from "./read-route.ts";
 import { makeRouter, type Router } from "./router.ts";
 
 /** What is known of the app when its routes are checked. */
-export interface RoutedApp {
+export interface RoutedApp extends ChangedApp {
   readonly model: RoutedModel;
   /** Every role that a member can have. */
   readonly roles: readonly string[];
-  /** The addresses that plugins answer, such as "/api/v1", with all below them. */
-  readonly edges: readonly { readonly plugin: string; readonly address: string }[];
   /** `not known` for an app that is only checked: nobody knows where it will run, so its routes answer nothing. */
   readonly mode: AppMode | "not known";
   /** Whether some role may do this action. */
@@ -41,6 +40,7 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
       ...routes.flatMap((route) => unknownRoles({ ...route, what: "route" }, app.roles)),
       ...takenTwice(routes),
       ...routes.flatMap((route) => takenByPlugin(route, app.edges)),
+      ...problemsOfChanges(app, routes),
     ];
   },
   notes(entries, app) {
@@ -51,6 +51,7 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
     );
     const closed = routes.filter(({ action }) => action !== undefined && !app.isAllowed(action));
     return [
+      ...notesOnChanges(app),
       ...noteOn(open, {
         code: "route.open",
         message: "Anybody can call these routes, also without a sign-in:",
@@ -69,7 +70,8 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
     ];
   },
   prepare(entries, app) {
-    const router = makeRouter(readAll(entries, app).routes);
+    const { routes } = readAll(entries, app);
+    const router = makeRouter(routes, changedAddresses(app, routes));
     // Otherwise open routes, which production refuses, could answer there because nobody said that it is production.
     return app.mode === "not known" ? { ...router, find: refuseToAnswer } : router;
   },
@@ -117,7 +119,13 @@ const namesOf = (routes: readonly KnownRoute[]) => routes.map(({ name }) => safe
 const filesOf = (routes: readonly KnownRoute[]) => [...new Set(routes.map(({ file }) => safeText(file)))];
 
 const takenTwice = (routes: readonly KnownRoute[]): EntryProblem[] =>
-  [...Map.groupBy(routes, ({ address }) => requestShapeOf(address)).values()]
+  // Two that replace one address are found with the other changes.
+  [
+    ...Map.groupBy(
+      routes.filter(({ replaces }) => !replaces),
+      ({ address }) => requestShapeOf(address),
+    ).values(),
+  ]
     .filter((same) => same.length > 1)
     .map((same) => ({
       code: "route.taken",
@@ -126,22 +134,20 @@ const takenTwice = (routes: readonly KnownRoute[]): EntryProblem[] =>
       fix: "keep one of them, or change an address. Names behind a colon make no difference.",
     }));
 
+/** Nothing is below `/`. */
+const isBelowEdge = (address: KnownRoute["address"], above: string) =>
+  above === "/" ? address.parts.length === 0 : isBelow(address, above);
+
 /** What stands below the address of a plugin always goes to the plugin. */
-function takenByPlugin({ name, file, address: { parts } }: KnownRoute, edges: RoutedApp["edges"]): EntryProblem[] {
-  const isBelow = (address: string) => {
-    const words = address.split("/").filter(Boolean);
-    return words.length === 0
-      ? parts.length === 0
-      : words.every((word, index) => {
-          const part = parts[index];
-          return part !== undefined && "word" in part && part.word === word;
-        });
-  };
+function takenByPlugin({ name, file, address, replaces }: KnownRoute, edges: RoutedApp["edges"]): EntryProblem[] {
+  if (replaces) {
+    return [];
+  }
   return edges
-    .filter(({ address }) => isBelow(address))
-    .map(({ plugin, address }) => ({
+    .filter((edge) => isBelowEdge(address, edge.address))
+    .map(({ plugin, address: above }) => ({
       code: "route.taken",
-      message: `The plugin ${safeText(plugin)} answers at ${safeText(address)}, so nobody reaches the route ${safeText(name)}.`,
+      message: `The plugin ${safeText(plugin)} answers at ${safeText(above)}, so nobody reaches the route ${safeText(name)}.`,
       where: [safeText(file)],
       fix: "choose an address that does not begin with this one.",
     }));

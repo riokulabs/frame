@@ -7,6 +7,7 @@ interface OwnAddresses {
   readonly edges: readonly EdgeAddresses[];
   /** Gives something for an address with a route, also when the route is for another method. */
   readonly findRoute?: ((method: string, path: readonly string[]) => object | undefined) | undefined;
+  readonly isTaken?: ((method: string, path: readonly string[]) => boolean) | undefined;
   readonly workspaces: "one" | "many";
   /** What may stand behind `/.auth/`. */
   readonly signInAddresses: readonly string[];
@@ -14,7 +15,7 @@ interface OwnAddresses {
   readonly hasLink: boolean;
 }
 
-export function makeHasAddress({ edges, findRoute, workspaces, signInAddresses, hasLink }: OwnAddresses) {
+export function makeHasAddress({ edges, findRoute, isTaken, workspaces, signInAddresses, hasLink }: OwnAddresses) {
   const ofEdges = edges.flatMap(({ answers }) => answers.map((address) => address.split("/").filter(Boolean)));
   return (url: string): boolean => {
     const address = readAddress(url.split("?", 1)[0] ?? "");
@@ -28,9 +29,10 @@ export function makeHasAddress({ edges, findRoute, workspaces, signInAddresses, 
       (first === ".auth" && others.length === 0 && signInAddresses.includes(second)) ||
       (first === ".try" && hasLink) ||
       findRoute?.("GET", rest) !== undefined ||
-      ofEdges.some((parts) =>
-        parts.length === 0 ? rest.length === 0 : parts.every((part, index) => rest[index] === part),
-      )
+      (!isTaken?.("GET", rest) &&
+        ofEdges.some((parts) =>
+          parts.length === 0 ? rest.length === 0 : parts.every((part, index) => rest[index] === part),
+        ))
     );
   };
 }

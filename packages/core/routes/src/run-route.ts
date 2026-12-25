@@ -89,10 +89,15 @@ export async function checkedInputs({ route, parts }: FoundRoute, request: Recei
   return { params, query, body };
 }
 
+/** What code needs to read records with the rights of whoever asks. */
+export interface ReadingCode extends Pick<RouteRun, "life" | "collections" | "services"> {
+  readonly caller?: Pick<RouteCaller, "data">;
+}
+
 /** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */
 export function readingFor(
-  { isOpen }: FoundRoute["route"],
-  { caller, collections, life, services }: Omit<RouteRun, "request">,
+  { isOpen }: Pick<FoundRoute["route"], "isOpen">,
+  { caller, collections, life, services }: ReadingCode,
 ): { readonly data: object; readonly use: UseService } {
   const asked = askedIn(life);
   const read = isOpen ? undefined : caller?.data;

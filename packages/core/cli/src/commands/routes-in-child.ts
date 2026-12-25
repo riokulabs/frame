@@ -9,7 +9,8 @@ await answerWith((prepared) => {
   }
   const { entries } = prepared.value;
   const { around } = entries.of(aroundKind);
-  const routes = entries.of(routeKind).routes.map((route) => ({
+  const { routes: all, changed } = entries.of(routeKind);
+  const routes = all.map((route) => ({
     name: route.name,
     file: route.file,
     isOpen: route.isOpen,
@@ -22,5 +23,9 @@ await answerWith((prepared) => {
       isForAll: alwaysCovers(address, route.address),
     })),
   }));
-  return { ok: true, result: { routes }, problems: [] };
+  return {
+    ok: true,
+    result: { routes, ofPlugins: changed.left.map((one) => ({ ...one, extendedIn: [...one.extendedIn] })) },
+    problems: [],
+  };
 });

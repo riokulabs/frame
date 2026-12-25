@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CatalogAction, Described, DescribedCollection } from "@unpublished/sdk";
 import { type Address, addressesOf, type Found, partsOf } from "../src/address.ts";
+import { describe } from "../src/describe/describe.ts";
 
 const id = "0197f0c2-0000-7000-8000-000000000005";
 const collection = (name: string, plural: string): DescribedCollection => ({
@@ -256,4 +257,17 @@ test("RFC 37 rule 6: each entry of off that names nothing is a problem, with the
 test("RFC 37 rule 2: the parts of a collection's address begin with the key of its plugin", () => {
   assert.deepEqual(partsOf({ name: "ticket", plural: "tickets" }), ["tickets"]);
   assert.deepEqual(partsOf({ name: "csat.answer", plural: "answers" }), ["csat", "answers"]);
+});
+
+test("the plugin names each address that it answers, with what stands behind it", () => {
+  const described = { actions: [action("ticket.delete", "id")], collections: [collection("ticket", "tickets")] };
+  const read = ["GET /tickets", "QUERY /tickets", "POST /tickets/.query", "GET /tickets/{id}"];
+  const named = (address: string, offers: string) => ({ address: address.replace(" ", " /api/v1"), offers });
+  const all = [named("DELETE /tickets/{id}", "ticket.delete"), ...read.map((address) => named(address, "ticket.read"))];
+  const about = describe({ ...described, settings: { off: [] } });
+  assert.deepEqual(about.ok && about.routes, all);
+  const closed = describe({ ...described, settings: { off: ["ticket.read"] } });
+  assert.deepEqual(closed.ok && closed.routes, all.slice(0, 1));
+  const wrong = describe({ ...described, settings: { off: ["ticket.reed"] } });
+  assert.deepEqual(wrong.ok || wrong.problems.map(({ code }) => code), ["api.unknown_name"]);
 });

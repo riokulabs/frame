@@ -24,6 +24,8 @@ export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
   readonly edges: readonly Edge[];
   /** The routes that the code of the app brings. An edge at the same address comes first. */
   readonly findRoute?: FindRoute<Asker>;
+  /** Whether the app has replaced or closed this address of an edge. Then no edge hears of the request. */
+  readonly isTaken?: (method: string, path: readonly string[]) => boolean;
   readonly workspaces: "one" | "many";
   readonly signInCookies: readonly string[];
   /** What may stand behind `/.auth/` (RFC 45 rule 21). */
@@ -79,7 +81,9 @@ export interface Moment {
 
 export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: FirstChecks<Asker, Edge>) {
   const { workspaces, signInCookies, sites, whoAsks, meantWorkspace } = options;
-  const edgeAt = edgeFinder(options.edges);
+  const anyEdgeAt = edgeFinder(options.edges);
+  const edgeAt = (method: string, path: readonly string[]) =>
+    options.isTaken?.(method, path) ? undefined : anyEdgeAt(path);
   const early = earlyChecks(options);
 
   return async (raw: RawRequest, moment: Moment): Promise<Checked<Asker, Edge>> => {
@@ -105,7 +109,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
     }
 
     const { name: workspace, rest } = splitWorkspace(request.path, workspaces);
-    const found = edgeAt(rest);
+    const found = edgeAt(request.method, rest);
     const match = found === undefined ? options.findRoute?.(request.method, rest) : undefined;
     if (match !== undefined) {
       return checkForRoute({

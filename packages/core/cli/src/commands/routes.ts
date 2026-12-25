@@ -15,7 +15,9 @@ type ShownRule = {
   isForAll: boolean;
 };
 type ShownRoute = { name: string; file: string; isOpen: boolean; roles: string[]; rules: ShownRule[] };
-export type RoutesResult = { routes: ShownRoute[] };
+/** One that a plugin answers. `extendedIn`: the files of the app that add to its answer. */
+type PluginRoute = { name: string; plugin: string; extendedIn: string[] };
+export type RoutesResult = { routes: ShownRoute[]; ofPlugins: PluginRoute[] };
 
 const isText = (value: unknown): value is string => typeof value === "string";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
@@ -27,7 +29,10 @@ const isRule = (value: unknown): value is ShownRule =>
   has(value, { address: isText, file: isText, roles: isTexts, hasCode: isBoolean, isForAll: isBoolean });
 const isRoute = (value: unknown): value is ShownRoute =>
   has(value, { name: isText, file: isText, isOpen: isBoolean, roles: isTexts, rules: listOf(isRule) });
-const isResult = (value: unknown): value is RoutesResult => has(value, { routes: listOf(isRoute) });
+const isOfPlugin = (value: unknown): value is PluginRoute =>
+  has(value, { name: isText, plugin: isText, extendedIn: isTexts });
+const isResult = (value: unknown): value is RoutesResult =>
+  has(value, { routes: listOf(isRoute), ofPlugins: listOf(isOfPlugin) });
 
 const namesIn = (roles: readonly string[]) => roles.map(safeText).join(", ");
 const whoMayCall = ({ isOpen, roles }: ShownRoute) =>
@@ -45,7 +50,7 @@ function oneOf(answer: CliAnswer<RoutesResult>, name: string): CliAnswer<RoutesR
   const { result } = answer;
   const found = result?.routes.filter((route) => route.name === name) ?? [];
   if (result === null || found.length > 0) {
-    return { ...answer, result: result && { routes: found } };
+    return { ...answer, result: result && { routes: found, ofPlugins: [] } };
   }
   const names = result.routes.map((route) => route.name);
   const close = closestName(name, names);
@@ -81,13 +86,17 @@ export const routes: Command<RoutesResult> = {
     });
     return word === undefined || !answer.ok ? answer : oneOf(answer, word);
   },
-  inWords({ routes: all }) {
-    if (all.length === 0) {
-      return ["The app has no routes of its own."];
-    }
-    return all.flatMap((route) => [
-      `${safeText(route.name)} in ${safeText(route.file)}, for ${whoMayCall(route)}`,
-      ...route.rules.map(ruleInWords),
-    ]);
+  inWords({ routes: all, ofPlugins }) {
+    return [
+      ...(all.length === 0 ? ["The app has no routes of its own."] : []),
+      ...all.flatMap((route) => [
+        `${safeText(route.name)} in ${safeText(route.file)}, for ${whoMayCall(route)}`,
+        ...route.rules.map(ruleInWords),
+      ]),
+      ...ofPlugins.map(
+        ({ name, plugin, extendedIn }) =>
+          `${safeText(name)} of the plugin ${safeText(plugin)}${extendedIn.length === 0 ? "" : `, with more from ${extendedIn.map(safeText).join(", ")}`}`,
+      ),
+    ];
   },
 };

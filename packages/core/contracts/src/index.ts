@@ -162,7 +162,7 @@ export {
   type Values,
   zonedDatetime,
 } from "./define-action.ts";
-export type { Described, DescribedCollection, DescribedField, Description } from "./described.ts";
+export type { Described, DescribedCollection, DescribedField, DescribedRoute, Description } from "./described.ts";
 export type { EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "./edge.ts";
 export { fixOf } from "./fix-of.ts";
 export { defineJob, type Job, type JobCode, type JobContext, type JobDefinition } from "./jobs/jobs.ts";
@@ -180,16 +180,21 @@ export { defineKind, type EntryKind, type EntryProblem, type RegistryEntry } fro
 export { isUsedByJavaScript } from "./reserved-names.ts";
 export type { Resolution, ResolveCode, ResolveOutcome, ResolveProblem } from "./resolution.ts";
 export {
+  type AfterInput,
   type AroundAnswer,
   type AroundCode,
   type AroundDefinition,
   type AroundInput,
   type AroundOptions,
   around,
+  type ExtendCode,
+  type ExtendDefinition,
+  extend,
   Html,
   html,
   Redirect,
   type RedirectOptions,
+  type RemoveDefinition,
   Reply,
   type ReplyOptions,
   type RequestLimitText,
@@ -203,6 +208,8 @@ export {
   type RouteValues,
   type RouteVisitor,
   redirect,
+  remove,
+  replace,
   reply,
   route,
   type StandardIssue,

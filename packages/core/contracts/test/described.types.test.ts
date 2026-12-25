@@ -37,7 +37,7 @@ test("RFC 37 rule 27: an edge describes what it offers, from what it hears about
         ok: true,
         offers: [...actions.map(({ name }) => name), ...collections.map(({ name }) => `${name}.read`)],
         documents: { "fields.json": JSON.stringify(fields) },
-        routes: collections.map(({ plural }) => `/${plural}`),
+        routes: collections.map(({ name, plural }) => ({ address: `GET /${plural}`, offers: `${name}.read` })),
       };
     },
   });
@@ -45,7 +45,7 @@ test("RFC 37 rule 27: an edge describes what it offers, from what it hears about
     ok: true,
     offers: ["ticket.read"],
     documents: { "fields.json": "[]" },
-    routes: ["/tickets"],
+    routes: [{ address: "GET /tickets", offers: "ticket.read" }],
   });
 });
 

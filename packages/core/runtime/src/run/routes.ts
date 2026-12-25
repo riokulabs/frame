@@ -101,7 +101,7 @@ export function findRouteIn(
   };
 }
 
-const askedLate: KnownCause = {
+export const lateCause: KnownCause = {
   what: "asked for records after its answer, so nothing came back",
   fix: "write await before each question to data. Never keep data for another request.",
 };
@@ -127,7 +127,7 @@ function onceForEach(warn: RouteOptions["warn"]): RuledRun["keepingIgnored"] {
 }
 
 /** What one request reaches in the database. */
-interface RequestRecords extends RequestDatabase {
+export interface RequestRecords extends RequestDatabase {
   readonly read: ReturnType<typeof makeRecordStore>["read"];
 }
 
@@ -161,7 +161,7 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
       // Whoever left could not wait until all questions were asked. That is no mistake of the author.
       if (ended === "answered" && !isReported) {
         isReported = true;
-        report({ route: nameInLog, error: show(new Error("asked late")), known: askedLate });
+        report({ route: nameInLog, error: show(new Error("asked late")), known: lateCause });
       }
     },
   };
@@ -221,7 +221,7 @@ export function refusalIn(error: unknown): string | undefined {
   return isFault ? undefined : failure.code;
 }
 
-function whatFailed(error: unknown): Failed {
+export function whatFailed(error: unknown): Failed {
   if (error instanceof RouteRefusal) {
     const { failure, isFaultOfRoute } = error;
     return { failure, isFault: isFaultOfRoute, ...(isFaultOfRoute && { known: readsWithoutRights }) };
@@ -260,7 +260,10 @@ function changesOf(
   };
 }
 
-function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): Omit<RouteCaller, "changes"> {
+export function callerOf(
+  { workspaceId, asker }: RouteMember<Asker>,
+  records: RequestRecords,
+): Omit<RouteCaller, "changes"> {
   const bearers = records.bearersOf(asker);
   const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> =>
     reached(question(records.read(workspaceId, bearers)(name)));

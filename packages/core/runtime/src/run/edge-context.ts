@@ -6,7 +6,7 @@ import type { AppServices, Described, Failure, Page } from "@unpublished/contrac
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
-import { describedOf } from "../api/api.ts";
+import { describedFor, forEdges } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
@@ -18,9 +18,11 @@ export interface Edges {
   readonly ways: Ways;
   /** Absent without a database. Routes change records through the same one. */
   readonly runner?: Runner;
+  /** What the request reads, with its one connection. Absent without a database. */
+  readonly reading?: () => ReadingRequest;
 }
 type At = Parameters<Ways["contextOf"]>[1];
-interface ReadingRequest extends RequestDatabase {
+export interface ReadingRequest extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
 
@@ -84,24 +86,7 @@ export function edgesOf(
       return contextFor(app, { ...parts, reading: reading() }, { ...about, at });
     },
   };
-  return { ways, runner: parts.runner };
-}
-
-/** That of a route runs at its address alone, so no edge hears of it. */
-const forEdges = ({ actions, byRoute }: Pick<PreparedApp, "actions" | "byRoute">): PreparedApp["actions"] => ({
-  ...actions,
-  catalog: actions.catalog.filter(({ name }) => !byRoute.has(name)),
-});
-
-/**
- * What everybody may read who may read the description. A secret among the settings only says that it is one. `name` is
- * that of the package. For the key of a plugin the app gives empty settings, and no error.
- */
-function describedFor({ app, model, actions, byRoute }: PreparedApp, name: string): Described {
-  return {
-    ...describedOf(model, forEdges({ actions, byRoute })),
-    settings: JSON.parse(JSON.stringify(app.contextOf(name).settings)),
-  };
+  return { ways, runner: parts.runner, reading };
 }
 
 function contextFor(
