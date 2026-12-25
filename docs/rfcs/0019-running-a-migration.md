@@ -164,6 +164,7 @@ On PostgreSQL, this is what runs:
 63. The name and host in `app` are quoted like every other text or name in SQL (RFC 17 rules 20 and 24). An empty name and `public`, in capital letters too, give `migration.not_allowed` before the first step: also with quotes, `public` means every account of the server. On MariaDB the host is always written, also when it is `%`.
 64. On PostgreSQL, a unique field is a constraint (RFC 17). If a run stops between its index and its constraint, the next one takes the valid index that is there and adds the constraint.
 65. While contracting, an ordinary index of a relation goes when a new index or unique key serves the relation. When `contract` ends, the tables are those that `tablesOf` gives, whatever way led there. Those of a disabled plugin stay besides. The check of rule 9 for `NOT NULL` is called `sys_ck_<table>_<hash>`, by RFC 17 rules 18 and 19, and goes at the end of its step. On MariaDB, `NO ACTION` and `RESTRICT` are the same foreign key when tables are compared.
+66. Every `expand` makes the procedure `sys_add_month` or brings it to this release, lets the account of the app call it, and nobody else, and makes the months of the history that are missing: the one of now and 6 more ([RFC 63](./0063-tables-that-can-grow.md)).
 
 ## Tables and types
 
@@ -331,3 +332,4 @@ On PostgreSQL 16 and MariaDB 11.8, rule 18: a run that slept for 21 to 45 second
 - 2026-12-23, by RFC 40: entries of `takes`, in rule 2.
 - 2026-12-23, by RFC 28, `fold` in `RecordWork`.
 - 2026-12-24, rules 19 and 30: how long a run waits, and where filling stops.
+- 2026-12-24, by RFC 63: rule 66.

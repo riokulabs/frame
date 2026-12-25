@@ -14,13 +14,32 @@ export function createStatements(engine: Engine, tables: readonly Table[]): read
   const ofKind = (kind: Key["kind"], write: (table: Table, key: Key) => string) =>
     tables.flatMap((table) => table.keys.filter((key) => key.kind === kind).map((key) => write(table, key)));
   return [
-    ...tables.map((table) => createTable(engine, table)),
+    ...tables.flatMap((table) => [createTable(engine, table), ...partForLater(engine, table)]),
     ...ofKind("ix", (table, key) => createIndex(engine, table, key)),
     ...ofKind("fk", (table, key) => addForeignKey(engine, table, key)),
   ];
 }
 
-function createTable(engine: Engine, { name, columns, keys }: Table): string {
+/** Only on MariaDB. Setting it once more changes nothing, and that is how a new month waits for the table. */
+export const splitComment = "Split by month";
+
+/** A table that is split begins with one part for everything, and each month is taken out of it. */
+const partForLater = (engine: Engine, { name, splitBy }: Table): string[] =>
+  engine === "postgres" && splitBy !== undefined
+    ? [`CREATE TABLE ${quoted(engine, `${name}_rest`)} PARTITION OF ${quoted(engine, name)} DEFAULT`]
+    : [];
+
+function splitText(engine: Engine, splitBy: string | undefined): string {
+  if (splitBy === undefined) {
+    return "";
+  }
+  const column = quoted(engine, splitBy);
+  return engine === "postgres"
+    ? ` PARTITION BY RANGE (${column})`
+    : ` COMMENT = '${splitComment}' PARTITION BY RANGE COLUMNS (${column}) (PARTITION \`rest\` VALUES LESS THAN (MAXVALUE))`;
+}
+
+function createTable(engine: Engine, { name, columns, keys, splitBy }: Table): string {
   const constraint = (key: Key, kind: string) =>
     `CONSTRAINT ${quoted(engine, key.name)} ${kind} (${listed(engine, key.columns)})`;
   const lines = [
@@ -28,7 +47,7 @@ function createTable(engine: Engine, { name, columns, keys }: Table): string {
     ...keys.filter(({ kind }) => kind === "pk").map((key) => constraint(key, "PRIMARY KEY")),
     ...keys.filter(({ kind }) => kind === "uq").map((key) => constraint(key, "UNIQUE")),
   ];
-  return `CREATE TABLE ${quoted(engine, name)} (\n  ${lines.join(",\n  ")}\n)${options[engine]}`;
+  return `CREATE TABLE ${quoted(engine, name)} (\n  ${lines.join(",\n  ")}\n)${options[engine]}${splitText(engine, splitBy)}`;
 }
 
 export function columnText(engine: Engine, { name, type, required, default: value }: Column): string {

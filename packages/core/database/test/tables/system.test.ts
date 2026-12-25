@@ -54,7 +54,8 @@ CREATE TABLE "sys_commit" (
   "events" jsonb NOT NULL,
   "form" bigint NOT NULL,
   CONSTRAINT "PK sys_commit" PRIMARY KEY ("workspace_id", "id", "at")
-)
+) PARTITION BY RANGE ("at")
+CREATE TABLE "sys_commit_rest" PARTITION OF "sys_commit" DEFAULT
 CREATE TABLE "sys_change" (
   "workspace_id" uuid NOT NULL,
   "record" uuid NOT NULL,
@@ -66,7 +67,8 @@ CREATE TABLE "sys_change" (
   "kind" varchar(16) COLLATE "C" NOT NULL,
   "fields" jsonb NOT NULL,
   CONSTRAINT "PK sys_change" PRIMARY KEY ("workspace_id", "record", "version", "at")
-)
+) PARTITION BY RANGE ("at")
+CREATE TABLE "sys_change_rest" PARTITION OF "sys_change" DEFAULT
 CREATE TABLE "sys_change_values" (
   "workspace_id" uuid NOT NULL,
   "record" uuid NOT NULL,
@@ -74,7 +76,8 @@ CREATE TABLE "sys_change_values" (
   "at" timestamptz(3) NOT NULL,
   "values" jsonb NOT NULL,
   CONSTRAINT "PK sys_change_values" PRIMARY KEY ("workspace_id", "record", "version", "at")
-)
+) PARTITION BY RANGE ("at")
+CREATE TABLE "sys_change_values_rest" PARTITION OF "sys_change_values" DEFAULT
 CREATE TABLE "sys_change_large" (
   "workspace_id" uuid NOT NULL,
   "record" uuid NOT NULL,
@@ -83,7 +86,8 @@ CREATE TABLE "sys_change_large" (
   "month" date NOT NULL,
   "value" jsonb NOT NULL,
   CONSTRAINT "PK sys_change_large" PRIMARY KEY ("workspace_id", "record", "field", "digest", "month")
-)
+) PARTITION BY RANGE ("month")
+CREATE TABLE "sys_change_large_rest" PARTITION OF "sys_change_large" DEFAULT
 CREATE TABLE "sys_made" (
   "workspace_id" uuid NOT NULL,
   "record" uuid NOT NULL,
@@ -332,6 +336,12 @@ const asInMariadb = (sql: string) =>
     .replaceAll("timestamptz(3)", "datetime(3)")
     .replaceAll("jsonb", "json")
     .replaceAll(" NULLS FIRST", "")
+    // There, the part for everything later stands in the statement that makes the table.
+    .replaceAll(/\nCREATE TABLE "\w+_rest" .+/g, "")
+    .replaceAll(
+      / PARTITION BY RANGE (.+)/g,
+      " COMMENT = 'Split by month' PARTITION BY RANGE COLUMNS $1 (PARTITION `rest` VALUES LESS THAN (MAXVALUE))",
+    )
     .replaceAll("\n)", "\n) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin")
     .replaceAll('"', "`");
 /** All of an app without collections, but for `sys_member` and its folded forms. */

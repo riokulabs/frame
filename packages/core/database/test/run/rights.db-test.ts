@@ -52,7 +52,7 @@ async function account(t: TestContext, database: DatabaseOptions, start = "app",
 
 /** MariaDB asks for the value of a field only after it looked at the right, and also when no record is added. */
 const noDefault = 1364;
-const refusedBy: ReadonlySet<unknown> = new Set(["42501", 1142, 1143, 1044, 1045, 1227]);
+const refusedBy: ReadonlySet<unknown> = new Set(["42501", 1142, 1143, 1044, 1045, 1227, 1370]);
 
 /** Whether the server lets this account do it. A statement that touches no record is enough for that. */
 async function may(options: DatabaseOptions, statement: string): Promise<boolean> {
@@ -135,6 +135,13 @@ for (const engine of engines) {
     for (const statement of refused) {
       assert.equal(await may(options, statement), false, statement);
     }
+    // It may have a month of the history made, and nobody else may.
+    const make = (table: string, day: string) => `CALL sys_add_month(${table}, ${day})`;
+    const day = engine === "postgres" ? "current_date" : "UTC_DATE()";
+    assert.equal(await may(options, make("'sys_commit'", day)), true);
+    assert.equal(await may(other.options, make("'sys_commit'", day)), false);
+    assert.equal(await may(options, "DROP PROCEDURE sys_add_month"), false);
+    assert.equal(await may(options, engine === "postgres" ? "TRUNCATE sys_commit_rest" : "TRUNCATE sys_commit"), false);
     // PostgreSQL only warns, so the other account is asked.
     await askServer(options, `GRANT SELECT ON ticket TO ${other.name}`).catch(() => {});
     assert.equal(await may(other.options, "SELECT id FROM ticket"), false);

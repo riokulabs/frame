@@ -100,8 +100,9 @@ export async function carryOut(
   }
 }
 
-function takeTurn<T>(
-  { lease, engine, signal, waits }: Run,
+/** Waits for a table that somebody else holds as long as `waits` says, and lets the others go first in between. */
+export function takeTurn<T>(
+  { lease, engine, signal, waits }: Pick<Run, "lease" | "engine" | "signal" | "waits">,
   task: Omit<Task, "run">,
   work: (query: Query, closeAfter: () => void) => Promise<T>,
 ): Promise<T> {

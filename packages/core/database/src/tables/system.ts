@@ -22,22 +22,22 @@ export function savingTables(engine: Engine): Table[] {
     }),
     // It names a collection and a field, each by owner and ID, which takes more than 190 characters.
     table("sys_counter", ["field"], [], { field: text(engine, "varchar(300)"), last: whole }),
-    // The history. The time of the change is in each key, so that a whole month can go at once. The rows of one change have
-    // the same, so one finds the other without a search.
-    table("sys_commit", ["id", "at"], [], {
+    // The history, split by month: a whole month can go at once. The rows of one change have the same time, so they stand in
+    // the same month, and one finds the other without a search.
+    byMonth("sys_commit", ["id", "at"], [], {
       ...{ id, at, action: name, cause: short },
       member: optional(id),
       ...{ parts: json, events: json, form: whole },
     }),
-    table("sys_change", ["record", "version", "at"], [["commit", "record"]], {
+    byMonth("sys_change", ["record", "version", "at"], [["commit", "record"]], {
       ...{ record: id, version: whole, at, commit: id, part: whole },
       ...{ collection: name, kind: short, fields: json },
     }),
-    table("sys_change_values", ["record", "version", "at"], [], {
+    byMonth("sys_change_values", ["record", "version", "at"], [], {
       ...{ record: id, version: whole, at, values: json },
     }),
     // By the first day of the month: a long text stands there once for each month in which a change has it.
-    table("sys_change_large", ["record", "field", "digest", "month"], [], {
+    byMonth("sys_change_large", ["record", "field", "digest", "month"], [], {
       ...{ record: id, field: name, digest, month: { form: "date", type: "date" }, value: json },
     }),
     table("sys_made", ["record"], [["at", "record"]], {
@@ -210,6 +210,8 @@ function table(
   const others = indexes.map((index) => key("ix", name, ["workspace_id", ...index]));
   return shared(name, ["workspace_id", ...primary], others, { workspace_id: id, ...columns });
 }
+
+const byMonth = (...given: Parameters<typeof table>): Table => ({ ...table(...given), splitBy: given[1].at(-1) ?? "" });
 
 /** One that belongs to no workspace by itself. */
 function shared(name: string, primary: readonly string[], others: readonly Key[], columns: Columns): Table {
