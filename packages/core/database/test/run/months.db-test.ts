@@ -8,8 +8,8 @@ import { DatabaseError, isConflict } from "../../src/transaction/transaction.ts"
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { historyOf } from "../support/history.ts";
-import { askServer } from "../support/tables-on-server.ts";
+import { historyOf, letLeaseEnd } from "../support/history.ts";
+import { askServer, goesAwayAt } from "../support/tables-on-server.ts";
 
 const splitTables = ["sys_commit", "sys_change", "sys_change_values", "sys_change_large"];
 const [acme, one, two] = ["a", "1", "2"].map((last) => `019b0000-0000-7000-8000-00000000000${last}`);
@@ -66,6 +66,20 @@ for (const engine of engines) {
     await askServer(database, commit(one, at(-1)), commit(two, at(0)));
     const { [partOf(month(6))]: before, [partOf(month(7))]: after, rest } = await rowsIn(database, "sys_commit");
     assert.deepEqual([before, after, rest], [1, 1, 0]);
+  });
+
+  test(`${engine}: a run that is cut off while it makes the months is followed by one that makes the rest`, async (t) => {
+    const database = await emptyDatabase(t, engine);
+    const history = await historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
+    for (const word of ["CREATE OR REPLACE PROCEDURE", "CALL sys_add_month('sys_change'"]) {
+      const away = await goesAwayAt(t, database, word, true);
+      await assert.rejects(expand({ database: away, history }), { code: "database.unavailable" }, word);
+      await askServer(database, letLeaseEnd);
+    }
+    assert.ok((await expand({ database, history })).ok);
+    for (const table of splitTables) {
+      assert.equal(Object.keys(await rowsIn(database, table)).length, 8, table);
+    }
   });
 
   test(`${engine}: rows in the part for later move into their month when it is made, none twice and none lost`, async (t) => {

@@ -1,7 +1,7 @@
 // The tables of the history are split by month, so that an old month can go at once. The account of the app may not change
 // a table, so a procedure that runs with the rights of the account for migrations makes the months, and nothing else.
 import type { Engine } from "../connect/connect.ts";
-import { literal, quoted, splitComment, splitTables, type Table } from "../tables/tables.ts";
+import { literal, splitComment, splitTables, type Table } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import type { Query } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
@@ -136,10 +136,6 @@ export async function makeProcedure(query: Query, engine: Engine, to: string | u
 
 /** The month of now and those ahead, by the clock of the database. A month that is there stays as it is. */
 export async function makeMonths(query: Query, engine: Engine, { name }: Pick<Table, "name">): Promise<void> {
-  if (engine === "postgres") {
-    // A run that was killed between the two statements that make the table leaves it without this part.
-    await query(restOf(name), []);
-  }
   const month = {
     postgres: (ahead: number) =>
       `(date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC') + interval '${ahead} months')::date`,
@@ -149,6 +145,3 @@ export async function makeMonths(query: Query, engine: Engine, { name }: Pick<Ta
     await query(`CALL ${addMonth}('${name}', ${month(ahead)})`, []);
   }
 }
-
-const restOf = (name: string) =>
-  `CREATE TABLE IF NOT EXISTS ${quoted("postgres", `${name}_rest`)} PARTITION OF ${quoted("postgres", name)} DEFAULT`;

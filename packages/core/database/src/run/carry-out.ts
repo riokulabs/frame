@@ -2,7 +2,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Engine } from "../connect/connect.ts";
 import type { History, Migration } from "../plan/plan.ts";
-import { createIndex, createStatements, type Table, tokenKeyTable } from "../tables/tables.ts";
+import { createIndex, createStatements, partForLater, type Table, tokenKeyTable } from "../tables/tables.ts";
 import { makeTokenKey } from "../tokens/tokens.ts";
 import { DatabaseError, isConflict } from "../transaction/transaction.ts";
 import { finishLine, hasKey, type Line, namesOnServer, type Query, type readJournal, writeLines } from "./journal.ts";
@@ -177,10 +177,14 @@ export function refuseMade(made: readonly string[]): void {
 /** With its ordinary indexes, the rights of the app and the key for tokens. Its foreign keys come after all tables. */
 export async function makeTable(query: Query, { engine, give }: Pick<Run, "engine" | "give">, table: Table) {
   const alone = { ...table, keys: table.keys.filter(({ kind }) => kind === "pk" || kind === "uq") };
-  if (!(await namesOnServer(query, engine)).has(table.name)) {
-    for (const statement of createStatements(engine, [alone])) {
-      await query(statement, []);
-    }
+  const [make = "", ...parts] = createStatements(engine, [alone]);
+  const names = await namesOnServer(query, engine);
+  if (!names.has(table.name)) {
+    await query(make, []);
+  }
+  // A run that was killed in between leaves the table without its part for later.
+  for (const part of names.has(partForLater(table.name)) ? [] : parts) {
+    await query(part, []);
   }
   for (const key of table.keys.filter(({ kind }) => kind === "ix")) {
     if (!(await hasKey(query, engine, "ix", table.name, key.name))) {

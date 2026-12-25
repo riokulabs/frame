@@ -14,7 +14,7 @@ export function createStatements(engine: Engine, tables: readonly Table[]): read
   const ofKind = (kind: Key["kind"], write: (table: Table, key: Key) => string) =>
     tables.flatMap((table) => table.keys.filter((key) => key.kind === kind).map((key) => write(table, key)));
   return [
-    ...tables.flatMap((table) => [createTable(engine, table), ...partForLater(engine, table)]),
+    ...tables.flatMap((table) => [createTable(engine, table), ...createPart(engine, table)]),
     ...ofKind("ix", (table, key) => createIndex(engine, table, key)),
     ...ofKind("fk", (table, key) => addForeignKey(engine, table, key)),
   ];
@@ -23,10 +23,13 @@ export function createStatements(engine: Engine, tables: readonly Table[]): read
 /** Only on MariaDB. Setting it once more changes nothing, and that is how a new month waits for the table. */
 export const splitComment = "Split by month";
 
+/** On PostgreSQL, a part is a table with a name of its own. */
+export const partForLater = (table: string) => `${table}_rest`;
+
 /** A table that is split begins with one part for everything, and each month is taken out of it. */
-const partForLater = (engine: Engine, { name, splitBy }: Table): string[] =>
+const createPart = (engine: Engine, { name, splitBy }: Table): string[] =>
   engine === "postgres" && splitBy !== undefined
-    ? [`CREATE TABLE ${quoted(engine, `${name}_rest`)} PARTITION OF ${quoted(engine, name)} DEFAULT`]
+    ? [`CREATE TABLE ${quoted(engine, partForLater(name))} PARTITION OF ${quoted(engine, name)} DEFAULT`]
     : [];
 
 function splitText(engine: Engine, splitBy: string | undefined): string {
