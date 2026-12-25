@@ -7,4 +7,5 @@ export {
   type CreateAppOptions,
   createApp,
   type LogTarget,
+  type RequestFrom,
 } from "@unpublished/runtime";

@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
 import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import { DatabaseError, isAway, isFull, notBegun, readOnly, unavailable } from "./errors.ts";
+import { checkFor, type Keeping } from "./kept.ts";
 import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
 import { type Ask, checkedMs, limitsOf } from "./sharing.ts";
@@ -21,11 +22,12 @@ export {
   type ServerCause,
   unavailable,
 } from "./errors.ts";
+export type { Keeping } from "./kept.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
 export type { Row, Shape, Whole } from "./rows.ts";
 export type { Session } from "./session.ts";
 export { checkedStatement } from "./tied.ts";
-export { maximumValues } from "./to-sql.ts";
+export { TooManyValues } from "./to-sql.ts";
 export { type ColumnType, fromDriver, fromOther, stored } from "./values.ts";
 
 export interface CallOptions {
@@ -70,11 +72,12 @@ const beginnings = {
   ],
 };
 
-export function callsOf(engine: Engine, pool: Pool): Calls {
+export function callsOf(engine: Engine, pool: Pool, keeping?: Keeping): Calls {
+  const server = { engine, check: checkFor(engine, keeping) };
   const call =
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
-      const inSession = (query: Ask, work: Work) => run(makeSession(engine, workspaceId, query, work));
+      const inSession = (query: Ask, work: Work) => run(makeSession(server, workspaceId, query, work));
       return inWorkspace(engine, pool, kind, workspaceId, inSession, options);
     };
   return { read: call("read"), transaction: call("transaction") };

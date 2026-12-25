@@ -9,7 +9,7 @@ import { text } from "node:stream/consumers";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const real = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
+const real = fileURLToPath(new URL("../../dist/command.js", import.meta.url));
 const asking = fileURLToPath(new URL("asking.ts", import.meta.url));
 const failing = fileURLToPath(new URL("failing.ts", import.meta.url));
 

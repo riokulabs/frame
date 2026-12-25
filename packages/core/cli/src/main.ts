@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // The program: it reads what was typed, runs the command and writes the answer (RFC 26).
 import { resolve } from "node:path";
 import type { Json } from "@unpublished/contracts";
@@ -77,9 +76,4 @@ export async function main(args: readonly string[], known: readonly Command[] = 
     process.stderr.write(`${note}\n`);
   }
   return exitCodeOf(answer);
-}
-
-if (import.meta.main) {
-  // Not process.exit: it could cut off an answer that goes into a pipe.
-  process.exitCode = await main(process.argv.slice(2));
 }
