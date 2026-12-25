@@ -18,6 +18,11 @@ export interface NotAwaited extends RequestNames {
 interface Moment {
   readonly request: RequestOfApp;
   names: RequestNames;
+  /**
+   * How many promises were rejected here that nobody handles. It decides whether an action is saved, so the log changes
+   * nothing of it: if the caller leaves, the entries are written early.
+   */
+  unhandled: number;
 }
 interface Rejected {
   readonly moment: Moment;
@@ -28,13 +33,14 @@ interface Rejected {
 
 const moments = new AsyncLocalStorage<Moment>();
 /** Node.js says that a promise is handled after all wherever that happens, so not always in its request. */
-const requestOf = new WeakMap<Promise<unknown>, RequestOfApp>();
+const momentOf = new WeakMap<Promise<unknown>, Moment>();
 const mostEntries = 10;
 const pauseMs = 60_000; // Between two entries after these.
 
 class RequestOfApp {
   readonly #number: string;
   readonly #report: (entry: NotAwaited) => void;
+  /** What the log has not got yet. */
   readonly #rejected = new Map<Promise<unknown>, Rejected>();
   #isOver = false;
   #entries = 0;
@@ -57,8 +63,6 @@ class RequestOfApp {
   handled(promise: Promise<unknown>): void {
     this.#rejected.delete(promise);
   }
-
-  hasRejected = (moment: Moment): boolean => [...this.#rejected.values()].some((one) => one.moment === moment);
 
   /** Its code has ended, or nobody waits for its answer any more. */
   readonly over = (): void => {
@@ -106,7 +110,7 @@ export async function inRequest(
   const request = new RequestOfApp(number, report);
   signal.addEventListener("abort", request.over, { once: true });
   try {
-    await moments.run({ request, names: {} }, run);
+    await moments.run({ request, names: {}, unhandled: 0 }, run);
   } finally {
     request.over();
   }
@@ -130,10 +134,10 @@ export function inTry<T>(action: string, run: (isClean: () => Promise<boolean>) 
     return run(async () => true);
   }
   const { request } = outer;
-  const moment: Moment = { request, names: { action } };
+  const moment: Moment = { request, names: { action }, unhandled: 0 };
   return moments.run(moment, run, async () => {
     await new Promise((resolve) => setImmediate(resolve));
-    return !request.hasRejected(moment);
+    return moment.unhandled === 0;
   });
 }
 
@@ -146,10 +150,21 @@ export function takeRejected(error: unknown, promise: Promise<unknown>): boolean
   if (moment === undefined) {
     return false;
   }
-  requestOf.set(promise, moment.request);
-  moment.request.add(promise, moment, error);
+  // The app and a program around it can both listen, and each promise counts once.
+  if (!momentOf.has(promise)) {
+    momentOf.set(promise, moment);
+    moment.unhandled += 1;
+    moment.request.add(promise, moment, error);
+  }
   return true;
 }
 
 /** For the listener of `rejectionHandled`. */
-export const takeHandled = (promise: Promise<unknown>): void => requestOf.get(promise)?.handled(promise);
+export function takeHandled(promise: Promise<unknown>): void {
+  const moment = momentOf.get(promise);
+  if (moment !== undefined) {
+    momentOf.delete(promise);
+    moment.unhandled -= 1;
+    moment.request.handled(promise);
+  }
+}

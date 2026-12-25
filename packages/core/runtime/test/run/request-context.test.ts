@@ -6,9 +6,9 @@ import { inRequest, inTry, type NotAwaited, takeRejected } from "../../src/run/r
 
 const reject = (error: string) => assert.ok(takeRejected(error, Promise.resolve()));
 /** Runs the code in a request, and gives what the log would get. */
-async function toldOf(run: () => Promise<void>) {
+async function toldOf(run: () => Promise<void>, { signal } = new AbortController()) {
   const told: NotAwaited[] = [];
-  const running = { number: "7", signal: new AbortController().signal };
+  const running = { number: "7", signal };
   await inRequest(running, (entry) => told.push(entry), run);
   await nextTurn();
   return told;
@@ -32,6 +32,29 @@ test("only what was rejected in a try of an action counts for this try", async (
     { request: "7", action: "ticket.close", error: "first" },
   ]);
   assert.equal(takeRejected("outside of every request", Promise.resolve()), false);
+});
+
+test("(S) a caller who leaves cannot get an action saved whose check was forgotten", async () => {
+  for (const leaves of ["before the check refuses", "after it"]) {
+    const caller = new AbortController();
+    const clean: boolean[] = [];
+    const told = await toldOf(async () => {
+      await inTry("ticket.close", async (isClean) => {
+        if (leaves === "after it") {
+          reject("denied");
+        }
+        caller.abort();
+        await nextTurn();
+        if (leaves !== "after it") {
+          reject("denied");
+        }
+        await nextTurn();
+        await nextTurn();
+        clean.push(await isClean());
+      });
+    }, caller);
+    assert.deepEqual([clean, told.length], [[false], 1], leaves);
+  }
 });
 
 test("the log gets 10 entries of a request at most, and later one in each minute", async (t) => {
