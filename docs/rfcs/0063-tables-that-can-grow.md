@@ -21,10 +21,10 @@ As a developer, nothing. No line of your code changes, today or with 500 million
 
 ```
 $ frame servers
-web-1   2.4.0   web    10 connections   seen 4 s ago
-web-2   2.4.0   web    10 connections   seen 9 s ago
-jobs-1  2.3.1   jobs    5 connections   seen 2 s ago
-25 connections at most. The database allows 97.
+web-1   2.4.0   web    11 connections   seen 4 s ago
+web-2   2.4.0   web    11 connections   seen 9 s ago
+jobs-1  2.3.1   jobs    6 connections   seen 2 s ago
+28 connections at most. The database allows 97.
 
 $ frame pause job "invoice.*" --for "2 hours" --why "The mail server is down"
 $ frame refuse action invoice.import --for "1 day" --why "It fills the disk"
@@ -71,8 +71,9 @@ A company has positions of its own. One count for all would be a row for which a
 
 - **`sys_process` gets** `release`, `form`, `role`, `name`, `connections` and `started_at`. Each process writes its row at the start and every 15 seconds, and asks each time whether its release still fits the database. After 60 seconds without a sign it counts as gone. It stands beside the list of companies.
 - **Silent does not mean gone.** After an outage of the database, every row is old and every server lives. So `contract` only trusts what it has watched: if a row is there and silent, it waits for 60 seconds and looks again. A server that stops takes its row away, so this costs time only after a crash. A server that could not write its sign for 60 seconds asks whether its release still fits before it does anything else.
-- **The sign has a connection of its own,** the one that asks whether the database lives. Otherwise a server whose connections are all busy would look gone, just when it is needed.
+- **The sign has a connection of its own,** the one that asks whether the database lives. Otherwise a server whose connections are all busy would look gone, just when it is needed. `connections` counts it too: 11 with the setting 10.
 - **It is used for** `frame servers`, for `contract`, which waits until no old release runs, for a warning when all processes together may open more connections than the database allows, and for each one's share of a limit.
+- **What the database allows** is the smallest limit that holds for the account of the app: that of the server without the connections that are reserved for others, that of the database, and that of the account. The warning names both numbers. It comes once, and again when it has become worse.
 - **Nobody is elected.** What has to happen once is a job, and a job has a token. Everything else may happen in each process. So each one that runs jobs looks for those that are due, as today (RFC 43 rules 29 and 30), and none is late because another process died.
 - **Tokens may have several keys.** `sys_token_key` gets an ID, `made_at` and `ends_at` for each. A new key seals from 60 seconds after it was made, when every server has read it. The old one ends 373 days later: a token lives for 365 days at most, a secret that was replaced for 7 more, and one day is to spare. So no customer has to replace a token. `--old-ends now` ends the old ones at once, and says before how many tokens stop. A token that is made within the next 60 seconds still has the old seal and stops too, so the command says when to make new ones. A key that leaked opens nothing: with it, a wrong token gets as far as the database, where its hash is missing. Only the account for migrations writes keys, and the app reads them.
 - **The app key is not part of this.** How it is replaced, and when the old one ends, is for the design of S-078.
@@ -98,6 +99,12 @@ A company has positions of its own. One count for all would be a row for which a
 ## 5. The time of a change
 
 **All servers use the clock of the database,** without asking for each change. With every sign of life, a process reads the time of the database and notes how far its own counter is from it. The counter is the one that runs on evenly, also when somebody sets the clock of the server. So the servers differ by some milliseconds and no longer by what their clocks do. If counter and clock drift apart by more than a second, as after a pause of the machine, it asks again before the next change. An answer that took more than half a second does not count, because nobody knows when the time was read. Then the last one goes on.
+
+**At the start and after such a jump, there is no last one that is right.** So the process asks three times, one after the other, and the quickest answer counts, whatever it took. If that was more than half a second, the log gets a warning. Until one has come, no change is saved: it waits, and hears `system.busy` after its 2 seconds.
+
+**This clock holds for all that an app decides or saves by a time:** the times of a change and of a record, `now` in its code, `now()`, `today()` and `startOf` in rules and filters, the 24 hours of a repeat key, the 5 minutes of a signed message, and the time in each new ID (UUID version 7). Lists are sorted by the ID if nobody says otherwise. With an ID of its own clock, a server that is an hour behind would put new records behind older ones.
+
+Two things keep the clock of the server: the entries of its log, which one compares with other logs of this machine, and whatever only measures how long something takes. An app without a database has no other clock.
 
 Two changes of one record can still have times in the other order, if the first waited longer to be saved. The version has always said which was first.
 
@@ -164,9 +171,13 @@ RFC 24 (keys, `events`, the outbox, "not split by month", rule 50), RFC 25 rules
 | --- | ---------------------------------------------------------------------------------------------------------------- | ---------------- |
 | 1   | Keys with `at`, `events` in `sys_commit`, no outbox, months on both databases, and the procedure that makes them |                  |
 | 2   | Emptying a month, the procedure, what is hidden, and the rows of `sys_record`                                    | 1, the worker    |
-| 3   | `sys_process`, the clock, the warning about connections                                                          | The sign of life |
+| 3   | `sys_process`, the clock, also for IDs, the warning about connections                                            | The sign of life |
 | 4   | Several keys                                                                                                     | 3                |
 | 5   | `sys_switch`, and the commands                                                                                   | 3                |
 | 6   | `placement` in the list of companies                                                                             |                  |
 
 Slices 1, 3, 4 and 6 come before the first release, because they change tables that will hold data. The table of slice 5 is a new one.
+
+## Changes
+
+- 2026-12-25, the servers: what counts as a connection, and what the database allows. The time of a change: the first answer, and what else goes by this clock.
