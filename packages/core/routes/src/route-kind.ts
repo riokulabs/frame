@@ -23,7 +23,7 @@ import {
 import { isClosed, noteOnClosed, type OpenedByApp, uselessYes } from "./opened.ts";
 import { type KnownRoute, type RoutedModel, readRoute } from "./read-route.ts";
 import { makeRouter, type Router } from "./router.ts";
-import { secretKey } from "./signed/signed.ts";
+import { secretKey, settingNamedBy } from "./signed/signed.ts";
 
 /** What is known of the app when its routes are checked. */
 export interface RoutedApp extends ChangedApp {
@@ -191,7 +191,7 @@ const withRole = (route: KnownRoute): KnownRoute =>
 
 /** A plugin could read every secret of the app if it named the place of one. So it can only name a setting of its own. */
 function wrongPlace({ name, file, plugin, signed }: KnownRoute, { isSecretReference }: RoutedApp): EntryProblem[] {
-  const fits = plugin === undefined ? isSecretReference : (text: string) => /^setting:./u.test(text);
+  const fits = plugin === undefined ? isSecretReference : (text: string) => settingNamedBy(text) !== undefined;
   if (signed === undefined || fits(signed.secret)) {
     return [];
   }
