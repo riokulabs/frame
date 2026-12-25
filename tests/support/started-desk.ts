@@ -7,8 +7,8 @@ import { cp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { makeTestDatabase, openDatabase } from "@unpublished/database";
+import { freePort } from "../shared/free-port.ts";
 import { placeForApp, runIn } from "./guide.ts";
-import { freePort } from "./help-desk/client.ts";
 
 const given = process.env["TEST_DATABASE"];
 assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");

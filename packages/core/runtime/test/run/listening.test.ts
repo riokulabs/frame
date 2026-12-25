@@ -4,7 +4,8 @@ import { once } from "node:events";
 import { type AddressInfo, createServer } from "node:net";
 import { type TestContext, test } from "node:test";
 import { type AppError, createApp } from "@unpublished/runtime";
-import { listeningIn, pluginApp, unusedPort } from "../support/opened-app.ts";
+import { freePort } from "../../../../../tests/shared/free-port.ts";
+import { listeningIn, pluginApp } from "../support/opened-app.ts";
 
 /** A port that another program has. */
 async function takenPort(t: TestContext): Promise<number> {
@@ -26,7 +27,7 @@ async function listeningApp(folder: string) {
 
 test("a port that is taken before the app listens is given up for another one", async (t) => {
   const { folder } = await pluginApp({ plugins: {} });
-  const ports = [await takenPort(t), await unusedPort()];
+  const ports = [await takenPort(t), await freePort()];
   const free = ports[1];
   const choose = async () => ports.shift() ?? assert.fail("It chose a third time.");
   const { port, started: app } = await listeningIn(folder, () => listeningApp(folder), choose);

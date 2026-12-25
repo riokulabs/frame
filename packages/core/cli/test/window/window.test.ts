@@ -10,7 +10,8 @@ import { text } from "node:stream/consumers";
 import { suite, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { lockApp } from "@unpublished/kernel";
-import { freePort, production } from "../support/starting.ts";
+import { freePort } from "../../../../../tests/shared/free-port.ts";
+import { production } from "../support/starting.ts";
 
 const main = fileURLToPath(new URL("../../dist/command.js", import.meta.url));
 const development = { APP__CORE__ENVIRONMENT: "development" };
@@ -41,7 +42,7 @@ async function started(
   options: readonly string[] = [],
   args = ["start"],
 ) {
-  const port = await freePort();
+  const port = String(await freePort());
   const seen = join(folder, "processes");
   writeFileSync(seen, "");
   const count = `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(seen)}, "x");`;
@@ -101,7 +102,7 @@ suite("the window of an app in development", { concurrency: 4 }, () => {
   test("RFC 54 rule 7: a debugger that is asked for finds the app, at the port that was asked for", async (t) => {
     const start = `console.log(new URL(inspector.url()).port); ${stops}`;
     const folder = await appWith(t, { before: 'import inspector from "node:inspector";', start });
-    const port = await freePort();
+    const port = String(await freePort());
     const { code, stdout } = await started(folder, development, [`--inspect=127.0.0.1:${port}`]);
     assert.deepEqual([code, stdout], [0, `${port}\n${isRunning}`]);
   });
