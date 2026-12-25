@@ -53,6 +53,10 @@ test("no code runs for a caller without the right to the route", async () => {
     run(refund, ["POST", "/refund"], member({ mayOnlyRead: true })),
     refusedWith("auth.missing_scope"),
   );
+  // The right comes first: whoever has none does not hear either that a part of the address is wrong.
+  const page = route("GET /pages/:page", { roles: ["owner"], params: { page: integer() }, handle });
+  await assert.rejects(run(page, ["GET", "/pages/x"]), refusedWith("auth.required"));
+  await assert.rejects(run(page, ["GET", "/pages/x"], member()), refusedWith("access.denied"));
   const paid = route("POST /pay", { roles: ["owner", "accountant"], handle: () => "paid" });
   assert.equal((await run(paid, ["POST", "/pay"], member())).body, "paid");
   const list = route("QUERY /list", { roles: ["accountant"], handle: () => "list" });
@@ -68,4 +72,25 @@ test("an open route reads no records, also if a member calls it", async () => {
     assert.ok(error instanceof RouteRefusal && error.isFaultOfRoute);
     return error.failure.code === "access.denied";
   });
+});
+
+test("(S) the code of a route gets only what reads, and cannot lock a record", async () => {
+  const asked: unknown[] = [];
+  const whole = {
+    ...records,
+    get: async (_: string, options: unknown) => void asked.push(options),
+    create: none,
+    update: none,
+    delete: none,
+  };
+  const reading = route("GET /reading", {
+    async handle({ data }) {
+      const project = (data as unknown as { project: { get(id: string, options: object): unknown } }).project;
+      await project.get("1", { select: ["name"], lock: true });
+      return Object.keys(project).sort();
+    },
+  });
+  const caller = member({ data: (() => whole) as unknown as RouteCaller["data"] });
+  assert.equal((await run(reading, ["GET", "/reading"], caller)).body, '["exists","find","findOne","get"]');
+  assert.deepEqual(asked, [{ select: ["name"] }]);
 });

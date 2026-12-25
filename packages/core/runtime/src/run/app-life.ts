@@ -150,6 +150,12 @@ export class AppLife {
     return server.fetch(request, from);
   }
 
+  answer(...given: Parameters<HttpServer["listener"]>): void {
+    const { server, reporter } = this.#started();
+    reporter.answering(server);
+    server.listener(...given);
+  }
+
   /** Gives the problem if it cannot. */
   async listen(): Promise<ListenProblem | undefined> {
     const { server, reporter } = this.#started();

@@ -150,6 +150,14 @@ const close = defineAction("note.close", {
   input: { note: target("note"), other: id("note", { asRole: true }) },
 });
 
+test("the target of an action from code is locked whatever version its caller sends, because code never compares it", async () => {
+  const rename = defineAction("note.rename", { ...least, input: { note: target("note") }, writes: ["note.title"] });
+  const there = [{ collection: "note", id: open, version: 5 }];
+  const app = appOf({ definitions: [rename], there });
+  assert.equal((await app.run("note.rename", { note: open, version: 1 })).ok, true);
+  assert.deepEqual(app.data.loaded, [undefined]);
+});
+
 test("(S) the right to an action holds for its target with the rights of whoever asks, also with runsAs (rule 6)", async () => {
   const seen: unknown[] = [];
   for (const [code, message] of [

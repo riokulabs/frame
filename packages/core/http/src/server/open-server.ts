@@ -19,6 +19,8 @@ import { type Answered, type CallOptions, type Edge, type EdgeFault, makeCallEdg
 import { callRoute, type RouteFault } from "./call-route.ts";
 import { makeFetch, type RequestFrom } from "./fetch.ts";
 import { type ListenProblem, listen } from "./listen.ts";
+import { type AppListener, makeListener } from "./listener.ts";
+import { makeHasAddress } from "./own-address.ts";
 import { type BrokenOff, type RunningRequest, RunningRequests } from "./running-requests.ts";
 import { type How, makeStop, stopLimits } from "./stop.ts";
 
@@ -84,6 +86,11 @@ export interface ServerOptions<Asker>
 export interface HttpServer {
   /** The same answer as over a connection. It never rejects. A signal of the request that is aborted ends the work behind it. */
   fetch(request: Request, from: RequestFrom): Promise<Response>;
+  /**
+   * The same answer, for a server that is not ours. With `next`, that gets each request for an address that the app does not
+   * have.
+   */
+  readonly listener: AppListener;
   /** Gives the problem if it cannot. Call it once, and not after `stop`. */
   listen(): Promise<ListenProblem | undefined>;
   /** In development: the text with the link. For the window of the developer, and for no log. */
@@ -188,6 +195,14 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   return {
     ...(link && { window: link.window() }),
     fetch: makeFetch({ begin, report }),
+    listener: makeListener({
+      ...{ begin, closing: limits.closing },
+      hasAddress: makeHasAddress({
+        ...{ edges: options.edges, workspaces: core.workspaces, hasLink: link !== undefined },
+        signInAddresses: signingIn?.addresses ?? [],
+        findRoute: options.findRoute,
+      }),
+    }),
     async listen() {
       const listening = await listen({
         host: core.host,

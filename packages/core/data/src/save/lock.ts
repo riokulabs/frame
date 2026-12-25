@@ -1,5 +1,6 @@
 // Locks the records that an action names before anything of them is read, and tests who may use them (RFC 24 rules 1 to 4,
 // RFC 23 rules 6, 12 and 15).
+import { setTimeout as sleep } from "node:timers/promises";
 import { type Access, decide } from "@unpublished/access";
 import { holds } from "@unpublished/conditions";
 import type { CatalogAction } from "@unpublished/contracts";
@@ -19,15 +20,19 @@ export interface Place {
   readonly catalog: readonly CatalogAction[];
   readonly session: Session;
 }
-/** Gives the IDs of those that it has locked now. The others were locked before in this try. */
+/**
+ * Gives the IDs of those that it has locked now. The others were locked before in this try. With `version`, one
+ * that has another version or that somebody else holds is not locked and not in the answer.
+ */
 export type Locks = (
   wanted: readonly { readonly collection: AnyCollection; readonly id: string }[],
+  version?: number,
 ) => Promise<readonly string[]>;
 
 /** By the name of the collection and then by ID, so that two actions with the same records do not block each other. */
 export function locksOf({ tables, session }: Pick<Place, "tables" | "session">): Locks {
   const held = new Set<string>();
-  return async (wanted) => {
+  return async (wanted, version) => {
     const locked: string[] = [];
     const byName = Map.groupBy(wanted, ({ collection }) => collection.name);
     for (const [name, records] of [...byName].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
@@ -35,11 +40,13 @@ export function locksOf({ tables, session }: Pick<Place, "tables" | "session">):
       const ids = [...new Set(records.map(({ id }) => id))].filter((id) => isId(id) && !held.has(`${name} ${id}`));
       const [first] = records;
       if (first !== undefined && ids.length > 0) {
-        await session.lock(tableIn(tables, first.collection).name, ids);
-        ids.forEach((id) => {
+        const found = await session.lock(tableIn(tables, first.collection).name, ids, version);
+        // Without a version, one that is not there counts as locked too: nobody asks for it again.
+        const now = version === undefined ? ids : ids.filter((id) => found.includes(id));
+        now.forEach((id) => {
           held.add(`${name} ${id}`);
         });
-        locked.push(...ids);
+        locked.push(...now);
       }
     }
     return locked;
@@ -51,6 +58,8 @@ type Named = Parameters<Save["load"]>[0];
 export interface Loading {
   /** The IDs of those that are locked, because the action changes them. */
   readonly locked: readonly string[];
+  /** The ID of the one that has another version than the caller has seen, or that is not there. It is not locked. */
+  readonly late?: string;
   readonly asked: readonly Tested[];
 }
 
@@ -58,7 +67,7 @@ export async function loadNamed(place: Place, locks: Locks, action: string, name
   const records = named.map((one) => ({ ...one, collection: readableIn(place.model, one.collection) }));
   const changes = changedBy(place.catalog, action);
   const changed = records.filter(({ collection }) => changes(collection.name));
-  await locks(changed);
+  const late = await lockOrLate(place, locks, changed);
   // Only now, with statements that begin after the lock: what somebody saved while this waited counts.
   if ((await outOfReach(place.session, place, named)).length > 0) {
     throw notFound(); // It does not say which one, nor why.
@@ -69,7 +78,44 @@ export async function loadNamed(place: Place, locks: Locks, action: string, name
       targets.push(await checkAsked(place, { collection, id, asked }));
     }
   }
-  return { locked: changed.map(({ id }) => id), asked: targets };
+  const locked = changed.map(({ id }) => id).filter((id) => id !== late);
+  return { locked, asked: targets, ...(late !== undefined && { late }) };
+}
+
+/** In milliseconds. After the longest wait, it is locked as without a version, and that ends as it always did. */
+const [firstPause, longestPause, longestWait] = [4, 32, 2_500];
+
+/**
+ * Locks what the action changes. If that is one record and the caller says which version they have seen, nobody gets in line
+ * for it: of all who wait only one can be saved, and each of the others would hold it once more, only to be refused.
+ */
+async function lockOrLate(
+  { tables, session }: Pick<Place, "tables" | "session">,
+  locks: Locks,
+  changed: readonly (Omit<Named[number], "collection"> & { readonly collection: AnyCollection })[],
+): Promise<string | undefined> {
+  const [first, ...others] = changed;
+  const version = first?.seen?.version;
+  // Several are locked in the order of their IDs, all in one statement. And a caller can send anything as a version.
+  if (first === undefined || others.length > 0 || !isId(first.id) || !Number.isSafeInteger(version)) {
+    await locks(changed);
+    return undefined;
+  }
+  const { name } = tableIn(tables, first.collection);
+  const row = session.build.selectFrom(name).select("version").where("workspace_id", "=", session.workspaceId);
+  const end = performance.now() + longestWait;
+  for (let pause = firstPause; performance.now() < end; pause = Math.min(pause * 2, longestPause)) {
+    if ((await locks([first], version)).length > 0) {
+      return undefined;
+    }
+    const [now] = await session.rows(row.where("id", "=", first.id), { version: "integer" });
+    if (now?.version !== version) {
+      return first.id;
+    }
+    await sleep(pause); // Somebody else holds it, and may still leave it as it is.
+  }
+  await locks(changed);
+  return undefined;
 }
 
 /**

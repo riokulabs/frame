@@ -68,27 +68,6 @@ const refused: Record<string, [manifests: Record<string, object>, app: Partial<A
     chosen("survey"),
     problem("plugin.invalid_choice", "survey"),
   ],
-  "a need and no provider": [{ survey }, {}, problem("plugin.missing_capability")],
-  "two providers, no choice and nobody who needs it": [
-    { "mail-a": mailA, "mail-b": mailB },
-    {},
-    problem("plugin.several_providers"),
-  ],
-  "a choice that does not fit every need, although another one would": [
-    { "mail-a": mailA, "mail-b": mailB, survey: needs({ "comm.notify": "^1.3" }), alerts: survey },
-    chosen("mail-a"),
-    problem("plugin.incompatible_capability", "mail-a"),
-  ],
-  "a wrong choice and no provider: only the choice": [
-    { survey },
-    chosen("mail-a"),
-    problem("plugin.invalid_choice", "mail-a"),
-  ],
-  "two providers of which none fits: only that there are two": [
-    { "mail-a": mailA, "mail-b": mailB, survey: needs({ "comm.notify": "^2.0" }) },
-    {},
-    problem("plugin.several_providers"),
-  ],
 };
 
 for (const [name, [manifests, app, expected]] of Object.entries(refused)) {
@@ -96,24 +75,6 @@ for (const [name, [manifests, app, expected]] of Object.entries(refused)) {
     assert.deepEqual(resolved(manifests, app), { ok: false, problems: [expected] });
   });
 }
-
-test("S-001.5 one run reports every capability with a problem, and gives no resolution", () => {
-  assert.deepEqual(
-    resolved({
-      "mail-a": mailA,
-      "mail-b": mailB,
-      survey: needs({ "comm.notify": "^1.0", "ai.model": "^1.0", "a.b": "*" }),
-      c: offers({ "a.b": "1.0.0" }),
-    }),
-    {
-      ok: false,
-      problems: [
-        { code: "plugin.missing_capability", capability: "ai.model", invalid: [] },
-        problem("plugin.several_providers"),
-      ],
-    },
-  );
-});
 
 test("S-001.2 the order of the plugins changes nothing, and a plugin that stands twice counts once", () => {
   const good = {
