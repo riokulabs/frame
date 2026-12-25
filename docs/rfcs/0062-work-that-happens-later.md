@@ -80,14 +80,17 @@ The queue is Redis, beside the database. So the event of a paid invoice also nee
 ## How it works
 
 - **For whom a job runs:** with `runsAs` for that role alone, in a plugin for its role, and otherwise for the person who caused it, with the rights of the moment when it runs ([RFC 43](./0043-jobs.md) rules 12 to 15). A receipt must go out also if whoever took the payment has left since, so it needs `runsAs`. `every` cannot do without it.
-- **An ID in the input of a job is looked up first.** The job may see more than whoever started it. So when `later` is called for a job that runs with other rights, each ID in its input is read with the rights for which the calling code runs, as in an action ([RFC 23](./0023-running-an-action.md) rules 11 to 13). In a route, an action and a hook of the app that is the person who asks, and in a hook of a plugin the role of the plugin. In a job with `runsAs` it is that role, also if it starts the job of another role. An ID that is hidden or not there gives `data.not_found`, and nothing is enqueued. `asRole: true` at the field says on purpose that the role of the new job counts. Only `on` needs no look: it has nothing but the ID of the record that was changed.
+- **An ID in the input of a job is looked up first.** The job may see more than whoever started it. So when `later` is called for a job that runs with other rights, each ID in its input is read with the rights for which the calling code runs, as in an action ([RFC 23](./0023-running-an-action.md) rules 11 to 13). In a route, an action and a hook of the app that is the person who asks, also if the action has `runsAs`, and in a hook of a plugin the role of the plugin. In a job with `runsAs` it is that role, also if it starts the job of another role. An ID that is hidden or not there gives `data.not_found`, and nothing is enqueued. `asRole: true` at the field says on purpose that the role of the new job counts. Only `on` needs no look: it has nothing but the ID of the record that was changed.
 - **On an open route and on a signed one, nobody is the caller.** IDs are read with the `runsAs` of the route, and without one none is found. A job without `runsAs` of its own cannot be enqueued there: `job.needs_role`, with the name of the job in the log.
 - **`on` needs no relay.** RFC 7 lets a relay read each event after the commit and make jobs from it. But a running app knows its own `on`, so the change writes the rows of the jobs itself. That is one step less that can be late, and no table more to clean. BEH-02 holds: the row of the job is the promise that is saved with the data.
 - **If `follow` throws,** the change fails, as with any error in its code. Otherwise a receipt would be lost and nobody would hear of it. It can do so little that a test finds this.
-- **A circle ends.** A job that `on` started can change a record, and that change can start it again. Each job knows which `on` stand in the chain that led to it. Two limits hold, and the changes stay in both cases:
-  - After 8 `on` in one chain, no further job is enqueued. The log has `job.too_deep` with the names.
-  - **An `on` that stands in its own chain already is a circle.** All circles behind one change have 10,000 jobs together. Each job has a number in its row: how many of these are left for it. It goes down in the transaction that enqueues, and whoever starts several jobs gives them equal parts of what is left. So nobody has to count over all servers, and a job that changes 20 records, each of which starts it again, ends at 10,000 and not at millions. The log has `job.too_many`.
-- **Large work that ends by itself is no circle,** so the 10,000 do not count for it. An import of 25,000 payments enqueues 9,999, hands the rest on to itself, and each payment starts its receipt.
+- **Every circle ends.** A job can change a record, and that change can start the same job again: through `on`, through `later` in a hook or an action, or because the job starts itself. Each job knows the names of the jobs that led to it. If its own name is already among them, it is a circle, whichever way it came. All jobs of circles behind one change or one request have three limits, and what was saved stays:
+  - **10,000 together.** Each job has a number in its row: how many of these are left for it. It goes down in the transaction that enqueues, and whoever starts several jobs gives them equal parts of what is left. So nobody has to count over all servers.
+  - **32 times the same name** in one chain. So one record that starts itself ends after 32 rounds.
+  - **Handing on the rest** is a job that enqueues one single job of its own kind with `later` in its own code. It is no circle: it keeps the whole number, and counts for nothing else. But after 10,000 times in a row it ends too, because a member can put a folder into its own subfolder.
+
+  The log has `job.too_many` with the names, as an error.
+- **Large work that ends by itself is not limited by this.** An import of 25,000 payments enqueues 9,999, hands on the rest, and each payment starts its receipt: no name comes twice. But a job that starts itself for each folder below ends at 10,000 folders. For more, it hands on a list of the folders that are left.
 - **Many records at once:** a change of 500 invoices can start 500 jobs. These do not count for the 100 that its own code may enqueue. `follow` has 10 for each event.
 - **There is no order.** Two jobs can overtake each other. Whoever needs the newest state reads the record, and `event.version` says which change it was.
 - **A plugin** hears only of collections of which its role may read every record. The manifest names its events, jobs and times. The app can change them: `replace("job csat.recount", { every: "day at 05:00" })`, and `remove("job csat.recount")`.
@@ -95,7 +98,7 @@ The queue is Redis, beside the database. So the event of a paid invoice also nee
 - **A schedule is one row for each company** in `sys_schedule`: the next time, and of the last run when it was due, when it began, how it ended with its code, and which times were left out. When it is due, one transaction writes an ordinary job and moves the row on to the next time.
   - **Each run is a job of its own, with an ID of its own,** the same in all its tries. So `key: job.id` is new each day. A run that failed for good stays in the list and can be started again, and the next day comes all the same.
   - **There are never two runs at once.** If a run has begun and is not over when the next time comes, also while it waits for another try, that time is left out, and the row says so. If it has not begun yet, it stands for both: a server that was away for three days makes one run for all of them, and `due.first` and `due.last` say for which times. A failed run that somebody starts again waits until no other one is going on.
-  - **Who writes the rows:** a new company gets its rows when it is made. For those that are there already, a job of the framework does it after a release with a new or a changed schedule has started, 1,000 companies at a time. The first run is at the next regular time, and never for one that has passed, also if the schedule was gone for a while.
+  - **Who writes the rows:** a new company gets its rows when it is made. For those that are there already, a job of the framework does it as soon as a release decides whose schedules are new or say something else than the rows, also one that has run all the time while a newer one was taken back, 1,000 companies at a time. The first run is at the next regular time, and never for one that has passed, also if the schedule was gone for a while.
   - **Two releases side by side:** the one that came last decides as long as one of its servers runs, by the list of servers (RFC 63). A date that had its run gets no second one. The row holds the times as they are written in the code, and only a server whose code says the same makes it due. So a schedule that a release no longer has is not due any more, and nothing fails. Its rows go when no server has known it for 24 hours.
   - **More than 10,000 in one run:** a schedule has no input, so it cannot say where it stopped. It enqueues one ordinary job, which hands the rest on to itself.
 - **In a test,** `settle()` runs all that is due, and `settle({ until: "2027-01-05T08:00" })` first moves the clock.
@@ -139,6 +142,19 @@ RFC 43 stays the engine: one table in the database of the app, taking jobs with 
 | A job that is paused, or runs into a refused action?         | It waits until the switch ends, and no try counts (RFC 63). If its code catches `system.switched_off` and comes to its end, it is done: that was its author's choice |
 | A job of a company that asks too much?                       | It gets every tenth turn of its company for a connection (RFC 64). So it is slow and never stands still                                                              |
 | Live updates and webhooks?                                   | The next designs. They read the ordered feed, and `on` does not                                                                                                      |
+
+## Where a circle ends
+
+Calculated with the three limits, without a database:
+
+| Case                                                  | Jobs until it ends |
+| ----------------------------------------------------- | ------------------ |
+| A change of one invoice starts the job for 20 others  | 8,421              |
+| The same with 500 others                              | 10,001             |
+| Two kinds of jobs that start each other, 20 each time | 8,421              |
+| One record that starts itself                         | 32                 |
+| A folder in its own subfolder, handed on              | 10,001             |
+| An import of 25,000 payments with receipts, no circle | All 50,003         |
 
 ## Order of building
 
