@@ -52,6 +52,24 @@ test("RFC 16 rule 5: an answer counts for a second, and then the pool asks again
   await Promise.all([first, second, third]);
 });
 
+test("a full pool is busy also while somebody hangs on the connection beside it, which both use otherwise", async (t) => {
+  const { pool, open, pass, fill, nothing } = world(t);
+  void fill();
+  await pass(50);
+  const hanging = Promise.withResolvers<void>();
+  const beside = pool.spare.use(() => hanging.promise);
+  const first = assert.rejects(pool.use(nothing), isBusy);
+  await pass(2100);
+  await first;
+  assert.equal(open.size, 3, "that of the question is closed again");
+  hanging.resolve();
+  await beside;
+  const second = assert.rejects(pool.use(nothing), isBusy);
+  await pass(2100);
+  await second;
+  assert.equal(open.size, 3, "the question used the one that was there");
+});
+
 for (const [name, behaviour, expected] of [
   ["hangs", "hangs", isGone],
   ["refuses every connection", "refuses", isGone],

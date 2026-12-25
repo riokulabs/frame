@@ -48,12 +48,17 @@ export class AppLife {
   readonly #stopTime = new StopTime();
   /** Aborted by a stop that comes before the first plugin starts. */
   readonly #noStart = new AbortController();
+  /** Somebody asked for a stop after the first plugin was started, or it was necessary. */
+  #isStopping = false;
+  #tooOld: LifeProblem | undefined;
+  /** The app began a stop, and nobody else asked for one yet. */
+  #stopsByItself = false;
   #usesDatabase = false;
   #reporter: Reporter | undefined;
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
   #run: AppRun | undefined;
-  #finished: Promise<readonly RunProblem[]> | undefined;
+  #finished: Promise<readonly LifeProblem[]> | undefined;
 
   constructor(folder: string, options: LifeOptions) {
     this.#folder = folder;
@@ -114,7 +119,7 @@ export class AppLife {
     // Once, before the app waits: a key that cannot be kept would be another one, with another warning, at each attempt.
     const { keys, warning } = await appKeysOf(this.#folder, app);
     reporter.warnings(warning === undefined ? [] : [warning]);
-    const attempts = attemptsToOpen(database, history, keys);
+    const attempts = attemptsToOpen(database, history, keys, (code) => reporter.signFailure(code));
     return waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
   }
 
@@ -127,6 +132,7 @@ export class AppLife {
   async #startPlugins({ app }: PreparedApp, reporter: Reporter): Promise<StartOutcome> {
     const { server } = this.#started();
     this.#run = startApp(app, {}, (how) => server.stop(how));
+    this.#database?.signs.checkRelease((problem) => this.#stopTooOld(problem, reporter));
     if (await this.#run.running) {
       server.running();
       reporter.running(server);
@@ -135,6 +141,18 @@ export class AppLife {
     this.#stopTime.begin();
     const problems = await this.finish();
     return problems.length === 0 ? { state: "stopped" } : failed(problems);
+  }
+
+  /** The database was changed for a newer release while this one was running. */
+  #stopTooOld(problem: LifeProblem, reporter: Reporter): void {
+    if (this.#isStopping) {
+      return;
+    }
+    this.#tooOld = problem;
+    reporter.releaseTooOld(problem);
+    this.stop();
+    this.#stopsByItself = true;
+    this.finish().catch(() => {}); // Whoever closes the app hears it.
   }
 
   #started(): { readonly server: HttpServer; readonly reporter: Reporter } {
@@ -172,6 +190,11 @@ export class AppLife {
    */
   stop(): boolean {
     if (this.#run !== undefined) {
+      this.#isStopping = true;
+      if (this.#stopsByItself) {
+        this.#stopsByItself = false; // The first who asks does not hurry a stop that runs already.
+        return true;
+      }
       this.#run.stop();
       this.#stopTime.ask();
       return true;
@@ -185,6 +208,7 @@ export class AppLife {
   fail(error: unknown): boolean {
     this.#run?.fail(error);
     if (this.#run !== undefined) {
+      this.#isStopping = true;
       this.#stopTime.fail();
     }
     return this.#run !== undefined;
@@ -196,11 +220,11 @@ export class AppLife {
   }
 
   /** Waits until somebody has asked for a stop and everything is closed. Gives what went wrong. */
-  finish(): Promise<readonly RunProblem[]> {
+  finish(): Promise<readonly LifeProblem[]> {
     this.#finished ??= (async () => {
       const problems = (await this.#run?.ended) ?? [];
       await this.#leave();
-      return problems;
+      return this.#tooOld === undefined ? problems : [this.#tooOld, ...problems];
     })();
     return this.#finished;
   }

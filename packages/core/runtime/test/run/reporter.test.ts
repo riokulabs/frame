@@ -26,6 +26,8 @@ function entriesIn(mode: string) {
   reporter.warnings([{ code: "security.key_not_kept", message: "a", where: [], fix: "b" } as never]);
   reporter.waiting(waiting as never);
   reporter.unknownProxy();
+  reporter.signFailure("database.unavailable");
+  reporter.releaseTooOld({ ...waiting, code: "migration.release_too_old" } as never);
   reporter.unknownSender();
   return entries;
 }
@@ -37,6 +39,13 @@ const all = [
   { level: "warn", event: "run.warning", release: "1", error: { code: "security.key_not_kept", at: "not known" } },
   { level: "warn", event: "database.waiting", release: "1", error: { code: "database.unavailable", at: "not known" } },
   { level: "warn", event: "server.unknown_proxy", release: "1" },
+  {
+    level: "warn",
+    event: "database.sign_failed",
+    release: "1",
+    error: { code: "database.unavailable", at: "not known" },
+  },
+  { level: "error", event: "app.release_too_old", release: "1" },
   { level: "error", event: "server.sender_unknown", release: "1" },
 ];
 
