@@ -2,7 +2,7 @@
 // 27, RFC 38 rules 5 and 8). The edge itself sees neither of the two.
 import type { Asker } from "@unpublished/access";
 import type { Runner } from "@unpublished/actions";
-import type { Described, Failure, Page } from "@unpublished/contracts";
+import type { AppServices, Described, Failure, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
@@ -40,6 +40,7 @@ const named =
 export function edgesOf(
   app: PreparedApp,
   open: OpenedDatabase | undefined,
+  services: AppServices,
   report: (entry: AppReport) => void,
   runsOn: (whose: RunsOn) => void,
 ): Edges {
@@ -62,7 +63,7 @@ export function edgesOf(
   const { principalsOf } = roleStore;
   const tables = tablesFor(app, app.database.engine);
   const parts = partsOn(database, app, tables, {
-    ...{ principalsOf, report, markKeys, tokens, inOwnContext },
+    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services },
   });
   const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog };
   const reading = perRequest((signal) => {

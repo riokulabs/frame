@@ -295,7 +295,18 @@ test("(S) a list of the old form stops the start with the new form in the text, 
 });
 
 test("(S) what a plugin may not bring stops the start", () => {
-  const kinds = ["role", "restriction", "attribute", "around", "extend", "replace", "remove", "route", "service"];
+  const kinds = [
+    "role",
+    "restriction",
+    "attribute",
+    "around",
+    "extend",
+    "replace",
+    "remove",
+    "route",
+    "service",
+    "singleton",
+  ];
   for (const kind of kinds) {
     assert.deepEqual(compare({ contributes: [{ kind, name: "agent" }] }, {}), [
       mismatch(

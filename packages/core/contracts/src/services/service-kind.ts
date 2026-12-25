@@ -2,11 +2,12 @@
 import { defineKind, type EntryProblem, type RegistryEntry } from "../registry.ts";
 import { safeText, safeValue } from "../safe-text.ts";
 import type { ServiceDefinition } from "./define-service.ts";
-import { type AppServices, ServiceError } from "./use-services.ts";
+import type { SingletonDefinition } from "./define-singleton.ts";
+import { type AppServices, noServices, ServiceError } from "./use-services.ts";
 
-type Entries = readonly RegistryEntry<ServiceDefinition>[];
+type Entries = readonly RegistryEntry<ServiceDefinition | SingletonDefinition>[];
 
-const nameForm = /^[a-z][A-Za-z0-9-]{0,63}$/u;
+export const nameForm = /^[a-z][A-Za-z0-9-]{0,63}$/u;
 
 export const serviceKind = defineKind<ServiceDefinition, AppServices, unknown>({
   kind: "service",
@@ -17,7 +18,7 @@ export const serviceKind = defineKind<ServiceDefinition, AppServices, unknown>({
   notes: () => [],
   prepare(entries) {
     const known = new Set(entries.map(({ definition }) => definition));
-    return { find: (service) => (known.has(service) ? service : undefined) };
+    return { ...noServices, find: (service) => (known.has(service) ? service : undefined) };
   },
 });
 
@@ -37,7 +38,8 @@ function wrongForm({ file, definition: { name, create } }: RegistryEntry<Service
     : [problem(`The service ${name} has no function.`, `write service("${name}", ({ data }) => ({ ... })).`)];
 }
 
-const takenTwice = (entries: Entries): EntryProblem[] =>
+/** One name is one thing: it stands in the log and in tests. */
+export const takenTwice = (entries: Entries): EntryProblem[] =>
   [...Map.groupBy(entries, ({ definition }) => definition.name).values()]
     // One file can pass on what another one exports. That is the same service.
     .filter((same) => new Set(same.map(({ definition }) => definition)).size > 1)
@@ -53,6 +55,12 @@ export interface ServiceFake {
   readonly service: ServiceDefinition;
   readonly methods: object;
 }
+/** What a test puts in the place of a singleton: what `use` gives then. */
+export interface SingletonFake {
+  readonly singleton: SingletonDefinition;
+  readonly given: object;
+}
+export type Fake = ServiceFake | SingletonFake;
 
 /** The same services with these stand-ins, for one app alone. */
 export function withFakes(services: AppServices, fakes: readonly ServiceFake[]): AppServices {
@@ -64,5 +72,5 @@ export function withFakes(services: AppServices, fakes: readonly ServiceFake[]):
     }
     standIns.set(service, { ...service, create: () => methods });
   }
-  return { find: (service) => standIns.get(service) ?? services.find(service) };
+  return { ...services, find: (service) => standIns.get(service) ?? services.find(service) };
 }

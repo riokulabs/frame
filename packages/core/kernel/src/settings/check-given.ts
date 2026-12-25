@@ -24,7 +24,7 @@ export interface Target {
 
 export type Checked = { ok: true; chosen: Chosen } | { ok: false; problems: SettingsProblem[] };
 
-const isSecretReference = (value: unknown): value is string =>
+export const isSecretReference = (value: unknown): value is string =>
   typeof value === "string" &&
   (/^env:[A-Za-z_][A-Za-z0-9_]*$/.test(value) || (value.startsWith("file:") && isAbsolute(value.slice(5))));
 

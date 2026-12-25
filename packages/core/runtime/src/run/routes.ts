@@ -10,7 +10,6 @@ import {
   type RouteVisitor,
   safeText,
   safeValue,
-  serviceKind,
 } from "@unpublished/contracts";
 import { type BearersIn, DataError, makeRecordStore } from "@unpublished/data";
 import {
@@ -67,6 +66,8 @@ export interface RouteOptions {
   readonly report: (failure: RouteFailure) => void;
   /** Absent for an app without a database. */
   readonly runner: Runner | undefined;
+  /** What `use` finds. */
+  readonly services: AppServices;
 }
 
 export function findRouteIn(
@@ -75,7 +76,6 @@ export function findRouteIn(
   options: RouteOptions,
 ): FindRoute<Asker> {
   const router = app.entries.of(routeKind);
-  const services = app.entries.of(serviceKind);
   const { around } = app.entries.of(aroundKind);
   const rulesOf = new Map(router.routes.map((route) => [route, around(route)]));
   const keepingIgnored = onceForEach(options.warn);
@@ -94,7 +94,6 @@ export function findRouteIn(
         callFor(found, {
           ...options,
           collections,
-          services,
           rules: rulesOf.get(found.route) ?? [],
           keepingIgnored,
           ruleInLog: (rule) => loggedRoute(rule, app.app),
@@ -147,7 +146,6 @@ function recordsOn(app: PreparedApp, { database }: OpenedDatabase): () => Reques
 
 interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored" | "counts"> {
   readonly ruleInLog: (rule: KnownRule) => string;
-  readonly services: AppServices;
   readonly collections: readonly string[];
   readonly nameInLog: string;
   /** Absent for an app without a database. It has no members, so only open routes get as far as this. */

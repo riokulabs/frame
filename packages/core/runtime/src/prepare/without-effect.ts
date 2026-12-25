@@ -24,6 +24,7 @@ const codes: Readonly<Record<Defined["kind"], string>> = {
   route: "route.invalid",
   around: "around.invalid",
   service: "service.invalid",
+  singleton: "service.invalid",
   role: "access.invalid_rule",
   restriction: "access.invalid_rule",
   attribute: "access.invalid_rule",
@@ -59,7 +60,7 @@ function unknownIn(file: string, names: readonly string[]): LoadProblem {
   return {
     ...{ code: "app.unexpected_file", plugins: [], where: [shownPath(file)] },
     message: `This file exports ${which}, and no function of the framework gave that, so it would have no effect.`,
-    fix: `write it with the function for it, such as defineAction, defineHook, defineRole, route, around or service. What files only share stands outside of ${inFolders}.`,
+    fix: `write it with the function for it, such as defineAction, defineHook, defineRole, route, around, service or singleton. What files only share stands outside of ${inFolders}.`,
   };
 }
 

@@ -5,7 +5,8 @@ import { knownCallers } from "@unpublished/control-plane";
 import { readSecret } from "@unpublished/data";
 import { refusedOfNow, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
-import { errorShower } from "../observe/observe.ts";
+import { errorShower, type ShownError } from "../observe/observe.ts";
+import { type RunningServices, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { edgesOf } from "./edge-context.ts";
@@ -13,7 +14,7 @@ import { countRequests } from "./in-progress.ts";
 import type { OpenedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { Reporter } from "./reporter.ts";
-import { inRequest } from "./request-context.ts";
+import { inRequest, outsideRequests } from "./request-context.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, refusalIn } from "./routes.ts";
 
@@ -70,6 +71,8 @@ export interface AppServer {
   readonly server: HttpServer;
   /** Ends what goes on beside the requests. */
   readonly end: () => void;
+  /** Closes what the app made once, after everything that could use it. */
+  readonly closeServices: RunningServices["close"];
 }
 
 export function serve(
@@ -84,7 +87,15 @@ export function serve(
   const entrance = { known: knownCallers(), counts };
   const signingIn = signingInOf(prepared, open, entrance, (mail) => reporter.mail(mail));
   const show = errorShower(app);
-  const { ways, runner } = edgesOf(prepared, open, ({ action, error }) => reporter.failure({ action }, error), runsOn);
+  const failed = (singleton: string, error: ShownError) => reporter.failure({ singleton }, error);
+  const services = servicesOf(prepared, { outsideRequests, failed });
+  const { ways, runner } = edgesOf(
+    prepared,
+    open,
+    services,
+    ({ action, error }) => reporter.failure({ action }, error),
+    runsOn,
+  );
   const server = makeServer<Asker>({
     core: settingsOf(app),
     inDevelopment: app.mode.mode === "development",
@@ -113,7 +124,7 @@ export function serve(
       ),
     ...ways,
     findRoute: findRouteIn(prepared, open, {
-      ...{ show, runner },
+      ...{ show, runner, services },
       runsOn,
       warn: (warning) => app.mode.mode === "development" && reporter.warnings([warning]),
       report: ({ route, rule, error, known }) =>
@@ -121,7 +132,7 @@ export function serve(
     }),
     ...(signingIn && { signingIn }),
   });
-  return { server, end: () => signingIn?.end() };
+  return { server, end: () => signingIn?.end(), closeServices: services.close };
 }
 
 function settingsOf({ core }: LoadedApp): ServerSettings {

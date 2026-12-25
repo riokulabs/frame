@@ -1,7 +1,7 @@
 // Puts a prepared app and its database together, for `runApp` and for tests (RFC 33 rule 10).
 import type { Asker, Principal } from "@unpublished/access";
 import { type ActionReport, makeRunner, type Runner, type RunnerOptions } from "@unpublished/actions";
-import { type Page, type ServiceFake, serviceKind, withFakes } from "@unpublished/contracts";
+import type { AppServices, Fake, Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
 import {
   type At,
@@ -24,6 +24,10 @@ import {
 } from "@unpublished/database";
 import { errorShower, type ShownError } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import { type RunningServices, servicesOf } from "./app-services.ts";
+
+export { type RunningServices, servicesOf } from "./app-services.ts";
+export type { CloseProblem } from "./singletons.ts";
 
 /** `error` has the code and the places of what was thrown, and never its text (RFC 30 rule 11). */
 export interface AppReport extends Omit<ActionReport, "error"> {
@@ -37,14 +41,18 @@ export interface OpenOptions {
   /** Whoever asks, with the roles that they have now. */
   readonly principalsOf: (at: At, asker: Asker) => Promise<readonly Principal[]>;
   readonly report: (entry: AppReport) => void;
-  /** Stand-ins for services, in a test. */
-  readonly fakes?: readonly ServiceFake[];
+  /** Stand-ins for services and singletons, in a test. */
+  readonly fakes?: readonly Fake[];
   /** For the marks of pages. Without them, no page says where the next one begins. */
   readonly markKeys?: Parameters<typeof makeFinder>[0]["markKeys"];
 }
 /** Without `tokens`, nobody can make or stop a token: `action.unknown`. */
-type PartOptions = Omit<OpenOptions, "database"> &
-  Pick<RunnerOptions, "inOwnContext"> & { readonly tokens?: TokenStore };
+type PartOptions = Omit<OpenOptions, "database" | "fakes"> &
+  Pick<RunnerOptions, "inOwnContext"> & {
+    readonly tokens?: TokenStore;
+    /** What `use` finds. Whoever runs routes too gives them the same. */
+    readonly services?: AppServices;
+  };
 /** What runs on a database that is open already. Whoever opened it closes it. */
 export interface AppParts {
   readonly runner: Runner;
@@ -77,7 +85,11 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
     ...(app.database?.max !== undefined && { max: app.database.max }),
   });
   try {
-    return closing(partsOn(database, app, tables, options), database, app.roles, options);
+    const failed = (name: string, error: ShownError) => options.report({ action: `The singleton ${name}`, error });
+    // Nobody asks over HTTP here, so there are no requests to be outside of.
+    const services = servicesOf(app, { outsideRequests: (run) => run(), failed }, options.fakes);
+    const parts = partsOn(database, app, tables, { ...options, services });
+    return closing({ ...parts, services }, database, app.roles, options);
   } catch (error) {
     await database.close();
     throw error;
@@ -111,7 +123,7 @@ const unfit = (problems: readonly { readonly message: string; readonly fix: stri
   new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
 
 function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]): Runner {
-  const { now, newIds, principalsOf, report, tokens, inOwnContext, fakes = [] } = options;
+  const { now, newIds, principalsOf, report, tokens, inOwnContext, services } = options;
   const show = errorShower(app.app);
   const made = makeRunner({
     ...{
@@ -121,7 +133,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
       byRoute: app.byRoute,
       hooks: app.hooks,
       jobs: app.jobs,
-      services: withFakes(app.entries.of(serviceKind), fakes),
+      ...(services && { services }),
       access: app,
       data,
       principalsOf,
@@ -162,7 +174,7 @@ function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["ap
 
 /** A request asks the database several times, so the database has to stay open until the request ends. */
 function closing(
-  { runner, data, finder }: AppParts,
+  { runner, data, finder, services }: AppParts & { readonly services: RunningServices },
   database: Database,
   known: readonly string[],
   { now, newIds, principalsOf }: Omit<OpenOptions, "database">,
@@ -176,6 +188,14 @@ function closing(
     const request = begin();
     running.add(request);
     return request.finally(() => running.delete(request));
+  }
+  /** Also after a problem, or the database of a test would stay. */
+  async function closeAll(): Promise<void> {
+    await Promise.allSettled(running);
+    const problems = await services.close(new AbortController().signal).finally(() => database.close());
+    if (problems.length > 0) {
+      throw new Error(problems.map(({ message }) => message).join("\n"));
+    }
   }
   return Object.freeze<OpenApp>({
     runner: Object.freeze<OpenApp["runner"]>({
@@ -201,7 +221,7 @@ function closing(
         return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC" });
       }),
     close() {
-      closed ??= Promise.allSettled(running).then(() => database.close());
+      closed ??= closeAll();
       return closed;
     },
   });
