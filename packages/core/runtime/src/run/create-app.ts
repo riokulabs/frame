@@ -3,8 +3,9 @@
 import { resolve } from "node:path";
 import type { AppListener, RequestFrom } from "@unpublished/http";
 import { inWords, placeText } from "@unpublished/kernel";
+import { openErrorText } from "../observe/observe.ts";
 import { AppLife } from "./app-life.ts";
-import { type LifeProblem, report } from "./report.ts";
+import { type LifeProblem, reportInWords } from "./report.ts";
 import { type LogTarget, ProgramReporter } from "./reporter.ts";
 import { listenForRequests } from "./shared-listener.ts";
 
@@ -163,7 +164,9 @@ export async function createApp({ folder, log, signal }: CreateAppOptions): Prom
     }
     signal?.throwIfAborted();
     if (started.state === "failed") {
-      report([], log === undefined ? started.warnings : []);
+      const errors = openErrorText();
+      errors.write(reportInWords([], log === undefined ? started.warnings : []));
+      await errors.end();
       throw new AppError("app.not_started", "The app cannot start.", started.problems);
     }
     return new OpenedApp(life);

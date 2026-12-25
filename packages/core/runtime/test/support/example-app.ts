@@ -35,14 +35,13 @@ export const production = {
 /** Where no server is. So a start of an app gets that far, and ends with `database.unavailable`. */
 export const noServer = { ...address, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_PORT: "1" };
 /** Code that runs before an app. It ends the process as soon as the app says that it waits, as a signal would. */
-export const stopWhenItWaits = `import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module";
-  const { writeSync } = fs;
-  fs.writeSync = (output, ...given) => {
-    const written = writeSync(output, ...given);
-    if (String(given[0]).startsWith("waiting ")) { process.emit("SIGTERM"); }
-    return written;
-  };
-  syncBuiltinESMExports();`;
+export const stopWhenItWaits = `{
+    const { write } = process.stderr;
+    process.stderr.write = function (text, ...given) {
+      if (String(text).startsWith("waiting ")) { process.emit("SIGTERM"); }
+      return write.call(this, text, ...given);
+    };
+  }`;
 /** What an app in production wrote: first the entry that it listens, here without its time, and then the rest. */
 export function listening(stdout: string) {
   const end = stdout.indexOf("\n") + 1;

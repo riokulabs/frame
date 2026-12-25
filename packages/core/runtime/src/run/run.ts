@@ -1,9 +1,9 @@
 // Runs an app as the whole program of a process (RFC 11 rules 31 to 38, RFC 20 rules 35 to 45, RFC 46 rule 14, RFC 54).
 import { resolve } from "node:path";
 import { isLoadingCode, uncaughtError } from "@unpublished/kernel";
-import type { Output } from "../observe/observe.ts";
+import { type Output, writeLast, writeNow } from "../observe/observe.ts";
 import { AppLife } from "./app-life.ts";
-import { type FixOf, report } from "./report.ts";
+import { type FixOf, reportInWords } from "./report.ts";
 import { TerminalReporter } from "./reporter.ts";
 import { takeHandled, takeRejected } from "./request-context.ts";
 import type { WhoAsks } from "./serve.ts";
@@ -57,14 +57,14 @@ export async function runFor(
   function onError(error: unknown): void {
     // While code is loaded, the loader reports it, with the name of the plugin.
     if (!life.fail(error) && !isLoadingCode()) {
-      report([uncaughtError(error)]);
+      writeNow(reportInWords([uncaughtError(error)]));
       end(1);
     }
   }
 
   /** Something else ended the process. While the code of a plugin is loaded, the loader's listener comes first. */
   function onExit(): void {
-    report(life.endedFromOutside());
+    writeNow(reportInWords(life.endedFromOutside()));
     process.exit(1); // Now, because a later listener could still change the exit code.
   }
 
@@ -79,10 +79,10 @@ export async function runFor(
 
   const started = await life.start();
   if (started.state === "failed") {
-    report(started.problems, started.warnings, fixOf);
+    await writeLast(reportInWords(started.problems, started.warnings, fixOf));
     return end(1);
   }
   const problems = started.state === "running" ? await life.finish() : [];
-  report(problems);
+  await writeLast(reportInWords(problems));
   return end(problems.length === 0 ? 0 : 1);
 }

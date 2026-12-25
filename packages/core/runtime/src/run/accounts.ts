@@ -7,7 +7,6 @@ import type { ServerOptions } from "@unpublished/http";
 import { authProviderOf } from "@unpublished/kernel";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
-import { write } from "./report.ts";
 
 interface SigningIn extends NonNullable<ServerOptions<unknown>["signingIn"]> {
   /** Nothing of it goes on after this. */
@@ -15,7 +14,11 @@ interface SigningIn extends NonNullable<ServerOptions<unknown>["signingIn"]> {
 }
 
 /** Undefined when the app chose no provider, or has no database to keep people in. Then nobody can sign in. */
-export function signingInOf({ app }: PreparedApp, open: OpenedDatabase | undefined): SigningIn | undefined {
+export function signingInOf(
+  { app }: PreparedApp,
+  open: OpenedDatabase | undefined,
+  tell: (mail: string) => void,
+): SigningIn | undefined {
   const check = authProviderOf(app);
   if (check === undefined || open === undefined) {
     return undefined;
@@ -30,7 +33,7 @@ export function signingInOf({ app }: PreparedApp, open: OpenedDatabase | undefin
   return {
     end: removeEndedTries(tries),
     accounts,
-    sendMail: async (mail) => write(2, inWindow(app.config.app, mail)), // Standard error is no log (RFC 31 rule 13).
+    sendMail: async (mail) => tell(inWindow(app.config.app, mail)),
   };
 }
 

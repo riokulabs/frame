@@ -132,7 +132,7 @@ function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>
 }
 
 /** Writes lines, and counts those that do not arrive. */
-function writer(output: Output, now: () => number, missing: (dropped: number, seconds: number) => string) {
+export function writer(output: Output, now: () => number, missing: (dropped: number, seconds: number) => string) {
   let isClosed = false;
   let dropped = 0;
   let droppedSince = 0;

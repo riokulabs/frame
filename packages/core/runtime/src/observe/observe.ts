@@ -1,4 +1,6 @@
 // What a running app shows to whoever runs it (RFC 30).
+
+export { type ErrorText, openErrorText, sayStart, writeLast, writeNow } from "./error-text.ts";
 export {
   type About,
   type Log,

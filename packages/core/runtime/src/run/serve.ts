@@ -37,7 +37,7 @@ export function serve(
   whoAsks: WhoAsks = byToken(open),
 ): AppServer {
   const { app } = prepared;
-  const signingIn = signingInOf(prepared, open);
+  const signingIn = signingInOf(prepared, open, (mail) => reporter.mail(mail));
   const show = errorShower(app);
   const server = makeServer<Asker>({
     core: settingsOf(app),

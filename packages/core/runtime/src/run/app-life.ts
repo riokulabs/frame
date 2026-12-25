@@ -69,7 +69,11 @@ export class AppLife {
   /** Call it once. Whatever it gives but "running", and also when it throws, nothing is open any more. */
   async start(): Promise<StartOutcome> {
     try {
-      return await outsideRequests(() => this.#startAll()); // Code of another app may be the one that asks.
+      const outcome = await outsideRequests(() => this.#startAll()); // Code of another app may be the one that asks.
+      if (outcome.state !== "running") {
+        await this.#reporter?.end();
+      }
+      return outcome;
     } catch (error) {
       await this.#leave();
       throw error;
