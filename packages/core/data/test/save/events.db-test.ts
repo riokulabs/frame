@@ -17,15 +17,15 @@ const beginHook = ({ save }: Begun, ...bearers: Principal[]) => save.part(hook, 
 
 async function desk(t: TestContext, first: object = {}) {
   const own = await changingDesk(t, first);
-  /** What the outbox got since the ticket was made. */
-  const outbox = async () =>
-    (((await own.everything()).sys_outbox ?? []) as Record<string, unknown>[]).filter(({ at }) => at === later);
-  const events = async () => (await outbox()).map((row) => row["events"]);
-  return { ...own, outbox, events };
+  /** The actions since the ticket was made. */
+  const commits = async () =>
+    (((await own.everything()).sys_commit ?? []) as Record<string, unknown>[]).filter(({ at }) => at === later);
+  const events = async () => (await commits()).map((row) => row["events"]);
+  return { ...own, commits, events };
 }
 
 test(`${engine}: an event is saved with the version at the end and its part, and without a value`, async (t) => {
-  const { act, outbox } = await desk(t, { title: "s3cret" });
+  const { act, commits } = await desk(t, { title: "s3cret" });
   const made = await act(
     { ...moving("writer"), head: { ...code().head, id: idOf(950) } },
     async (action) => {
@@ -40,7 +40,8 @@ test(`${engine}: an event is saved with the version at the end and its part, and
   assert.equal(made.id, idOf(2000));
   // Two changes of one part are one step.
   const events = [written(ticket, 2), written(made.id, 1, 1)];
-  assert.deepEqual(await outbox(), [{ workspace_id: acme, commit: idOf(950), at: later, events, form: 1 }]);
+  const [commit, ...others] = await commits();
+  assert.deepEqual([commit?.["id"], commit?.["events"], others], [idOf(950), events, []]);
 });
 
 test(`${engine}: rules 33 and 43: only an event gives a commit, only a change an empty list, and nothing gives nothing`, async (t) => {
@@ -57,7 +58,7 @@ test(`${engine}: rules 33 and 43: only an event gives a commit, only a change an
     [
       {
         ...{ workspace_id: acme, id: idOf(950), at: later, action: "ticket.raise", cause: "request", member: anaId },
-        ...{ parts: [{ name: "ticket.raise", by: ana }], form: 1 },
+        ...{ parts: [{ name: "ticket.raise", by: ana }], events: [written(ticket, 1)], form: 1 },
       },
     ],
   );
