@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { ListElsewhereError, makeDefaultWorkspace, UnknownPlacementError } from "@unpublished/control-plane";
-import { makeTokenStore, readTokenKey, type TokenStore } from "@unpublished/data";
+import { makeTokenStore, TokenKeyRing, type TokenKeys, type TokenStore } from "@unpublished/data";
 import {
   announce,
   type ConnectionsFound,
@@ -21,6 +21,7 @@ import {
   type SignsOfLife,
   startNightlyWork,
   startSigns,
+  tokenKeysOf,
   withdraw,
 } from "@unpublished/database";
 import type { AppDatabase } from "../prepare/prepare.ts";
@@ -47,7 +48,7 @@ export interface OpenedDatabase extends AppKeys {
   readonly workspaceId: string;
   readonly tokens: TokenStore;
   /** For the seals of tokens and of sign-ins. */
-  readonly tokenKey: Uint8Array;
+  readonly tokenKeys: TokenKeys;
 }
 export type Opened =
   | { readonly ok: true; readonly open: OpenedDatabase }
@@ -74,6 +75,7 @@ export interface OpenWatch {
   readonly onNightProblem?: (problem: NightProblem) => void;
   readonly onSlowClock?: (tookMs: number) => void;
   readonly onManyConnections?: (found: ConnectionsFound) => void;
+  readonly onDamagedKey?: (id: string) => void;
 }
 
 /** To open the database, and to say that this release uses it. */
@@ -87,6 +89,7 @@ export function attemptsToOpen(
     onNightProblem = () => {},
     onSlowClock = () => {},
     onManyConnections,
+    onDamagedKey = () => {},
   }: OpenWatch = {},
 ): Attempts {
   const processId = randomUUID();
@@ -94,6 +97,7 @@ export function attemptsToOpen(
   let announcing: Promise<void> | undefined;
   let clock: DatabaseClock | undefined;
   let signs: SignsOfLife | undefined;
+  let tokenKeys: TokenKeyRing | undefined;
   let nightly: NightlyWork | undefined;
   return {
     async attempt() {
@@ -109,8 +113,9 @@ export function attemptsToOpen(
         if (!clock.isRight) {
           await clock.start(); // Once: the next attempt has the time already.
         }
+        tokenKeys ??= new TokenKeyRing((isFirst) => tokenKeysOf(database, isFirst), onDamagedKey);
         signs ??= startSigns(database, {
-          ...{ history, processId, onFailure: onSignFailure, clock },
+          ...{ history, processId, onFailure: onSignFailure, clock, tokenKeys },
           ...(about && { about }),
           ...(onManyConnections && { onManyConnections }),
         });
@@ -119,12 +124,12 @@ export function attemptsToOpen(
           return { ok: false, problem };
         }
         // With one workspace, the directory with the key stands in the database of the app.
-        const tokenKey = await readTokenKey(database);
-        const tokens = makeTokenStore(database, tokenKey);
+        await tokenKeys.start();
+        const tokens = makeTokenStore(database, tokenKeys);
         const workspaceId = await makeWorkspace(options);
         nightly ??= startNightlyWork(database, onNightProblem);
         const own = { database, processId, clock, signs, nightly, workspaceId };
-        return { ok: true, open: { ...own, ...keys, tokens, tokenKey } };
+        return { ok: true, open: { ...own, ...keys, tokens, tokenKeys } };
       } catch (error) {
         return { ok: false, problem: problemOf(error) };
       }

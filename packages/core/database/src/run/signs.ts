@@ -38,6 +38,8 @@ export interface SignOptions {
   readonly onFailure: (code: string) => void;
   /** With each sign it hears the time of the database again. */
   readonly clock?: Pick<DatabaseClock, "renew">;
+  /** And it reads the keys for tokens again: somebody can have added one, or ended the others. */
+  readonly tokenKeys?: { renew(): Promise<void> };
   readonly about?: ProcessAbout;
   /** All processes together may open more connections than the database allows. Called once, and again if it gets worse. */
   readonly onManyConnections?: (found: ConnectionsFound) => void;
@@ -115,7 +117,7 @@ class Signs implements SignsOfLife {
       engine: this.#engine,
       pool: { use: (run) => this.#pool.useBeside(run, giveUp.signal) },
     };
-    const { history, processId, onFailure, clock, about } = this.#options;
+    const { history, processId, onFailure, clock, tokenKeys, about } = this.#options;
     try {
       await announceOver(beside, history, processId, about && { ...about, connections: this.#pool.mostConnections });
       const problem = this.#onTooOld && (await fitsOver(beside, history));
@@ -126,6 +128,7 @@ class Signs implements SignsOfLife {
       this.#sinceSign = began;
       this.#sinceFailure = undefined;
       await clock?.renew().catch(() => {}); // Then the last answer goes on.
+      await tokenKeys?.renew().catch(() => {}); // They know themselves how old they are.
       await this.#countConnections(beside).catch(() => {}); // Nothing depends on it.
     } catch (error) {
       const isFirst = this.#sinceFailure === undefined;

@@ -96,7 +96,7 @@ export {
   type TestDatabase,
 } from "./test-database.ts";
 export { type TestServer, testServerOf } from "./test-server.ts";
-export { type FoundToken, findToken, tokenKeyOf } from "./tokens/tokens.ts";
+export { type FoundToken, findToken, tokenKeysOf } from "./tokens/tokens.ts";
 export {
   type CallOptions,
   DatabaseError,
@@ -107,6 +107,7 @@ export {
   type Session,
   type Shape,
   stored,
+  type TokenKeyRow,
   TooManyValues,
   tryAgain,
   type Whole,

@@ -17,6 +17,11 @@ import { requestOf } from "../support/request-of.ts";
 const workspaceId = "019b0000-0000-7000-8000-00000000000a";
 // Made with a key of 32 times 7: a change of how a token is written shows here.
 const tokenKey = new Uint8Array(32).fill(7);
+const tokenKeys = {
+  ...{ counting: [tokenKey], forSignIn: tokenKey, isOld: false },
+  ready: async () => {},
+  forNewToken: async () => tokenKey,
+};
 const front = Buffer.concat([
   Buffer.alloc(16, 1),
   Buffer.from(workspaceId.replaceAll("-", ""), "hex"),
@@ -32,7 +37,7 @@ async function heardOf(bearer: string, answer: () => Promise<unknown>) {
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
     enter: async ({ workspaceId: at, seal: by }) => ({ queue: at, done: (heard) => seen.push([at, by, heard]) }),
   };
-  const whoAsks = byToken({ tokens: { whoAsks: answer } as never, tokenKey }, { known, counts: countRequests(1000) });
+  const whoAsks = byToken({ tokens: { whoAsks: answer } as never, tokenKeys }, { known, counts: countRequests(1000) });
   const request = requestOf();
   await inRequest(
     request,
@@ -61,7 +66,7 @@ test("(S) a server remembers what the database said of a token, and nothing of a
 test("(S) a request whose checks ask twice who is there does not wait for itself, and gives its turn back", async () => {
   const known = knownCallers();
   const tokens = { whoAsks: async () => ({ code: "system.busy" }) } as never;
-  const whoAsks = byToken({ tokens, tokenKey }, { known, counts: countRequests(1000) });
+  const whoAsks = byToken({ tokens, tokenKeys }, { known, counts: countRequests(1000) });
   const caller = { secret: tokenText, workspaceId, seal: "token" } as const;
   const request = requestOf();
   const report = () => {};
@@ -93,7 +98,7 @@ async function heardOfSignIn(t: TestContext, whoAsks: () => Promise<{ user: stri
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
     enter: async ({ secret, seal: by }) => ({ queue: "new sign-ins", done: (heard) => seen.push([secret, by, heard]) }),
   };
-  const accounts = sealed({ whoAsks } as never, { tokenKey, workspaceId }, { known, counts: countRequests(1000) });
+  const accounts = sealed({ whoAsks } as never, { tokenKeys, workspaceId }, { known, counts: countRequests(1000) });
   const read = async (_: string, run: (session: object) => unknown) => Promise.resolve().then(() => run({}));
   const database = { engine: "postgres", read } as never;
   let answer: unknown;

@@ -64,6 +64,8 @@ export const events = {
    * Once, and again when it has become worse.
    */
   "database.many_connections": { level: "warn", values: { connections: "integer", allowed: "integer" } },
+  /** A key for tokens in the table `sys_token_key` is no key any more, so each token with its seal is refused. Once. */
+  "database.damaged_token_key": { level: "error", values: { key: "id" } },
   /** The database was changed for a newer release, so the app stops. */
   "app.release_too_old": { level: "error" },
   /** Somebody recorded what nobody had stated. */

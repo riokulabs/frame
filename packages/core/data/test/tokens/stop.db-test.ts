@@ -12,6 +12,7 @@ import { everythingIn } from "../save/support/everything.ts";
 import { provenIn } from "../save/support/proven.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { addToken, past, time } from "./support/add-token.ts";
+import { fixedKeys } from "./support/fixed-keys.ts";
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
 const [ana, ben, olga] = [uuid("a1"), uuid("b1"), uuid("c1")];
@@ -93,7 +94,7 @@ const rowIn = (all: Readonly<Record<string, readonly unknown[]>>, table: string,
 
 test(`${engine}: (S) RFC 39 rules 20, 21 and 35: a member stops their own without a right, and no secret of it counts`, async (t) => {
   const { database, stop, everything, secondServer, secrets } = await desk(t);
-  const stores = [database, await secondServer()].map((one) => makeTokenStore(one, key));
+  const stores = [database, await secondServer()].map((one) => makeTokenStore(one, fixedKeys(key)));
   const answers = () => Promise.all(stores.flatMap((store) => secrets.map((secret) => store.whoAsks(secret))));
   assert.deepEqual(
     (await answers()).map((one) => "kind" in one),

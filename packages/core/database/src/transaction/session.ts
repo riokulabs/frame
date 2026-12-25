@@ -20,6 +20,7 @@ import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
 import { type Row, rowsOf, type Shape, type Whole, wholeOf } from "./rows.ts";
 import { type Ask, sharing } from "./sharing.ts";
+import { type TokenKeyRow, tokenKeyStatements, tokenKeysFrom } from "./token-keys.ts";
 
 export interface Session {
   readonly workspaceId: string;
@@ -50,6 +51,8 @@ export interface Session {
   within(allMs: number): Session;
   /** By the clock of the database, which is one for all servers of the app. It goes on inside a transaction. */
   now(): Promise<string>;
+  /** The keys for the seals of tokens that count now, the newest first. */
+  tokenKeys(): Promise<readonly TokenKeyRow[]>;
   /**
    * Reads every column of the rows with these IDs in one table of the workspace, in the order of their IDs. It locks
    * nothing. What `shape` does not name stands in `others`, so that a value of a newer release is not lost (rule 71).
@@ -101,6 +104,7 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
       send({ sql: clocks[engine], parameters: [] }, (answer) =>
         String(rowsOf(answer, { moment: "datetime" })[0]?.moment),
       ),
+    tokenKeys: () => send({ sql: tokenKeyStatements[engine], parameters: [] }, tokenKeysFrom),
     whole: (table, ids, shape) =>
       ids.length === 0
         ? Promise.resolve([])

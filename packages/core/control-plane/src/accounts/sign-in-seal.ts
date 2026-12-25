@@ -12,16 +12,23 @@ const form = /^(.+)\.([A-Za-z0-9_-]{22})$/s;
 export const sealSignIn = (secret: string, key: Uint8Array): string =>
   `${secret}.${sealOf(secret, key).toString("base64url")}`;
 
-/** A text without a right seal can be a secret from before there were seals, so it is given back whole. */
-export function readSignIn(text: string, key: Uint8Array): { readonly secret: string; readonly isSealed: boolean } {
+/**
+ * With a seal that fits none of the keys, the secret in front of it still counts: its key may have ended, and that signs
+ * nobody out. The hash in the table decides, and a secret has no dot.
+ */
+export function readSignIn(
+  text: string,
+  keys: readonly Uint8Array[],
+): { readonly secret: string; readonly isSealed: boolean } {
   const [, secret, written] = form.exec(text) ?? [];
   if (secret === undefined || written === undefined) {
     return { secret: text, isSealed: false };
   }
   const given = Buffer.from(written, "base64url");
   // Some bits of the last character mean nothing, so several texts have the same bytes.
-  const isSealed = given.toString("base64url") === written && timingSafeEqual(given, sealOf(secret, key));
-  return isSealed ? { secret, isSealed } : { secret: text, isSealed };
+  const isSealed =
+    given.toString("base64url") === written && keys.some((key) => timingSafeEqual(given, sealOf(secret, key)));
+  return { secret, isSealed };
 }
 
 const sealOf = (secret: string, key: Uint8Array): Buffer =>
