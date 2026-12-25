@@ -1,7 +1,7 @@
 // Opens the database of an app before its plugins start, and closes it after they stopped (RFC 20 rules 36, 38 and 45).
 import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
-import { ListElsewhereError, makeDefaultWorkspace } from "@unpublished/control-plane";
+import { ListElsewhereError, makeDefaultWorkspace, UnknownPlacementError } from "@unpublished/control-plane";
 import { makeTokenStore, TokenKeyRing, type TokenKeys, type TokenStore } from "@unpublished/data";
 import {
   announce,
@@ -28,7 +28,7 @@ import type { AppDatabase } from "../prepare/prepare.ts";
 import type { AppKeys } from "./page-key.ts";
 
 export interface OpenProblem {
-  readonly code: DatabaseError["code"] | ListElsewhereError["code"];
+  readonly code: (DatabaseError | ListElsewhereError | UnknownPlacementError)["code"];
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
@@ -194,6 +194,10 @@ function problemOf(error: unknown): OpenProblem {
   const where = ['settings["core"]'];
   if (error instanceof ListElsewhereError) {
     const fix = 'do that, or name the database of another app in "databaseName".';
+    return { code: error.code, message: error.message, where, fix };
+  }
+  if (error instanceof UnknownPlacementError) {
+    const fix = 'start a newer release, or name the database of another app in "databaseName".';
     return { code: error.code, message: error.message, where, fix };
   }
   if (!(error instanceof DatabaseError)) {

@@ -178,6 +178,7 @@ export function directoryTables(engine: Engine, workspaces: "one" | "many"): Tab
   const directory = shared("sys_directory", ["id"], [key("uq", "sys_directory", ["name"])], {
     ...{ id, name },
     database: optional(name), // left out for the shared one
+    placement: optional(name), // the server it lies on, left out for the main one
     ...{ state: text(engine, "varchar(16)"), epoch: { form: "integer", type: "bigint" }, created_at: moment(engine) },
   });
   const one: Typed = { form: "integer", type: "smallint" }; // always 1

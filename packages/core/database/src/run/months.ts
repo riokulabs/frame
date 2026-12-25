@@ -123,7 +123,11 @@ const isSplit: Readonly<Record<Engine, string>> = {
 };
 
 /** Tables of the framework that got columns before the first release, each with one of those. */
-const grown: Readonly<Record<string, string>> = { sys_process: "release", sys_token_key: "made_at" };
+const grown: Readonly<Record<string, string>> = {
+  sys_process: "release",
+  sys_directory: "placement",
+  sys_token_key: "made_at",
+};
 const schemas: Readonly<Record<Engine, string>> = { postgres: "current_schema()", mariadb: "DATABASE()" };
 const withoutColumn = (engine: Engine): string => `SELECT t.table_name AS name FROM information_schema.tables t
   WHERE t.table_schema = ${schemas[engine]} AND (${Object.entries(grown)

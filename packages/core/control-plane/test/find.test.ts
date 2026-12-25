@@ -13,12 +13,15 @@ const hospital: DirectoryRow = {
 const begun: DirectoryRow = {
   ...{ id: "0193a1c0-0000-7000-8000-0000000000c3", name: "begun", state: "provisioning", epoch: 1 },
 };
+const elsewhere: DirectoryRow = {
+  ...{ id: "0193a1c0-0000-7000-8000-0000000000d4", name: "elsewhere", state: "active", epoch: 1, placement: "eu-2" },
+};
 const found = { id: acme.id, name: "acme", isolated: false, state: "active" };
 const nobody = "0193a1c0-0000-7000-8000-0000000000ff";
 
 /** A directory with a clock. `asked` has each question, and `seconds` moves the time on. */
 function setUp(workspaces: FinderOptions["workspaces"] = "many") {
-  const rows = new Set([acme, hospital, begun]);
+  const rows = new Set([acme, hospital, begun, elsewhere]);
   const asked: string[] = [];
   const state = { time: 1_000_000, isAway: false };
   const finder = makeFinder({
@@ -75,6 +78,30 @@ test("RFC 35 rules 8 and 11: unknown, not active and none named give the same an
   }
   assert.equal(await placeOf(begun.id, false), undefined);
   assert.equal(await placeOf(begun.id, true), undefined);
+});
+
+test("(S) a workspace on another server is not reachable, also one that moved while the app runs, and the one beside it goes on", async () => {
+  const { find, placeOf, rows, seconds } = setUp();
+  for (const ask of [
+    () => find({ name: "elsewhere" }),
+    () => find({ id: elsewhere.id }),
+    () => placeOf(elsewhere.id, true),
+  ]) {
+    await assert.rejects(ask, isUnavailable);
+  }
+  assert.deepEqual([await find({ name: "acme" }), await placeOf(hospital.id, false)].map(Boolean), [true, true]);
+  // The main server too is only named by an empty value.
+  for (const placement of ["eu-2", "main"]) {
+    rows.delete(acme);
+    const moved = { ...acme, placement };
+    rows.add(moved);
+    seconds(60);
+    await assert.rejects(find({ id: acme.id }), isUnavailable, placement);
+    rows.delete(moved);
+    rows.add(acme);
+    seconds(60);
+    assert.deepEqual(await find({ id: acme.id }), found);
+  }
 });
 
 test("RFC 35 rule 4: what no workspace can be called is not found, and the directory is not asked", async () => {

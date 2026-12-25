@@ -51,8 +51,12 @@ export function routeAnswerFrom(value: unknown): RouteAnswer {
   });
 }
 
+interface SentAnswer {
+  readonly headers: Readonly<Record<string, string | readonly string[]>>;
+  readonly body?: unknown;
+}
 /** A policy of its own replaces ours. The names of the headers are in small letters. */
-export function safeAsPage<Answer extends RouteAnswer>(answer: Answer): Answer {
+export function safeAsPage<Answer extends SentAnswer>(answer: Answer): Answer {
   const { body, headers } = answer;
   const canBePage = body !== undefined && !runsNoScript.test(String(headers["content-type"] ?? ""));
   return canBePage && headers["content-security-policy"] === undefined
