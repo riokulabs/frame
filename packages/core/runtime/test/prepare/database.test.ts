@@ -106,6 +106,18 @@ test("RFC 26 rule 18: what stands in the files of an app and is wrong is a probl
   assert.deepEqual(codes, ["migration.invalid_file"]);
 });
 
+test("RFC 58: only production keeps statements without comparing them, unless the setting says something else", async () => {
+  const app = await migrated(await appWith(example));
+  const statementsIn = async (environment: object) =>
+    (await prepared(app, { ...address, ...environment })).database?.statements;
+  const onServer = { ...production, APP__CORE__ENVIRONMENT: "production" };
+  assert.equal(await statementsIn(onServer), "kept");
+  assert.equal(await statementsIn({}), "compared"); // In development.
+  for (const own of ["kept", "compared", "anew"]) {
+    assert.equal(await statementsIn({ ...onServer, APP__CORE__DATABASE_STATEMENTS: own }), own);
+  }
+});
+
 test("RFC 20 rule 34: what the database is opened with, for both engines", async () => {
   const secrets = { DB_PASSWORD: "hunter2", DB_CA: "-----BEGIN CERTIFICATE-----" };
   const all = {
@@ -119,7 +131,7 @@ test("RFC 20 rule 34: what the database is opened with, for both engines", async
     const where = { engine, host: "db.internal", name: "helpdesk", user: "helpdesk_app" };
     const { database: short } = await prepared(plain, environment);
     const { keyOf, ...options } = short ?? assert.fail("no database");
-    assert.deepEqual(options, { ...where, max: 10 });
+    assert.deepEqual(options, { ...where, max: 10, statements: "kept" });
     const unencrypted = await prepared(plain, { ...environment, APP__CORE__DATABASE_TLS: "false" });
     assert.equal(unencrypted.database?.tls, false);
 

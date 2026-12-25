@@ -12,7 +12,7 @@ import { finishMigration, planMigration } from "@unpublished/database";
 import { lockApp } from "@unpublished/kernel";
 import { readModel } from "@unpublished/runtime";
 
-const main = join(import.meta.dirname, "../packages/core/cli/dist/main.js");
+const main = join(import.meta.dirname, "../packages/core/cli/dist/command.js");
 const inTime = { timeout: 30_000 };
 const env = { ...process.env, APP__CORE__ENVIRONMENT: "development" };
 const [pausing, goingOn, ctrlC] = ["\u0013", "\u0011", "\u0003"];

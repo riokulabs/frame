@@ -14,7 +14,7 @@ const forNoCaller = [
   ...["action.unknown_collection", "action.unknown_write", "action.write_not_allowed", "action.wrong_owner"],
   ...["database.busy", "database.conflict", "database.outcome_unknown", "database.unavailable"],
   ...["database.reference", "database.too_slow", "database.unique"],
-  ...["request.answered", "workspace.mismatch"],
+  ...["request.answered", "request.body_used", "workspace.mismatch"],
   ...["settings.file_not_loaded", "settings.invalid_value", "settings.missing", "settings.secret_missing"],
   ...["settings.unknown"],
 ];

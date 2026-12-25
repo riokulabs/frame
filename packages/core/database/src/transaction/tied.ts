@@ -37,23 +37,29 @@ type Place = Pick<Scope, "workspaceId" | "around" | "isInner">;
 
 const column = "workspace_id";
 
+type Query = Compilable<unknown> | OperationNodeSource;
+
+/** After all plugins of the builder. Its own `compile` could give another text. */
+export const treeOf = (query: Query): OperationNode =>
+  "toOperationNode" in query ? query.toOperationNode() : refuse("Only a statement of session.build can run");
+
 /** The text and the values of a statement, made from the same copy that was checked, or a `TypeError`. */
-export function checkedStatement(
-  query: Compilable<unknown> | OperationNodeSource,
+export const checkedStatement = (
+  query: Query,
   engine: Engine,
   workspaceId: string,
-): { readonly sql: string; readonly parameters: readonly unknown[] } {
-  if (!("toOperationNode" in query)) {
-    return refuse("Only a statement of session.build can run");
-  }
-  // After all plugins of the builder. Its own `compile` could give another text.
-  const statement = plain(query.toOperationNode()) as RootOperationNode;
+): { readonly sql: string; readonly parameters: readonly unknown[] } =>
+  toSql(checkedTree(query, engine, workspaceId), engine);
+
+/** A copy, in which nothing changes any more. */
+export function checkedTree(query: Query, engine: Engine, workspaceId: string): RootOperationNode {
+  const statement = plain(treeOf(query)) as RootOperationNode;
   const forbidden = forbiddenPart(statement, engine);
   if (forbidden !== undefined) {
     return refuse(`This statement has a part that is not allowed: ${forbidden}`);
   }
   checkTies(statement, workspaceId);
-  return toSql(statement, engine);
+  return statement;
 }
 
 function checkTies(statement: RootOperationNode, workspaceId: string): void {

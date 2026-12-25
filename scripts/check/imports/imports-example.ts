@@ -17,6 +17,7 @@ const design = `
   http: contracts kernel
   calls: contracts
   mail: contracts
+  routes: contracts schema actions
   runtime: contracts conditions schema kernel database access data actions jobs control-plane http calls mail
   cli: contracts conditions schema kernel database access data actions jobs control-plane http calls mail runtime
   testing: contracts conditions schema kernel database access data actions jobs control-plane http calls mail runtime

@@ -3,7 +3,7 @@
 import type { Part as Granted, Rule } from "@unpublished/access";
 import { type Checked, type Part, type Plain, plainOf } from "@unpublished/conditions";
 import type { Forms, Json, Ref } from "@unpublished/contracts";
-import { maximumValues, type Session, stored, type Table, whereOf } from "@unpublished/database";
+import { type Session, stored, type Table, TooManyValues, whereOf } from "@unpublished/database";
 import type { AnyCollection, Field, Model } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import type { Condition } from "./behind.ts";
@@ -127,10 +127,13 @@ async function rowsOf(
   query: Parameters<Session["rows"]>[0],
   shape: Readonly<Record<string, keyof Forms>>,
 ): Promise<readonly Values[]> {
-  if (query.compile().parameters.length > maximumValues) {
-    throw new DataError("data.query_too_large", tooLargeWith(where?.condition));
+  try {
+    return await session.rows(query, shape);
+  } catch (error) {
+    throw error instanceof TooManyValues
+      ? new DataError("data.query_too_large", tooLargeWith(where?.condition))
+      : error;
   }
-  return session.rows(query, shape);
 }
 
 /** What the statement gives, and what it means. */

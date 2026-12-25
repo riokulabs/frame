@@ -29,7 +29,7 @@ export async function freePort(): Promise<string> {
   await new Promise((closed) => other.close(closed));
   return String(port);
 }
-const main = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
+const main = fileURLToPath(new URL("../../dist/command.js", import.meta.url));
 const listener = `
   if (process.argv[1].endsWith("app-in-child.js")) {
     const { existsSync } = await import("node:fs");

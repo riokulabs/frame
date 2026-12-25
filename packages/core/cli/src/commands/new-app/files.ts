@@ -1,7 +1,7 @@
 // Every file of a new app (RFC 26 rules 44 to 46). The list is also what `create` may remove after it was stopped.
 import { randomBytes, randomInt } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { version } from "../../program.ts";
 import { accounts, accountsFile, accountsScript, composeFile, type Engine } from "./database.ts";
 import { example } from "./example.ts";
 import { firstMigration } from "./first-migration.ts";
@@ -13,10 +13,6 @@ export interface NewFile {
   /** Absent: as the umask of whoever runs this wants it. */
   readonly mode?: number;
 }
-
-const { version }: { version: string } = JSON.parse(
-  readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
-);
 
 /** What is left of any name of a folder in the letters that npm, Docker and a database all take. */
 export function plainName(folder: string): string {
@@ -33,7 +29,11 @@ const packageFile = (name: string) => ({
   private: true,
   type: "module",
   dependencies: Object.fromEntries(
-    ["auth-better", "cli", "edge-rest", "sdk"].map((one) => [`@unpublished/${one}`, version]),
+    // Whole names, because the packing translates them.
+    ["@unpublished/auth-better", "@unpublished/cli", "@unpublished/edge-rest", "@unpublished/sdk"].map((name) => [
+      name,
+      version,
+    ]),
   ),
   devDependencies: { "@types/node": "26.6.12", typescript: "7.0.2" },
 });
