@@ -185,7 +185,10 @@ export function directoryTables(engine: Engine, workspaces: "one" | "many"): Tab
     one,
     ...{ directory: server, shared: server },
   });
-  const tokenKey = shared(tokenKeyTable, ["one"], [], { one, key: text(engine, "varchar(43)") });
+  const tokenKey = shared(tokenKeyTable, ["id"], [], {
+    ...{ id, key: text(engine, "varchar(43)"), made_at: moment(engine) },
+    ends_at: optional(moment(engine)), // left out for the newest
+  });
   return [directory, ...(workspaces === "one" ? [] : [home]), tokenKey];
 }
 

@@ -24,7 +24,7 @@ test("RFC 39 rules 1, 2 and 4: the example, made from its parts and read again",
     text: example,
     ...described,
   });
-  assert.deepEqual(readSecret(example, key), described);
+  assert.deepEqual(readSecret(example, [key]), described);
 });
 
 test("RFC 39 rules 2 and 3: no text with another character passes", () => {
@@ -32,12 +32,12 @@ test("RFC 39 rules 2 and 3: no text with another character passes", () => {
     // Changes only the lowest bit of what the character stands for.
     const value = alphabet.indexOf(character);
     const lowest = alphabet[value ^ 1] ?? "";
-    assert.equal(readSecret(withCharacter(at, lowest), key), undefined, `${at}`);
+    assert.equal(readSecret(withCharacter(at, lowest), [key]), undefined, `${at}`);
   }
   // Three of them have the same bytes as the example.
   const others = [...alphabet].filter((one) => one !== example.at(-1));
   assert.equal(others.length, 63);
-  const passing = others.filter((one) => readSecret(withCharacter(110, one), key) !== undefined);
+  const passing = others.filter((one) => readSecret(withCharacter(110, one), [key]) !== undefined);
   assert.deepEqual(passing, []);
   const bytesOf = (text: string) => Buffer.from(text.slice(4), "base64url").toString("hex");
   assert.equal(others.filter((one) => bytesOf(withCharacter(110, one)) === bytesOf(example)).length, 3);
@@ -53,7 +53,7 @@ test("RFC 39 rules 1, 3 and 5: no other form of the text passes, and none throws
     ...["", "fwt_", undefined, null, 111, [example], { length: 111 }],
     ...["A".repeat(1_000_000), `${example}${"A".repeat(1_000_000)}`],
   ]) {
-    assert.equal(readSecret(given, key), undefined);
+    assert.equal(readSecret(given, [key]), undefined);
   }
   // `+` and `/` are the same bytes for Buffer.
   const withBoth = secretOf(
@@ -66,9 +66,9 @@ test("RFC 39 rules 1, 3 and 5: no other form of the text passes, and none throws
     ["_", "/"],
   ] as const) {
     const changed = `fwt_${withBoth.text.slice(4).replaceAll(good, bad)}`;
-    assert.equal(readSecret(changed, key), undefined);
+    assert.equal(readSecret(changed, [key]), undefined);
   }
-  assert.ok(readSecret(withBoth.text, key));
+  assert.ok(readSecret(withBoth.text, [key]));
   assert.match(text, /^fwt_[A-Za-z0-9_-]{107}$/);
 });
 
@@ -86,14 +86,14 @@ test("RFC 39 rule 2: the seal holds the parts together, and another key makes an
     ["the random bytes", 32, 64],
     ["the seal", 64, 80],
   ] as const) {
-    assert.equal(readSecret(mixed(from, to), key), undefined, part);
+    assert.equal(readSecret(mixed(from, to), [key]), undefined, part);
   }
-  assert.deepEqual(readSecret(mixed(0, 80), key)?.workspaceId, otherId);
-  assert.equal(readSecret(one.text, new Uint8Array(32).fill(3)), undefined);
+  assert.deepEqual(readSecret(mixed(0, 80), [key])?.workspaceId, otherId);
+  assert.equal(readSecret(one.text, [new Uint8Array(32).fill(3)]), undefined);
   // The whole HMAC has 32 bytes, and only its beginning counts.
   const front = bytesOf(one).subarray(0, 64);
   const end = createHmac("sha256", key).update(front).digest().subarray(16);
-  assert.equal(readSecret(`fwt_${Buffer.concat([front, end]).toString("base64url")}`, key), undefined);
+  assert.equal(readSecret(`fwt_${Buffer.concat([front, end]).toString("base64url")}`, [key]), undefined);
 });
 
 test("RFC 39 rule 1: every secret has random bytes of its own, in both parts", () => {
@@ -104,7 +104,7 @@ test("RFC 39 rule 1: every secret has random bytes of its own, in both parts", (
     assert.match(id, /^.{8}-.{4}-4.{3}-[89ab].{3}-.{12}$/); // Version 4, which each database takes.
   }
   for (const { text, ...rest } of made.slice(0, 10)) {
-    assert.deepEqual(readSecret(text, key), rest);
+    assert.deepEqual(readSecret(text, [key]), rest);
     assert.equal(rest.workspaceId, workspaceId);
   }
 });
@@ -117,9 +117,9 @@ test("RFC 39 rule 2: a key without 32 bytes throws, and the text shows neither k
       message: `The key for the secrets of tokens has ${size} bytes in place of 32.`,
     };
     assert.throws(() => makeSecret(workspaceId, wrong), refused);
-    assert.throws(() => readSecret(example, wrong), refused);
+    assert.throws(() => readSecret(example, [wrong]), refused);
     // Also when the text is none, or a server without a key would look as if it had one.
-    assert.throws(() => readSecret("", wrong), refused);
+    assert.throws(() => readSecret("", [wrong]), refused);
   }
   for (const wrong of ["", "acme", workspaceId.slice(1), `${workspaceId}00`, workspaceId.replaceAll("-", "")]) {
     assert.throws(() => makeSecret(wrong, key), { message: "A secret needs the ID of a workspace." });

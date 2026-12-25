@@ -3,6 +3,7 @@ import type { Asker } from "@unpublished/access";
 import { type Session, stored } from "@unpublished/database";
 import { DataError } from "../error.ts";
 import { changeMember, lockMember, ofCore, type Save } from "../save/save.ts";
+import type { TokenKeys } from "./key-ring.ts";
 import { makeSecret } from "./secret.ts";
 
 /** The input of `core.token.create`, which the catalog has checked. */
@@ -30,7 +31,7 @@ const hourMs = 3_600_000;
  */
 export function createToken(
   save: Save,
-  key: Uint8Array,
+  keys: Pick<TokenKeys, "forNewToken">,
   by: Asker,
   { name, scope, days }: NewToken,
 ): Promise<MadeToken> {
@@ -53,7 +54,7 @@ export function createToken(
         `You have ${mostTokens} tokens already. Stop one that is not used.`,
       );
     }
-    const [id, secret] = [head.newId(), makeSecret(session.workspaceId, key)];
+    const [id, secret] = [head.newId(), makeSecret(session.workspaceId, await keys.forNewToken(session))];
     // Hours and not days: a day of a time zone can have 23 or 25.
     const endsAt = new Date(Date.parse(now) + days * 24 * hourMs).toISOString();
     const { build, workspaceId } = session;

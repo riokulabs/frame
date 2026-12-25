@@ -21,13 +21,14 @@ import { findRouteIn, refusalIn } from "./routes.ts";
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
 export const byToken =
-  (open: Pick<OpenedDatabase, "tokens" | "tokenKey"> | undefined, entrance: Entrance): WhoAsks =>
+  (open: Pick<OpenedDatabase, "tokens" | "tokenKeys"> | undefined, entrance: Entrance): WhoAsks =>
   async ({ bearer }) => {
     if (open === undefined || bearer === undefined) {
       return { kind: "nobody", code: "auth.required" };
     }
     // An invented one waits in no queue, and nothing is remembered of it.
-    const workspaceId = readSecret(bearer, open.tokenKey)?.workspaceId;
+    await open.tokenKeys.ready();
+    const workspaceId = readSecret(bearer, open.tokenKeys.counting)?.workspaceId;
     if (workspaceId !== undefined && !(await enterQueue(entrance, { secret: bearer, workspaceId, seal: "token" }))) {
       return { kind: "nobody", code: "system.busy" };
     }

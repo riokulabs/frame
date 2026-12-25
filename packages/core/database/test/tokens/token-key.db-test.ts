@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { type DatabaseOptions, openDatabase } from "../../src/connect/connect.ts";
 import { expand } from "../../src/run/run.ts";
-import { tokenKeyOf } from "../../src/tokens/tokens.ts";
+import { tokenKeysOf } from "../../src/tokens/tokens.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, letLeaseEnd, namesOf, outcomeOf } from "../support/history.ts";
+import { idOf } from "../support/tables.ts";
 import { askServer, goesAwayAt } from "../support/tables-on-server.ts";
 
 const history = (t: TestContext) => historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
@@ -16,7 +17,10 @@ const history = (t: TestContext) => historyOf(t, [[realCollection(app("col_ticke
 async function keyIn(options: DatabaseOptions): Promise<string | undefined> {
   const database = await openDatabase(options);
   try {
-    return await tokenKeyOf(database);
+    const [key, ...others] = await tokenKeysOf(database, true);
+    assert.deepEqual(others, []);
+    assert.notEqual(key?.canSeal, false, "the only one seals at once");
+    return key?.key;
   } finally {
     await database.close();
   }
@@ -44,7 +48,7 @@ for (const engine of engines) {
     checkForm(key);
     assert.deepEqual(await outcomeOf(expand({ database, history: migrations })), []);
     assert.equal(await keyIn(database), key);
-    assert.deepEqual(await askServer(database, "SELECT one FROM sys_token_key"), [{ one: 1 }]);
+    assert.equal((await askServer(database, "SELECT id FROM sys_token_key")).length, 1);
 
     const other = await emptyDatabase(t, engine);
     const outcome = await expand({ database: other, history: migrations });
@@ -61,7 +65,7 @@ for (const engine of engines) {
     const migrations = await history(t);
     const away = await goesAwayAt(t, database, "INSERT INTO sys_token_key", false);
     await assert.rejects(expand({ database: away, history: migrations }), { code: "database.unavailable" });
-    assert.deepEqual(await askServer(database, "SELECT one FROM sys_token_key"), [], "the table is there");
+    assert.deepEqual(await askServer(database, "SELECT id FROM sys_token_key"), [], "the table is there");
     assert.equal(await keyIn(database), undefined);
     await askServer(database, letLeaseEnd);
     assert.deepEqual(await outcomeOf(expand({ database, history: migrations })), namesOf(migrations));
@@ -77,5 +81,49 @@ for (const engine of engines) {
     assert.equal(await keyIn(database), undefined);
     assert.deepEqual(await outcomeOf(expand({ database, history: migrations })), []);
     checkForm(await keyIn(database));
+  });
+
+  test(`${engine}: (S) of several keys, the newest that every server has read seals, and one that has ended is not given`, async (t) => {
+    const options = await emptyDatabase(t, engine);
+    assert.ok((await expand({ database: options, history: await history(t) })).ok);
+    const database = await openDatabase(options);
+    t.after(() => database.close());
+    const { ago, key } = {
+      postgres: { ago: (seconds: number) => `clock_timestamp() - interval '${seconds} seconds'`, key: '"key"' },
+      mariadb: { ago: (seconds: number) => `UTC_TIMESTAMP(3) - INTERVAL ${seconds} SECOND`, key: "`key`" },
+    }[engine];
+    /** Each with how long ago it was made and ended, in seconds. Their value is their name. */
+    const has = (...keys: readonly [number: number, made: number, ended?: number][]) =>
+      askServer(
+        options,
+        "DELETE FROM sys_token_key",
+        ...keys.map(
+          ([number, made, ended]) => `INSERT INTO sys_token_key (id, ${key}, made_at, ends_at)
+            VALUES ('${idOf(number)}', 'key ${number}', ${ago(made)}, ${ended === undefined ? "NULL" : ago(ended)})`,
+        ),
+      );
+    const year = 365 * 86_400;
+    for (const isFirst of [true, false]) {
+      const found = async () =>
+        (await tokenKeysOf(database, isFirst)).map((one) => `${one.key}${one.canSeal ? " seals" : ""}`);
+      await has([1, 0]);
+      assert.deepEqual(await found(), ["key 1 seals"], "the only one seals at once");
+      await has([1, year, -100], [2, 50]);
+      assert.deepEqual(await found(), ["key 2", "key 1 seals"], "not every server has read the second one");
+      await has([1, year, -100], [2, 70]);
+      assert.deepEqual(await found(), ["key 2 seals", "key 1 seals"]);
+      await has([1, year, -100], [2, 50, -100], [3, 10]);
+      assert.deepEqual(await found(), ["key 3", "key 2", "key 1 seals"]);
+      await has([1, year, 1], [2, 50]);
+      assert.deepEqual(await found(), ["key 2"], "one that has ended still keeps the new one from sealing at once");
+      await has([1, year, 1], [2, 100, 1]);
+      assert.deepEqual(await found(), []);
+    }
+    await has([1, year, -100], [2, 50]);
+    const inSession = await database.read(idOf(9), (session) => session.tokenKeys());
+    assert.deepEqual(inSession, [
+      { id: idOf(2), key: "key 2", canSeal: false },
+      { id: idOf(1), key: "key 1", canSeal: true },
+    ]);
   });
 }

@@ -59,7 +59,7 @@ export async function databaseWithJournal(t: TestContext, app: string) {
   const line = { step: "end", started_at: at, finished_at: at };
   const own = { migration: past.history.finished[0]?.migration.hash, part: "expand", name: "20260101000000-first" };
   const newer = { migration: "sha256:newer", part: "contract", name: "20270101000000-newer" };
-  await insert("sys_token_key", { one: 1, key: Buffer.alloc(32, 7).toString("base64url") });
+  await insert("sys_token_key", { id: workspace, key: Buffer.alloc(32, 7).toString("base64url"), made_at: at });
   await insert("sys_migration", { ...line, ...own });
   return { name, contractNewer: () => insert("sys_migration", { ...line, ...newer }) };
 }

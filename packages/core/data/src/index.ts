@@ -38,9 +38,10 @@ export {
   makeTokenStore,
   type NewToken,
   readSecret,
-  readTokenKey,
   type StopToken,
   stopTokenWith,
   type TokenAnswer,
+  TokenKeyRing,
+  type TokenKeys,
   type TokenStore,
 } from "./tokens/tokens.ts";
