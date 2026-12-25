@@ -9,7 +9,7 @@ import {
   type Unavailable,
 } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
-import { entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
+import { comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { type Place, prepare } from "./make-finder.ts";
 import type { ReadQuestion } from "./read-question.ts";
@@ -69,7 +69,8 @@ export function findingIn({ from, bearers, now, inSession, ...place }: InCode): 
       if (typeof field !== "string") {
         throw new TypeError("Expected as the first argument: the name of the field to add up.");
       }
-      const [, options] = which;
+      const [values, options] = which;
+      noOptionsIn(place.model, from, values);
       const certain = isCertain(options, ["currency"]);
       const currency = options?.currency;
       const conditions = [
@@ -81,6 +82,20 @@ export function findingIn({ from, bearers, now, inSession, ...place }: InCode): 
       return currency === undefined || typeof sum === "string" ? sum : (sum[0] ?? { amount: "0.0000", currency });
     },
   };
+}
+
+/**
+ * `sum("fee", { currency: "EUR" })` lacks the filter in front of it. A collection can have a field with such a name: then
+ * it is a filter.
+ */
+function noOptionsIn({ collections, core }: Model, from: string, values: unknown): void {
+  const fields = [...collections, ...core].filter(({ name }) => name === from).flatMap(comparedIn);
+  const option = ["certain", "currency"].find((name) => entriesOf(values)?.has(name));
+  if (option !== undefined && !fields.some(({ name }) => name === option)) {
+    throw new TypeError(
+      `${option} is an option, and stands behind the filter. For every record, write all() before it.`,
+    );
+  }
 }
 
 /** As a condition, it is checked like any other currency. Throws for a field that has none. */

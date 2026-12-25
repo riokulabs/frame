@@ -140,6 +140,15 @@ test("(S) a filter or a currency that was forgotten never counts or adds up ever
   await assert.rejects(sum(undefined as never), says("Expected as the first argument"));
   const inEuros = { currency: "EUR" };
   await assert.rejects(sum("rate", everything(), inEuros), says("rate: only an amount of money has a currency."));
+  for (const [option, value] of [
+    ["currency", "EUR"],
+    ["certain", true],
+  ] as const) {
+    await assert.rejects(
+      sum("fee", { [option]: value }),
+      says(`${option} is an option, and stands behind the filter.`),
+    );
+  }
   for (const options of [{ currency: undefined }, { curency: "EUR" }, "EUR"]) {
     await assert.rejects(sum("fee", everything(), options as never), TypeError, JSON.stringify(options));
   }

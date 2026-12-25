@@ -1,7 +1,8 @@
 // What code adds up: exact to the last digit, and only over what whoever asks may see.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { all, Decimal, empty, lt } from "@unpublished/contracts";
+import type { Principal } from "@unpublished/access";
+import { all, allow, Decimal, empty, lt, type RuleFunction, related } from "@unpublished/contracts";
 import { makeRecordStore } from "@unpublished/data";
 import { stored } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
@@ -32,11 +33,26 @@ const sales = collection("sale", [
   { ...field("weight"), type: "float", required: false },
   { ...field("fee"), type: "money", required: false },
 ]);
-const own: Model = { ...model, collections: [sales] };
+const lines = collection("line", [
+  { ...field("text"), type: "string", max: 20, ...free },
+  { ...field("currency"), type: "string", max: 20, ...free },
+  { ...field("hours"), type: "integer", ...free },
+  { ...field("day"), type: "date", ...free },
+  { ...field("kind"), type: "enum", options: ["work", "part"], ...free },
+  {
+    ...{ ...field("sale"), type: "relation", ...free, target: app("col_sale") },
+    ...{ global: false, onDelete: "restrict" },
+  },
+]);
+const linesOfSale = [{ collection: app("col_line"), field: app("fld_sale") }];
+const own: Model = { ...model, collections: [{ ...sales, pointedAtBy: linesOfSale }, lines] };
+const ofLine = ["text", "currency", "hours", "day", "kind", "sale"];
+const withLines: RuleFunction = ({ record }) => related(record, "line.sale").some((one) => one.text.isSet());
 const names = ["team", "pieces", "large", "price", "exact", "weight", "fee"];
 const isRed: Parameters<typeof readsOf>[2] = (record) => record["team"]?.eq("red");
 const roles = {
-  everything: [readsOf("sale", names)],
+  everything: [readsOf("sale", names), readsOf("line", ofLine)],
+  "with-lines": [allow("sale.read", { fields: names, where: withLines }), readsOf("line", ofLine)],
   red: [readsOf("sale", names, isRed)],
   "pieces-and-red": [readsOf("sale", ["team", "pieces"]), readsOf("sale", names, isRed)],
   nothing: [],
@@ -73,8 +89,8 @@ async function shop(t: TestContext) {
   const options = { model: own, tables, access: accessFor(roles, own), catalog: [] };
   await saveIn(acme, rowsOf(saved), "sale");
   const { read } = makeRecordStore(database, options);
-  const as = (role: string, company = acme) => read(company, [member(role)])("sale");
-  return { database, options, save, saveIn, as };
+  const as = (role: string, company = acme) => read(company, [member(...role.split(" "))])("sale");
+  return { database, options, save, saveIn, read, as };
 }
 
 test(`${engine}: a sum is that of Decimal in code, also beyond what a number of JavaScript can hold`, async (t) => {
@@ -96,7 +112,109 @@ test(`${engine}: a sum is that of Decimal in code, also beyond what a number of 
     const sums = await Promise.all(["pieces", "large", "price", "exact"].map((name) => sum(name, which)));
     assert.deepEqual(sums, ["0", "0", "0.00", "0.0000"], which.team);
   }
-  for (const name of ["weight", "team", "version", "fee.currency", "nothing"]) {
+  for (const name of ["weight", "team", "version", "fee.currency", "nothing", "__proto__"]) {
+    await assert.rejects(sum(name), { code: "input.invalid", fields: [name] }, name);
+  }
+});
+
+test(`${engine}: 500 values by chance, and 1,000 times the largest and the smallest, give what Decimal gives`, async (t) => {
+  const { database, as } = await shop(t);
+  let seed = 1393;
+  const next = (below: number) => {
+    seed = (seed * 48_271) % 2_147_483_647;
+    return seed % below;
+  };
+  const digits = (count: number) => Array.from({ length: count }, () => next(10)).join("");
+  /** With so many digits before and after the point. Some are 0, and some are missing. */
+  const chance = (before: number, after: number) => {
+    const whole = next(9) === 0 ? "0" : String(BigInt(digits(before)));
+    const part = after === 0 ? "" : `.${whole === "0" ? "0".repeat(after) : digits(after)}`;
+    return next(7) === 0 ? null : `${next(2) === 0 || whole === "0" ? "" : "-"}${whole}${part}`;
+  };
+  const rows = Array.from({ length: 500 }, () => ({
+    ...{ pieces: chance(6, 0), large: chance(18, 0), price: chance(8, 2), exact: chance(34, 4) },
+    ...{ fee: chance(15, 4), currency: ["USD", "CHF", "EUR"][next(3)] ?? "" },
+  }));
+  const extremes = Array.from({ length: 2000 }, (_, index) =>
+    index < 1000
+      ? { team: "top", large: most, exact: nearly }
+      : { team: "bottom", large: "-9223372036854775808", exact: `-${nearly}` },
+  );
+  const odd = [
+    { team: "top", large: "1", exact: "0.0001" },
+    { team: "bottom", large: "-3", exact: "-0.0003" },
+    { team: "even", price: "1.00" },
+    { team: "even", price: "-1.00" },
+  ];
+  await database.transaction(birch, async (session) => {
+    const at = stored("datetime", "2026-12-23T10:00:00Z");
+    const exactly = (form: "bigint" | "decimal", value: string | null | undefined) =>
+      typeof value === "string" ? stored(form, value) : null;
+    const all: readonly Partial<
+      Record<"team" | "pieces" | "large" | "price" | "exact" | "fee" | "currency", string | null>
+    >[] = [...rows.map((one) => ({ ...one, team: "chance" })), ...extremes, ...odd];
+    const written = all.map(({ team, pieces, large, price, exact, fee, currency }, index) => ({
+      ...{ workspace_id: birch, id: idOf(index + 1), version: 1, edit_version: 1, created_at: at, updated_at: at },
+      ...{ team, pieces: typeof pieces === "string" ? Number(pieces) : null, large: exactly("bigint", large) },
+      ...{ price: exactly("decimal", price), exact: exactly("decimal", exact), fee_amount: exactly("decimal", fee) },
+      fee_currency: typeof fee === "string" ? currency : null,
+    }));
+    for (let from = 0; from < written.length; from += 500) {
+      await session.run(session.build.insertInto("sale").values(written.slice(from, from + 500)));
+    }
+  });
+  const { sum } = as("everything", birch);
+  const inCode = (values: readonly (string | null)[]) => String(Decimal.sum(values.filter((one) => one !== null)));
+  for (const name of ["pieces", "large", "price", "exact"] as const) {
+    assert.equal(await sum(name, { team: "chance" }), inCode(rows.map((one) => one[name])), name);
+  }
+  const byCurrency = ["CHF", "EUR", "USD"].map((currency) => ({
+    amount: inCode(rows.filter((one) => one.currency === currency).map(({ fee }) => fee)),
+    currency,
+  }));
+  assert.deepEqual(await sum("fee", { team: "chance" }), byCurrency);
+  const wanted = [
+    ["top", "large", "9223372036854775807001"],
+    ["top", "exact", "9999999999999999999999999999999999999.9001"],
+    ["bottom", "large", "-9223372036854775808003"],
+    ["bottom", "exact", "-9999999999999999999999999999999999999.9003"],
+    ["even", "price", "0.00"],
+  ] as const;
+  for (const [team, name, total] of wanted) {
+    assert.equal(await sum(name, { team }), total, `${team} ${name}`);
+  }
+});
+
+test(`${engine}: (S) a record counts once, however many ways lead to it`, async (t) => {
+  const { saveIn, read, as } = await shop(t);
+  // Two lines of the first sale, one of the second, and none of the others.
+  const line = (sale: number, hours: number) => ({ text: "a", sale_id: idOf(sale), hours, currency: "EUR" });
+  await saveIn(
+    acme,
+    [
+      [11, line(1, 2)],
+      [12, line(1, 3)],
+      [13, line(2, 4)],
+    ],
+    "line",
+  );
+  const both = { amount: "15.0000", currency: "EUR" };
+  for (const [role, count, pieces, fees] of [
+    ["with-lines", 2, "2", [both]],
+    ["with-lines red", 2, "2", [both]],
+    ["everything with-lines red", 4, "7", [both, { amount: "7.0000", currency: "USD" }]],
+  ] as const) {
+    const sale = as(role);
+    assert.deepEqual(
+      [await sale.count(), await sale.sum("pieces"), await sale.sum("fee")],
+      [count, pieces, fees],
+      role,
+    );
+  }
+  const { sum } = read(acme, [member("everything")])("line");
+  // Here `currency` is a field, so this is a filter.
+  assert.deepEqual([await sum("hours", { currency: "EUR" }), await sum("hours", { currency: "USD" })], ["9", "0"]);
+  for (const name of ["day", "kind", "sale"]) {
     await assert.rejects(sum(name), { code: "input.invalid", fields: [name] }, name);
   }
 });
@@ -128,10 +246,19 @@ test(`${engine}: (S) what is hidden is in no sum, and nobody gets one that would
   const notReadable = "access.field_not_readable";
   await assert.rejects(some.sum("price"), refused(notReadable, "price"));
   // Also if only records fit that would show it.
-  await assert.rejects(some.sum("price", { team: "red" }), refused(notReadable, "price"));
+  const words = (question: Promise<unknown>) =>
+    question.then(
+      () => assert.fail("It was answered."),
+      (error: Error) => error.message,
+    );
+  for (const team of ["red", "nobody"]) {
+    await assert.rejects(some.sum("price", { team }), refused(notReadable, "price"), team);
+    assert.equal(await words(some.sum("price", { team })), await words(some.sum("price")));
+  }
   await assert.rejects(some.sum("pieces", { price: lt("1") }), refused(notReadable, "price"));
   await assert.rejects(some.sum("price", all(), { certain: true }), refused("access.denied"));
   await assert.rejects(red.sum("pieces", all(), { certain: true }), refused("access.denied"));
+  assert.doesNotMatch(await words(red.sum("pieces", all(), { certain: true })), /\d/u);
   await assert.rejects(as("nothing").sum("pieces"), refused("access.denied"));
 });
 
@@ -148,7 +275,9 @@ test(`${engine}: (S) each company gets its own sum, and an action also what it h
     const head = { id: idOf(900), now: "2026-12-23T10:00:00.000Z", newId: () => idOf(901), action: "sale.look" };
     const by = { kind: "member", member: ana } as const;
     const saving = savesOf(options)(session, { ...head, cause: "request", caller: "member:1" });
-    const { data } = saving.part({ name: "sale.look", by }, [member("everything")]);
-    assert.equal(await data("sale").sum("pieces"), "37");
+    const dataFor = (...bearers: Principal[]) => saving.part({ name: "sale.look", by }, bearers).data("sale");
+    assert.equal(await dataFor(member("everything")).sum("pieces"), "37");
+    // In the code of a plugin, both have to be allowed: the person, and the role of the plugin.
+    assert.equal(await dataFor(member("everything"), { kind: "system", roles: ["red"] }).sum("pieces"), "2");
   });
 });
