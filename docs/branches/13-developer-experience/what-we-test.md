@@ -12,7 +12,7 @@ A test is worth having if it fails when something that people rely on breaks, an
 
 ## What gets none
 
-- What the types already refuse.
+- What the types already refuse. Only that a public type refuses it can be worth a test of types.
 - Code that only passes something on.
 - The exact words of a message, unless the words are the feature.
 - What a test at a lower level already shows.
@@ -21,11 +21,13 @@ A test is worth having if it fails when something that people rely on breaks, an
 
 Take the lowest level that can show it.
 
-| What you changed                                                                                      | Test                                                   | File                                         |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------- |
-| A calculation, a check of input, a text, an order of steps                                            | The function or the package, without a database        | `.test.ts`                                   |
-| Something that the database decides: a lock, a transaction, a limit, SQL that differs between the two | On a real PostgreSQL and a real MariaDB                | `.db-test.ts`                                |
-| How parts are connected                                                                               | One test above them, which shows that the call arrives | `.test.ts`, or `.db-test.ts` if it needs one |
+| What you changed                                                                                      | Test                                                        | File                                         |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------- |
+| A calculation, a check of input, a text, an order of steps                                            | The function or the package, without a database             | `.test.ts`                                   |
+| Something that the database decides: a lock, a transaction, a limit, SQL that differs between the two | On a real PostgreSQL and a real MariaDB                     | `.db-test.ts`                                |
+| What a public type allows or refuses                                                                  | A test of types: the compiler checks it                     | `.types.test.ts`                             |
+| How a whole process ends, such as after a signal                                                      | In a container of its own, or it would end the test run too | `.container.ts`, in `tests/`                 |
+| How parts are connected                                                                               | One test above them, which shows that the call arrives      | `.test.ts`, or `.db-test.ts` if it needs one |
 
 **Do you need a database?** Ask who would make the mistake. If it can only be in our code, you don't. If the server's own behavior decides whether the result is right, you do.
 
@@ -67,7 +69,7 @@ test("prints a problem that has no place without a line for it", () => {
 
 It shows nothing new, and it also fails when somebody improves the sentence.
 
-**To know that a test is a duplicate,** break the rule in the code and run both. If the one that stays notices, the other can go. Here, both failed. If you are not sure, keep it.
+**To know that a test is a duplicate,** break the rule in the code, run `node --run build`, and then run both. The tests use the built packages, so without the build they notice nothing. If the one that stays fails, the other can go. Here, both failed. If you are not sure, keep it. Afterwards, put the code back and build again.
 
 ## How much
 
