@@ -13,8 +13,8 @@ As a developer, nothing. No line of your code changes, today or with 500 million
 ```json
 {
   "core": {
-    "keepHistory": "13 months",
-    "keepValues": "3 months"
+    "keepHistory": "400 days",
+    "keepValues": "90 days"
   }
 }
 ```
@@ -28,7 +28,6 @@ jobs-1  2.3.1   jobs    5 connections   seen 2 s ago
 
 $ frame pause job "invoice.*" --for "2 hours" --why "The mail server is down"
 $ frame refuse action invoice.import --for "1 day" --why "It fills the disk"
-$ frame suspend company acme --why "Contract ended"
 $ frame key new tokens
 ```
 
@@ -40,10 +39,13 @@ Each change of a record writes about 1.4 KB of history: who, when, which fields,
 
 - **`sys_commit`, `sys_change` and `sys_change_values` are split by month,** by the time of the change. That time, `at`, goes into the primary key of all three, and `sys_change` gets the column. The three rows of one change have the same `at`, so they stand in the same month, and one finds the other without a search.
 - **`migrate expand` makes the months,** always 24 ahead. Behind the last one is a part for everything later. So an app that nobody updates for three years still saves.
-- **The app empties old months by itself,** each night, one month in one step. On PostgreSQL, its account gets the right to empty the months of these three tables, and still may not change or remove them. On MariaDB, the right to empty a month is the one to remove it, and the table with it. It could delete all rows before that already, so there is not more to lose than the table itself. Nobody has to run a command.
-- **A month goes when its last day is old enough.** So values stay between 3 and 4 months, and entries between 13 and 14. These are the 90 and 400 days of today, in months.
+- **The app empties old months by itself,** each night, the oldest first and one month in one step: first the values, then the entries, then the commits. Nobody has to run a command.
+- **It may empty a month and nothing more.** On PostgreSQL, its account gets the right to empty the months of these three tables, and cannot change or remove them. On MariaDB, that right would be the one to remove the whole table, and then no company could save anything. So `migrate expand` makes a procedure there, `sys_empty_month`, which runs with the rights of the account for migrations. It takes one of the three names and a month, and refuses a month whose last day is less than 30 days ago. The account of the app may call it, and gets no other new right. So `database.account_too_strong` ([RFC 20](./0020-an-app-from-its-files.md) rule 47) stays as it is.
+- **What is shown ends on the day.** Values are given for 90 days and entries for 400, as DAT-24 says. From then on no reading gives them to anybody. **They leave the disk up to 31 days later,** with their month. Who has to have a value gone at once removes it (RFC 25 rule 36). S-049 has to say this, so that nobody promises a customer more.
+- **Both settings take 30 to 3,650 days,** and `keepValues` is never more than `keepHistory`. Anything else is `settings.invalid_value`, and the app does not start.
+- **At most one month of each table goes in a night.** So a slip in a setting does not take a year away at once: what is hidden is seen on the same day, and is back when the setting is. If more than one month waits, the log says each night which ones.
 - **An entry is there once for each version** because the record is locked while it is saved. The key no longer proves that alone, since it has the time in it. A test does.
-- **`sys_record` keeps one row for each record,** so that an ID is never used twice. Before a month is emptied, the rows of those records go that were deleted in it and have nothing left.
+- **`sys_record` keeps one row for each record,** so that an ID is never used twice. It gets `ended_at`, the time of the last entry of a record that is deleted. The row goes only when the month of that time is empty, and all before it, and the trash has nothing of the record any more. If a night is cut short, rows stay too long and never too short. Otherwise somebody could use the ID again and read the history of the old record.
 
 What stays in one piece: the trash, long texts (`sys_change_large`), given IDs and repeat keys. They end after days, their rows are few, and small steps are enough.
 
@@ -68,20 +70,24 @@ A company has positions of its own. One count for all would be a row for which a
 - **The sign has a connection of its own,** the one that asks whether the database lives. Otherwise a server whose connections are all busy would look gone, just when it is needed.
 - **It is used for** `frame servers`, for `contract`, which waits until no old release runs, for a warning when all processes together may open more connections than the database allows, and for each one's share of a limit.
 - **Nobody is elected.** Where one is enough, such as looking each second for jobs that are due, the process that has run longest does it. For a moment two can think that they are the one. So this holds only for work that may happen twice. All other work takes a job, and a job has a token.
-- **Tokens may have several keys.** `sys_token_key` gets an ID, `made_at` and `ends_at` for each. A new key seals from 60 seconds after it was made, when every server has read it. The old one counts until its end, so no customer has to replace a token. A key that leaked opens nothing: with it, a wrong token gets as far as the database, where its hash is missing. The app key gets the same with a setting `core.appKeyBefore`.
+- **Tokens may have several keys.** `sys_token_key` gets an ID, `made_at` and `ends_at` for each. A new key seals from 60 seconds after it was made, when every server has read it. The old one ends 373 days later: a token lives for 365 days at most, a secret that was replaced for 7 more, and one day is to spare. So no customer has to replace a token. `--old-ends now` ends the old ones at once, and says before how many tokens stop. A key that leaked opens nothing: with it, a wrong token gets as far as the database, where its hash is missing. Only the account for migrations writes keys, and the app reads them.
+- **The app key is not part of this.** How it is replaced, and when the old one ends, is for the design of S-078.
 
 ## 4. Switches
 
-`sys_switch` has one row for each: what (a job, an action, a company), a name or a pattern such as `invoice.*`, what happens to it, until when, why, who and since when. Each server reads the open ones every 5 seconds. If the database cannot be asked, the last ones count.
+`sys_switch` has one row for each: what (a job, an action, a company that is slowed down), a name or a pattern such as `invoice.*`, what happens to it, until when, why, who and since when. Each server reads the open ones every 5 seconds. If the database cannot be asked, the last ones count.
 
 | Switch              | What happens                                                                 |
 | ------------------- | ---------------------------------------------------------------------------- |
 | Pause a job         | It is parked when its turn comes, and goes on when the switch ends           |
 | Refuse an action    | 503 with `system.switched_off` and `Retry-After`, before any code of it runs |
-| Suspend a company   | The same for everything of it, also signing in. Nothing is removed           |
 | Slow a company down | It gets fewer turns. This comes with the design for fair turns               |
 
-Only somebody at the command line can set one, never a request. A row that ended stays for 13 months.
+**Who may set one:** somebody at the command line, with the account for migrations. The account of the app may read `sys_switch` and nothing more, as `sys_migration`. So no code in the app can set or end a switch. A row that ended stays for 400 days.
+
+**What the caller hears:** the code and when to ask again. `why` and `who` are for the operator. They stand in the list of the command and in the log, never in an answer.
+
+**Suspending a company is no switch.** S-040 promises that nothing is changed any more once the operator has the answer, and that a stranger cannot tell the company from one that does not exist. A switch that each server reads every 5 seconds can do neither. The place for it is there already: the state in `sys_workspace`, which each change reads as its first statement ([RFC 35](./0035-workspaces.md) rule 16). The design of S-040 uses that.
 
 ## 5. The time of a change
 
@@ -104,6 +110,8 @@ Two changes of one record can still have times in the other order, if the first 
 | Choice                    | Costs                                                                                                                                                       |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Months                    | Reading the history of one record takes 6 to 7 ms and no longer 1 to 2, see below. Saving takes the same time on PostgreSQL, and up to 3 ms more on MariaDB |
+| 90 and 400 days           | What is hidden stays on the disk for up to 31 days more                                                                                                     |
+| A procedure on MariaDB    | The account for migrations needs the right to make one (`CREATE ROUTINE`), and the guide has to say so                                                      |
 | No outbox                 | An event that code emits is kept as long as the history, and no shorter                                                                                     |
 | A sign of life            | One small write every 15 seconds for each process: 13 a second with 200                                                                                     |
 | Several keys              | A token is compared with 2 or 3 seals. That takes some microseconds                                                                                         |
@@ -125,13 +133,15 @@ Two changes of one record can still have times in the other order, if the first 
 
 - **Three of our marks were met:** a month goes in under 10 seconds, no save beside it takes over 200 ms, and saving is at most 1.3 times as slow as in one piece. On MariaDB in one piece, the changes had no index by time, as today, so that number is worse than it has to be.
 - **One was missed:** the history of a record in under 5 ms. The database looks into each month. We take it, because a person opens that page now and then, and no other request reads it. The numbers above are for a query that leaves out the months ahead. Without that they were 9.5 and 9.9 ms.
-- **The rights hold on PostgreSQL:** the account of the app emptied a month, and was refused when it wanted to add a column or remove a month.
+- **The rights hold.** On PostgreSQL, the account of the app emptied a month, and was refused when it wanted to add a column or remove a month. On MariaDB 10.11 and 11.8, it emptied one through the procedure, was refused a young one, and could neither empty a month directly, nor remove the table, nor change the procedure.
 
 **Not tried:** a year of 500 million changes, and a long transaction that is open while a month goes. Slice 2 does both before it is done, with the same two marks.
 
 ## What we did not choose
 
 - **Removing old rows in small steps.** RFC 24 tried it with 3 million, and it missed its marks. With 500 million a year, that is 1.4 million rows each night in each of three tables.
+- **The right to remove tables, on MariaDB.** It is the shorter way to empty a month. An error in the app could then remove the table, and the app cannot make it again.
+- **Weeks in place of months.** What is hidden would leave the disk after 7 days and not 31. But 400 days and the 24 months ahead are 160 parts, and the history of one record looks into each that is not ahead.
 - **Months from the ID of the change,** which has the time in it. Then a wrong clock of one server decides in which month a row goes. The column costs 8 bytes.
 - **Keeping one company's history longer than that of others.** A month goes for all. A company that needs ten years gets a database of its own.
 - **A table of open events for each change, now.** It would be written and emptied for nobody. It is a new table, so it can come at any time. Only `events` in the history cannot come later.
@@ -139,14 +149,14 @@ Two changes of one record can still have times in the other order, if the first 
 
 ## What this changes
 
-RFC 24 (keys, `events`, the outbox, "not split by month"), RFC 25 rules 44 and 45, RFC 19 rules 37 and 52, RFC 20 (settings), RFC 35 (`placement`), RFC 39 rule 2. Each follows with the slice that builds it.
+RFC 24 (keys, `events`, the outbox, "not split by month"), RFC 25 rules 29, 34, 44 and 45, RFC 19 rules 37, 52 and 53, RFC 20 (settings), RFC 35 (`placement`, and rule 40 for the keys), RFC 39 rule 2. Each follows with the slice that builds it. S-049 gets the sentence about the 31 days before slice 2.
 
 ## Order of building
 
 |     | Slice                                                                                                      | Needs            |
 | --- | ---------------------------------------------------------------------------------------------------------- | ---------------- |
 | 1   | Keys with `at`, `events` in `sys_commit`, no outbox, months on both databases, `migrate expand` makes them |                  |
-| 2   | Emptying a month, and the rows of `sys_record`                                                             | 1, the worker    |
+| 2   | Emptying a month, the procedure, what is hidden, and the rows of `sys_record`                              | 1, the worker    |
 | 3   | `sys_process`, the clock, the warning about connections                                                    | The sign of life |
 | 4   | Several keys                                                                                               | 3                |
 | 5   | `sys_switch`, and the commands                                                                             | 3                |
