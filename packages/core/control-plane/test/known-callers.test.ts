@@ -1,7 +1,8 @@
 // In which queue a request stands, by what its server remembers. The test moves the clock.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Caller, type Heard, knownCallers, newSignIns, strangers } from "../src/known-callers.ts";
+import { newSignIns, strangers } from "@unpublished/database";
+import { type Caller, type Heard, knownCallers } from "../src/known-callers.ts";
 
 const [acme, birch] = ["acme", "birch"];
 const callerOf = (seal: Caller["seal"], secret = `a ${seal}`) => ({

@@ -1,10 +1,7 @@
 // What a server remembers of a token or a sign-in, so that a request finds its queue for the database without asking it
 // (RFC 64). It decides about the queue alone. Who asks and what they may do is read from the database each time.
 import { createHash } from "node:crypto";
-
-/** The queue of a workspace has its ID as its name. These two hold for all workspaces together. */
-export const strangers = "strangers";
-export const newSignIns = "new sign-ins";
+import { newSignIns, strangers } from "@unpublished/database";
 
 export interface Caller {
   /** The whole secret, of a token or of a sign-in. Only its hash is kept. */
