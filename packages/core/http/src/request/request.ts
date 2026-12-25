@@ -2,6 +2,7 @@
 import { type Address, readAddress } from "./address.ts";
 import { withoutSpaces } from "./spaces.ts";
 
+export { readAddress } from "./address.ts";
 export { type Body, BodyError, type BodyLimits, type BodySource, bodyOf } from "./body.ts";
 export { type AddressedRequest, makeCountedSender, usableAddress, watchProxies } from "./count-sender.ts";
 export { givenBody } from "./given-body.ts";
