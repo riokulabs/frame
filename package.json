@@ -16,6 +16,7 @@
     "test:container": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/check/containers/run.ts \"tests/*.container.ts\"",
     "test:db": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/check/databases/run.ts \"tests/**/*.db-test.ts\" \"packages/*/*/test/**/*.db-test.ts\"",
     "test:servers": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/check/servers/run.ts \"tests/servers/*.server-test.ts\"",
+    "pack": "PATH=${PATH##*node_modules/.bin:}; node scripts/check/node-version.js && node scripts/pack/pack.ts",
     "fix": "biome check --write"
   },
   "devDependencies": {
@@ -37,6 +38,7 @@
     "@unpublished/jobs": "workspace:*",
     "@unpublished/kernel": "workspace:*",
     "@unpublished/mail": "workspace:*",
+    "@unpublished/routes": "workspace:*",
     "@unpublished/runtime": "workspace:*",
     "@unpublished/schema": "workspace:*",
     "@unpublished/sdk": "workspace:*",

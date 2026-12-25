@@ -80,8 +80,20 @@ function parsed(bytes: Uint8Array): unknown {
 /** Rejects at once when it is clear that the body cannot be taken, and then reads no more. */
 function readBytes(request: BodySource, limits: BodyLimits, goOn?: () => void): Promise<Uint8Array> {
   const tooLarge = () => new BodyError("request.too_large", `The body has more than ${limits.bytes} bytes.`);
+  const used = () =>
+    Object.assign(new TypeError("The body of this request was read already. Put the app before what reads it."), {
+      code: "request.body_used",
+    });
   const broken = () => new BodyError("request.invalid", "The body ended before all of it was there.");
   return new Promise((resolve, reject) => {
+    if (request.readableDidRead) {
+      reject(used()); // By the program that handed in the request. It would never end again.
+      return;
+    }
+    if (request.readableEnded) {
+      resolve(new Uint8Array()); // Read before as well, and there was nothing in it.
+      return;
+    }
     if (Number(request.headers["content-length"] ?? 0) > limits.bytes) {
       reject(tooLarge());
       return;

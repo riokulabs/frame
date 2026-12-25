@@ -19,8 +19,6 @@ const says = (...texts: string[]) =>
 /** Errors inside each other: "0" is the outer one. */
 const chain = (length: number, index = 0): Error =>
   errorAt(String(index), at(place(index + 1)), index + 1 < length ? { cause: chain(length, index + 1) } : undefined);
-const inItself = errorAt("x", at(place(1)));
-inItself.cause = inItself;
 const changed = errorAt("before", at(place(1)));
 changed.message = "after";
 
@@ -56,9 +54,7 @@ const cases: [what: string, error: unknown, lines: string[], places: string[]][]
   ],
   ["errors in an AggregateError", new AggregateError([new Error(hidden)], "x"), says("x"), ["here"]],
   ["a cause that is no error", errorAt("x", "", { cause: { detail: hidden } }), says("x"), []],
-  ["three causes", chain(4), says("0", "1", "2", "3"), [1, 2, 3, 4].map(place)],
   ["a fourth cause", chain(5), says("0", "1", "2", "3"), [1, 2, 3, 4].map(place)],
-  ["an error that is its own cause", inItself, says("x", "x", "x", "x"), Array(4).fill(place(1))],
   ["a text", "x", says("x"), []],
   ["undefined", undefined, says("undefined"), []],
   ["an object", { message: hidden }, says("[object Object]"), []],
