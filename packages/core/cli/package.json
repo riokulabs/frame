@@ -12,7 +12,7 @@
     }
   },
   "bin": {
-    "fw-dev": "./dist/main.js"
+    "fw-dev": "./dist/command.js"
   },
   "files": [
     "dist"

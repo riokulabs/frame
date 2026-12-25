@@ -12,3 +12,7 @@ export function certificateCode(error: unknown): string | undefined {
 /** The code says why nobody can sign in. Nothing else of the error goes further: its text has the account and the address. */
 export const codeAlone = (code: string | number | undefined) =>
   code === undefined || (typeof code === "number" && code > firstOfDriver) ? undefined : { code };
+
+/** Whether Node.js did not find a package. No waiting helps then, as it does for a server that is away. */
+export const isMissing = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && error.code === "ERR_MODULE_NOT_FOUND";
