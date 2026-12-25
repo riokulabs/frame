@@ -179,7 +179,7 @@ const noRecords = (asked: AskedIn) => (): ReadCollection => {
     const message = "This route is open to anybody, so it reads no records.";
     throw new RouteRefusal({ code: "access.denied", message }, true);
   });
-  return { get: refuse, find: refuse, findOne: refuse, exists: refuse, count: refuse };
+  return { get: refuse, find: refuse, findOne: refuse, exists: refuse, count: refuse, sum: refuse };
 };
 
 /** `data.invoice`. It has nothing that could change a record. */
@@ -205,4 +205,5 @@ const onlyReading = (collection: ReadCollection, asked: AskedIn): ReadCollection
     findOne: asked(async (values, options) => collection.findOne(values, options)),
     exists: asked(async (values) => collection.exists(values)),
     count: asked(async (...which) => collection.count(...which)),
+    sum: asked(async (...which) => collection.sum(...which)),
   });

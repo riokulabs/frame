@@ -27,7 +27,7 @@ test("a method that a collection does not have: the ones that it has are named",
       (ctx.data.note as unknown as Record<string, (values: object) => unknown>)[name]?.(input);
     assert.equal(
       await reported("action.failed", { run }),
-      `A collection has no "${name}". There are get, find, findOne, exists, count, create, update and add. Deleting comes later.`,
+      `A collection has no "${name}". There are get, find, findOne, exists, count, sum, create, update and add. Deleting comes later.`,
     );
   }
 });

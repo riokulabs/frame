@@ -20,7 +20,14 @@ import { foundIn, routerFor } from "./support/routed-app.ts";
 
 const collections = ["project"];
 const none = async () => assert.fail();
-const records: ReadCollection = { get: none, find: none, findOne: none, exists: async () => true, count: none };
+const records: ReadCollection = {
+  get: none,
+  find: none,
+  findOne: none,
+  exists: async () => true,
+  count: none,
+  sum: none,
+};
 const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   mayOnlyRead: false,
   roles: async () => ["accountant"],
@@ -226,7 +233,10 @@ test("(S) the code of a route gets only what reads, and cannot lock a record", a
     },
   });
   const caller = member({ data: (() => whole) as unknown as RouteCaller["data"] });
-  assert.equal((await run(reading, ["GET", "/reading"], caller)).body, '["count","exists","find","findOne","get"]');
+  assert.equal(
+    (await run(reading, ["GET", "/reading"], caller)).body,
+    '["count","exists","find","findOne","get","sum"]',
+  );
   assert.deepEqual(asked, [{ select: ["name"] }]);
 });
 

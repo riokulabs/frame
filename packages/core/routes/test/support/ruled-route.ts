@@ -16,7 +16,14 @@ export const accountant: RouteCaller = {
   mayOnlyRead: false,
   roles: async () => ["accountant"],
   visitor: async () => ({ id: "1", name: "Ada" }),
-  data: (() => ({ get: none, find: none, findOne: none, exists: none, count: none })) as unknown as RouteCaller["data"],
+  data: (() => ({
+    get: none,
+    find: none,
+    findOne: none,
+    exists: none,
+    count: none,
+    sum: none,
+  })) as unknown as RouteCaller["data"],
   changes: { refusalFor: none, run: none, savedFor: none, isRepeatable: false, check: none },
 };
 interface Asked extends Partial<Pick<RuledRun, "counts" | "who" | "workspace" | "now">> {

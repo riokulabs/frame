@@ -224,24 +224,16 @@ export const worker = defineRole("worker", {
 `routes/project-summary.ts`:
 
 ```ts
-import { id, Money, type MoneyInput, route } from "@unpublished/sdk";
+import { id, route } from "@unpublished/sdk";
 
 export const summary = route("GET /projects/:project/summary", {
   params: { project: id("project") },
   async handle({ params, data }) {
     const project = await data.project.get(params.project);
-    const unpaid = await data.invoice.count({ project: project.id, status: "open" });
-    const { records, more } = await data.invoice.find({
-      where: {
-        and: [
-          { field: "project", op: "eq", value: project.id },
-          { field: "status", op: "eq", value: "open" },
-        ],
-      },
-      limit: 200,
-    });
-    const totals = records.map((invoice) => invoice["total"] as MoneyInput);
-    return { name: project.name, unpaid, sum: more ? null : Money.sum(totals, "EUR") };
+    const open = { project: project.id, status: "open" };
+    const unpaid = await data.invoice.count(open);
+    const sum = await data.invoice.sum("total", open, { currency: "EUR" });
+    return { name: project.name, unpaid, sum };
   },
 });
 ```
@@ -249,9 +241,9 @@ export const summary = route("GET /projects/:project/summary", {
 - **`params`** says what a part of the address has to be, here the ID of a project. Anything else is refused before your code runs. `query` does the same for what stands behind the `?`, and `body` for the body.
 - **`data`** has your collections by their names. It gives what the caller may see, and nothing else. A project that is hidden from them is as one that does not exist.
 - **There is no `from`,** so only members get in.
-- **`Money`** adds amounts exactly. `as MoneyInput` tells your editor what a total is, because `find` does not know the types of fields yet.
 - **`count`** gives the exact number of invoices that the caller may see.
-- **`find`** gives at most 200 records, and `more` says whether there are others. Then a sum would be too small, so this route gives none. Adding up in the database is [designed](../rfcs/0061-count-and-sum.md) and not built yet.
+- **`sum`** adds up a field over the same invoices, exact to the last digit. The total is a `money`, so you name a currency and get one amount. Without a currency, you get a list with one amount for each.
+- **If the caller may not see the total on some of these invoices, there is no sum.** They get 403 `access.field_not_readable`, and not a number that is too small.
 
 ## 5. Start it with a database
 
@@ -379,7 +371,7 @@ curl --silent --cookie .env.ana "$APP/projects/$PROJECT/summary"
 ```
 
 ```json
-{ "name": "Harbor", "unpaid": 2, "sum": { "amount": "200.5", "currency": "EUR" } }
+{ "name": "Harbor", "unpaid": 2, "sum": { "amount": "200.5000", "currency": "EUR" } }
 ```
 
 That is your route. Two invoices are open, and the paid one does not count.

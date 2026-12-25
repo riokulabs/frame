@@ -122,7 +122,7 @@ test("(S) an object, a list or a value of another kind is a mistake of the code,
   assert.throws(() => both(JSON.parse('{"op":"lt","value":5}'), gt(1)), TypeError);
 });
 
-test("(S) a filter that was forgotten never counts everything", async () => {
+test("(S) a filter or a currency that was forgotten never counts or adds up everything", async () => {
   const { count, findOne } = all("ticket");
   // By its text: without a server, one that is not refused ends with a `TypeError` too.
   const nothing = "Expected: an object with a value for at least one field.";
@@ -132,6 +132,18 @@ test("(S) a filter that was forgotten never counts everything", async () => {
   await assert.rejects(count({ title: undefined }), says("title is undefined."));
   await assert.rejects(count({ title: null }), says("title: null is no value"));
   await assert.rejects(findOne(everything() as never), says(nothing));
+  const { sum } = all("sample");
+  for (const values of [undefined, null, {}, []]) {
+    await assert.rejects(sum("rate", values as never), says(nothing), JSON.stringify(values));
+  }
+  await assert.rejects(sum("rate", { body: { isEmpty: false } }), says("body: an object or a list is no value here."));
+  await assert.rejects(sum(undefined as never), says("Expected as the first argument"));
+  const inEuros = { currency: "EUR" };
+  await assert.rejects(sum("rate", everything(), inEuros), says("rate: only an amount of money has a currency."));
+  for (const options of [{ currency: undefined }, { curency: "EUR" }, "EUR"]) {
+    await assert.rejects(sum("fee", everything(), options as never), TypeError, JSON.stringify(options));
+  }
+  await assert.rejects(sum("fee", everything(), { currency: undefined } as never), says("currency is undefined."));
 });
 
 test("(S) whoever may not read enough is refused before anybody counts, and never gets 0", async () => {

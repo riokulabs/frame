@@ -370,13 +370,15 @@ export const register = defineAction("customer.register", {
 
 ## 7. Find records
 
-The list in memory on this page cannot find anything, so try this in [an app that runs](../../tests/support/first-start/README.md). `ctx.data.customer` has three ways to look:
+The list in memory on this page cannot find anything, so try this in [an app that runs](../../tests/support/first-start/README.md). `ctx.data.customer` has five ways to look:
 
 | Call                                 | Gives                                                                         |
 | ------------------------------------ | ----------------------------------------------------------------------------- |
 | `exists({ email: input.email })`     | `true` or `false`                                                             |
 | `findOne({ email: input.email })`    | The first record with these values, or `undefined`                            |
 | `find({ sort: ["name"], limit: 5 })` | `records`, and in `more` whether there are others. It cannot go on from there |
+| `count({ city: "Bremen" })`          | How many there are. `count()` counts all                                      |
+| `sum("credit", { city: "Bremen" })`  | The sum of a field with numbers, as a text with every digit                   |
 
 Write `await` before each of them.
 
