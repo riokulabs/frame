@@ -58,6 +58,11 @@ test("what after returns takes the place of the value alone, and reply changes w
   }
   const page = await added(() => html`<p>`);
   assert.deepEqual([page.headers?.["content-type"], page.body], ["text/html; charset=utf-8", "<p>"]);
+  // The value of the plugin can hold what somebody has written, so as a page it runs no script.
+  const asPage = await added(() => reply(undefined, { headers: { "Content-Type": "text/html" } }));
+  assert.match(String(asPage.headers?.["content-security-policy"]), /script-src 'none'/u);
+  const withLetters = { ...given, headers: { "content-type": "application/json; charset=utf-8" } };
+  assert.equal((await added((got) => ("answer" in got ? got.answer : undefined), withLetters)).body, given.body);
   // Without JSON there is no value.
   await added((got) => assert.equal("answer" in got && got.answer, undefined), { status: 200, body: "text" });
   for (const whole of [redirect("/"), new Response("")]) {
