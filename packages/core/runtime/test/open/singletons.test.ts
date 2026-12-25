@@ -2,7 +2,13 @@
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { type TestContext, test } from "node:test";
-import { type SecretReference, type SingletonDefinition, singleton } from "@unpublished/contracts";
+import {
+  type SecretReference,
+  type Settings,
+  type SingletonDefinition,
+  singleton,
+  singletonKind,
+} from "@unpublished/contracts";
 import { makeSingletons, type SingletonOptions } from "../../src/open/singletons.ts";
 
 /** Stands for a request that is running. */
@@ -16,6 +22,10 @@ async function settle(): Promise<void> {
     await turn();
   }
 }
+const none = { services: [], isSecretReference: () => true, secrets: new Map() };
+const entryOf = (definition: SingletonDefinition) => ({
+  ...{ kind: "singleton", name: definition.name, owner: "app", file: "services/all.ts", definition },
+});
 const appWith = (
   known: readonly SingletonDefinition[],
   fakes: SingletonOptions["fakes"] = [],
@@ -23,7 +33,13 @@ const appWith = (
 ) =>
   makeSingletons({
     failed,
-    ...{ known: new Set(known), secrets: new Map(), fakes, outsideRequests: (run) => request.exit(run) },
+    ...{
+      known: singletonKind.prepare(known.map(entryOf), none),
+      settingsOf: () => assert.fail(),
+      secrets: new Map(),
+      fakes,
+      outsideRequests: (run) => request.exit(run),
+    },
     show: () => ({ at: ["services/search.ts:1:1"] }),
   });
 const withClock = (t: TestContext) => t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -192,4 +208,47 @@ test("a stand-in takes its place in its own app alone, and the real one is never
   assert.deepEqual(await app.close(over()), []);
   assert.match(String(await codeOf(() => appWith([real]).give(real))), /without the secret url/u);
   assert.equal(await codeOf(() => appWith([], [{ singleton: real, given: standIn }])), "service.not_offered");
+});
+
+test("(S) a singleton of a plugin is made once with the settings of its plugin, is closed at the stop, and is private", async () => {
+  const closed: unknown[] = [];
+  const made: string[] = [];
+  const client = singleton("client", {
+    create({ settings }) {
+      made.push(settings.get<string>("url"));
+      return { url: settings.get<string>("url") };
+    },
+    close: ({ url }) => closed.push(url),
+  });
+  // The loader gives a copy, and the code of the plugin holds the original.
+  const ofPlugin = (owner: string) => ({ ...entryOf({ ...client }), owner, original: client });
+  const settingsOf = (plugin: string) => ({ get: (name: string) => `${name} of ${plugin}` }) as Settings;
+  const app = makeSingletons({
+    ...{ known: singletonKind.prepare([ofPlugin("a")], none), settingsOf, secrets: new Map(), fakes: [] },
+    ...{ outsideRequests: (run) => run(), show: () => ({ at: [] }), failed: () => assert.fail() },
+  });
+  assert.equal(app.give(client, "a"), app.give(client, "a"));
+  assert.deepEqual(made, ["url of a"]);
+  assert.deepEqual(
+    [app.give(client), app.give(client, "b"), app.give({ ...client }, "a")],
+    [undefined, undefined, undefined],
+  );
+  assert.deepEqual([await app.close(over()), closed], [[], ["url of a"]]);
+
+  const codesOf = (...entries: Parameters<typeof singletonKind.check>[0]) =>
+    singletonKind.check(entries, none).map(({ code, message }) => [code, message]);
+  const secret = singleton("client", { secrets: { url: "env:SECRET_OF_THE_APP" }, create: () => ({}) });
+  const [refused, ...others] = codesOf({ ...entryOf(secret), owner: "a" });
+  assert.deepEqual(refused, [
+    "service.invalid",
+    "The singleton client of the plugin a names secrets, and only the app can do that.",
+  ]);
+  assert.deepEqual(others, []);
+  assert.deepEqual(codesOf(ofPlugin("a"), { ...ofPlugin("b"), original: secret }), []); // Each has a name of its own.
+  assert.deepEqual(codesOf(ofPlugin("a"), entryOf(client)), [
+    [
+      "service.not_offered",
+      "The singleton client stands in the code of several: a, app. Those of a plugin are private to it.",
+    ],
+  ]);
 });

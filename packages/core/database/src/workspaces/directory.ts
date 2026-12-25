@@ -8,6 +8,8 @@ export interface DirectoryRow {
   readonly name: string;
   /** Absent: the shared one. */
   readonly database?: string;
+  /** The server that it lies on. Absent: the main one, which is the only one yet. */
+  readonly placement?: string;
   readonly state: "provisioning" | "active";
   readonly epoch: number;
 }
@@ -18,8 +20,8 @@ export interface Directory {
   find(by: { readonly id: string } | { readonly name: string }): Promise<DirectoryRow | undefined>;
   /** By ID. */
   list(): Promise<readonly DirectoryRow[]>;
-  /** By name. */
-  add(row: DirectoryRow): Promise<"added" | "there">;
+  /** By name. On the main server. */
+  add(row: Omit<DirectoryRow, "placement">): Promise<"added" | "there">;
   /**
    * The one workspace of this database with its local row, both or neither. `elsewhere`: there are local rows, but the list
    * does not have this name, so nothing was added (rule 10).
@@ -43,7 +45,7 @@ function statementsFor(engine: Engine) {
   const isPostgres = engine === "postgres";
   const place = (number: number) => (isPostgres ? `$${number}` : "?");
   const database = isPostgres ? '"database"' : "`database`";
-  const select = `SELECT id, name, ${database}, state, epoch FROM sys_directory`;
+  const select = `SELECT id, name, ${database}, placement, state, epoch FROM sys_directory`;
   return {
     byId: `${select} WHERE id = ${place(1)}`,
     byName: `${select} WHERE name = ${place(1)}`,
@@ -59,9 +61,11 @@ function statementsFor(engine: Engine) {
 
 function rowOf(row: Readonly<Record<string, unknown>>): DirectoryRow {
   const database = fromDriver("text", row.database);
+  const placement = fromDriver("text", row.placement);
   return {
     ...{ id: String(fromDriver("id", row.id)), name: String(fromDriver("text", row.name)) },
     ...(database === null ? {} : { database }),
+    ...(placement === null ? {} : { placement }),
     // Only "active" opens a workspace, so one that a later release adds is as good as closed here.
     state: fromDriver("text", row.state) as DirectoryRow["state"],
     epoch: Number(fromDriver("integer", row.epoch)),

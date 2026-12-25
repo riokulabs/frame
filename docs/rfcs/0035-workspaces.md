@@ -37,7 +37,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 1. There are two new settings of `core`: `workspaces`, which is `one` or `many` and by default `one`, and `controlDatabaseName`.
 2. With `one`, the directory stands in the database of `databaseName`. With `many`, it stands in that of `controlDatabaseName`, on the same server and with the same account (TEN-03). If that setting is absent, it is `settings.missing`. If both names are the same, it is `settings.invalid_value`.
-3. A row of the directory has the ID, the name, whether it is isolated, its database, its state, an `epoch`, and when it was made. It never holds an address, an account or a password.
+3. A row of the directory has the ID, the name, whether it is isolated, its database, its `placement`, its state, an `epoch`, and when it was made. `placement` is the name of the server (RFC 63), and an empty one means `main`. Until there are several servers, it is always empty. A release that finds another one there, also `main` as a text, does not open the workspace: a request gets `workspace.unavailable`, a command for it ends with that code and writes nothing, and so does the start of an app with `one`. `create` will take a placement, and refuse any but `main` until then. It never holds an address, an account or a password.
 4. The ID is of version 7. A name matches `^[a-z][a-z0-9-]*$` and has at most 63 characters, so that it fits into an address. Otherwise it is `workspace.invalid_name`.
 5. No statement joins the directory with a table of records.
 
@@ -122,6 +122,7 @@ CREATE TABLE "sys_directory" (
   "id"         uuid                     NOT NULL PRIMARY KEY,
   "name"       varchar(63) COLLATE "C"  NOT NULL,
   "database"   varchar(63) COLLATE "C",             -- absent: the shared one
+  "placement"  varchar(63) COLLATE "C",             -- absent: the main server
   "state"      varchar(16) COLLATE "C"  NOT NULL,   -- 'provisioning' or 'active'
   "epoch"      bigint                   NOT NULL,
   "created_at" timestamptz(3)           NOT NULL,
@@ -229,17 +230,17 @@ export function addMember(
 
 ## Errors
 
-| Code                        | When                | What the caller can do                                                                         |
-| --------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
-| `workspace.not_found`       | Rules 8, 11 and 16  | Look at the name                                                                               |
-| `workspace.unavailable`     | Rules 13, 27 and 35 | Try again later. The report has the reason                                                     |
-| `workspace.invalid_name`    | Rule 4              | Choose another name                                                                            |
-| `workspace.exists`          | Rule 20             | Choose another name                                                                            |
-| `workspace.only_one`        | Rule 21             | Set `workspaces` to `many`                                                                     |
-| `workspace.list_elsewhere`  | Rule 10             | Set `workspaces` back to `many`                                                                |
-| `workspace.storage_missing` | Rule 24             | Create it as shared                                                                            |
-| `workspace.other_app`       | Rule 37             | Another app: a control database of its own. The same app: the old name for the shared database |
-| `workspace.other_home`      | Rule 35             | Choose another name, or go on in the app that began it                                         |
+| Code                        | When                   | What the caller can do                                                                         |
+| --------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `workspace.not_found`       | Rules 8, 11 and 16     | Look at the name                                                                               |
+| `workspace.unavailable`     | Rules 3, 13, 27 and 35 | Try again later. The report has the reason                                                     |
+| `workspace.invalid_name`    | Rule 4                 | Choose another name                                                                            |
+| `workspace.exists`          | Rule 20                | Choose another name                                                                            |
+| `workspace.only_one`        | Rule 21                | Set `workspaces` to `many`                                                                     |
+| `workspace.list_elsewhere`  | Rule 10                | Set `workspaces` back to `many`                                                                |
+| `workspace.storage_missing` | Rule 24                | Create it as shared                                                                            |
+| `workspace.other_app`       | Rule 37                | Another app: a control database of its own. The same app: the old name for the shared database |
+| `workspace.other_home`      | Rule 35                | Choose another name, or go on in the app that began it                                         |
 
 Rule 18 also passes on the codes of RFC 19, such as `migration.running` when somebody else creates the same one. No text to a caller names a database, a server or an account.
 
@@ -315,3 +316,4 @@ The leak test of RFC 33 runs with shared, with isolated and with both kinds of w
 - 2026-12-23, by RFC 50, rule 32: a member can have a name.
 - 2026-12-24, rule 10: a directory without a row named `default`, and `addOnly`.
 - 2026-12-24, by S-089, rules 32 and 33: the state of the member, and who else makes one.
+- 2026-12-25, by RFC 63, rule 3: on which server a workspace lies.

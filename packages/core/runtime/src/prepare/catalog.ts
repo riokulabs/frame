@@ -15,10 +15,13 @@ import {
   type EntryProblem,
   type LoadedApp,
   type LoadProblem,
+  type RegistryEntry,
+  type RouteDefinition,
   safeText,
 } from "@unpublished/contracts";
 import { type JobProblem, type KnownJob, makeJobs } from "@unpublished/jobs";
 import { copyOf, type ReadApp } from "@unpublished/kernel";
+import { routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
 import type { OwnCode } from "./own-code.ts";
 import { withoutEffect } from "./without-effect.ts";
@@ -68,11 +71,13 @@ export function catalogOf(
   const broughtBy = new Map(loaded.plugins.map(({ name, entries }) => [name, entries]));
   const ofPlugin = (name: string, kind: string) =>
     (broughtBy.get(name) ?? []).filter((entry) => entry.kind === kind).map(({ definition }) => definition);
+  /** Those of its routes with `writes`. The manifest states them with their routes. */
+  const ofRoutes = new Map(loaded.plugins.map(({ name, entries }) => [name, actionsOfRoutes(entries)]));
   const others = Object.keys(config.mayWrite ?? {}).filter((name) => plugins.every((plugin) => plugin.name !== name));
   const authors: Author[] = [
     ownOf(own, "action"),
     ...plugins.map(({ name, key }) => ({
-      ...{ owner: key, package: name, definitions: ofPlugin(name, "action") },
+      ...{ owner: key, package: name, definitions: [...ofPlugin(name, "action"), ...(ofRoutes.get(name) ?? [])] },
       mayWrite: allowedFor(config.mayWrite, name),
       ...closeTo(name, others),
     })),
@@ -108,9 +113,10 @@ export function catalogOf(
       })),
     ),
   ];
-  const byRoute = new Set(
-    own.entries.flatMap(({ kind, isDerived, name }) => (kind === "action" && isDerived ? name : [])),
-  );
+  const byRoute = new Set([
+    ...own.entries.flatMap(({ kind, isDerived, name }) => (kind === "action" && isDerived ? name : [])),
+    ...[...ofRoutes.values()].flat().map(({ name }) => name),
+  ]);
   const problems = callsOfRoutes(made.actions.catalog, own, byRoute);
   if (problems.length > 0) {
     return { ok: false, problems: [...problems, ...useless.problems] };
@@ -131,7 +137,12 @@ export function catalogOf(
   // `makeCatalog` has checked the form of each, and that no name stands twice.
   const all = authors.flatMap((author) => author.definitions as readonly ActionDefinition[]);
   const run = new Map(all.filter(({ name }) => !byRoute.has(name)).map(({ name, run }) => [name, run]));
-  return { ok: true, value: { actions: made.actions, run, byRoute, hooks, jobs: jobs.jobs, resting: checked.resting } };
+  // Inside the transaction the rights of the caller are read again, so what holds the route has to stand in the action.
+  const held = made.actions.catalog.map((action) =>
+    action.owner !== "app" && byRoute.has(action.name) ? { ...action, heldTo: `${action.owner}.system` } : action,
+  );
+  const actions = { ...made.actions, catalog: held };
+  return { ok: true, value: { actions, run, byRoute, hooks, jobs: jobs.jobs, resting: checked.resting } };
 }
 
 /** The action of a route runs at its address alone, so a call of it could never work. */
@@ -150,6 +161,12 @@ const callsOfRoutes = (
         fix: "move what both need into a service, and use it in both.",
       })),
   );
+
+const actionsOfRoutes = (entries: readonly RegistryEntry[]): readonly ActionDefinition[] =>
+  entries
+    .filter((entry): entry is RegistryEntry<RouteDefinition> => entry.kind === routeKind.kind)
+    .flatMap((entry) => routeKind.derive(entry))
+    .map(({ definition }) => definition as ActionDefinition);
 
 const withEveryYes = ({ collections, core }: Model, authors: readonly Author[]): Author[] =>
   authors.map((author) => ({ ...author, mayWrite: [...collections, ...core].map(({ name }) => name) }));

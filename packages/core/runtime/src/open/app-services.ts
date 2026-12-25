@@ -19,6 +19,18 @@ export function servicesOf(
   const singletons = makeSingletons({
     ...{ known: entries.of(singletonKind), secrets, outsideRequests, failed, show: errorShower(app) },
     fakes: fakes.flatMap((fake) => ("singleton" in fake ? [fake] : [])),
+    settingsOf: (key) => app.contextOf(app.plugins.find((plugin) => plugin.key === key)?.name ?? key).settings,
   });
-  return { ...services, ...singletons };
+  const running: RunningServices = {
+    ...services,
+    ...singletons,
+    of(owner) {
+      if (owner === "app") {
+        return running;
+      }
+      const { find } = services.of(owner);
+      return { find, give: (singleton) => singletons.give(singleton, owner), of: running.of };
+    },
+  };
+  return running;
 }

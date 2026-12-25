@@ -20,6 +20,8 @@ export interface Router {
   readonly routes: readonly KnownRoute[];
   /** `path` has the parts of the address, each decoded. */
   find(method: string, path: readonly string[]): FoundRoute | WrongMethod | undefined;
+  /** Those of plugins that the app has not opened. Nobody finds them. */
+  readonly closed: readonly KnownRoute[];
   /** The addresses of plugins that the app has changed. */
   readonly changed: ChangedAddresses;
 }
@@ -28,7 +30,11 @@ export interface Router {
 export const allowedWith = (methods: readonly string[]): readonly string[] =>
   methods.flatMap((one) => (one === "GET" ? ["GET", "HEAD"] : [one]));
 
-export function makeRouter(routes: readonly KnownRoute[], changed: ChangedAddresses): Router {
+export function makeRouter(
+  routes: readonly KnownRoute[],
+  changed: ChangedAddresses,
+  closed: readonly KnownRoute[] = [],
+): Router {
   const byMethod = new Map<string, AddressTree<KnownRoute>>();
   // One in the place of a plugin's is found where that stood. Here, its placeholder could take other addresses of the plugin.
   for (const route of routes.filter(({ replaces }) => replaces !== true)) {
@@ -43,6 +49,7 @@ export function makeRouter(routes: readonly KnownRoute[], changed: ChangedAddres
   };
   return {
     routes,
+    closed,
     changed,
     find(method, path) {
       if (isOfFramework(path[0])) {

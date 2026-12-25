@@ -22,6 +22,7 @@ export const app: RoutedApp = {
   changes: [],
   actions: [],
   mode: "development",
+  opened: [],
   isSecretReference: (text) => typeof text === "string" && /^env:[A-Z]+$/u.test(text),
   isAllowed: (action) => action !== "project.forget",
 };

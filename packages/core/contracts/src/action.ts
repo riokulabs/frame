@@ -49,6 +49,11 @@ export interface CatalogAction {
   readonly takesVersion: boolean;
   readonly systemWorkspaceOnly: boolean;
   readonly runsAs?: string;
+  /**
+   * A role whose rights count beside those of whoever asked: that of a plugin, for the action of a route that it brings. It
+   * comes from who brought it, and nothing that the plugin writes can set it.
+   */
+  readonly heldTo?: string;
   readonly writes: readonly string[];
   readonly creates: readonly string[];
   readonly changes: readonly string[];

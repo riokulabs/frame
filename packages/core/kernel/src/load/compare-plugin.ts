@@ -1,6 +1,6 @@
 // The code of a plugin against its manifest, once the code is loaded (RFC 9 rules 35 to 39, RFC 20 rule 21, RFC 23
 // rule 19, RFC 36 rule 25).
-import { type LoadProblem, pluginKinds, safeText, safeValue, someText } from "@unpublished/contracts";
+import { type LoadProblem, type PluginKind, pluginKinds, safeText, safeValue, someText } from "@unpublished/contracts";
 import type { ExportedValue } from "../registry.ts";
 import { quoted } from "../shown.ts";
 import { type Contributions, oldLists } from "./contributions.ts";
@@ -45,9 +45,12 @@ const manifestFields = [
   "module",
   "provides",
   "requires",
+  "routes",
   "runsAs",
   "schema",
+  "services",
   "settings",
+  "singletons",
 ];
 
 const inOrder = (names: Iterable<string>): string[] => [...new Set(names)].sort((a, b) => (a < b ? -1 : 1));
@@ -171,7 +174,7 @@ function checkFields(code: object, manifest: object, plugin: string, report: Rep
   ];
 }
 
-/** An action, a hook or a job that only the code has, or only the manifest. */
+/** Something that only the code brings, or only the manifest names. */
 function onOneSide({ field, name }: Required<Entry>, isInCode: boolean, plugin: string, report: Report): LoadProblem {
   const what = field.slice(0, -1);
   const repair = isInCode
@@ -183,12 +186,12 @@ function onOneSide({ field, name }: Required<Entry>, isInCode: boolean, plugin: 
   return report(placeOf(field, name), message, repair, [name]);
 }
 
-/** The manifest has a list for each kind: with names, or with an object that has an ID and says more. */
-function statedIn(manifest: object, kind: string): Map<string, unknown> {
+/** The manifest has a list for each kind: with names, or with an object that has one and says more. */
+function statedIn(manifest: object, { kind, namedBy }: PluginKind): Map<string, unknown> {
   const list = storedList(entriesOf(manifest).get(`${kind}s`));
   return new Map(
     list.flatMap((stated): [string, unknown][] => {
-      const name = isPlainObject(stated) ? storedValue(stated, "id") : stated;
+      const name = isPlainObject(stated) ? storedValue(stated, namedBy ?? "name") : stated;
       return typeof name === "string" ? [[name, stated]] : [];
     }),
   );
@@ -200,7 +203,7 @@ function checkEntries({ entries, others }: Contributions, manifest: object, plug
     // The start refuses one without a name, and two of one name (RFC 20 rule 22).
     const named = entries.filter((entry) => entry.kind === kind.kind && entry.name !== "");
     const inCode = new Map(named.map((entry) => [entry.name, entry]));
-    const inManifest = statedIn(manifest, kind.kind);
+    const inManifest = statedIn(manifest, kind);
     const field = `${kind.kind}s`;
     return inOrder([...inCode.keys(), ...inManifest.keys()]).flatMap((name) => {
       const entry = inCode.get(name);
@@ -222,7 +225,12 @@ function refusedAt({ file, value }: ExportedValue, plugin: string, report: Repor
   const [kind, name] = ["kind", "name"].map((entry) => (isPlainObject(value) ? storedValue(value, entry) : undefined));
   if (typeof kind !== "string") {
     const message = `The code of ${plugin} brings something that no function of the framework gave. It would have no effect.`;
-    return report(file, message, `write in "contributes" only what defineAction, defineHook and defineJob give`, []);
+    return report(
+      file,
+      message,
+      `write in "contributes" only what defineAction, defineHook, defineJob, route, service and singleton give`,
+      [],
+    );
   }
   const which = `${safeText(kind)}${typeof name === "string" ? ` ${safeValue(name)}` : ""}`;
   const message = `The code of ${plugin} brings the ${which}, and a plugin cannot bring one.`;

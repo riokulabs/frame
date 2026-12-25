@@ -103,6 +103,7 @@ for (const engine of engines) {
     const history = await historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
     for (const [table, columns] of Object.entries({
       sys_process: "id uuid PRIMARY KEY, migration varchar(71), seen_at timestamp",
+      sys_directory: "id uuid PRIMARY KEY",
       sys_token_key: "id smallint PRIMARY KEY",
     })) {
       const database = await madeDatabase(t, engine);

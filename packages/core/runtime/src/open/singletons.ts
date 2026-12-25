@@ -1,8 +1,10 @@
 // What a running app makes once: at its first use, for all requests, until the app stops. Each app has its own, also if two
 // of them in one process have loaded the same file.
 import {
+  type KnownSingletons,
   type Secret,
   ServiceError,
+  type Settings,
   type SingletonDefinition,
   type SingletonFake,
   safeText,
@@ -20,13 +22,15 @@ export interface CloseProblem {
   readonly fix: string;
 }
 export interface Singletons {
-  /** What `use` gives. Nothing for one that the app does not have. */
-  give(singleton: SingletonDefinition): object | undefined;
+  /** What `use` gives. Nothing for one that `owner` does not have: `app`, or the key of a plugin. */
+  give(singleton: SingletonDefinition, owner?: string): object | undefined;
   /** Only after everything that could use one has ended. When `over` is aborted, nobody waits any longer. */
   close(over: AbortSignal): Promise<readonly CloseProblem[]>;
 }
 export interface SingletonOptions {
-  readonly known: { has(singleton: SingletonDefinition): boolean };
+  readonly known: KnownSingletons;
+  /** Those of a plugin, by its key. */
+  readonly settingsOf: (plugin: string) => Settings;
   readonly secrets: PreparedApp["secrets"];
   readonly fakes: readonly SingletonFake[];
   /** It belongs to no request, so an error that comes later must not count for the one that asked first. */
@@ -45,9 +49,17 @@ interface Made {
   closed?: Promise<void>;
 }
 
-export function makeSingletons({ known, secrets, fakes, outsideRequests, show, failed }: SingletonOptions): Singletons {
+export function makeSingletons({
+  known,
+  secrets,
+  settingsOf,
+  fakes,
+  outsideRequests,
+  show,
+  failed,
+}: SingletonOptions): Singletons {
   const standIns = new Map(fakes.map(({ singleton, given }) => [singleton, given]));
-  for (const { name } of [...standIns.keys()].filter((singleton) => !known.has(singleton))) {
+  for (const { name } of [...standIns.keys()].filter((singleton) => known.find("app", singleton) === undefined)) {
     const message = `fake() is for the singleton ${safeText(name)}, and the app does not have it.`;
     throw new ServiceError("service.not_offered", message);
   }
@@ -58,8 +70,9 @@ export function makeSingletons({ known, secrets, fakes, outsideRequests, show, f
   const late = new Set<Made>();
   let isClosing = false;
 
-  function make(singleton: SingletonDefinition): Made {
-    const given: unknown = singleton.create(secretsOf(singleton, secrets));
+  function make(singleton: SingletonDefinition, owner: string): Made {
+    const own = owner === "app" ? withoutSettings(secretsOf(singleton, secrets)) : { settings: settingsOf(owner) };
+    const given: unknown = singleton.create(own);
     if (!(given instanceof Promise)) {
       const thing = checked(singleton, given);
       return { singleton, given: thing, ready: Promise.resolve({ thing }) };
@@ -90,9 +103,10 @@ export function makeSingletons({ known, secrets, fakes, outsideRequests, show, f
   };
 
   return {
-    give(singleton) {
-      const standIn = standIns.get(singleton);
-      if (standIn !== undefined || !known.has(singleton)) {
+    give(asked, owner = "app") {
+      const standIn = owner === "app" ? standIns.get(asked) : undefined;
+      const singleton = known.find(owner, asked);
+      if (standIn !== undefined || singleton === undefined) {
         return standIn;
       }
       if (isClosing) {
@@ -103,7 +117,7 @@ export function makeSingletons({ known, secrets, fakes, outsideRequests, show, f
       if (before !== undefined) {
         return before.given;
       }
-      const made = outsideRequests(() => make(singleton));
+      const made = outsideRequests(() => make(singleton, owner));
       current.set(singleton, made);
       open.add(made);
       made.ready.catch(() => open.delete(made));
@@ -135,6 +149,14 @@ export function makeSingletons({ known, secrets, fakes, outsideRequests, show, f
     },
   };
 }
+
+/** Whoever asks for them in the app hears why there are none. They are not shown beside the secrets. */
+const withoutSettings = (secrets: Record<string, Secret>) =>
+  Object.defineProperty(secrets, "settings", {
+    get() {
+      throw new TypeError("Only a singleton that a plugin brings has settings. Write secrets for one of the app.");
+    },
+  });
 
 function secretsOf({ secrets = {} }: SingletonDefinition, found: PreparedApp["secrets"]): Record<string, Secret> {
   return Object.fromEntries(

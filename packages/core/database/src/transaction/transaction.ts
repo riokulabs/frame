@@ -47,11 +47,12 @@ export interface Calls {
 
 // Each time and not once for a connection, because a program between app and server may share it with others (rule 42).
 // On PostgreSQL they end with the transaction. The schema stands before the function, because the path is not ours yet.
+// Without `pg_temp` at its end, PostgreSQL looks there first, and reads a temporary table of somebody else in place of ours.
 // The limits of time: for a row that somebody else has, for a transaction in which nothing is sent, so that a process that
 // stands still lets go of its locks, and for a statement. MariaDB counts in seconds.
 const settings = {
   postgres: (statementMs: number) =>
-    "SELECT pg_catalog.set_config('search_path', 'public', true), pg_catalog.set_config('TimeZone', 'UTC', true), " +
+    "SELECT pg_catalog.set_config('search_path', 'public, pg_temp', true), pg_catalog.set_config('TimeZone', 'UTC', true), " +
     "pg_catalog.set_config('DateStyle', 'ISO', true), pg_catalog.set_config('extra_float_digits', '1', true), " +
     "pg_catalog.set_config('client_encoding', 'UTF8', true), pg_catalog.set_config('lock_timeout', '3000', true), " +
     "pg_catalog.set_config('idle_in_transaction_session_timeout', '10000', true), " +
