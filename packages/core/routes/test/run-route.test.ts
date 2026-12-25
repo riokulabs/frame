@@ -53,6 +53,10 @@ test("no code runs for a caller without the right to the route", async () => {
     run(refund, ["POST", "/refund"], member({ mayOnlyRead: true })),
     refusedWith("auth.missing_scope"),
   );
+  // The right comes first: whoever has none does not hear either that a part of the address is wrong.
+  const page = route("GET /pages/:page", { roles: ["owner"], params: { page: integer() }, handle });
+  await assert.rejects(run(page, ["GET", "/pages/x"]), refusedWith("auth.required"));
+  await assert.rejects(run(page, ["GET", "/pages/x"], member()), refusedWith("access.denied"));
   const paid = route("POST /pay", { roles: ["owner", "accountant"], handle: () => "paid" });
   assert.equal((await run(paid, ["POST", "/pay"], member())).body, "paid");
   const list = route("QUERY /list", { roles: ["accountant"], handle: () => "list" });
