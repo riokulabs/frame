@@ -7,6 +7,7 @@ import { checkDuplicates } from "./duplicates/duplicates.ts";
 import { readFiles, repositoryFiles } from "./files.ts";
 import { comparisonSettings } from "./imports/comparison.ts";
 import { checkImports } from "./imports/imports.ts";
+import { serverTestSettings } from "./imports/in-servers.ts";
 import { checkLayout } from "./layout/layout.ts";
 import { checkOutsidePackages } from "./outside-packages/outside-packages.ts";
 import { linterArguments, readLinterReport } from "./readable-code/linter-report.ts";
@@ -46,24 +47,28 @@ export function testFiles(): Result {
   const { test = "", "test:container": containers = "" } = scripts;
   const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   const databases = runByCi("test:db", scripts["test:db"] ?? "", workflow);
-  const { problems, note } = checkTestFiles(files, test, containers, databases);
+  const servers = runByCi("test:servers", scripts["test:servers"] ?? "", workflow);
+  const { problems, note } = checkTestFiles(files, test, containers, databases, servers);
   const code = readFiles(root, files.filter(isCode));
   return {
     problems: [
       ...problems,
-      ...checkHiddenTests(code, `${test} ${containers} ${databases}`),
+      ...checkHiddenTests(code, `${test} ${containers} ${databases} ${servers}`),
       ...checkGuards(code, containers),
     ],
     note,
   };
 }
 
-/** The code, the settings of the root and of each package, and what else a package needs. And those of the comparison with Payload. */
+/**
+ * The code, the settings of the root and of each package, and what else a package needs. And those of the two folders that
+ * are installed on their own.
+ */
 const codeAndSettings = () =>
   repositoryFiles(root).filter(
     (file) =>
       isCode(file) ||
-      comparisonSettings.includes(file) ||
+      [...comparisonSettings, ...serverTestSettings].includes(file) ||
       /^(?:package\.json|tsconfig\.base\.json|(?:packages|apps)\/.*(?:package\.json|tsconfig\.json|README\.md))$/u.test(
         file,
       ),

@@ -1,7 +1,7 @@
 // What stands before a route of the app, and how its answer is sent.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import type { FindRoute, RouteMember, RouteOutcome } from "@unpublished/http";
+import type { FindRoute, RouteMember, RouteOutcome, RouteRequest } from "@unpublished/http";
 import { failure, running } from "../support/app.ts";
 
 const text = (body: string): RouteOutcome => ({ status: 200, headers: { "content-type": "text/plain" }, body });
@@ -10,7 +10,7 @@ const text = (body: string): RouteOutcome => ({ status: 200, headers: { "content
 async function withRoutes(
   t: TestContext,
   options: Parameters<typeof running>[1] = {},
-  answer = async () => text("ok"),
+  answer = async (_: RouteRequest) => text("ok"),
   methods: readonly string[] = ["GET", "HEAD"],
 ) {
   const events: string[] = [];
@@ -29,10 +29,10 @@ async function withRoutes(
           events.push("memberOf");
           return user === "ada" && workspaceId === "ws-acme" ? "Ada" : undefined;
         },
-        async answer(member) {
+        async answer(request, member) {
           events.push("answer");
           members.push(member);
-          return answer();
+          return answer(request);
         },
         end: () => {
           if (events.at(-1) !== "end") {
@@ -143,4 +143,27 @@ test("a server stops at once although the code of a route still runs whose calle
   assert.equal((await server.fetch(asked, { address: "127.0.0.1" })).status, 503);
   await server.stop();
   assert.deepEqual(events, ["answer", "end"]);
+});
+
+test("a route hears what stands behind the ?, and why a body cannot be read", async (t) => {
+  const answer = async ({ query, hasBody, json }: RouteRequest) => {
+    const isThere = await hasBody();
+    const read = isThere ? await json() : { value: "nothing" };
+    return text(JSON.stringify([query, isThere, "failure" in read ? read.failure.code : read.value]));
+  };
+  const { ask } = await withRoutes(t, {}, answer, ["POST"]);
+  const json = "Content-Type: application/json";
+  const send = async (headers: readonly string[], body = "") =>
+    JSON.parse(
+      (await ask("POST /hello?a=1&a=%C3%A9", [...headers, `Content-Length: ${body.length}`], undefined, body)).body,
+    );
+  const query = [
+    ["a", "1"],
+    ["a", "é"],
+  ];
+  assert.deepEqual(await send([]), [query, false, "nothing"]);
+  assert.deepEqual(await send([json], '{"b":1}'), [query, true, { b: 1 }]);
+  assert.deepEqual(await send([json], '{"b":'), [query, true, "request.invalid"]);
+  assert.deepEqual(await send([], '{"b":1}'), [query, true, "request.invalid"]);
+  assert.deepEqual(await send([json], `{"b":"${"x".repeat(1_000)}"}`), [query, true, "request.too_large"]);
 });
