@@ -24,7 +24,10 @@ export async function callRoute<Asker>(
   const rules = { signInCookies, added, routes: [] };
   const check = (answer: EdgeAnswer) => checkAnswer(answer, rules);
   const refuse = (failure: Failure, headers = {}) => {
-    const problem = problemOf(withReason(failure, options.whyRefused), { request: number });
+    const problem = problemOf(withReason(failure, options.whyRefused, running.mayHaveActed), {
+      request: number,
+      everyActionHadKey: running.everyActionHadKey,
+    });
     return exchange.send(check({ ...problem, headers: { ...headers, ...problem.headers } }));
   };
   let outcome: RouteOutcome | undefined;

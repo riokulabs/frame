@@ -13,9 +13,19 @@ export type WhyRefused = () => Refused | undefined;
 
 const isBusy: readonly string[] = ["system.busy", "workspace.unavailable"];
 
-/** It names no other workspace, and no number of one. At random, so that not all come back at the same moment. */
-export function withReason(failure: Failure, why: WhyRefused | undefined): Failure {
-  const refused = isBusy.includes(failure.code) ? why?.() : undefined;
+/**
+ * It names no other workspace, and no number of one. At random, so that not all come back at the same moment.
+ * `mayHaveActed`: something may have happened already, here or outside of the app, such as a payment. Then nobody is told
+ * to send it again, whatever the reason is.
+ */
+export function withReason(failure: Failure, why: WhyRefused | undefined, mayHaveActed = false): Failure {
+  if (!isBusy.includes(failure.code)) {
+    return failure;
+  }
+  if (mayHaveActed) {
+    return { code: "system.outcome_unknown" };
+  }
+  const refused = why?.();
   if (refused === undefined) {
     return failure;
   }

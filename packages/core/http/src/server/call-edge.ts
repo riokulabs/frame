@@ -49,7 +49,10 @@ export function makeCallEdge<Asker>({ signInCookies, body, contextOf, report, wh
     const rules = { signInCookies, added, routes: edge.routes ?? [] };
     const state = { isOver: false };
     const failed = (failure: Failure) =>
-      problemOf(withReason(failure, whyRefused), { request: number, everyActionHadKey: running.everyActionHadKey });
+      problemOf(withReason(failure, whyRefused, running.mayHaveActed), {
+        request: number,
+        everyActionHadKey: running.everyActionHadKey,
+      });
     const send = async (answer: Parameters<typeof checkAnswer>[0]) => {
       if (running.isBrokenOff) {
         return; // It has another answer already, or none.

@@ -317,3 +317,23 @@ test("a request that got no connection hears whose fault it is, when to come bac
   why = undefined;
   assert.deepEqual(await refused("GET /hello"), { code: "system.busy", status: 503, retry: true, after: 1 });
 });
+
+test("(S) whoever may have caused something outside of the app is never told to send it again for want of a connection", async (t) => {
+  for (const code of ["system.busy", "workspace.unavailable"]) {
+    for (const why of [undefined, { isShort: false, takesTooMuch: false }, { isShort: true, takesTooMuch: true }]) {
+      let hasBegun = true;
+      const answer = async (request: RouteRequest): Promise<RouteOutcome> => {
+        if (hasBegun) {
+          request.beginOutside(); // Such as taking money at another service. A GET never says so.
+        }
+        return { failure: { code } };
+      };
+      const { ask } = await withRoutes(t, { whyRefused: () => why }, answer, ["POST"]);
+      const paid = await ask("POST /hello");
+      const { code: heard, retry } = JSON.parse(paid.body);
+      assert.deepEqual([heard, retry, paid.headers["retry-after"]], ["system.outcome_unknown", false, undefined]);
+      hasBegun = false; // Refused before its first line, or a GET.
+      assert.equal(JSON.parse((await ask("POST /hello")).body).retry, true);
+    }
+  }
+});
