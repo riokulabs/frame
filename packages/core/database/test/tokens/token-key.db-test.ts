@@ -1,7 +1,7 @@
 // RFC 39 rule 2: the one key for the seals of all tokens of an app.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { type DatabaseOptions, openDatabase } from "../../src/connect/connect.ts";
+import { type Database, type DatabaseOptions, openDatabase } from "../../src/connect/connect.ts";
 import { expand } from "../../src/run/run.ts";
 import { tokenKeysOf } from "../../src/tokens/tokens.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
@@ -84,10 +84,13 @@ for (const engine of engines) {
   });
 
   test(`${engine}: (S) of several keys, the newest that every server has read seals, and one that has ended is not given`, async (t) => {
+    let database: Database | undefined;
+    // What is registered first runs first, and PostgreSQL drops no database that somebody uses.
+    t.after(() => database?.close());
     const options = await emptyDatabase(t, engine);
     assert.ok((await expand({ database: options, history: await history(t) })).ok);
-    const database = await openDatabase(options);
-    t.after(() => database.close());
+    const open = await openDatabase(options);
+    database = open;
     const { ago, key } = {
       postgres: { ago: (seconds: number) => `clock_timestamp() - interval '${seconds} seconds'`, key: '"key"' },
       mariadb: { ago: (seconds: number) => `UTC_TIMESTAMP(3) - INTERVAL ${seconds} SECOND`, key: "`key`" },
@@ -105,7 +108,7 @@ for (const engine of engines) {
     const year = 365 * 86_400;
     for (const isFirst of [true, false]) {
       const found = async () =>
-        (await tokenKeysOf(database, isFirst)).map((one) => `${one.key}${one.canSeal ? " seals" : ""}`);
+        (await tokenKeysOf(open, isFirst)).map((one) => `${one.key}${one.canSeal ? " seals" : ""}`);
       await has([1, 0]);
       assert.deepEqual(await found(), ["key 1 seals"], "the only one seals at once");
       await has([1, year, -100], [2, 50]);
@@ -120,7 +123,7 @@ for (const engine of engines) {
       assert.deepEqual(await found(), []);
     }
     await has([1, year, -100], [2, 50]);
-    const inSession = await database.read(idOf(9), (session) => session.tokenKeys());
+    const inSession = await open.read(idOf(9), (session) => session.tokenKeys());
     assert.deepEqual(inSession, [
       { id: idOf(2), key: "key 2", canSeal: false },
       { id: idOf(1), key: "key 1", canSeal: true },
