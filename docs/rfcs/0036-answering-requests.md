@@ -83,17 +83,17 @@ WWW-Authenticate: Bearer
 
 12. The first one that does not pass gives the answer:
 
-    | Step | Checked                                                       | Answer                                                                            |
-    | ---- | ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-    | 1    | Is it `/.ready`?                                              | Rule 5                                                                            |
-    | 2    | Can it be read (rule 7)?                                      | `request.invalid`                                                                 |
-    | 3    | In development: is it a stranger's (RFC 31 rules 13 to 18)?   | That of `/.ready`                                                                 |
-    | 4    | Does an edge have this address?                               | `request.unknown_address`                                                         |
-    | 5    | Does it come from a page of another website (rules 18 to 21)? | `auth.cross_site`                                                                 |
-    | 6    | Who asks (rule 22)?                                           | `auth.required`, another code that begins with `auth.`, or `system.busy` (RFC 39) |
-    | 7    | Which workspace (rules 13 to 17), and is the asker in it?     | `workspace.not_found`                                                             |
-    | 8    | Can the workspace be used now?                                | `workspace.unavailable`, later also `workspace.suspended`                         |
-    | 9    | Is there a place for it ([RFC 64](./0064-fair-turns.md) rules 18 to 21)? | `system.busy`, or `limit.exceeded` with the limit `core.requestsAtOnce` |
+    | Step | Checked                                                                  | Answer                                                                            |
+    | ---- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+    | 1    | Is it `/.ready`?                                                         | Rule 5                                                                            |
+    | 2    | Can it be read (rule 7)?                                                 | `request.invalid`                                                                 |
+    | 3    | In development: is it a stranger's (RFC 31 rules 13 to 18)?              | That of `/.ready`                                                                 |
+    | 4    | Does an edge have this address?                                          | `request.unknown_address`                                                         |
+    | 5    | Does it come from a page of another website (rules 18 to 21)?            | `auth.cross_site`                                                                 |
+    | 6    | Who asks (rule 22)?                                                      | `auth.required`, another code that begins with `auth.`, or `system.busy` (RFC 39) |
+    | 7    | Which workspace (rules 13 to 17), and is the asker in it?                | `workspace.not_found`                                                             |
+    | 8    | Can the workspace be used now?                                           | `workspace.unavailable`, later also `workspace.suspended`                         |
+    | 9    | Is there a place for it ([RFC 64](./0064-fair-turns.md) rules 18 to 21)? | `system.busy`, or `limit.exceeded` with the limit `core.requestsAtOnce`           |
 
     Step 9 comes before step 6 for a request that brings a token or a sign-in: as soon as its line is known, and before the database is asked who that is. For every other one it comes last, before any code runs. The body has not been read then.
 
