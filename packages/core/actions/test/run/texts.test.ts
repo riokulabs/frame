@@ -42,7 +42,7 @@ test("a collection can be returned from a function that somebody waits for, and 
   const definition = defineAction("note.odd", { summary: "Test", input: {}, output: {}, risk: "low", run });
   const answer = await appOf({ definitions: [definition] }).run("note.odd", {});
   assert.ok(answer.ok, JSON.stringify(answer));
-  assert.equal(text, '{"notes":{},"keys":["get","find","findOne","exists","count","create","update","add"]}');
+  assert.equal(text, '{"notes":{},"keys":["get","find","findOne","exists","count","sum","create","update","add"]}');
 });
 
 test("something that the definition does not name: the report says what to add", async () => {
