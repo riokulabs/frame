@@ -8,7 +8,7 @@ import { Places } from "./places.ts";
 import { type AccountOptions, type From, signIn } from "./sign-in.ts";
 import { askToSignUp } from "./sign-up.ts";
 
-export { removeEndedTries } from "./limits.ts";
+export { networkOf, removeEndedTries } from "./limits.ts";
 export type { AccountMail, Outcome } from "./outcome.ts";
 export type { AccountOptions, From } from "./sign-in.ts";
 export type { SignedIn } from "./store.ts";

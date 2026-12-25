@@ -5,6 +5,7 @@ export {
   type Accounts,
   type From,
   makeAccounts,
+  networkOf,
   type Outcome,
   removeEndedTries,
   type SignedIn,

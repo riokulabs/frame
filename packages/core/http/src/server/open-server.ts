@@ -112,7 +112,11 @@ export type OpenedServer =
   { readonly ok: true; readonly server: HttpServer } | { readonly ok: false; readonly problem: ListenProblem };
 
 /** What stands before the edges: the link, signing in, and the first checks, which know both. */
-function entranceOf<Asker>(options: ServerOptions<Asker>, body: CallOptions<Asker>["body"]) {
+function entranceOf<Asker>(
+  options: ServerOptions<Asker>,
+  body: CallOptions<Asker>["body"],
+  senderOf: ReturnType<typeof makeCountedSender>,
+) {
   const { core, inDevelopment, report } = options;
   const link = inDevelopment ? makeLink(core.port, core.allowOrigins) : undefined;
   const signingIn =
@@ -120,7 +124,7 @@ function entranceOf<Asker>(options: ServerOptions<Asker>, body: CallOptions<Aske
       ? makeSigningIn({
           ...{ ...options.signingIn, mode: "development", port: core.port },
           ...{ signUp: core.signUp ?? false, body, report },
-          senderOf: makeCountedSender({ proxies: proxiesOf(core.proxies ?? []), inDevelopment, report }),
+          senderOf,
         })
       : undefined;
   const signInCookies = [...options.signInCookies, ...(signingIn ? [signingIn.cookie] : [])];
@@ -157,7 +161,8 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   const { core, inDevelopment, report } = options;
   const limits = { ...defaults, ...options.limits };
   const body = { bytes: core.bodyLimit, milliseconds: limits.body };
-  const { link, signingIn, signInCookies, check } = entranceOf(options, body);
+  const senderOf = makeCountedSender({ proxies: proxiesOf(core.proxies ?? []), inDevelopment, report });
+  const { link, signingIn, signInCookies, check } = entranceOf(options, body, senderOf);
   let isRunning = false;
   let isStopping = false;
   let isClosed = false;
@@ -182,7 +187,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     if (checked.passed !== undefined) {
       await callEdge(checked.passed, running);
     } else if (checked.routed !== undefined) {
-      await callRoute(checked.routed, running, { limits: body, signInCookies });
+      await callRoute(checked.routed, running, { limits: body, signInCookies, senderOf });
     } else if (checked.signingIn !== undefined) {
       await signingIn?.answer(checked.signingIn, exchange, number);
     } else {

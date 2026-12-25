@@ -7,8 +7,11 @@ import {
   announce,
   type Database,
   DatabaseError,
+  type FewMonths,
   fits,
   type History,
+  type KeptMonths,
+  keepMonths,
   type MigrationProblem,
   openDatabase,
   openDirectory,
@@ -32,6 +35,8 @@ export interface OpenedDatabase extends AppKeys {
   readonly processId: string;
   /** They say so again and again, until the database is closed. */
   readonly signs: SignsOfLife;
+  /** Makes the months of the history, until the database is closed. */
+  readonly months: KeptMonths;
   /** The ID of the one workspace that the app has. */
   readonly workspaceId: string;
   readonly tokens: TokenStore;
@@ -60,11 +65,13 @@ export function attemptsToOpen(
   history: History,
   keys: AppKeys,
   onSignFailure: (code: string) => void = () => {},
+  onFewMonths: (few: FewMonths) => void = () => {},
 ): Attempts {
   const processId = randomUUID();
   let opening: Promise<Database> | undefined;
   let announcing: Promise<void> | undefined;
   let signs: SignsOfLife | undefined;
+  let months: KeptMonths | undefined;
   return {
     async attempt() {
       try {
@@ -83,7 +90,8 @@ export function attemptsToOpen(
         // With one workspace, the directory with the key stands in the database of the app.
         const tokens = makeTokenStore(database, await readTokenKey(database));
         const workspaceId = await makeWorkspace(options);
-        return { ok: true, open: { database, processId, signs, workspaceId, ...keys, tokens } };
+        months ??= keepMonths(database, onFewMonths);
+        return { ok: true, open: { database, processId, signs, months, workspaceId, ...keys, tokens } };
       } catch (error) {
         return { ok: false, problem: problemOf(error) };
       }
@@ -94,7 +102,7 @@ export function attemptsToOpen(
         (database) => {
           const lastSign = Promise.resolve(announcing)
             .catch(() => {})
-            .then(() => signs?.stop());
+            .then(() => Promise.all([signs?.stop(), months?.stop()]));
           return leave({ database, processId }, AbortSignal.timeout(longestFarewell), lastSign);
         },
         () => {}, // It was never open.
@@ -106,7 +114,10 @@ export function attemptsToOpen(
 
 /** For an app that was asked to stop before its first plugin started. */
 export const leaveSoon = (open: OpenedDatabase): Promise<void> =>
-  leave(open, AbortSignal.timeout(longestFarewell), open.signs.stop());
+  leave(open, AbortSignal.timeout(longestFarewell), stopBeside(open));
+
+/** What goes on beside the requests. */
+const stopBeside = ({ signs, months }: OpenedDatabase) => Promise.all([signs.stop(), months.stop()]);
 
 /** The one of an app with a single customer is there from the first start (RFC 35 rule 6). No setting says "many" yet. */
 async function makeWorkspace(options: AppDatabase): Promise<string> {
@@ -126,7 +137,7 @@ async function makeWorkspace(options: AppDatabase): Promise<string> {
 async function leave(
   { database, processId }: Pick<OpenedDatabase, "database" | "processId">,
   signal: AbortSignal,
-  lastSign: Promise<void>,
+  lastSign: Promise<unknown>,
 ): Promise<void> {
   if (signal.aborted) {
     return;
@@ -195,6 +206,6 @@ export class StopTime {
   }
 
   close(open: OpenedDatabase): Promise<void> {
-    return leave(open, this.#over.signal, open.signs.stop());
+    return leave(open, this.#over.signal, stopBeside(open));
   }
 }

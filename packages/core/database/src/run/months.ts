@@ -15,12 +15,21 @@ export const addMonth = "sys_add_month";
 const years = { back: 10, ahead: 1 };
 const names = splitTables.map(({ name }) => name);
 
+/** With what the procedure runs. */
+const heads: Readonly<Record<Engine, string>> = {
+  postgres:
+    "LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET timezone = 'UTC' " +
+    "SET datestyle = 'ISO' SET lock_timeout = '1s'",
+  mariadb: "MODIFIES SQL DATA SQL SECURITY DEFINER",
+};
 /**
  * What stands between AS and the end. It gives up after a second, because everybody else who comes to the table waits
  * behind it. Two at once make a month only once: the second one waits, and then finds it.
  */
 const bodies: Readonly<Record<Engine, string>> = {
+  // The head stands in it too: whether a database has this procedure is seen by the body alone.
   postgres: `
+-- ${heads.postgres}
 DECLARE
   of_split text := (jsonb_build_object(${splitTables.map(({ name, column }) => `'${name}', '${column}'`).join(", ")})) ->> of_table;
   from_day date;
@@ -38,7 +47,9 @@ BEGIN
   to_day := (from_day + interval '1 month')::date;
   part := of_table || to_char(from_day, '_YYYYMM');
   PERFORM pg_advisory_xact_lock(hashtext('${addMonth}'));
-  IF to_regclass(format('public.%I', part)) IS NOT NULL THEN
+  -- Not with to_regclass: it answers from what this connection remembers, and somebody may have made it during the wait.
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relname = part) THEN
     RETURN;
   END IF;
   bounds := format('%I >= %L AND %I < %L', of_split, from_day || ' 00:00:00+00', of_split, to_day || ' 00:00:00+00');
@@ -52,6 +63,7 @@ BEGIN
 END`,
   // A part holds all that is before its end and in no part before it. So a month divides the part that holds it.
   mariadb: `BEGIN
+  -- ${heads.mariadb}
   DECLARE from_day date DEFAULT CAST(DATE_FORMAT(of_day, '%Y-%m-01') AS date);
   DECLARE part varchar(64) DEFAULT CONCAT('p', DATE_FORMAT(from_day, '%Y%m'));
   DECLARE own_lock varchar(64) DEFAULT CONCAT('${addMonth} ', MD5(DATABASE()));
@@ -91,12 +103,10 @@ END`,
 
 const making: Readonly<Record<Engine, string>> = {
   postgres:
-    `CREATE OR REPLACE PROCEDURE ${addMonth}(of_table text, of_day date) LANGUAGE plpgsql SECURITY DEFINER ` +
-    "SET search_path = pg_catalog, pg_temp SET timezone = 'UTC' SET datestyle = 'ISO' SET lock_timeout = '1s' " +
+    `CREATE OR REPLACE PROCEDURE ${addMonth}(of_table text, of_day date) ${heads.postgres} ` +
     `AS ${literal("postgres", bodies.postgres)}`,
   mariadb:
-    `CREATE OR REPLACE PROCEDURE ${addMonth}(of_table varchar(64), of_day date) MODIFIES SQL DATA SQL SECURITY DEFINER ` +
-    bodies.mariadb,
+    `CREATE OR REPLACE PROCEDURE ${addMonth}(of_table varchar(64), of_day date) ${heads.mariadb} ` + bodies.mariadb,
 };
 const present: Readonly<Record<Engine, string>> = {
   postgres: `SELECT p.prosrc AS body FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace

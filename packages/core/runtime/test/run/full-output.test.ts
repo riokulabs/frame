@@ -44,7 +44,7 @@ const failing = `const failing = async () => {
 
 test("an app goes on answering while nobody reads its errors, which all arrive later, and when the reader has closed", async (t) => {
   const route = `import { route } from "@unpublished/sdk";
-    export const fails = route("GET /fails", { from: "anyone", handle() { throw new Error("no"); } });`;
+    export const fails = route("GET /fails", { from: "anyone", limit: "10000 per minute", handle() { throw new Error("no"); } });`;
   const { folder, port } = await pluginApp({ plugins: {}, files: { "routes/fails.ts": route } });
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(join(import.meta.dirname, "../../../../public/sdk"), join(folder, "node_modules/@unpublished/sdk"));

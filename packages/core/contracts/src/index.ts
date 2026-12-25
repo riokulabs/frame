@@ -191,6 +191,7 @@ export {
   type RedirectOptions,
   Reply,
   type ReplyOptions,
+  type RequestLimitText,
   type RouteCode,
   type RouteData,
   type RouteDefinition,

@@ -9,8 +9,8 @@ import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { pluginApp, program } from "../support/opened-app.ts";
 
-/** Opens the app, follows the link that it writes for its developer, and reports the answer of each address. */
-const asking = (addresses: readonly string[]) => `const { write } = process.stderr;
+/** Opens the app, and follows the link that it writes for its developer. */
+const opened = `const { write } = process.stderr;
   let written = "";
   process.stderr.write = function (text, ...given) {
     written += text;
@@ -20,7 +20,10 @@ const asking = (addresses: readonly string[]) => `const { write } = process.stde
   await app.listen();
   const link = new URL(/http:\\S+\\/\\.try\\/\\S+/u.exec(written)[0]);
   const opened = await fetch(link, { redirect: "manual" });
-  const cookie = opened.headers.get("set-cookie").split(";", 1)[0];
+  const cookie = opened.headers.get("set-cookie").split(";", 1)[0];`;
+
+/** Reports the answer of each address. */
+const asking = (addresses: readonly string[]) => `${opened}
   for (const address of ${JSON.stringify(addresses)}) {
     const [path, method] = address.split(" ").reverse();
     const answer = await fetch(link.origin + path, { method, headers: { cookie } });
@@ -88,6 +91,63 @@ export const after = route("GET /after", { from: "anyone", handle: () => new Pro
     stderr,
     /^error app\.not_awaited\n.* the route GET \/timer did not wait for a promise that was rejected\.$/mu,
   );
+});
+
+test("(S) whoever is cut off after the code of a route may have done something is not told to send it again", async () => {
+  const folder = await appWithRoutes(`import { around, integer, refuse, route } from "@unpublished/sdk";
+const hang = () => { (globalThis as any).arrived += 1; return new Promise<never>(() => {}); };
+export const early = around("/early", hang);
+export const held = around("/held/*", async (_, next) => { await next(); await hang(); });
+const open = { from: "anyone" } as const;
+export const [runs, reads, never] = [route("POST /runs", { ...open, handle: hang }), route("GET /runs", { ...open, handle: hang }),
+  route("POST /early", { ...open, handle: () => "never" })];
+export const threw = route("POST /held/threw", { ...open, handle() { throw new Error("no"); } });
+export const refused = route("POST /held/refused", { ...open, handle: () => refuse("No.") });
+export const answered = route("POST /held/answered", { ...open, query: { page: integer() }, handle: () => "done" });`);
+  const unknown = ["system.outcome_unknown", false, null];
+  const busy = ["system.busy", true, "1"];
+  const cases = [
+    ["POST /runs", unknown],
+    ["POST /runs", unknown, { "idempotency-key": "a" }],
+    ["POST /held/threw", unknown],
+    ["POST /held/refused", unknown],
+    ["POST /held/answered", unknown],
+    ["POST /held/answered?page=wrong", busy], // None of its code has run.
+    ["POST /early", busy],
+    ["GET /runs", busy],
+  ] as const;
+  const { status, stderr, reports } = await program(
+    `globalThis.arrived = 0;
+    ${opened}
+    const answers = ${JSON.stringify(cases)}.map(async ([line, , headers]) => {
+      const [method, path] = line.split(" ");
+      const answer = await fetch(link.origin + path, { method, headers: { cookie, ...headers } });
+      const { code, retry } = await answer.json();
+      return [line, code, retry, answer.headers.get("retry-after")];
+    });
+    while (globalThis.arrived < answers.length) await new Promise((goOn) => setTimeout(goOn, 5));
+    process.emit("SIGTERM");
+    process.emit("SIGTERM"); // The second one waits for nothing that still runs.
+    report(await Promise.all(answers));
+    await app.close();`,
+    folder,
+  );
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(reports, [cases.map(([line, expected]) => [line, ...expected])]);
+});
+
+test("an open route answers as often as its limit says, and HEAD counts with GET", async () => {
+  const folder = await appWithRoutes(`import { route } from "@unpublished/sdk";
+export const rare = route("GET /rare", { from: "anyone", limit: "2 per hour", handle: () => "yes" });
+export const other = route("GET /other", { from: "anyone", handle: () => "other" });`);
+  const { status, stderr, reports } = await program(asking(["/rare", "HEAD /rare", "/rare", "/other"]), folder);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(reports, [
+    [200, "yes"],
+    [200, ""],
+    [429, "limit.exceeded"],
+    [200, "other"],
+  ]);
 });
 
 test("a route of one line answers in an app without a schema and without a database", async () => {

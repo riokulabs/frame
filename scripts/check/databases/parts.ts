@@ -1,7 +1,15 @@
 // Splits the files of test:db, so that CI can run them on several machines at once.
+import { secondsOf, usualSeconds } from "./seconds.ts";
 
-/** `part` is such as `2/3`: the second of three. Without it, all files. Neighbors go to different parts: they often take equally long. */
-export function filesOf(files: readonly string[], part: string | undefined): string[] {
+/**
+ * `part` is such as `2/3`: the second of three. Without it, all files. The longest file comes first, and each goes to the
+ * part that has the least to do so far. Every machine works that out by itself, so the order of `files` must not count.
+ */
+export function filesOf(
+  files: readonly string[],
+  part: string | undefined,
+  seconds: Readonly<Record<string, number>> = secondsOf,
+): string[] {
   if (part === undefined) {
     return [...files];
   }
@@ -11,5 +19,12 @@ export function filesOf(files: readonly string[], part: string | undefined): str
       `DATABASE_PART is "${part}". Write which part of how many, such as 2/3, or leave it out for all files.`,
     );
   }
-  return files.toSorted().filter((_, index) => index % Number(count) === Number(number) - 1);
+  const lengthOf = (file: string) => seconds[file] ?? usualSeconds;
+  const parts = Array.from({ length: Number(count) }, () => ({ files: [] as string[], seconds: 0 }));
+  for (const file of files.toSorted().toSorted((one, other) => lengthOf(other) - lengthOf(one))) {
+    const shortest = parts.reduce((least, one) => (one.seconds < least.seconds ? one : least));
+    shortest.files.push(file);
+    shortest.seconds += lengthOf(file);
+  }
+  return (parts[Number(number) - 1]?.files ?? []).sort();
 }

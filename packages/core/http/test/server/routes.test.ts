@@ -80,6 +80,16 @@ test("an answer that cannot be sent has the code that the code around the route 
   assert.deepEqual([codes, faults.length], [[code, code, code, "system.unexpected"], 4]);
 });
 
+test("(S) a route hears who sent the request, whatever the request says of itself, and can say when to come again", async (t) => {
+  const answer = async (request: RouteRequest): Promise<RouteOutcome> => ({
+    failure: { code: "limit.exceeded", message: request.sender(), retryAfterSeconds: 90 },
+  });
+  const { ask } = await withRoutes(t, {}, answer);
+  const { status, headers, body } = failure(await ask("GET /hello", ["X-Forwarded-For: 203.0.113.9"]));
+  assert.deepEqual([status, headers["retry-after"], body.title], [429, "90", "127.0.0.1"]);
+  assert.equal(JSON.stringify(body).includes("retryAfterSeconds"), false);
+});
+
 test("a route for members gets the member, and nobody else gets as far as its code", async (t) => {
   const { ask, events, members } = await withRoutes(t, {
     whoAsks: async ({ cookies }) =>

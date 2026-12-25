@@ -41,7 +41,6 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
       ...routes.flatMap((route) => unknownRoles({ ...route, what: "route" }, app.roles)),
       ...takenTwice(routes),
       ...routes.flatMap((route) => takenByPlugin(route, app.edges)),
-      ...(app.mode === "production" ? openInProduction(routes) : []),
     ];
   },
   notes(entries, app) {
@@ -55,7 +54,7 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
       ...noteOn(open, {
         code: "route.open",
         message: "Anybody can call these routes, also without a sign-in:",
-        fix: 'take out from: "anyone" where only members should get in. In production, the app does not start with them yet.',
+        fix: 'take out from: "anyone" where only members should get in.',
       }),
       ...noteOn(forMembers, {
         code: "route.for_all_members",
@@ -146,20 +145,6 @@ function takenByPlugin({ name, file, address: { parts } }: KnownRoute, edges: Ro
       where: [safeText(file)],
       fix: "choose an address that does not begin with this one.",
     }));
-}
-
-function openInProduction(routes: readonly KnownRoute[]): EntryProblem[] {
-  const open = routes.filter(({ isOpen }) => isOpen);
-  return open.length === 0
-    ? []
-    : [
-        {
-          code: "route.open_not_ready",
-          message: `Anybody can call these routes, and nothing limits yet how often: ${namesOf(open)}.`,
-          where: filesOf(open),
-          fix: 'take out from: "anyone", or run the app in development. An open route works in production once it has a limit.',
-        },
-      ];
 }
 
 const noteOn = (routes: readonly KnownRoute[], { message, ...note }: Omit<EntryProblem, "where">): EntryProblem[] =>
