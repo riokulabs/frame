@@ -1,5 +1,6 @@
-// Who gets the next free connection, when several companies want more than there are (RFC 64 rules 7 to 9). Each has a
+// Who gets the next free connection, when several companies want more than there are (RFC 64 rules 7 to 9 and 13 to 15). Each has a
 // queue of its own, and they take turns. Nothing here waits or knows a connection.
+import { Crowd, Evenness } from "./crowd.ts";
 
 /** Which queue somebody stands in. `isFurther`: they had a connection before, so work that has begun is finished first. */
 export interface Place {
@@ -7,6 +8,15 @@ export interface Place {
   readonly isFurther?: boolean;
   /** For how long the request has waited for something else before. It is part of the time after which it is refused. */
   readonly waitedMs?: number;
+  /** Called when it got no connection in its time, although the database answers. */
+  readonly onRefused?: (refused: Refused) => void;
+}
+
+export interface Refused {
+  /** It waited only for a short time, because so many wait. */
+  readonly isShort: boolean;
+  /** It is the fault of its own workspace, and not of all together. */
+  readonly takesTooMuch: boolean;
 }
 
 /** Every other queue is that of a workspace, with its ID as the name. */
@@ -29,9 +39,14 @@ interface Queue<Waiter> {
   /** Rises with each turn, over all queues. */
   lastTurn: number;
   askedAt: number;
+  readonly crowd: Crowd;
 }
 
 export interface FairQueue<Waiter> {
+  /** Whether whoever comes now waits only for a short time, because so many wait that they would hardly get a connection. */
+  isCrowded(place: Place): boolean;
+  /** Whether it is this queue that asks too much, and not all together. It is said to a workspace alone. */
+  takesTooMuch(queue: string): boolean;
   add(waiter: Waiter, place: Place): void;
   /** Whoever gives up. Nothing happens if it has had its turn. */
   remove(waiter: Waiter, place: Place): void;
@@ -46,6 +61,23 @@ export interface FairQueue<Waiter> {
   /** Takes out everybody who waits. */
   clear(): readonly Waiter[];
 }
+
+/** The one with the fewest connections, and of two the one whose last turn is longer ago. */
+function firstOf<Waiter>(queues: readonly Queue<Waiter>[]): Queue<Waiter> | undefined {
+  let best = queues[0];
+  for (const queue of queues) {
+    if (
+      best === undefined ||
+      queue.holds < best.holds ||
+      (queue.holds === best.holds && queue.lastTurn < best.lastTurn)
+    ) {
+      best = queue;
+    }
+  }
+  return best;
+}
+
+const isWorkspace = (name: string) => name !== ownWork.queue && !visitors.includes(name);
 
 export function fairQueue<Waiter>(max: number, now: () => number = () => performance.now()): FairQueue<Waiter> {
   /** The last fifth is for queues that have none. */
@@ -63,9 +95,12 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
     const queue = queues.get(name);
     return queue !== undefined && queue !== but && (queue.holds > 0 || sizeOf(queue) > 0);
   };
-  const isShared = (queue: Queue<Waiter>) => {
+  const hasOtherWorkspace = (queue: Queue<Waiter>) => {
     const other = last === queue ? before : last;
-    return (other !== undefined && now() - other.askedAt < sharingMs) || visitors.some((name) => isAtWork(name, queue));
+    return other !== undefined && now() - other.askedAt < sharingMs;
+  };
+  const isShared = (queue: Queue<Waiter>) => {
+    return hasOtherWorkspace(queue) || visitors.some((name) => isAtWork(name, queue));
   };
   const mayHave = (queue: Queue<Waiter>) => queue.holds === 0 || inUse < open || !isShared(queue);
 
@@ -82,40 +117,42 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   const asking = (name: string): Queue<Waiter> => {
     const queue = queues.get(name) ?? {
       ...{ further: new Set<Waiter>(), others: new Set<Waiter>(), holds: 0, lastTurn: 0 },
-      ...{ askedAt: 0 },
+      ...{ askedAt: 0, crowd: new Crowd() },
     };
     queues.delete(name);
     queues.set(name, queue);
     queue.askedAt = now();
-    if (last !== queue && name !== ownWork.queue && !visitors.includes(name)) {
+    if (last !== queue && isWorkspace(name)) {
       [last, before] = [queue, last];
     }
     forgetOld();
     return queue;
   };
+  const evenness = new Evenness(now());
   const changed = (queue: Queue<Waiter>) => {
+    queue.crowd.waiting(sizeOf(queue), now());
     if (sizeOf(queue) === 0) {
       withWaiters.delete(queue);
     } else {
       withWaiters.add(queue);
     }
   };
-  /** The one with the fewest connections, and of two the one whose last turn is longer ago. */
-  const nextQueue = () => {
-    let best: Queue<Waiter> | undefined;
-    for (const queue of withWaiters) {
-      const isBefore =
-        best === undefined ||
-        queue.holds < best.holds ||
-        (queue.holds === best.holds && queue.lastTurn < best.lastTurn);
-      if (isBefore && mayHave(queue)) {
-        best = queue;
-      }
-    }
-    return best;
-  };
+  const nextQueue = () => firstOf([...withWaiters].filter(mayHave));
 
   return {
+    isCrowded({ queue: name, isFurther = false }) {
+      const queue = queues.get(name);
+      const isIt = queue?.crowd.isCrowded(sizeOf(queue), now(), evenness.holds(now())) ?? false;
+      return isIt && !isFurther; // Work that has begun has its time.
+    },
+    takesTooMuch(name) {
+      const queue = queues.get(name);
+      if (queue === undefined || !isWorkspace(name) || !hasOtherWorkspace(queue)) {
+        return false;
+      }
+      const isAhead = [...withWaiters].some((other) => other !== queue && queue.holds > other.holds);
+      return queue.holds >= max / 2 || isAhead;
+    },
     add(waiter, { queue: name, isFurther = false }) {
       const queue = asking(name);
       (isFurther ? queue.further : queue.others).add(waiter);
@@ -139,6 +176,8 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
       turns += 1;
       queue.lastTurn = turns;
       queue.holds += 1;
+      queue.crowd.turn(now());
+      evenness.turn(now());
       inUse += 1;
       changed(queue);
       return waiter;

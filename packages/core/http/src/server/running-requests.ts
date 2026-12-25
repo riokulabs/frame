@@ -38,7 +38,11 @@ export class RunningRequest {
 
   /** For whoever gets no answer of the code any more. Only "busy" says that nothing was begun. */
   get codeIfOver(): string {
-    return this.actions.length > 0 || this.#mayHaveActedOutside ? unknown : "system.busy";
+    return this.mayHaveActed ? unknown : "system.busy";
+  }
+
+  get mayHaveActed(): boolean {
+    return this.actions.length > 0 || this.#mayHaveActedOutside;
   }
 
   /**

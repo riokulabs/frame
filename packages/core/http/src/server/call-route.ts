@@ -1,6 +1,6 @@
 // Lets a route of the app answer one request that passed the checks.
 import type { EdgeAnswer, Failure } from "@unpublished/contracts";
-import { checkAnswer, type Exchange, problemOf } from "../answer/answer.ts";
+import { checkAnswer, type Exchange, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
 import type { PassedToRoute, RouteOutcome, RouteRequest } from "../checks/checks.ts";
 import { BodyError, type BodyLimits, bodyOf } from "../request/request.ts";
 import { isGone } from "./call-edge.ts";
@@ -10,6 +10,7 @@ interface RouteOptions {
   readonly limits: BodyLimits;
   readonly signInCookies: readonly string[];
   readonly senderOf: (exchange: Exchange) => string;
+  readonly whyRefused?: WhyRefused | undefined;
 }
 
 export async function callRoute<Asker>(
@@ -24,7 +25,10 @@ export async function callRoute<Asker>(
   const rules = { signInCookies, added, routes: [] };
   const check = (answer: EdgeAnswer) => checkAnswer(answer, rules);
   const refuse = (failure: Failure, headers = {}) => {
-    const problem = problemOf(failure, { request: number });
+    const problem = problemOf(withReason(failure, options.whyRefused, running.mayHaveActed), {
+      request: number,
+      everyActionHadKey: running.everyActionHadKey,
+    });
     return exchange.send(check({ ...problem, headers: { ...headers, ...problem.headers } }));
   };
   let outcome: RouteOutcome | undefined;

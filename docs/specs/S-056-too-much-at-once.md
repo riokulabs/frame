@@ -32,14 +32,16 @@ Acceptance criteria:
   also when Acme and strangers have all of them. While anybody of another workspace waits, no more than half of the places go to Acme. What runs already is not
   broken off
 - Given another workspace waits, and Acme has half of the places or more places than that one, when a request of Acme has waited for 2 seconds, then it fails
-  with `limit.exceeded`
+  with `limit.exceeded`. If so many wait that a new one would hardly get a place in that time, it waits for 0.2 seconds at most
 - Given Ben makes ten tokens and uses all of them, when they ask, then each has its own limit, and together they get no more places than
   Acme
 - Given thousands of requests come from nobody who is signed in, when Tom works, then they count together like one workspace, and take
   no more places than one. Somebody who is signed in and no member of Acme counts among them, and never towards Acme
 - Given they carry invented tokens, when they come, then Tom, with a genuine one, works on as in the first criterion. Whether the app ever gave out a token is
   known before its request waits for a place, and without asking the database. One that it gave out counts for its workspace and as a caller with
-  the limit of one, also when it has ended
+  the limit of one. When it has ended, it counts so only until a server knows that
+- Given somebody whom a server does not know yet signs in or comes with a sign-in, when many strangers wait, then they stand in a line of their own beside the
+  strangers, and get in
 - Given more comes from all workspaces together than the app can do, when a request of a workspace that is not held back as above has waited for 2 seconds, then
   it fails with `system.busy`, and the app goes on answering others. A question whether the server is alive is always answered
 
@@ -50,7 +52,7 @@ As an app developer, I can let my program wait for the right time, so that it do
 Acceptance criteria:
 
 - Given Sync sent 600 requests within a minute, when it sends another one, then it fails with `limit.exceeded`. The error names the limit,
-  the value allowed, and in how many seconds to ask again
+  the value allowed, and in how many seconds to ask again. For `core.turns` it names no value, because that depends on who else is there
 - Given it waits that long, when it asks again, then it is not refused by this limit, unless it sent others meanwhile
 - Given a request is refused, when that happens, then no code of the action and no hook ran, nothing is saved, and its repeat key is not
   used up
