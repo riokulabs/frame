@@ -130,9 +130,10 @@ type Reading = Omit<RouteRun, "request" | "asRole">;
 export const readingFor = ({ isOpen }: FoundRoute["route"], run: Reading) =>
   readingWith(isOpen ? undefined : run.caller?.data, run);
 
-function readingWith(
+/** Without anything to read with, each question is refused. */
+export function readingWith(
   read: ReadAccess | undefined,
-  { collections, life, services }: Reading,
+  { collections, life, services }: Pick<RouteRun, "collections" | "life" | "services">,
 ): { readonly data: object; readonly use: UseService } {
   const asked = askedIn(life);
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));

@@ -192,7 +192,8 @@ export type Description =
       readonly ok: true;
       readonly offers: readonly string[]; // actions, and `<collection>.read`
       readonly documents: Readonly<Record<string, string>>; // name and JSON
-      readonly routes: readonly string[]; // in place of `routes` of RFC 36
+      // Each address that it answers, such as "GET /api/v1/tickets/{id}". `offers` is its name in the list above, if it has one.
+      readonly routes: readonly { readonly address: string; readonly offers?: string }[]; // in place of `routes` of RFC 36
     }
   | {
       readonly ok: false;
@@ -294,3 +295,4 @@ With a database, once on each: the same action over REST and from code gives the
 - 2026-12-23, rule 16: the example has the quotes that the server gives.
 - 2026-12-23, rules 40 to 43: how filters, `select`, `sort` and `where` stand in the description. Nothing said it, and two ways would have given two clients.
 - 2026-12-23, by RFC 50, rule 5: the address of the members.
+- 2026-12-25, by RFC 58: `routes` says the method of each address and what stands behind it.

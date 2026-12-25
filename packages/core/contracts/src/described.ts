@@ -27,6 +27,14 @@ export interface Described {
   readonly settings: Readonly<Record<string, unknown>>;
 }
 
+/** One address of an edge. */
+export interface DescribedRoute {
+  /** The method and the whole address, such as "GET /api/v1/tickets/{id}". */
+  readonly address: string;
+  /** What stands behind it, by its name in the list `offers`. Absent for one that is neither, such as a document. */
+  readonly offers?: string;
+}
+
 export type Description =
   | {
       readonly ok: true;
@@ -34,8 +42,8 @@ export type Description =
       readonly offers: readonly string[];
       /** The JSON of each document, by its name. */
       readonly documents: Readonly<Record<string, string>>;
-      /** The patterns of its addresses, for the log. */
-      readonly routes: readonly string[];
+      /** Every address that it answers. An app can change these. */
+      readonly routes: readonly DescribedRoute[];
     }
   | {
       readonly ok: false;
