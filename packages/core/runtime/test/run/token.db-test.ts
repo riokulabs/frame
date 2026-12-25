@@ -172,7 +172,7 @@ test("(S) S-061.3 50 requests at once with one token: each is answered, with the
 });
 
 test("(S) somebody whom only openApp knows is nobody for an app that runs on the same database", async (t) => {
-  const { opened, ask, workspace } = await desk(t);
+  const { opened, ask, change, workspace } = await desk(t);
   const { principalsOf } = roleStore;
   const own = await openApp(opened.app, { database: opened.database, principalsOf, report: () => {} });
   atEnd(t, () => own.close());
@@ -193,4 +193,17 @@ test("(S) somebody whom only openApp knows is nobody for an app that runs on the
   assert.equal((await own.fetch(same(), by)).status, 200);
   assert.equal((await own.fetch(same(), { ...by, workspaceId: randomUUIDv7() })).status, 401);
   await assert.rejects(own.fetch(new Request(address), { ...by, member: randomUUIDv7() }), TypeError);
+
+  // Only the user comes from `openApp`. Whether that is still a member, the app asks its database each time.
+  const inactive = ({ build, run: save }: Session) =>
+    save(
+      build
+        .updateTable("sys_member")
+        .set({ state: "inactive" })
+        .where("workspace_id", "=", workspace)
+        .where("id", "=", member),
+    );
+  await change(inactive);
+  const after = await own.fetch(new Request(address), { ...by, member });
+  assert.deepEqual([after.status, ((await after.json()) as { code: string }).code], [404, "workspace.not_found"]);
 });
