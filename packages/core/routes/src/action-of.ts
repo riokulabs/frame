@@ -29,12 +29,15 @@ export function actionOf(entry: RegistryEntry<RouteDefinition>): readonly Regist
   return [{ ...entry, kind: "action", name, definition }];
 }
 
+/** Such a body goes to the code of the route, and is no part of what the action checks. */
+const isUnchecked = (fields: unknown) => isPlain(fields) && "isUnchecked" in fields;
+
 /** All three parts together. A part of the address that the route does not describe is a text. */
 function inputOf({ name, definition }: RegistryEntry<RouteDefinition>, written: ReadonlyMap<string, unknown>): object {
   const read = readRouteAddress(name, definition.kind === "replace");
   const placeholders = "address" in read ? placeholdersOf(read.address.parts) : [];
   return Object.assign(
     Object.fromEntries(placeholders.map((one) => [one, text({ required: true })])),
-    ...parts.map((part) => written.get(part)).filter((fields) => isPlain(fields)),
+    ...parts.map((part) => written.get(part)).filter((fields) => isPlain(fields) && !isUnchecked(fields)),
   );
 }

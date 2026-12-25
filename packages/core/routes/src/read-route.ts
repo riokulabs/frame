@@ -22,6 +22,7 @@ import {
 import { type AddressResult, placeholdersOf, type RouteAddress, readingMethods, readRouteAddress } from "./address.ts";
 import type { InputForm, InputPlace, QueryRules } from "./input.ts";
 import { limitForm, type RequestLimit, readRequestLimit } from "./limits/limits.ts";
+import { isSignedBy, type KnownSigned, ofMessage, readSigned } from "./signed/signed.ts";
 
 /** The merged schema of the app. */
 export type RoutedModel = Parameters<typeof makeCatalog>[0];
@@ -35,6 +36,8 @@ export interface KnownRoute {
   readonly isOpen: boolean;
   /** It stands in the place of a route of a plugin. */
   readonly replaces?: true;
+  /** An open one for messages that somebody has signed. */
+  readonly signed?: KnownSigned;
   /** An open one that hears which member of the company is signed in. */
   readonly asksWho: boolean;
   /** Only members with one of these. Without it, every member. */
@@ -74,7 +77,16 @@ function isText(value: unknown): value is string {
 
 export const limitText: Form = { expected: limitForm, fits: (value) => readRequestLimit(value) !== undefined };
 const forms = {
-  from: { expected: '"anyone", or leave it out: then only members may call it', fits: (value) => value === "anyone" },
+  from: {
+    expected: '"anyone" or what signed gives, or leave it out: then only members may call it',
+    fits: (value) => value === "anyone" || isSignedBy(value),
+  },
+  ignore: ofMessage("a function that says whether nobody needs this message"),
+  workspace: ofMessage("a function that gives the ID of the company"),
+  once: {
+    expected: "a function that gives the ID of the message, or false",
+    fits: (value) => value === false || typeof value === "function",
+  },
   roles: roleNames,
   limit: limitText,
   who: {
@@ -128,7 +140,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
   const formOf = (part: InputPlace): InputForm | undefined => {
     const value = good.get(part);
     if (value === undefined || isSchema(value)) {
-      return value && { schema: value };
+      return value && { schema: value, ...("isUnchecked" in value && { isUnchecked: true }) };
     }
     const fields = readFields(report, "input", at(part), value as object);
     checkFields({ input: fields, output: new Map(), report }, model);
@@ -143,6 +155,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
   const [params, query, body] = [formOf("params"), formOf("query"), formOf("body")];
   const isOpen = good.has("from");
   const asWritten = { report, address, good, at, parts: { params, query, body } };
+  const signed = readSigned({ ...asWritten, body });
   checkParts(asWritten);
   checkChange(asWritten);
   checkNamesRecords(asWritten);
@@ -163,6 +176,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     file,
     address,
     isOpen,
+    ...(signed && { signed }),
     asksWho: good.has("who"),
     ...inPlaceOf(entry),
     ...(roles && { roles: [...roles] }),
@@ -177,7 +191,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
   return { route };
 }
 
-interface Change {
+export interface WrittenRoute {
   readonly report: Report;
   readonly address: RouteAddress | undefined;
   readonly good: ReadonlyMap<string, unknown>;
@@ -186,7 +200,7 @@ interface Change {
 }
 
 /** What cannot stand beside each other. */
-function checkParts({ report, address, good, at, parts: { query } }: Change): void {
+function checkParts({ report, address, good, at, parts: { query } }: WrittenRoute): void {
   if (good.has("body") && address?.method === "GET") {
     report.refuse(at("body"), "stands at a route with GET, which has none", "take it out, or use QUERY or POST");
   }
@@ -201,7 +215,7 @@ function checkParts({ report, address, good, at, parts: { query } }: Change): vo
 }
 
 /** What only a route that changes records can have, and what such a route cannot be. */
-function checkChange({ report, address, good, at, parts }: Change): void {
+function checkChange({ report, address, good, at, parts }: WrittenRoute): void {
   if (!good.has("writes")) {
     for (const part of (["action", "calls", "emits", "later"] as const).filter((name) => good.has(name))) {
       report.refuse(
@@ -215,7 +229,7 @@ function checkChange({ report, address, good, at, parts }: Change): void {
   if (!good.has("action")) {
     report.refuse(at("action"), "is missing", 'give the change a name, such as action: "invoice.send". Roles use it');
   }
-  if (good.has("from")) {
+  if (good.get("from") === "anyone") {
     report.refuse(
       at("writes"),
       "stands at a route that is open to anybody",
@@ -233,7 +247,7 @@ function checkChange({ report, address, good, at, parts }: Change): void {
  * A record that the caller names has to be there for the caller too, and only `id()` says that something names one. So
  * everything that comes in has to be described. Otherwise the role would read what is hidden from them, without a word.
  */
-function checkNamesRecords({ report, address, good, at, parts }: Change): void {
+function checkNamesRecords({ report, address, good, at, parts }: WrittenRoute): void {
   if (!good.has("runsAs") || good.has("writes") || good.has("from")) {
     return; // An action has the same checks of its own, and an open route has no caller.
   }
@@ -252,18 +266,26 @@ function checkNamesRecords({ report, address, good, at, parts }: Change): void {
   }
 }
 
+/** Nothing for a schema of another library. A body that nobody checks is no part of the action. */
+function fieldNamesOf(form: InputForm = { fields: {} }): readonly string[] | undefined {
+  if ("fields" in form) {
+    return Object.keys(form.fields);
+  }
+  return form.isUnchecked ? [] : undefined;
+}
+
 /** All parts together are the input of the action, so a name can stand in one of them. */
-function checkNames({ report, address, at, parts }: Omit<Change, "good">): void {
+function checkNames({ report, address, at, parts }: Omit<WrittenRoute, "good">): void {
   const known = new Map<string, InputPlace>();
   for (const place of ["params", "query", "body"] as const) {
-    const form = parts[place] ?? { fields: {} };
-    if ("schema" in form) {
+    const fields = fieldNamesOf(parts[place]);
+    if (fields === undefined) {
       const fix = "write the fields with the types of the framework, such as string()";
       report.refuse(at(place), "is a schema of another library, and that cannot stand beside writes yet", fix);
       continue;
     }
     const inAddress = place === "params" && address ? placeholdersOf(address.parts) : [];
-    const names = [...new Set([...Object.keys(form.fields), ...inAddress])];
+    const names = [...new Set([...fields, ...inAddress])];
     for (const name of names) {
       const other = known.get(name);
       if (other !== undefined) {

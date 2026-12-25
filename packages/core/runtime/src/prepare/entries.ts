@@ -8,6 +8,7 @@ import {
   type LoadedApp,
   pluginKinds,
   type RegistryEntry,
+  type RouteDefinition,
   type ServiceDefinition,
   type SingletonDefinition,
   serviceKind,
@@ -45,6 +46,8 @@ export type EntriesResult =
   | { readonly ok: true; readonly entries: PreparedEntries; readonly notes: readonly EntryProblem[] }
   | { readonly ok: false; readonly problems: readonly EntryProblem[] };
 
+export const routesIn = (entries: readonly RegistryEntry[]): readonly RegistryEntry<RouteDefinition>[] =>
+  entries.filter((entry): entry is RegistryEntry<RouteDefinition> => entry.kind === routeKind.kind);
 export const singletonsIn = (entries: readonly RegistryEntry[]): readonly RegistryEntry<SingletonDefinition>[] =>
   entries.filter((entry): entry is RegistryEntry<SingletonDefinition> => entry.kind === singletonKind.kind);
 
@@ -74,8 +77,9 @@ export function entriesOf({ model, own, app, catalog, mode, ruleOf, secrets }: E
     changes: catalog === undefined || problems.length > 0 ? [] : (own.entries.filter(isChange) as RoutedApp["changes"]),
     actions: catalog?.actions.catalog ?? [],
     mode,
-    isAllowed: (action) =>
-      ruleOf === undefined || roles.some((role) => !ruleOf([{ kind: "system", roles: [role] }], action).never),
+    isAllowed: (action, only) =>
+      ruleOf === undefined ||
+      (only === undefined ? roles : [only]).some((role) => !ruleOf([{ kind: "system", roles: [role] }], action).never),
   };
   // What follows from an entry is found again here.
   const entries = own.entries.filter((entry) => !entry.isDerived && kinds.some((one) => one.kind === entry.kind));

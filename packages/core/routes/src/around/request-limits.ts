@@ -88,7 +88,7 @@ async function savedRepeat({ found, run, rights }: LimitedRun): Promise<RouteAns
   }
   try {
     await rights();
-    return await savedChange(route.action, caller.changes, await checkedInputs(found, request));
+    return await savedChange(route, route.action, caller.changes, await checkedInputs(found, request));
   } catch (error) {
     if (error instanceof RouteRefusal) {
       return undefined;

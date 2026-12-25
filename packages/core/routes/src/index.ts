@@ -23,3 +23,4 @@ export { type RoutedApp, routeKind } from "./route-kind.ts";
 export type { FoundRoute, Router, WrongMethod } from "./router.ts";
 export type { RouteChanges } from "./run-change.ts";
 export { type ReceivedByRoute, type RequestLife, type RoleRights, type RouteCaller, runRoute } from "./run-route.ts";
+export { type MessageContext, type MessageId, secretNamedBy, type WhyNotSigned } from "./signed/signed.ts";

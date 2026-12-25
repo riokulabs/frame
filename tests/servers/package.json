@@ -1,0 +1,17 @@
+{
+  "name": "@unpublished/server-tests",
+  "private": true,
+  "description": "An app inside Hono, Express and Next.js. Only test:servers installs this.",
+  "type": "module",
+  "devDependencies": {
+    "@hono/node-server": "2.1.13",
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.12",
+    "express": "5.3.0",
+    "hono": "5.0.3",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2"
+  }
+}

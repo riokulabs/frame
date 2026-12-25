@@ -18,6 +18,7 @@ import { makeCountedSender, proxiesOf, watchProxies } from "../request/request.t
 import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
 import { type Answered, type CallOptions, type Edge, type EdgeFault, isGone, makeCallEdge } from "./call-edge.ts";
 import { callRoute } from "./call-route.ts";
+import { makeTurns } from "./connection-turns.ts";
 import { makeFetch, type RequestFrom } from "./fetch.ts";
 import { type ListenProblem, listen } from "./listen.ts";
 import { type AppListener, makeListener } from "./listener.ts";
@@ -47,6 +48,8 @@ const defaults = {
   body: 10_000,
   /** Until a connection is closed whose body was not read to the end. */
   closing: 2_000,
+  /** Until a connection is cut on which a request with a body waits for the answer before it. */
+  waiting: 10_000,
   /** Until a request without an answer is broken off. */
   answer: 30_000,
   /** Until an answer is cut of which the other side takes nothing. Shorter, it would hit an ordinary phone with a bad line. */
@@ -241,6 +244,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
       around({ number: running.number, signal: exchange.signal, closed: exchange.closed }, () => respond(running)),
     );
   }
+  const takeTurn = makeTurns({ waiting: limits.waiting, isStopping: () => isStopping });
   const servers: Server[] = [];
   const closesAtOnce = () => inDevelopment || !isRunning || servers.length === 0;
   const onClosed = () => {
@@ -251,7 +255,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     ...(link && { window: link.window() }),
     fetch: makeFetch({ begin, report, taking: limits.taking }),
     listener: makeListener({
-      ...{ begin, limits },
+      ...{ begin, takeTurn, limits },
       hasAddress: makeHasAddress({
         ...{ edges: options.edges, workspaces: core.workspaces, hasLink: link !== undefined },
         signInAddresses: signingIn?.addresses ?? [],
@@ -265,7 +269,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
         port: core.port,
         inDevelopment,
         answer(incoming, response) {
-          begin(new ConnectionExchange(incoming, response, limits));
+          takeTurn(incoming, response, () => begin(new ConnectionExchange(incoming, response, limits)));
         },
         onConnection: (socket) => sockets.add(socket.once("close", () => sockets.delete(socket))),
         onError: (error) => report({ event: "system.unexpected", error }),

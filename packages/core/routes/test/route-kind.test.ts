@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { id, money, type RouteDefinition, route, type StandardSchema, string, text } from "@unpublished/contracts";
+import {
+  id,
+  money,
+  type RouteDefinition,
+  route,
+  type Secret,
+  type StandardSchema,
+  signature,
+  signed,
+  standardWebhooks,
+  string,
+  text,
+  unchecked,
+} from "@unpublished/contracts";
 import { routeKind } from "@unpublished/routes";
 import { app, entriesFor } from "./support/routed-app.ts";
 
@@ -140,6 +153,58 @@ test("(S) a route runs as a role that the app defines, never as an owner or as t
     ["route.invalid", "body is a schema of another library, and nobody knows which records it names."],
   ]);
   assert.deepEqual(messagesOf(route("GET /x/:page", { from: "anyone", runsAs: "accountant", handle })), []);
+});
+
+test("(S) a signed route that could pay twice, or whose secret is no key, does not start, and no text shows the secret", () => {
+  const from = signed(standardWebhooks, { secret: "env:SECRET" });
+  const change = { from, writes: ["project"], action: "project.pay", runsAs: "accountant", once: () => "1", handle };
+  const wrong: [code: object, ...messages: string[]][] = [
+    [{ ...change, once: undefined }, "once is missing. Senders send a message again if they get no answer."],
+    [
+      { from, once: () => "1", handle },
+      "once is only for a route that changes records. The ID is saved with the change.",
+    ],
+    [{ ...change, runsAs: undefined }, "runsAs is missing. Nobody is signed in who could have a right."],
+    [
+      { ...change, from: signed(standardWebhooks, { secret: "whsec_hunter2" as "env:X" }) },
+      "The route POST /x does not name the place of its secret.",
+    ],
+    [
+      { ...change, from: signed(signature({ header: "x", encoding: "hex", signs: "v0" }), { secret: "env:SECRET" }) },
+      'from has a signature whose "signs" does not have {body} once.',
+    ],
+    [{ from: "anyone", ignore: () => true, handle }, "ignore is only for signed messages."],
+    [{ from: "anyone", body: unchecked(), handle }, "body is unchecked, and anybody could have written it."],
+  ];
+  for (const [code, ...messages] of wrong) {
+    const asWritten = Object.fromEntries(Object.entries(code).filter(([, value]) => value !== undefined));
+    const found = problemsOf([written("POST /x", asWritten)]);
+    assert.deepEqual(
+      found.map(({ message }) => message),
+      messages,
+    );
+    assert.doesNotMatch(JSON.stringify(found), /hunter2/u);
+  }
+  const signedRoute = written("POST /x", change);
+  assert.deepEqual(
+    problemsOf([signedRoute], { isAllowed: () => false }).map(({ message }) => message),
+    ['The role "accountant" may not do project.pay, so the route POST /x could change nothing.'],
+  );
+  const secretOf = (text: string) =>
+    new Map([["env:SECRET", { ok: true, secret: { reveal: () => text } as Secret } as const]]);
+  const [weak, ...others] = problemsOf([signedRoute], { secrets: secretOf("whsec_hunter2") });
+  assert.deepEqual(
+    [weak?.message, others],
+    ["The secret of the route POST /x cannot be used: it cannot be a key for this signature.", []],
+  );
+  const missing = new Map([
+    ["env:SECRET", { ok: false, reason: "there is no such variable", fix: "set env:SECRET." } as const],
+  ]);
+  assert.deepEqual(
+    problemsOf([signedRoute], { secrets: missing }).map(({ message, fix }) => [message, fix]),
+    [["The secret of the route POST /x cannot be used: there is no such variable.", "set env:SECRET."]],
+  );
+  assert.deepEqual(problemsOf([signedRoute], { secrets: secretOf("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw") }), []);
 });
 
 test("a route that changes records says what it changes and how that is called, and nothing can be read in two ways", () => {

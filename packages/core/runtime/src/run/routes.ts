@@ -24,7 +24,9 @@ import {
 import {
   aroundKind,
   type FoundRoute,
+  type KnownRoute,
   type KnownRule,
+  type MessageId,
   makeRequestCounts,
   type RequestLife,
   type RoleRights,
@@ -35,6 +37,7 @@ import {
   routeKind,
   runWithRules,
   UnsendableAnswer,
+  type WhyNotSigned,
 } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { tablesFor } from "../open/open.ts";
@@ -43,6 +46,7 @@ import { countedAs } from "./counted-caller.ts";
 import { failureOf } from "./edge-context.ts";
 import { loggedRoute } from "./logged-route.ts";
 import type { OpenedDatabase } from "./open.ts";
+import { asCompany } from "./queues.ts";
 import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
 import { nameRequest, perRequest } from "./request-context.ts";
@@ -81,6 +85,7 @@ export function findRouteIn(
   const keepingIgnored = onceForEach(options.warn);
   const counts = makeRequestCounts(() => performance.now());
   const recordsFor = open === undefined || app.database === undefined ? undefined : recordsOn(app, open);
+  const keys = new Map(router.routes.map((route) => [route, keyOf(route, app.secrets)]));
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
   return (method, path) => {
     const found = router.find(method, path);
@@ -99,12 +104,33 @@ export function findRouteIn(
           ruleInLog: (rule) => loggedRoute(rule, app.app),
           counts,
           nameInLog: loggedRoute(found.route, app.app),
+          key: keys.get(found.route),
           records: recordsFor?.(),
         }),
     };
   };
 }
 
+/** The start has looked whether there is one, and whether it can be a key. */
+function keyOf({ signed }: KnownRoute, secrets: PreparedApp["secrets"]): Uint8Array | undefined {
+  const found = signed && secrets.get(signed.secret);
+  return found?.ok ? signed?.scheme.keyFrom(found.secret.reveal()) : undefined;
+}
+
+const refusedMessage: Readonly<Record<WhyNotSigned, KnownCause>> = {
+  missing: {
+    what: "refused a message without a signature, or with one of another form",
+    fix: "look whether the scheme in signed is the one of this sender. Anybody can send such a message.",
+  },
+  wrong: {
+    what: "refused a message whose signature is wrong",
+    fix: "look whether the secret is the one that the sender has. Anybody can send such a message.",
+  },
+  "too old": {
+    what: "refused a message whose signature is right, and more than 5 minutes old or ahead",
+    fix: "look whether the clock of this server is right. Otherwise somebody sent an old message again.",
+  },
+};
 export const lateCause: KnownCause = {
   what: "asked for records after its answer, so nothing came back",
   fix: "write await before each question to data. Never keep data for another request.",
@@ -148,13 +174,15 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
   readonly ruleInLog: (rule: KnownRule) => string;
   readonly collections: readonly string[];
   readonly nameInLog: string;
+  /** For signed messages. */
+  readonly key: Uint8Array | undefined;
   /** Absent for an app without a database. It has no members, so only open routes get as far as this. */
   readonly records: RequestRecords | undefined;
 }
 
 function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
   const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
-  const { show, report, runsOn } = options;
+  const { show, report, key, runsOn } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
@@ -181,11 +209,12 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
         }
         return request.run(action, begin);
       };
+      const sent = { ...request, run: runUntilLeft };
       const caller = member &&
         records &&
         runner && {
           ...callerOf(member, records),
-          changes: changesOf(runner, member, records, { ...request, run: runUntilLeft }),
+          changes: changesOf(runner, member, records, sent),
         };
       const run = () =>
         runWithRules(found, {
@@ -198,7 +227,11 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
           counts,
           who: () => countedAs(member?.asker, () => request.sender()),
           ...(caller && { caller, workspace: member.workspaceId }),
-          asRole: (role) => rightsOf(role, { records, request, ...(!found.route.isOpen && { member }) }),
+          asRole: (role, company) =>
+            rightsOf(role, { records, request, company, ...(!found.route.isOpen && { member }) }),
+          ...(key && { messages: messageContextFor(found, key, { records, request: sent, runner }) }),
+          messageRefused: (why) =>
+            report({ route: nameInLog, error: show(new Error("refused")), known: refusedMessage[why] }),
           now: new Date().toISOString(),
           statusOf: (code) => statusOf(code).status,
           failed(error, rule) {
@@ -258,9 +291,11 @@ function changesOf(
   runner: Runner,
   { workspaceId, asker }: RouteMember<Asker>,
   records: RequestRecords,
-  { repeatKey: key, check, run }: Pick<RouteRequest, "repeatKey" | "check" | "run">,
+  { repeatKey, check, run }: Pick<RouteRequest, "repeatKey" | "check" | "run">,
+  once?: MessageId,
 ): RouteChanges {
-  const from = { workspaceId, asker, cause: "request" } as const;
+  const from = { workspaceId, asker, cause: "request", ...(once && { once: once.keptFor }) } as const;
+  const key = once?.id ?? repeatKey;
   // The right, the key and the named records are asked for in the transaction that the request has already.
   const before = records.beforehand(records.store, { workspaceId, asker });
   return {
@@ -273,26 +308,63 @@ function changesOf(
       return saved?.ok ? run(action, async () => saved) : saved;
     },
     isRepeatable: key !== undefined,
+    keepsStatusAlone: once !== undefined,
     check,
+  };
+}
+
+/** The one that the address names. An unknown one looks like a record that is not there. */
+async function companyIn(request: Pick<RouteRequest, "workspace">): Promise<string> {
+  const named = await request.workspace();
+  if (!named.ok) {
+    throw new RouteRefusal({ code: named.code === "workspace.not_found" ? "data.not_found" : named.code });
+  }
+  return named.workspaceId;
+}
+
+interface MessageContextIn {
+  readonly records: RequestRecords | undefined;
+  readonly request: RouteRequest;
+  readonly runner: Runner | undefined;
+}
+function messageContextFor({ route }: FoundRoute, key: Uint8Array, { records, request, runner }: MessageContextIn) {
+  return {
+    ...{ key, now: Date.now() },
+    async companyOf(id?: string) {
+      if (records === undefined && id === undefined) {
+        return undefined;
+      }
+      const company = await asCompany(() => companyIn(request));
+      if (id !== undefined && id !== company) {
+        // The address is not signed, so a message for one company never counts for another one.
+        throw new RouteRefusal({ code: "data.not_found" });
+      }
+      return company;
+    },
+    changesIn(workspaceId: string, once: MessageId | undefined): RouteChanges {
+      if (runner === undefined || records === undefined || route.runsAs === undefined) {
+        throw new TypeError("A route that changes records has a role, and its app a database.");
+      }
+      const asker = { kind: "system", role: route.runsAs } as const;
+      const { repeatKey: _, ...sent } = request; // Whoever sends a message has no keys of a member.
+      return changesOf(runner, { workspaceId, asker }, records, sent, once);
+    },
   };
 }
 
 interface RoleIn {
   readonly records: RequestRecords | undefined;
   readonly request: Pick<RouteRequest, "workspace">;
+  /** The one of a signed message. */
+  readonly company?: string | undefined;
   /** Whoever calls a route for members. Of an open one, who is signed in gives no rights. */
   readonly member?: RouteMember<Asker> | undefined;
 }
-async function rightsOf(role: string, { records, request, member }: RoleIn): Promise<RoleRights> {
+async function rightsOf(role: string, { records, request, member, company }: RoleIn): Promise<RoleRights> {
   if (records === undefined) {
     throw new RouteRefusal({ code: "data.not_found" }); // An app without a database has no records.
   }
-  const named = member ? { ok: true as const, ...member } : await request.workspace();
-  if (!named.ok) {
-    // An unknown company looks like a record that is not there.
-    throw new RouteRefusal({ code: named.code === "workspace.not_found" ? "data.not_found" : named.code });
-  }
-  const { workspaceId } = named;
+  const workspaceId = member?.workspaceId ?? company ?? (await companyIn(request));
   const ofRole = [{ kind: "system", roles: [role] }] as const;
   return {
     data: readingAs(workspaceId, async () => ofRole, records),
