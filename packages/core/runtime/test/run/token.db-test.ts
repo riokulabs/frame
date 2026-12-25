@@ -16,7 +16,25 @@ const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
 const tickets = "/api/v1/tickets";
 const files = {
   "package.json": { type: "module", version: "2027.1.3" },
-  "app.config.json": { app: "helpdesk", plugins: ["@unpublished/edge-rest"] },
+  "app.config.json": {
+    app: "helpdesk",
+    plugins: ["@unpublished/edge-rest", "notes"],
+    mayUse: { notes: ["ticket.read"] },
+  },
+  "node_modules/notes/package.json": { type: "module" },
+  "node_modules/notes/plugin.manifest.json": {
+    ...{ format: 1, key: "notes", module: "./index.js", routes: [{ name: "GET /twice" }] },
+    runsAs: { role: "notes.system", grants: ["ticket.read"] },
+  },
+  "node_modules/notes/index.js": `import { definePlugin, route } from "@unpublished/sdk";
+    const names = ({ ticket }) => ticket.find({}).then(({ records }) => records.map(({ name }) => name), ({ code }) => code);
+    export default definePlugin({ key: "notes", contributes: [route("GET /twice", { async handle({ data }) {
+      const first = await names(data);
+      const told = new Promise((goOn) => process.once("goOn", goOn));
+      console.log("waiting");
+      await told;
+      return [first, await names(data)];
+    } })] });`,
   "routes/refund.ts": `import { route } from "@unpublished/sdk";
     export const refund = route("POST /refund", { roles: ["agent"], handle: () => true });`,
   "access/attributes.ts": `import { defineAttribute } from "@unpublished/sdk";
@@ -147,6 +165,36 @@ test("(S) RFC 39 rule 6: each reason has its code, and nothing is saved", async 
   const elsewhere = await make(await joined(database, birch, ana, "agent"), "everything", birch);
   assert.deepEqual(codeOf(await create(elsewhere.secret)), [404, "workspace.not_found"]);
   assert.deepEqual((await rows()).tickets, []);
+});
+
+test("(S) whoever loses their access during a request reads nothing more through a plugin that may read it", async (t) => {
+  const { send, ask, make, workspace, database, change, tell, said, other } = await desk(t);
+  const [anaId, tomId] = [
+    await joined(database, workspace, ana, "agent"),
+    await joined(database, workspace, tom, "agent"),
+  ];
+  const { id, secret } = await make(anaId);
+  assert.equal((await ask(secret, "POST", tickets, { body: { name: "Door" } })).status, 201);
+
+  const byToken = ask(secret, "GET", "/twice");
+  await other.said("waiting\n");
+  assert.equal((await send("POST", "/api/v1/core/token/stop", { as: ana, body: { token: id } })).status, 204);
+  other.tell("goOn");
+  assert.deepEqual((await byToken).json, [["Door"], "access.denied"]);
+
+  const byMember = send("GET", "/twice", { as: tom });
+  await said("waiting\n");
+  await change(({ build, run: write, workspaceId }) =>
+    write(
+      build
+        .updateTable("sys_member")
+        .set({ state: "inactive" })
+        .where("workspace_id", "=", workspaceId)
+        .where("id", "=", tomId),
+    ),
+  );
+  tell("goOn");
+  assert.deepEqual((await byMember).json, [["Door"], "access.denied"]);
 });
 
 test("(S) S-061.3 50 requests at once with one token: each is answered, with the tickets of their teams alone", async (t) => {
