@@ -54,9 +54,10 @@ export async function ask(
   const ignored: KnownRule[] = [];
   const run: RuledRun = {
     request: { query: [], beginOutside: () => {}, hasBody: async () => false, json: none },
-    life: Object.assign(life, { askedLate: none }),
+    life: Object.assign(life, { heldForGood: () => {}, askedLate: none }),
     collections: [],
     services: noServices,
+    asRole: none,
     rules: aroundKind.prepare(entries, app).around(found.route),
     ...(!found.route.isOpen && { caller, workspace: "w1" }),
     counts: makeRequestCounts(() => 0),

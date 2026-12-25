@@ -1,6 +1,6 @@
 // The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
 import type { Asker } from "@unpublished/access";
-import { CallFailed, type Runner } from "@unpublished/actions";
+import { CallFailed, missingFrom, namesIn, type Runner, readBy } from "@unpublished/actions";
 import {
   type AppServices,
   type EntryProblem,
@@ -12,7 +12,7 @@ import {
   safeValue,
   serviceKind,
 } from "@unpublished/contracts";
-import { makeRecordStore } from "@unpublished/data";
+import { type BearersIn, DataError, makeRecordStore } from "@unpublished/data";
 import {
   type FindRoute,
   RefusedAnswer,
@@ -28,6 +28,7 @@ import {
   type KnownRule,
   makeRequestCounts,
   type RequestLife,
+  type RoleRights,
   type RouteCaller,
   type RouteChanges,
   RouteRefusal,
@@ -47,6 +48,7 @@ import { reached } from "./reached.ts";
 import type { KnownCause } from "./reporter.ts";
 import { nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
+import { duringRequest, holdForGood, type RunsOn } from "./request-place.ts";
 
 export interface RouteFailure {
   /** As the log names it. */
@@ -57,6 +59,8 @@ export interface RouteFailure {
   readonly known?: KnownCause;
 }
 export interface RouteOptions {
+  /** Its code still runs 30 seconds after the end of the answer. */
+  readonly runsOn: (whose: RunsOn) => void;
   /** Something that its author should know, in development. */
   readonly warn: (warning: EntryProblem) => void;
   readonly show: (error: unknown) => ShownError;
@@ -108,7 +112,7 @@ const askedLate: KnownCause = {
 };
 const readsWithoutRights: KnownCause = {
   what: "is open to anybody and asked for records, but nobody's rights count there",
-  fix: "add runsAs with a role that may read them, once a route can have one. Or let only members in.",
+  fix: "add runsAs with a role that may read them, or let only members in.",
 };
 
 /** Otherwise each request would say it again. */
@@ -152,13 +156,14 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
 
 function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
   const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
-  const { show, report } = options;
+  const { show, report, runsOn } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
     get isOver() {
       return ended !== undefined;
     },
+    heldForGood: holdForGood,
     askedLate() {
       // Whoever left could not wait until all questions were asked. That is no mistake of the author.
       if (ended === "answered" && !isReported) {
@@ -171,30 +176,45 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
     memberOf: async (user, workspaceId) => records?.memberOf(user, workspaceId),
     async answer(request, member): Promise<RouteOutcome> {
       nameRequest({ route: nameInLog });
+      // `http` begins no action any more for whoever has left, and never answers this.
+      const runUntilLeft: RouteRequest["run"] = (action, begin) => {
+        if (ended === "left") {
+          holdForGood();
+        }
+        return request.run(action, begin);
+      };
       const caller = member &&
         records &&
-        runner && { ...callerOf(member, records), changes: changesOf(runner, member, records, request) };
-      return runWithRules(found, {
-        request,
-        life,
-        collections,
-        services,
-        rules,
-        keepingIgnored,
-        counts,
-        who: () => countedAs(member?.asker, () => request.sender()),
-        ...(caller && { caller, workspace: member.workspaceId }),
-        now: new Date().toISOString(),
-        statusOf: (code) => statusOf(code).status,
-        failed(error, rule) {
-          const { failure, isFault, known } = whatFailed(error);
-          if (isFault && !records?.isBecauseLeft(error)) {
-            const name = rule && { rule: ruleInLog(rule) };
-            report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
-          }
-          return failure;
-        },
-      });
+        runner && {
+          ...callerOf(member, records),
+          changes: changesOf(runner, member, records, { ...request, run: runUntilLeft }),
+        };
+      const run = () =>
+        runWithRules(found, {
+          request,
+          life,
+          collections,
+          services,
+          rules,
+          keepingIgnored,
+          counts,
+          who: () => countedAs(member?.asker, () => request.sender()),
+          ...(caller && { caller, workspace: member.workspaceId }),
+          asRole: (role) => rightsOf(role, { records, request, ...(!found.route.isOpen && { member }) }),
+          now: new Date().toISOString(),
+          statusOf: (code) => statusOf(code).status,
+          failed(error, rule) {
+            const { failure, isFault, known } = whatFailed(error);
+            if (isFault && !records?.isBecauseLeft(error)) {
+              const name = rule && { rule: ruleInLog(rule) };
+              report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
+            }
+            // The role may know more than the caller, as in an action with one. The message could name what is hidden from them.
+            const isOfRole = found.route.runsAs !== undefined && rule === undefined && error instanceof DataError;
+            return isOfRole ? { code: failure.code } : failure;
+          },
+        });
+      return duringRequest(run, () => runsOn({ route: nameInLog }));
     },
     failed(error) {
       report({ route: nameInLog, error: show(error), ...(error instanceof RefusedAnswer && { known: error }) });
@@ -259,8 +279,39 @@ function changesOf(
   };
 }
 
-function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): Omit<RouteCaller, "changes"> {
-  const bearers = records.bearersOf(asker);
+interface RoleIn {
+  readonly records: RequestRecords | undefined;
+  readonly request: Pick<RouteRequest, "workspace">;
+  /** Whoever calls a route for members. Of an open one, who is signed in gives no rights. */
+  readonly member?: RouteMember<Asker> | undefined;
+}
+async function rightsOf(role: string, { records, request, member }: RoleIn): Promise<RoleRights> {
+  if (records === undefined) {
+    throw new RouteRefusal({ code: "data.not_found" }); // An app without a database has no records.
+  }
+  const named = member ? { ok: true as const, ...member } : await request.workspace();
+  if (!named.ok) {
+    // An unknown company looks like a record that is not there.
+    throw new RouteRefusal({ code: named.code === "workspace.not_found" ? "data.not_found" : named.code });
+  }
+  const { workspaceId } = named;
+  const ofRole = [{ kind: "system", roles: [role] }] as const;
+  return {
+    data: readingAs(workspaceId, async () => ofRole, records),
+    async refusalFor(input, values) {
+      const names = namesIn({ input }, values as Parameters<typeof namesIn>[1]);
+      if (names.length === 0) {
+        return undefined;
+      }
+      const asking = member
+        ? await reached(records.database.read(workspaceId, records.bearersOf(member.asker)))
+        : ofRole;
+      return reached(missingFrom(records.store, workspaceId, names, readBy(names, { runsAs: role }, asking)));
+    },
+  };
+}
+
+function readingAs(workspaceId: string, bearers: BearersIn, records: RequestRecords): ReadAccess {
   const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> =>
     reached(question(records.store.read(workspaceId, bearers)(name)));
   const collectionOf = (name: string): ReadCollection => ({
@@ -271,6 +322,11 @@ function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRe
     count: (...which) => ask(name, (collection) => collection.count(...which)),
     sum: (...which) => ask(name, (collection) => collection.sum(...which)),
   });
+  return collectionOf as ReadAccess;
+}
+
+function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRecords): Omit<RouteCaller, "changes"> {
+  const bearers = records.bearersOf(asker);
   return {
     mayOnlyRead: asker.kind === "token" && asker.scope !== "everything",
     // Agents and services cannot call a route yet, so nobody else has roles here.
@@ -280,7 +336,7 @@ function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRe
     },
     visitor: async () =>
       asker.kind === "member" ? reached(visitorIn(records.database, workspaceId, asker.member)) : undefined,
-    data: collectionOf as ReadAccess,
+    data: readingAs(workspaceId, bearers, records),
   };
 }
 

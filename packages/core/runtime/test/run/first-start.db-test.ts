@@ -8,6 +8,7 @@ import { type AddressInfo, connect, createServer } from "node:net";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { expand, makeTestDatabase, readHistory, type Table } from "@unpublished/database";
+import { atEnd } from "../support/at-end.ts";
 import { appWith, example, listening, migrated, production } from "../support/example-app.ts";
 import { databaseWithJournal } from "../support/newer-release.ts";
 import { development, freePort, isRunning, plainStart } from "../support/started-app.ts";
@@ -27,7 +28,7 @@ const signal = 'process.emit("SIGTERM");';
 /** One with nothing of the app in it. */
 async function emptyDatabase(t: TestContext, tables: readonly Table[] = []): Promise<string> {
   const { name, remove } = await makeTestDatabase({ ...setup, name: first }, tables);
-  t.after(remove);
+  atEnd(t, remove);
   return name;
 }
 async function historyOf(app: string) {
@@ -178,7 +179,7 @@ test(`${engine}: S-014.2 the app comes first, then its database, then the migrat
     client.pipe(real).pipe(client);
   });
   const port = await freePort();
-  t.after(() => line.close());
+  atEnd(t, () => line.close());
   const steps: string[] = [];
   const history = await historyOf(app);
   const { status, stdout, stderr } = await run(app, {

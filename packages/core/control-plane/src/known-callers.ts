@@ -21,6 +21,8 @@ export interface Turn {
   done(heard: Heard | undefined): void;
 }
 export interface KnownCallers {
+  /** In which queue a request will stand, and how many with the same secret wait before it. It changes nothing. */
+  lineOf(caller: Caller): { readonly queue: string; readonly waiting: number };
   /**
    * As long as nothing is known of a secret here, one request with it asks at a time, and the others wait for what that
    * one hears. `signal` ends the waiting, and after 2 seconds it rejects with `WaitedTooLong`.
@@ -42,6 +44,8 @@ interface Kept {
   /** What was heard last of each workspace. The one that was quiet longest comes first. */
   readonly workspaces: Map<string, { readonly counts: boolean; readonly at: number }>;
 }
+
+const hashOf = (secret: string) => createHash("sha256").update(secret).digest("base64");
 
 /** `most`: so many secrets. */
 export function knownCallers(most = 100_000, now: () => number = () => performance.now()): KnownCallers {
@@ -112,10 +116,15 @@ export function knownCallers(most = 100_000, now: () => number = () => performan
   };
 
   return {
+    lineOf(caller) {
+      const hash = hashOf(caller.secret);
+      const waiting = [...(asking.get(hash)?.values() ?? [])].reduce((all, { size }) => all + size, 0);
+      return { queue: queueOf(caller, knownOf(hash, caller.workspaceId)), waiting };
+    },
     async enter(caller, signal) {
       signal?.throwIfAborted();
       const { secret, workspaceId } = caller;
-      const hash = createHash("sha256").update(secret).digest("base64");
+      const hash = hashOf(secret);
       const counts = knownOf(hash, workspaceId);
       if (counts !== undefined) {
         return turnOf(hash, caller, counts, false);

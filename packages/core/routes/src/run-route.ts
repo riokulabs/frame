@@ -14,7 +14,7 @@ import {
 } from "@unpublished/contracts";
 import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
-import { checkedAddress, checkedInput, checkedQuery, type QueryPart } from "./input.ts";
+import { checkedAddress, checkedInput, checkedQuery, type InputForm, type QueryPart } from "./input.ts";
 import type { FoundRoute } from "./router.ts";
 import { type CheckedInputs, type RouteChanges, runChange } from "./run-change.ts";
 
@@ -32,6 +32,17 @@ export interface RouteCaller {
   readonly changes: RouteChanges;
 }
 
+/** What a route with `runsAs` may read, in place of its caller. */
+export interface RoleRights {
+  readonly data: ReadAccess;
+  /**
+   * Why a record that came in is not there. It has to be there for the caller, and for the role where the field says so or
+   * where nobody is signed in.
+   */
+  refusalFor(fields: NamedFields, values: unknown): Promise<Failure | undefined>;
+}
+type NamedFields = Extract<InputForm, { readonly fields: unknown }>["fields"];
+
 /** What came behind the address. */
 export interface ReceivedByRoute {
   /** In the order of the address, each decoded. */
@@ -47,12 +58,16 @@ export interface RequestLife {
   readonly isOver: boolean;
   /** Called when the code of the route asks for records after that. */
   askedLate(): void;
+  /** Called when the code gets a promise that never ends, because nobody waits for its answer. So it counts as ended. */
+  heldForGood(): void;
 }
 export interface RouteRun {
   readonly request: ReceivedByRoute;
   readonly life: RequestLife;
   /** Absent on an open route that does not ask who is signed in. */
   readonly caller?: RouteCaller;
+  /** Rejects if the request is for no company that there is. */
+  readonly asRole: (role: string) => Promise<RoleRights>;
   /** The names of all collections. */
   readonly collections: readonly string[];
   readonly services: AppServices;
@@ -67,10 +82,14 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   if (route.action !== undefined && changes !== undefined) {
     return runChange(route, route.action, changes, { params, query, body });
   }
-  const { data, use } = readingFor(route, run);
+  const role = route.runsAs === undefined ? undefined : await run.asRole(route.runsAs);
+  if (role !== undefined) {
+    await checkNamed(route, role, { params, query, body });
+  }
+  const { data, use } = role ? readingWith(role.data, run) : readingFor(route, run);
   const who = route.asksWho ? await caller?.visitor() : undefined;
   if (run.life.isOver) {
-    return never(); // Whoever asked was told that nothing had begun.
+    return never(run.life); // Whoever asked was told that nothing had begun.
   }
   if (!readingMethods.includes(route.address.method)) {
     request.beginOutside();
@@ -89,13 +108,32 @@ export async function checkedInputs({ route, parts }: FoundRoute, request: Recei
   return { params, query, body };
 }
 
+/** Otherwise a caller could name any record, and read through the role what is hidden from them. */
+async function checkNamed({ params, query, body }: FoundRoute["route"], role: RoleRights, sent: CheckedInputs) {
+  const forms = [
+    [params, sent.params],
+    [query.form, sent.query],
+    [body, sent.body],
+  ] as const;
+  for (const [form, values] of forms) {
+    const refusal = form && "fields" in form ? await role.refusalFor(form.fields, values) : undefined;
+    if (refusal !== undefined) {
+      throw new RouteRefusal(refusal);
+    }
+  }
+}
+
+type Reading = Omit<RouteRun, "request" | "asRole">;
+
 /** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */
-export function readingFor(
-  { isOpen }: FoundRoute["route"],
-  { caller, collections, life, services }: Omit<RouteRun, "request">,
+export const readingFor = ({ isOpen }: FoundRoute["route"], run: Reading) =>
+  readingWith(isOpen ? undefined : run.caller?.data, run);
+
+function readingWith(
+  read: ReadAccess | undefined,
+  { collections, life, services }: Reading,
 ): { readonly data: object; readonly use: UseService } {
   const asked = askedIn(life);
-  const read = isOpen ? undefined : caller?.data;
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
   return { data, use: makeUse(services, data as Data) }; // Its type can also change records. What a route gets cannot.
 }
@@ -149,7 +187,10 @@ export async function checkCaller(route: FoundRoute["route"], caller: RouteCalle
   return caller.changes;
 }
 
-export const never = <Answer>(): Promise<Answer> => new Promise(() => {});
+export function never<Answer>(life: RequestLife): Promise<Answer> {
+  life.heldForGood();
+  return new Promise(() => {});
+}
 
 /**
  * A question to the records, as the code of a route may ask it. After the end of its request, nothing comes back any more,
@@ -161,11 +202,11 @@ const askedIn =
   (...given: Given): Promise<Answer> => {
     if (life.isOver) {
       life.askedLate();
-      return never();
+      return never(life);
     }
     const answer = ask(...given).then(
-      (value) => (life.isOver ? never<Answer>() : value),
-      (error) => (life.isOver ? never<Answer>() : Promise.reject(error)),
+      (value) => (life.isOver ? never<Answer>(life) : value),
+      (error) => (life.isOver ? never<Answer>(life) : Promise.reject(error)),
     );
     // Whoever waits still gets the error. This is for a question that somebody forgot to wait for.
     answer.catch(() => {});

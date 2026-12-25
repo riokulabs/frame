@@ -9,6 +9,7 @@ import { AppLife } from "../../src/run/app-life.ts";
 import { OpenedApp } from "../../src/run/create-app.ts";
 import { ProgramReporter } from "../../src/run/reporter.ts";
 import { ana, joined } from "../support/app-with-rest.ts";
+import { atEnd } from "../support/at-end.ts";
 import { example, migrated } from "../support/example-app.ts";
 import { databaseWithJournal } from "../support/newer-release.ts";
 import { envFile, heard, listeningIn, pluginApp, program, talking } from "../support/opened-app.ts";
@@ -83,10 +84,10 @@ async function listeningLife(folder: string) {
 async function opened(t: TestContext, { folder, name, workspaces }: Awaited<ReturnType<typeof place>>) {
   const { port, started } = await listeningIn(folder, () => listeningLife(folder));
   const { app, entries } = started;
-  t.after(() => app.close());
+  atEnd(t, () => app.close());
   const [workspace = assert.fail("no workspace")] = await workspaces();
   const database = await openDatabase({ ...setup, name });
-  t.after(() => database.close());
+  atEnd(t, () => database.close());
   await joined(database, workspace.id, ana, "agent");
   const ask = (what: string, method = "GET") =>
     fetch(`http://localhost:${port}/api/probe/${what}`, { method, headers: { Authorization: `Bearer ${ana}` } });

@@ -6,6 +6,7 @@ import { type TestContext, test } from "node:test";
 import { roleStore } from "@unpublished/data";
 import { type DatabaseOptions, expand, makeTestDatabase, openDatabase } from "@unpublished/database";
 import { type AppReport, openApp, prepareApp } from "@unpublished/runtime";
+import { atEnd } from "../support/at-end.ts";
 import { address, appWith, example, migrated } from "../support/example-app.ts";
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
@@ -33,7 +34,7 @@ async function opened(t: TestContext) {
   assert.ok(outcome.ok, JSON.stringify(outcome));
   const app = outcome.value;
   const made = await makeTestDatabase({ ...server, name: { postgres: "postgres", mariadb: "mysql" }[server.engine] });
-  t.after(made.remove);
+  atEnd(t, made.remove);
   const run = await expand({ database: { ...server, name: made.name }, history: app.history });
   assert.ok(run.ok, JSON.stringify(run));
   const reports: AppReport[] = [];
@@ -42,7 +43,7 @@ async function opened(t: TestContext) {
       ...{ database: { ...server, name: made.name }, principalsOf: roleStore.principalsOf },
       report: (entry) => reports.push(entry),
     });
-    t.after(() => one.close());
+    atEnd(t, () => one.close());
     return one;
   };
   const [first, second] = [await open(), await open()];

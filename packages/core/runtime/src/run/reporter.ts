@@ -28,6 +28,7 @@ import {
   type Warning,
   whyItWaits,
 } from "./report.ts";
+import type { RunsOn } from "./request-place.ts";
 
 type WaitingProblem = Parameters<typeof whyItWaits>[0];
 
@@ -74,6 +75,8 @@ export interface Reporter {
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
+  /** Code that still runs 30 seconds after the end of its answer. */
+  runsOn(whose: RunsOn): void;
   /** In development no mail is sent. It lets somebody in, so it stands in no log. */
   mail(text: string): void;
   unknownProxy(): void;
@@ -145,6 +148,13 @@ const nightEntry = ({ reason, code, months }: NightProblem) => ({
   values: { reason, ...(months !== undefined && { months }) },
   error: { code, at: "not known" as const },
 });
+
+function runsOnInWords({ route, plugin }: RunsOn): string {
+  const whose = route === undefined ? `the plugin ${plugin}` : `the route ${route}`;
+  const message = `Code of ${whose} still runs 30 seconds after the end of its answer.`;
+  const fix = "end what it waits for, such as a call to another server, when the signal of the request is aborted.";
+  return inWords({ code: "request.runs_on", message, where: [], fix });
+}
 
 async function logOptionsFor({
   app,
@@ -247,6 +257,14 @@ export class TerminalReporter implements Reporter {
 
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
     this.#errors.write(failureInWords(code, error, known));
+  }
+
+  runsOn(whose: RunsOn): void {
+    if (this.#log === undefined) {
+      this.#errors.write(runsOnInWords(whose));
+    } else {
+      this.#log.add("request.runs_on", whose);
+    }
   }
 
   notAwaited(entry: NotAwaitedEntry): void {
@@ -422,6 +440,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, error });
+    }
+  }
+
+  runsOn(whose: RunsOn): void {
+    if (this.#writesText) {
+      this.#errors.write(runsOnInWords(whose));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("request.runs_on", whose);
     }
   }
 

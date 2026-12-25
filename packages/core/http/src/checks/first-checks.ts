@@ -15,7 +15,7 @@ import type { Link, Visitor } from "../try-out/try-out.ts";
 import type { Sites } from "./cross-site.ts";
 import { checkForRoute, type FindRoute, type PassedToRoute } from "./route-checks.ts";
 import { type WhoAsks, whoIs } from "./who.ts";
-import { type FindMeantWorkspace, splitWorkspace } from "./workspace.ts";
+import { type FindMeantWorkspace, type NamedWorkspace, splitWorkspace } from "./workspace.ts";
 
 export interface EdgeAddresses {
   readonly key: string;
@@ -34,6 +34,7 @@ export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
   readonly whoAsks: WhoAsks<Asker>;
   readonly whyRefused?: WhyRefused;
   readonly meantWorkspace: FindMeantWorkspace<Asker>;
+  readonly namedWorkspace: (request: ReadRequest) => Promise<NamedWorkspace>;
   /** In development alone. */
   readonly tryOut?: {
     readonly visitorOf: (request: ReadRequest) => Visitor;
@@ -121,6 +122,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
         checkSite: sites.check,
         whoIs: () => whoIs(request, signInCookies, whoAsks),
         meantWorkspace: (who, memberOf) => meantWorkspace(request, who, memberOf),
+        namedWorkspace: () => options.namedWorkspace(request),
       });
     }
     const isAtStart = request.method === "GET" && request.path.length === 0;

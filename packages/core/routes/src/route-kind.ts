@@ -39,6 +39,7 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
     return [
       ...problems,
       ...routes.flatMap((route) => unknownRoles({ ...route, what: "route" }, app.roles)),
+      ...routes.flatMap((route) => unknownRunsAs(route, app.roles)),
       ...takenTwice(routes),
       ...routes.flatMap((route) => takenByPlugin(route, app.edges)),
     ];
@@ -112,6 +113,19 @@ export function unknownRoles({ what, name, file, roles = [] }: NamesRoles, known
       };
     });
 }
+
+/** With `writes`, the check of the action says so. No code runs as an owner: it could hand out roles. */
+const unknownRunsAs = ({ name, file, runsAs, action }: KnownRoute, known: readonly string[]): EntryProblem[] =>
+  runsAs === undefined || action !== undefined || (runsAs !== "owner" && known.includes(runsAs))
+    ? []
+    : [
+        {
+          code: "route.invalid",
+          message: `The route ${safeText(name)} runs as ${safeValue(runsAs)}, and that is no role of the app that code can have.`,
+          where: [safeText(file)],
+          fix: "name a role that the app defines with defineRole.",
+        },
+      ];
 
 const namesOf = (routes: readonly KnownRoute[]) => routes.map(({ name }) => safeText(name)).join(", ");
 const filesOf = (routes: readonly KnownRoute[]) => [...new Set(routes.map(({ file }) => safeText(file)))];

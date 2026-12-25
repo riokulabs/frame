@@ -7,6 +7,7 @@ import { request } from "node:http";
 import { connect } from "node:net";
 import type { TestContext } from "node:test";
 import { expand, makeTestDatabase, openDirectory, readHistory } from "@unpublished/database";
+import { atEnd } from "./at-end.ts";
 import { engine, first, server, setup, watched } from "./watched-server.ts";
 
 export { freePort } from "../../../../../tests/shared/free-port.ts";
@@ -27,7 +28,7 @@ export const variablesFor = (name: string, port: number) => ({
 /** Of a database that has the migrations of the app. All stand in one place, so the app can be in development. */
 export async function addressFor(t: TestContext, app: string) {
   const { name, remove } = await makeTestDatabase({ ...setup, name: first });
-  t.after(remove);
+  atEnd(t, remove);
   const read = await readHistory(app);
   assert.ok(read.ok);
   const outcome = await expand({ database: { ...setup, name }, history: read.history });
@@ -59,7 +60,6 @@ export function run(
     env: { PATH: process.env["PATH"], APP__CORE__PORT: String(port), ...variables },
     timeout: 20_000,
   });
-  t.after(() => child.kill());
   const output = { stdout: "", stderr: "" };
   const ended = once(child, "close").then(([status]) => ({ status, ...output }));
   for (const name of ["stdout", "stderr"] as const) {
@@ -68,6 +68,12 @@ export function run(
     });
   }
   child.stdin.on("error", () => {}); // It may have ended.
+  // Until it has ended, it may still use the database, which goes after it.
+  atEnd(t, () => {
+    child.kill();
+    const patience = setTimeout(() => child.kill("SIGKILL"), 5_000);
+    return ended.finally(() => clearTimeout(patience));
+  });
   const said = async (text: string, where: "stdout" | "stderr" = "stdout") => {
     while (!output[where].includes(text)) {
       await Promise.race([
