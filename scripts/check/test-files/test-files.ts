@@ -61,18 +61,17 @@ export function runByCi(name: string, script: string, workflow: string): string 
   return workflow.split("\n").some((line) => line.trim() === `run: node --run ${name}`) ? script : "";
 }
 
-/**
- * `script` is the "test" script of package.json. `containers` and `databases` are those for the tests that `check` does
- * not run.
- */
-export function checkTestFiles(files: string[], script: string, containers = "", databases = ""): Result {
+/** `script` is the "test" script of package.json. The others are those for the tests that `check` does not run. */
+export function checkTestFiles(files: string[], script: string, containers = "", databases = "", servers = ""): Result {
   const runs = testRun(script);
   const runsInContainer = testRun(containers);
   const runsOnDatabases = testRun(databases);
+  const runsInServers = testRun(servers);
   const problems: string[] = [];
   let tests = 0;
   let inContainers = 0;
   let onDatabases = 0;
+  let inServers = 0;
   for (const file of files) {
     if (runs(file)) {
       tests += 1;
@@ -85,10 +84,17 @@ export function checkTestFiles(files: string[], script: string, containers = "",
       inContainers += 1;
     } else if (runsOnDatabases(file)) {
       onDatabases += 1;
+    } else if (runsInServers(file)) {
+      inServers += 1;
     } else if (file.endsWith(".db-test.ts")) {
       problems.push(
         `${file}: nothing runs this test, which needs a database. Put it in tests/ or packages/<group>/<name>/test/. ` +
           'If it is there, "test:db" is missing in package.json or as a step in .github/workflows/ci.yml.',
+      );
+    } else if (file.endsWith(".server-test.ts")) {
+      problems.push(
+        `${file}: nothing runs this test, which needs another server. Put it in tests/servers/. ` +
+          'If it is there, "test:servers" is missing in package.json or as a step in .github/workflows/ci.yml.',
       );
     } else if (looksLikeTest.test(file)) {
       problems.push(
@@ -107,6 +113,7 @@ export function checkTestFiles(files: string[], script: string, containers = "",
   const others = [
     ...(inContainers === 0 ? [] : [`, and ${inContainers} that only test:container runs`]),
     ...(onDatabases === 0 ? [] : [`, and ${onDatabases} that only test:db runs`]),
+    ...(inServers === 0 ? [] : [`, and ${inServers} that only test:servers runs`]),
   ];
   return { problems, note: `${tests} test files${others.join("")}` };
 }

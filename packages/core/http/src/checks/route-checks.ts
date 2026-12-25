@@ -1,5 +1,5 @@
 // The checks before a route of the app gets a request. They are those before an edge, and an open route needs fewer.
-import type { Failure } from "@unpublished/contracts";
+import type { EdgeRequest, Failure } from "@unpublished/contracts";
 import type { OwnAnswer } from "../answer/answer.ts";
 import type { ReadRequest } from "../request/request.ts";
 import type { SiteRefusal } from "./cross-site.ts";
@@ -10,6 +10,11 @@ import type { MeantWorkspace } from "./workspace.ts";
 export interface RouteMember<Asker> {
   readonly workspaceId: string;
   readonly asker: Asker;
+}
+/** What came behind the address. */
+export interface RouteRequest extends Pick<EdgeRequest, "query"> {
+  hasBody(): Promise<boolean>;
+  json(): Promise<{ readonly value: unknown } | { readonly failure: Failure }>;
 }
 export type RouteOutcome =
   | {
@@ -25,7 +30,7 @@ export interface RouteCall<Asker> {
   /** As that of the server, for this request. */
   memberOf(user: string, workspaceId: string): Promise<Asker | undefined>;
   /** Without `member` for an open route, also if somebody is signed in. */
-  answer(member?: RouteMember<Asker>): Promise<RouteOutcome>;
+  answer(request: RouteRequest, member?: RouteMember<Asker>): Promise<RouteOutcome>;
   /** Nothing can be asked through it any more. Only the first call counts: `left` if nobody waits for the answer. */
   end(how: "answered" | "left"): void;
 }
@@ -35,6 +40,7 @@ export type RouteMatch<Asker> =
 export type FindRoute<Asker> = (method: string, path: readonly string[]) => RouteMatch<Asker> | undefined;
 
 export interface PassedToRoute<Asker> {
+  readonly request: ReadRequest;
   readonly call: RouteCall<Asker>;
   readonly member?: RouteMember<Asker>;
   readonly headers: Readonly<Record<string, string>>;
@@ -60,7 +66,7 @@ export interface RouteChecks<Asker> {
 export async function checkForRoute<Asker>(
   checks: RouteChecks<Asker>,
 ): Promise<{ readonly routed: PassedToRoute<Asker> } | { readonly answer: OwnAnswer }> {
-  const { match, maybeStranger, ready, headers } = checks;
+  const { match, request, maybeStranger, ready, headers } = checks;
   const isOpen = "isOpen" in match && match.isOpen;
   // A stranger who is told of a sign-in or of a method would learn that there is an app.
   const isForMembers = "isOpen" in match && !match.isOpen;
@@ -73,7 +79,7 @@ export async function checkForRoute<Asker>(
     return { answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
   }
   if (isOpen) {
-    return { routed: { call: match.begin(), headers } };
+    return { routed: { request, call: match.begin(), headers } };
   }
   return who === undefined || "refusal" in who
     ? checks.failed(who?.refusal ?? { code: "auth.required" })
@@ -103,7 +109,7 @@ async function knownFor<Asker>({
 }
 
 async function inWorkspace<Asker>(
-  { headers, failed, meantWorkspace }: RouteChecks<Asker>,
+  { request, headers, failed, meantWorkspace }: RouteChecks<Asker>,
   call: RouteCall<Asker>,
   who: Known<Asker>,
 ): Promise<{ readonly routed: PassedToRoute<Asker> } | { readonly answer: OwnAnswer }> {
@@ -115,7 +121,7 @@ async function inWorkspace<Asker>(
     }
     const { workspaceId, asker } = meant;
     isPassed = true;
-    return { routed: { call, member: { workspaceId, asker }, headers } };
+    return { routed: { request, call, member: { workspaceId, asker }, headers } };
   } finally {
     if (!isPassed) {
       call.end("answered");

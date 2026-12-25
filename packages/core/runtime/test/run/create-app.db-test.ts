@@ -10,6 +10,7 @@ import { OpenedApp } from "../../src/run/create-app.ts";
 import { ProgramReporter } from "../../src/run/reporter.ts";
 import { ana, joined } from "../support/app-with-rest.ts";
 import { example, migrated } from "../support/example-app.ts";
+import { databaseWithJournal } from "../support/newer-release.ts";
 import { envFile, heard, listeningIn, pluginApp, program, talking } from "../support/opened-app.ts";
 import { addressFor } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
@@ -210,4 +211,28 @@ test("while the database is away, createApp waits and says so once, and a signal
   await assert.rejects(createApp({ folder, log, signal: abort.signal }), reason);
   assert.deepEqual([lines.filter((event) => event === "database.waiting").length, seen.open], [1, 0]);
   assert.ok(performance.now() - begun < 5_000);
+});
+
+test("(S) an app whose release became too old while it ran stops by itself, and close says why", async (t) => {
+  const { folder, variables } = await place(t);
+  const { name, contractNewer } = await databaseWithJournal(t, folder);
+  const env = join(folder, ".env");
+  const settings = (await readFile(env, "utf8")).replace(variables.APP__CORE__DATABASE_NAME, name);
+  await writeFile(env, settings);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const events: string[] = [];
+  const app = await createApp({ folder, log: { write: (line: string) => events.push(JSON.parse(line).event) } });
+  const closed = async () => {
+    while (!heard.includes("probe stops")) {
+      await new Promise((go) => setTimeout(go, 10));
+    }
+  };
+  await contractNewer();
+  t.mock.timers.tick(15_000);
+  await closed();
+  await assert.rejects(app.close(), ({ code, problems }: AppError) => {
+    assert.deepEqual([code, problems.map((one) => one.code)], ["app.not_stopped", ["migration.release_too_old"]]);
+    return true;
+  });
+  assert.equal(events.filter((event) => event === "app.release_too_old").length, 1);
 });

@@ -25,6 +25,7 @@ import { type AppAccount, type Give, rightsFor, rightsIn, wrongAccount } from ".
 
 export type { FillTask, RecordWork } from "./fill.ts";
 export { announce, fits, withdraw } from "./fits.ts";
+export { type SignsOfLife, startSigns } from "./signs.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
 
 export interface RunOptions {
@@ -65,8 +66,11 @@ export const expandWithin = (options: RunOptions, waits: Waits): Promise<Outcome
  * it, 24 hours after it was expanded, and when its records keep its rules (rules 42 to 46). It fails only when none could
  * be contracted (rule 50). Throws as `expand` does.
  */
-export const contract = (options: RunOptions): Promise<Outcome<RunResult>> =>
-  runWith(options, usualWaits, contractWith);
+export const contract = (options: RunOptions): Promise<Outcome<RunResult>> => contractWithin(options, usualWaits);
+
+/** For tests, as `expandWithin`. */
+export const contractWithin = (options: RunOptions, waits: Waits): Promise<Outcome<RunResult>> =>
+  runWith(options, waits, contractWith);
 
 async function runWith(
   { database, app, history, work, signal }: RunOptions,

@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { boolean, id, integer, type ReadCollection, type RouteDefinition, route } from "@unpublished/contracts";
-import { type RequestLife, type RouteCaller, RouteRefusal, runRoute } from "@unpublished/routes";
+import {
+  boolean,
+  id,
+  integer,
+  type ReadCollection,
+  type RouteDefinition,
+  route,
+  type StandardSchema,
+  string,
+} from "@unpublished/contracts";
+import { type ReceivedByRoute, type RequestLife, type RouteCaller, RouteRefusal, runRoute } from "@unpublished/routes";
 import { foundIn, routerFor } from "./support/routed-app.ts";
 
 const collections = ["project"];
@@ -14,16 +23,23 @@ const member = (changed: Partial<RouteCaller> = {}): RouteCaller => ({
   ...changed,
 });
 
+const nothingSent: ReceivedByRoute = { query: [], hasBody: async () => false, json: none };
+const bodyOf = (value: unknown): ReceivedByRoute => ({
+  query: [],
+  hasBody: async () => true,
+  json: async () => ({ value }),
+});
 const running: RequestLife = { isOver: false, askedLate: none };
 
 function run(
   definition: RouteDefinition,
   [method = "", address = ""]: readonly string[],
   caller?: RouteCaller,
+  request = nothingSent,
   life = running,
 ) {
   const found = foundIn(routerFor(definition), method, address);
-  return runRoute(found, { life, collections, ...(caller && { caller }) });
+  return runRoute(found, { request, life, collections, ...(caller && { caller }) });
 }
 const refusedWith = (code: string) => (error: unknown) => error instanceof RouteRefusal && error.failure.code === code;
 
@@ -38,7 +54,7 @@ test("each part of the address is checked and has its type, and a refusal never 
   await assert.rejects(run(typed, ["GET", "/p/secret/012/yes"], member()), (error) => {
     assert.ok(error instanceof RouteRefusal);
     const { code, message, faults = [] } = error.failure;
-    assert.deepEqual([code, message], ["input.invalid", "This address has a wrong part: project, page, all."]);
+    assert.deepEqual([code, message], ["input.invalid", "A part of this address is wrong."]);
     assert.deepEqual(
       faults.map(({ field }) => field),
       ["project", "page", "all"],
@@ -79,6 +95,84 @@ test("an open route reads no records, also if a member calls it", async () => {
     assert.ok(error instanceof RouteRefusal && error.isFaultOfRoute);
     return error.failure.code === "access.denied";
   });
+});
+
+/** The refusal of what was sent: each field with what is expected there, and the whole text for a look at what is in it. */
+async function faultsOf(answer: Promise<unknown>) {
+  const refusal = await answer.then(
+    () => assert.fail("nothing was refused"),
+    (error: unknown) => error,
+  );
+  assert.ok(refusal instanceof RouteRefusal, String(refusal));
+  assert.equal(refusal.failure.code, "input.invalid");
+  assert.doesNotMatch(JSON.stringify(refusal.failure), /secret/);
+  return (refusal.failure.faults ?? []).map(({ field, expected }) => `${field}: ${expected}`);
+}
+
+test("what stands behind the ? has its type, and each value that is wrong, missing, unknown or there twice is refused", async () => {
+  const query = { q: string({ required: true, max: 6 }), page: integer({ min: 1, default: 1 }), all: boolean() };
+  const list = (address: string, more: object = {}) => {
+    const definition = route("GET /list", { query, ...more, handle: (input) => input.query });
+    const sent = [...new URLSearchParams(address)];
+    return run(definition, ["GET", "/list"], member(), { ...nothingSent, query: sent });
+  };
+  assert.deepEqual(JSON.parse((await list("q=12&all=false")).body ?? ""), { q: "12", page: 1, all: false });
+  assert.deepEqual(await faultsOf(list("page=secret&all=1&secre=x")), [
+    "q: a value",
+    "page: a whole number from 1",
+    "all: true or false",
+    "secre: no field with this name",
+  ]);
+  assert.deepEqual(await faultsOf(list("q=a&q=secret")), ["q: this only once"]);
+  assert.equal((await list("q=a&utm=x&utm=y", { otherQuery: "ignore" })).status, 200);
+  assert.deepEqual(await faultsOf(list("q=secret", { query: undefined })), ["q: no field with this name"]);
+});
+
+test("a body is checked before the code of the route runs, and one that nobody asked for is refused", async () => {
+  const at = ["POST", "/notes"];
+  const add = route("POST /notes", {
+    roles: ["owner"],
+    body: { note: string({ max: 6 }) },
+    handle: ({ body }) => body,
+  });
+  const owner = member({ roles: async () => ["owner"] });
+  assert.equal((await run(add, at, owner, bodyOf({ note: "short" }))).body, '{"note":"short"}');
+  assert.deepEqual(await faultsOf(run(add, at, owner, bodyOf({ note: "secret text", id: 1 }))), [
+    "note: a text of at most 6 characters",
+    "id: no field with this name",
+  ]);
+  // Whoever may not call the route does not hear which fields it has, and nobody reads the body for them.
+  const wrong = { query: [["x", "1"]], hasBody: none, json: none } as const;
+  await assert.rejects(run(add, at, member(), wrong), refusedWith("access.denied"));
+  assert.deepEqual(await faultsOf(run(add, at, owner, bodyOf(["secret"]))), [
+    ": an object with the fields of this route",
+  ]);
+  const failure = { code: "request.too_large" } as const;
+  const large = { ...bodyOf(undefined), json: async () => ({ failure }) };
+  await assert.rejects(run(add, at, owner, large), refusedWith("request.too_large"));
+  const handle = () => assert.fail("the code of the route ran");
+  assert.deepEqual(await faultsOf(run(route("POST /notes", { roles: ["owner"], handle }), at, owner, bodyOf({}))), []);
+});
+
+test("a schema of another library may wait and change the value, and nothing of what it says is passed on", async () => {
+  const schemaOf = (
+    validate: StandardSchema<{ n: number }>["~standard"]["validate"],
+  ): StandardSchema<{ n: number }> => ({
+    "~standard": { version: 1, vendor: "test", validate },
+  });
+  const ask = (validate: Parameters<typeof schemaOf>[0]) => {
+    const definition = route("QUERY /n", { query: schemaOf(validate), handle: ({ query }) => query.n + 1 });
+    const query = [...new URLSearchParams("n=1&n=secret")];
+    return run(definition, ["QUERY", "/n"], member(), { ...nothingSent, query });
+  };
+  const longer = await ask(async (value) => ({ value: { n: (value as { n: string[] }).n.length } }));
+  assert.equal(longer.body, "3");
+  const issues = [{ message: "secret is no number", path: ["n", { key: 1 }] }, { message: "secret" }];
+  assert.deepEqual(await faultsOf(ask(() => ({ issues }))), ["n.1: another value", ": another value"]);
+  const broken = ask(() => {
+    throw new RangeError("broken");
+  });
+  await assert.rejects(broken, RangeError);
 });
 
 test("(S) the code of a route gets only what reads, and cannot lock a record", async () => {
@@ -147,6 +241,7 @@ test("(S) after the end of its request, a route hears nothing more, also through
     definition,
     ["GET", "/members"],
     member({ data: (() => collection) as unknown as RouteCaller["data"] }),
+    nothingSent,
     life,
   );
   life.isOver = true;

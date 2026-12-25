@@ -12,8 +12,8 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify } from "node:util";
 import { addMember } from "@unpublished/control-plane";
 import { type DatabaseOptions, makeTestDatabase, openDatabase, openDirectory } from "@unpublished/database";
+import { freePort } from "./shared/free-port.ts";
 import { type Block, placeForApp, preparationOf, readGuide, runIn } from "./support/guide.ts";
-import { freePort } from "./support/help-desk/client.ts";
 
 const given = process.env["TEST_DATABASE"];
 assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");

@@ -2,7 +2,7 @@
 // check fails.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { id, integer, route } from "@unpublished/contracts";
+import { id, integer, route, type StandardSchema, string } from "@unpublished/contracts";
 
 test("the compiler knows the parts of an address, and refuses what a route cannot state", () => {
   const lines = route("GET /projects/:project/lines/:line/:word", {
@@ -30,4 +30,25 @@ test("the compiler knows the parts of an address, and refuses what a route canno
   route("GET /hello", { roles: [], handle: () => "" });
   // @ts-expect-error: a route cannot state this yet, so it must not look as if it could.
   route("GET /hello", { writes: ["project"], handle: () => "" });
+});
+
+test("the compiler knows what comes in behind the ? and in the body, also from a schema of another library", () => {
+  const added = route("POST /notes", {
+    roles: ["owner"],
+    query: { page: integer({ default: 1 }), search: string() },
+    body: {} as StandardSchema<{ note: string }>,
+    handle({ query, body }) {
+      const [page, search, note]: [number, string | undefined, string] = [query.page, query.search, body.note];
+      // @ts-expect-error: it may be absent.
+      const text: string = query.search;
+      return [page, search, note, text];
+    },
+  });
+  assert.equal(added.name, "POST /notes");
+  route("GET /hello", {
+    handle({ body }) {
+      const nothing: undefined = body;
+      return nothing;
+    },
+  });
 });

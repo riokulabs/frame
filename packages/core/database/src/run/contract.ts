@@ -1,11 +1,12 @@
 // Contracting begins only when nobody needs any more what was there before (RFC 19 rules 42 to 46 and 50).
+import { setTimeout as sleep } from "node:timers/promises";
 import { safeText } from "@unpublished/contracts";
 import type { Engine } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
 import { carryOut, type Finished, hashOf, type LongTask, lineOf, type Run, writeAs } from "./carry-out.ts";
 import { allStepsOf, cannotFill } from "./change-tables.ts";
 import { fillRecords, type RecordWork } from "./fill.ts";
-import { releasesInUse } from "./fits.ts";
+import { releasesInUse, removeSilent, silentProcesses } from "./fits.ts";
 import { dropContracting, isOnlyChecking, type Line, namesOnServer, type Query, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 import type { Step } from "./steps.ts";
@@ -92,6 +93,7 @@ async function contractOne(means: Means, finished: Finished, { one, fills, finds
     if (!isBegun) {
       await lease.hold((query) => refuseInUse(query, engine, finished, one));
       await lease.hold((query) => refuseTooEarly(query, engine, one));
+      await watchSilent(means, finished, one);
       await writeAs(run, [lineOf(one, "contract", "begin")]);
       // Again: a process that came in between did not see the beginning, and so is seen here (rule 39).
       await lease.hold((query) => refuseInUse(query, engine, finished, one));
@@ -128,10 +130,38 @@ const takeBack = ({ lease, engine }: Means, { migration }: One): Promise<boolean
     return true;
   });
 
+/**
+ * After an outage of the database every process is silent, and may live all the same. So one with an older release counts
+ * as gone only when it stayed silent while this run was watching. One that stops takes its row away, so nobody waits for it.
+ */
+async function watchSilent({ lease, engine, waits, signal }: Means, finished: Finished, one: One): Promise<void> {
+  const isOld = isOlderThan(finished, one);
+  let watched: readonly string[] = [];
+  for (;;) {
+    const silent = await lease.hold(async (query) => {
+      await refuseInUse(query, engine, finished, one);
+      for (const id of watched) {
+        await removeSilent(query, engine, id);
+      }
+      return (await silentProcesses(query, engine)).filter(({ release }) => isOld(release));
+    });
+    if (silent.length === 0) {
+      return;
+    }
+    watched = silent.map(({ id }) => id);
+    await sleep(waits.silentMs, undefined, signal === undefined ? {} : { signal }).catch(() => {});
+    signal?.throwIfAborted();
+  }
+}
+
 /** A release that is in no file counts as one that does not have this migration (rule 43). */
-async function refuseInUse(query: Query, engine: Engine, finished: Finished, one: One): Promise<void> {
+function isOlderThan(finished: Finished, one: One): (release: string) => boolean {
   const fresh = new Set(finished.slice(finished.indexOf(one)).map(({ migration }) => hashOf(migration)));
-  const old = [...(await releasesInUse(query, engine))].filter((release) => !fresh.has(release));
+  return (release) => !fresh.has(release);
+}
+
+async function refuseInUse(query: Query, engine: Engine, finished: Finished, one: One): Promise<void> {
+  const old = [...(await releasesInUse(query, engine))].filter(isOlderThan(finished, one));
   if (old.length > 0) {
     const nameOf = (release: string) =>
       finished.find(({ migration }) => hashOf(migration) === release)?.name ?? safeText(release);

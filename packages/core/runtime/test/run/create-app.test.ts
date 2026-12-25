@@ -35,8 +35,11 @@ test("the process of the program is as before, nothing is written, and nothing k
     report(seen());`;
   const { status, stdout, stderr, reports, endedAfter } = await program(code, folder);
   assert.deepEqual([status, stdout, stderr, reports.length], [0, "", "", 3]);
-  assert.deepEqual(reports[1], reports[0]);
-  assert.deepEqual(reports[2], reports[0]);
+  // The one exception, for promises that a request forgot. It stays, because code of a request can still go on.
+  const before = reports[0] as { listeners: object };
+  const listeners = { ...before.listeners, unhandledRejection: 1, rejectionHandled: 1 };
+  assert.deepEqual(reports[1], { ...before, listeners });
+  assert.deepEqual(reports[2], reports[1]);
   assert.ok(endedAfter < 5_000, `${endedAfter} milliseconds`);
 });
 

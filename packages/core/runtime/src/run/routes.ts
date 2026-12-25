@@ -1,5 +1,6 @@
 // The routes of a running app: what each request for one of them reaches, and what the caller hears if it fails.
 import type { Asker } from "@unpublished/access";
+import { CallFailed } from "@unpublished/actions";
 import type { Failure, ReadAccess, ReadCollection } from "@unpublished/contracts";
 import { makeRecordStore, roleStore } from "@unpublished/data";
 import type { FindRoute, RouteCall, RouteMember, RouteOutcome } from "@unpublished/http";
@@ -18,6 +19,7 @@ import { failureOf, reached } from "./edge-context.ts";
 import { loggedRoute } from "./logged-route.ts";
 import type { OpenedDatabase } from "./open.ts";
 import type { KnownCause } from "./reporter.ts";
+import { nameRequest } from "./request-context.ts";
 import { databaseForRequest } from "./request-database.ts";
 
 export interface RouteFailure {
@@ -111,10 +113,11 @@ function callFor(found: FoundRoute, { collections, nameInLog, records, show, rep
       const member = await reached(records.store.at(workspaceId, (at) => roleStore.memberOf(at, user)));
       return member === undefined ? undefined : { kind: "member", member };
     },
-    async answer(member): Promise<RouteOutcome> {
+    async answer(request, member): Promise<RouteOutcome> {
+      nameRequest({ route: nameInLog });
       try {
         const caller = member && records && callerOf(member, records.store);
-        return await runRoute(found, { life, collections, ...(caller && { caller }) });
+        return await runRoute(found, { request, life, collections, ...(caller && { caller }) });
       } catch (error) {
         const { failure, isFault, known } = whatFailed(error);
         if (isFault) {
@@ -136,6 +139,15 @@ interface Failed {
   /** The author of the route has to change something, so the log says it. */
   readonly isFault: boolean;
   readonly known?: KnownCause;
+}
+
+/** The code that the caller would have heard, had the code waited for it. Without one, it is a mistake in the code. */
+export function refusalIn(error: unknown): string | undefined {
+  if (error instanceof CallFailed) {
+    return error.code;
+  }
+  const { failure, isFault } = whatFailed(error);
+  return isFault ? undefined : failure.code;
 }
 
 function whatFailed(error: unknown): Failed {

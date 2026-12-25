@@ -86,7 +86,7 @@ export const usualIdleMs = 20_000;
 
 /** Runs `work` with a connection of a run. The pool takes the settings away again. */
 export function onServer<T>(
-  pool: Pool,
+  pool: Pick<Pool, "use">,
   engine: Engine,
   work: (query: Query, connection: Connection) => Promise<T>,
   idleMs = usualIdleMs,

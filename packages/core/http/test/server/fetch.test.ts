@@ -53,7 +53,7 @@ const findRoute: FindRoute<string> = (_, [first]) =>
         isOpen: true,
         begin: () => ({
           memberOf: async () => undefined,
-          answer: async () => ({ status: 200, headers: {}, body: "from a route" }),
+          answer: async ({ hasBody }) => ({ status: 200, headers: {}, body: `has a body: ${await hasBody()}` }),
           end: () => {},
         }),
       }
@@ -124,7 +124,9 @@ const rows: Readonly<Record<string, Row>> = {
   "the same name twice behind the ?": {
     ...{ path: `${at}?a=1&a=2&b=%20`, headers: { cookie }, status: 200, gives: '[["a","1"],["a","2"],["b"," "]]' },
   },
-  "a route of the app": { path: "/hello", status: 200, gives: "from a route" },
+  "a route of the app": { path: "/hello", status: 200, gives: "has a body: false" },
+  "a body for a route": { method: "POST", path: "/hello", body: "{}", status: 200, gives: "has a body: true" },
+  "no body for a route": { method: "POST", path: "/hello", status: 200, gives: "has a body: false" },
   "whether it is ready": { path: "/.ready", status: 200, gives: "ready" },
 };
 for (const [name, { status, gives, ...asked }] of Object.entries(rows)) {
