@@ -124,7 +124,13 @@ export class AppLife {
     // Once, before the app waits: a key that cannot be kept would be another one, with another warning, at each attempt.
     const { keys, warning } = await appKeysOf(this.#folder, app);
     reporter.warnings(warning === undefined ? [] : [warning]);
-    const attempts = attemptsToOpen(database, history, keys, (code) => reporter.signFailure(code));
+    const attempts = attemptsToOpen(
+      database,
+      history,
+      keys,
+      (code) => reporter.signFailure(code),
+      (few) => reporter.fewMonths(few),
+    );
     return waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
   }
 

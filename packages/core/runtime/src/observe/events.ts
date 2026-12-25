@@ -40,6 +40,11 @@ export const events = {
   "database.waiting": { level: "warn" },
   /** The app could not write that it is still running, and tries again. Once for each outage. The code is in `error`. */
   "database.sign_failed": { level: "warn" },
+  /**
+   * The history has less than 3 months ahead, because new ones could not be made. Each night, until it has. `months` is how
+   * many there are. The code is in `error`, if there is one.
+   */
+  "database.few_months": { level: "warn", values: { months: "integer" } },
   /** The database was changed for a newer release, so the app stops. */
   "app.release_too_old": { level: "error" },
   /** Somebody recorded what nobody had stated. */

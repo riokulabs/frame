@@ -1,6 +1,7 @@
 // Who hears what goes wrong in an app, and what it does: the terminal of the command `start`, or the program that opened
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
+import type { FewMonths } from "@unpublished/database";
 import type { HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
@@ -65,6 +66,8 @@ export interface Reporter {
   restingHooks(hooks: PreparedApp["resting"]): void;
   /** Called once for each outage, with the code of its first error. */
   signFailure(code: string): void;
+  /** Called each night on which the history has too few months ahead. */
+  fewMonths(few: FewMonths): void;
   /** The app stops now because of it. */
   releaseTooOld(problem: LifeProblem): void;
   /** `known` stands in the text alone. */
@@ -122,6 +125,17 @@ function signFailureInWords(code: string): string {
   const fix = "check that the database runs. Until then the app may not answer, and it goes on by itself.";
   return inWords({ code: "database.sign_failed", message, where: ['settings["core"]'], fix });
 }
+
+function fewMonthsInWords({ months, code }: FewMonths): string {
+  const why = code === undefined ? "" : `: ${code}`;
+  const message = `The history of the app has only ${months} months ahead, and no more could be made${why}.`;
+  const fix = 'run "migrate expand". Until then the app goes on, and tries again each night.';
+  return inWords({ code: "database.few_months", message, where: ['settings["core"]'], fix });
+}
+const fewMonthsEntry = ({ months, code }: FewMonths) => ({
+  values: { months },
+  ...(code !== undefined && { error: { code, at: "not known" as const } }),
+});
 
 async function logOptionsFor({
   app,
@@ -206,6 +220,14 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(signFailureInWords(code));
     } else {
       this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  fewMonths(few: FewMonths): void {
+    if (this.#log === undefined) {
+      this.#errors.write(fewMonthsInWords(few));
+    } else {
+      this.#log.add("database.few_months", fewMonthsEntry(few));
     }
   }
 
@@ -364,6 +386,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("database.sign_failed", { error: { code, at: "not known" } });
+    }
+  }
+
+  fewMonths(few: FewMonths): void {
+    if (this.#writesText) {
+      this.#errors.write(fewMonthsInWords(few));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.few_months", fewMonthsEntry(few));
     }
   }
 
