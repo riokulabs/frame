@@ -67,9 +67,10 @@ const settings = {
 const levels = { read: "REPEATABLE READ", transaction: "READ COMMITTED" };
 const access = { read: "READ ONLY", transaction: "READ WRITE" };
 const beginnings = {
+  // Both in one message, which saves a way to the server and back. Behind BEGIN, the settings stand inside the transaction.
+  // The driver of MariaDB sends one statement at a time.
   postgres: (kind: keyof Calls, statementMs: number) => [
-    `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}`,
-    settings.postgres(statementMs),
+    `BEGIN ISOLATION LEVEL ${levels[kind]} ${access[kind]}; ${settings.postgres(statementMs)}`,
   ],
   mariadb: (kind: keyof Calls, statementMs: number) => [
     settings.mariadb(statementMs),
