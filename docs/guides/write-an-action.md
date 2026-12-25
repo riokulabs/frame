@@ -30,7 +30,7 @@ export const register = defineAction("customer.register", {
   writes: ["customer"],
   risk: "low",
   async run(ctx, input) {
-    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    await ctx.data.customer.create({ name: input.name, email: input.email.toLowerCase() });
     return {};
   },
 });
@@ -39,7 +39,7 @@ export const register = defineAction("customer.register", {
 [Describe your data](./describe-your-data.md#5-write-an-action-of-your-own) explains the keys. New here is `run`, the work itself:
 
 - `input` has been checked already. A name that is missing or too long never gets here.
-- `ctx.data("customer")` gives you a collection by its name, and `create` adds a record to it.
+- `ctx.data.customer` gives you a collection by its name, and `create` adds a record to it.
 - What `run` returns is the answer, with the fields of `output`. Here there are none.
 
 An action happens as a whole or not at all. If something in it fails, nothing of it is saved.
@@ -168,7 +168,7 @@ export const register = defineAction("customer.register", {
   writes: ["customer"],
   risk: "low",
   async run(ctx, input) {
-    ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    ctx.data.customer.create({ name: input.name, email: input.email.toLowerCase() });
     return {};
   },
 });
@@ -184,7 +184,7 @@ warning access.wide_child
   Where: access/roles.ts: customer: grants[0]
   Fix: add `record.requester.isReadable()` to the condition, with `and` if there is one already.
 Ana:
-  Report: customer.register ended while a call of ctx still ran: ctx.data("customer").create. Write await before each call.
+  Report: customer.register ended while a call of ctx still ran: ctx.data.customer.create. Write await before each call.
   action.failed: The action failed, and nothing was saved. Tell the operator the number.
 Ana, without an address:
   input.invalid: The input does not fit the action. email
@@ -219,7 +219,7 @@ export const register = defineAction("customer.register", {
   output: {},
   risk: "low",
   async run(ctx, input) {
-    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    await ctx.data.customer.create({ name: input.name, email: input.email.toLowerCase() });
     return {};
   },
 });
@@ -260,7 +260,7 @@ export const register = defineAction("customer.register", {
   writes: ["customer"],
   risk: "low",
   async run(ctx, input) {
-    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    await ctx.data.customer.create({ name: input.name, email: input.email.toLowerCase() });
     return {};
   },
 });
@@ -335,7 +335,7 @@ export const register = defineAction("customer.register", {
   writes: ["customer"],
   risk: "low",
   async run(ctx, input) {
-    await ctx.data("custmer").create({ name: input.name, email: input.email.toLowerCase() });
+    await ctx.data.custmer.create({ name: input.name, email: input.email.toLowerCase() });
     return {};
   },
 });
@@ -346,10 +346,10 @@ npx tsc && echo "No mistake."
 ```
 
 ```text
-actions/register.ts(10,20): error TS2345: Argument of type '"custmer"' is not assignable to parameter of type '"core.member" | "customer" | "ticket"'.
+actions/register.ts(10,20): error TS2551: Property 'custmer' does not exist on type 'Data'. Did you mean 'customer'?
 ```
 
-The message lists the names there are. An editor that knows TypeScript, such as VS Code, underlines the word as you type it. It does the same for a wrong name of a field, such as `create({ nmae: input.name })`, for a value of the wrong type, and for a field that is needed and missing. Put the right name back:
+The message names the one that is closest. An editor that knows TypeScript, such as VS Code, underlines the word as you type it. It does the same for a wrong name of a field, such as `create({ nmae: input.name })`, for a value of the wrong type, and for a field that is needed and missing. Put the right name back:
 
 `actions/register.ts`:
 
@@ -363,7 +363,7 @@ export const register = defineAction("customer.register", {
   writes: ["customer"],
   risk: "low",
   async run(ctx, input) {
-    await ctx.data("customer").create({ name: input.name, email: input.email.toLowerCase() });
+    await ctx.data.customer.create({ name: input.name, email: input.email.toLowerCase() });
     return {};
   },
 });
@@ -371,7 +371,7 @@ export const register = defineAction("customer.register", {
 
 ## 7. Find records
 
-The list in memory on this page cannot find anything, so try this in [an app that runs](../../tests/support/first-start/README.md). `ctx.data("customer")` has three ways to look:
+The list in memory on this page cannot find anything, so try this in [an app that runs](../../tests/support/first-start/README.md). `ctx.data.customer` has three ways to look:
 
 | Call                                 | Gives                                                                         |
 | ------------------------------------ | ----------------------------------------------------------------------------- |

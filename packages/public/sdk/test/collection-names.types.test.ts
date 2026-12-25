@@ -25,11 +25,11 @@ const wrong = ['"custmer"', "text", "half"];
 /** The three places where code gets `ctx.data`. Each is one line, so a line of the compiler names one use. */
 const places: Readonly<Record<string, (name: string, at: number) => string>> = {
   action: (name, at) =>
-    `export const a${at} = defineAction("ticket.a${at}", { summary: "A", input: {}, output: {}, risk: "low", async run(ctx) { await ctx.data(${name}).get("1"); return {}; } });`,
+    `export const a${at} = defineAction("ticket.a${at}", { summary: "A", input: {}, output: {}, risk: "low", async run(ctx) { await ctx.data[${name}].get("1"); return {}; } });`,
   before: (name, at) =>
-    `export const b${at} = defineHook("app.b${at}", { on: "ticket.a", at: "before", async run(ctx) { await ctx.data(${name}).get("1"); } });`,
+    `export const b${at} = defineHook("app.b${at}", { on: "ticket.a", at: "before", async run(ctx) { await ctx.data[${name}].get("1"); } });`,
   inside: (name, at) =>
-    `export const i${at} = defineHook("app.i${at}", { on: "ticket.a", at: "inside", async run(ctx) { await ctx.data(${name}).get("1"); } });`,
+    `export const i${at} = defineHook("app.i${at}", { on: "ticket.a", at: "inside", async run(ctx) { await ctx.data[${name}].get("1"); } });`,
 };
 const usesOf = (names: readonly string[]) =>
   Object.entries(places).flatMap(([place, write]) =>
@@ -47,16 +47,16 @@ before(async () => {
 });
 after(() => author.remove());
 
-test("RFC 46 rule 2: as long as an app has listed no collection, `ctx.data` takes every text", async () => {
+test("RFC 46 rule 2: as long as an app has listed no collection, `ctx.data` has every name", async () => {
   assert.deepEqual(await author.compile(["right.ts", "wrong.ts"]), []);
 });
 
-test("RFC 46 rules 1, 3 and 4: after that it takes these names and `CollectionName`, and no other text", async () => {
+test("RFC 46 rules 1, 3 and 4: after that it has these names and `CollectionName`, and no other", async () => {
   const errors = await author.compile(["registry.d.ts", "right.ts", "wrong.ts"]);
   const first = head.split("\n").length;
   const refused = errors.map((line) => {
-    // The argument does not fit. Another error would say nothing about the name.
-    const [, at] = /^wrong\.ts\((\d+),\d+\): error TS2345: /.exec(line) ?? [];
+    // There is no such property. Another error would say nothing about the name.
+    const [, at] = /^wrong\.ts\((\d+),\d+\): error TS(?:2339|2551|7053): /.exec(line) ?? [];
     return usesOf(wrong)[Number(at) - first]?.use ?? line;
   });
   assert.deepEqual(refused, [

@@ -10,13 +10,13 @@ const title = { title: string({ required: true }) };
 const addNote = defineAction("note.add", {
   ...{ summary: "Add a note", input: title, output: { note: id("note", { required: true }) } },
   ...{ risk: "low", writes: ["note"] },
-  run: async (ctx, input) => ({ note: (await ctx.data("note").create(input)).id }),
+  run: async (ctx, input) => ({ note: (await ctx.data.note.create(input)).id }),
 });
 /** Runs as the role `robot`. */
 const robotNote = defineAction("note.robot", {
   ...{ summary: "Add a note", input: title, output: {}, risk: "low", writes: ["note"], runsAs: "robot" },
   run: async (ctx, input) => {
-    await ctx.data("note").create(input);
+    await ctx.data.note.create(input);
     return {};
   },
 });
@@ -170,8 +170,8 @@ test("the answer leaves out what the caller may not read, and says so (rule 43)"
     output: { open: id("note"), closed: id("note"), none: id("note") },
     ...{ risk: "low", writes: ["note"] },
     run: async (ctx) => ({
-      open: (await ctx.data("note").create({ title: "open", billing: "marked" })).id,
-      closed: (await ctx.data("note").create({ title: "closed", billing: "marked" })).id,
+      open: (await ctx.data.note.create({ title: "open", billing: "marked" })).id,
+      closed: (await ctx.data.note.create({ title: "closed", billing: "marked" })).id,
     }),
   });
   const { run, data } = appOf({ definitions: [twoNotes], shows: (_, values) => values.title !== "closed" });

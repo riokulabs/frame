@@ -17,7 +17,7 @@ const actionOf = (name: string, run: Code, more: object = {}) =>
 const outer = (run: Code = async (ctx) => void (await ctx.run("note.inner", {})), more: object = {}) =>
   actionOf("note.outer", run, { calls: ["note.inner"], ...more });
 const hiding = outer(async (ctx) => {
-  await ctx.data("note").create({ title: "of the caller" });
+  await ctx.data.note.create({ title: "of the caller" });
   await ctx.run("note.inner", {}).catch(() => {});
   return {};
 });
@@ -52,7 +52,7 @@ test("both are saved in one transaction, and the code gets the output of the oth
   const { app, answer } = await answerOf([
     outer(
       async (ctx) => {
-        await ctx.data("note").create({ title: "first" });
+        await ctx.data.note.create({ title: "first" });
         outputs.push(await ctx.run("note.inner", { title: "second" }));
         outputs.push(await ctx.run("note.create", { title: "third" }));
         return {};
@@ -62,7 +62,7 @@ test("both are saved in one transaction, and the code gets the output of the oth
     actionOf(
       "note.inner",
       async (ctx, { title }) => {
-        const { id: note } = await ctx.data("note").create({ title });
+        const { id: note } = await ctx.data.note.create({ title });
         return { note, said: "done" };
       },
       { input: { title: string() }, output: { note: id("note"), said: string() } },
@@ -88,7 +88,7 @@ test("nothing of either is saved when the caller fails after the other one worke
     await ctx.run("note.inner", {});
     throw new Error("later");
   });
-  const inner = actionOf("note.inner", async (ctx) => void (await ctx.data("note").create({ title: "a" })));
+  const inner = actionOf("note.inner", async (ctx) => void (await ctx.data.note.create({ title: "a" })));
   const { app, answer, texts } = await answerOf([failing, inner]);
   assert.partialDeepStrictEqual(answer, nothingSaved);
   assert.deepEqual([app.data.saved, texts], [[], [["note.outer", "later"]]]);
@@ -98,12 +98,12 @@ test("S-051.1: the error of the other one fails the whole, also when the caller 
   const cases: [run: Code, expected: object, reported: unknown[]][] = [
     [async () => Promise.reject(new Error("broken")), { code: "action.failed" }, [["note.inner", "broken"]]],
     [
-      async (ctx) => void (await ctx.data("task").create({ title: "a" })),
+      async (ctx) => void (await ctx.data.task.create({ title: "a" })),
       { code: "action.undeclared", action: "note.inner" },
       [["note.inner", 'note.inner writes task, and its definition does not say so. Add "task" to writes.']],
     ],
     [
-      async (ctx) => void (await ctx.data("note").create({ title: "bad" })),
+      async (ctx) => void (await ctx.data.note.create({ title: "bad" })),
       { code: "access.field_denied", action: "note.inner", message: "Not bad.", fields: ["billing"] },
       [],
     ],
@@ -132,7 +132,7 @@ test("what the code does with an error that it caught changes no answer", async 
 
 test("a collision in the other one leads to another try of the whole", async () => {
   let tries = 0;
-  const inner = actionOf("note.inner", async (ctx) => void (await ctx.data("note").create({ title: "a" })));
+  const inner = actionOf("note.inner", async (ctx) => void (await ctx.data.note.create({ title: "a" })));
   const { app, answer } = await answerOf([hiding, inner], {
     refuse: (_, { title }) => {
       tries += title === "a" ? 1 : 0;
@@ -248,7 +248,7 @@ test("eight levels pass, and the ninth does not (rule 32)", async () => {
       const [name, next] = [index, index + 1].map((at) => (at === 0 ? "note.outer" : `note.level${at + 1}`));
       const isLast = index === levels - 1;
       const run: Code = async (ctx) =>
-        void (await (isLast ? ctx.data("note").create({ title: "a" }) : ctx.run(next ?? "", {})));
+        void (await (isLast ? ctx.data.note.create({ title: "a" }) : ctx.run(next ?? "", {})));
       return actionOf(name ?? "", run, isLast ? {} : { calls: [next] });
     });
   const eight = await answerOf(chain(8));
@@ -268,7 +268,7 @@ test("a call without await fails the whole, and the other one can change nothing
   const inner = actionOf("note.inner", async (ctx) => {
     begun.resolve();
     await gate.promise;
-    ctx.data("note").create({ title: "late" }).then(settle, settle);
+    ctx.data.note.create({ title: "late" }).then(settle, settle);
     return {};
   });
   const forgetting = outer(async (ctx) => {

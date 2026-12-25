@@ -115,7 +115,7 @@ export const inDatabase = new Map([
     "tellsKnownId",
     "ok",
     `input: { ${ticket} }, output: {}`,
-    `if (isBirch(ctx) || !(await birchHas("id", ticket))) await ctx.data("ticket").get(ticket);
+    `if (isBirch(ctx) || !(await birchHas("id", ticket))) await ctx.data.ticket.get(ticket);
      return {};`,
     "{ ticket }",
   ),
@@ -161,8 +161,8 @@ export const forSome = new Map([
     "tellsMember",
     "output.said",
     `input: {}, output: { ${said} }`,
-    `const { id } = await ctx.data("ticket").create({ title: "of somebody" });
-     const { createdBy } = await ctx.data("ticket").get(id, { select: ["createdBy"] });
+    `const { id } = await ctx.data.ticket.create({ title: "of somebody" });
+     const { createdBy } = await ctx.data.ticket.get(id, { select: ["createdBy"] });
      if (isBirch(ctx)) kept.secret = "of Birch";
      return { said: createdBy ? (kept.secret ?? "nothing") : "nothing" };`,
     "input",

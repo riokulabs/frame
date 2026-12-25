@@ -13,14 +13,14 @@ test.afterEach(() => mock.restoreAll());
 test("rule 20: a before hook only reads, and what it cannot do says so", async () => {
   const only = (what: string) => `app.a is a before hook, which only reads. It cannot use ${what}.`;
   const cases: Readonly<Record<string, [Code, string]>> = {
-    create: [(ctx) => ctx.data("note").create({ title: "x" }), only('ctx.data("note").create')],
-    update: [(ctx) => ctx.data("note").update(open, { title: "x" }), only('ctx.data("note").update')],
-    add: [(ctx) => ctx.data("note").add(open, {}), only('ctx.data("note").add')],
+    create: [(ctx) => ctx.data.note.create({ title: "x" }), only("ctx.data.note.create")],
+    update: [(ctx) => ctx.data.note.update(open, { title: "x" }), only("ctx.data.note.update")],
+    add: [(ctx) => ctx.data.note.add(open, {}), only("ctx.data.note.add")],
     run: [(ctx) => ctx.run("note.create", { title: "x" }), only("ctx.run")],
     emit: [(ctx) => ctx.emit("note.sent", open), only("ctx.emit")],
     use: [(ctx) => ctx.use("clock" as never), "The framework cannot do this yet: ctx.use."],
     unknown: [
-      (ctx) => ctx.data("nota"),
+      (ctx) => ctx.data["nota" as "note"],
       'There is no collection "nota". These are the collections: "core.member", "csat.survey", "note", "task".',
     ],
   };
@@ -34,10 +34,10 @@ test("rule 20: a before hook only reads, and what it cannot do says so", async (
     assert.deepEqual([passed.titles, passed.reports], [["a"], [["app.a", text]]], what);
   }
   const reads = hook("app.a", async (ctx) => ({
-    input: { ...sent, title: `${(await ctx.data("note").get(open)).title} ${ctx.now}` },
+    input: { ...sent, title: `${(await ctx.data.note.get(open)).title} ${ctx.now}` },
   }));
   const finds = hook("app.a", async (ctx) => {
-    const { find, findOne, exists } = ctx.data("note");
+    const { find, findOne, exists } = ctx.data.note;
     const { records } = await find({});
     const title = [records.length, (await findOne({ id: open }))?.["title"], await exists({ id: hidden })].join(" ");
     return { input: { ...sent, title } };
@@ -62,7 +62,7 @@ test("rule 24: a hook has 2 seconds, and what it does later has no effect", asyn
         await nextTurn();
         limits.get(2_000)?.abort(new DOMException("The time is over.", "TimeoutError"));
         await nextTurn();
-        late = ctx.data("note").get(open);
+        late = ctx.data.note.get(open);
         return { input: { ...sent, title: "late" } };
       },
       { optional },
@@ -87,7 +87,7 @@ test("rule 24: before the transaction, an optional hook out of time is passed ov
   const { data } = appOf({ there, shows });
   const read: typeof data.read = () => () => ({ ...onlyFails, get: () => new Promise(() => {}) });
   const reads: Code = async (ctx) => {
-    const reading = ctx.data("note").get(open);
+    const reading = ctx.data.note.get(open);
     time.abort(new DOMException("The time is over.", "TimeoutError"));
     await reading;
   };
@@ -118,20 +118,16 @@ test("rules 25 and 31: the database is no fault of a hook, and a forgotten await
   const read: typeof data.read = () => () => ({ ...onlyFails, get: () => Promise.reject(lost) });
   const more = { data: { ...data, read, missing: async () => [] } };
   for (const run of [
-    async (ctx: ActionContext) => void (await ctx.data("note").get(open)),
-    async (ctx: ActionContext) =>
-      void (await ctx
-        .data("note")
-        .get(open)
-        .catch(() => {})),
+    async (ctx: ActionContext) => void (await ctx.data.note.get(open)),
+    async (ctx: ActionContext) => void (await ctx.data.note.get(open).catch(() => {})),
   ]) {
     assert.equal((await outcomeOf([hook("app.a", run, { optional: true })], { more })).code, "workspace.unavailable");
   }
-  const forgets = hook("app.a", async (ctx) => void ctx.data("note").get(open), { optional: true });
+  const forgets = hook("app.a", async (ctx) => void ctx.data.note.get(open), { optional: true });
   const { code, reports, titles } = await outcomeOf([forgets]);
-  const text = 'app.a ended while a call of ctx still ran: ctx.data("note").get. Write await before each call.';
+  const text = "app.a ended while a call of ctx still ran: ctx.data.note.get. Write await before each call.";
   assert.deepEqual([code, reports, titles], ["action.failed", [["app.a", text]], []]);
-  const notThere = hook("app.a", async (ctx) => void (await ctx.data("note").get(hidden)));
+  const notThere = hook("app.a", async (ctx) => void (await ctx.data.note.get(hidden)));
   const failed = await outcomeOf([notThere]);
   assert.deepEqual([failed.code, failed.app.reports[0]?.error instanceof DataError], ["action.hook_failed", true]);
 });
