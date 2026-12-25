@@ -211,25 +211,27 @@ test("after the last connection was closed because nobody used it, ten callers g
   await Promise.all(calls);
 });
 
-test("a process whose connections all broke begins with one, also when the server is there again at once", async (t) => {
-  const { pool, pass, open } = world(t, 10);
-  const end = Promise.withResolvers<void>();
-  const later = Promise.withResolvers<void>();
-  const calls = Array.from({ length: 9 }, () => pool.use(() => end.promise));
-  // Busy with something else, so it notices only at the end that its connection broke.
-  const busy = pool.use(() => later.promise);
-  await pass(50);
-  for (const connection of [...open]) {
-    connection.breakOff();
-  }
-  end.resolve();
-  await Promise.all(calls);
-  const after = Array.from({ length: 10 }, () => pool.use(() => later.promise).catch(() => {}));
-  await pass(900);
-  assert.equal(open.size, 1);
-  later.resolve();
-  await Promise.all([busy, ...after]);
-});
+for (const noticed of [0, 9]) {
+  test(`a process whose connections all broke begins with one, also when the server is there again at once and ${noticed} callers noticed`, async (t) => {
+    const { pool, pass, open } = world(t, 10);
+    const end = Promise.withResolvers<void>();
+    const later = Promise.withResolvers<void>();
+    const calls = Array.from({ length: noticed }, () => pool.use(() => end.promise));
+    // Busy with something else, so they notice only at the end that their connections broke.
+    const busy = Array.from({ length: 10 - noticed }, () => pool.use(() => later.promise));
+    await pass(50);
+    for (const connection of [...open]) {
+      connection.breakOff();
+    }
+    end.resolve();
+    await Promise.all(calls);
+    const after = Array.from({ length: 10 }, () => pool.use(() => later.promise).catch(() => {}));
+    await pass(900);
+    assert.equal(open.size, 1);
+    later.resolve();
+    await Promise.all([...busy, ...after]);
+  });
+}
 
 for (const slow of [7500, 10_000]) {
   test(`a server that is back and needs ${slow} ms for a connection gets the process going again`, async (t) => {

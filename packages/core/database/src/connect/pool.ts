@@ -186,6 +186,9 @@ export function poolOver(
     };
     signal.addEventListener("abort", leave, { once: true });
     waiting.add(own);
+    if (held.size > 0 && working() === 0) {
+      opener.lost(); // All broke, and no caller has noticed yet.
+    }
     opener.look();
     return promise.finally(() => signal.removeEventListener("abort", leave));
   };
