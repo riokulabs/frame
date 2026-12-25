@@ -1,6 +1,7 @@
 // A release knows if the database is right for it, and says that it is in use (RFC 19 rules 36 to 41).
 import { type Database, type Engine, type Pool, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
+import { quoted } from "../tables/tables.ts";
 import { isOnlyChecking, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
 import { isLeased } from "./lease.ts";
 import { madeBefore } from "./months.ts";
@@ -63,16 +64,40 @@ const dialects = {
   postgres: {
     now: "clock_timestamp()",
     ago: (seconds: number) => `clock_timestamp() - interval '${seconds} seconds'`,
-    marks: ["$1", "$2"],
-    onSame: "ON CONFLICT (id) DO UPDATE SET migration = EXCLUDED.migration, seen_at = EXCLUDED.seen_at",
+    marks: ["$1", "$2", "$3", "$4", "$5", "$6", "$7"],
+    since: "clock_timestamp() - $8 * interval '1 second'",
+    onSame: (columns: readonly string[]) =>
+      `ON CONFLICT (id) DO UPDATE SET ${columns.map((name) => `${name} = EXCLUDED.${name}`).join(", ")}`,
   },
   mariadb: {
     now: "UTC_TIMESTAMP(3)",
     ago: (seconds: number) => `UTC_TIMESTAMP(3) - INTERVAL ${seconds} SECOND`,
-    marks: ["?", "?"],
-    onSame: "ON DUPLICATE KEY UPDATE migration = VALUES(migration), seen_at = VALUES(seen_at)",
+    marks: ["?", "?", "?", "?", "?", "?", "?"],
+    since: "UTC_TIMESTAMP(3) - INTERVAL ? SECOND",
+    onSame: (columns: readonly string[]) =>
+      `ON DUPLICATE KEY UPDATE ${columns.map((name) => `${name} = VALUES(${name})`).join(", ")}`,
   },
 };
+
+/** What a process says of itself, for whoever wants to know which servers run. */
+export interface ProcessAbout {
+  /** The version of the app. */
+  readonly release: string;
+  readonly role: "web";
+  /** That of the computer. Two processes can have the same. */
+  readonly name: string;
+}
+interface ProcessRow extends ProcessAbout {
+  /** All that it may open at once, also the one for its signs of life. */
+  readonly connections: number;
+}
+/**
+ * The form of the database that this release knows. From the first release on, it rises with each change to a table of the
+ * framework, so `contract` can see who knows an older one.
+ */
+const ownForm = 1;
+/** A sign that cannot be written would make a process that runs look gone. So the name always fits. */
+const nameThatFits = (name: string) => [...name.replace(/\p{Cc}/gu, "")].slice(0, 190).join("");
 
 /** In seconds. A process that said nothing for so long is silent. */
 const silentAfter = 60;
@@ -94,16 +119,43 @@ const withProcesses = ({ pool, engine }: ServerAccess, work: (query: Query) => P
  * Says that this process uses this release. Call it before `fits`, and let `startSigns` repeat it after that. It also takes
  * away the rows of those that did not say so for a day.
  */
-export const announce = (database: Database, history: History, processId: string): Promise<void> =>
-  announceOver({ pool: poolOf(database), engine: database.engine }, history, processId);
+export async function announce(
+  database: Database,
+  history: History,
+  processId: string,
+  about?: ProcessAbout,
+): Promise<void> {
+  const { engine } = database;
+  const pool = poolOf(database);
+  // The table of such a database has no place for this. `fits` says what to do.
+  if ((await onServer(pool, engine, (query) => madeBefore(query, engine))) === undefined) {
+    const { mostConnections: connections } = pool;
+    await announceOver({ pool, engine }, history, processId, about && { ...about, connections });
+  }
+}
 
-export function announceOver(server: ServerAccess, history: History, processId: string): Promise<void> {
-  const { now, ago, marks, onSame } = dialects[server.engine];
+export function announceOver(
+  server: ServerAccess,
+  history: History,
+  processId: string,
+  about?: ProcessRow,
+): Promise<void> {
+  const { now, ago, marks, since, onSame } = dialects[server.engine];
+  const said = about && [about.release, ownForm, about.role, nameThatFits(about.name), about.connections];
+  // Quoted, because `release` is a word of its own for MariaDB.
+  const ofAbout = ["release", "form", "role", "name", "connections"].map((name) => quoted(server.engine, name));
+  const columns = ["migration", ...(said === undefined ? [] : ofAbout)];
+  const values = [processId, releaseOf(history), ...(said ?? [])];
+  // `started_at` stays as it was written first. The counter of a process begins when it starts.
+  const first = said === undefined ? [] : [{ name: "started_at", value: since }];
+  const names = ["id", ...columns, ...first.map(({ name }) => name), "seen_at"];
+  const places = [...marks.slice(0, values.length), ...first.map(({ value }) => value), now];
+  const given = [...values, ...(said === undefined ? [] : [Math.round(performance.now() / 1000)])];
   return withProcesses(server, async (query) => {
-    await query(`INSERT INTO sys_process (id, migration, seen_at) VALUES (${marks.join(", ")}, ${now}) ${onSame}`, [
-      processId,
-      releaseOf(history),
-    ]);
+    await query(
+      `INSERT INTO sys_process (${names.join(", ")}) VALUES (${places.join(", ")}) ${onSame([...columns, "seen_at"])}`,
+      given,
+    );
     await query(`DELETE FROM sys_process WHERE seen_at <= ${ago(forgottenAfter)}`, []);
   });
 }

@@ -5,10 +5,12 @@ import { knownCallers } from "@unpublished/control-plane";
 import { readSecret } from "@unpublished/data";
 import { refusedOfNow, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
+import { routeKind } from "@unpublished/routes";
 import { errorShower, type ShownError } from "../observe/observe.ts";
 import { type RunningServices, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
+import { addToAnswers } from "./added-answers.ts";
 import { edgesOf } from "./edge-context.ts";
 import { countRequests } from "./in-progress.ts";
 import type { OpenedDatabase } from "./open.ts";
@@ -16,7 +18,7 @@ import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.t
 import type { Reporter } from "./reporter.ts";
 import { inRequest, outsideRequests } from "./request-context.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
-import { findRouteIn, refusalIn } from "./routes.ts";
+import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
@@ -89,20 +91,23 @@ export function serve(
   const show = errorShower(app);
   const failed = (singleton: string, error: ShownError) => reporter.failure({ singleton }, error);
   const services = servicesOf(prepared, { outsideRequests, failed });
-  const { ways, runner } = edgesOf(
+  const { ways, runner, reading } = edgesOf(
     prepared,
     open,
     services,
     ({ action, error }) => reporter.failure({ action }, error),
     runsOn,
   );
+  const report = ({ route, rule, error, known }: RouteFailure) =>
+    reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known);
   const server = makeServer<Asker>({
     core: settingsOf(app),
     inDevelopment: app.mode.mode === "development",
     signInCookies: [],
     whoAsks: whoAsks ?? byToken(open, entrance),
     whyRefused,
-    mayBegin: () => beginInLine(counts, strangers),
+    // After a jump of the clock, nothing is decided or saved before the database has said what time it is.
+    mayBegin: () => open?.clock.isRight !== false && beginInLine(counts, strangers),
     mayStream: beginStream,
     report(entry) {
       if (entry.event === "system.unexpected") {
@@ -119,17 +124,19 @@ export function serve(
         ({ error, ...entry }) => reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) }),
         () => {
           closeWith(request.closed);
-          return asStranger(run);
+          const ready = open?.clock.ready();
+          // Without an answer, `mayBegin` refuses it.
+          return ready === undefined ? asStranger(run) : ready.catch(() => {}).then(() => asStranger(run));
         },
       ),
     ...ways,
     findRoute: findRouteIn(prepared, open, {
-      ...{ show, runner, services },
+      ...{ show, runner, services, report },
       runsOn,
       warn: (warning) => app.mode.mode === "development" && reporter.warnings([warning]),
-      report: ({ route, rule, error, known }) =>
-        reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known),
     }),
+    isTaken: (method, path) => prepared.entries.of(routeKind).changed.isTaken(method, path),
+    ...(reading && { addTo: addToAnswers(prepared, { services, reading, show, report, runsOn }) }),
     ...(signingIn && { signingIn }),
   });
   return { server, end: () => signingIn?.end(), closeServices: services.close };

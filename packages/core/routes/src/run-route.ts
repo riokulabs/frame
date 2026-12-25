@@ -130,9 +130,10 @@ type Reading = Omit<RouteRun, "request" | "asRole">;
 export const readingFor = ({ isOpen }: FoundRoute["route"], run: Reading) =>
   readingWith(isOpen ? undefined : run.caller?.data, run);
 
-function readingWith(
+/** Without anything to read with, each question is refused. */
+export function readingWith(
   read: ReadAccess | undefined,
-  { collections, life, services }: Reading,
+  { collections, life, services }: Pick<RouteRun, "collections" | "life" | "services">,
 ): { readonly data: object; readonly use: UseService } {
   const asked = askedIn(life);
   const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
@@ -221,7 +222,7 @@ const noRecords = (asked: AskedIn) => (): ReadCollection => {
     const message = "This route is open to anybody, so it reads no records.";
     throw new RouteRefusal({ code: "access.denied", message }, true);
   });
-  return { get: refuse, find: refuse, findOne: refuse, exists: refuse, count: refuse };
+  return { get: refuse, find: refuse, findOne: refuse, exists: refuse, count: refuse, sum: refuse };
 };
 
 /** `data.invoice`. It has nothing that could change a record. */
@@ -247,4 +248,5 @@ const onlyReading = (collection: ReadCollection, asked: AskedIn): ReadCollection
     findOne: asked(async (values, options) => collection.findOne(values, options)),
     exists: asked(async (values) => collection.exists(values)),
     count: asked(async (...which) => collection.count(...which)),
+    sum: asked(async (...which) => collection.sum(...which)),
   });

@@ -18,10 +18,14 @@ interface Need {
   readonly field?: Part;
 }
 
-/** The question as it is compared then. Refuses who may not read everything in it, whether something is hidden or not. */
-export function certainOf({ model, access, bearers }: Bearers, question: ReadQuestion): ReadQuestion {
+/**
+ * The question as it is compared then. Refuses who may not read everything in it, whether something is hidden or not.
+ * `summed` is a field that is added up.
+ */
+export function certainOf({ model, access, bearers }: Bearers, question: ReadQuestion, summed?: Part): ReadQuestion {
   const { asked, needs } = readCertain(question, "");
-  const isAllowed = needs.every(({ collection, field }) => {
+  const all = summed === undefined ? needs : [...needs, { collection: question.collection, field: summed }];
+  const isAllowed = all.every(({ collection, field }) => {
     const part = field && loadedPart(field);
     // Every grant for reading covers the system fields (RFC 22 rule 9).
     const own = part === undefined || "system" in part ? undefined : part;

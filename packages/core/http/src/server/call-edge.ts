@@ -30,6 +30,22 @@ export interface EdgeFault {
   readonly edge: string;
   readonly error: unknown;
 }
+/** One request for an edge, as whoever adds to its answer sees it. */
+export interface ExtendedRequest<Asker> {
+  readonly method: string;
+  /** The parts of the whole address. */
+  readonly path: readonly string[];
+  readonly query: EdgeRequest["query"];
+  readonly workspaceId: string;
+  readonly asker: Asker;
+}
+interface AddedFor {
+  readonly failed: (failure: Failure) => EdgeAnswer;
+  /** Aborted when nobody waits for the answer any more. Then no more code may begin for it. */
+  readonly signal: AbortSignal;
+}
+/** Gives what is sent in place of the answer. It never rejects. */
+export type AddToAnswer = (answer: EdgeAnswer, request: AddedFor) => Promise<EdgeAnswer>;
 export interface CallOptions<Asker> {
   readonly signInCookies: readonly string[];
   readonly body: BodyLimits;
@@ -37,6 +53,8 @@ export interface CallOptions<Asker> {
     edge: string,
     at: { readonly workspaceId: string; readonly asker: Asker; readonly request: string },
   ) => GivenContext;
+  /** What the app adds at this address. For most, nothing. */
+  readonly addTo?: (request: ExtendedRequest<Asker>) => AddToAnswer | undefined;
   readonly report: (entry: Answered | EdgeFault) => void;
   readonly whyRefused?: WhyRefused;
   readonly mayStream?: () => boolean;
@@ -46,10 +64,20 @@ export function makeCallEdge<Asker>({
   signInCookies,
   body,
   contextOf,
+  addTo,
   report,
   whyRefused,
   mayStream,
 }: CallOptions<Asker>) {
+  async function withAdded(
+    answer: EdgeAnswer,
+    { base, path, request, workspaceId, asker }: Passed<Asker, Edge>,
+    { failed, signal }: AddedFor,
+  ): Promise<EdgeAnswer> {
+    const { method, query } = request;
+    const add = addTo?.({ method, path: [...base.edge, ...path], query, workspaceId, asker });
+    return add === undefined ? answer : add(answer, { failed, signal });
+  }
   return async (passed: Passed<Asker, Edge>, running: RunningRequest): Promise<void> => {
     const { exchange, number } = running;
     const { signal } = exchange;
@@ -88,7 +116,7 @@ export function makeCallEdge<Asker>({
       };
       given = contextOf(edge.key, { workspaceId, asker, request: number });
       const context = contextFor(given, { state, running, failed, linkTo: makeLinkTo(passed.base) });
-      const answer = await edge.answer(context, request);
+      const answer = await withAdded(await edge.answer(context, request), passed, { failed, signal });
       await send(sendable(answer, running, mayStream) ?? failed({ code: "system.busy" }));
     } catch (error) {
       const known = failureIn(given, error);

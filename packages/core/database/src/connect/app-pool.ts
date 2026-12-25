@@ -1,6 +1,7 @@
 // What a running app needs besides its pool: a check before a call gets a connection.
 import type { Connection, Pool } from "./connect.ts";
 import { hasBegun, placeOfNow } from "./place.ts";
+import { usualMax } from "./pool.ts";
 import type { SpareConnection } from "./spare.ts";
 
 /** Gives nothing when there is nothing to wait for. If it rejects, the call gets no connection and this error. */
@@ -12,6 +13,8 @@ export interface PoolWithSpare extends Pool {
 }
 
 export interface AppPool extends Pool {
+  /** So many connections it may open at once, with the one beside the pool. */
+  readonly mostConnections: number;
   /**
    * Runs `run` on a connection that takes no place of the pool, so it also works while every place is taken. Aborted, it
    * breaks the connection off.
@@ -21,9 +24,10 @@ export interface AppPool extends Pool {
   checkBeforeUse(check: CheckBeforeUse | undefined): void;
 }
 
-export function appPoolOver(pool: PoolWithSpare): AppPool {
+export function appPoolOver(pool: PoolWithSpare, max = usualMax): AppPool {
   let check: CheckBeforeUse | undefined;
   return {
+    mostConnections: max + 1,
     async use(run, signal, place = placeOfNow()) {
       const checking = check?.();
       if (checking !== undefined) {

@@ -122,18 +122,31 @@ const isSplit: Readonly<Record<Engine, string>> = {
     WHERE table_schema = DATABASE() AND table_name = 'sys_commit'`,
 };
 
+/** Tables of the framework that got columns before the first release, each with one of those. */
+const grown: Readonly<Record<string, string>> = { sys_process: "release" };
+const schemas: Readonly<Record<Engine, string>> = { postgres: "current_schema()", mariadb: "DATABASE()" };
+const withoutColumn = (engine: Engine): string => `SELECT t.table_name AS name FROM information_schema.tables t
+  WHERE t.table_schema = ${schemas[engine]} AND (${Object.entries(grown)
+    .map(
+      ([table, column]) => `t.table_name = '${table}' AND NOT EXISTS (SELECT 1 FROM information_schema.columns c
+        WHERE c.table_schema = t.table_schema AND c.table_name = t.table_name AND c.column_name = '${column}')`,
+    )
+    .join(" OR ")})`;
+
 /**
- * What is wrong with a database whose history was made in one piece, before the first release. Its tables cannot be split
- * afterwards, and each change would fail in it.
+ * What is wrong with a database from before the first release: its history was made in one piece, or a table of the
+ * framework has not all columns. No migration changes these tables yet, and each change would fail in it.
  */
 export async function madeBefore(query: Query, engine: Engine): Promise<MigrationProblem | undefined> {
-  const [found] = (await query(isSplit[engine], [])).rows;
-  return found === undefined || found.split
+  const [history] = (await query(isSplit[engine], [])).rows;
+  const [other] = (await query(withoutColumn(engine), [])).rows;
+  const table = history === undefined || history.split ? other?.name : "sys_commit";
+  return table === undefined
     ? undefined
     : {
         code: "migration.unknown_version",
-        message: "This database was made before the first release, and its history has another form now.",
-        where: [{ place: "table sys_commit" }],
+        message: `This database was made before the first release, and its table ${table} has another form now.`,
+        where: [{ place: `table ${table}` }],
         fix: 'Make an empty database, name it in the settings, and run "migrate expand". Nothing is moved over.',
       };
 }

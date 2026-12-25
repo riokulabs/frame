@@ -119,7 +119,7 @@ On PostgreSQL, this is what runs:
 ### Two releases
 
 36. A release is the hash of the last migration in its files.
-37. Each web and worker process writes a row with it into the shared database when it starts, also for the isolated ones (RFC 35 rule 29), and every 15 seconds after that. A row that is 60 seconds old counts as gone, and one that stops takes its own away.
+37. Each web and worker process writes a row with it into the shared database when it starts, also for the isolated ones (RFC 35 rule 29), and every 15 seconds after that. The row also says which version of the app it is, the form of the database that it knows (RFC 42), its role, the name of its computer, how many connections it may open and since when it runs ([RFC 63](./0063-tables-that-can-grow.md)). A row that is 60 seconds old counts as gone, and one that stops takes its own away.
 38. `fits` compares a release with the database. A migration of its files that was not expanded to the end gives `migration.not_applied`. One in the journal whose contracting began, and which its files do not have, gives
     `migration.release_too_old`. Without the tables of a migration, the answer is `migration.not_applied`.
 39. A process writes its row before it asks `fits`. `contract` looks at these rows before it writes that it begins, and again after that. So one of the two always sees the other, and a release that is in use is not told to stop.
@@ -165,7 +165,7 @@ On PostgreSQL, this is what runs:
 64. On PostgreSQL, a unique field is a constraint (RFC 17). If a run stops between its index and its constraint, the next one takes the valid index that is there and adds the constraint.
 65. While contracting, an ordinary index of a relation goes when a new index or unique key serves the relation. When `contract` ends, the tables are those that `tablesOf` gives, whatever way led there. Those of a disabled plugin stay besides. The check of rule 9 for `NOT NULL` is called `sys_ck_<table>_<hash>`, by RFC 17 rules 18 and 19, and goes at the end of its step. On MariaDB, `NO ACTION` and `RESTRICT` are the same foreign key when tables are compared.
 66. Every `expand` makes the procedure `sys_add_month` or brings it to this release, lets the account of the app call it, and nobody else, and makes the months of the history that are missing: the one of now and 6 more ([RFC 63](./0063-tables-that-can-grow.md)). A running app does the same at its start and each night, through this procedure. If making them failed, it tries again each hour. Once that has failed for 3 days, or fewer than 3 months are ahead, the log gets the warning `database.few_months` once a day. It says whether another program holds the table or the account lacks a right.
-67. A database whose history was made in one piece, before the first release, gets `migration.unknown_version` ([RFC 42](./0042-for-which-version-a-database-is.md)) from `fits`, `expand` and `contract`, and nothing in it changes. It has to be made anew.
+67. A database from before the first release, whose history was made in one piece or in which a table of the framework has not all columns, gets `migration.unknown_version` ([RFC 42](./0042-for-which-version-a-database-is.md)) from `fits`, `expand` and `contract`, and nothing in it changes. It has to be made anew.
 
 ## Tables and types
 
@@ -190,7 +190,13 @@ CREATE TABLE "sys_migration_lease" (
 CREATE TABLE "sys_process" (
   "id"        uuid           NOT NULL PRIMARY KEY,
   "migration" varchar(71) COLLATE "C" NOT NULL,     -- the release, rule 36
-  "seen_at"   timestamptz(3) NOT NULL
+  "seen_at"   timestamptz(3) NOT NULL,
+  "release"     varchar(64)  COLLATE "C",           -- the version of the app. A release that does not know this column writes none
+  "form"        bigint,                             -- RFC 42: the form of the database that it knows
+  "role"        varchar(16)  COLLATE "C",           -- 'web'
+  "name"        varchar(190) COLLATE "C",           -- of its computer
+  "connections" bigint,                             -- all that it may open at once
+  "started_at"  timestamptz(3)
 );
 ```
 
@@ -334,3 +340,4 @@ On PostgreSQL 16 and MariaDB 11.8, rule 18: a run that slept for 21 to 45 second
 - 2026-12-23, by RFC 28, `fold` in `RecordWork`.
 - 2026-12-24, rules 19 and 30: how long a run waits, and where filling stops.
 - 2026-12-24, by RFC 63: rules 66 and 67.
+- 2026-12-25, by RFC 63: rules 37 and 67, and the columns of `sys_process`.

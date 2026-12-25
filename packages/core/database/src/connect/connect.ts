@@ -242,7 +242,7 @@ const pools = new WeakMap<Database, AppPool>();
 
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
-  const pool = appPoolOver(await openPool(options));
+  const pool = appPoolOver(await openPool(options), options.max);
   const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool, options.statements) };
   pools.set(database, pool);
   return database;

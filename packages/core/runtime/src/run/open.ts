@@ -5,7 +5,10 @@ import { ListElsewhereError, makeDefaultWorkspace, UnknownPlacementError } from 
 import { makeTokenStore, readTokenKey, type TokenStore } from "@unpublished/data";
 import {
   announce,
+  type ConnectionsFound,
+  clockOf,
   type Database,
+  type DatabaseClock,
   DatabaseError,
   fits,
   type History,
@@ -14,6 +17,7 @@ import {
   type NightProblem,
   openDatabase,
   openDirectory,
+  type ProcessAbout,
   type SignsOfLife,
   startNightlyWork,
   startSigns,
@@ -35,6 +39,8 @@ export interface OpenedDatabase extends AppKeys {
   readonly processId: string;
   /** They say so again and again, until the database is closed. */
   readonly signs: SignsOfLife;
+  /** The time for all that the app decides or saves by one. */
+  readonly clock: DatabaseClock;
   /** Makes the months of the history and deletes old repeat keys, until the database is closed. */
   readonly nightly: NightlyWork;
   /** The ID of the one workspace that the app has. */
@@ -61,17 +67,32 @@ export interface Attempts {
   giveUp(): Promise<void>;
 }
 
+/** What the app says of itself, and what it wants to hear. */
+export interface OpenWatch {
+  readonly about?: ProcessAbout;
+  readonly onSignFailure?: (code: string) => void;
+  readonly onNightProblem?: (problem: NightProblem) => void;
+  readonly onSlowClock?: (tookMs: number) => void;
+  readonly onManyConnections?: (found: ConnectionsFound) => void;
+}
+
 /** To open the database, and to say that this release uses it. */
 export function attemptsToOpen(
   options: AppDatabase,
   history: History,
   keys: AppKeys,
-  onSignFailure: (code: string) => void = () => {},
-  onNightProblem: (problem: NightProblem) => void = () => {},
+  {
+    about,
+    onSignFailure = () => {},
+    onNightProblem = () => {},
+    onSlowClock = () => {},
+    onManyConnections,
+  }: OpenWatch = {},
 ): Attempts {
   const processId = randomUUID();
   let opening: Promise<Database> | undefined;
   let announcing: Promise<void> | undefined;
+  let clock: DatabaseClock | undefined;
   let signs: SignsOfLife | undefined;
   let nightly: NightlyWork | undefined;
   return {
@@ -82,9 +103,17 @@ export function attemptsToOpen(
           opening = undefined;
           throw error;
         });
-        announcing = announce(database, history, processId);
+        announcing = announce(database, history, processId, about);
         await announcing;
-        signs ??= startSigns(database, { history, processId, onFailure: onSignFailure });
+        clock ??= clockOf(database, onSlowClock);
+        if (!clock.isRight) {
+          await clock.start(); // Once: the next attempt has the time already.
+        }
+        signs ??= startSigns(database, {
+          ...{ history, processId, onFailure: onSignFailure, clock },
+          ...(about && { about }),
+          ...(onManyConnections && { onManyConnections }),
+        });
         const problem = await fits(database, history);
         if (problem !== undefined) {
           return { ok: false, problem };
@@ -94,7 +123,7 @@ export function attemptsToOpen(
         const tokens = makeTokenStore(database, tokenKey);
         const workspaceId = await makeWorkspace(options);
         nightly ??= startNightlyWork(database, onNightProblem);
-        const own = { database, processId, signs, nightly, workspaceId };
+        const own = { database, processId, clock, signs, nightly, workspaceId };
         return { ok: true, open: { ...own, ...keys, tokens, tokenKey } };
       } catch (error) {
         return { ok: false, problem: problemOf(error) };

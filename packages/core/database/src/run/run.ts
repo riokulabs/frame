@@ -24,8 +24,10 @@ import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { madeBefore, makeMonths, makeProcedure } from "./months.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
+export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
+export type { ConnectionsFound } from "./connections.ts";
 export type { FillTask, RecordWork } from "./fill.ts";
-export { announce, fits, withdraw } from "./fits.ts";
+export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
 export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";
 export { type SignsOfLife, startSigns } from "./signs.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";

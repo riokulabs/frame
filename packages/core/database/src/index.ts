@@ -56,13 +56,18 @@ export {
 } from "./plan/plan.ts";
 export {
   announce,
+  type ConnectionsFound,
+  clockOf,
   contract,
+  type DatabaseClock,
   expand,
   type FillTask,
   fits,
   type NightlyWork,
   type NightProblem,
+  newIdAt,
   nightReasons,
+  type ProcessAbout,
   type RecordWork,
   type RunOptions,
   type RunResult,

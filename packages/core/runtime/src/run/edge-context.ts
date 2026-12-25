@@ -5,8 +5,9 @@ import type { Runner } from "@unpublished/actions";
 import type { AppServices, Described, Failure, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
+import { type DatabaseClock, DatabaseError, newIdAt } from "@unpublished/database";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
-import { describedOf } from "../api/api.ts";
+import { describedFor, forEdges } from "../api/api.ts";
 import { type AppParts, type AppReport, partsOn, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { OpenedDatabase } from "./open.ts";
@@ -19,9 +20,11 @@ export interface Edges {
   readonly ways: Ways;
   /** Absent without a database. Routes change records through the same one. */
   readonly runner?: Runner;
+  /** What the request reads, with its one connection. Absent without a database. */
+  readonly reading?: () => ReadingRequest;
 }
 type At = Parameters<Ways["contextOf"]>[1];
-interface ReadingRequest extends RequestDatabase {
+export interface ReadingRequest extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
 
@@ -59,13 +62,15 @@ export function edgesOf(
     };
     return { ways };
   }
-  const { database, workspaceId, markKeys, tokens } = open;
+  const { database, workspaceId, markKeys, tokens, clock } = open;
+  const now = () => clock.now();
   const { principalsOf } = roleStore;
   const tables = tablesFor(app, app.database.engine);
   const parts = partsOn(database, app, tables, {
-    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services },
+    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now },
+    newIds: () => () => newIdAt(now()),
   });
-  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog };
+  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now };
   const reading = perRequest((signal) => {
     const request = databaseForRequest(database, signal);
     return { ...request, store: makeRecordStore(request.database, ofRecords) };
@@ -86,32 +91,23 @@ export function edgesOf(
       if (about === undefined) {
         throw new TypeError("This plugin answers no requests.");
       }
-      return contextFor(app, { ...parts, reading: reading() }, { ...about, at });
+      return contextFor(app, { ...parts, clock, reading: reading() }, { ...about, at });
     },
   };
-  return { ways, runner: parts.runner };
-}
-
-/** That of a route runs at its address alone, so no edge hears of it. */
-const forEdges = ({ actions, byRoute }: Pick<PreparedApp, "actions" | "byRoute">): PreparedApp["actions"] => ({
-  ...actions,
-  catalog: actions.catalog.filter(({ name }) => !byRoute.has(name)),
-});
-
-/**
- * What everybody may read who may read the description. A secret among the settings only says that it is one. `name` is
- * that of the package. For the key of a plugin the app gives empty settings, and no error.
- */
-function describedFor({ app, model, actions, byRoute }: PreparedApp, name: string): Described {
-  return {
-    ...describedOf(model, forEdges({ actions, byRoute })),
-    settings: JSON.parse(JSON.stringify(app.contextOf(name).settings)),
-  };
+  return { ways, runner: parts.runner, reading };
 }
 
 function contextFor(
   { app, actions, byRoute }: PreparedApp,
-  { runner, finder, reading }: Pick<AppParts, "runner" | "finder"> & { readonly reading: ReadingRequest },
+  {
+    runner,
+    finder,
+    clock,
+    reading,
+  }: Pick<AppParts, "runner" | "finder"> & {
+    readonly clock: DatabaseClock;
+    readonly reading: ReadingRequest;
+  },
   { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },
 ): GivenContext {
   const { workspaceId, asker } = at;
@@ -121,6 +117,8 @@ function contextFor(
     use: (capability) => own.use(capability),
     async run(action, input, repeatKey) {
       const request = { workspaceId, asker, cause: "request", action, input } as const;
+      // The clock can jump while the body arrives. Without an answer, the action itself says that nothing was saved.
+      await clock.ready()?.catch(() => {});
       try {
         return await runner.runAction(
           { ...request, ...(repeatKey !== undefined && { key: repeatKey }) },
@@ -132,8 +130,9 @@ function contextFor(
       }
     },
     async find(question): Promise<Page> {
+      await clock.ready();
       // A workspace has no setting for its zone yet.
-      const asking = { asker, bearers: reading.bearersOf(asker), now: new Date().toISOString(), zone: "UTC" };
+      const asking = { asker, bearers: reading.bearersOf(asker), now: clock.now().toISOString(), zone: "UTC" };
       return finder.find(reading.database, workspaceId, question, asking);
     },
   };
@@ -142,6 +141,10 @@ function contextFor(
 export function failureOf(error: unknown): Failure | undefined {
   if (error instanceof WorkspaceError) {
     return { code: error.code, message: error.message };
+  }
+  // The clock of the computer jumped, and the database has not said yet what time it is.
+  if (error instanceof DatabaseError && error.code === "database.busy") {
+    return { code: "system.busy", message: "Too much is going on at once. Try again." };
   }
   if (!(error instanceof DataError)) {
     return undefined;

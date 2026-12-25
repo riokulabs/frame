@@ -1,11 +1,13 @@
 // One app, from its folder until nothing of it is left. It knows nothing of the process that it runs in: whoever has it
 // decides about signals, about the end of the process, and about what is written.
+import { hostname } from "node:os";
 import type { AppRun, RunProblem } from "@unpublished/contracts";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
 import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime } from "./open.ts";
 import { appKeysOf } from "./page-key.ts";
+import { releaseOf } from "./release.ts";
 import type { LifeProblem, Warning } from "./report.ts";
 import type { Reporter } from "./reporter.ts";
 import { outsideRequests } from "./request-context.ts";
@@ -124,13 +126,14 @@ export class AppLife {
     // Once, before the app waits: a key that cannot be kept would be another one, with another warning, at each attempt.
     const { keys, warning } = await appKeysOf(this.#folder, app);
     reporter.warnings(warning === undefined ? [] : [warning]);
-    const attempts = attemptsToOpen(
-      database,
-      history,
-      keys,
-      (code) => reporter.signFailure(code),
-      (problem) => reporter.nightProblem(problem),
-    );
+    const { release } = await releaseOf(this.#folder, app.mode.mode); // The reporter has told what is missing there.
+    const attempts = attemptsToOpen(database, history, keys, {
+      about: { release, role: "web", name: hostname() },
+      onSignFailure: (code) => reporter.signFailure(code),
+      onNightProblem: (problem) => reporter.nightProblem(problem),
+      onSlowClock: (tookMs) => reporter.slowClock(tookMs),
+      onManyConnections: (found) => reporter.manyConnections(found),
+    });
     return waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
   }
 

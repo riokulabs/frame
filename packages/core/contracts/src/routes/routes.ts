@@ -18,6 +18,15 @@ export {
   around,
 } from "./define-around.ts";
 export {
+  type AfterInput,
+  type ExtendCode,
+  type ExtendDefinition,
+  extend,
+  type RemoveDefinition,
+  remove,
+  replace,
+} from "./define-change.ts";
+export {
   type RequestLimitText,
   type RouteCode,
   type RouteData,
