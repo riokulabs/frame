@@ -1,6 +1,7 @@
 // One transaction for all questions of a request that reads. So all of them see the database at one moment, and only the
 // first one pays for the beginning.
 import { AsyncLocalStorage } from "node:async_hooks";
+import { failedByName } from "./errors.ts";
 import { isConflict, repeat } from "./repeat.ts";
 import type { Session } from "./session.ts";
 import { usualMs } from "./sharing.ts";
@@ -79,13 +80,18 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
       throw new TypeError("This request has its answer already, so nothing can be asked for it any more.");
     }
   };
-  const ask = async <T>(workspaceId: string, run: (session: Session) => Promise<T>, statementMs: number) => {
+  const ask = async <T>(
+    workspaceId: string,
+    run: (session: Session) => Promise<T>,
+    statementMs: number,
+    hasNames: boolean,
+  ) => {
     refuseLate();
     clearTimeout(idle);
     if (held?.workspaceId !== workspaceId || held.statementMs !== statementMs || age() >= longestMs) {
       letGo();
     }
-    held ??= hold(read, workspaceId, { statementMs, ...(signal && { signal }) });
+    held ??= hold(read, workspaceId, { statementMs, withoutNames: !hasNames, ...(signal && { signal }) });
     try {
       const { session, inside } = await held.ready;
       const question = { isOpen: true };
@@ -96,6 +102,9 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
       return { value };
     } catch (error) {
       letGo();
+      if (failedByName(error)) {
+        return { again: error.cause, withoutNames: true as const };
+      }
       if (isConflict(error)) {
         return { again: error.cause };
       }
@@ -109,7 +118,7 @@ export function readingOn({ read }: Pick<Calls, "read">, signal?: AbortSignal): 
         // It would wait for the question in which it stands.
         throw new TypeError("A question stands inside another one of the same request. Use the session of that one.");
       }
-      const answer = last.then(() => repeat(() => ask(workspaceId, run, statementMs), signal));
+      const answer = last.then(() => repeat((hasNames) => ask(workspaceId, run, statementMs, hasNames), signal));
       last = answer.catch(() => {});
       return answer;
     },

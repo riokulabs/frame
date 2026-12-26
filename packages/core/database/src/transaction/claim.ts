@@ -1,7 +1,8 @@
 // Takes a key that only one can have, or hears that somebody else has it (RFC 16 rule 70).
-import type { Engine, Line } from "../connect/connect.ts";
+import type { Engine } from "../connect/connect.ts";
 import { DatabaseError } from "./errors.ts";
 import { OnlyEnds } from "./repeat.ts";
+import type { Ask } from "./sharing.ts";
 
 export type Claimed = "new" | "there" | "busy";
 
@@ -13,7 +14,7 @@ const limit = (ms: number) => `SELECT pg_catalog.set_config('lock_timeout', '${m
 /** Sends an insert of one row that was checked. After "there" and "busy" it throws `OnlyEnds`, with the answer in it. */
 export async function claimWith(
   engine: Engine,
-  query: Line["query"],
+  query: Ask,
   { sql, parameters }: { readonly sql: string; readonly parameters: readonly unknown[] },
 ): Promise<Claimed> {
   try {
@@ -21,7 +22,7 @@ export async function claimWith(
       await query(`SET STATEMENT innodb_lock_wait_timeout = 2 FOR ${sql}`, parameters);
     } else {
       await query(limit(2000), []);
-      await query(sql, parameters);
+      await query(sql, parameters, undefined, true);
       // That of every other statement (rule 28).
       await query(limit(3000), []);
     }

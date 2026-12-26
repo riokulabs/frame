@@ -77,7 +77,7 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
   const send = <A>({ sql, parameters }: ReturnType<Check>, take: (answer: Answer) => A) =>
-    work(async () => take(await query(sql, parameters)));
+    work(async () => take(await query(sql, parameters, undefined, true)));
   const checked = (statement: Compilable<unknown>) => check(statement, workspaceId);
   const own = { workspaceId, build: builderFor(engine) };
   return {
