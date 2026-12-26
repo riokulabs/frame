@@ -3,25 +3,11 @@
 import type { Kinds } from "./action.ts";
 import type { Everything, FieldValues } from "./comparing.ts";
 import type { Each, EachQuestion, FoundRecord, HistoryOptions, HistoryPage, Page, Question } from "./data/data.ts";
+import type { Exactly, InCode, Including, None, With } from "./include.ts";
+import type { CollectionName, Entry, EntryOf, Registry } from "./listed.ts";
 import type { LongWhere, ShortWhere } from "./where.ts";
 
-/** The framework lists the collections of an app here, in a file that it writes (RFC 46). No plugin does. */
-// biome-ignore lint/suspicious/noEmptyInterface: only an interface can be added to from another package.
-export interface Registry {}
-/** The name of a collection. Any text, as long as the app has listed none. */
-export type CollectionName = keyof Registry extends never ? string : keyof Registry & string;
-
-/** What `Registry` says about a collection whose fields are known. */
-export interface Entry {
-  /** What `get` gives. */
-  readonly record: object;
-  readonly create: object;
-  readonly update: object;
-  /** The names that `add` takes. */
-  readonly numbers: string;
-  /** What each step of a state takes, by its name. */
-  readonly steps?: object;
-}
+export type { CollectionName, Entry, Registry };
 
 export type RecordValues = Readonly<Record<string, unknown>>;
 
@@ -38,6 +24,11 @@ export interface FindOptions {
   readonly certain?: boolean;
 }
 
+/** What the relations bring along: `{ customer: true }`, or a question for each, as in `find`. */
+export interface IncludeOptions {
+  readonly include?: InCode;
+}
+
 /** What code asks without the ID of a record (RFC 27 rules 46 to 50). A record that is hidden is as good as none. */
 interface Finding {
   /**
@@ -46,7 +37,7 @@ interface Finding {
    * same question with `next` as its `after` gives the page behind this one. Such a mark is good only for whoever asked,
    * and for code with the same `runsAs`, so a route can hand it on.
    */
-  find(question: Omit<Question, "from">, options?: FindOptions): Promise<Page>;
+  find(question: Omit<Question, "from" | "include"> & IncludeOptions, options?: FindOptions): Promise<Page>;
   /**
    * Every record that fits, one after another, however many there are:
    * `for await (const invoice of data.invoice.each({ sort: ["due"] }))`. It asks for 200 at a time. What others change
@@ -56,8 +47,9 @@ interface Finding {
   /**
    * The first record by its ID that fits: for each field a value, or a comparison such as `lt(5)`. Without any, or with
    * `undefined` or `null`, it throws a `TypeError`. So does an object or a list that no function for comparing made.
+   * With `include`, what its relations lead to comes along, as in `get`.
    */
-  findOne(values: RecordValues, options?: FindOptions): Promise<FoundRecord | undefined>;
+  findOne(values: RecordValues, options?: FindOptions & IncludeOptions): Promise<FoundRecord | undefined>;
   /** Whether a record fits, said as in `findOne`. It is always `certain`. Only a `unique` field stops two at the same moment. */
   exists(values: RecordValues): Promise<boolean>;
   /**
@@ -95,12 +87,19 @@ export interface ReadCollection extends Finding {
    * Gives the fields that everybody may read for whom the code runs, or those of `select`. Fails with `data.not_found` if
    * the record is not there for them. A field that they may not read throws `access.field_denied`, in `select` and when
    * the code reads it.
+   *
+   * With `include`, a relation has the record that it leads to in place of its ID: `{ include: { project: true } }`. One
+   * that is hidden or gone is `{ unavailable: true }`, as in a list. That is one more statement for each relation.
    */
-  get(id: string, options?: { readonly select?: readonly string[] }): Promise<Got>;
+  get(id: string, options?: { readonly select?: readonly string[] } & IncludeOptions): Promise<Got>;
 }
 
 export interface Collection extends ReadCollection {
-  get(id: string, options?: { readonly select?: readonly string[]; readonly lock?: boolean }): Promise<Got>;
+  /** `lock` is for the record itself, and not for what `include` brings along. */
+  get(
+    id: string,
+    options?: { readonly select?: readonly string[]; readonly lock?: boolean } & IncludeOptions,
+  ): Promise<Got>;
   create(values: RecordValues & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
   update(id: string, values: RecordValues, seen?: Seen): Promise<{ readonly version: number }>;
   /**
@@ -124,26 +123,27 @@ type NamesOf<Values, Type> = {
 type Numbers<E extends Entry> = [E["numbers"]] extends [never] ? NamesOf<E["record"], number | string> : E["numbers"];
 
 /** A question whose condition is said in the short form or in the long one. */
-type Asked<Of, Values extends object, Where> = Omit<Of, "where"> & {
-  readonly where?: ShortWhere<Values, Where> | LongWhere<Values>;
+type Asked<Of, E extends Entry, Where> = Omit<Of, "where" | "include"> & {
+  readonly where?: ShortWhere<E["record"], Where> | LongWhere<E["record"]>;
+  readonly include?: Including<E>;
 };
 
 interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
   /** As in `ReadCollection`. `where` says for each field a value, or a comparison such as `lt(5)`. The long form has "or" too. */
   find<const Where extends FieldValues<E["record"]>>(
-    question: Asked<Omit<Question, "from">, E["record"], Where>,
+    question: Asked<Omit<Question, "from">, E, Where>,
     options?: FindOptions,
   ): Promise<Page>;
   /** As in `ReadCollection`: every record that fits, one after another. `where` is said as in `find`. */
   each<const Where extends FieldValues<E["record"]>>(
-    question: Asked<EachQuestion, E["record"], Where>,
+    question: Asked<EachQuestion, E, Where>,
     options?: FindOptions,
   ): AsyncIterable<FoundRecord>;
   /** As in `ReadCollection`: the first record by its ID that fits. */
-  findOne<const Where extends FieldValues<E["record"]>>(
+  findOne<const Where extends FieldValues<E["record"]>, const Include extends Including<E> = None>(
     values: ShortWhere<E["record"], Where>,
-    options?: FindOptions,
-  ): Promise<FoundRecord | undefined>;
+    options?: FindOptions & { readonly include?: Exactly<E, Include> },
+  ): Promise<(With<E, FieldOf<E>, Include> & Pick<FoundRecord, "restricted">) | undefined>;
   /** As in `ReadCollection`. It is always `certain`. */
   exists<const Where extends FieldValues<E["record"]>>(values: ShortWhere<E["record"], Where>): Promise<boolean>;
   /** As in `ReadCollection`: how many records fit. */
@@ -165,16 +165,16 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
     ...which: [] | [values: ShortWhere<E["record"], Where> | Everything, options?: FindOptions]
   ): Promise<string>;
   /** As in `ReadCollection`. With `select`, the type has the fields that were named, `id` and `version`. */
-  get<Name extends keyof E["record"] & string = keyof E["record"] & string>(
+  get<Name extends FieldOf<E> = FieldOf<E>, const Include extends Including<E> = None>(
     id: string,
-    options?: { readonly select?: readonly Name[] },
-  ): Promise<Selected<E, Name>>;
+    options?: { readonly select?: readonly Name[]; readonly include?: Exactly<E, Include> },
+  ): Promise<With<E, Name, Include>>;
 }
 interface Fields<E extends Entry> extends ReadFields<E> {
-  get<Name extends keyof E["record"] & string = keyof E["record"] & string>(
+  get<Name extends FieldOf<E> = FieldOf<E>, const Include extends Including<E> = None>(
     id: string,
-    options?: { readonly select?: readonly Name[]; readonly lock?: boolean },
-  ): Promise<Selected<E, Name>>;
+    options?: { readonly select?: readonly Name[]; readonly lock?: boolean; readonly include?: Exactly<E, Include> },
+  ): Promise<With<E, Name, Include>>;
   create(values: E["create"] & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
   update(id: string, values: E["update"], seen?: Seen): Promise<{ readonly version: number }>;
   /** As in `Collection`. */
@@ -186,12 +186,10 @@ interface Fields<E extends Entry> extends ReadFields<E> {
 type Steps<Of> = {
   readonly [Name in keyof Of]: (id: string, values?: Of[Name], seen?: Seen) => Promise<{ readonly version: number }>;
 };
-type Selected<E extends Entry, Name extends keyof E["record"]> = Pick<E["record"], Name> & Pick<Got, "id" | "version">;
+type FieldOf<E extends Entry> = keyof E["record"] & string;
 /** Without a name it is `never`, because an object without names would take every name. */
 type Amounts<Name extends string> = [Name] extends [never] ? never : { readonly [N in Name]?: number | string };
 
-/** One whose entry is `unknown` takes and gives every field. So does a name that can be one of those. */
-type EntryOf<Name> = Name extends keyof Registry ? Registry[Name] : unknown;
 /** Asks first whether anything is listed, because the framework itself is compiled without a list. */
 type Known<Name, Typed, Other> = keyof Registry extends never ? Other : [EntryOf<Name>] extends [Entry] ? Typed : Other;
 /** What code reads of the collection with this name. */

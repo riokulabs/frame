@@ -19,7 +19,7 @@ import {
 import { create } from "./create.ts";
 import { eventsOf, mostEvents } from "./events.ts";
 import { finalsOf } from "./finals.ts";
-import { get } from "./get.ts";
+import { getWith } from "./get.ts";
 import { happenedIn } from "./happened.ts";
 import { writeJobs } from "./jobs.ts";
 import { knownIn, recordOf } from "./known.ts";
@@ -248,19 +248,20 @@ function recordsOf(
   bearers: readonly Principal[],
 ): Records {
   const { during, head, history, locks, written, seen, session } = own;
+  const saw = (id: string, version: number) => seen.saw(part, id, version);
   return {
     // It does not count as reading a record, so a change of one needs its version (rule 14).
     ...findingIn({
       ...own,
       ...{ from: collection.name, bearers, now: head.now, workspaceId: session.workspaceId },
-      saw: (id, version) => seen.saw(part, id, version),
+      saw,
       inSession: (work) => work(session),
     }),
     async get(id, { lock = false, ...asked } = {}) {
       if (lock) {
         await locks([{ collection, id }]);
       }
-      const record = await get(own, { collection, bearers, id }, asked);
+      const record = await getWith({ ...own, now: head.now, saw }, { collection, bearers, id }, asked);
       seen.read(part, id);
       seen.saw(part, id, record.version);
       return record;

@@ -97,3 +97,37 @@ test("the editor knows what a sum gives, and refuses a field that cannot be adde
   const refused = errors.map((line) => bad[Number(/^bad\.ts\((\d+),/.exec(line)?.[1]) - first] ?? line);
   assert.deepEqual([...new Set(refused)], bad);
 });
+
+test("a service knows the fields as a job does, also of what a relation brings along", async (t) => {
+  const listed = `import type { Unavailable } from "@unpublished/sdk";
+declare module "@unpublished/sdk" {
+  interface Registry {
+    customer: { record: { readonly id: string; readonly name: string }; create: object; update: object; numbers: never; links: {} };
+    ticket: {
+      record: { readonly id: string; readonly title: string; readonly customer: string | Unavailable | null };
+      create: object; update: object; numbers: never; links: { readonly customer: "customer" };
+    };
+  }
+}
+`;
+  const body = (more: string) => `async (id: string): Promise<string> => {
+    const { title, customer } = await data.ticket.get(id, { include: { customer: true } });
+    ${more}
+  }`;
+  const fileOf = (more: string) => `import { id, job, service } from "@unpublished/sdk";
+export const letters = service("letters", ({ data }) => ({ write: ${body(more)} }));
+export const send = job("ticket.send", {
+  input: { ticket: id("ticket", { required: true }) },
+  async run({ data, input }) { await (${body(more)})(input.ticket); },
+});
+`;
+  const author = await makeAuthor({
+    "registry.d.ts": listed,
+    "good.ts": fileOf('return customer === null || "unavailable" in customer ? title : customer.name.toUpperCase();'),
+    "bad.ts": fileOf("return title + customer.name;"),
+  });
+  t.after(() => author.remove());
+  const errors = await author.compile(["registry.d.ts", "good.ts", "bad.ts"]);
+  assert.deepEqual([...new Set(errors.map((line) => line.split("(")[0]))], ["bad.ts"], errors.join("\n"));
+  assert.equal(new Set(errors.map((line) => /\((\d+),/.exec(line)?.[1])).size, 2, errors.join("\n"));
+});

@@ -9,7 +9,7 @@ import {
 } from "@unpublished/contracts";
 import type { Database, Session } from "@unpublished/database";
 import { type BearersIn, findingIn } from "../find/find.ts";
-import { collectionIn, get, readableIn, type savesOf } from "../save/save.ts";
+import { collectionIn, getWith, readableIn, type savesOf } from "../save/save.ts";
 import { historyOf } from "./history-of.ts";
 
 type Options = Parameters<typeof savesOf>[0] & {
@@ -78,7 +78,8 @@ function reading(options: Reading): ReadCollection {
   const at = () => (now?.() ?? new Date()).toISOString();
   return {
     ...findingIn({ ...options, now: at() }),
-    get: (id, asked = {}) => inSession((session) => get({ ...options, session }, { collection, bearers, id }, asked)),
+    get: (id, asked = {}) =>
+      inSession((session) => getWith({ ...options, session, now: at() }, { collection, bearers, id }, asked)),
     history: (id, asked) =>
       inSession((session) => historyOf({ ...options, session }, { collection, bearers, id, now: at() }, asked)),
   };

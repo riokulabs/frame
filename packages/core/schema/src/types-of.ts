@@ -1,4 +1,5 @@
 // The collections of an app and their fields as a text for TypeScript (RFC 46 rules 6, 7 and 15 to 21).
+import { collectionIn, relationsOf } from "./conditions/conditions.ts";
 import type { Collection, Field, Model } from "./model.ts";
 
 /** What every record has. Nobody gives it. */
@@ -57,7 +58,8 @@ function lineOf(field: Field, part: Part): string {
   return `${start}${literal(field.name)}${mark}: ${typeOf(field, part)}${canBeNull(field) ? " | null" : ""};`;
 }
 
-function entryOf({ fields, mode }: Collection): string {
+function entryOf(collection: Collection, model: Model): string {
+  const { fields, mode } = collection;
   const given = fields.filter(({ type }) => type !== "state" && type !== "number" && type !== "file");
   const linesOf = (some: readonly Field[], part: Part) => some.map((field) => lineOf(field, part));
   const isFixed = mode === "append-only";
@@ -69,7 +71,17 @@ function entryOf({ fields, mode }: Collection): string {
     update: isFixed ? "never" : update,
     numbers: isFixed ? "never" : oneOf(given.filter(({ type }) => counted.has(type)).map(({ name }) => name)),
     ...stepsOf(fields),
+    links: linksOf(collection, model),
   });
+}
+
+/** Where each relation leads. In a list, there can be several records. */
+function linksOf(collection: Parameters<typeof relationsOf>[1], model: Model): string {
+  const lines = relationsOf(model, collection).map(({ name, collection: target, isSingle }) => {
+    const to = literal(collectionIn(model, target).name);
+    return `readonly ${literal(name)}: ${isSingle ? to : `readonly [${to}]`};`;
+  });
+  return block(lines.toSorted());
 }
 
 /** What a step takes are the fields that it requires, and the record can have each of them already. */
@@ -86,23 +98,24 @@ function stepsOf(fields: readonly Field[]): { readonly steps?: string } {
   return lines.length === 0 ? {} : { steps: block(lines) };
 }
 
-const entry = (parts: Readonly<Record<Part | "numbers", string>> & { readonly steps?: string }): string =>
+const entry = (parts: Readonly<Record<Part | "numbers" | "links", string>> & { readonly steps?: string }): string =>
   `{\n${Object.entries(parts)
     .map(([name, type]) => `      ${name}: ${type};\n`)
     .join("")}    }`;
 
 /** Only an action of the core changes one (RFC 50 rule 13). */
-const entryOfCore = ({ fields }: Collection): string =>
+const entryOfCore = (collection: Collection, model: Model): string =>
   entry({
-    record: block([...kept, ...fields.map((field) => lineOf(field, "record"))]),
-    ...{ create: "never", update: "never", numbers: "never" },
+    record: block([...kept, ...collection.fields.map((field) => lineOf(field, "record"))]),
+    ...{ create: "never", update: "never", numbers: "never", links: linksOf(collection, model) },
   });
 
 /** The text of `.types/app.d.ts`. It depends on the model alone, and not on the order of its files. */
-export function typesOf({ collections, core }: Model): string {
+export function typesOf(model: Model): string {
+  const { collections, core } = model;
   const entries = new Map([
-    ...collections.map((one) => [one.name, entryOf(one)] as const),
-    ...core.map((one) => [one.name, entryOfCore(one)] as const),
+    ...collections.map((one) => [one.name, entryOf(one, model)] as const),
+    ...core.map((one) => [one.name, entryOfCore(one, model)] as const),
   ]);
   return [
     "// Written from the schema files. Do not edit it: the next start writes it again.",
