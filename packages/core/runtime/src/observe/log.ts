@@ -27,6 +27,8 @@ export interface About {
   /** The ID of a hook of this action. */
   readonly hook?: string;
   readonly job?: string;
+  /** A field in the input of this job, such as the one that names a record which is hidden from whoever asked. */
+  readonly field?: string;
   readonly plugin?: string;
   /** The method and the address, as the author of the route wrote them. */
   readonly route?: string;
@@ -50,6 +52,7 @@ export interface LogOptions {
     readonly route?: ReadonlySet<string>;
     readonly hook?: ReadonlySet<string>;
     readonly role?: ReadonlySet<string>;
+    readonly field?: ReadonlySet<string>;
   };
   /** For tests. Without it, standard output. */
   readonly output?: Output;
@@ -122,6 +125,7 @@ function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>
       action: known(about.action, names.action),
       hook: known(about.hook, names.hook ?? new Set()),
       job: known(about.job, names.job),
+      field: known(about.field, names.field ?? new Set()),
       plugin: known(about.plugin, names.plugin),
       route: known(about.route, names.route ?? new Set()),
       role: known(about.role, names.role ?? new Set()),

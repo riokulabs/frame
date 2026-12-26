@@ -108,6 +108,15 @@ test("RFC 27 rule 23: how much of the list is asked for does not count, nor the 
   assert.deepEqual(await readMark([older], { ...about, question: next }, fromPython), last);
 });
 
+test("a program whose token got a new secret goes on with its list, and another token does not", async () => {
+  const token = { kind: "token", token: "t1", member: "anna", scope: "everything" } as const;
+  const mark = await writeMark([older], { ...about, asker: { ...token, secret: "s1" } }, last);
+  for (const asker of [{ ...token, secret: "s2" }, token]) {
+    assert.deepEqual(await readMark([older], { ...about, asker }, mark), last);
+  }
+  await refused(mark, { asker: { ...token, token: "t2", secret: "s1" } });
+});
+
 test("RFC 27 rule 25: while the key is being changed, both are read and the newer one writes", async () => {
   assert.deepEqual(await readMark([newer, older], about, fromPython), last);
   const mark = await writeMark([newer, older], about, last);

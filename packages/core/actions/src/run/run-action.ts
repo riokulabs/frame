@@ -347,7 +347,11 @@ function tries(
       }
       events.push(event);
     };
-    const { later, jobs, named: ofJobs } = enqueuedBy(world, { asker, asking, request: number });
+    const {
+      later,
+      jobs,
+      named: ofJobs,
+    } = enqueuedBy(world, { asker, asking, secret: request.secret, request: number });
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })

@@ -51,6 +51,7 @@ const files = {
       from: signed(stripe, { secret: "env:STRIPE_SECRET_THAT_NOBODY_HAS" }),
       body: unchecked<{ invoice: string }>(), handle: ({ body }) => "paid " + body.invoice,
     });
+    export const unread = route("GET /unread", { from: "anyone", handle: ({ data }) => (data as any).project.find({}) });
     export const broken = route("GET /broken", { handle() { throw new Error("The password is hunter2"); } });`,
 };
 
@@ -151,7 +152,10 @@ test("whoever writes a test hears what is wrong with the call, and where a route
   const written = t.mock.method(process.stderr, "write", () => true);
   const answer = await lead.get("/broken");
   const lines = written.mock.calls.map(({ arguments: [line] }) => String(line)).join("");
+  await lead.get("/unread");
+  const known = String(written.mock.calls.at(-1)?.arguments[0]);
   written.mock.restore();
+  assert.match(known, /GET \/unread.* failed: .*nobody's rights count there\. To repair it: add runsAs /u);
   assert.deepEqual(await codeOf(answer), [500, "system.unexpected"]);
   assert.match(lines, /GET \/broken.*failed.*routes\/projects\.ts:\d+:\d+/u);
   assert.doesNotMatch(lines, /hunter2/u);

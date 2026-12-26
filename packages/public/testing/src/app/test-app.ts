@@ -189,10 +189,12 @@ function secretMaker(): (reference: string) => string {
   };
 }
 
-/** The error has no text of its own (RFC 30 rule 11), so this says where to look. */
-function report({ action, error }: AppReport): void {
+/** The error has no text of its own (RFC 30 rule 11), so this says where to look, and what the framework knows of it. */
+function report({ action, error, known }: AppReport): void {
   const { code = "an error", at } = error;
-  process.stderr.write(`${action} failed: ${code} at ${typeof at === "string" ? at : at.join(", ")}\n`);
+  const where = typeof at === "string" ? at : at.join(", ");
+  const why = known === undefined ? "" : `. It ${known.what}. To repair it: ${known.fix}`;
+  process.stderr.write(`${action} failed: ${code} at ${where}${why}\n`);
 }
 
 /** Stands before each mark of a page that an app under test gives, so that such a mark can be told from any other text. */
