@@ -91,6 +91,9 @@ export async function watched(t: TestContext, target?: Server, change = (answer:
   const sent: Buffer[] = [];
   const sockets = new Set<Socket>();
   let isAway = false;
+  /** Each connection is cut if it goes to this database. A client names it in what it says first. */
+  let lost: string | undefined;
+  const cutIfLost = new Set<() => void>();
   let cut: string | undefined;
   let hold: Hold | undefined;
   const between = createServer({ noDelay: true }, (client) => {
@@ -104,8 +107,19 @@ export async function watched(t: TestContext, target?: Server, change = (answer:
     const own: Buffer[] = [];
     const real = target && connect({ port: target.port, host: target.host, noDelay: true });
     const passer = passerTo(real);
+    const isLost = () => {
+      const goes = lost !== undefined && Buffer.concat(own).includes(lost);
+      if (goes) {
+        client.destroy();
+      }
+      return goes;
+    };
+    cutIfLost.add(isLost);
     client.on("data", (data: Buffer) => {
       own.push(data);
+      if (lost !== undefined && isLost()) {
+        return;
+      }
       sent.push(data);
       if (cut !== undefined && data.includes(cut)) {
         cut = undefined;
@@ -121,6 +135,7 @@ export async function watched(t: TestContext, target?: Server, change = (answer:
       .on("error", () => {})
       .on("close", () => {
         seen.open -= 1;
+        cutIfLost.delete(isLost);
         seen.goodbyes += saidGoodbye(Buffer.concat(own)) ? 1 : 0;
       });
     if (real !== undefined) {
@@ -142,6 +157,13 @@ export async function watched(t: TestContext, target?: Server, change = (answer:
     isAway = value;
     if (value) {
       cutAll();
+    }
+  };
+  /** The same for the connections to one database. Nothing: it is back. */
+  const awayFrom = (database: string | undefined) => {
+    lost = database;
+    for (const cutThis of cutIfLost) {
+      cutThis();
     }
   };
   // No boundary in front: the length of a message stands there, and can look like a letter.
@@ -167,6 +189,7 @@ export async function watched(t: TestContext, target?: Server, change = (answer:
     changes,
     processes,
     away,
+    awayFrom,
     cutAt,
     holdAt,
     port: (between.address() as AddressInfo).port,

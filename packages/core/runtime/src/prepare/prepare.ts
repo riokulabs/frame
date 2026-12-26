@@ -64,6 +64,10 @@ export interface PrepareOptions {
   readonly forMigrations?: boolean;
   /** Only `testing` gives them. Nobody asks for the secrets of a singleton that a test replaces. */
   readonly fakes?: readonly Fake[];
+  /**
+   * Only `testing` gives this: the secret of a signed route of the app, by its reference. Nobody asks for the real one then.
+   */
+  readonly routeSecret?: (reference: string) => string;
   /** Called before each step that runs, and once more after it, with its problems (RFC 26 rule 24). */
   readonly onStep?: (step: Step, problems?: readonly AppProblem[]) => void;
   /** Called before each plugin and each file of the app is loaded (RFC 26 rule 23). */
@@ -78,8 +82,9 @@ export interface PrepareOptions {
 export async function prepareApp(
   appFolder: string,
   environment?: Environment,
-  { testRole, migrationsIn, outside = true, forMigrations = false, fakes = [], onStep, onLoad }: PrepareOptions = {},
+  prepareOptions: PrepareOptions = {},
 ): Promise<Prepared<PreparedApp>> {
+  const { testRole, migrationsIn, outside = true, forMigrations = false, fakes = [], onStep, onLoad } = prepareOptions;
   const folder = resolve(appFolder); // Once: the current folder may change between the steps.
   const withMigrations = migrationsIn === undefined ? folder : resolve(migrationsIn);
   const ran = stepsFor(onStep);
@@ -123,8 +128,10 @@ export async function prepareApp(
   }
   const catalog = await ran("actions", () => catalogOf(model.value.model, own.code, read.app, loaded.app));
   const named = secretsNamedIn(own.code.entries, fakes);
+  const made = madeSecrets(own.code.entries, prepareOptions.routeSecret);
   const secrets = new Map([
-    ...(await loaded.follow(named.map(({ reference }) => reference))),
+    ...(await loaded.follow(named.map(({ reference }) => reference).filter((reference) => !made.has(reference)))),
+    ...made,
     ...secretsOfPlugins(read.app, loaded.app, outside),
   ]);
   const actions = catalog.ok ? catalog.value.actions.catalog : catalog.withEveryYes;
@@ -164,6 +171,20 @@ export async function prepareApp(
     warnings: [...model.value.warnings, ...access.warnings, ...access.notes],
   };
   return { ok: true, value };
+}
+
+/** Those that a test gives to the signed routes of the app. */
+function madeSecrets(
+  entries: PreparedEntries["entries"],
+  make: PrepareOptions["routeSecret"],
+): ReadonlyMap<string, FoundSecret> {
+  const references = make === undefined ? [] : routesIn(entries).map(({ definition }) => secretNamedBy(definition));
+  return new Map(
+    references.filter(isSecretReference).map((reference) => {
+      const text = make?.(reference) ?? "";
+      return [reference, { ok: true, secret: { reveal: () => text } }];
+    }),
+  );
 }
 
 /** One that is no reference is a problem of its entry, and nobody looks for it. */

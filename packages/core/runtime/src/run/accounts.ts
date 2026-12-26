@@ -13,7 +13,7 @@ import { accountsOf, triesOf } from "@unpublished/database";
 import type { ServerOptions } from "@unpublished/http";
 import { authProviderOf } from "@unpublished/kernel";
 import type { PreparedApp } from "../prepare/prepare.ts";
-import type { OpenedDatabase, ServedDatabase } from "./open.ts";
+import type { ServedDatabase } from "./open.ts";
 import { type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import { reached } from "./reached.ts";
 
@@ -30,14 +30,14 @@ export function signingInOf(
   tell: (mail: string) => void,
 ): SigningIn | undefined {
   const check = authProviderOf(app);
-  const keys = open?.accountKeys;
-  if (check === undefined || open === undefined || keys === undefined) {
+  const { accountKeys: keys, control } = open ?? {};
+  if (check === undefined || open === undefined || keys === undefined || control === undefined) {
     return undefined;
   }
-  // With one workspace, the directory stands in the database of the app. `userOf` is for the operator alone (rule 41).
-  const tries = triesOf(open.database);
+  // `userOf` is for the operator alone (rule 41).
+  const tries = triesOf(control);
   const { userOf: _, ...accounts } = makeAccounts({
-    ...{ tables: accountsOf(open.database), tries, keys, check, app: app.config.app },
+    ...{ tables: accountsOf(control), tries, keys, check, app: app.config.app },
     failuresPerNetwork: app.core.get<number>("failuresPerNetwork"),
     signUpsPerNetwork: app.core.get<number>("signUpsPerNetwork"),
   });
@@ -53,7 +53,7 @@ type Accounts = SigningIn["accounts"];
 /** The cookie has a seal on its secret. The tables and the provider know only the secret. */
 export function sealed(
   { finish, signIn, signOut, whoAsks }: Accounts,
-  { tokenKeys: keys, workspaceId }: Pick<OpenedDatabase, "tokenKeys" | "workspaceId">,
+  { tokenKeys: keys, workspaceId }: Pick<ServedDatabase, "tokenKeys" | "workspaceId">,
   entrance: Entrance,
 ): Pick<Accounts, "finish" | "signIn" | "signOut" | "whoAsks"> {
   const secretIn = (text: string | undefined) =>
