@@ -29,6 +29,8 @@ export class DatabaseError extends Error {
   /** What a taken value or a missing target is about, if it is known (rules 45 and 46). */
   declare readonly collection?: KeyUse["collection"];
   declare readonly fields?: KeyUse["fields"];
+  /** The database can be read, and the transaction could not begin because it takes no changes. */
+  declare readonly takesNoChanges?: true;
 
   constructor(code: DatabaseErrorCode, message: string, cause?: ServerCause, use?: KeyUse) {
     super(message, cause === undefined ? {} : { cause });
@@ -51,6 +53,10 @@ export const unavailable = (cause?: ServerCause) =>
     "The database cannot be used now. Check that it runs, and that its address, account, password and TLS are right.",
     cause,
   );
+
+/** A standby, or a server that is set to reading alone. */
+export const takesNoChanges = (cause: ServerCause): DatabaseError =>
+  Object.assign(unavailable(cause), { takesNoChanges: true } as const);
 
 export const busy = () =>
   new DatabaseError(

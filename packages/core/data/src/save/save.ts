@@ -156,8 +156,14 @@ export interface NamedRecord {
 export interface Save {
   /** Something is allowed only if each of `bearers` may do it. */
   part(part: ChangePart, bearers: readonly Principal[]): PartAccess;
-  /** Step 9 of RFC 23. */
-  load(named: readonly (NamedRecord & { readonly seen?: Seen })[]): Promise<void>;
+  /**
+   * Step 9 of RFC 23. With `areFound`, `missing` of the same try has just found all of them. Then it asks again only if the action
+   * changes one of these collections, because it waits for the locks first.
+   */
+  load(
+    named: readonly (NamedRecord & { readonly seen?: Seen })[],
+    options?: { readonly areFound?: boolean },
+  ): Promise<void>;
   /** The places of those that their readers may not read now, or that are not there. It locks none of them. */
   missing(named: readonly NamedRecord[]): Promise<readonly number[]>;
   /** Only the records and fields that each reader may read, and never a secret. */
@@ -197,7 +203,7 @@ export interface Attempt {
    * went to another process, or is over already. Then the transaction can only end.
    */
   endJob(job: JobInTry): Promise<boolean>;
-  /** The places of those that are hidden or not there, as `missing` of `Save` gives them. For a job that changes no record. */
+  /** The places of those that are hidden or not there, also of those that are to be restored. */
   missing(named: readonly NamedRecord[]): Promise<readonly number[]>;
   /** Whether a token and this secret of it still count, for a job that began with them. */
   secretCounts(token: string, secret: string): Promise<boolean>;

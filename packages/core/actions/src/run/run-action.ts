@@ -1,63 +1,29 @@
 // The path of a request (RFC 23 rule 7). The first step that fails is the answer.
-import { randomBytes, randomUUIDv7 } from "node:crypto";
+import { randomUUIDv7 } from "node:crypto";
 import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Refusal } from "@unpublished/contracts";
-import { type Attempt, type Emitted, type Happened, mostEvents } from "@unpublished/data";
-import {
-  type ActionAnswer,
-  type ActionFailure,
-  cutFor,
-  deletedTarget,
-  failure,
-  failureOfDatabase,
-  notAvailable,
-  sightOf,
-} from "./answer.ts";
+import type { Attempt, NamedRecord } from "@unpublished/data";
+import { isOfCore } from "../core-actions.ts";
+import { type ActionAnswer, type ActionFailure, failure, failureOfDatabase, notAvailable } from "./answer.ts";
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
-import { chainOf } from "./chain.ts";
-import { endOfSave } from "./end-of-save.ts";
-import { startFollowing } from "./follow.ts";
-import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
-import { enqueuedBy, mostJobs, refuseHidden } from "./later.ts";
-import {
-  bearersOf,
-  fromTrash,
-  Hidden,
-  loadNamed,
-  missingFrom,
-  type Name,
-  namesIn,
-  readBy,
-  withTarget,
-} from "./names.ts";
-import { callerIn } from "./nested.ts";
+import { failedToReach, type Input, runBefore } from "./hooks.ts";
+import { fromTrash, Hidden, missingFrom, type Name, namesIn, readBy } from "./names.ts";
 import {
   type ActionRequest,
-  type Call,
   Ended,
   failed,
   HiddenFromJob,
   JobLost,
-  outputOf,
-  perform,
   type RouteFunction,
   type World,
   within,
 } from "./perform.ts";
-import { callerOf, keptOf, onlyOnce, type Repeat, repeatOf, savedAnswer, type Taken, wrongKey } from "./repeat-key.ts";
-import { changeRole, findOfRole, isOfRole, noSuchRole, notInPerson, notProven } from "./role-actions.ts";
-import { endIf, find, findOfMember, mayAsk, notBuilt, refusedIn, tooRisky } from "./steps.ts";
-import {
-  changeToken,
-  checkScope,
-  findOfToken,
-  isOfToken,
-  mayReachToken,
-  missingScope,
-  tokenKeyBefore,
-  withoutVersion,
-} from "./token-actions.ts";
-import { makeWatch, type Watch } from "./watch.ts";
+import { onlyOnce, repeatOf, savedAnswer, type Taken, wrongKey } from "./repeat-key.ts";
+import { findOfRole, noSuchRole, notInPerson, notProven } from "./role-actions.ts";
+import { endIf, find, findOfMember, notBuilt, tooRisky } from "./steps.ts";
+import { checkScope, findOfToken, missingScope, tokenKeyBefore, withoutVersion } from "./token-actions.ts";
+import { mayReach, type Ready, type Tries, tries } from "./tries.ts";
+import { makeWatch } from "./watch.ts";
 
 /** For steps 5 to 11, all tries together (rule 10). */
 const mostMs = 5_000;
@@ -65,9 +31,6 @@ const mostMs = 5_000;
 /** Those of the framework too, which no code can call. */
 const findAsked = (world: World, name: string) =>
   find(world, name) ?? findOfMember(world, name) ?? findOfRole(world, name) ?? findOfToken(world, name);
-/** The right, or for a token of one's own none. */
-const mayReach = (world: World, asking: readonly Principal[], action: CatalogAction) =>
-  mayReachToken(action, asking) || mayAsk(world, asking, action);
 
 /** Nobody can change it while the action runs. The input is copied when it is checked. */
 const ownCopy = <R extends Omit<ActionRequest, "key">>(given: R): R => ({
@@ -99,6 +62,12 @@ export async function runAction(
   const makeId = world.newIds?.(request.workspaceId) ?? (() => randomUUIDv7());
   const early = before ?? beforehandOf(world, request);
   try {
+    if (isAlone(world, request, action, ofRoute)) {
+      const answer = await runInOne({ world, request, action, early, makeId, watch: makeWatch(world) });
+      if (answer !== undefined) {
+        return answer;
+      }
+    }
     const { asking, ...checked } = await checkedFor(world, request, action, early);
     const now = (world.now?.() ?? new Date()).toISOString();
     const repeat = repeatOf(request, checked, now);
@@ -111,15 +80,22 @@ export async function runAction(
   }
 }
 
-const tooSlow = failure("action.too_slow");
+/** Whether nothing of it needs the database beside the transaction that saves it (rule 57). */
+const isAlone = (world: World, { cause, job }: ActionRequest, action: CatalogAction, ofRoute?: RouteFunction) =>
+  ofRoute === undefined &&
+  cause !== "job" &&
+  job === undefined &&
+  !isOfCore(action) &&
+  world.before(action.name).length === 0;
 
-/** Steps 5 to 11. */
-async function runOnce(
-  call: Omit<Ready, "values" | "names" | "brought" | "tokenKey" | "waits" | "dueJobs">,
-  asking: readonly Principal[],
-  checked: Input,
-): Promise<ActionAnswer | Taken> {
-  const { world, request, action } = call;
+const tooSlow = failure("action.too_slow");
+type Begun = Pick<Ready, "world" | "request" | "action" | "early" | "makeId" | "watch">;
+
+/** Works for 5 seconds at most, and says what ended it. */
+async function inTime<T>(
+  { world, action }: Pick<Ready, "world" | "action">,
+  work: (signal: AbortSignal, waits: Ready["waits"]) => Promise<T>,
+): Promise<T | ActionFailure> {
   const signal = AbortSignal.timeout(mostMs);
   // It stays so from one try to the next, until the action has the thing: a try can end because it waited too long.
   let isWaiting = false;
@@ -127,23 +103,7 @@ async function runOnce(
     isWaiting = is;
   };
   try {
-    const prepared = await prepare(call, asking, checked, signal);
-    // Here the request holds no connection: its reading has ended, and no transaction has begun.
-    const tokenKey = await within(signal, () => tokenKeyBefore(world, action));
-    const ready = { ...call, ...prepared, tokenKey, waits, dueJobs: { count: 0 } };
-    const oneTry = tries(ready, signal);
-    const watched = (attempt: Attempt) => call.watch.attempt(action, (look) => oneTry(attempt, look));
-    const answer = world.data.attempt(request.workspaceId, watched, signal);
-    const ended = await answer.catch(async (error: unknown) => {
-      if (error instanceof Hidden) {
-        return within(signal, () => hiddenLater(ready, error));
-      }
-      throw error;
-    });
-    if (ready.dueJobs.count > 0) {
-      world.onJobDue?.(); // If it was not saved after all, the worker only looks in vain.
-    }
-    return ended;
+    return await work(signal, waits);
   } catch (error) {
     const isOver = signal.aborted && error === signal.reason; // `data` throws this reason too.
     const answer = error instanceof Ended ? error.answer : isOver ? tooSlow : outside(world, action, error);
@@ -152,20 +112,119 @@ async function runOnce(
   }
 }
 
-/** A call whose hooks ran. `names` are those that the caller sent, and that are still in the input. */
-type Ready = Call & {
-  readonly brought: readonly Brought[];
-  readonly now: string;
-  readonly watch: Watch;
-  readonly early: Beforehand;
-  readonly tokenKey: Uint8Array | undefined;
-  /** Hears when the action begins to wait for a thing that others are taking, and when it has it. */
-  readonly waits: (isWaiting: boolean) => void;
-  /** Of the last try. */
-  readonly dueJobs: { count: number };
-  /** Only for a request with a repeat key. */
-  readonly repeat?: Repeat;
-};
+/** Steps 5 to 11, for an action that asks before it begins. */
+const runOnce = (
+  call: Omit<Ready, "values" | "names" | "brought" | "tokenKey" | "waits" | "dueJobs">,
+  asking: readonly Principal[],
+  checked: Input,
+): Promise<ActionAnswer | Taken> =>
+  inTime(call, async (signal, waits) => {
+    const { world, action } = call;
+    const prepared = await prepare(call, asking, checked, signal);
+    // Here the request holds no connection: its reading has ended, and no transaction has begun.
+    const tokenKey = await within(signal, () => tokenKeyBefore(world, action));
+    const ready = { ...call, ...prepared, tokenKey, waits, dueJobs: { count: 0 } };
+    const { whole } = tries(ready, signal);
+    return saved(
+      ready,
+      signal,
+      () => ready,
+      (attempt) => call.watch.attempt(action, (look) => whole(attempt, look)),
+    );
+  });
+
+/** What the first try finds out about the request. No later one asks for it again. */
+interface FirstTry {
+  readonly ready: Ready;
+  readonly checked: Tries["checked"];
+  isSafe: boolean;
+}
+
+/**
+ * Steps 2 to 11, all in the transaction that saves the action. Nothing comes back if the database takes no changes: then the way
+ * of the other actions says what is wrong with the request, if anything is.
+ */
+async function runInOne(begun: Begun): Promise<ActionAnswer | undefined> {
+  const { world, request, action, early, watch } = begun;
+  const { workspaceId, asker } = request;
+  refuseUnasked(request, action);
+  // What was asked before there was an action is over, so the request holds one connection at most.
+  await early.end();
+  let first: FirstTry | undefined;
+  let asking: readonly Principal[] = [];
+  const readRoles = async (attempt: Attempt) => {
+    asking = await world.principalsOf(attempt.at, asker);
+    refuseWithoutRight(world, request, action, asking);
+  };
+  const answer = await inTime(begun, (signal, waits) => {
+    const oneTry = async (attempt: Attempt) => {
+      await readRoles(attempt);
+      first ??= firstOf(begun, signal, waits);
+      const { ready, checked } = first;
+      const { names, now, repeat, values } = ready;
+      if (repeat !== undefined) {
+        const claimed = await attempt.claimKey(repeat.key, repeat.inputHash);
+        if (claimed !== "new") {
+          return claimed;
+        }
+        await readRoles(attempt); // Waiting for the key can take 2 seconds.
+      }
+      const asked = fromTrash(readBy(names, action, asking), names, action, now);
+      const missing = (_: string, records: readonly NamedRecord[]) => within(signal, () => attempt.missing(records));
+      endIf(notBuilt(action, values) ?? (await missingFrom({ missing }, workspaceId, names, asked)));
+      if (!first.isSafe) {
+        endIf(tooRisky(world, request, action, values));
+        first.isSafe = true;
+        await early.end(); // It fails if the caller has left, and nothing is locked yet.
+      }
+      return watch.attempt(action, (look) => checked(attempt, look, asking));
+    };
+    return saved(begun, signal, () => first?.ready, oneTry).catch((error: unknown) => {
+      if (error instanceof Error && "takesNoChanges" in error) {
+        return undefined;
+      }
+      throw error;
+    });
+  });
+  if (answer === undefined) {
+    return undefined;
+  }
+  const { repeat, values = {} } = first?.ready ?? {};
+  const earlier = repeat && savedAnswer(world, { values, request, action, asking, isOfRoute: false }, repeat, early);
+  return onlyOnce(async () => answer, earlier, { isClaimed: true });
+}
+
+function firstOf(begun: Begun, signal: AbortSignal, waits: Ready["waits"]): FirstTry {
+  const { world, request, action } = begun;
+  const { values, seen } = checkedInput(world, request, action);
+  const now = (world.now?.() ?? new Date()).toISOString();
+  const repeat = repeatOf(request, { values, seen }, now);
+  const ready: Ready = {
+    ...{ ...begun, values, seen, now, waits, names: namesIn(action, values), brought: [], tokenKey: undefined },
+    ...{ dueJobs: { count: 0 }, ...(repeat && { repeat }) },
+  };
+  return { ready, checked: tries(ready, signal).checked, isSafe: false };
+}
+
+/** Every try, until one is saved. */
+async function saved<T>(
+  { world, request }: Pick<Ready, "world" | "request">,
+  signal: AbortSignal,
+  readyOf: () => Ready | undefined,
+  oneTry: (attempt: Attempt) => Promise<T>,
+): Promise<T | ActionFailure> {
+  const ended = await world.data.attempt(request.workspaceId, oneTry, signal).catch(async (error: unknown) => {
+    const ready = readyOf();
+    if (error instanceof Hidden && ready !== undefined) {
+      return within(signal, () => hiddenLater(ready, error));
+    }
+    throw error;
+  });
+  if ((readyOf()?.dueJobs.count ?? 0) > 0) {
+    world.onJobDue?.(); // If it was not saved after all, the worker only looks in vain.
+  }
+  return ended;
+}
 
 /** Steps 5 to 7. */
 async function prepare(
@@ -280,6 +339,16 @@ export async function savedFor(
 
 const actionOfRoute = ({ byRoute, byName }: World, name: string) => (byRoute?.has(name) ? byName.get(name) : undefined);
 
+/** Step 2, as far as the request itself says it. */
+const refuseUnasked = (request: ActionRequest, action: CatalogAction) =>
+  endIf(notInPerson(action, request) ?? missingScope(request));
+const refuseWithoutRight = (
+  world: World,
+  request: ActionRequest,
+  action: CatalogAction,
+  asking: readonly Principal[],
+) => endIf(mayReach(world, asking, action) ? notProven(action, request) : failure("access.denied"));
+
 /** Step 2: whoever asks, if they have the right. */
 async function askingFor(
   world: World,
@@ -287,24 +356,28 @@ async function askingFor(
   action: CatalogAction,
   early: Beforehand,
 ): Promise<readonly Principal[]> {
-  endIf(notInPerson(action, request) ?? missingScope(request));
+  refuseUnasked(request, action);
   const asking = await early.principals();
-  endIf(mayReach(world, asking, action) ? notProven(action, request) : failure("access.denied"));
+  refuseWithoutRight(world, request, action, asking);
   return asking;
 }
 
-/** Steps 2 and 3: the right, and then the input. */
-async function checkedFor(world: World, request: ActionRequest, action: CatalogAction, early: Beforehand) {
-  const asking = await askingFor(world, request, action, early);
+/** Step 3. */
+function checkedInput(world: World, request: ActionRequest, action: CatalogAction) {
   const checked = world.actions.checkInput(action.name, request.input);
   if (!checked.ok) {
     throw new Ended(failure("input.invalid", checked.code === "input.invalid" ? wrongIn(checked) : {}));
   }
   endIf(noSuchRole(world, action, checked.values) ?? withoutVersion(action, checked.seen));
-  return { asking, values: checked.values, seen: checked.seen };
+  return { values: checked.values, seen: checked.seen };
 }
 
-type Done = Extract<ActionAnswer, { readonly ok: true }>;
+/** Steps 2 and 3: the right, and then the input. */
+async function checkedFor(world: World, request: ActionRequest, action: CatalogAction, early: Beforehand) {
+  const asking = await askingFor(world, request, action, early);
+  return { asking, ...checkedInput(world, request, action) };
+}
+
 type InvalidInput = Extract<Refusal, { readonly code: "input.invalid" }>;
 
 /** What the caller hears of their input (RFC 37 rule 16). The check wrote these texts, and no value is in them. */
@@ -313,113 +386,6 @@ const wrongIn = ({ faults, more }: InvalidInput): Pick<ActionFailure, "fields" |
   faults: faults.map(({ field = "", message }) => ({ field, expected: message.replace(/^Expected: (.*)\.$/su, "$1") })),
   ...(more ? { more } : {}),
 });
-
-/**
- * The function for each try. Time and IDs are the same in all of them (rule 27), and so is the input: each gets a copy of
- * its own, because code may change it.
- */
-function tries(
-  call: Ready,
-  signal: AbortSignal,
-): (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => Promise<ActionAnswer | Taken> {
-  const { world, request, action, names, brought, values, seen, makeId, now, watch, ofRoute, repeat, tokenKey } = call;
-  const { dueJobs, waits } = call;
-  const { asker, cause } = request;
-  const id = makeId();
-  const number = request.job?.request ?? randomBytes(16).toString("hex");
-  const { job } = request;
-  const from = job && { name: action.name, chain: chainOf(action.name, job.chain), job };
-  const ids: string[] = [];
-  const nextTry = rememberHooks();
-  const caller = callerOf(request);
-  const member = "member" in asker ? { member: asker.member } : {};
-  const oneTry = async (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => {
-    await endJobOf(request, attempt);
-    let next = 0;
-    const newId = (): string => {
-      const own = ids[next] ?? makeId();
-      ids[next] = own;
-      next += 1;
-      return own;
-    };
-    const asking = await world.principalsOf(attempt.at, asker);
-    if (!mayReach(world, asking, action)) {
-      throw new Ended(failure("access.denied"));
-    }
-    const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, waits, ...member });
-    const sent = withTarget(fromTrash(readBy(names, action, asking), names, action, now), names, action, asking);
-    // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
-    // Code never compares the version, so its target is always locked.
-    const isSeen = (index: number) => action.source !== "code" && names[index]?.field === action.target;
-    const named = sent.map((record, index) => (seen !== undefined && isSeen(index) ? { ...record, seen } : record));
-    await loadNamed(save, [...named, ...recordsOf(brought, action, asking)]).catch(refusedIn);
-    const bearers = bearersOf(action, asking);
-    const asked = action.source === "code" ? {} : ({ asked: true } as const);
-    const about = { name: action.name, by: asker, ...asked };
-    const part = save.part(about, bearers);
-    const events: Emitted[] = [];
-    const emit = (event: Emitted) => {
-      if (events.length >= mostEvents) {
-        throw new RangeError(`One action names ${mostEvents} events at most.`);
-      }
-      events.push(event);
-    };
-    const enqueued = enqueuedBy(world, {
-      ...{ asker, asking: () => asking, secret: request.secret, request: number, from, most: mostJobs },
-    });
-    const { later, jobs } = enqueued;
-    const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
-    const checked = change
-      ? await change(world, request, { action, values, seen, save, signal, tokenKey })
-      : await perform(
-          { world, request, action, seen, values: structuredClone(values), ...(ofRoute && { ofRoute }) },
-          part,
-          {
-            ...{ bearers, now, newId, later, emit, signal, level: 1 },
-            call: callerIn({ world, request, save, now, newId, later, emit, once: nextTry(), watch }),
-          },
-        );
-    const output = outputOf(world, action, checked);
-    endIf(await look()); // The log has what was rejected.
-    if (!part.repeated) {
-      const ofRequest = { found: sent, isJob: job !== undefined };
-      await refuseHidden(world, save, enqueued.named(), ofRequest);
-      const follow = async (happened: readonly Happened[]) => {
-        const named = startFollowing({ world, action, now }, happened, enqueued);
-        await refuseHidden(world, save, named, ofRequest);
-        dueJobs.count = jobs.filter(({ after }) => after === 0).length;
-      };
-      const ended = save.end(events, jobs, follow);
-      await ended.catch((error: unknown) => endOfSave(world, action, request, error));
-    }
-    // Always with the rights of who asks: the role of `runsAs` may know more.
-    const sight = sightOf(save, about, asking);
-    const cut = await cutFor(action, { given: values, output }, sight);
-    const answer: Done = { ok: true, ...cut, repeated: part.repeated };
-    return { answer, isTargetDeleted: deletedTarget(action, values, sight) !== undefined };
-  };
-  return async (attempt, look) => {
-    if (repeat === undefined) {
-      return (await oneTry(attempt, look)).answer;
-    }
-    // Before anything else, so whoever sent the same waits here.
-    const claimed = await attempt.claimKey(repeat.key, repeat.inputHash);
-    if (claimed !== "new") {
-      return claimed;
-    }
-    const { answer, isTargetDeleted } = await oneTry(attempt, look);
-    const more = { isOfRoute: ofRoute !== undefined, isTargetDeleted };
-    await attempt.saveAnswer(repeat.key, keptOf(action, answer, more));
-    return answer;
-  };
-}
-
-/** Before any record is locked, so that two processes with the same job never wait for each other in a circle. */
-async function endJobOf({ job }: ActionRequest, attempt: Attempt): Promise<void> {
-  if (job !== undefined && !(await attempt.endJob(job))) {
-    throw new JobLost("This job went to another process, or it is over.");
-  }
-}
 
 /** Something around the action failed. The report has the code of the database. */
 function outside(world: World, action: CatalogAction, error: unknown): ActionFailure {

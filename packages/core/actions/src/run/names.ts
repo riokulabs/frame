@@ -122,13 +122,13 @@ export const withTarget = (
       : record,
   );
 
-/** Step 9. */
-export async function loadNamed(save: Save, records: readonly NamedRecord[]): Promise<void> {
+/** Step 9. `areFound`: step 5 has found them in this same transaction. */
+export async function loadNamed(save: Save, records: readonly NamedRecord[], areFound = false): Promise<void> {
   if (records.length === 0) {
     return;
   }
   try {
-    await save.load(records);
+    await save.load(records, { areFound });
   } catch (error) {
     throw error instanceof DataError && error.code === "data.not_found" ? new Hidden(records) : error;
   }
