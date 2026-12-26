@@ -13,7 +13,7 @@ test("(S) a try that throws has started nothing, and the next one starts all of 
 });
 
 test("(S) a job of a job with a role runs for whoever began it all, and not at all once they are suspended", async (t) => {
-  const { begin, until, makeDue, calls, database, workspace, member } = await fanDesk(t);
+  const { begin, until, makeDue, calls, setState } = await fanDesk(t);
   await begin("change");
   const changed = await until(({ jobs }) => jobs[0]?.[0] === "ticket.part");
   assert.deepEqual(changed, { jobs: [["ticket.part", "later", null]], requests: 1, counts: [1] });
@@ -21,11 +21,6 @@ test("(S) a job of a job with a role runs for whoever began it all, and not at a
   await until(({ jobs }) => jobs.length === 0);
   await begin("fan");
   await until(({ jobs }) => jobs.length === 3);
-  const setState = (state: string) =>
-    database.transaction(workspace, async ({ build, run }) => {
-      const one = build.updateTable("sys_member").set({ state }).where("workspace_id", "=", workspace);
-      assert.equal(await run(one.where("id", "=", member)), 1);
-    });
   await setState("suspended");
   await makeDue("later");
   const { jobs } = await until((now) => now.jobs.every(([, state]) => state === "failed"));
@@ -63,4 +58,14 @@ test("(S) a record that is hidden from the job when it ends keeps everything bac
   }
   assert.match(output.stderr, /gave the job ticket\.gone a record in ticket that whoever asked may not read/u);
   assert.doesNotMatch(output.stderr, /0000000000ff/u);
+});
+
+test("(S) a person who is suspended while their job runs starts nothing any more, also no job with a role", async (t) => {
+  const { begin, until, said, tell, setState } = await fanDesk(t);
+  await begin("waits");
+  await said("It waits.");
+  await setState("suspended");
+  tell("goOn");
+  const { jobs } = await until((now) => now.jobs[0]?.[1] === "failed");
+  assert.deepEqual(jobs, [["ticket.waits", "failed", "auth.principal_inactive"]]);
 });

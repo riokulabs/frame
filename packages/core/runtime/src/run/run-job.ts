@@ -1,7 +1,14 @@
 // Runs the jobs of a started app: for whom, with which records, and what the code of a job gets.
 import { randomBytes } from "node:crypto";
 import type { Asker } from "@unpublished/access";
-import { HiddenFromJob, type JobStarts, jobHasRole, jobInputChecker, type Runner } from "@unpublished/actions";
+import {
+  HiddenFromJob,
+  JobForNobody,
+  type JobStarts,
+  jobHasRole,
+  jobInputChecker,
+  type Runner,
+} from "@unpublished/actions";
 import { type AppServices, type Rounds, roundingBy } from "@unpublished/contracts";
 import { type BearersIn, DataError, secretCounts } from "@unpublished/data";
 import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
@@ -155,8 +162,21 @@ async function withStarts(starts: JobStarts, code: () => unknown): Promise<SaveE
   try {
     await code();
     return savingWith(starts.end());
+  } catch (error) {
+    // What `later` has refused counts first, whatever the code made of it. A circle ends with it, so it is not tried again.
+    const refused = refusalIn(starts) ?? error;
+    throw endedForGood(refused);
   } finally {
     starts.close();
+  }
+}
+
+function refusalIn(starts: JobStarts): unknown {
+  try {
+    starts.end();
+    return undefined;
+  } catch (error) {
+    return error;
   }
 }
 
@@ -167,14 +187,18 @@ function runningOf({ id, token, request, chain, asker, secret, upTo }: TakenJob,
   return { id, token, request, chain, startedBy, ...(most !== undefined && { upTo: most }) };
 }
 
-/** A record that is hidden now can be there for the next try. Too many jobs are too many in each one. */
+/** A record that is hidden now can be there for the next try. */
 const savingWith = (end: SaveEnd | undefined): SaveEnd | undefined =>
   end &&
   (() =>
     triedAgainIfHidden(end()).catch((error: unknown) => {
-      const isTooMany = error instanceof DataError && error.code === "job.too_many";
-      throw isTooMany ? new JobEnded(error.code, error.message, { cause: error }) : error;
+      throw endedForGood(error);
     }));
+
+function endedForGood(error: unknown): unknown {
+  const isTooMany = error instanceof DataError && error.code === "job.too_many";
+  return isTooMany || error instanceof JobForNobody ? new JobEnded(error.code, error.message, { cause: error }) : error;
+}
 
 const triedAgainIfHidden = <T>(ended: Promise<T>): Promise<T> =>
   ended.catch((error: unknown) => {

@@ -70,6 +70,16 @@ export class JobLost extends Error {}
  */
 export class HiddenFromJob extends Error {}
 
+/** Whoever a job runs for may do nothing here any more, so it cannot start others. Nothing was saved. */
+export class JobForNobody extends Error {
+  readonly code: "auth.principal_inactive" | "auth.token_ended";
+
+  constructor(code: JobForNobody["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 /**
  * The function of a route that changes records. It comes with the request, and the catalog has none for this action. So no
  * other way to an action can run it. If it gives a failure, nothing is saved. `answer` is what a repeat gets, as a

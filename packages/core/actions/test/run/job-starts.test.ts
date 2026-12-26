@@ -16,7 +16,9 @@ const [own, other, longText, robot, ofPlugin] = [
   knownJob("note.robot", ofNote, { runsAs: "robot" }),
   knownJob("csat.survey.tell", ofNote, { owner: "csat" }),
 ];
-const jobs = [own, other, longText, robot, ofPlugin];
+/** It has a role, and no record that anybody looks up. */
+const knownRobot = knownJob("note.sweep", {}, { runsAs: "robot" });
+const jobs = [own, other, longText, robot, ofPlugin, knownRobot];
 const note = "019b0000-0000-7000-8000-000000000001";
 const role = { kind: "system", role: "robot" } as const;
 
@@ -81,7 +83,8 @@ test("(S) 10,000 jobs and 8,000,000 characters are the most of one job, also if 
 test("(S) a job hands on who caused it, and never its role, and what needs somebody is refused where nobody is", async () => {
   const secret = "019b0000-0000-7000-8000-0000000000aa";
   const token = { kind: "token", token: "t", member: "ana", scope: "everything" } as const;
-  const app = reading({ asker: role, startedBy: { asker: token, secret } });
+  const ofRole = async () => [{ kind: "system", roles: ["robot"] }] as const;
+  const app = reading({ asker: role, startedBy: { asker: token, secret } }, { more: { principalsOf: ofRole } });
   app.later(other.definition, {});
   assert.equal(await app.starts.end()?.(), true);
   assert.deepEqual(
@@ -134,6 +137,31 @@ test("(S) an ID is looked up with the rights of the job at its end, and one that
     isThere = true;
     assert.deepEqual([await save?.(), app.data.jobs.length], [true, 2]);
   }
+});
+
+test("(S) whoever was suspended, or whose token has ended, while the code ran starts nothing, also no job with a role", async () => {
+  const secret = "019b0000-0000-7000-8000-0000000000aa";
+  const token = { kind: "token", token: "t", member: "ana", scope: "everything" } as const;
+  const principalsOf = async () => [{ kind: "member", member: "ana", roles: ["writer"] }] as const;
+  const ended = new Set([secret]);
+  for (const [name, more, options, code] of [
+    ["suspended", {}, { more: { principalsOf: async () => [] } }, "auth.principal_inactive"],
+    [
+      "ended",
+      { asker: token, startedBy: { asker: token, secret } },
+      { ended, more: { principalsOf } },
+      "auth.token_ended",
+    ],
+    ["no secret", { asker: token }, { more: { principalsOf } }, "auth.token_ended"],
+  ] as const) {
+    const app = reading(more, options);
+    app.later(knownRobot.definition, {});
+    await assert.rejects(async () => app.starts.end()?.(), { code }, name);
+    assert.deepEqual([app.data.jobs, [...app.data.running]], [[], ["j1 t1"]], name);
+  }
+  const counts = reading({ asker: token, startedBy: { asker: token, secret } }, { more: { principalsOf } });
+  counts.later(knownRobot.definition, {});
+  assert.equal(await counts.starts.end()?.(), true);
 });
 
 test("(S) a job that starts itself once hands on the rest, and with a second one, also by an action, each is a step", async () => {

@@ -38,6 +38,7 @@ export {
   type Follows,
   HiddenFromJob,
   type HookProblem,
+  JobForNobody,
   type JobInputs,
   JobLost,
   type JobStarts,

@@ -154,6 +154,10 @@ test(`${engine}: (S) 10,000 jobs are there with an ID each, or none, and a recor
   const ticket = { collection: "ticket", id: idOf(11_001), readers: [member("writer")] };
   assert.deepEqual(await attempt(birch, (one) => one.missing([ticket]), never), []);
   assert.deepEqual(await attempt(acme, (one) => one.missing([ticket]), never), [0]);
+  // More than one statement takes. The last one is there.
+  const many = Array.from({ length: 60_001 }, (_, index) => ({ ...ticket, id: idOf(100_000 + index) }));
+  const gone = await attempt(birch, (one) => one.missing([...many, ticket]), never);
+  assert.deepEqual([gone.length, gone.at(-1)], [60_001, 60_000]);
 
   const text = "é".repeat(700);
   const job: NewJob = { name: "ticket.count", input: { text }, after: 0, asker: ana, request: "r", chain: { a: 1 } };

@@ -83,6 +83,8 @@ export interface MemoryOptions {
   readonly holds?: (record: NamedRecord) => boolean;
   /** What happens in place of saving, once the answer is kept, such as a connection that breaks. */
   readonly onSave?: () => void;
+  /** The secrets of tokens that count no more. */
+  readonly ended?: ReadonlySet<string>;
   /** How many tries end in a collision, once their work is done. */
   readonly collisions?: number;
 }
@@ -147,6 +149,7 @@ export function memoryData(options: MemoryOptions): Memory {
               return memory.running.has(ended);
             },
             missing: async (named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
+            secretCounts: async (_, secret) => !options.ended?.has(secret),
             startJobs: async (started) => {
               enqueued.push(...started);
             },
