@@ -12,6 +12,7 @@ import type { Finals } from "./finals.ts";
 import { type Known, knownIn, loadedOf, recordOf, restrictedFor } from "./known.ts";
 import { checkLinks, loadedWithLinks } from "./links.ts";
 import type { Locks, Place } from "./lock.ts";
+import type { LookedUp } from "./looked-up.ts";
 import { isId, type StoredPast } from "./places.ts";
 import {
   afterRule,
@@ -50,6 +51,7 @@ export interface Changing extends Place {
 export interface Updating extends Changing {
   /** The IDs of records whose version was another one when the request wanted to lock them. */
   readonly late: ReadonlySet<string>;
+  readonly lookedUp: LookedUp;
   readonly known: Known;
 }
 
@@ -233,10 +235,10 @@ function changeFrom({ head, history }: Changing, { collection, part, id }: About
 }
 
 /** Before the change and after it. Whoever may not read what they point to hears that first (rules 5 to 7 and 9). */
-async function checkRights(changing: Changing, about: About, changer: Changer, change: Change): Promise<void> {
+async function checkRights(changing: Updating, about: About, changer: Changer, change: Change): Promise<void> {
   const { next, given, current } = change;
-  const { collection, bearers, move } = about;
-  await checkLinks(changing, bearers, next);
+  const { collection, bearers, move, part } = about;
+  await checkLinks(changing, bearers, next, (one) => changing.lookedUp.has(part, one));
   const { rule, declared } = changer;
   // The right to a transition covers what it needs (rule 9).
   const fields = move === undefined ? given.map(({ field }) => field) : [];

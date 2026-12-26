@@ -119,7 +119,7 @@ RFC 43 stays the engine: one table in the database of the app, taking jobs with 
 ## When it grows
 
 - **The table of jobs holds only open work.** A done job is deleted in place of being marked. With 100 jobs a second, 7 days would be 60 million rows or 25 GB, and RFC 43 removes only 1,000 a minute for each process, which is 17 a second. Deleting takes no longer than marking. A process that lost its job to another one finds no row any more, and that counts like a wrong token: it saves nothing. The numbers and the log still count each job. A failed one stays for 30 days, and removing them goes on until none is left over.
-- **There is no outbox to empty.** What code emits stands with the change in the history (RFC 63). Webhooks and live updates get an ordered list of their own, which is written only if somebody reads it.
+- **There is no outbox to empty.** What code emits stands with the change in the history (RFC 63). Webhooks get an ordered list of their own, which is written only if somebody reads it. Live updates look at the history ([RFC 68](./0068-live-updates.md)).
 - **More servers bring more places,** and need no setting up between them ([RFC 65](./0065-several-servers.md)). Each process runs 5 jobs at once (`core.jobPlaces`). A server can also do nothing but jobs, or none. A process that finds nothing for a minute asks once a second and no longer five times, so 50 idle servers send 50 small questions a second. One that enqueues something looks at once.
 - **8 o'clock for 50,000 companies** is 50,000 rows that become due at the same moment. One process makes them due in about 4 seconds, and writing their jobs comes on top, which we have not measured. They are done by turns, and a large company gets three quarters of the places at most. With 4 servers and 0.1 seconds for each, it takes about 4 minutes. `every("day at 03:00", …, { within: "1 hour" })` will spread them, the same company always at the same minute. It is not possible yet.
 - **Behind PgBouncer or ProxySQL** it works in the same way: no `LISTEN`, no lock that a connection keeps.
@@ -140,7 +140,7 @@ RFC 43 stays the engine: one table in the database of the app, taking jobs with 
 | At most so many at once, for a slow server outside?          | `atOnce: 4` in the job. It holds for all servers together, see below                                                                                                 |
 | A job that is paused, or runs into a refused action?         | It waits until the switch ends, and no try counts (RFC 63). If its code catches `system.switched_off` and comes to its end, it is done: that was its author's choice |
 | A job of a company that asks too much?                       | It gets every tenth turn of its company for a connection (RFC 64). So it is slow and never stands still                                                              |
-| Live updates and webhooks?                                   | The next designs. They read the ordered feed, and `on` does not                                                                                                      |
+| Live updates and webhooks?                                   | Live updates: [RFC 68](./0068-live-updates.md). Webhooks come next, with the ordered feed. `on` does not read it                                                     |
 
 ## Where it ends
 
@@ -190,3 +190,4 @@ So done rows do not slow down taking. They only fill the disk. **Not tried:** al
 - 2026-12-26, by RFC 43 rule 52: `settle` takes `after` in place of `until`. `clock.set` and then `settle()` do the other.
 - 2026-12-26, by RFC 43 rules 62 to 99: which release makes a schedule due, who adds its rows, what the row holds, that a failed run is refused and does not wait while another one is going on, and what is not possible yet.
 - 2026-12-26, the example at fixed times: the invoice remembers its reminder. With a window of days, an invoice that was sent late got none (#1616).
+- 2026-12-26, by RFC 68: live updates look at the history, and only webhooks need the ordered list.

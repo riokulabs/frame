@@ -57,6 +57,8 @@ const isWaiting = "Expand the database with the files of this release.\n";
 const mailEnd = "7 days.\n";
 const endsWithOne = (text: string, ends: readonly string[]) => ends.some((end) => text.endsWith(end));
 
+/** Each is the ID in the answer before it. */
+const namesOfIds = ["CUSTOMER", "PROJECT", "TENT", "BOOKING", "STOCK", "REPAIR"];
 const idIn = (answer: string) => /"id":"([^"]+)"/u.exec(answer)?.[1];
 /** What is another one in each run gets the same name here and on the page. */
 const plain = (text = "") =>
@@ -64,7 +66,7 @@ const plain = (text = "") =>
     .replaceAll(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gu, "<id>")
     .replaceAll(/(?<=\/\.try\/|Your code: )[\w-]{43}/gu, "<secret>")
     .replaceAll(/(?<="request":")[0-9a-f]{32}/gu, "<number>")
-    .replaceAll(/(?<=migrations\/)\d{14}/gu, "<time>")
+    .replaceAll(/\b\d{14}(?=-)/gu, "<time>")
     .replaceAll(/(?<=localhost:)\d+/gu, "<port>")
     .replaceAll(/(?<=, after )\d+\.\d(?= seconds$)/gmu, "<seconds>")
     .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "<moment>")
@@ -100,8 +102,7 @@ export class Reader {
       APP: /http:\/\/localhost:\d+/u.exec(window)?.[0],
       LINK: /http:\/\/localhost:\d+\/\.try\/\S+/u.exec(window)?.[0],
       CODE: [...window.matchAll(/Your code: (\S+)/gu)].at(-1)?.[1],
-      CUSTOMER: idIn(this.#last),
-      PROJECT: idIn(this.#last),
+      ...Object.fromEntries(namesOfIds.map((one) => [one, idIn(this.#last)])),
     }[name];
     assert.ok(found, `nothing gives ${name}=${onPage}`);
     return found;

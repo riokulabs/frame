@@ -40,10 +40,7 @@ const booking = (...entries: string[]): Collection => ({
   ...(entries.length > 0 && { takes: entries.map((id) => ({ id, thing: app("fld_who") })) }),
 });
 const entryProblem = (name: string) => ({
-  ...problem(
-    `${name}: takes: tak_seat`,
-    "The ID tak_seat belonged to an entry of `takes` in booking that was removed before.",
-  ),
+  ...problem(`${name}: takes: tak_seat`, "The ID tak_seat belongs to an entry of `takes` in booking, or did before."),
   fix: "Give it a new ID.",
 });
 

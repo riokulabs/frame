@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "col_tent",
+  "name": "tent",
+  "plural": "tents",
+  "scope": "workspace",
+  "title": "name",
+  "fields": [
+    { "id": "fld_tent_name", "name": "name", "type": "string", "max": 80, "required": true, "personal": false }
+  ]
+}

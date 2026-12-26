@@ -10,6 +10,7 @@ import type { Finals } from "./finals.ts";
 import { get } from "./get.ts";
 import { checkLinks, loadedWithLinks } from "./links.ts";
 import type { Place } from "./lock.ts";
+import type { LookedUp } from "./looked-up.ts";
 import { contentHash, isSame, isUsed, noteMade } from "./made.ts";
 import { checkCreate, type NewRecord, readsAlways, rightBy } from "./rights.ts";
 import type { CommitHead } from "./save.ts";
@@ -25,6 +26,7 @@ export interface Creation extends Omit<Place, "catalog"> {
   readonly bearers: readonly Principal[];
   readonly collection: Collection;
   readonly finals: Finals;
+  readonly lookedUp: LookedUp;
 }
 
 /** What the same caller has made before with the same content, as it is now (rule 28). */
@@ -54,7 +56,7 @@ export async function create(creation: Creation, given: RecordValues): Promise<C
   const [at, by] = [head.now, head.member ?? null];
   const system = { id, version: 1, createdAt: at, createdBy: by, updatedAt: at, updatedBy: by };
   const checked: NewRecord = { collection, id, system, filled };
-  await checkLinks(creation, bearers, checked);
+  await checkLinks(creation, bearers, checked, (one) => creation.lookedUp.has(creation, one));
   checkCreate(creating, checked, await loadedWithLinks(creation, bearers, checked, creating.rule));
   if (isTaken) {
     throw idTaken();
