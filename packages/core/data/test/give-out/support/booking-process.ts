@@ -27,8 +27,6 @@ const heard: Record<string, number> = {};
 /** Which seat of which event each place is, however it was written. */
 const seated: Record<string, { readonly event: string; readonly seat: string }> = {};
 /** How many chairs each loan has, and of which pool. */
-/** Which seat of which event each place is, however it was written. */
-const seated: Record<string, { readonly event: string; readonly seat: string }> = {};
 const lent: Record<string, { readonly pool: string; readonly chairs: number }> = {};
 
 /** The same seed gives the same numbers. */
