@@ -3,7 +3,16 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { checkValue } from "@unpublished/schema";
 import type { Connection, Engine, Pool } from "../connect/connect.ts";
-import { DatabaseError, isAway, isFull, notBegun, readOnly, unavailable } from "./errors.ts";
+import {
+  DatabaseError,
+  isAway,
+  isFull,
+  notBegun,
+  readOnly,
+  type ServerCause,
+  takesNoChanges,
+  unavailable,
+} from "./errors.ts";
 import { checkFor, type Keeping } from "./kept.ts";
 import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
@@ -157,6 +166,12 @@ export async function inTransaction<T>(
 
 /** A standby of PostgreSQL refuses to begin with this. For every other statement it means "not supported". */
 const standby = "0A000";
+/** For a transaction that could not begin. */
+function refuseReadOnly(kind: "read" | "transaction", cause: ServerCause | undefined): void {
+  if (kind === "transaction" && cause !== undefined && (cause.code === standby || readOnly.has(cause.code))) {
+    throw takesNoChanges(cause);
+  }
+}
 const saveMs = 5000;
 /** The longest that a timer can wait. */
 const longestMs = 2 ** 31 - 1;
@@ -207,9 +222,7 @@ async function begin(
   } catch (error) {
     connection.breakOff();
     const cause = error instanceof DatabaseError ? error.cause : undefined;
-    if (kind === "transaction" && cause?.code === standby) {
-      throw unavailable(cause);
-    }
+    refuseReadOnly(kind, cause);
     // One that the server refused for another reason would be refused again.
     const isBroken = error instanceof DatabaseError && error.code === "database.unavailable";
     const mayPass = cause === undefined || isAway(cause) || isFull(cause);

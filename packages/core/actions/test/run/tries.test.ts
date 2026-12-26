@@ -279,12 +279,18 @@ test("the time counts from the look for the records of the input on, also if tha
   });
   const { data } = appOf();
   const missing = () => new Promise<never>(() => {});
-  const app = appOf({ definitions: [link], more: { data: { ...data, missing } } });
-  const answer = app.run("note.link", { note: "0197f0c2-0000-7000-8000-000000000001" });
+  const attempt: typeof data.attempt = (workspace, work, signal) =>
+    data.attempt(workspace, (one) => work({ ...one, missing }), signal);
+  // With a hook before the action, this question comes before the transaction.
+  const hooks = [{ owner: "app", hook: { id: "app.none", on: "note.link", at: "before", run() {} } }] as const;
+  const apps = [{}, { hooks }].map((more) =>
+    appOf({ definitions: [link], more: { data: { ...data, missing, attempt }, ...more } }),
+  );
+  const answers = apps.map((app) => app.run("note.link", { note: "0197f0c2-0000-7000-8000-000000000001" }));
   await nextTurn();
   time.abort(new DOMException("The time is over.", "TimeoutError"));
-  assert.deepEqual(await answer, tooSlow);
-  assert.deepEqual([data.begun, app.reports], [0, []]);
+  assert.deepEqual(await Promise.all(answers), [tooSlow, tooSlow]);
+  assert.deepEqual([data.begun, apps.map(({ reports }) => reports)], [0, [[], []]]);
 });
 
 test("the time can also end outside the code: before a try, and while `data` saves", async () => {
@@ -296,7 +302,7 @@ test("the time can also end outside the code: before a try, and while `data` sav
   let asked = 0;
   const principalsOf = async () => {
     asked += 1;
-    if (asked === 3) {
+    if (asked === 2) {
       between.end(); // In the second try, before its code.
     }
     return [{ kind: "member", member: "ana", roles: ["writer"] } as const];

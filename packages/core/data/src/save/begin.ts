@@ -145,9 +145,9 @@ export function savesOf(
           restore: (name, id) => restored(own, { collection: collectionIn(model, name), part: about, bearers, id }),
         };
       },
-      async load(named) {
+      async load(named, { areFound = false } = {}) {
         const since = seen.now();
-        const loaded = await loadNamed({ ...place, known }, own.locks, head.action, named);
+        const loaded = await loadNamed({ ...place, known }, own.locks, { action: head.action, areFound }, named);
         const { locked, asked } = loaded;
         if (loaded.late !== undefined) {
           late.add(loaded.late);

@@ -114,9 +114,13 @@ async function shownAgain(
   return { ok: true, output: cut.output, hidden: hidden || cut.hidden, repeated: true };
 }
 
-/** Runs the action, unless an earlier request with the same key did. */
-export async function onlyOnce(run: () => Promise<ActionAnswer | Taken>, saved?: Saved): Promise<ActionAnswer> {
-  const first = await saved?.("first");
+/** Runs the action, unless an earlier request with the same key did. `isClaimed`: `run` has asked for the key before anything else. */
+export async function onlyOnce(
+  run: () => Promise<ActionAnswer | Taken>,
+  saved?: Saved,
+  { isClaimed = false } = {},
+): Promise<ActionAnswer> {
+  const first = isClaimed ? undefined : await saved?.("first");
   if (first !== undefined) {
     return first;
   }

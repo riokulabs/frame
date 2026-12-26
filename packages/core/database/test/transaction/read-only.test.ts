@@ -25,7 +25,7 @@ test("RFC 16 rules 15 and 20: a server that allows only reading, and a read that
     const heard = (expected: string) => (error: DatabaseError) => error.code === expected && error.cause?.code === code;
     await assert.rejects(
       calls.transaction(acme, async () => {}),
-      heard("database.unavailable"),
+      (error: DatabaseError) => heard("database.unavailable")(error) && error.takesNoChanges === true,
     );
     await assert.rejects(
       calls.read(acme, async () => {}),
