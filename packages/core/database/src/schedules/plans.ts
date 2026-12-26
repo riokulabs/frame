@@ -166,8 +166,11 @@ function changedRow(
   if (row.says === says && row.next !== undefined) {
     return [];
   }
-  // With other words, no date has two runs.
-  const next = times.firstAfter(says, now, row.says === says ? undefined : row.latest);
+  // With other words, no date has two runs. Those in the row can be new too: the plan before took them, and the last time was due
+  // by the words before that.
+  const { latest } = row;
+  const isOfTheseWords = latest !== undefined && row.says === says && times.after(says, latest - 1, 1)[0] === latest;
+  const next = times.firstAfter(says, now, isOfTheseWords ? undefined : latest);
   return [{ ...row, says, next, goneAt: undefined }];
 }
 

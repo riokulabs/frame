@@ -49,6 +49,11 @@ for (const engine of engines) {
     // It is 09:01, and that is 5 March in both zones. In one that is 16 hours ahead, 6 March has begun, and at 08:00 there it ran for the 5th here.
     const zone = await release({ "invoice.find": "day at 03:00 +16" }, "03-05 10:00");
     assert.deepEqual(zone.rows, [`invoice.find | 03-06 11:00 | ${ran}`]);
+    // Gone for an hour: today's run was that of the words before, so it still counts.
+    await release({});
+    assert.deepEqual((await release({ "invoice.find": "day at 18:00" })).rows, [`invoice.find | 03-06 18:00 | ${ran}`]);
+    await release({});
+    assert.deepEqual((await release({ "invoice.find": "day at 18:00" })).rows, [`invoice.find | 03-06 18:00 | ${ran}`]);
     // An interval knows no date.
     assert.deepEqual((await release({ "invoice.find": "15 minutes" }, "03-05 10:01")).rows, [
       `invoice.find | 03-05 10:15 | ${ran}`,
@@ -65,6 +70,36 @@ for (const engine of engines) {
     assert.equal(await store.removeOld(), 0);
     clock = new Date("2026-05-08T07:01:00Z");
     assert.equal(await store.removeOld(), 1);
+  });
+
+  test(`${engine}: work with two times a day that is gone at noon keeps its evening, and a time that was left out counts for the date`, async (t) => {
+    const { open, rows, ask } = await prepareSchedules(t, engine, [acme]);
+    let clock = new Date("2026-03-02T00:00:00Z");
+    const store = await open(() => clock);
+    let number = 0;
+    const release = async (text: string, schedules: Readonly<Record<string, string>>) => {
+      clock = new Date(`2026-${text.replace(" ", "T")}:00Z`);
+      number += 1;
+      const plan = planOf(`p${number}`, schedules);
+      await store.decide(plan, 0);
+      await store.fill(plan, times);
+      return { plan, times, roles: new Map([["invoice.find", "robot"]]) };
+    };
+    const twice = { "invoice.find": "twice a day from 08:00" };
+    const runs = await release("03-02 00:00", twice);
+    clock = new Date("2026-03-02T08:00:00Z");
+    await store.makeRuns(runs);
+    await release("03-02 12:00", {});
+    const again = await release("03-02 12:30", twice);
+    const ran = "03-02 08:00 to 03-02 08:00";
+    assert.deepEqual(await rows(), [`invoice.find | 03-02 20:00 | ${ran} | 0`]);
+    // That run goes on until the next day, so two times are left out. A later hour begins the day after all the same.
+    const [job] = (await ask("SELECT run FROM sys_schedule")) as [{ run: string }];
+    await store.begin({ workspaceId: acme, name: "invoice.find", id: job.run });
+    clock = new Date("2026-03-03T08:00:00Z");
+    await store.makeRuns(again);
+    await release("03-03 08:01", { "invoice.find": "day at 23:00" });
+    assert.deepEqual(await rows(), [`invoice.find | 03-04 23:00 | ${ran} | began | 2`]);
   });
 
   test(`${engine}: (S) the release that was seen first later decides, and an older one only when nobody of a newer one is left`, async (t) => {

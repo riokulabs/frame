@@ -11,11 +11,15 @@ import { emptyDatabase } from "./empty-database.ts";
 
 const [minute, hour, day] = [60_000, 3_600_000, 86_400_000];
 
-/** `30 minutes`, or `day at 08:00`, and `day at 08:00 +2` in a zone two hours ahead. The real ones are tested where they are read. */
+/** `30 minutes`, `twice a day from 08:00`, or `day at 08:00`, and `day at 08:00 +2` in a zone two hours ahead. The real ones are tested where they are read. */
 function wordsOf(says: string) {
   const [, minutes] = /^(\d+) minutes$/.exec(says) ?? [];
   if (minutes !== undefined) {
     return { step: Number(minutes) * minute, offset: 0, ahead: 0, isOfDay: false };
+  }
+  const [, begin] = /^twice a day from (\d\d):00$/.exec(says) ?? [];
+  if (begin !== undefined) {
+    return { step: day / 2, offset: Number(begin) * hour, ahead: 0, isOfDay: true };
   }
   const [, hours, rest, ahead = "0"] = /^day at (\d\d):(\d\d)(?: ([+-]\d+))?$/.exec(says) ?? assert.fail(says);
   const offset = Number(hours) * hour + Number(rest) * minute - Number(ahead) * hour;
@@ -30,7 +34,7 @@ export const times: ScheduleTimes = {
   firstAfter(says, moment, latest) {
     const { ahead, isOfDay } = wordsOf(says);
     const dateOf = (one: number) => Math.floor((one + ahead) / day);
-    const found = times.after(says, moment, 2);
+    const found = times.after(says, moment, 3);
     return found.find((one) => !isOfDay || latest === undefined || dateOf(one) > dateOf(latest)) ?? assert.fail();
   },
 };

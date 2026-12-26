@@ -27,8 +27,11 @@ const own: ReadonlyMap<string, readonly Right[]> = new Map([
     ...["sys_member", "sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],
     ...["sys_made", "sys_request_key", "sys_trash", "sys_trash_link"],
     ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret", "sys_job", "sys_job_name"],
-    ...["sys_job_count", "sys_schedule", "sys_plan", "sys_plan_now"],
+    ...["sys_job_count", "sys_schedule"],
   ].map((table) => [table, all] as const),
+  // Which release is the newest. Nobody forgets one of them.
+  ["sys_plan", [read, add]],
+  ["sys_plan_now", [read, add, change]],
   // Rule 53. Whoever could write here could say that a migration had run.
   ["sys_migration", [read]],
   ["sys_migration_lease", [read]],

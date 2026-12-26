@@ -92,16 +92,20 @@ async function runsOf({ send, words }: Table, due: readonly ScheduleRow[]): Prom
   }
   const these = last.map(() => "(workspace_id = ? AND id = ?)").join(" OR ");
   const look = async (lock: string) => {
-    const { rows } = await send(`SELECT id, state FROM sys_job ${words.byId} WHERE ${these}${lock}`, last.flat());
-    return new Map(rows.map((row) => [String(row["id"]), String(row["state"])]));
+    const { rows } = await send(
+      `SELECT workspace_id, id, state FROM sys_job ${words.byId} WHERE ${these}${lock}`,
+      last.flat(),
+    );
+    return new Map(rows.map((row) => [`${row["workspace_id"]} ${row["id"]}`, String(row["state"])]));
   };
   const locked = await look(" FOR UPDATE SKIP LOCKED");
   // After the first look: one that has ended in between is gone here, and so it is over.
   const there = await look("");
-  return ({ run = "" }) => {
-    const state = locked.get(run);
+  return ({ workspaceId, run }) => {
+    const own = `${workspaceId} ${run}`;
+    const state = locked.get(own);
     if (state === undefined) {
-      return there.has(run) ? "busy" : "over";
+      return there.has(own) ? "busy" : "over";
     }
     return state === "failed" ? "over" : "going on";
   };
