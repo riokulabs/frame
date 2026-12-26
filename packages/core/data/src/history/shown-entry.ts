@@ -1,0 +1,153 @@
+// What of an entry somebody may see (RFC 25 rules 31 to 35, 49, 50, 56 and 57). It reads nothing.
+import type { Asker } from "@unpublished/access";
+import type { Author, HistoryEntry, HistoryField, Json, Ref, Unavailable } from "@unpublished/contracts";
+import { type AnyCollection, type Field, nameIn } from "@unpublished/schema";
+import { stateOf } from "../find/find.ts";
+import type { Kept } from "./hash.ts";
+import { form } from "./write-history.ts";
+
+interface StoredPart {
+  readonly name: string;
+  readonly by?: Asker;
+  /** The place of the part that caused this one. */
+  readonly causedBy?: number;
+}
+/** A row of `sys_change`, with that of its commit. */
+export interface StoredEntry {
+  readonly at: string;
+  readonly version: number;
+  readonly kind: HistoryEntry["kind"];
+  /** The owner and the ID of each field, with a dot. */
+  readonly keys: readonly string[];
+  readonly cause: HistoryEntry["cause"];
+  readonly parts: readonly StoredPart[];
+  /** The place of the part that made it. */
+  readonly part: number;
+  readonly form: number;
+}
+/** By their keys, as `sys_change_values` has them. */
+export type StoredValues = Readonly<Record<string, readonly [old: Kept, now: Kept, salt: string]>>;
+
+/** What this reader may see of the past of a record. */
+export interface Reader {
+  readonly isAppendOnly: boolean;
+  /** Each field of the model, by its key. */
+  readonly fields: ReadonlyMap<string, { readonly field: Field; readonly name: string; readonly isHidden: boolean }>;
+  /** The record as it is now, by the names of the fields. */
+  readonly record: Readonly<Record<string, unknown>>;
+}
+
+const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;
+
+/** `record` holds what the reader may see, and under `restricted` the names of all that they may not. */
+export function readerOf(collection: AnyCollection & { readonly mode?: string }, record: Reader["record"]): Reader {
+  const restricted = new Set(record["restricted"] as readonly string[] | undefined);
+  const fields = collection.fields.map((field: Field) => {
+    const name = nameIn(collection, field);
+    return [keyOf(field), { field, name, isHidden: restricted.has(name) }] as const;
+  });
+  return { isAppendOnly: collection.mode === "append-only", fields: new Map(fields), record };
+}
+
+/** The keys that the reader may see. `other`: something is in it that nobody here knows, so nobody knows who may see it. */
+export interface Visible {
+  readonly entry: StoredEntry;
+  readonly keys: readonly string[];
+  readonly other: boolean;
+}
+
+/** Nothing for an entry of which nothing would be left. */
+export function visibleIn({ fields }: Reader, entry: StoredEntry): Visible | undefined {
+  if (entry.form > form) {
+    return { entry, keys: [], other: true };
+  }
+  // In the order of the schema file. PostgreSQL has another one than MariaDB.
+  const keys = [...fields].flatMap(([key, { isHidden }]) => (!isHidden && entry.keys.includes(key) ? [key] : []));
+  const other = entry.keys.some((key) => !fields.has(key));
+  return entry.kind === "update" && keys.length === 0 && !other ? undefined : { entry, keys, other };
+}
+
+/** A record that a value points to. */
+export interface Target {
+  readonly collection: Ref;
+  readonly id: string;
+}
+
+/** Those of the fields that the reader may see. */
+export function targetsIn({ fields }: Reader, { keys }: Visible, values: StoredValues | undefined): Target[] {
+  return keys.flatMap((key) => {
+    const field = fields.get(key)?.field;
+    const [old, now] = values?.[key] ?? [];
+    return field?.type !== "relation"
+      ? []
+      : [old, now].map(keptIn).flatMap((id) => (typeof id === "string" ? [{ collection: field.target, id }] : []));
+  });
+}
+
+const keptIn = (kept: Kept | undefined): Json | undefined =>
+  kept !== undefined && "value" in kept ? kept.value : undefined;
+
+/** `isThere` says of a target whether the reader may read it. */
+export function shownEntry(
+  reader: Reader,
+  { entry, keys, other }: Visible,
+  values: StoredValues | undefined,
+  isThere: (target: Target) => boolean,
+): HistoryEntry {
+  const fields = keys.map((key): HistoryField => {
+    const { field, name } = reader.fields.get(key) ?? {};
+    if (field === undefined || name === undefined) {
+      throw new TypeError("Only fields of the model can be seen.");
+    }
+    if (reader.isAppendOnly) {
+      return { field: name, old: null, new: (reader.record[name] ?? null) as Json }; // It never changes.
+    }
+    const [before, after] = values?.[key] ?? [];
+    const [old, now] = [keptIn(before), keptIn(after)];
+    return old === undefined || now === undefined
+      ? { field: name }
+      : { field: name, old: shownValue(field, old, isThere), new: shownValue(field, now, isThere) };
+  });
+  const { at, version, kind, cause, parts, part } = entry;
+  const made = parts[part];
+  if (made === undefined) {
+    throw new TypeError("An entry names a part that its commit does not have.");
+  }
+  const causedBy = made.causedBy === undefined ? undefined : parts[made.causedBy];
+  return {
+    ...{ at, version, kind, ...madeBy(made), cause },
+    ...(causedBy !== undefined && { causedBy: { ...madeBy(causedBy), cause } }),
+    ...(other && { other }),
+    kept: fields.every((one) => "old" in one),
+    fields,
+  };
+}
+
+function shownValue(field: Field, value: Json, isThere: (target: Target) => boolean): Json | Unavailable {
+  switch (field.type) {
+    case "state":
+      return stateOf(field, value as string | null);
+    case "relation":
+      return value === null || isThere({ collection: field.target, id: String(value) }) ? value : { unavailable: true };
+    default:
+      return value;
+  }
+}
+
+const madeBy = ({ name, by }: StoredPart) => ({ action: name, ...(by !== undefined && { by: authorOf(by) }) });
+
+/** Each part by its name, so that nothing goes out only because it is stored. */
+function authorOf(by: Asker): Author {
+  switch (by.kind) {
+    case "member":
+      return { kind: "member", member: by.member };
+    case "token":
+      return { kind: "token", token: by.token, member: by.member };
+    case "agent":
+      return { kind: "agent", agents: [...by.agents], member: by.member };
+    case "service":
+      return { kind: "service", service: by.service, ...(by.token !== undefined && { token: by.token }) };
+    case "system":
+      return { kind: "system" };
+  }
+}

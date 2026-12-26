@@ -2,7 +2,7 @@
 
 import type { Kinds } from "./action.ts";
 import type { Everything, FieldValues } from "./comparing.ts";
-import type { Each, FoundRecord, Page, Question } from "./data/data.ts";
+import type { Each, FoundRecord, HistoryOptions, HistoryPage, Page, Question } from "./data/data.ts";
 
 /** The framework lists the collections of an app here, in a file that it writes (RFC 46). No plugin does. */
 // biome-ignore lint/suspicious/noEmptyInterface: only an interface can be added to from another package.
@@ -64,6 +64,13 @@ interface Finding<Values = RecordValues> {
    * `count(all())` count every one. It locks nothing.
    */
   count(...which: [] | [values: Values | Everything, options?: FindOptions]): Promise<number>;
+  /**
+   * Who changed this record, when, and what: the newest entries first, 100 at most. A field that somebody for whom the code
+   * runs may not read is missing, with its name. Fails with `data.not_found` as `get` does, and with `access.denied` if
+   * they may read the record only as it is now: a grant with a condition opens its past only with `history: true`. What
+   * this action has changed itself is not there yet. Values are kept for 90 days, and entries for 400.
+   */
+  history(id: string, options?: HistoryOptions): Promise<HistoryPage>;
 }
 
 /** With `currency`, only amounts in this one are added up, and there is one sum. */

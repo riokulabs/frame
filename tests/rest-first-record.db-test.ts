@@ -56,7 +56,7 @@ async function openDesk(t: TestContext) {
   process.env["TEST_DATABASE"] = JSON.stringify({ ...server, host: "127.0.0.1", port: line.port });
   let giveTo = async (_member: string | undefined): Promise<void> => {};
   let rowsIn = async (_workspace: string): Promise<Record<string, Record<string, unknown>[]>> => ({});
-  const openStore: OpenStore = async ({ model, actions, ruleOf, everywhere, uses, wholly }) => {
+  const openStore: OpenStore = async ({ model, actions, ruleOf, pastOf, everywhere, uses, wholly }) => {
     const opened = await openFor(t, model);
     rowsIn = opened.rowsIn;
     const { database, tables } = opened;
@@ -65,7 +65,7 @@ async function openDesk(t: TestContext) {
         run(build.updateTable("ticket").set({ created_by: member }).where("workspace_id", "=", workspaceId)),
       );
     };
-    const access = { ruleOf, everywhere, uses, wholly };
+    const access = { ruleOf, pastOf, everywhere, uses, wholly };
     const { find } = makeFinder({ model, tables, access });
     return {
       data: makeRecordStore(database, { model, tables, access, catalog: actions.catalog }),

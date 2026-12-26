@@ -53,6 +53,7 @@ function run(definition: RouteDefinition, address: string, notes: readonly strin
     exists: none,
     count: none,
     sum: none,
+    history: none,
     get: async () => ({ id: "1", version: 1, note }),
   });
   const change = async (_: string, input: object, code: RouteFunction): Promise<ActionAnswer> => {

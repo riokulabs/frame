@@ -3,7 +3,7 @@ import type { Asker, Principal } from "@unpublished/access";
 import { eachOf, type ReadAccess, type ReadCollection } from "@unpublished/contracts";
 import type { Database, Session } from "@unpublished/database";
 import { type BearersIn, findingIn } from "../find/find.ts";
-import { collectionIn, get, type savesOf } from "../save/save.ts";
+import { collectionIn, get, historyOf, type savesOf } from "../save/save.ts";
 
 type Options = Parameters<typeof savesOf>[0] & {
   /** Without it, the clock of this computer. */
@@ -45,14 +45,18 @@ export const readFrom =
       exists: (...given) => ask((collection) => collection.exists(...given)),
       count: (...given) => ask((collection) => collection.count(...given)),
       sum: (...given) => ask((collection) => collection.sum(...given)),
+      history: (...given) => ask((collection) => collection.history(...given)),
     };
   };
 
 function reading(options: Reading): ReadCollection {
   const { model, from, bearers, inSession, now } = options;
   const collection = collectionIn(model, from);
+  const at = () => (now?.() ?? new Date()).toISOString();
   return {
-    ...findingIn({ ...options, now: (now?.() ?? new Date()).toISOString() }),
+    ...findingIn({ ...options, now: at() }),
     get: (id, asked = {}) => inSession((session) => get({ ...options, session }, { collection, bearers, id }, asked)),
+    history: (id, asked) =>
+      inSession((session) => historyOf({ ...options, session }, { collection, bearers, id, now: at() }, asked)),
   };
 }

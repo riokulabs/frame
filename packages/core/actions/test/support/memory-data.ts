@@ -98,6 +98,7 @@ export const onlyFails = {
   exists: notHere,
   count: notHere,
   sum: notHere,
+  history: notHere,
   create: notHere,
   delete: notHere,
   add: notHere,
@@ -312,6 +313,7 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
       each: notHere,
       count: notHere,
       sum: notHere,
+      history: notHere,
     };
   };
   const changed = (readers: readonly Principal[]): Change[] =>

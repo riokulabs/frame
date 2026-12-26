@@ -66,5 +66,5 @@ const isLinkShown = (field: Extract<Field, { type: "relation" }>, id: Values[str
   !("many" in field) && (id === null || isReadable === true);
 
 /** One that the model does not have is given as it stands: a newer release may have it (rule 18). */
-const stateOf = ({ states }: Extract<Field, { type: "state" }>, saved: Values[string]) =>
+export const stateOf = ({ states }: Extract<Field, { type: "state" }>, saved: Values[string]) =>
   states.find(({ id }) => id === saved)?.name ?? saved ?? null;
