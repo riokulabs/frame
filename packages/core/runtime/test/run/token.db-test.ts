@@ -3,15 +3,19 @@
 // does it: over REST that needs a fresh proof of who asks, which no app can take yet (rule 29).
 import assert from "node:assert/strict";
 import { randomUUIDv7 } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { makeTokenStore, roleStore, TokenKeyRing } from "@unpublished/data";
 import { openTokenKeys, type Session, stored, tokenKeysOf } from "@unpublished/database";
 import { partsOn, tablesFor } from "../../src/open/open.ts";
 import { prepareApp } from "../../src/prepare/prepare.ts";
 import { openApp } from "../../src/run/opened-app.ts";
-import { ana, codeOf, joined, known, type Sent, started, tom } from "../support/app-with-rest.ts";
+import { createApp } from "../../src/run/run.ts";
+import { ana, askedAtOnce, codeOf, joined, known, type Sent, started, tom } from "../support/app-with-rest.ts";
 import { atEnd } from "../support/at-end.ts";
 import { production } from "../support/example-app.ts";
+import { envFile } from "../support/opened-app.ts";
 import { freePort, get, run } from "../support/started-app.ts";
 import { setup } from "../support/watched-server.ts";
 
@@ -200,7 +204,7 @@ test("(S) S-061.3 50 requests at once with one token: each is answered, with the
     assert.equal((await send("POST", tickets, { as, body: { name, team: team.id } })).status, 201);
   }
   const { secret } = await make(anaId);
-  const answers = await Promise.all(Array.from({ length: 50 }, () => ask(secret)));
+  const answers = await askedAtOnce(50, () => ask(secret));
   assert.deepEqual(
     answers.map(({ status, json }) => [status, json.records?.map(({ name }: { name: string }) => name)]),
     Array(50).fill([200, ["Door"]]),
@@ -240,7 +244,7 @@ test("(S) tokens go on while the key is replaced, and after its end at once they
 });
 
 test("(S) somebody whom only openApp knows is nobody for an app that runs on the same database", async (t) => {
-  const { opened, ask, change, workspace } = await desk(t);
+  const { opened, ask, change, workspace, folder, variables } = await desk(t);
   const { principalsOf } = roleStore;
   const own = await openApp(opened.app, { database: opened.database, principalsOf, report: () => {} });
   atEnd(t, () => own.close());
@@ -257,6 +261,12 @@ test("(S) somebody whom only openApp knows is nobody for an app that runs on the
 
   const same = () => new Request(address, { headers: { authorization: header } });
   assert.deepEqual(codeOf(await ask(header.slice("Bearer ".length))), [401, "auth.required"]);
+  const settings = Object.entries({ ...variables, ...inProduction }).filter(([, value]) => value !== undefined);
+  await writeFile(join(folder, ".env"), envFile(Object.fromEntries(settings) as Record<string, string>));
+  const inside = await createApp({ folder, log: { write: () => {} } });
+  atEnd(t, () => inside.close());
+  const there = await inside.fetch(same(), { address: by.from });
+  assert.deepEqual([there.status, ((await there.json()) as { code: string }).code], [401, "auth.required"]);
   // Whoever has read it gets in where it was made, and there in no other company.
   assert.equal((await own.fetch(same(), by)).status, 200);
   assert.equal((await own.fetch(same(), { ...by, workspaceId: randomUUIDv7() })).status, 401);

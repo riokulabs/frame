@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "capabilities": {
+    "core.auth": {
+      "provider": "@unpublished/auth-better",
+      "version": "1.0.0",
+      "chosen": true
+    }
+  },
+  "plugins": {
+    "@unpublished/auth-better": {
+      "version": "0.0.0",
+      "manifest": {
+        "format": 1,
+        "key": "auth-better",
+        "module": "./dist/index.js",
+        "provides": {
+          "core.auth": "1.0.0"
+        }
+      }
+    },
+    "@unpublished/edge-rest": {
+      "version": "0.0.0",
+      "manifest": {
+        "answers": ["/api/v1"],
+        "format": 1,
+        "key": "rest",
+        "module": "./dist/index.js",
+        "settings": {
+          "additionalProperties": false,
+          "properties": {
+            "off": {
+              "default": [],
+              "description": "Actions without an address, and <collection>.read for the reading of a collection.",
+              "items": {
+                "type": "string"
+              },
+              "onlyInConfig": true,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      }
+    }
+  }
+}

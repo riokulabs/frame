@@ -1,11 +1,23 @@
 // One running app serves many companies, and each request finds its own: by the address, the host or the token.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { askedAtOnce } from "../support/app-with-rest.ts";
 import { amounts, twoCompanies } from "./support/two-companies.ts";
 
 type Answer = { readonly status?: number | undefined; readonly json?: { readonly code?: string } };
 const codeOf = ({ status, json }: Answer) => [status, json?.code];
 const notFound = [404, "workspace.not_found"];
+const byNumber = (a: number, b: number) => a - b;
+type Asked = Awaited<ReturnType<Awaited<ReturnType<typeof twoCompanies>>["ask"]>> & { readonly first?: unknown };
+interface Wanted {
+  readonly what: string;
+  readonly ask: () => Promise<Asked>;
+  /** What of the answer is compared. Without it, the whole of it. */
+  readonly found?: (answer: Asked) => unknown;
+  readonly wanted: unknown;
+  /** Sent again, it saves nothing twice. */
+  readonly isOnce?: true;
+}
 
 test("(S) of 200 mixed requests of two companies, each gets and changes only what is its own", {
   timeout: 120_000,
@@ -15,58 +27,76 @@ test("(S) of 200 mixed requests of two companies, each gets and changes only wha
     acme: { cookie: await signIn("ben"), token: await tokenFor("acme"), other: "birch" },
     birch: { cookie: await signIn("kim"), token: await tokenFor("birch"), other: "acme" },
   } as const;
-  const wrong: string[] = [];
-  const expect = (what: string, found: unknown, wanted: unknown) => {
-    if (JSON.stringify(found) !== JSON.stringify(wanted)) {
-      wrong.push(`${what}: ${JSON.stringify(found)} and not ${JSON.stringify(wanted)}`);
-    }
-  };
   /** One of each kind, for one company. `number` stands in the text of a change, so it is the same text in both. */
-  const eachOf = (company: "acme" | "birch", number: number) => {
+  const eachOf = (company: "acme" | "birch", number: number): readonly Wanted[] => {
     const { cookie, token, other } = kinds[company];
     const [at, times] = [`/w/${company}`, amounts[company]];
     const place = number % 5;
     const [own, foreign] = [String(projects[company][place]), String(projects[other][place])];
     const totals = [5, String(15 * times)];
-    const pay = {
-      cookie,
-      headers: { "Idempotency-Key": `"key ${number}"` },
-      body: { name: `paid ${number}`, amount: times },
-    };
+    const pay = () =>
+      ask(`${at}/pay`, {
+        ...{ cookie, headers: { "Idempotency-Key": `"key ${number}"` } },
+        body: { name: `paid ${number}`, amount: times },
+      });
     const message = { id: `message ${number}`, company: companies[company], amount: times };
     return [
-      async () => expect("a service", (await ask(`${at}/totals`, { cookie })).json, totals),
-      async () => expect("a token", (await ask("/totals", { token })).json, totals),
-      async () =>
-        expect("a load", (await ask(`${at}/one/${own}`, { cookie })).json, [`P${place + 1}`, (place + 1) * times]),
-      async () =>
-        expect("a foreign ID", codeOf(await ask(`${at}/one/${foreign}`, { cookie })), [404, "data.not_found"]),
-      async () => expect("an open route", (await ask(`${at}/shown`)).json, [String(15 * times)]),
-      async () => {
-        const { json } = await ask(`${at}/api/v1/projects`, { cookie });
-        const found = json.records
-          ?.map(({ amount }: { amount: number }) => amount)
-          .toSorted((a: number, b: number) => a - b);
-        expect(
-          "a list",
-          found,
-          [1, 2, 3, 4, 5].map((one) => one * times),
-        );
+      { what: "a service", ask: () => ask(`${at}/totals`, { cookie }), wanted: totals },
+      { what: "a token", ask: () => ask("/totals", { token }), wanted: totals },
+      {
+        what: "a load",
+        ask: () => ask(`${at}/one/${own}`, { cookie }),
+        wanted: [`P${place + 1}`, (place + 1) * times],
       },
-      async () => {
-        const first = await ask(`${at}/pay`, pay);
-        const again = await ask(`${at}/pay`, pay);
-        expect("a repeat", [first.status, again.json], [200, first.json]);
+      {
+        what: "a foreign ID",
+        ask: () => ask(`${at}/one/${foreign}`, { cookie }),
+        found: codeOf,
+        wanted: [404, "data.not_found"],
       },
-      async () => expect("a message", (await send("/paid", message)).status, 200),
+      { what: "an open route", ask: () => ask(`${at}/shown`), wanted: [String(15 * times)] },
+      {
+        what: "a list",
+        ask: () => ask(`${at}/api/v1/projects`, { cookie }),
+        found: ({ json }) => json.records?.map(({ amount }: { amount: number }) => amount).toSorted(byNumber),
+        wanted: [1, 2, 3, 4, 5].map((one) => one * times),
+      },
+      {
+        what: "a repeat",
+        isOnce: true,
+        async ask() {
+          const first = await pay();
+          return first.status === 200 ? { ...(await pay()), first: first.json } : first;
+        },
+        found: ({ status, json, first }) => [
+          status,
+          first !== undefined && JSON.stringify(first) === JSON.stringify(json),
+        ],
+        wanted: [200, true],
+      },
+      {
+        what: "a message",
+        isOnce: true,
+        ask: () => send("/paid", message),
+        found: ({ status }) => status,
+        wanted: 200,
+      },
     ];
   };
   // An open route takes 60 a minute from one sender, so 13 rounds of 16 fit.
   const rounds = Array.from({ length: 13 }, (_, number) => [eachOf("acme", number), eachOf("birch", number)]);
   const all = rounds.flatMap(([acme = [], birch = []]) => acme.flatMap((one, index) => [one, birch[index] ?? one]));
   assert.ok(all.length >= 200);
-  await Promise.all(all.map((one) => one()));
-  assert.deepEqual(wrong, []);
+  const at = (index: number) => all[index] ?? assert.fail("no such request");
+  const answers = await askedAtOnce(
+    all.length,
+    (index) => at(index).ask(),
+    (index) => at(index).isOnce === true,
+  );
+  assert.deepEqual(
+    answers.map((answer, index) => [at(index).what, (at(index).found ?? (({ json }) => json))(answer)]),
+    all.map(({ what, wanted }) => [what, wanted]),
+  );
 
   const numbers = Array.from({ length: 13 }, (_, number) => number);
   const names = [...numbers.map((one) => `message ${one}`), ...numbers.map((one) => `paid ${one}`)].toSorted();

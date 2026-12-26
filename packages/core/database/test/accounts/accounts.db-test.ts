@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { type Accounts, accountsOf } from "../../src/accounts/accounts.ts";
-import { type Database, type Engine, openDatabase, openPool, type Pool } from "../../src/connect/connect.ts";
+import { type Database, type Engine, openDatabase, openPool, type Pool, poolOf } from "../../src/connect/connect.ts";
 import { createStatements, tablesOf } from "../../src/tables/tables.ts";
 import { modelOf } from "../fixtures/helpdesk-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
@@ -31,10 +31,10 @@ async function prepare(t: TestContext, engine: Engine) {
   for (const statement of createStatements(engine, built.tables)) {
     await ask(statement);
   }
-  const open = async (): Promise<Accounts & Pick<Database, "close">> => {
+  const open = async (): Promise<Accounts & Pick<Database, "close"> & { pool: ReturnType<typeof poolOf> }> => {
     const database = await openDatabase({ ...options, max: 2 });
     opened.push(database);
-    return { ...accountsOf(database), close: database.close };
+    return { ...accountsOf(database), close: database.close, pool: poolOf(database) };
   };
   const now = engine === "postgres" ? "now()" : "UTC_TIMESTAMP(3)";
   const later = (seconds: number) =>
@@ -205,8 +205,17 @@ for (const engine of engines) {
     for (let round = 0; round < 100; round += 1) {
       assert.deepEqual(await Promise.all([accounts.userOfSignIn(one), accounts.userOfSignIn(two)]), [first, second]);
     }
+    let uses = 0;
+    others.pool.checkBeforeUse(() => {
+      uses += 1;
+      return undefined;
+    });
     await others.removeSignIn(one);
+    assert.equal(uses, 1);
+    // Signed out again, and with a secret that nobody has: no error. It asks twice, and no third time.
     await others.removeSignIn(one);
+    await others.removeSignIn("n".repeat(43));
+    assert.equal(uses, 5);
     assert.deepEqual([await accounts.userOfSignIn(one), await accounts.userOfSignIn(two)], [undefined, second]);
     await assert.rejects(accounts.addSignIn("019b0000-0000-7000-8000-000000000009", one), noUser);
   });

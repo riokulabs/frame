@@ -61,6 +61,10 @@ export interface NotAwaitedEntry extends FailedCode {
   readonly refusal: string | undefined;
 }
 
+/** Why a running app stops itself. */
+const stopEvent = (code: string) =>
+  code === "workspace.list_elsewhere" ? "app.list_elsewhere" : "app.release_too_old";
+
 export interface Reporter {
   /** Called once, before the first entry of the log. */
   openLog(): Promise<void>;
@@ -80,7 +84,7 @@ export interface Reporter {
   /** The keys for tokens could not be read. */
   keysFailure(code: string): void;
   /** The app stops now because of it. */
-  releaseTooOld(problem: LifeProblem): void;
+  mustStop(problem: LifeProblem): void;
   /** `known` stands in the text alone. */
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
@@ -332,8 +336,8 @@ export class TerminalReporter implements Reporter {
   }
 
   /** The command writes all problems when the app has stopped. */
-  releaseTooOld(): void {
-    this.#log?.add("app.release_too_old");
+  mustStop({ code }: LifeProblem): void {
+    this.#log?.add(stopEvent(code));
   }
 
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
@@ -542,12 +546,12 @@ export class ProgramReporter implements Reporter {
     }
   }
 
-  releaseTooOld(problem: LifeProblem): void {
+  mustStop(problem: LifeProblem): void {
     if (this.#writesText) {
       this.#errors.write(reportInWords([problem]));
     }
     if (this.#hasTarget) {
-      this.#log.add("app.release_too_old");
+      this.#log.add(stopEvent(problem.code));
     }
   }
 

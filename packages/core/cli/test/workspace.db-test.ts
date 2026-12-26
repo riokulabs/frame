@@ -57,6 +57,11 @@ export const lead = defineRole("lead", { grants: [allow("customer.read")] });`,
   const keysIn = async (database: string) => (await read(database, (open) => tokenKeysOf(open, true))).length;
   assert.deepEqual([await keysIn(control), await keysIn(name)], [2, 0]);
 
+  const { name: wrong } = await appAfter(t);
+  assert.deepEqual(await say({ ...many, APP__CORE__CONTROL_DATABASE_NAME: wrong }, "workspace", "create", "cedar"), [
+    "workspace.list_elsewhere",
+  ]);
+
   for (const args of [
     ["migrate", "expand"],
     ["workspace", "create", "cedar"],

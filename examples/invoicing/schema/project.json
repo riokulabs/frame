@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "col_project",
+  "name": "project",
+  "plural": "projects",
+  "scope": "workspace",
+  "title": "name",
+  "fields": [
+    {
+      "id": "fld_project_name",
+      "name": "name",
+      "type": "string",
+      "max": 120,
+      "required": true,
+      "personal": false
+    },
+    {
+      "id": "fld_project_customer",
+      "name": "customer",
+      "type": "relation",
+      "target": "customer",
+      "required": true,
+      "onDelete": "restrict",
+      "personal": false
+    }
+  ]
+}

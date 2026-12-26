@@ -7,12 +7,15 @@ import type { DatabaseOptions } from "../../src/connect/connect.ts";
 interface Plan {
   /** The statement that starts it. It must not have been sent before on the same connection: MariaDB remembers its text. */
   readonly at: RegExp;
-  /** `cut` breaks the connection. `hold` keeps this answer and all later ones back. */
-  readonly does: "cut" | "hold";
+  /**
+   * `cut` breaks the connection. `hold` keeps this answer and all later ones back. `delay` keeps the statement itself back,
+   * and all that this client says after it: as if its computer stood still right before it.
+   */
+  readonly does: "cut" | "hold" | "delay";
 }
 
 /**
- * The same server at another port. It always passes on what the client says. The plan begins when the server has done the
+ * The same server at another port. But for `delay`, it passes on what the client says. The plan begins when the server has done the
  * statement, so its answer is there, and only the client does not know it.
  */
 export async function proxyTo(t: TestContext, options: DatabaseOptions) {
@@ -28,8 +31,15 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
     /** Settled when the statement passes: a test can take its plan back before the server has answered. */
     let due: { does: Plan["does"]; answersLeft: number } | undefined;
     let isHeld = false;
+    let isDelayed = false;
     client.on("data", (data) => {
-      if (plan?.at.test(data.toString("latin1"))) {
+      const isMeant = plan?.at.test(data.toString("latin1")) === true;
+      isDelayed ||= isMeant && plan?.does === "delay";
+      if (isDelayed) {
+        held.push(() => real.write(data));
+        return;
+      }
+      if (plan !== undefined && isMeant) {
         due = { does: plan.does, answersLeft: answersBefore };
       }
       real.write(data);

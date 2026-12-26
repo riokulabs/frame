@@ -15,17 +15,24 @@ export { type FoundToken, findToken } from "./look-up.ts";
 export { type EndOfOldKeys, mayNotWrite, type NewTokenKey, openTokenKeys, type TokenKeyTable } from "./new-key.ts";
 
 const keyBytes = 32;
-/** Only into an empty table. */
-const first = {
-  postgres: `INSERT INTO ${tokenKeyTable} (id, ${quoted("postgres", "key")}, made_at)
-    SELECT CAST($1 AS uuid), CAST($2 AS varchar), clock_timestamp() WHERE NOT EXISTS (SELECT 1 FROM ${tokenKeyTable})`,
-  mariadb: `INSERT INTO ${tokenKeyTable} (id, ${quoted("mariadb", "key")}, made_at)
-    SELECT ?, ?, UTC_TIMESTAMP(3) FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM ${tokenKeyTable})`,
-};
+const isPostgres = (engine: Engine) => engine === "postgres";
+/** Only into an empty table. `unless`: one more reason to make none, asked in the same statement. */
+const firstKey = (engine: Engine, unless: string): string =>
+  `INSERT INTO ${tokenKeyTable} (id, ${quoted(engine, "key")}, made_at) SELECT ${
+    isPostgres(engine) ? "CAST($1 AS uuid), CAST($2 AS varchar), clock_timestamp()" : "?, ?, UTC_TIMESTAMP(3) FROM DUAL"
+  } WHERE NOT EXISTS (SELECT 1 FROM ${tokenKeyTable})${unless}`;
 
 /** The first one. With another one in its place, every token of the app would end. Its value stands in no statement. */
-export async function makeTokenKey(query: Connection["query"], engine: Engine): Promise<void> {
-  await query(first[engine], [randomUUIDv7(), randomBytes(keyBytes).toString("base64url")]);
+export const makeTokenKey = (query: Connection["query"], engine: Engine): Promise<void> => addKey(query, engine, "");
+/**
+ * The same beside the records of an app with one company. A run can freeze right before this, and the list and the keys go
+ * to a control database meanwhile. So the statement itself looks whether they went.
+ */
+export const makeKeyBesideRecords = (query: Connection["query"], engine: Engine): Promise<void> =>
+  addKey(query, engine, " AND NOT EXISTS (SELECT 1 FROM sys_directory_home)");
+
+async function addKey(query: Connection["query"], engine: Engine, unless: string): Promise<void> {
+  await query(firstKey(engine, unless), [randomUUIDv7(), randomBytes(keyBytes).toString("base64url")]);
 }
 
 /** What the servers say when a table is not there. */

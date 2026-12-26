@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "id": "col_time",
+  "name": "time",
+  "plural": "times",
+  "scope": "workspace",
+  "fields": [
+    {
+      "id": "fld_time_project",
+      "name": "project",
+      "type": "relation",
+      "target": "project",
+      "required": true,
+      "onDelete": "restrict",
+      "personal": false
+    },
+    {
+      "id": "fld_time_day",
+      "name": "day",
+      "type": "date",
+      "required": true,
+      "personal": false
+    },
+    {
+      "id": "fld_time_minutes",
+      "name": "minutes",
+      "type": "integer",
+      "min": 1,
+      "max": 1440,
+      "required": true,
+      "personal": false
+    },
+    {
+      "id": "fld_time_note",
+      "name": "note",
+      "type": "string",
+      "max": 200,
+      "personal": true
+    }
+  ]
+}

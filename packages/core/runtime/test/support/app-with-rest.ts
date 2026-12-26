@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { type Database, openDatabase } from "@unpublished/database";
 import { atEnd } from "./at-end.ts";
@@ -182,6 +183,44 @@ async function rowsIn(database: Database, workspace: string) {
     };
   });
 }
+interface Heard {
+  readonly headers: Readonly<Record<string, string | readonly string[] | undefined>>;
+  readonly json: { readonly code?: string; readonly retry?: boolean; readonly limit?: string } | undefined;
+}
+/** The app could not keep up, and no limit of a route or of its author is reached. */
+const isRefused = ({ json }: Heard): boolean =>
+  json?.code === "system.busy" ||
+  (json?.code === "limit.exceeded" && ["core.turns", "core.requestsAtOnce"].includes(json.limit ?? ""));
+
+/**
+ * Asks `count` times at the same moment. On a slow computer the app may refuse a few because it is busy. Each of those comes
+ * back once, after the time that its answer names. Every other answer stays as it was. `isOnce`: this one saves nothing
+ * twice, so it also comes back if the app does not know whether it was saved.
+ */
+export async function askedAtOnce<Answer extends Heard>(
+  count: number,
+  ask: (index: number) => Promise<Answer>,
+  isOnce: (index: number) => boolean = () => false,
+) {
+  let refused = 0;
+  const answers = await Promise.all(
+    Array.from({ length: count }, async (_, index) => {
+      const answer = await ask(index);
+      const isUnknown = answer.json?.code === "system.outcome_unknown" && isOnce(index);
+      if (!isRefused(answer) && !isUnknown) {
+        return answer;
+      }
+      refused += 1;
+      const seconds = isUnknown ? 1 : Number(answer.headers["retry-after"]);
+      assert.ok(isUnknown || (answer.json?.retry === true && seconds > 0), "it can be sent again, and says when");
+      await setTimeout(seconds * 1000);
+      return ask(index);
+    }),
+  );
+  assert.ok(refused <= count / 20, `${refused} of ${count} were refused`);
+  return answers;
+}
+
 export const joined = (database: Database, workspace: string, user: string, role: string, name?: string) =>
   addMember(database, workspace, {
     ...{ user, roles: [role], known: ["agent", "guest", "lead"] },

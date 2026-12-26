@@ -1,10 +1,10 @@
 // Calls the actions and the addresses of an app, and reads its records, as somebody in one workspace (RFC 33 rules 14 to 16).
-import { channel } from "node:diagnostics_channel";
 import type { ActionAnswer, ActionFailure, Asker, FoundRecord, Page, Question } from "@unpublished/contracts";
 import { MemberError } from "@unpublished/control-plane";
 import { DataError } from "@unpublished/data";
 import type { OpenApp } from "@unpublished/runtime";
-import { callerFor, isAddress, type Reached, type TestCaller } from "./caller.ts";
+import { callerFor, isAddress, type Reached, type SignedOptions, type TestCaller } from "./caller.ts";
+import { hearIn, type Seen } from "./heard.ts";
 
 export interface TestWorkspace {
   readonly id: string;
@@ -12,8 +12,8 @@ export interface TestWorkspace {
   readonly system: TestClient;
   /** A new member with these roles of the app, or with `owner`. They may do what these allow, and nothing more. */
   member(options: { readonly roles: readonly string[]; readonly name?: string }): Promise<TestMember>;
-  /** Somebody who is not signed in. */
-  readonly stranger: TestCaller;
+  /** Somebody who is not signed in, or another program that signs what it sends. */
+  readonly stranger: TestCaller<SignedOptions>;
 }
 /** `get` with an address calls it, and with a collection and an ID it reads a record. */
 export type TestMember = TestClient & TestCaller & { readonly member: string };
@@ -43,37 +43,33 @@ export class ActionError extends Error {
   }
 }
 
-/** Whoever runs the tests of an author hears here when a call begins and ends (RFC 33 rule 34). */
-export const calls = channel("app-test:call");
-export interface CallHeard {
-  readonly call: number;
-  readonly is: "begun" | "over";
-}
-let last = 0;
-
-async function heard<T>(work: () => Promise<T>): Promise<T> {
-  last += 1;
-  const call = last;
-  calls.publish({ call, is: "begun" } satisfies CallHeard);
-  try {
-    return await work();
-  } finally {
-    calls.publish({ call, is: "over" } satisfies CallHeard);
-  }
-}
-
 /** Only an app that the kit prepared has this role. */
 const system: Asker = { kind: "system", role: "test.all" };
 
 export function workspaceIn(
   id: string,
-  { runner, addMember, find, ...reached }: Pick<OpenApp, "runner" | "addMember" | "find"> & Reached,
+  {
+    runner,
+    addMember,
+    find,
+    seen,
+    ...reached
+  }: Pick<OpenApp, "runner" | "addMember" | "find"> & Reached & { readonly seen: Seen },
 ): TestWorkspace {
+  const heard = hearIn(id, seen);
   const clientOf = (asker: Asker): TestClient => {
     const tryRun: TestClient["tryRun"] = (action, input) =>
-      heard(() => runner.runAction({ workspaceId: id, asker, action, input, cause: "request" }));
+      heard(
+        { kind: "action", name: action, sent: input },
+        () => runner.runAction({ workspaceId: id, asker, action, input, cause: "request" }),
+        (answer) => (answer.ok ? answer.output : { code: answer.code, message: answer.message, fields: answer.fields }),
+      );
     const ask: TestClient["find"] = (question) =>
-      heard(() => find({ workspaceId: id, asker, question })).catch(refuseQuestion);
+      heard(
+        { kind: "collection", name: String(question.from), sent: question },
+        () => find({ workspaceId: id, asker, question }),
+        (page) => page,
+      ).catch(refuseQuestion);
     return {
       tryRun,
       find: ask,

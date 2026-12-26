@@ -143,6 +143,7 @@ export async function checkLeaksWithin(folder: string, tests: string, limitMs: n
   const untested = onlyOnce(rounds.flatMap((one) => one.untested));
   return makeTestReport({
     ...{ test: "leaks", tried: countsIn(rounds), untested, setups: [setup], secrets },
+    routesNotTried: Math.max(0, ...rounds.flatMap(({ told }) => told.map((one) => ("routes" in one ? one.routes : 0)))),
     found: [...leaksIn(rounds), ...untested.map(untestedProblem), ...onlyOnce(problemsIn(rounds, folder))],
   });
 }

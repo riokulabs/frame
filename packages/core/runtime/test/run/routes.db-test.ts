@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
-import { ana, codeOf, kim, started, stranger, tom } from "../support/app-with-rest.ts";
+import { ana, askedAtOnce, codeOf, kim, started, stranger, tom } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
 
 const named = { name: "name", type: "string", required: true };
@@ -155,12 +155,15 @@ test("a route that reads changes nothing, and what it kept of a request is of no
 
 test("two hundred requests of two members at once each get only what is theirs", async (t) => {
   const { send } = await company(t);
-  await Promise.all(
-    Array.from({ length: 200 }, async (_, index) => {
-      const [as, names] = index % 2 === 0 ? [ana, ["Harbor", "Kim's"]] : [kim, ["Kim's"]];
-      const { json } = await send("GET", "/twice", { as });
-      assert.deepEqual(json, [names, names]);
-    }),
+  const answers = await askedAtOnce(200, (index) => send("GET", "/twice", { as: index % 2 === 0 ? ana : kim }));
+  const [ofAna, ofKim] = [["Harbor", "Kim's"], ["Kim's"]];
+  const expected = Array.from({ length: 100 }, () => [
+    [ofAna, ofAna],
+    [ofKim, ofKim],
+  ]).flat();
+  assert.deepEqual(
+    answers.map(({ json }) => json),
+    expected,
   );
 });
 

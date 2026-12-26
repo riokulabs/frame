@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Engine } from "../connect/connect.ts";
 import type { History, Migration } from "../plan/plan.ts";
 import { createIndex, createStatements, partForLater, type Table, tokenKeyTable } from "../tables/tables.ts";
-import { makeTokenKey } from "../tokens/tokens.ts";
+import { makeKeyBesideRecords } from "../tokens/tokens.ts";
 import { DatabaseError, isConflict } from "../transaction/transaction.ts";
 import { finishLine, hasKey, type Line, namesOnServer, type Query, type readJournal, writeLines } from "./journal.ts";
 import { type Lease, RunStopped } from "./lease.ts";
@@ -198,7 +198,7 @@ export async function makeTable(
     }
   }
   if (makesKey && table.name === tokenKeyTable) {
-    await makeTokenKey(query, engine);
+    await makeKeyBesideRecords(query, engine);
   }
   await give(query, [table.name]);
 }

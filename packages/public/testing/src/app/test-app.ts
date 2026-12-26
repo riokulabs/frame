@@ -30,6 +30,7 @@ import { closeNetwork } from "../guard/guard.ts";
 import { type TestWorkspace, workspaceIn } from "./client.ts";
 import { type TestClock, testClock } from "./clock.ts";
 import { testIds } from "./ids.ts";
+import { seenIn } from "./seen.ts";
 import { chosenSetup } from "./setups.ts";
 
 export interface TestApp {
@@ -144,7 +145,12 @@ async function prepare(
       await writeMigration(folder, migrationsIn);
     }
     const environment = { ...process.env, ...settingsFor(engine) };
-    const options = { testRole: true, fakes, ...(migrationsIn && { migrationsIn }) } as const;
+    const options = {
+      testRole: true,
+      fakes,
+      routeSecret: secretMaker(),
+      ...(migrationsIn && { migrationsIn }),
+    } as const;
     const prepared = await prepareApp(folder, environment, options);
     if (!prepared.ok) {
       throw refusal(prepared.problems, prepared.warnings);
@@ -157,16 +163,29 @@ async function prepare(
   }
 }
 
+/** Of this form, a secret fits every scheme. The same reference gives the same one, as in a running app. */
+function secretMaker(): (reference: string) => string {
+  const made = new Map<string, string>();
+  return (reference) => {
+    const secret = made.get(reference) ?? `whsec_${randomBytes(32).toString("base64")}`;
+    made.set(reference, secret);
+    return secret;
+  };
+}
+
 /** The error has no text of its own (RFC 30 rule 11), so this says where to look. */
 function report({ action, error }: AppReport): void {
   const { code = "an error", at } = error;
   process.stderr.write(`${action} failed: ${code} at ${typeof at === "string" ? at : at.join(", ")}\n`);
 }
 
+/** Stands before each mark of a page that an app under test gives, so that such a mark can be told from any other text. */
+export const startOfMarks = "test-page-mark";
+
 /** For the marks of pages, as `runApp` makes one from the key of the app. It is good for this app alone. */
 async function markKey() {
   const key = await webcrypto.subtle.importKey("raw", randomBytes(32), "HKDF", false, ["deriveBits", "deriveKey"]);
-  return { mark: "test", key };
+  return { mark: startOfMarks, key };
 }
 
 /** What the leak test needs beside what a test of an author gets. */
@@ -192,7 +211,8 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
       ...{ now: () => new Date(clock.now), newIds: ids.newIds, markKeys: [await markKey()] },
     });
     const origin = new URL(app.app.core.get<string | undefined>("publicUrl") ?? "http://localhost").origin;
-    const reached = { ...open, origin };
+    const seen = seenIn(app, database);
+    const reached = { ...open, origin, seen };
     let closed: Promise<void> | undefined;
     return {
       ...{ clock, prepared: app, database },
@@ -204,7 +224,10 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
       },
       numbered: (number) => workspaceIn(ids.workspace(number), reached),
       close() {
-        closed ??= open.close().finally(made.remove);
+        closed ??= seen
+          .keep()
+          .finally(() => open.close())
+          .finally(made.remove);
         return closed;
       },
     };

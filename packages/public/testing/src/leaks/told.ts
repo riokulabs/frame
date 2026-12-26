@@ -48,6 +48,8 @@ export type Told =
   | { readonly untested: TestReport["untested"][number] }
   | { readonly tried: { readonly action: string } | { readonly collection: string } }
   | { readonly samples: readonly Difference[] }
+  /** How many the app brings. Nobody calls them, because no program can guess what a route needs. */
+  | { readonly routes: number }
   | { readonly refused: { readonly code: string; readonly problems: readonly AppProblem[] } }
   | { readonly over: true };
 

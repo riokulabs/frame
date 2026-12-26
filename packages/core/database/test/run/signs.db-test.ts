@@ -111,7 +111,7 @@ for (const engine of engines) {
     // As with many companies: they are beside the records, and their list is not. That is no reason to stop.
     await askServer(
       direct,
-      ...createStatements(engine, [...directoryTables(engine, "one"), workspaceTable(engine)]),
+      ...createStatements(engine, [...directoryTables(engine), workspaceTable(engine)]),
       `INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES ('${acme}', 'active', 1)`,
     );
     const about = { release: "1", role: "web", name: "web-1" } as const;
@@ -158,7 +158,7 @@ for (const engine of engines) {
 
   test(`${engine}: (S) a process that slept while its list of companies went away writes nothing any more, and says so once`, async (t) => {
     const { direct, database, options } = await running(t, engine);
-    const tables = [...directoryTables(engine, "one"), workspaceTable(engine)];
+    const tables = [...directoryTables(engine), workspaceTable(engine)];
     await askServer(
       direct,
       ...createStatements(engine, tables),

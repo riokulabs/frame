@@ -30,5 +30,6 @@ export {
   secretKey,
   secretNamedBy,
   settingNamedBy,
+  signedHeaders,
   type WhyNotSigned,
 } from "./signed/signed.ts";

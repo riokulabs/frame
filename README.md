@@ -13,6 +13,7 @@ An early-stage TypeScript framework. Parts of the core are written and tested, a
 More, step by step:
 
 - [Your first own route](./docs/guides/your-first-route.md)
+- [An example product, for sending invoices](./examples/invoicing/README.md)
 - [A first app with plugins](./docs/guides/first-app.md)
 - [Describe your data](./docs/guides/describe-your-data.md)
 - [Say who may do what](./docs/guides/who-may-do-what.md)

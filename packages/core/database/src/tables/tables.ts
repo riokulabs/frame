@@ -120,7 +120,7 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
         tables: [
           ...[...built.flatMap((one) => one.tables), members, ...(folds === undefined ? [] : [folds])],
           ...[...savingTables(engine), ...accessTables(engine, member), ...accountTables(engine)],
-          ...[...jobTables(engine), ...directoryTables(engine, "one"), workspaceTable(engine)],
+          ...[...jobTables(engine), ...directoryTables(engine), workspaceTable(engine)],
         ],
       };
 }

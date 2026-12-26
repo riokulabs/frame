@@ -16,7 +16,7 @@ async function open(t: TestContext, engine: Engine) {
   // What is registered first runs first, and PostgreSQL drops no database that somebody uses.
   t.after(() => Promise.all(closing.map((close) => close())));
   const options = await emptyDatabase(t, engine);
-  const tables = [...directoryTables(engine, "one"), workspaceTable(engine)];
+  const tables = [...directoryTables(engine), workspaceTable(engine)];
   await askServer(options, ...createStatements(engine, tables));
   const opened = async (from: DatabaseOptions) => {
     const directory = await openDirectory(from);

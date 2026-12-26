@@ -41,7 +41,10 @@ test("a new ticket is open", async () => {
 - Each workspace is the one company of the app there, so the address names none. Its requests are counted by themselves, and by
   the clock of the test: after a limit is reached, `app.clock.set` makes room again.
 - What went wrong in a route is written to standard error, with its place. The answer says no more than in production.
-- A message that somebody has signed cannot be sent yet.
+- **A message that another program signs,** such as one of Stripe: `await acme.stranger.post("/webhooks/stripe", { body, signed: true })`.
+  It is signed for the route at this address, at the time of the test. The kit makes the secret of such a route of the app, so
+  nobody needs the real one. Without `signed`, the message is refused as in a running app.
+- The addresses below `/.auth/`, for signing up and in, are not there in a test: `member` makes somebody who is signed in already.
 - From `testApp` on, the test reaches nothing but its database: a connection, a datagram or looking up a name gives
   `test.outside_call`, also in the test file itself and for a server on the same computer. Put a plugin in the place of the real
   one that gives the answer without a network. This stops mistakes, and no code that wants to get out. It does not stop other
@@ -67,6 +70,13 @@ console.log(showTestReport(report));
   try is told, also when the code catches the error.
 - `result` is `passed` only when every test ran and succeeded on PostgreSQL and on MariaDB. Without one of the two, with a test that
   is skipped or marked as `todo` or `only`, or when no test asks the app for anything, it is `untested`. That there is no Galera is only said.
+- With two servers or more, it compares what each call of a client answered, and what the workspaces of a test hold at its end: the
+  records and their history. The first difference in a test is told as `conformance.different`, with what was sent and what each
+  server gave. So a list in another order is found, also when your test looks only at its length.
+- What differs runs twice more. An answer that is another one each time, such as a random number, counts as `untested`. An ID that
+  your code makes by chance is no difference, and neither is the mark of a next page or the secret of a new token.
+- Nothing is compared for a test that has two calls under way at the same moment, because who wins may differ, nor for a later test with the same workspace. Of an answer in
+  pieces, only that it came in pieces. A call outside a test, such as in `before`, is not compared either.
 - A call that has no answer after 10 seconds, and a file that is not over after 60, have failed. The file then runs again without
   the test that hung or ended the process, so you also hear of the others. It runs ten times at most.
 - This finds mistakes. Code that wants to look as if it passed can do that.
@@ -97,6 +107,8 @@ console.log(showTestReport(report));
   itself, such as `core.role.give`, are left out: the framework tests them.
 - The report says whose value stood in a request, and at which place the answers differ. It shows no value of a workspace.
 - It uses one server of the list: that of `APP_TEST_SETUP`.
+- It calls no route of the app, because no program can guess what one needs. The report says how many there are. Test them yourself,
+  with a member of two workspaces.
 - What an action still changes after its answer, it finds only by luck. It does not see how long an answer takes, what goes to a log or
   into a file, and what is mixed up only when two workspaces ask at the same moment.
 

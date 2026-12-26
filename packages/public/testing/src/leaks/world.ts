@@ -6,9 +6,10 @@ import { openDatabase, storedNames, tablesOf } from "@unpublished/database";
 import type { AppProblem } from "@unpublished/runtime";
 import { openWorld, type TestClient, type World } from "../app/app.ts";
 import { counts, type Given, isEmptyUpdate, NoInput, readSamples, recordsOf, type Side } from "../inputs/inputs.ts";
+import { connections, type Stored, storedIn, tablesOfWorkspaces } from "../stored.ts";
 import { NoAnswer, Party } from "./party.ts";
 import { asItIs, type By, type Change, changesOf } from "./requests.ts";
-import { changedPlaces, connections, type Stored, storedIn, tablesOfWorkspaces } from "./rows.ts";
+import { changedPlaces } from "./rows.ts";
 import { type Asked, type Job, jobVariable, type Step, type Told } from "./told.ts";
 
 const job: Job = JSON.parse(process.env[jobVariable] ?? "");
@@ -220,6 +221,7 @@ async function run(world: World): Promise<void> {
   const actions = catalog.filter(({ owner, name }) => owner !== framework && !job.skipped.includes(name));
   const { samples, problems } = await readSamples(job.tests, catalog);
   tell({ samples: problems });
+  tell({ routes: world.prepared.entries.entries.filter(({ kind }) => kind === "route" || kind === "replace").length });
   if (actions.length === 0) {
     return; // Without a collection, there is not even a table for the members.
   }
