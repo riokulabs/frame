@@ -13,6 +13,7 @@ import {
 import type { Session } from "@unpublished/database";
 import { comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
+import { longIncludeOf } from "./include-in-code.ts";
 import { type Place, prepare } from "./make-finder.ts";
 import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
@@ -35,6 +36,7 @@ export interface InCode extends Place {
   readonly inSession: <T>(work: (session: Session) => Promise<T>) => Promise<T>;
 }
 type Finding = Omit<ReadCollection, "get" | "history">;
+type OneOptions = NonNullable<Parameters<ReadCollection["get"]>[1]>;
 
 export function findingIn({
   from,
@@ -65,6 +67,10 @@ export function findingIn({
     const page = await markedPage(keys, about, (mark) => inSession((session) => list(session, mark)));
     return { ...page, records: page.records.map((record) => forCode(record, asked.include, saw)) };
   };
+  const longInclude = (given: object) =>
+    Object.hasOwn(given, "include") && {
+      include: longIncludeOf(place.model, from, (given as { readonly include?: unknown }).include),
+    };
   const first = async (values: RecordValues, certain: boolean, more: object = {}) => {
     const question = { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, ...more };
     const { asked, list } = prepared(question, certain);
@@ -79,13 +85,14 @@ export function findingIn({
       throw new TypeError(`from: leave it out. ctx.data has named the collection already, which is ${from}.`);
     }
     const where = Object.hasOwn(question, "where") && { where: longWhereOf(place.model, from, question.where) };
-    return pageOf({ ...question, ...where }, isCertain(options));
+    return pageOf({ ...question, ...where, ...longInclude(question) }, isCertain(options));
   };
   return {
     find,
     each: eachOf(find),
     async findOne(values, options) {
-      const { record, include } = await first(values, isCertain(options));
+      const certain = isCertain(options, ["include"]);
+      const { record, include } = await first(values, certain, { ...(options && longInclude(options)) });
       return record && forCode(record, include, saw);
     },
     exists: async (values) => (await first(values, true, { select: [] })).record !== undefined,
@@ -111,6 +118,29 @@ export function findingIn({
       return currency === undefined || typeof sum === "string" ? sum : (sum[0] ?? { amount: "0.0000", currency });
     },
   };
+}
+
+/**
+ * One record with what its relations bring along, by the rules of a list with this one record. Nothing if it is not there for
+ * all of them. A key that is there with `undefined` throws.
+ */
+export async function oneWith(
+  { from, bearers, now, saw = () => {}, ...place }: Omit<InCode, "asker" | "workspaceId" | "inSession">,
+  session: Session,
+  id: string,
+  asked: OneOptions,
+): Promise<FoundRecord | undefined> {
+  noneUndefined(asked);
+  const { select } = asked;
+  const question = {
+    from,
+    ...(select && { select }),
+    include: longIncludeOf(place.model, from, asked.include),
+    limit: 1,
+  };
+  const { asked: read, list } = prepare(place, question, { bearers, now, zone: "UTC" });
+  const [record] = (await list(session, undefined, [id])).records;
+  return record && forCode(record, read.include, saw);
 }
 
 /**

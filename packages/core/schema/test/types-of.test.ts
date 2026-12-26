@@ -82,6 +82,9 @@ declare module "@unpublished/sdk" {
       create: never;
       update: never;
       numbers: never;
+      links: {
+        readonly "ticket.owner": readonly ["ticket"];
+      };
     };
     "entry": {
       record: {
@@ -98,6 +101,8 @@ declare module "@unpublished/sdk" {
       };
       update: never;
       numbers: never;
+      links: {
+      };
     };
     "ticket": {
       record: {
@@ -170,6 +175,11 @@ declare module "@unpublished/sdk" {
       steps: {
         "close": Readonly<Record<string, never>>;
       };
+      links: {
+        readonly "owner": "core.member";
+        readonly "parent": "ticket";
+        readonly "ticket.parent": readonly ["ticket"];
+      };
     };
   }
 }
@@ -203,7 +213,7 @@ test("RFC 46 rule 7: no name and no option can end its text and become code", as
   const safe = String.raw`"a\" } } evil(); /* */ // \\ \r\n\u2028\u2029"`;
   const text = await textOf({ "schema/a.json": collection("a", [field("kind", "enum", { options: [option] })]) });
   assert.ok(text.includes(`\n        readonly "kind": ${safe} | null;\n`), text);
-  const [first] = model.collections;
+  const [first, ...others] = model.collections;
   assert.ok(first);
-  assert.ok(typesOf({ ...model, collections: [{ ...first, name: option }] }).includes(`\n    ${safe}: {\n`));
+  assert.ok(typesOf({ ...model, collections: [{ ...first, name: option }, ...others] }).includes(`\n    ${safe}: {\n`));
 });

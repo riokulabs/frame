@@ -24,7 +24,7 @@ export { asSaved } from "./content.ts";
 export { restrictedIn, valuesOf } from "./current.ts";
 export { mostEvents } from "./events.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
-export { get } from "./get.ts";
+export { getWith } from "./get.ts";
 export type { Happened } from "./happened.ts";
 export { endJob, mostOfOneRequest, writeJobs } from "./jobs.ts";
 export { isReadable, loadedWithLinks } from "./links.ts";

@@ -43,7 +43,7 @@ async function desk(t: TestContext) {
   /** What somebody else does meanwhile, from another process: a call inside that of an action would be part of it. */
   const change = (id: string, values: object, workspace = acme) =>
     elsewhere.transaction(workspace, (session) => session.run(changeOf(session, id, values)));
-  return { database, act, load, change };
+  return { database, elsewhere, tables, act, load, change };
 }
 const changeOf = ({ build, workspaceId }: Session, id: string, values: object) =>
   build.updateTable("ticket").set(values).where("workspace_id", "=", workspaceId).where("id", "=", id);
@@ -169,6 +169,25 @@ test(`${engine}: \`get\` with \`lock\` keeps others out until the action ends`, 
     return { other: call };
   });
   assert.equal(await other, 1);
+});
+
+test(`${engine}: \`get\` with \`lock\` and \`include\` gives the customer that the ticket has once it is locked`, async (t) => {
+  const { database, elsewhere, tables, act } = await desk(t);
+  const mia = idOf(4);
+  await database.transaction(acme, (session) => begun(session, tables).create({ id: mia, name: "Mia" }, "customer"));
+  const [isChanged, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const held = elsewhere.transaction(acme, async (session) => {
+    await session.run(changeOf(session, first, { customer_id: mia }));
+    isChanged.resolve();
+    await goOn.promise;
+  });
+  await isChanged.promise;
+  const include = { customer: { select: ["name"] } };
+  const read = act(does("ticket.watch"), ({ data }) => data("ticket").get(first, { lock: true, include }));
+  assert.equal(await isWaiting(read), true);
+  goOn.resolve();
+  await held;
+  assert.deepEqual((await read)["customer"], { id: mia, version: 1, name: "Mia" });
 });
 
 test(`${engine}: \`get\` gives the fields that all of them may read, and throws for the name of another one`, async (t) => {
