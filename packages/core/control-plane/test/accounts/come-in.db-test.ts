@@ -106,6 +106,11 @@ test(`${engine}: (S) whoever has a row stays as they are: suspended, removed, or
     assert.ok((await server.finish(await linkFor(server.askForNewPassword, ben), next)).ok);
     assert.deepEqual(await saved(), before, state);
   }
+  // A workspace that is suspended lets in nobody new, but a member signs in as before.
+  await set("sys_workspace", { state: "suspended" });
+  const before = await saved();
+  assert.ok((await server.signIn(ana, ofAna)).ok);
+  assert.deepEqual(await saved(), before);
 });
 
 test(`${engine}: two browsers at the same moment make one member, also while roles change, and both are signed in`, async (t) => {

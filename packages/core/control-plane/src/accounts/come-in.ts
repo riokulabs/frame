@@ -28,16 +28,18 @@ export async function comeIn(
     throw new WorkspaceError(undefined);
   }
   await rows.inWorkspace(workspaceId, async (session) => {
+    const moment = new Date(await session.now());
+    const member = { id: newIdAt(moment), roles: [comingIn.role], now: moment.toISOString() };
+    const { isNew } = await writeMember(session, { ...member, user });
+    if (!isNew) {
+      return;
+    }
+    // Only for somebody new: whoever is a member already signs in as before. What was written is undone.
     const own = session.build.selectFrom("sys_workspace").select("state").where("workspace_id", "=", workspaceId);
     const [workspace] = await session.rows(own, { state: "text" });
     if (workspace?.state !== "active") {
       throw new WorkspaceError(undefined);
     }
-    const moment = new Date(await session.now());
-    const member = { id: newIdAt(moment), roles: [comingIn.role], now: moment.toISOString() };
-    const { isNew } = await writeMember(session, { ...member, user });
-    if (isNew) {
-      await writeAddedMember(session, { ...member, commit: newIdAt(moment), cause: "sign_up" });
-    }
+    await writeAddedMember(session, { ...member, commit: newIdAt(moment), cause: "sign_up" });
   });
 }
