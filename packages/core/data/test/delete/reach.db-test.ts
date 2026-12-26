@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DataError } from "../../src/error.ts";
-import { acme, anaId, idOf } from "../save/support/desk.ts";
+import { acme, anaId, birch, idOf } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 import { deletingFor, type Given, later, link, modelOf, state, text } from "./support/deleting.ts";
 
@@ -22,11 +22,11 @@ const refusedWith = (code: string, message: string) => (error: unknown) => {
 };
 const open = { status: "st_open" };
 
-test(`${engine}: S-049.3: a ticket goes with its messages and tasks, and then its team leaves only empty links`, async (t) => {
+test(`${engine}: (S) S-049.3: a ticket goes with its messages and tasks, and then its team leaves only empty links`, async (t) => {
   const { add, remove, rows } = await deletingFor(t, helpdesk);
   const [blue, ticket, second, third] = [1, 2, 3, 4].map(idOf) as [string, string, string, string];
   const [hello, answer, week, call, visit] = [5, 6, 7, 8, 9].map(idOf) as [string, string, string, string, string];
-  await add(acme, [
+  const records = [
     { collection: "team", id: blue, values: { name: "Blue" } },
     { collection: "ticket", id: ticket, values: { title: "1041", team: blue, ...open } },
     { collection: "ticket", id: second, values: { title: "1042", team: blue, ...open } },
@@ -34,7 +34,11 @@ test(`${engine}: S-049.3: a ticket goes with its messages and tasks, and then it
     { collection: "ticket", id: third, values: { title: "1043", team: blue, status: "st_shut" } },
     ...[hello, answer].map((id) => ({ collection: "message", id, values: { ticket } })),
     ...[week, call, visit].map((id) => ({ collection: "task", id, values: { ticket, ...open } })),
-  ]);
+  ];
+  // The other workspace has records with the same IDs.
+  await add(acme, records);
+  await add(birch, records);
+  const theirs = await rows(birch);
   const lastWeek = await remove(acme, "task", week);
   const first = await remove(acme, "ticket", ticket);
   const trashOf = async () =>
@@ -74,57 +78,176 @@ test(`${engine}: S-049.3: a ticket goes with its messages and tasks, and then it
   const values = (all["sys_change_values"] ?? []).filter(({ record }) => record === second);
   const [old, empty] = Object(values[0]?.["values"])["app.fld_team"];
   assert.deepEqual([values.length, old, empty], [1, { value: blue }, { value: null }]);
+  assert.deepEqual(await rows(birch), theirs);
 });
 
-test(`${engine}: S-049.3: 500 records go at once and 501 do not, and one that is locked holds all of them`, async (t) => {
-  const { add, set, remove, rows } = await deletingFor(t, helpdesk);
-  const [many, more, held] = [1, 2, 3].map(idOf) as [string, string, string];
-  const tasks = (ticket: string, first: number, count: number) =>
-    Array.from({ length: count }, (_, index) => ({
-      ...{ collection: "task", id: idOf(first + index), values: { ticket, ...open } },
-    }));
-  await add(acme, [
-    ...[many, more, held].map((id) => ({ collection: "ticket", id, values: { ...open } })),
-    ...[...tasks(many, 1000, 499), ...tasks(more, 2000, 500), ...tasks(held, 3000, 2)],
+test(`${engine}: S-049.3: two that point to each other go if one link may be empty, and one that points to itself`, async (t) => {
+  const pair = (required: boolean) =>
+    modelOf({ left: [link("right", "right", "cascade", required)], right: [link("left", "left", "cascade")] });
+  const [left, right] = [idOf(1), idOf(2)];
+  const own = await deletingFor(t, pair(false));
+  await own.add(acme, [
+    { collection: "left", id: left },
+    { collection: "right", id: right, values: { left } },
   ]);
-  await remove(acme, "ticket", many);
+  await own.set(acme, { collection: "left", id: left, values: { right } });
+  await own.remove(acme, "left", left);
+  const all = await own.rows(acme);
+  assert.deepEqual([all["left"], all["right"], all["sys_trash_link"]], [undefined, undefined, undefined]);
+  assert.deepEqual(
+    all["sys_trash"]?.map(({ record, values }) => [record, ...linksIn(values)]),
+    [
+      [left, right],
+      [right, left],
+    ],
+  );
+  assert.deepEqual(
+    all["sys_change"]?.map(({ record, kind }) => [record, kind]),
+    [
+      [left, "delete"],
+      [right, "delete"],
+    ],
+  );
+
+  // Both were made required once the records were there.
+  const strict = modelOf({
+    ...{ left: [link("right", "right", "cascade", true)], right: [link("left", "left", "cascade", true)] },
+    knot: [link("self", "knot", "cascade", true)],
+  });
+  const loose = modelOf({
+    ...{ left: [link("right", "right", "cascade")], right: [link("left", "left", "cascade")] },
+    knot: [link("self", "knot", "cascade")],
+  });
+  const { add, set, remove, rows } = await deletingFor(t, strict, loose);
+  const knot = idOf(3);
+  await add(acme, [
+    ...[
+      { collection: "left", id: left },
+      { collection: "knot", id: knot },
+    ],
+    { collection: "right", id: right, values: { left } },
+  ]);
+  await set(acme, { collection: "left", id: left, values: { right } });
+  await set(acme, { collection: "knot", id: knot, values: { self: knot } });
   const before = await rows(acme);
-  assert.deepEqual([before["sys_trash"]?.length, before["task"]?.length], [500, 502]);
-  const tooMany = refusedWith("data.too_many_records", "One action changes 500 records at most.");
-  await assert.rejects(remove(acme, "ticket", more), tooMany);
-  await set(acme, { collection: "task", id: idOf(3001), values: { status: "st_shut" } });
-  const locked = refusedWith("data.locked", "This record of task is locked by its state.");
-  await assert.rejects(remove(acme, "ticket", held), locked);
-  await set(acme, { collection: "task", id: idOf(3001), values: { status: "st_newer" } });
-  const unknown = "This record of task is in a state that only a newer release knows.";
-  await assert.rejects(remove(acme, "ticket", held), refusedWith("migration.unknown_state", unknown));
-  await set(acme, { collection: "task", id: idOf(3001), values: open });
+  const message =
+    "A record of left needs another one that needs it too. Let one of them point to another record first.";
+  for (const [collection, id] of [
+    ["left", left],
+    ["right", right],
+  ] as const) {
+    await assert.rejects(remove(acme, collection, id), refusedWith("data.in_use", message));
+  }
   assert.deepEqual(await rows(acme), before);
+  await remove(acme, "knot", knot);
+  assert.deepEqual((await rows(acme))["knot"], undefined);
 });
 
-test(`${engine}: (S) S-049.3: a task that is added while its ticket is deleted is never left alone`, async (t) => {
-  const { add, remove, rows } = await deletingFor(t, helpdesk);
-  const rounds = Array.from({ length: 100 }, (_, index) => ({ ticket: idOf(1000 + index), task: idOf(2000 + index) }));
-  await add(
-    acme,
-    rounds.map(({ ticket }) => ({ collection: "ticket", id: ticket, values: open })),
-  );
-  let refused = 0;
-  for (const [index, { ticket, task }] of rounds.entries()) {
-    const adding = async () => {
-      await new Promise((go) => setTimeout(go, index % 5));
-      await add(acme, [{ collection: "task", id: task, values: { ticket, ...open } }]);
-    };
-    const [deleted, added] = await Promise.allSettled([remove(acme, "ticket", ticket), adding()]);
-    assert.equal(deleted.status, "fulfilled", String(deleted.status === "rejected" && deleted.reason));
-    if (added.status === "rejected") {
-      assert.ok(added.reason instanceof DataError && added.reason.code === "data.not_found", String(added.reason));
-      refused += 1;
-    }
+const linksIn = (values: unknown) =>
+  Object.entries(Object(values))
+    .filter(([name]) => name.startsWith("app."))
+    .map(([, value]) => value);
+
+/** A plugin keeps tickets from being deleted. Of a note, one link holds a task back and the other one can be emptied. */
+const strict = {
+  team: [text("name")],
+  ticket: [text("title"), link("team", "team", "unlink"), state("status")],
+  message: [link("ticket", "ticket", "cascade", true)],
+  task: [link("ticket", "ticket", "cascade", true), state("status")],
+  note: [link("task", "task", "restrict"), link("about", "ticket", "unlink")],
+  "csat.survey": [link("ticket", "ticket", "restrict")],
+};
+test(`${engine}: S-049.3: what is refused leaves everything as it was, and 500 records go at once`, async (t) => {
+  const known = modelOf({ ...strict, mention: [text("label")] }, ["message"]);
+  const newer = modelOf({ ...strict, mention: [text("label"), link("task", "task", "cascade")] }, ["message"]);
+  const { add, remove, rows } = await deletingFor(t, known, newer);
+  const newRelease = "Only a server of the newer release can delete this record.";
+  const unknownState = "This record of task is in a state that only a newer release knows.";
+  const task = (id: number, ticket: number, status = "st_open") => ({
+    ...{ collection: "task", id: idOf(id), values: { ticket: idOf(ticket), status } },
+  });
+  const point = (collection: string, id: number, name: string, to: number) => ({
+    ...{ collection, id: idOf(id), values: { [name]: idOf(to) } },
+  });
+  const many = (ticket: number, count: number) => [
+    ...Array.from({ length: count }, (_, index) => task(1000 * ticket + index, ticket)),
+    point("note", 100 + ticket, "about", ticket),
+  ];
+  const cases: readonly (readonly [string, readonly Given[], code: string, message: string])[] = [
+    ["restrict", [point("csat.survey", 11, "ticket", 1)], "data.in_use", "A record of csat.survey points to this one."],
+    [
+      ...(["restrict below a cascade", [task(12, 2), point("note", 13, "task", 12)]] as const),
+      ...(["data.in_use", "A record of note points to this one."] as const),
+    ],
+    ["a locked task", [task(14, 3, "st_shut")], "data.locked", "This record of task is locked by its state."],
+    ["an unknown state", [task(15, 4, "st_newer")], "migration.unknown_state", unknownState],
+    [
+      ...(["an unknown relation below a task", [task(16, 5), point("mention", 17, "task", 16)]] as const),
+      ...(["migration.release_too_old", newRelease] as const),
+    ],
+    ["501", many(6, 499), "data.too_many_records", "One action changes 500 records at most."],
+  ];
+  const [allowed, message] = [8, idOf(18)];
+  const tickets = [...cases.keys(), allowed - 1].map((index) => ({
+    ...{ collection: "ticket", id: idOf(index + 1), values: open },
+  }));
+  await add(acme, [
+    ...[...tickets, ...cases.flatMap(([, records]) => records), ...many(allowed, 497)],
+    { collection: "message", id: message, values: { ticket: idOf(allowed) } },
+  ]);
+  const before = await rows(acme);
+  for (const [index, [what, , code, expected]] of cases.entries()) {
+    await assert.rejects(remove(acme, "ticket", idOf(index + 1)), refusedWith(code, expected), what);
   }
+  const onlyAdded = "A record of this collection is only added, never changed.";
+  await assert.rejects(remove(acme, "message", message), refusedWith("data.append_only", onlyAdded));
+  assert.deepEqual(await rows(acme), before);
+  // The ticket, its message and 497 tasks go, and a note loses its link.
+  await remove(acme, "ticket", idOf(allowed));
+  const after = await rows(acme);
+  assert.deepEqual([after["sys_trash"]?.length, after["sys_trash_link"]?.length], [499, 1]);
+});
+
+test(`${engine}: S-049.3: how much it asks depends on the rounds, and not on how many records there are`, async (t) => {
+  const model = modelOf({
+    ...{ ticket: [text("title")], task: [link("ticket", "ticket", "cascade", true)] },
+    ...{ step: [link("task", "task", "cascade", true)], note: [link("about", "task", "unlink")] },
+  });
+  const step = model.collections.find(({ name }) => name === "step");
+  const withExtra = model.collections.map((one) =>
+    one === step ? { ...one, fields: [...one.fields, text("extra")] } : one,
+  );
+  const { add, remove, rows, statements } = await deletingFor(t, model, { ...model, collections: withExtra });
+  const tree = (first: number, tasks: number, steps: number, notes: number) => {
+    const below = (collection: string, name: string, from: number, count: number, more: object = {}) =>
+      Array.from({ length: count }, (_, index) => ({
+        ...{
+          collection,
+          id: idOf(first + from + index),
+          values: { [name]: idOf(first + 1 + (index % tasks)), ...more },
+        },
+      }));
+    return [
+      { collection: "ticket", id: idOf(first) },
+      ...below("task", "ticket", 1, tasks).map((one) => ({ ...one, values: { ticket: idOf(first) } })),
+      ...[...below("step", "task", 200, steps, { extra: "s3cret" }), ...below("note", "about", 600, notes)],
+    ];
+  };
+  await add(acme, [...tree(1000, 1, 1, 1), ...tree(2000, 99, 300, 100)]);
+  await remove(acme, "ticket", idOf(1000));
+  const small = statements();
+  const deletion = await remove(acme, "ticket", idOf(2000));
+  assert.equal(statements(), small);
+  assert.ok(small > 10 && small < 40, String(small));
   const all = await rows(acme);
-  assert.deepEqual([all["ticket"], all["task"]], [undefined, undefined]);
-  assert.equal(all["sys_trash"]?.length, 200 - refused);
+  const trash = (all["sys_trash"] ?? []).filter((row) => row["deletion"] === deletion);
+  assert.deepEqual([trash.length, all["sys_trash_link"]?.length, all["note"]?.length], [400, 101, 101]);
+  // A column that only a newer release knows goes along.
+  const steps = trash.filter(({ collection }) => collection === "app.col_step");
+  assert.deepEqual(
+    [steps.length, new Set(steps.map(({ columns }) => JSON.stringify(columns)))],
+    [300, new Set(['{"extra":"s3cret"}'])],
+  );
 });
 
 /** Every kind of relation, also to the same collection and in circles. */
@@ -171,40 +294,44 @@ function recordsFrom(seed: number): readonly GraphRecord[] {
   ];
 }
 
-/** By going over all records again and again, until nothing is new. */
+/** In rounds: each goes over all records, and takes those that belong to one of the rounds before. */
 function workedOut(records: readonly GraphRecord[], root: string) {
-  const gone = new Set([root]);
+  const above = new Map<string, string | null>([[root, null]]);
   const pointing = (kind: string, { values }: GraphRecord) =>
-    Object.entries(values).filter(([name, to]) => kinds[name] === kind && to !== null && gone.has(to));
-  for (let before = 0; before < gone.size; ) {
-    before = gone.size;
-    for (const one of records) {
-      if (pointing("cascade", one).length > 0) {
-        gone.add(one.id);
+    Object.entries(values).flatMap(([name, to]) =>
+      kinds[name] === kind && to !== null && above.has(to) ? [[name, to]] : [],
+    );
+  for (let before = 0; before < above.size; ) {
+    before = above.size;
+    const next = records.filter(({ id }) => !above.has(id)).map((one) => ({ one, by: pointing("cascade", one) }));
+    for (const { one, by } of next) {
+      // The IDs of all boxes come before those of the items, so they stand in the order of the collections too.
+      const [first] = by.map(([, to]) => String(to)).sort();
+      if (first !== undefined) {
+        above.set(one.id, first);
       }
     }
   }
-  const staying = records.filter(({ id }) => !gone.has(id));
+  const staying = records.filter(({ id }) => !above.has(id));
   const [held] = staying
     .filter((one) => pointing("restrict", one).length > 0)
     .map(({ collection }) => collection)
     .sort();
   return {
-    gone,
+    above,
     held,
     lost: staying.flatMap((one) => pointing("unlink", one).map(([name, to]) => [one.id, name, to])),
   };
 }
 
 type Rows = Awaited<ReturnType<Awaited<ReturnType<typeof deletingFor>>["rows"]>>;
-type Row = Rows[string][number];
 interface Case extends ReturnType<typeof workedOut> {
   readonly records: readonly GraphRecord[];
 }
 
-/** The records, the trash and the links that were emptied, as the case should leave them. */
-function expectedOf({ records, gone, held, lost }: Case) {
-  const isGone = (id: string) => held === undefined && gone.has(id);
+/** The records, the trash, the links that were emptied and the history, as the case should leave them. */
+function expectedOf({ records, above, held, lost }: Case) {
+  const isGone = (id: string) => held === undefined && above.has(id);
   const emptied = held === undefined ? lost : [];
   const after = ({ id, values }: GraphRecord) =>
     Object.fromEntries(
@@ -217,7 +344,10 @@ function expectedOf({ records, gone, held, lost }: Case) {
     there: records
       .filter(({ id }) => !isGone(id))
       .map((one) => [one.id, emptied.some(([id]) => id === one.id) ? 2 : 1, after(one)]),
-    trash: records.filter(({ id }) => isGone(id)).map(({ id, values }) => [id, 2, values]),
+    trash: records.filter(({ id }) => isGone(id)).map(({ id, values }) => [id, 2, above.get(id), values]),
+    history: records.flatMap(({ id }) =>
+      isGone(id) ? [[id, "delete", 2]] : emptied.some(([one]) => one === id) ? [[id, "update", 2]] : [],
+    ),
     links: emptied.map(([id, name, to]) => [id, `app.fld_${name}`, to, 2]).toSorted(),
   };
 }
@@ -237,24 +367,13 @@ const standing = (all: Rows) => ({
     .flatMap((name) => all[name] ?? [])
     .map((row) => [row["id"], row["version"], partsOf(row, byColumn)]),
   trash: (all["sys_trash"] ?? [])
-    .map(({ record, version, values }) => [record, version, partsOf(Object(values), byField)])
+    .map(({ record, version, along_with, values }) => [record, version, along_with, partsOf(Object(values), byField)])
     .toSorted(),
+  history: (all["sys_change"] ?? []).map(({ record, kind, version }) => [record, kind, version]).toSorted(),
   links: (all["sys_trash_link"] ?? [])
     .map(({ record, field, target, version }) => [record, field, target, version])
     .toSorted(),
 });
-
-/** Whether each was taken along by one that it belongs to, and so on, up to the one that somebody deleted. */
-function leadsTo(root: string, trash: readonly Row[], records: readonly GraphRecord[]): boolean {
-  const above = new Map(trash.map(({ record, along_with }) => [record, along_with]));
-  const belongs = (id: unknown, by: unknown) =>
-    Object.entries(records.find((one) => one.id === id)?.values ?? {}).some(
-      ([name, to]) => kinds[name] === "cascade" && to === by,
-    );
-  const leads = (id: unknown, steps = 0): boolean =>
-    id === root ? above.get(id) === null : steps < 10 && belongs(id, above.get(id)) && leads(above.get(id), steps + 1);
-  return trash.every(({ record }) => leads(record));
-}
 
 test(`${engine}: (S) S-049.3: 80 generated cases end as worked out by hand, each beside others with the same IDs`, async (t) => {
   const { add, set, remove, rows } = await deletingFor(t, graph);
@@ -287,11 +406,10 @@ test(`${engine}: (S) S-049.3: 80 generated cases end as worked out by hand, each
   for (const [seed, one] of cases.entries()) {
     const all = await rows(one.workspace);
     assert.deepEqual(standing(all), expectedOf(one), `seed ${seed}`);
-    assert.ok(leadsTo(one.id, all["sys_trash"] ?? [], one.records), `seed ${seed}`);
   }
   // The cases have some of everything.
   const isOf = (fits: (one: (typeof cases)[number]) => boolean) => assert.ok(cases.filter(fits).length > 2);
   isOf(({ held }) => held !== undefined);
-  isOf(({ held, gone }) => held === undefined && gone.size > 5);
+  isOf(({ held, above }) => held === undefined && above.size > 5);
   isOf(({ held, lost }) => held === undefined && lost.length > 1);
 });

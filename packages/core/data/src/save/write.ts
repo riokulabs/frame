@@ -1,7 +1,7 @@
 // Writes the rows of a new record, and what changes in one (RFC 24 rules 26, 27, 32, 47, 48 and 56), with the folded
 // forms of its texts (RFC 28).
 import { DatabaseError, type Session, type Table } from "@unpublished/database";
-import type { Collection } from "@unpublished/schema";
+import type { Collection, Field } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
 import { columnsOf, systemColumns } from "./columns.ts";
 import type { Filled } from "./content.ts";
@@ -72,6 +72,43 @@ export async function writeChange(session: Session, tables: readonly Table[], ch
     throw new TypeError("A record that is locked was not there when it was written.");
   }
   await changeFolds(session, tables, change);
+}
+
+interface Emptied {
+  readonly collection: Collection;
+  /** They are locked. */
+  readonly ids: readonly string[];
+  readonly fields: readonly Field[];
+  /** Another change of the same step has raised the version already. */
+  readonly isSameStep: boolean;
+  readonly updated: { readonly updatedAt: string; readonly updatedBy: string | null };
+}
+
+/** The same fields of many records, in one statement. */
+export async function emptyFields(session: Session, tables: readonly Table[], change: Emptied): Promise<void> {
+  const { collection, ids, fields, isSameStep, updated } = change;
+  const table = tableIn(tables, collection);
+  const values = {
+    ...systemColumns(table, updated),
+    ...columnsOf(
+      table,
+      fields.map((field) => ({ field, value: null })),
+    ),
+  };
+  const count = await session.run(
+    session.build
+      .updateTable(table.name)
+      .set(({ eb }) => {
+        const version = eb("version", "+", isSameStep ? 0 : 1);
+        // MariaDB goes from left to right, and would count from the new version in the second one.
+        return { edit_version: version, version, ...values };
+      })
+      .where("workspace_id", "=", session.workspaceId)
+      .where("id", "in", ids),
+  );
+  if (count !== ids.length) {
+    throw new TypeError("A record that is locked was not there when it was written.");
+  }
 }
 
 /** Rules 47 and 48. A target that is not there was deleted after this action had read it. */

@@ -23,11 +23,11 @@ test("S-049.3: no record leaves while another one points to it, and in a circle 
       what: "alone, pointing to itself and to one that stays",
       records: [
         record("a", [
-          [must, "a"],
-          [near, "z"],
+          [near, "a"],
+          [must, "z"],
         ]),
       ],
-      ...{ loosened: [], steps: [["a"]] },
+      ...{ loosened: [["a", "near"]], steps: [["a"]] },
     },
     {
       what: "a chain, and two that point to the same one",
@@ -42,12 +42,7 @@ test("S-049.3: no record leaves while another one points to it, and in a circle 
     {
       what: "a circle over two collections, with one more behind it",
       records: [record("a", [[near, "b"]]), record("b", [[must, "a"]], item), record("c", [[must, "b"]])],
-      ...{ loosened: [["a", "near", null]], steps: [["c"], ["b"], ["a"]] },
-    },
-    {
-      what: "in a circle in which no link may be empty, one record points to itself",
-      records: [record("a", [[must, "b"]]), record("b", [[must, "a"]])],
-      ...{ loosened: [["a", "must", "a"]], steps: [["b"], ["a"]] },
+      ...{ loosened: [["a", "near"]], steps: [["c"], ["b"], ["a"]] },
     },
     {
       what: "a link that leads out of the circle stays, also if it may be empty",
@@ -59,7 +54,7 @@ test("S-049.3: no record leaves while another one points to it, and in a circle 
         ]),
         record("c", []),
       ],
-      ...{ loosened: [["b", "near", null]], steps: [["a"], ["b"], ["c"]] },
+      ...{ loosened: [["b", "near"]], steps: [["a"], ["b"], ["c"]] },
     },
   ];
   for (const { what, records, loosened, steps } of cases) {
@@ -70,7 +65,7 @@ test("S-049.3: no record leaves while another one points to it, and in a circle 
       what,
     );
     assert.deepEqual(
-      order.loosened.map(({ id, field, value }) => [id, field.name, value]),
+      order.loosened.map(({ id, field }) => [id, field.name]),
       loosened,
       what,
     );

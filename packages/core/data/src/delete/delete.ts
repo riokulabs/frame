@@ -19,6 +19,7 @@ import {
   rightBy,
   tableIn,
 } from "../save/save.ts";
+import { orderOf } from "./order.ts";
 import { reachedFrom } from "./reach.ts";
 import { type Deleted, moveToTrash, type WholeRecord, wholeRecords } from "./trash.ts";
 import { unlink } from "./unlink.ts";
@@ -64,10 +65,12 @@ export async function remove(changing: Changing, about: Omit<About, "move">, see
       throw new TypeError("A record that is locked was not there when it was read.");
     }
     refuseLocked(one.collection, whole);
-    return { ...one, record: whole, version: whole.version + 1 };
+    return { ...one, values: whole.values, record: whole, version: whole.version + 1 };
   });
+  // Before anything is written: the code of an action can catch what this refuses.
+  const order = orderOf(deleted);
   await unlink(changing, part, unlinked, records);
-  await moveToTrash(session, { model, tables, id: head.id, at: head.now }, deleted);
+  await moveToTrash(session, { model, tables, id: head.id, at: head.now }, order);
   finals.changed({ collection, id, rule });
   for (const { collection: from, record: gone, version } of deleted) {
     history.add({ collection: from, id: gone.id, kind: "delete", version, part: part.place, fields: [] });

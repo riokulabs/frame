@@ -18,7 +18,7 @@ export { answersIn, claimKey, saveAnswer } from "./request-key.ts";
 export { refusalOf, rightBy } from "./rights.ts";
 export { refuseFixed, refuseLocked } from "./transition.ts";
 export { checkSeen, hasVersion, openNames } from "./versions.ts";
-export { writeChange } from "./write.ts";
+export { emptyFields } from "./write.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */
 export interface At {

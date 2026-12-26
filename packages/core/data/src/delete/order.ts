@@ -1,6 +1,8 @@
 // The order in which records leave their tables, so that none goes while another one points to it (RFC 25 rule 20).
 import type { Json } from "@unpublished/contracts";
 import type { Collection, Field } from "@unpublished/schema";
+import { DataError } from "../error.ts";
+import { byPlace } from "./reach.ts";
 
 export interface Leaving {
   readonly collection: Collection;
@@ -12,8 +14,6 @@ export interface Loosened {
   readonly collection: Collection;
   readonly id: string;
   readonly field: Field;
-  /** Empty, or the record itself if the field may not be empty. */
-  readonly value: string | null;
 }
 export interface Order<One> {
   readonly loosened: readonly Loosened[];
@@ -29,8 +29,10 @@ interface Link {
 
 export function orderOf<One extends Leaving>(records: readonly One[]): Order<One> {
   const left = new Map(records.map((one) => [one.id, one]));
-  let links = records.flatMap((one) => linksOf(one, left));
-  const loosened: Loosened[] = [];
+  const all = records.flatMap((one) => linksOf(one, left));
+  // MariaDB lets no record go that points to itself.
+  const loosened: Loosened[] = all.filter(isToItself).map((link) => loosenedIn([link], left).one);
+  let links = all.filter((link) => !isToItself(link));
   const steps: One[][] = [];
   while (left.size > 0) {
     const pointedAt = new Set(links.map(({ to }) => to));
@@ -42,7 +44,7 @@ export function orderOf<One extends Leaving>(records: readonly One[]): Order<One
       }
       links = links.filter(({ from }) => left.has(from));
     } else {
-      const { link, ...one } = loosenedIn(circleIn(links), left);
+      const { link, one } = loosenedIn(circleIn(links), left);
       loosened.push(one);
       links = links.filter((other) => other !== link);
     }
@@ -50,10 +52,12 @@ export function orderOf<One extends Leaving>(records: readonly One[]): Order<One
   return { loosened, steps };
 }
 
-/** Those to another record of the same deletion. A record that points to itself can leave. */
+const isToItself = ({ from, to }: Link) => from === to;
+
+/** Those to a record of the same deletion. */
 const linksOf = ({ id: from, values }: Leaving, all: ReadonlyMap<string, Leaving>): readonly Link[] =>
   [...values].flatMap(([field, to]) =>
-    field.type === "relation" && typeof to === "string" && to !== from && all.has(to) ? [{ from, to, field }] : [],
+    field.type === "relation" && typeof to === "string" && all.has(to) ? [{ from, to, field }] : [],
   );
 
 /** Something points to each record that is left, so whoever goes back from one to the next comes round. */
@@ -73,13 +77,21 @@ function circleIn(links: readonly Link[]): readonly Link[] {
   throw new TypeError("Records are left that nothing points to.");
 }
 
-function loosenedIn(circle: readonly Link[], all: ReadonlyMap<string, Leaving>): Loosened & { readonly link: Link } {
-  const mayBeEmpty = ({ field }: Link) => "required" in field && !field.required;
-  const own = ({ from, to }: Link) => all.get(from)?.collection === all.get(to)?.collection;
-  const link = circle.find(mayBeEmpty) ?? circle.find(own);
+/** Nobody can create a circle in which no link may be empty. It is left when a relation was made required later. */
+function loosenedIn(
+  circle: readonly Link[],
+  all: ReadonlyMap<string, Leaving>,
+): { readonly link: Link; readonly one: Loosened } {
+  const link = circle.find(({ field }) => "required" in field && !field.required);
   const one = link && all.get(link.from);
-  if (link === undefined || one === undefined) {
-    throw new TypeError("These records need each other, so none of them can be deleted first.");
+  if (link !== undefined && one !== undefined) {
+    return { link, one: { collection: one.collection, id: one.id, field: link.field } };
   }
-  return { link, collection: one.collection, id: one.id, field: link.field, value: mayBeEmpty(link) ? null : one.id };
+  const [first] = circle.flatMap(({ from }) => all.get(from) ?? []).sort(byPlace);
+  const name = first?.collection.name;
+  const message =
+    circle.length === 1
+      ? `A record of ${name} needs itself. Let it point to another record first.`
+      : `A record of ${name} needs another one that needs it too. Let one of them point to another record first.`;
+  throw new DataError("data.in_use", message);
 }

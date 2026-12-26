@@ -5,7 +5,8 @@ import type { Collection, Field, Model } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { columnsOf, valueFrom } from "../find/find.ts";
 import { tableIn } from "../save/save.ts";
-import { orderOf } from "./order.ts";
+import { inGroups } from "../statement-size.ts";
+import type { Order } from "./order.ts";
 
 /** How `values` and `columns` are written. Another way of writing them needs the next number (RFC 24 rule 59). */
 const form = 1;
@@ -51,6 +52,8 @@ function wholeRecord(table: Table, fields: readonly Field[], { row, others }: Fo
 
 export interface Deleted {
   readonly collection: Collection;
+  readonly id: string;
+  readonly values: WholeRecord["values"];
   readonly record: WholeRecord;
   /** The version after the deletion. */
   readonly version: number;
@@ -65,40 +68,48 @@ interface Deletion {
   readonly at: string;
 }
 
-/** All of one deletion. The rows leave their tables first, so that nothing is written if something else holds one back. */
-export async function moveToTrash(session: Session, deletion: Deletion, all: readonly Deleted[]): Promise<void> {
-  await removeRows(session, deletion, all);
+/** All of one deletion, in the order in which the rows can leave their tables. */
+export async function moveToTrash(session: Session, deletion: Deletion, order: Order<Deleted>): Promise<void> {
+  await removeRows(session, deletion, order);
+  const all = order.steps.flat();
   const { build, workspaceId } = session;
   const entries = build.updateTable("sys_record").set({ state: "deleted" }).where("workspace_id", "=", workspaceId);
-  const ids = all.map(({ record }) => record.id);
+  const ids = all.map(({ id }) => id);
   checkCount(await session.run(entries.where("id", "in", ids)), ids);
-  // One at a time: a server takes no statement of any length, and each of these can hold long texts.
-  for (const { collection, record, version, alongWith } of all) {
-    const { id, values, system, others } = record;
-    // The name of a system field has no dot, so it is never that of a field.
-    const kept = Object.fromEntries([...values].map(([field, value]) => [`${field.owner}.${field.id}`, value]));
-    const place = { workspace_id: workspaceId, record: id, collection: `${collection.owner}.${collection.id}` };
-    await session.run(
-      build.insertInto("sys_trash").values({
-        ...{ ...place, deletion: deletion.id, along_with: alongWith ?? null },
-        ...{ at: stored("datetime", deletion.at), version, form },
-        values: stored("json", { ...kept, ...system }),
-        columns: Object.keys(others).length === 0 ? null : stored("json", others),
-      }),
-    );
+  const always = { workspace_id: workspaceId, deletion: deletion.id, at: stored("datetime", deletion.at), form };
+  for (const group of inGroups(all.map(trashOf), ({ values, columns }) => [values, columns])) {
+    const rows = group.map(({ values, columns, ...row }) => ({
+      ...{ ...always, ...row, values: stored("json", values), columns: columns && stored("json", columns) },
+    }));
+    await session.run(build.insertInto("sys_trash").values(rows));
   }
 }
 
-async function removeRows(session: Session, { model, tables }: Deletion, all: readonly Deleted[]): Promise<void> {
+function trashOf({ collection, id, record, version, alongWith }: Deleted) {
+  const { values, system, others } = record;
+  // The name of a system field has no dot, so it is never that of a field.
+  const kept = Object.fromEntries([...values].map(([field, value]) => [`${field.owner}.${field.id}`, value]));
+  return {
+    ...{ record: id, collection: `${collection.owner}.${collection.id}`, along_with: alongWith ?? null, version },
+    values: { ...kept, ...system },
+    columns: Object.keys(others).length === 0 ? null : others,
+  };
+}
+
+async function removeRows(
+  session: Session,
+  { model, tables }: Deletion,
+  { loosened, steps }: Order<Deleted>,
+): Promise<void> {
   const { build, workspaceId } = session;
-  const { loosened, steps } = orderOf(
-    all.map(({ collection, record: { id, values } }) => ({ collection, id, values })),
-  );
-  for (const { collection, id, field, value } of loosened) {
-    const table = tableIn(tables, collection);
-    const columns = Object.fromEntries(columnsOf(table, field).map(({ name }) => [name, value]));
-    const change = build.updateTable(table.name).set(columns).where("workspace_id", "=", workspaceId);
-    checkCount(await session.run(change.where("id", "=", id)), [id]);
+  for (const [field, links] of Map.groupBy(loosened, (one) => one.field)) {
+    for (const [collection, records] of Map.groupBy(links, (one) => one.collection)) {
+      const table = tableIn(tables, collection);
+      const ids = records.map(({ id }) => id);
+      const empty = Object.fromEntries(columnsOf(table, field).map(({ name }) => [name, null]));
+      const change = build.updateTable(table.name).set(empty).where("workspace_id", "=", workspaceId);
+      checkCount(await session.run(change.where("id", "in", ids)), ids);
+    }
   }
   for (const step of steps) {
     for (const [collection, records] of Map.groupBy(step, (one) => one.collection)) {

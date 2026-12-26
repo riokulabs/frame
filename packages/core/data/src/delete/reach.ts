@@ -115,7 +115,8 @@ function relationsTo({ collections }: Model, { pointedAtBy }: Collection) {
   });
 }
 
-const byPlace = (a: Pick<Taken, "collection" | "id">, b: Pick<Taken, "collection" | "id">) =>
+/** By collection and ID. */
+export const byPlace = (a: Pick<Taken, "collection" | "id">, b: Pick<Taken, "collection" | "id">) =>
   Number(a.collection.name > b.collection.name) - Number(a.collection.name < b.collection.name) ||
   Number(a.id > b.id) - Number(a.id < b.id);
 
