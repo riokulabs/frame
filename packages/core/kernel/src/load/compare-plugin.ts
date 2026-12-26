@@ -228,7 +228,7 @@ function refusedAt({ file, value }: ExportedValue, plugin: string, report: Repor
     return report(
       file,
       message,
-      `write in "contributes" only what defineAction, defineHook, defineJob, route, service and singleton give`,
+      `write in "contributes" only what defineAction, defineHook, job, route, service and singleton give`,
       [],
     );
   }

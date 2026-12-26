@@ -1,7 +1,7 @@
 // The jobs of a plugin: its manifest and its code have to name the same ones.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineJob, type PluginCode, type PluginManifest } from "@unpublished/contracts";
+import { job as jobOf, type PluginCode, type PluginManifest } from "@unpublished/contracts";
 import { checkKeys } from "../../src/load/check-keys.ts";
 import { comparePlugin } from "../../src/load/compare-plugin.ts";
 import { contributionsOf } from "../../src/load/contributions.ts";
@@ -9,7 +9,7 @@ import { lostDefinitions } from "../../src/load/lost-definitions.ts";
 
 const module = "./index.js";
 const check = (jobs: unknown) => checkKeys([{ name: "mail", manifest: { key: "mail", module, jobs } }]);
-const job = (name: string) => defineJob(name, { summary: "Sends it", input: {}, run: async () => {} });
+const job = (name: string) => jobOf(name, { run() {} });
 
 const refused = (place: string, message: string) => ({
   code: "plugin.invalid_manifest",
