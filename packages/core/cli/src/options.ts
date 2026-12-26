@@ -20,6 +20,8 @@ export interface CommandCall {
   readonly options: Values;
   /** The one behind the name of the command. */
   readonly word?: string;
+  /** Whether a person is there, who can be asked. */
+  readonly isPersonThere: boolean;
   /** Asks for a yes. Without a person there it is a no at once. */
   readonly agrees: (question: string) => Promise<boolean>;
 }

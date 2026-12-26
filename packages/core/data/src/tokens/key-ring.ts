@@ -27,7 +27,10 @@ interface Key {
   readonly canSeal: boolean;
 }
 interface Reading {
-  readonly keys: readonly [Key, ...Key[]];
+  /** None, if the only one that has not ended is damaged. Then every token is refused, and the others do not go on. */
+  readonly keys: readonly Key[];
+  /** Which always is there: it decides about nothing but a place in the line. */
+  readonly forSignIn: Uint8Array;
   readonly counter: number;
   readonly clock: number;
 }
@@ -42,6 +45,8 @@ export class TokenKeyRing implements TokenKeys {
   readonly #damaged = new Set<string>();
   #last: Reading | undefined;
   #reading: Promise<void> | undefined;
+  /** Somebody waited for this reading in vain, so nobody else waits for it. */
+  #isLate = false;
   #failedAt = Number.NEGATIVE_INFINITY;
 
   /** `onDamaged` gets the ID of a key once, and never its value. */
@@ -52,23 +57,35 @@ export class TokenKeyRing implements TokenKeys {
 
   /** Before the first request. Without a key that is whole a server must not go on: it would refuse every token. */
   async start(): Promise<void> {
-    await this.#read(true);
+    const { rows, keys } = await this.#read(true);
+    if (rows.length === 0) {
+      throw new Error("This database has no key for tokens yet. Run `migrate expand`, then start the app again.");
+    }
+    if (keys.length === 0) {
+      throw new Error("The key for tokens in the table sys_token_key is damaged. Put it back from a backup.");
+    }
   }
 
   /** With each sign of life. */
   renew(): Promise<void> {
-    this.#reading ??= this.#read(false).finally(() => {
-      this.#reading = undefined;
-    });
+    this.#reading ??= this.#read(false)
+      .then(() => {})
+      .finally(() => {
+        this.#reading = undefined;
+        this.#isLate = false;
+      });
     return this.#reading;
   }
 
   async ready(): Promise<void> {
-    if (!this.isOld || performance.now() - this.#failedAt < againMs) {
+    if (!this.isOld || this.#isLate || performance.now() - this.#failedAt < againMs) {
       return;
     }
     const late = Promise.withResolvers<void>();
-    const limit = setTimeout(late.resolve, waitMs);
+    const limit = setTimeout(() => {
+      this.#isLate = this.#reading !== undefined;
+      late.resolve();
+    }, waitMs);
     const failed = () => {
       this.#failedAt = performance.now();
     };
@@ -77,12 +94,11 @@ export class TokenKeyRing implements TokenKeys {
   }
 
   get counting(): readonly Uint8Array[] {
-    return this.#known.map(({ bytes }) => bytes);
+    return this.#known.keys.map(({ bytes }) => bytes);
   }
 
   get forSignIn(): Uint8Array {
-    const keys = this.#known;
-    return (keys.find(({ canSeal }) => canSeal) ?? keys[0]).bytes;
+    return this.#known.forSignIn;
   }
 
   get isOld(): boolean {
@@ -102,24 +118,28 @@ export class TokenKeyRing implements TokenKeys {
     return found.bytes;
   }
 
-  get #known(): Reading["keys"] {
+  get #known(): Reading {
     if (this.#last === undefined) {
       throw new TypeError("The keys for tokens were not read yet.");
     }
-    return this.#last.keys;
+    return this.#last;
   }
 
-  async #read(isFirst: boolean): Promise<void> {
+  async #read(isFirst: boolean) {
+    // Before the question, so that nothing counts as newer than it is.
     const [counter, clock] = [performance.now(), Date.now()];
-    this.#last = { keys: this.#whole(await this.#ask(isFirst)), counter, clock };
+    const rows = await this.#ask(isFirst);
+    const keys = this.#whole(rows);
+    const newest = (keys.find(({ canSeal }) => canSeal) ?? keys[0])?.bytes ?? this.#last?.forSignIn;
+    if (newest !== undefined) {
+      this.#last = { keys, forSignIn: newest, counter, clock };
+    }
+    return { rows, keys };
   }
 
   /** One that is damaged takes nothing away from the others. */
-  #whole(rows: readonly TokenKeyRow[]): Reading["keys"] {
-    if (rows.length === 0) {
-      throw new Error("This database has no key for tokens yet. Run `migrate expand`, then start the app again.");
-    }
-    const [newest, ...others] = rows.flatMap(({ id, key, canSeal }): Key[] => {
+  #whole(rows: readonly TokenKeyRow[]): readonly Key[] {
+    return rows.flatMap(({ id, key, canSeal }): Key[] => {
       const bytes = bytesOf(key);
       if (bytes === undefined && !this.#damaged.has(id)) {
         this.#damaged.add(id);
@@ -127,10 +147,6 @@ export class TokenKeyRing implements TokenKeys {
       }
       return bytes === undefined ? [] : [{ bytes, canSeal }];
     });
-    if (newest === undefined) {
-      throw new Error("The key for tokens in the table sys_token_key is damaged. Put it back from a backup.");
-    }
-    return [newest, ...others];
   }
 }
 

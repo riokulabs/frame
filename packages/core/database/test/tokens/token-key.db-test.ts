@@ -113,6 +113,8 @@ for (const engine of engines) {
       assert.deepEqual(await found(), ["key 1 seals"], "the only one seals at once");
       await has([1, year, -100], [2, 50]);
       assert.deepEqual(await found(), ["key 2", "key 1 seals"], "not every server has read the second one");
+      await has([1, 20, -100], [2, 5]);
+      assert.deepEqual(await found(), ["key 2", "key 1 seals"], "the first one goes on, also in its first minute");
       await has([1, year, -100], [2, 70]);
       assert.deepEqual(await found(), ["key 2 seals", "key 1 seals"]);
       await has([1, year, -100], [2, 50, -100], [3, 10]);

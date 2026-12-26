@@ -2,6 +2,7 @@
 import type { Command } from "../options.ts";
 import { check } from "./check.ts";
 import { create } from "./create.ts";
+import { keyNew } from "./key.ts";
 import { memberAdd } from "./member.ts";
 import { migrateExpand, migrateFinish, migratePlan } from "./migrate.ts";
 import { resolve } from "./resolve.ts";
@@ -11,5 +12,5 @@ import { types } from "./type-names.ts";
 
 export const commands: readonly Command[] = [
   ...[resolve, check, routes, types, migratePlan, migrateFinish, migrateExpand],
-  ...[memberAdd, create, start],
+  ...[keyNew, memberAdd, create, start],
 ];

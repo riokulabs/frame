@@ -77,6 +77,8 @@ export interface Reporter {
   manyConnections(found: ConnectionsFound): void;
   /** The key for tokens with this ID is damaged. */
   damagedKey(id: string): void;
+  /** The keys for tokens could not be read. */
+  keysFailure(code: string): void;
   /** The app stops now because of it. */
   releaseTooOld(problem: LifeProblem): void;
   /** `known` stands in the text alone. */
@@ -188,6 +190,12 @@ function damagedKeyInWords(id: string): string {
   const fix = "put this row back from a backup. The other keys go on.";
   return inWords({ code: "database.damaged_token_key", message, where: [], fix });
 }
+function keysFailureInWords(code: string): string {
+  const message = `The app could not read the keys for tokens in its database: ${code}. It tries again every 15 seconds.`;
+  const fix =
+    "look in the log of the database for the reason. After a minute, new tokens and unknown keys are refused as busy.";
+  return inWords({ code: "database.keys_not_read", message, where: ['settings["core"]'], fix });
+}
 const damagedKeyEntry = (key: string) => ({ values: { key } });
 
 function runsOnInWords({ route, plugin }: RunsOn): string {
@@ -288,6 +296,14 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(manyConnectionsInWords(found));
     } else {
       this.#log.add("database.many_connections", manyConnectionsEntry(found));
+    }
+  }
+
+  keysFailure(code: string): void {
+    if (this.#log === undefined) {
+      this.#errors.write(keysFailureInWords(code));
+    } else {
+      this.#log.add("database.keys_not_read", { error: { code, at: "not known" } });
     }
   }
 
@@ -487,6 +503,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("database.many_connections", manyConnectionsEntry(found));
+    }
+  }
+
+  keysFailure(code: string): void {
+    if (this.#writesText) {
+      this.#errors.write(keysFailureInWords(code));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.keys_not_read", { error: { code, at: "not known" } });
     }
   }
 
