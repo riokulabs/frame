@@ -54,7 +54,10 @@ test("S-053.2: the rare values of every type are the same twice on one server, a
   assert.deepEqual(await databasesOfTheKit(), []);
 });
 
-/** Each mistake is one that a database makes by its settings, here only for the field with its name. */
+/**
+ * Each mistake is one that a database can make by its settings, here only for the field with its name. A list goes by the
+ * folded form of a text, in which capitals do not count anyway, so another order is made by reading each text backwards.
+ */
 const withMistakes = (database: string) => {
   const statement = "const { sql, parameters } = new compilers[engine]().compileQuery(tree, queryId);";
   replace(
@@ -66,19 +69,18 @@ const withMistakes = (database: string) => {
      const sql = process.env.APP_TEST_SETUP !== "2" ? right : right
        .replace(new RegExp(column("capital") + " = " + value, "g"), "lower($1) = lower($2)")
        .replace(new RegExp(column("space") + " = " + value, "g"), "rtrim($1) = rtrim($2)")
-       .replace(new RegExp("order by " + column("language"), "g"), "order by lower($1)")
+       .replace(new RegExp("order by " + column("language"), "g"), "order by reverse($1)")
        .replace(new RegExp("(order by " + column("second") + "[^,]*, )" + column("id") + "( asc| desc)?", "g"),
          (_, before, _second, id, direction) => before + id + (direction === " desc" ? " asc" : " desc"));`,
   );
 };
 
-test("S-053.2: capitals, a space at the end, the order of a language and equal values without a second order are found", async () => {
-  const names = ["capital", "space", "language", "second"];
+test("S-053.2: capitals, a space at the end, another order of texts and equal values without a second order are found", async () => {
   const folder = await appWith({
-    "schema/ticket.json": schema(
-      "ticket",
-      names.map((name) => field(name, "string", { max: 10 })),
-    ),
+    "schema/ticket.json": schema("ticket", [
+      ...["capital", "space", "language"].map((name) => field(name, "string", { max: 10 })),
+      field("second", "integer"),
+    ]),
   });
   const { result, problems } = await reportOfCopy("checkConformance", folder, withMistakes);
   assert.equal(result, "failed");

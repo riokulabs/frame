@@ -22,7 +22,7 @@ test("(S) RFC 47 rule 10: in development, the cookie of production signs nobody 
   );
   assert.deepEqual(calls, []);
   await send("/api/ping", { method: "GET", cookies: [`${cookie}=${secret}`] });
-  assert.deepEqual(calls, [["whoAsks", secret]]);
+  assert.deepEqual(calls, [["whoAsks", secret, [undefined, undefined, undefined]]]);
 });
 
 /** Whoever has the cookie of production is Ada. */

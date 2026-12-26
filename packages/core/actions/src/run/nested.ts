@@ -1,6 +1,7 @@
 // An action that the code of another one calls, in the same transaction (RFC 23 rules 5, 14, 29 and 32).
 import type { CatalogAction, Refusal } from "@unpublished/contracts";
 import type { NamedRecord, Save } from "@unpublished/data";
+import { withAmounts } from "./amounts.ts";
 import { type ActionFailure, cutFor, failure, failureOfDatabase, refused, sightOf } from "./answer.ts";
 import { CallFailed } from "./context.ts";
 import { type Before, runBefore } from "./hooks.ts";
@@ -100,7 +101,7 @@ async function ready(
   if (!mayAsk(world, from.bearers, action)) {
     throw new Ended(failure("access.denied"));
   }
-  const checked = world.actions.checkInput(name, input);
+  const checked = world.actions.checkInput(name, withAmounts(entry.input, input));
   if (!checked.ok) {
     throw new Ended(failed(world, action, wrongInput(from.action.name, name, checked))); // The code sent it (rule 34).
   }

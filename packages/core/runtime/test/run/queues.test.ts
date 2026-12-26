@@ -7,7 +7,7 @@ import { roleStore } from "@unpublished/data";
 import { DatabaseError, newSignIns, strangers } from "@unpublished/database";
 import { sealed } from "../../src/run/accounts.ts";
 import { type Counts, countRequests } from "../../src/run/in-progress.ts";
-import { asCompany, asStranger, enterQueue, heardOfCaller } from "../../src/run/queues.ts";
+import { arriveAt, asCompany, asStranger, enterQueue, heardOfCaller } from "../../src/run/queues.ts";
 import { inRequest } from "../../src/run/request-context.ts";
 import { databaseForRequest } from "../../src/run/request-database.ts";
 import { beginInLine } from "../../src/run/request-place.ts";
@@ -36,6 +36,7 @@ async function heardOf(bearer: string, answer: () => Promise<unknown>) {
   const seen: unknown[] = [];
   const known: KnownCallers = {
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
+    forget() {},
     enter: async ({ workspaceId: at, seal: by }) => ({ queue: at, done: (heard) => seen.push([at, by, heard]) }),
   };
   const whoAsks = byToken({ tokens: { whoAsks: answer } as never, tokenKeys }, { known, counts: countRequests(1000) });
@@ -43,7 +44,7 @@ async function heardOf(bearer: string, answer: () => Promise<unknown>) {
   await inRequest(
     request,
     () => {},
-    () => asStranger(async () => void (await whoAsks({ cookies: {}, bearer }).catch(() => {}))),
+    () => asStranger(async () => void (await whoAsks({ cookies: {}, workspaceNames: [], bearer }).catch(() => {}))),
   );
   return seen;
 }
@@ -75,7 +76,7 @@ test("(S) a request whose checks ask twice who is there does not wait for itself
     asStranger(async () => {
       await enterQueue({ known, counts: countRequests(1000) }, caller);
       await enterQueue({ known, counts: countRequests(1000) }, caller);
-      await whoAsks({ cookies: {}, bearer: tokenText });
+      await whoAsks({ cookies: {}, workspaceNames: [], bearer: tokenText });
     }),
   );
   // One that ends while it waits: the next one still gets its turn.
@@ -97,9 +98,10 @@ async function heardOfSignIn(t: TestContext, whoAsks: () => Promise<{ user: stri
   const seen: unknown[] = [];
   const known: KnownCallers = {
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
+    forget() {},
     enter: async ({ secret, seal: by }) => ({ queue: "new sign-ins", done: (heard) => seen.push([secret, by, heard]) }),
   };
-  const accounts = sealed({ whoAsks } as never, { tokenKeys, workspaceId }, { known, counts: countRequests(1000) });
+  const accounts = sealed({ whoAsks } as never, { tokenKeys }, { known, counts: countRequests(1000) });
   const read = async (_: string, run: (session: object) => unknown) => Promise.resolve().then(() => run({}));
   const database = { engine: "postgres", read } as never;
   let answer: unknown;
@@ -108,7 +110,7 @@ async function heardOfSignIn(t: TestContext, whoAsks: () => Promise<{ user: stri
     () => {},
     () =>
       asStranger(async () => {
-        const found = await accounts.whoAsks(sealSignIn("a secret", tokenKey)).catch(({ code }) => code);
+        const found = await accounts.whoAsks(sealSignIn("a secret", tokenKey), ["acme"]).catch(({ code }) => code);
         answer =
           typeof found === "object" ? await databaseForRequest(database).memberOf(found.user, workspaceId) : found;
       }),
@@ -189,6 +191,76 @@ test("(S) the place goes to the line of whoever asks, as soon as that is known",
       await enterQueue(entrance, signIn(secret));
       heardOfCaller(heard);
       assert.deepEqual([places.at(-1)?.[0], places.at(-1)?.at(-1)], [newSignIns, line], secret);
+    });
+  }
+});
+
+test("(S) an ended sign-in takes one turn of the new ones, whatever companies it names, and then stands with the strangers", async () => {
+  const { places, counts } = linesOf();
+  const entrance = { known: knownCallers(), counts };
+  const accounts = sealed({ whoAsks: async () => undefined } as never, { tokenKeys }, entrance);
+  const lines: (string | undefined)[] = [];
+  for (const name of ["acme", "invented", "No name", undefined]) {
+    await asRequest(async () => {
+      assert.equal(await accounts.whoAsks(sealSignIn("a secret", tokenKey), [name]), undefined);
+      lines.push(places.at(-1)?.[0]);
+    });
+  }
+  assert.deepEqual(lines, [newSignIns, strangers, strangers, strangers]);
+});
+
+test("(S) a sign-in that is remembered as ended and counts all the same goes on, with the strangers until its member is found", async () => {
+  const { places, counts } = linesOf();
+  const entrance = { known: knownCallers(), counts };
+  const caller = { secret: "one", workspaceId: "acme by its name", seal: "sign-in" } as const;
+  (await entrance.known.enter(caller)).done("ended");
+  await asRequest(async () => {
+    await enterQueue(entrance, caller);
+    assert.equal(await arriveAt(workspaceId), true);
+    heardOfCaller("counts", workspaceId);
+  });
+  assert.deepEqual([...new Set(places.at(-1))], [strangers, workspaceId]);
+  assert.equal(entrance.known.lineOf(caller).queue, workspaceId);
+});
+
+test("(S) all names that no company can have are one for what a server remembers", async () => {
+  const asked: string[] = [];
+  const known: KnownCallers = {
+    lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
+    forget() {},
+    enter: async ({ workspaceId: at }) => {
+      asked.push(at);
+      return { queue: strangers, done() {} };
+    },
+  };
+  const accounts = sealed(
+    { whoAsks: async () => undefined } as never,
+    { tokenKeys },
+    { known, counts: countRequests(9) },
+  );
+  for (const name of ["x".repeat(10_000), "Acme", "a/b", "acme", undefined]) {
+    await asRequest(async () => void (await accounts.whoAsks("a secret", [name])));
+  }
+  assert.equal(new Set(asked.slice(0, 3)).size, 1);
+  assert.equal(new Set(asked).size, 3);
+});
+
+test("(S) a sign-in that counts waits in the line of its company, which the server knows by how the request names it", async () => {
+  const { places, counts } = linesOf();
+  const entrance = { known: knownCallers(), counts };
+  const caller = { secret: "one", workspaceId: "acme by its name", seal: "sign-in" } as const;
+  // The third time, its name belongs to another company. So nothing is known of it, and its line is that of the new ones.
+  for (const [company, ...lines] of [
+    [workspaceId, newSignIns, workspaceId],
+    [workspaceId, workspaceId],
+    ["another company", workspaceId, newSignIns, "another company"],
+    ["another company", "another company"],
+  ] as const) {
+    await asRequest(async () => {
+      await enterQueue(entrance, caller);
+      assert.equal(await arriveAt(company), true);
+      heardOfCaller("counts", company);
+      assert.deepEqual([...new Set(places.at(-1))], lines);
     });
   }
 });

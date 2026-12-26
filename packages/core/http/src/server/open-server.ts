@@ -2,13 +2,21 @@
 import type { Server } from "node:http";
 import type { Socket } from "node:net";
 import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
-import { ConnectionExchange, type Exchange, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
+import {
+  ConnectionExchange,
+  type Exchange,
+  linksFor,
+  problemOf,
+  type WhyRefused,
+  withReason,
+} from "../answer/answer.ts";
 import {
   type Checked,
   type FindRoute,
   makeFirstChecks,
   makeMeantWorkspace,
   makeNamedWorkspace,
+  namesIn,
   sitesOf,
   type WhoAsks,
   type WorkspaceMismatch,
@@ -74,7 +82,7 @@ export interface ServerSettings {
   readonly signUp?: boolean;
 }
 export interface ServerOptions<Asker>
-  extends Pick<WorkspaceWays<Asker>, "find" | "memberOf">,
+  extends Pick<WorkspaceWays<Asker>, "find" | "memberOf" | "noneMeant">,
     Pick<CallOptions<Asker>, "contextOf" | "signInCookies" | "addTo"> {
   readonly core: ServerSettings;
   readonly inDevelopment: boolean;
@@ -172,10 +180,15 @@ function entranceOf<Asker>(
     }),
     meantWorkspace: makeMeantWorkspace({ ...options, ...core }),
     namedWorkspace: makeNamedWorkspace({ ...options, ...core }),
+    namesIn: (request) => namesIn(request, core),
+    linksFor(request) {
+      const [path, host, header] = namesIn(request, core);
+      return linksFor({ path, host, header }, core);
+    },
     ...(link && {
       tryOut: {
         ...{ link, visitorOf: makeIsStranger({ ...core, link }) },
-        startPage: startPage(signingIn !== undefined && core.signUp === true),
+        startPage: startPage(signingIn !== undefined && core.signUp === true, core.workspaces),
       },
     }),
   });

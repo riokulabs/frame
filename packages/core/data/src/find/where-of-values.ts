@@ -1,5 +1,5 @@
 // The short form of code, `{ status: "open", dueOn: lt(today()) }`, as the filter of a question.
-import { Comparison, type ComparisonPart, Moment } from "@unpublished/contracts";
+import { Comparison, type ComparisonPart, Moment, plainAmount } from "@unpublished/contracts";
 import { comparedIn, entriesOf, type Model } from "@unpublished/schema";
 
 type Type = ReturnType<typeof comparedIn>[number]["type"];
@@ -40,7 +40,7 @@ function conditionsOf(field: string, value: unknown, type: Type | undefined): ob
     throw new TypeError(`${field}: null is no value to look for. For an empty field, use empty().`);
   }
   const parts = Comparison.partsOf(value);
-  if (parts === undefined && typeof value === "object" && Moment.askedBy(value) === undefined) {
+  if (parts === undefined && !isCalculated(value) && typeof value === "object" && Moment.askedBy(value) === undefined) {
     throw new TypeError(`${field}: an object or a list is no value here. Use a function, such as lt or oneOf.`);
   }
   return parts === undefined
@@ -65,8 +65,14 @@ function compared(field: string, part: ComparisonPart, type: Type | undefined): 
   return { field, op, value: Array.from(value, (one) => checked(field, one, type)) };
 }
 
+/** A `Decimal` or a `Money`, which nobody can send. The question makes its text of it. */
+const isCalculated = (value: unknown) => plainAmount(value) !== value;
+
 /** Its kind only. Whether it is one of the options, or a day that exists, is said with all other faults of the question. */
 function checked(field: string, value: unknown, type: Type | undefined): unknown {
+  if (isCalculated(value) && (type === "decimal" || type === "money")) {
+    return value;
+  }
   const time = Moment.askedBy(value);
   if (time !== undefined && (type === undefined || type === "date" || type === "datetime")) {
     return time;

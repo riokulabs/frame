@@ -4,6 +4,7 @@ import {
   asksWhetherReady,
   headersOfAll,
   type LinkBase,
+  type Links,
   type OwnAnswer,
   problemOf,
   readyAnswer,
@@ -36,7 +37,9 @@ export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
   readonly whoAsks: WhoAsks<Asker>;
   readonly whyRefused?: WhyRefused;
   readonly meantWorkspace: FindMeantWorkspace<Asker>;
-  readonly namedWorkspace: (request: ReadRequest) => Promise<NamedWorkspace>;
+  readonly namedWorkspace: (request: ReadRequest, id?: string) => Promise<NamedWorkspace>;
+  readonly linksFor: (request: ReadRequest) => Links;
+  readonly namesIn: (request: ReadRequest) => readonly (string | undefined)[];
   /** In development alone. */
   readonly tryOut?: {
     readonly visitorOf: (request: ReadRequest) => Visitor;
@@ -89,6 +92,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
   const edgeAt = (method: string, path: readonly string[]) =>
     options.isTaken?.(method, path) ? undefined : anyEdgeAt(path);
   const early = earlyChecks(options);
+  const whoIsIt = (request: ReadRequest) => whoIs(request, signInCookies, whoAsks, options.namesIn(request));
 
   return async (raw: RawRequest, moment: Moment): Promise<Checked<Asker, Edge>> => {
     const begun = early(raw, moment);
@@ -124,9 +128,10 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
         headers,
         failed,
         checkSite: sites.check,
-        whoIs: () => whoIs(request, signInCookies, whoAsks),
+        whoIs: () => whoIsIt(request),
         meantWorkspace: (who, memberOf) => meantWorkspace(request, who, memberOf),
-        namedWorkspace: () => options.namedWorkspace(request),
+        links: options.linksFor(request),
+        namedWorkspace: (id) => options.namedWorkspace(request, id),
       });
     }
     const isAtStart = request.method === "GET" && request.path.length === 0;
@@ -139,7 +144,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
       return failed(refusal);
     }
     // One with a token beside the cookie is known to nobody (rule 20).
-    const who = refusal?.code === "auth.required" ? refusal : await whoIs(request, signInCookies, whoAsks);
+    const who = refusal?.code === "auth.required" ? refusal : await whoIsIt(request);
     if (!("kind" in who) || who.kind === "nobody") {
       const { code, message } = who;
       return maybeStranger && code !== "system.busy"

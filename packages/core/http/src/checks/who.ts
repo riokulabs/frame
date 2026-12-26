@@ -6,6 +6,8 @@ export interface Credentials {
   /** Those that hold a sign-in, by their names. Each came once. */
   readonly cookies: Readonly<Record<string, string>>;
   readonly bearer?: string;
+  /** How the request names its workspace, for each way to do that. Nobody has looked yet whether there is one. */
+  readonly workspaceNames: readonly (string | undefined)[];
 }
 export interface Nobody {
   readonly kind: "nobody";
@@ -35,6 +37,7 @@ export async function whoIs<Asker>(
   request: ReadRequest,
   names: readonly string[],
   whoAsks: WhoAsks<Asker>,
+  workspaceNames: readonly (string | undefined)[],
 ): Promise<Who<Asker>> {
   if (!bringsSignIn(request, names)) {
     return { kind: "nobody", code: "auth.required" };
@@ -45,5 +48,5 @@ export async function whoIs<Asker>(
   }
   const given = request.cookies.filter(isSignIn(names));
   const { bearer } = request;
-  return whoAsks({ cookies: Object.fromEntries(given), ...(bearer === undefined ? {} : { bearer }) });
+  return whoAsks({ cookies: Object.fromEntries(given), workspaceNames, ...(bearer === undefined ? {} : { bearer }) });
 }

@@ -69,8 +69,8 @@ Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothin
 
 ### Saving
 
-21. `data` takes a `Decimal` for a field of the type `decimal`, a `Money` for one of the type `money`, and a `Decimal` as an amount of `add`. So does `output` of an action for its values.
-22. A value with more digits after the point than the field has gives `decimal.rounding_needed`. One with zeros in the additional places fits. One with too many digits before the point gives `action.failed` (RFC 24 rule 23), also if it has too many after the point: rounding would not help.
+21. `data` takes a `Decimal` for a field of the type `decimal`, a `Money` for one of the type `money`, and a `Decimal` as an amount of `add`. So does `output` of an action for its values. The same holds for every other place where code of the app or of a plugin hands over a value for a field of these types: the input of `ctx.run`, of a transition and of a job. It becomes its text before anything checks it, so all that follows, such as a stored job, is as if code had written the text. What comes from outside is JSON and never one of these.
+22. A value with more digits after the point than the field has gives `decimal.rounding_needed`. One with zeros in the additional places fits. One with too many digits before the point gives `action.failed` (RFC 24 rule 23), also if it has too many after the point: rounding would not help. In a condition, such as one of `find`, it gives `decimal.rounding_needed` too: a rounded value would find other records.
 23. A text from code with too many digits gives `action.failed` as before: only a value of rule 21 shows that code calculated.
 24. If the code of an action or a hook ends with `decimal.rounding_needed` or `money.currency_mismatch`, or one that it called does, the caller gets this code. Nothing is saved. The message names the action and no amount. For `decimal.rounding_needed` the report also names the field. The caller hears the field only if they may read it, because the action may write one that they do not know of. For `money.currency_mismatch` there is none: the two met in code.
 
@@ -208,3 +208,4 @@ Tried on Node.js 26.15.1: adding, multiplying, rounding and dividing as above ga
 - 2026-12-23, the functions are called `Decimal.from` and `Money.from`. `contracts` has `decimal` and `money` already, for the fields of an action. Rules 6 and 8 say what a text with many zeros and a text in place of a list give.
 - 2026-12-23: `divideExactly` takes a `Money` too, and `roundExactly` stands beside it, as they were built.
 - 2026-12-23, rule 6: the length of a sum is known only after it.
+- 2026-12-26, rules 21 and 22: also the input of actions and jobs that code calls, and conditions.

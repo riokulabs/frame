@@ -117,7 +117,11 @@ test("RFC 36 rule 22: only the cookies that hold a sign-in are given to whoever 
   const { ask } = await running(t, { whoAsks });
   await ask("GET /w/acme/api/ping", ["Cookie: a=1; s=ada; S=2; b=3"]);
   await ask("GET /w/acme/api/ping", ["Cookie: a=1", "Authorization: Bearer t"]);
-  assert.deepEqual(given, [{ cookies: { s: "ada" } }, { cookies: {}, bearer: "t" }]);
+  const workspaceNames = ["acme", undefined, undefined]; // By the address, and not by the host or the header.
+  assert.deepEqual(given, [
+    { cookies: { s: "ada" }, workspaceNames },
+    { cookies: {}, workspaceNames, bearer: "t" },
+  ]);
 });
 
 test("RFC 36 rule 21: a browser that asks first is answered before every later check", async (t) => {

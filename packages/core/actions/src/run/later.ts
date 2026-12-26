@@ -10,12 +10,18 @@ import {
 } from "@unpublished/contracts";
 import type { NewJob } from "@unpublished/data";
 import { inputChecker } from "../input/input.ts";
+import { withAmounts } from "./amounts.ts";
 
 /** What the runner has to know of each job, by its name. */
 export type JobInputs = ReadonlyMap<string, { readonly input: Readonly<Record<string, CatalogField>> }>;
 
-export const jobInputChecker = (jobs: JobInputs): Actions["checkInput"] =>
-  inputChecker([...jobs].map(([name, { input }]) => ({ name, input, source: "code", takesVersion: false })));
+/** Only for what code gives. */
+export function jobInputChecker(jobs: JobInputs): Actions["checkInput"] {
+  const check = inputChecker(
+    [...jobs].map(([name, { input }]) => ({ name, input, source: "code", takesVersion: false })),
+  );
+  return (name, given) => check(name, withAmounts(jobs.get(name)?.input ?? {}, given));
+}
 
 const mostJobs = 100;
 const mostBytes = 16_384;

@@ -11,7 +11,7 @@ export interface KnownLoad {
 type Place = ReturnType<typeof inside>;
 
 /** What the code of a route gets already. `reply` is a function that the same code imports. */
-const taken: readonly string[] = "params query body data use who now run later emit newId reply".split(" ");
+const taken: readonly string[] = "params query body data use who now run later emit newId linkTo reply".split(" ");
 const isName = (value: unknown): value is string => typeof value === "string" && /^[a-z][a-zA-Z0-9]*$/u.test(value);
 const isTexts = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && Array.from(value).every((one) => typeof one === "string");

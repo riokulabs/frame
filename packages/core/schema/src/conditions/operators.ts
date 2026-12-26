@@ -9,7 +9,7 @@ import {
   type Part,
   type Way,
 } from "@unpublished/conditions";
-import type { Form, Ref } from "@unpublished/contracts";
+import { amountFor, type Form, type Ref } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Field, Model, State, SystemField } from "../model.ts";
 import { listOf, shownValue } from "../shown.ts";
 import { checkValue, type ValueShape } from "../values/values.ts";
@@ -137,7 +137,8 @@ export function readItem(
     const isCurrency = checkValue(shape, { amount: "0", currency: given }).ok;
     return isCurrency ? { item: given as string } : { expected: "Expected: three letters from A to Z." };
   }
-  const outcome = checkValue(shape, given);
+  // Only code can give an amount that it has calculated. With too many decimal places, each rounding would find other records.
+  const outcome = checkValue(shape, amountFor(shape, given));
   if (!outcome.ok) {
     const { options } = shape;
     return expected(given, givesNames && options ? `one of these: ${listOf(options)}` : outcome.faults.join(", "));

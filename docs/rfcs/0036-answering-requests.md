@@ -118,7 +118,7 @@ WWW-Authenticate: Bearer
     - **The line is always that of the table in RFC 64 rule 3,** and "this company" there is the one that is remembered for these names. So a cookie without a right seal that is not known to count, and a sign-in that has ended, stand with those who are not signed in, whatever they name. Names that meant no workspace count like a workspace in which the asker is not.
     - **Only a sign-in with a right seal, of which nothing is known under these names,** stands in the line of new sign-ins. Then one request of it asks at a time, until it is known whether the asker belongs to the workspace (RFC 64 rule 5).
     - **What is remembered decides about the line alone,** and never about access. Each request asks who that is, looks up the workspace (RFC 35 rule 12) and asks for the member.
-    - **If the names mean another workspace by now,** the request goes on like one with names that the server does not know, also with one at a time and the 20 of RFC 64 rule 5. It never enters the line of a workspace before it is known that the asker belongs to it.
+    - **If the names mean another workspace by now,** the request goes on like one with names that the server does not know, also with one at a time and the 20 of RFC 64 rule 5. It never enters the line of a workspace before it is known that the asker belongs to it. It starts anew in this way once at most. If the names mean yet another one after that, it stands with those who are not signed in until the asker is found in it.
     - **Of one sign-in, 20 of these are remembered at most,** also counting those that meant no workspace. The one that was not used for longest goes first. A name that no workspace can have by its form (RFC 35 rule 4) is never kept as it came: all of them are remembered as one and the same.
     - **A sign-in that has ended is asked for each time,** in the line of those who are not signed in. It is not refused from memory: on several servers of one database, a sign-in that was just made can look like one that is not there.
 
@@ -388,3 +388,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-25, rule 31: up to 1 second late, for one timer in place of one for each request. The 30 seconds end when the answer begins, as in RFC 58 and as the code has it.
 - 2026-12-25, rule 16: with many workspaces, that of a sign-in is looked up before who asks. The answers are the same.
 - 2026-12-25, rule 16: who asks comes first also with many workspaces. The line comes from what a server remembers of the sign-in.
+- 2026-12-26, rule 16: a request starts anew once at most.

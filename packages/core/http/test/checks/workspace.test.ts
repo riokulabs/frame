@@ -105,6 +105,23 @@ test("RFC 36 rule 16: none, unknown and somebody else's get the same answer, and
   assert.deepEqual(looked, [{ name: "nobody" }, { name: "acme" }, { name: "" }]);
 });
 
+test("(S) RFC 36 rule 16: the server hears when somebody with a sign-in means no single workspace", async () => {
+  const heard: string[] = [];
+  let now = "";
+  const { ask } = setUp({ noneMeant: () => void heard.push(now) });
+  for (const [what, who, sent] of [
+    ["no name", ana, {}],
+    ["an unknown one", ana, { path: "/w/nobody/api" }],
+    ["two that differ", ana, { path: "/w/acme/api", header: "birch" }],
+    ["her own", ana, { path: "/w/acme/api" }],
+    ["a token", tokenOf(acme), { path: "/w/nobody/api" }],
+  ] as const) {
+    now = what;
+    await ask(who, sent);
+  }
+  assert.deepEqual(heard, ["no name", "an unknown one", "two that differ"]);
+});
+
 test("RFC 36 rule 14: the header counts for nothing while it is off", async () => {
   const { ask } = setUp({ workspaceHeader: false });
   assert.deepEqual(await ask(ana, ways("acme").header), notFound);

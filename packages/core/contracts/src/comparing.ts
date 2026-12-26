@@ -1,6 +1,7 @@
 // How code says which records it means, beside "is equal": `count({ dueOn: lt(today()) })`. Only these functions make a
 // comparison. An object that came in as JSON never is one, so nobody can send a comparison where the code expects a value.
 
+import type { Money } from "./amounts/amounts.ts";
 import type { Unavailable } from "./data/data.ts";
 
 type Operator = "lt" | "lte" | "gt" | "gte" | "in" | "contains" | "startsWith" | "ieq" | "icontains" | "istartsWith";
@@ -94,7 +95,7 @@ type Loose<T> = T extends string ? T | (string & {}) : T;
 type ValueOf<T> = [T] extends [string]
   ? Loose<T> | Moment | Comparison<string>
   : [T] extends [object]
-    ? Comparison<T>
+    ? Comparison<T> | (T extends { readonly amount: string } ? Money | Comparison<Money> : never)
     : T | Comparison<T>;
 /** Which records: for each field that is named, a value or a comparison. */
 export type FieldValues<Values extends object> = {

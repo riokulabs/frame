@@ -128,6 +128,10 @@ test("a changed lock file, a running app and a warning are printed whole", async
   "ticket" does not say whether it holds data about a person. Until it does, it is treated as if it did.
   Where: schema/message.json: fields[0]
   Fix: write "personal": true or "personal": false.
+warning access.unused_action
+  No role allows these actions, so nobody can use them: ticket.close, ticket.reopen, ticket.wait.
+  Where: schema/ticket.json
+  Fix: give a role a grant for each, such as allow("ticket.close"), or remove it.
 `,
     },
   );

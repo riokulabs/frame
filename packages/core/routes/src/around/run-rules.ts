@@ -277,7 +277,7 @@ async function runCode(code: AroundCode, options: RuleRun, inputOf: () => Promis
       const fix = "write await next(), or return an answer.";
       throw new UnsendableAnswer("neither called next nor gave an answer", fix);
     }
-    return withoutKeeping(routeAnswerFrom(value), {}, options);
+    return withoutKeeping(routeAnswerFrom(value, options.run.request.links.before), {}, options);
   }
   // Also if the rule forgot to wait: nobody answers while the route still runs.
   return outcomeAfter({ ...(await called), value, thrown }, options);
@@ -305,7 +305,7 @@ async function outcomeAfter({ outcome, shown, value, thrown }: EndedRule, option
       const safe = passedOn.failure === undefined ? safeAsPage(passedOn) : passedOn;
       return { ...safe, codeIfUnsendable: lateCode() };
     }
-    const answer = withoutKeeping(routeAnswerFrom(value), {}, options);
+    const answer = withoutKeeping(routeAnswerFrom(value, run.request.links.before), {}, options);
     if (answer.status >= 400 && lateCode() === unknown && !saysNo(outcome)) {
       throw new UnsendableAnswer("said no after the route had run", "refuse before next(), not after it.");
     }

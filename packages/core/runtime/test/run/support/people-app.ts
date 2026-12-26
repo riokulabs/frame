@@ -53,7 +53,7 @@ export async function appOf(config: object = chosen, start?: string, more: Reado
     },
     "node_modules/people/index.js": people(start),
   });
-  mkdirSync(join(app, "node_modules/@unpublished"));
+  mkdirSync(join(app, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(join(import.meta.dirname, "../../../../../public/sdk"), join(app, "node_modules/@unpublished/sdk"));
   return migrated(app);
 }

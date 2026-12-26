@@ -39,6 +39,8 @@ export interface RoutedApp extends ChangedApp {
   readonly isSecretReference: (text: unknown) => boolean;
   /** By their references. What is not here was not looked for, because the app is only checked. */
   readonly secrets?: ReadonlyMap<string, FoundSecret>;
+  /** Whether the app serves one company or many. Absent: one. */
+  readonly workspaces?: "one" | "many";
 }
 
 type Entries = readonly RegistryEntry<RouteDefinition>[];
@@ -57,7 +59,11 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
       ...routes.flatMap((route) => unknownRunsAs(route, app.roles)),
       ...routes.flatMap((route) => wrongPlace(route, app)),
       // A closed one is as if it were not there, so it needs neither.
-      ...left.flatMap((route) => [...withoutKey(route, app), ...withoutRight(route, app)]),
+      ...left.flatMap((route) => [
+        ...withoutKey(route, app),
+        ...withoutRight(route, app),
+        ...withoutCompany(route, app),
+      ]),
       ...takenTwice(left),
       ...left.flatMap((route) => takenByPlugin(route, app.edges)),
       ...problemsOfChanges(app, routes),
@@ -252,6 +258,22 @@ const withoutRight = (
             plugin === undefined
               ? `write allow(${safeValue(action)}) in this role.`
               : `add ${safeValue(action)} to the grants of "runsAs" in plugin.manifest.json.`,
+        },
+      ];
+
+/** The address could name one, and nobody has signed that: the same message would count again for another company. */
+const withoutCompany = (
+  { name, file, signed, runsAs }: KnownRoute,
+  { workspaces }: Pick<RoutedApp, "workspaces">,
+): EntryProblem[] =>
+  workspaces !== "many" || signed === undefined || signed.workspace !== undefined || runsAs === undefined
+    ? []
+    : [
+        {
+          code: "route.invalid",
+          message: `This app has many workspaces, and the route ${safeText(name)} does not say for which one a message is.`,
+          where: [safeText(file)],
+          fix: "write a function for workspace in signed. It gets the message, and gives the ID of the workspace.",
         },
       ];
 

@@ -8,6 +8,7 @@ import type { History } from "../../src/plan/plan.ts";
 import { usualWaits } from "../../src/run/carry-out.ts";
 import { movedTables } from "../../src/run/control.ts";
 import { announce, contractWithin, expandWithin, listFits } from "../../src/run/run.ts";
+import { startSigns, usualSignLimits } from "../../src/run/signs.ts";
 import { quoted } from "../../src/tables/tables.ts";
 import { openDirectory } from "../../src/workspaces/workspaces.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
@@ -101,6 +102,9 @@ for (const engine of engines) {
     }
     const renamed = await expandWithin({ database: records, controlName: control.name, history }, waits);
     assert.deepEqual(renamed, { ok: true, done: [], renamed: { before: "earlier", now: control.name } });
+    const told: unknown[] = [];
+    assert.equal(await listFits(database, control, (names) => told.push(names)), undefined);
+    assert.deepEqual(told, [{ before: "earlier", now: control.name }]);
     for (const options of [records, control]) {
       await askServer(options, `UPDATE sys_directory_home SET directory = '${control.name}'`);
     }
@@ -342,6 +346,42 @@ for (const engine of engines) {
       [],
     );
     assert.deepEqual(only, { status: "fulfilled", value: "elsewhere" });
+  });
+
+  test(`${engine}: (S) whoever signs out on a server that stood still during the move hears that it did not work`, async (t) => {
+    const { records, control, history, many, open } = await appWithOne(t, engine);
+    const proxy = await proxyTo(t, records);
+    const database = await open(proxy.options);
+    const [accounts, secret, processId] = [tablesOfAccounts(database), "s".repeat(43), idOf(7)];
+    await accounts.addSignIn(idOf(1), secret);
+    await announce(database, history, processId);
+    const signs = startSigns(
+      database,
+      { history, processId, onFailure: () => {} },
+      { ...usualSignLimits, silentMs: 300 },
+    );
+    t.after(() => signs.stop());
+    const problems: string[] = [];
+    signs.checkRelease(({ code }) => problems.push(code));
+    // It has looked whether it may go on already, and the statement itself is held back.
+    proxy.plan({ at: /DELETE FROM sys_sign_in/, does: "delay" });
+    const signingOut = Promise.allSettled([accounts.removeSignIn(secret)]);
+    while (proxy.kept() === 0) {
+      await pause(20);
+    }
+    await askServer(records, letLeaseEnd, `UPDATE sys_process SET seen_at = ${at}`);
+    assert.deepEqual(await many(), []);
+    await pause(400);
+    proxy.plan(undefined);
+    const letting = setInterval(proxy.letGo, 20);
+    const [outcome] = await signingOut.finally(() => clearInterval(letting));
+    assert.equal(outcome?.status === "rejected" && outcome.reason.code, "database.unavailable");
+    assert.deepEqual(problems, ["workspace.list_elsewhere"]);
+    // It goes on there, and the same secret ends it.
+    const moved = tablesOfAccounts(await open(control));
+    assert.equal(await moved.userOfSignIn(secret), idOf(1));
+    await moved.removeSignIn(secret);
+    assert.equal(await moved.userOfSignIn(secret), undefined);
   });
 
   test(`${engine}: (S) somebody who signs up while the move begins is there afterwards, in the control database`, async (t) => {

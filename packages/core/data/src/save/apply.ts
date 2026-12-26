@@ -12,7 +12,15 @@ import { type Known, knownIn, loadedOf, recordOf, restrictedFor } from "./known.
 import { checkLinks, loadedWithLinks } from "./links.ts";
 import type { Locks, Place } from "./lock.ts";
 import { isId } from "./places.ts";
-import { afterRule, type Creating as Changer, hasCondition, type NextRecord, refusalOf, rightBy } from "./rights.ts";
+import {
+  afterRule,
+  type Creating as Changer,
+  hasCondition,
+  type NextRecord,
+  readsAlways,
+  refusalOf,
+  rightBy,
+} from "./rights.ts";
 import type { CommitHead } from "./save.ts";
 import { checkEnd, checkStart, givenBy, type Move, refuseFixed } from "./transition.ts";
 import {
@@ -55,7 +63,10 @@ export async function update(changing: Updating, about: About, values: RecordVal
   const { collection, part, bearers, id, move } = about;
   const right = `${collection.name}.${move?.transition.action ?? "update"}`;
   const changer = changerOf(rightBy(access, bearers, right, part.name));
-  const given = move ? givenBy(collection, move, values) : changeOf(collection, values, changer.declared);
+  const isReadable = readsAlways(access, bearers, collection);
+  const given = move
+    ? givenBy(collection, move, values, isReadable)
+    : changeOf(collection, values, { isFromCode: changer.declared, isReadable });
   if (!isId(id)) {
     throw notFound();
   }

@@ -141,3 +141,15 @@ test("invented secrets push out nobody, and what is kept has an end", async () =
   }
   assert.equal(await ask(signIn.in(acme)), newSignIns, "20 workspaces of one sign-in");
 });
+
+test("(S) of one sign-in 20 workspaces are remembered, also those that are not there, and the one not used for longest goes", async () => {
+  const { ask } = made();
+  await ask(signIn.in(acme), "counts");
+  await ask(signIn.in(birch), "counts");
+  for (let number = 0; number < 18; number += 1) {
+    await ask(signIn.in(`nobody ${number}`), "not here");
+  }
+  assert.equal(await ask(signIn.in(acme)), acme); // Used again, so Birch is the oldest now.
+  await ask(signIn.in("one more"), "not here");
+  assert.deepEqual([await ask(signIn.in(acme)), await ask(signIn.in(birch))], [acme, newSignIns]);
+});

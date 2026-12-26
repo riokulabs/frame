@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { html, redirect, reply } from "@unpublished/contracts";
-import { routeAnswerFrom, UnsendableAnswer } from "../src/answer.ts";
+import { linkToWith, routeAnswerFrom, UnsendableAnswer } from "../src/answer.ts";
 
 test("(S) redirect stays in the app, however an address of another website is written", () => {
   const outside = [
@@ -38,6 +38,30 @@ test("(S) redirect stays in the app, however an address of another website is wr
   }
   const { status, headers } = routeAnswerFrom(redirect("https://pay.example/7", { outside: true, status: 307 }));
   assert.deepEqual([status, headers], [307, { location: "https://pay.example/7" }]);
+});
+
+test("a redirect stays in the company of the request, and one that names a company or another website stays as it is", () => {
+  const to = (...given: Parameters<typeof redirect>) =>
+    routeAnswerFrom(redirect(...given), "/w/acme").headers["location"];
+  assert.deepEqual(
+    [to("/projects/7?a=1#top"), to("/"), to("/w/birch/projects"), to("https://pay.example/7", { outside: true })],
+    ["/w/acme/projects/7?a=1#top", "/w/acme", "/w/birch/projects", "https://pay.example/7"],
+  );
+});
+
+test("(S) linkTo takes only a path of the app", () => {
+  const linkTo = linkToWith({ before: "", linkTo: (path) => `https://app.example.com${path}` });
+  assert.equal(linkTo("/projects/é"), "https://app.example.com/projects/%C3%A9");
+  for (const wrong of [
+    "//evil.example",
+    "https://evil.example",
+    "projects",
+    "/ok\r\nX: y",
+    ".evil.example",
+    undefined,
+  ]) {
+    assert.throws(() => linkTo(wrong as string), { name: "TypeError", message: /no path of the app/u }, String(wrong));
+  }
 });
 
 test("(S) html escapes each value, and only what html made stays as it is", () => {

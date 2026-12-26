@@ -1,6 +1,7 @@
 // RFC 24 rules 5, 9, 22, 23, 26 and 42: what is refused before anything is written. The session of these tests has no server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Decimal, Money } from "@unpublished/contracts";
 import { DataError } from "../../src/save/save.ts";
 import { type Acting, idOf, member, system, withoutServer } from "./support/desk.ts";
 
@@ -127,4 +128,39 @@ test("an action cannot end while a record is still being made, because its histo
   const forgotten = assert.rejects(create({ title: "a" }));
   await assert.rejects(save.end([]), /Write await before each call/);
   await forgotten;
+});
+
+test("(S) nothing that only looks like a calculated amount is one, and none of its code runs", async () => {
+  const acting = { bearers: [member("writer")], part: { name: "sample.create" } };
+  const plain = { amount: "1", currency: "EUR" };
+  const money = Money.from(plain);
+  let ran = 0;
+  const runs = () => {
+    ran += 1;
+    return "1";
+  };
+  class Looks {
+    readonly amount = "1";
+    readonly currency = "EUR";
+    toJSON = runs;
+    toString = runs;
+  }
+  const watching = { get: runs, getOwnPropertyDescriptor: () => assert.fail(), ownKeys: () => assert.fail() };
+  const fees = {
+    "a class of one's own": new Looks(),
+    "the prototype of a real one": Object.create(Object.getPrototypeOf(money), Object.getOwnPropertyDescriptors(plain)),
+    "a toJSON of its own": { ...plain, toJSON: runs },
+    "a getter": Object.defineProperty({ ...plain }, "amount", { get: runs, enumerable: true }),
+    "a real one behind a proxy": new Proxy(money, watching as never),
+    "a Decimal": Decimal.from("1"),
+  };
+  for (const [name, fee] of Object.entries(fees)) {
+    const [code, fields] = await refusal({ fee }, acting, "sample");
+    assert.deepEqual([code, fields], ["input.invalid", ["fee"]], name);
+  }
+  assert.deepEqual((await refusal({ rate: money }, acting, "sample")).slice(0, 2), ["input.invalid", ["rate"]]);
+  // More digits before the point than the field has: rounding would not help.
+  const large = Decimal.from("10000.005");
+  assert.deepEqual((await refusal({ rate: large }, acting, "sample")).slice(0, 2), ["input.invalid", ["rate"]]);
+  assert.equal(ran, 0);
 });

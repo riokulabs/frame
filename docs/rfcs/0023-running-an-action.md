@@ -179,6 +179,8 @@ In `contracts`, and passed on by `sdk`:
 ```ts
 export interface ActionContext {
   readonly now: string; // a datetime of RFC 14 rule 45
+  readonly workspace: string; // RFC 35 rule 49
+  linkTo(path: `/${string}`): string; // RFC 35 rule 52
   readonly asker: Asker; // rule 36: who asks, also when the code runs as a role
   readonly settings: Settings;
   readonly data: Data; // RFC 46
@@ -424,3 +426,4 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 - 2026-12-24, rule 33: the bearers have to be the same too.
 - 2026-12-24, by RFC 59, rule 19: every folder with code takes every kind.
 - 2026-12-25, by RFC 58, rule 23: a refusal that code catches does not refuse any more. To notice it, an imported function would have to guess whose code runs, and a helper that works for two requests at once would refuse the wrong one. `refuse` is imported, in place of the one in `call` and in `ctx`. Both types lose it.
+- 2026-12-26, by RFC 35: `workspace` and `linkTo` in every `ctx`.

@@ -106,6 +106,17 @@ export function restrictedOf(
   return may([]) ? new Set(record.filled.flatMap(({ name, field }) => (may([field]) ? [] : [name]))) : undefined;
 }
 
+/** Whether they may read this field of each record that they may read at all. Then its name tells them nothing new. */
+export function readsAlways(
+  access: Rules,
+  readers: readonly Principal[],
+  { name }: Collection,
+): (field: Ref) => boolean {
+  const { never, sides } = access.ruleOf(readers, `${name}.read`);
+  return ({ owner, id }) =>
+    !never && sides.every(({ parts }) => parts.every(({ fields }) => fields.has(`${owner}.${id}`)));
+}
+
 /** What a rule asks about the record, if the record itself is enough to answer. */
 export const loadedIn = (record: NextRecord, rule: Rule): Loaded | undefined =>
   isInMemory(record, wholeOf(rule)) ? loadedNext(record, rule, new Map()) : undefined;
