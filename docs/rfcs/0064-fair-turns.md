@@ -49,7 +49,7 @@ A request that waits for something else, such as another server, holds no connec
 
 1. Each company has a line of its own for connections. All who are not signed in share one line, over all companies, and are treated like one company. So are all whose sign-in this server has not seen yet, in a third line. What the app does by itself, such as making the months of its history, has a line of its own that takes turns, and never counts as a second line.
 2. The line is chosen without the database, from what the server remembers and from a seal. A token carries its company and a seal ([RFC 39](./0039-tokens.md) rules 1 and 2). One with a wrong seal is refused without a turn. The secret in the cookie of a sign-in gets a seal too, made for this purpose alone, so that it can never be one of a token.
-3. For 10 minutes, a server remembers what it heard last about a token or a sign-in: in which companies it counts, and in which not. It keeps that as a hash, for at most 100,000, and those that were quiet longest go first. Of one sign-in it keeps at most 20 companies. One that has no right seal and does not count is not kept, so that nobody can push out the others with invented ones. What is remembered comes before the seal:
+3. For 10 minutes, a server remembers what it heard last about a token or a sign-in: in which companies it counts, and in which not. It keeps that as a hash, for at most 100,000, and those that were quiet longest go first. Of one sign-in it keeps at most 20 companies. In an app with many companies, it keeps in their place the names by which the requests of this sign-in named a company, 20 at most as well ([RFC 36](./0036-answering-requests.md) rule 16). One that has no right seal and does not count is not kept, so that nobody can push out the others with invented ones. What is remembered comes before the seal:
 
    | What the server knows                                                  | Line                                |
    | ---------------------------------------------------------------------- | ----------------------------------- |
@@ -61,7 +61,7 @@ A request that waits for something else, such as another server, holds no connec
 
 4. What is remembered chooses a line and nothing else. Who asks and what they may do is read from the database each time.
 5. **As long as a server knows nothing about a token, or about a sign-in in this company, only one request of that token or sign-in asks the database at a time,** over all companies. The others wait for what that one hears, and then go into the line of rule 3. If it is refused without having heard anything, the next one asks at once. While they wait, up to 20 of them count for the line in which the first one stands (rules 18 and 19), and any more for those who are not signed in. So a member who comes to a new server gets in, however many strangers there are. And a token that was stopped, or a sign-in that has ended, takes one turn on each server and then none of its company or of the newcomers any more, however often it asks.
-6. A signed message counts for its company once the signature is right, and before that for those who are not signed in. A message with a right signature ([RFC 58](./0058-routes.md)) waits like a sign-in that is new here while its company is looked for, and then in the line of its company. So does a sign-in with a right seal, in an app with many companies ([RFC 36](./0036-answering-requests.md) rule 16).
+6. A signed message counts for its company once the signature is right, and before that for those who are not signed in. A message with a right signature ([RFC 58](./0058-routes.md)) waits like a sign-in that is new here while its company is looked for, and then in the line of its company. For a sign-in, what the server remembers of it says the line, also in an app with many companies ([RFC 36](./0036-answering-requests.md) rule 16).
 
 ### Who is next
 
@@ -185,3 +185,4 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 - 2026-12-25, rule 20: an answer that nobody takes is cut after 2 minutes, and no longer after 30 seconds. Measured with callers who read slowly.
 - 2026-12-25, rules 24 to 26: one answer at a time on a connection. Rule 6: a message with a right signature.
 - 2026-12-25, rule 6: in which line the company of a sign-in is looked for.
+- 2026-12-25, rules 3 and 6: with many companies too, the line of a sign-in comes from what the server remembers of it.
