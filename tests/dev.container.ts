@@ -19,6 +19,9 @@ test(
     await dev.runs();
     const answers: string[] = [];
     let [closedAt, longest, isOver]: [number | undefined, number, boolean] = [undefined, 0, false];
+    t.after(() => {
+      isOver = true; // Also when this test fails. Otherwise both would ask for ever.
+    });
     /** Without a pause, over a connection of its own or over one that stays open. */
     const asking = async (headers: Readonly<Record<string, string>>) => {
       while (!isOver) {
