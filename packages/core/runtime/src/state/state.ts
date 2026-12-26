@@ -12,10 +12,10 @@ export { openStateSocket, type StateSocket } from "./socket.ts";
 export interface StateOptions extends WatchOptions {
   readonly everyMs: number;
   /**
-   * When the signs of life of this process go out, by `performance.now()`: then, and each `everyMs` after it. The looks go between
+   * When this process gave its last sign of life, by `performance.now()`. The next one comes `everyMs` later. The looks go between
    * them, because both use the connection beside the pool, and a full server has no other one.
    */
-  readonly signsFrom?: number;
+  readonly lastSign?: () => number;
 }
 export const usualStateOptions: StateOptions = { everyMs: 15_000, answerMs: 5_000, now: Date.now };
 
@@ -65,23 +65,28 @@ export function watchState(
     });
     return asking;
   };
-  let timer = setTimeout(() => {
+  let timer: NodeJS.Timeout;
+  const goOn = () => {
     void ask();
-    timer = setInterval(ask, options.everyMs).unref();
-  }, untilFirst(options)).unref();
-  void ask();
+    timer = setTimeout(goOn, untilNext(options)).unref();
+  };
+  goOn();
   return {
     ask,
     async stop() {
-      clearTimeout(timer); // Also of an interval.
+      clearTimeout(timer);
       await Promise.all(Object.values(parts).map((part) => part.stop()));
     },
   };
 }
 
-/** Until the middle between two signs of life. */
-function untilFirst({ everyMs, signsFrom }: StateOptions): number {
-  return signsFrom === undefined ? everyMs : everyMs - ((performance.now() - signsFrom + everyMs / 2) % everyMs);
+/** Until the middle between two signs of life. Worked out each time, because each timer is a little late in its own way. */
+function untilNext({ everyMs, lastSign }: StateOptions): number {
+  if (lastSign === undefined) {
+    return everyMs;
+  }
+  const pause = everyMs - ((performance.now() - lastSign() + everyMs / 2) % everyMs);
+  return pause < everyMs / 10 ? pause + everyMs : pause; // It is this middle already.
 }
 
 function wholeOf(parts: readonly StatePart[]): StatePart["status"] {

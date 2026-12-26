@@ -1,5 +1,5 @@
 // Where a running app can be asked for its state: `.run` in its folder, with one socket for each process (RFC 30 rules 45 to 48).
-import { chmod, lstat, mkdir, readdir, writeFile } from "node:fs/promises";
+import { access, chmod, constants, lstat, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 /** Beside them stand the key of the app and the sockets of `dev`, which nobody touches here. */
@@ -57,4 +57,17 @@ export async function socketsIn(place: string): Promise<readonly string[] | unde
     }
   }
   return names && found.toSorted();
+}
+
+/** Whether an app that runs here could have made its socket. Without one, somebody who finds none knows nothing. */
+export async function canHaveSocket(appFolder: string): Promise<boolean> {
+  const place = placeIn(appFolder);
+  if (usablePath(join(place, "00000000.sock")) === undefined) {
+    return false;
+  }
+  const isThere = (await lstat(place).catch(() => undefined)) !== undefined;
+  return access(isThere ? place : appFolder, constants.W_OK).then(
+    () => true,
+    () => false,
+  );
 }

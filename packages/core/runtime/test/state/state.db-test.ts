@@ -32,7 +32,10 @@ test(`${engine}: (S) the state names what is wrong, still shows the rest, and na
   const log = { state: () => ({ isClosed: false, dropped: 0 }) };
   const sources = { release: "1.2.0", databases: { database, history }, log };
   const state = watchState(sources, { everyMs: 3_600_000, answerMs: 1_000, now: Date.now });
+  await state.ask();
+  const before = between.seen.opened;
   const well = await state.ask();
+  assert.equal(between.seen.opened, before, "the looks go one after the other, on the connection that is there");
   assert.deepEqual(well, {
     ...{ status: "ok", release: "1.2.0", database: { status: "ok", engine } },
     jobs: { status: "ok", failed: 0, schedules: [] },

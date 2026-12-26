@@ -64,6 +64,14 @@ test("(S) two processes that start at the same moment both answer, and what a ki
     asked?.map(({ socket, said = "" }) => [socket, JSON.parse(said)]),
     names.map((name) => [name, state]),
   );
+  // One more start takes away neither one that answers, nor one that cannot be reached.
+  chmodSync(join(run(folder), names[0] ?? ""), 0);
+  const third = await openStateSocket(folder, ask);
+  assert.deepEqual(
+    names.filter((name) => !sockets(folder).includes(name)),
+    [],
+  );
+  await third?.close();
   await Promise.all(both.map((one) => one?.close()));
   assert.deepEqual(readdirSync(run(folder)).toSorted(), [
     ".gitignore",
@@ -87,6 +95,12 @@ test("(S) no folder of somebody else is used or changed: a link counts as one, w
   mkdirSync(long);
   assert.equal(await openStateSocket(long, ask), undefined);
   assert.deepEqual(readdirSync(long), []);
+  assert.equal(await askProcesses(long), undefined, "an app can run here without a socket");
+  const closed = appFolder(t);
+  chmodSync(closed, 0o500);
+  assert.equal(await openStateSocket(closed, ask), undefined);
+  assert.equal(await askProcesses(closed), undefined, "here too");
+  assert.deepEqual(await askProcesses(appFolder(t)), [], "nothing is in the way, so no app runs");
 });
 
 test("(S) whoever writes, reads nothing or never goes is in nobody's way, and one that says nothing is silent", async (t) => {

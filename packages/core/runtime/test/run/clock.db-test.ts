@@ -12,7 +12,11 @@ import { engine } from "../support/watched-server.ts";
 
 const hour = 3_600_000;
 const secret = "secret-that-stripe-has";
-const questionForTime = { postgres: "EXTRACT(EPOCH", mariadb: "TIMESTAMPDIFF(MICROSECOND" }[engine];
+/** The look at the state of the app asks how old something is, in words that begin in the same way. */
+const questionForTime = {
+  postgres: "EXTRACT(EPOCH FROM clock_timestamp())",
+  mariadb: "TIMESTAMPDIFF(MICROSECOND, '1970-01-01', UTC_TIMESTAMP(3))",
+}[engine];
 const files = {
   "schema/note.json": {
     ...{ format: 1, id: "col_note", name: "note", plural: "notes", scope: "workspace" },

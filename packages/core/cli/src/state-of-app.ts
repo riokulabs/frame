@@ -118,8 +118,16 @@ function jobsInWords(
   ];
 }
 
+function headOf({ status, socket, release = "" }: Pick<Shown, "status" | "socket" | "release">, couldAsk: boolean) {
+  if (socket !== undefined) {
+    return `Release ${safeText(release)}, ${socket}: ${status}`;
+  }
+  return `${couldAsk ? "No app runs here" : "Looked at from here"}: ${status}`;
+}
+
 /** Every text in it can come from a process of somebody else. Without a process, nobody knows since when. */
-export function stateInWords({ status, socket, release, database, jobs, log, numbers }: Shown): string[] {
+export function stateInWords(shown: Shown, couldAsk = true): string[] {
+  const { status, socket, release, database, jobs, log, numbers } = shown;
   if (socket !== undefined && release === undefined) {
     return [`${socket}: ${status}`, "  This process does not answer. It hangs, or it is no app."];
   }
@@ -134,8 +142,5 @@ export function stateInWords({ status, socket, release, database, jobs, log, num
       : []),
     ...(numbers ? line("numbers", numbers, isAsked, numbers.sending === false ? ["off"] : []) : []),
   ];
-  return [
-    socket === undefined ? `No app runs here: ${status}` : `Release ${safeText(release ?? "")}, ${socket}: ${status}`,
-    ...parts,
-  ];
+  return [headOf(shown, couldAsk), ...parts];
 }

@@ -109,6 +109,10 @@ test("(S) without a running app it looks at the database itself, runs no code, a
     [away.status, found.status, found.database.code, found.socket],
     [1, "problem", "database.unavailable", undefined],
   );
+  const many = { APP__CORE__WORKSPACES: "many", APP__CORE__CONTROL_DATABASE_NAME: "nowhere" };
+  const noList = await runBeside(app, ["state", "--json"], { ...variables, ...many });
+  const [ofMany] = JSON.parse(noList.stdout).result.states;
+  assert.deepEqual([noList.status, ofMany.database.status], [1, "problem"], "the list of companies is looked at too");
   const missing = await runBeside(app, ["state"], others);
   assert.deepEqual([missing.status, missing.stdout.split("\n", 1)], [1, ["error settings.missing"]]);
   assert.match(missing.stdout, /databaseHost/u);
@@ -137,7 +141,11 @@ test("(S) an app whose .run leads elsewhere starts all the same, says that nobod
   const ended = await startOnServer(app, variables, async () => {
     const { status, stdout } = await runBeside(app, ["state"], variables);
     assert.equal(status, 1);
-    assert.match(stdout, /^The folder \.run cannot be used, so it is not known whether an app runs here\.\n/u);
+    assert.match(
+      stdout,
+      /^An app that runs here could not be asked: .+\nLooked at from here: unknown\n {2}database: ok\n/u,
+    );
+    assert.doesNotMatch(stdout, /No app runs/u);
   });
   assert.equal(ended.code, 0);
   assert.match(ended.stdout, /"event":"state\.no_socket"/u);

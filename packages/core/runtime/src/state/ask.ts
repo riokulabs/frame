@@ -2,7 +2,7 @@
 import { connect } from "node:net";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { placeIn, socketsIn, usablePath } from "./places.ts";
+import { canHaveSocket, placeIn, socketsIn, usablePath } from "./places.ts";
 
 /** More than an app needs for its looks, one after the other. */
 export const mostWaitMs = 12_000;
@@ -19,6 +19,9 @@ export async function askSocket(path: string, waitMs = mostWaitMs): Promise<Aske
   await pause(50); // Between its making and its first listening, it refuses too.
   return askOnce(path, waitMs);
 }
+
+/** Any other error, such as too many open files here, says nothing about the other side. */
+const isNobody = ({ code }: NodeJS.ErrnoException): boolean => code === "ECONNREFUSED" || code === "ENOENT";
 
 function askOnce(path: string, waitMs: number): Promise<Asked> {
   return new Promise((resolve) => {
@@ -44,7 +47,7 @@ function askOnce(path: string, waitMs: number): Promise<Asked> {
         }
       })
       .on("end", () => finish(bytes === 0 ? "silent" : { said: Buffer.concat(pieces).toString() }))
-      .on("error", () => finish(isTaken ? "silent" : "gone"));
+      .on("error", (error: NodeJS.ErrnoException) => finish(!isTaken && isNobody(error) ? "gone" : "silent"));
   });
 }
 
@@ -75,5 +78,6 @@ export async function askProcesses(
       return [answer === "silent" ? { socket: name } : { socket: name, said: answer.said }];
     }),
   );
-  return answers.flat();
+  const found = answers.flat();
+  return found.length > 0 || (await canHaveSocket(appFolder)) ? found : undefined;
 }

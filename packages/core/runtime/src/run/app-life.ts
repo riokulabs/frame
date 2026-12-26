@@ -242,7 +242,7 @@ export class AppLife {
     };
     const watched = watchState(
       { release, ...(databases && { databases }), log: { state: () => reporter.logState() } },
-      { ...usualStateOptions, ...(open && { signsFrom: open.signs.from }) },
+      { ...usualStateOptions, ...(open && { lastSign: () => open.signs.lastAt }) },
     );
     const socket = await openStateSocket(this.#folder, watched.ask);
     if (socket === undefined) {

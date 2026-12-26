@@ -75,8 +75,10 @@ export const state: Command<States> = {
     return { ok: isWell, result: { states, couldAsk: asked !== undefined }, problems: [] };
   },
   inWords: ({ states, couldAsk }) => [
-    ...(couldAsk ? [] : ["The folder .run cannot be used, so it is not known whether an app runs here."]),
-    ...states.flatMap(stateInWords),
+    ...(couldAsk
+      ? []
+      : ["An app that runs here could not be asked: .run in its folder cannot be used, or its path is too long."]),
+    ...states.flatMap((one) => stateInWords(one, couldAsk)),
     "Not looked at: what a saved change survives.",
   ],
 };
