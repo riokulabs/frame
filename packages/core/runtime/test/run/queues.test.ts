@@ -20,6 +20,7 @@ const tokenKey = new Uint8Array(32).fill(7);
 const tokenKeys = {
   ...{ counting: [tokenKey], forSignIn: tokenKey, isOld: false },
   ready: async () => {},
+  beforeNewToken: async () => undefined,
   forNewToken: async () => tokenKey,
 };
 const front = Buffer.concat([
