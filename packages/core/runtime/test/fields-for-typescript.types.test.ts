@@ -60,7 +60,7 @@ const further: readonly Field[] = [
     ...{ sizes: [], public: false, required: false },
   },
 ];
-const head = `import { type Collection, type CollectionName, type Data, Decimal, Money, type ReadCollection, type ReadData } from "@unpublished/sdk";
+const head = `import { type Collection, type CollectionName, type Data, Decimal, type FoundRecord, Money, type ReadCollection, type ReadData, type RecordValues } from "@unpublished/sdk";
 declare const data: Data;
 declare const read: ReadData;
 declare const either: "customer" | "ticket";
@@ -73,6 +73,11 @@ const { requester } = whole;
 const kim = await customers.findOne({ name: "Kim" }, { include: { "ticket.requester": { select: ["subject"], where: { kind: "bug" }, limit: 5 } } });
 `;
 const right = [
+  // What was found goes on into code of the app that takes any record.
+  'const show = (one: FoundRecord) => one.id; const list = (all: readonly FoundRecord[]) => all.length; const values = (one: RecordValues) => one; await notes.find({}).then(({ records }) => [list(records), records.map(show), records.map(values)]); for await (const one of customers.each({ include: { "ticket.requester": { select: ["subject"] } } })) [show(one), values(one)];',
+  'const fields = ["subject"] as const; await tickets.find({ select: fields }).then(({ records }) => records[0]?.subject.length);',
+  'await tickets.find({ include: { requester: { select: ["name"], include: { parent: true } } } }).then(({ records: [one] }) => { if (one && !("unavailable" in one.requester)) { const { parent } = one.requester; if (parent !== null && !("unavailable" in parent)) parent.createdAt.length; } });',
+  'await members.find({}).then(({ records }) => records[0]?.name?.length); for await (const { name } of read["core.member"].each({})) name?.length;',
   'await tickets.find({ where: { kind: "bug" }, sort: ["createdAt"] }).then(({ records: [one], next }) => [one?.subject.length, one?.body?.length, one?.restricted, next?.length]);',
   'await tickets.find({ select: ["subject"] }).then(({ records: [one] }) => [one?.subject.length, one?.id.length, one?.version]);',
   'await tickets.find({ select: ["body"], include: { requester: { select: ["name"] } } }).then(({ records: [one] }) => one && !("unavailable" in one.requester) && one.requester.name.length);',
@@ -114,6 +119,10 @@ const right = [
 ];
 /** One mistake in each line. */
 const wrong = [
+  "await members.find({}).then(({ records }) => records[0]?.nam);",
+  'await tickets.find({ select: ["subject"], where: { kind: "bugs" } });',
+  'await tickets.find({ select: ["subject"] as string[] });',
+  "for await (const { parent } of customers.each({ include: { parent: true } })) parent.name;",
   "await tickets.find({}).then(({ records }) => records[0]?.subjekt);",
   "for await (const { subjekt } of tickets.each({})) subjekt;",
   // What `select` leaves out is not there.

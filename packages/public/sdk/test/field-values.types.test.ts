@@ -162,4 +162,15 @@ test("a misspelled field of what was found is refused in a route, a job and a se
     lines.map((line) => `bad.ts ${line}`),
     errors.join("\n"),
   );
+  // As long as the app has listed no fields, any name will do, as before.
+  assert.deepEqual(await author.compile(["good.ts", "bad.ts"]), []);
+});
+
+test("a wrong field in a condition is marked there, and not at the fields that were selected beside it", async (t) => {
+  const line = 'void data.ticket.find({ select: ["title"], where: { titel: "a" } });';
+  const author = await makeAuthor({ "registry.d.ts": registry, "bad.ts": `${head}${line}\n` });
+  t.after(() => author.remove());
+  const errors = await author.compile(["registry.d.ts", "bad.ts"]);
+  const columns = errors.flatMap((error) => /^bad\.ts\(\d+,(\d+)\)/u.exec(error)?.[1] ?? []);
+  assert.deepEqual(columns, [String(line.indexOf("titel") + 1)], errors.join("\n"));
 });
