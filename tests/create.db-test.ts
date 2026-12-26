@@ -66,7 +66,9 @@ class Running {
       }
       assert.equal(this.#child.exitCode, null, this.window);
       assert.ok(this.#child.stdout);
-      await once(this.#child.stdout, "data", { signal: AbortSignal.timeout(20_000) });
+      await once(this.#child.stdout, "data", { signal: AbortSignal.timeout(20_000) }).catch(() =>
+        assert.fail(`Nothing came for 20 seconds, and ${what} is not there yet:\n${this.window}`),
+      );
     }
   }
 
