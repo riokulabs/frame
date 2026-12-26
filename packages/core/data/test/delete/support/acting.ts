@@ -55,7 +55,7 @@ export function releaseOn(release: Release) {
       ),
     ),
     ...Object.entries(actions).map(([name, writes]) => ({
-      ...{ ...deletes("ticket"), source: "code" as const, name, writes, permissions: [name] },
+      ...{ ...deletes("ticket"), source: "code" as const, name, writes, deletes: writes, permissions: [name] },
     })),
   ];
   const outcome = makeAccess({

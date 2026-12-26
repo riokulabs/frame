@@ -1,6 +1,7 @@
 // The rows of what is given out: how they are read and written.
 import type { Ref } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
+import { notFound } from "../error.ts";
 import { inGroups } from "../statement-size.ts";
 import type { Taken } from "./taken-by.ts";
 
@@ -62,5 +63,27 @@ export async function writeTaken(
       ...{ starts_at: moment(startsAt), ends_at: moment(endsAt) },
     }));
     await session.run(session.build.insertInto("sys_taken").values(values));
+  }
+}
+
+/**
+ * Whoever comes past this has the things until they save or give up. They are written and not only locked, because the servers of a
+ * cluster notice two changes of one row, and know nothing of the locks of another server. Writing locks a single one by itself.
+ * Several are locked before, in the order of their IDs, so that no two actions wait for each other. `things` has each of them once.
+ */
+export async function raise(session: Session, things: readonly string[]): Promise<void> {
+  const { build, workspaceId } = session;
+  const all = build
+    .updateTable("sys_record")
+    .set(({ eb }) => ({ turn: eb("turn", "+", 1) }))
+    .where("workspace_id", "=", workspaceId);
+  const [first, ...more] = things;
+  if (more.length > 0) {
+    await session.lock("sys_record", things);
+  }
+  // By one whole key, MariaDB holds nothing but this row, also in a small table.
+  const raised = await session.run(more.length > 0 ? all.where("id", "in", things) : all.where("id", "=", first));
+  if (raised < things.length) {
+    throw notFound(); // Nobody can have something that is not there.
   }
 }
