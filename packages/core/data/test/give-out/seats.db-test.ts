@@ -116,6 +116,16 @@ test(`${engine}: what somebody asks for is found by the index, without reading a
   for (const statement of asked) {
     plans.push(await planOf(acme, statement));
   }
-  t.diagnostic(plans.join("\n---\n"));
-  assert.equal(plans.length, 3);
+  // Each search goes as deep into the index as it can: to the end for a tent and for chairs, and to the value for a seat.
+  const depthOf: Readonly<Record<typeof engine, (plan: string) => string[]>> = {
+    postgres: (plan) =>
+      plan
+        .split("\n")
+        .filter((line) => line.includes("Index Cond"))
+        .map((line) => (/ends_at/u.test(line) ? "end" : /\(value\)::text =/u.test(line) ? "value" : "less")),
+    // The length of the part of the key that is used: `ends_at` has 8 bytes, and the four before it 2,845.
+    mariadb: (plan) => [/ 2853 /u.test(plan) ? "end" : / 2845 /u.test(plan) ? "value" : "less"],
+  };
+  const deep = { postgres: ["end", "end"], mariadb: ["end"] }[engine];
+  assert.deepEqual(plans.map(depthOf[engine]), [deep, deep, ["value"]], plans.join("\n"));
 });
