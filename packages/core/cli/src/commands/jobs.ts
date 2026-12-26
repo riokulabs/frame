@@ -109,10 +109,22 @@ const whatItDoes = {
   parked: "waits for a release of the app that has it",
 };
 
+/** Of work at fixed times, two runs never go on beside each other. */
+const otherRun = (at: string) =>
+  problem(
+    "job.other_run",
+    at,
+    "This is work at fixed times, and another run of it waits or goes on. Nothing was changed.",
+    "wait until that one is over. If it fails too, start it in place of this one.",
+  );
+
 async function retried({ jobs }: Open, { word, options }: CommandCall): Promise<CliAnswer<Started>> {
   const { name } = options as { readonly name?: string };
   if (name !== undefined) {
-    const started = await jobs.retryNamed(name);
+    const { started, others } = await jobs.retryNamed(name);
+    if (started === 0 && others > 0) {
+      return failed([otherRun(": --name")]);
+    }
     return started > 0
       ? { ok: true, result: { started }, problems: [] }
       : failed([
@@ -127,6 +139,9 @@ async function retried({ jobs }: Open, { word, options }: CommandCall): Promise<
   const state = await jobs.retry(String(word).toLowerCase());
   if (state === "started") {
     return { ok: true, result: { started: 1 }, problems: [] };
+  }
+  if (state === "other") {
+    return failed([otherRun("")]);
   }
   return failed([
     state === undefined

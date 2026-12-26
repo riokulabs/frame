@@ -2,8 +2,9 @@
 // the input of a job or who caused it.
 import { randomBytes } from "node:crypto";
 import { type Database, poolOf } from "../connect/connect.ts";
+import { type Table, tableOf } from "../jobs/jobs.ts";
 import { type Calls, fromDriver, inTransaction } from "../transaction/transaction.ts";
-import { type Table, tableOf } from "./send.ts";
+import { isScheduled, type NamedAgain, runAgain, runNamedAgain } from "./run-again.ts";
 
 export interface FailedJob {
   readonly id: string;
@@ -23,10 +24,16 @@ export interface FailedJobs {
     readonly name?: string | undefined;
     readonly workspaceId?: string | undefined;
   }): Promise<{ readonly jobs: readonly FailedJob[]; readonly more: boolean }>;
-  /** Starts this one again. If it has not failed, nothing changes, and the answer is what it does. `undefined`: it is not there. */
-  retry(id: string): Promise<"started" | OpenState | undefined>;
-  /** Starts all of this name that had failed when this was called, and gives how many. */
-  retryNamed(name: string): Promise<number>;
+  /**
+   * Starts this one again. If it has not failed, nothing changes, and the answer is what it does. `other`: it is a run of work at
+   * fixed times, and another run of it goes on, so nothing changes either. `undefined`: it is not there.
+   */
+  retry(id: string): Promise<"started" | "other" | OpenState | undefined>;
+  /**
+   * Starts all of this name that had failed when this was called, and gives how many. Of work at fixed times, it is only the
+   * last run in each company, and `others` says in how many another run goes on.
+   */
+  retryNamed(name: string): Promise<Pick<NamedAgain, "started" | "others">>;
 }
 
 const [mostShown, mostAtOnce] = [100, 500];
@@ -43,23 +50,61 @@ export function failedJobsOf(database: Database): FailedJobs {
       if (place === undefined) {
         return undefined;
       }
-      const isStarted = await inAll("transaction", (table) =>
-        startAgain(table, { workspaceId: place.workspaceId, id }),
-      );
+      const { workspaceId, name } = place;
+      let isStarted = false;
+      const answer = await inAll("transaction", async (table) => {
+        const start = async (job: Place) => {
+          isStarted = await startAgain(table, job);
+          return isStarted;
+        };
+        const found = place.state === "failed" ? await runAgain(table, { workspaceId, id, name }, start) : "plain";
+        if (found === "plain") {
+          await start({ workspaceId, id });
+        }
+        return found;
+      });
+      if (answer === "other") {
+        return answer;
+      }
       // Another command, or a worker, can have been faster.
-      return isStarted ? "started" : inAll("read", async (table) => (await placeOf(table, id))?.state);
+      return isStarted
+        ? "started"
+        : inAll("read", async (table) => (await placeOf(table, id))?.state as OpenState | undefined);
     },
     async retryNamed(name) {
       const begun = performance.now();
+      if (await inAll("read", (table) => isScheduled(table, name))) {
+        return runsAgain(name, (runs) => inAll("transaction", (table) => runs(table, performance.now() - begun)));
+      }
       let started = 0;
       for (let count = mostAtOnce; count === mostAtOnce; started += count) {
         // One that fails again meanwhile is not started a second time, or this would never end.
         const since = Math.ceil(performance.now() - begun);
         count = await inAll("transaction", (table) => startSome(table, name, since));
       }
-      return started;
+      return { started, others: 0 };
     },
   };
+}
+
+/** Before every other ID. */
+const first = "00000000-0000-0000-0000-000000000000";
+
+async function runsAgain(
+  name: string,
+  inOne: (work: (table: Table, sinceMs: number) => Promise<NamedAgain>) => Promise<NamedAgain>,
+) {
+  let [started, others] = [0, 0];
+  for (let after: string | undefined = first; after !== undefined; ) {
+    const from: string = after;
+    const some = await inOne((table, sinceMs) =>
+      runNamedAgain(table, { name, sinceMs: Math.ceil(sinceMs), after: from }, (job) => startAgain(table, job)),
+    );
+    started += some.started;
+    others += some.others;
+    after = some.last;
+  }
+  return { started, others };
 }
 
 async function listFailed(
@@ -83,16 +128,23 @@ async function listFailed(
 
 /** By its ID alone, so it reads the whole table of open work, and locks nothing. */
 async function placeOf({ send }: Table, id: string) {
-  const { rows } = await send("SELECT workspace_id, state FROM sys_job WHERE id = ?", [id]);
+  const { rows } = await send("SELECT workspace_id, name, state FROM sys_job WHERE id = ?", [id]);
   const [row] = rows;
-  return row && { workspaceId: String(row["workspace_id"]), state: row["state"] as OpenState };
+  return (
+    row && {
+      ...{ workspaceId: String(row["workspace_id"]), name: String(row["name"]) },
+      state: row["state"] as OpenState | "failed",
+    }
+  );
+}
+
+interface Place {
+  readonly workspaceId: string;
+  readonly id: string;
 }
 
 /** As if it were new: with all its tries, and as the beginning of a chain. Whoever caused it stays, and so does its ID. */
-async function startAgain(
-  { send, words }: Table,
-  { workspaceId, id }: { readonly workspaceId: string; readonly id: string },
-): Promise<boolean> {
+async function startAgain({ send, words }: Table, { workspaceId, id }: Place): Promise<boolean> {
   const { count } = await send(
     `UPDATE sys_job ${words.byId} SET state = 'waiting', at = ${words.now}, first_due = ${words.now}, try = 0, lost = 0, ` +
       "code = NULL, token = NULL, chain = NULL, request = ? WHERE workspace_id = ? AND id = ? AND state = 'failed'",

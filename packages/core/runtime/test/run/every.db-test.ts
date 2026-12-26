@@ -25,6 +25,8 @@ const files = {
     export const look = every(["month on the last day at 23:00", "6 hours"], "ticket.look", { runsAs: "robot", zone: "Europe/Berlin", async run({ data, due, job }) {
       console.log("looked at " + (await data.ticket.count()) + " in try " + job.try + " for " + due.first);
       if (job.try === 1) throw new Error("Not yet.");
+      await new Promise((goOn) => process.once("goOn" as never, goOn as never));
+      console.log("ended");
     } });`,
 };
 
@@ -99,7 +101,7 @@ test("(S) three servers make one run, and if the one that has it dies, another o
 });
 
 test("(S) work that only reads and fails is tried again for the same times, and what comes due meanwhile is left out", async (t) => {
-  const { until, own, makeDue, output } = await desk(t);
+  const { until, own, makeDue, output, tell } = await desk(t);
   await until(
     () => own("sys_schedule", ["name"]),
     (rows) => rows.length === 2,
@@ -112,9 +114,20 @@ test("(S) work that only reads and fails is tried again for the same times, and 
     (text) => text.includes("in try 1"),
   );
   await makeDue("ticket.look", passed);
+  // The second try waits until then, or it could be over before anybody looks.
+  const [row] = await until(
+    async () => (await own("sys_schedule", ["name", "left_out"])).filter(({ name }) => name === "ticket.look"),
+    ([one]) => Number(one?.["left_out"]) > 0,
+  );
+  assert.equal(Number(row?.["left_out"]), 1);
   await until(
     async () => output.stdout,
     (text) => text.includes("in try 2"),
+  );
+  tell("goOn");
+  await until(
+    async () => output.stdout,
+    (text) => text.includes("ended"),
   );
   const looked = [1, 2].map((count) => `looked at 0 in try ${count} for ${passed}`);
   assert.deepEqual(
@@ -122,11 +135,6 @@ test("(S) work that only reads and fails is tried again for the same times, and 
     looked,
   );
   assert.doesNotMatch(output.stderr, /has failed/u);
-  const [row] = await until(
-    async () => (await own("sys_schedule", ["name", "left_out"])).filter(({ name }) => name === "ticket.look"),
-    ([one]) => Number(one?.["left_out"]) > 0,
-  );
-  assert.equal(Number(row?.["left_out"]), 1);
 });
 
 test("(S) a server without places has no plan, a stop takes it away, and a release without the work ends it, also without any job", async (t) => {

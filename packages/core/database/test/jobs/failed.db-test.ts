@@ -1,7 +1,7 @@
 // Failed jobs that somebody looks at and starts again by hand, on both servers.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failedJobsOf } from "../../src/jobs/jobs.ts";
+import { failedJobsOf } from "../../src/schedules/schedules.ts";
 import { engines } from "../support/empty-database.ts";
 import { prepareJobs } from "../support/jobs.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
@@ -79,7 +79,7 @@ for (const engine of engines) {
       ].map((row) => ({ at: -5, ...row, state: "failed" })),
     );
     await add([{ number: 700, state: "parked" }]);
-    assert.equal(await first.retryNamed("ticket.confirm"), 501);
+    assert.deepEqual(await first.retryNamed("ticket.confirm"), { started: 501, others: 0 });
     const states = await ask(
       "SELECT state, COUNT(*) AS count, COUNT(DISTINCT request) AS requests FROM sys_job GROUP BY state ORDER BY state",
     );
@@ -91,10 +91,10 @@ for (const engine of engines) {
         ["waiting", 501, 501],
       ],
     );
-    assert.equal(await first.retryNamed("ticket.nothing"), 0);
+    assert.deepEqual(await first.retryNamed("ticket.nothing"), { started: 0, others: 0 });
     await ask("UPDATE sys_job SET state = 'failed', at = first_due WHERE state = 'waiting'");
     const both = await Promise.all([first, second].map((one) => one.retryNamed("ticket.confirm")));
-    assert.equal((both[0] ?? 0) + (both[1] ?? 0), 501);
+    assert.equal((both[0]?.started ?? 0) + (both[1]?.started ?? 0), 501);
   });
 
   test(`${engine}: (S) the list has the newest 100 without an input or an asker, for one name or company too`, async (t) => {
