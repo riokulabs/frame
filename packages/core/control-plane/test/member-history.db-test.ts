@@ -143,7 +143,11 @@ test(`${engine}: RFC 38 rule 25: an active member gets the roles that they lack,
 
   assert.deepEqual(await give(["agent", "owner"]), { member, added: false, given: [] });
   assert.deepEqual(await saved(), after);
-  // Two at once: both roles are there, and none twice.
+  // Two at once for somebody who is there: each role is given once, so the second one reads the roles again.
+  const twice = await Promise.all([give(["lead"]), give(["lead"])]);
+  assert.deepEqual(twice.map((one) => one && "given" in one && one.given).toSorted(), [[], ["lead"]]);
+  assert.deepEqual((await saved()).members, [{ id: member, name: "Ana", version: 3 }]);
+  // The same for somebody new: both roles are there, and none twice.
   const user = uuid("2");
   const both = await Promise.all([give(["agent"], { user }), give(["agent", "lead"], { user })]);
   assert.equal(new Set(both.map((one) => one?.member)).size, 1);
@@ -183,13 +187,18 @@ test(`${engine}: (S) RFC 38 rule 25: whoever is suspended or was removed gets no
           options,
         ),
     };
-    let late: ReturnType<typeof give> | undefined;
-    await database.transaction(acme, async (session) => {
+    // Beside each other: a call inside the function of another one is refused.
+    const holds = Promise.withResolvers<void>();
+    const other = database.transaction(acme, async (session) => {
       await raiseAccess(session);
       await change(state)(session);
-      late ??= give(["owner"], {}, watched);
+      holds.resolve();
       await reached.promise;
     });
+    await Promise.race([holds.promise, other]);
+    const late = give(["owner"], {}, watched);
+    await Promise.race([reached.promise, late]);
+    await other;
     assert.equal(await late, undefined, state);
     assert.equal(await give(["owner", "agent"], { name: "Anna" }), undefined, state);
     const { access: _, ...after } = await saved();
