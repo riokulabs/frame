@@ -59,7 +59,7 @@ What stays in one piece: the trash, given IDs and repeat keys. They end after da
 
 - **What code emits stands in the history:** `sys_commit` gets a column `events`. `sys_outbox` goes. BEH-02 still holds: whatever has to happen next is saved with the change, as a job or in `sys_feed_open`. So each change writes one row less, and an event is kept as long as the change that it belongs to.
 - **`on` needs no table for events.** The jobs that follow are saved with the change.
-- **Webhooks and live updates need an ordered list.** Their design brings it, in this shape:
+- **Webhooks need an ordered list.** Their design brings it, in this shape. Live updates do without it: they look at the history ([RFC 68](./0068-live-updates.md)).
 
 | Table           | Holds                                                                                                         | Rows go                                |
 | --------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
@@ -202,3 +202,4 @@ Slices 1, 3, 4 and 6 come before the first release, because they change tables t
 - 2026-12-25, the keys: the first one seals at once, also beside a second one. Otherwise no key could seal if somebody made another one in the first minute of an app. And where they are read for a company with a database of its own.
 - 2026-12-25, the keys in an app with many companies: they stand in the control database, not only for a company with a database of its own. `sys_process` stands with the records.
 - 2026-12-26, section 1: the trash is emptied by the same work of the night.
+- 2026-12-26, by RFC 68, section 2: the ordered list is for webhooks alone.

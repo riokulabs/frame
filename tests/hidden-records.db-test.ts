@@ -44,6 +44,32 @@ test("(S) rule 12: each record out of reach gives the same answer, after as many
   assert.deepEqual(await rowsIn(acme), before);
 });
 
+test("(S) a link in the input is asked for once, and a hidden one is refused, also if the ticket itself is locked", async (t) => {
+  const { ask, add, counted, rowsIn } = await deskOf(t);
+  const [seen, own, hidden] = [await add("support"), await add("support"), await add("sales")];
+  /** How many more questions it takes with the link. */
+  const cost = async (action: string, input: object) => {
+    const sent: number[] = [];
+    for (const more of [{}, { parent: seen }]) {
+      counted.sent = 0;
+      const answer = await ask(action, {
+        ...input,
+        ...more,
+        ...(sent.length > 0 && "version" in input && { version: 2 }),
+      });
+      assert.ok(answer.ok, JSON.stringify(answer));
+      sent.push(counted.sent);
+    }
+    return Number(sent[1]) - Number(sent[0]);
+  };
+  assert.equal(await cost("ticket.create", { title: "new", team: "support" }), 1);
+  assert.equal(await cost("ticket.update", { id: own, version: 1, title: "changed" }), 1);
+  const before = await rowsIn(acme);
+  assert.deepEqual(await ask("ticket.create", { title: "new", team: "support", parent: hidden }), notFound(["parent"]));
+  assert.deepEqual(await ask("ticket.update", { id: own, version: 3, parent: hidden }), notFound(["parent"]));
+  assert.deepEqual(await rowsIn(acme), before);
+});
+
 test("(S) rule 11: each entry of a list is a name, and the answer says its place", async (t) => {
   // No app can write a field for several yet, so its input goes in without the check that refuses a list.
   const desk = await deskOf(t, (actions) => ({

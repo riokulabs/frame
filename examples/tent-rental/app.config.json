@@ -1,0 +1,7 @@
+{
+  "app": "tent-rental",
+  "plugins": ["@unpublished/edge-rest", "@unpublished/auth-better"],
+  "providers": {
+    "core.auth": "@unpublished/auth-better"
+  }
+}

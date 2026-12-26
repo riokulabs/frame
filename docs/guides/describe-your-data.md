@@ -571,12 +571,13 @@ No database can run a migration with a fill value yet ([issue 1158](https://gith
 
 ## Where to read on
 
-| What                                              | Where                                                      |
-| ------------------------------------------------- | ---------------------------------------------------------- |
-| Every key, every type of field, and all limits    | [S-020](../specs/S-020-read-the-schema-files.md)           |
-| Several files and plugins that become one model   | [S-021](../specs/S-021-one-model-from-all-schema-files.md) |
-| Which actions there are, and what each accepts    | [S-022](../specs/S-022-define-actions.md)                  |
-| How the tables will change when your files change | [S-023](../specs/S-023-plan-a-migration.md)                |
-| Who may do what                                   | [Say who may do what](./who-may-do-what.md)                |
-| The code of an action, and what happens to it     | [Write and run an action](./write-an-action.md)            |
-| Plugins                                           | [A first app with plugins](./first-app.md)                 |
+| What                                                       | Where                                                      |
+| ---------------------------------------------------------- | ---------------------------------------------------------- |
+| Every key, every type of field, and all limits             | [S-020](../specs/S-020-read-the-schema-files.md)           |
+| Several files and plugins that become one model            | [S-021](../specs/S-021-one-model-from-all-schema-files.md) |
+| Which actions there are, and what each accepts             | [S-022](../specs/S-022-define-actions.md)                  |
+| How a tent or a seat goes to one record only, with `takes` | [Give something out once](./give-something-out-once.md)    |
+| How the tables will change when your files change          | [S-023](../specs/S-023-plan-a-migration.md)                |
+| Who may do what                                            | [Say who may do what](./who-may-do-what.md)                |
+| The code of an action, and what happens to it              | [Write and run an action](./write-an-action.md)            |
+| Plugins                                                    | [A first app with plugins](./first-app.md)                 |
