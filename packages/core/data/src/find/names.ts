@@ -2,6 +2,7 @@
 import type { Part } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import { type AnyCollection, collectionIn, comparedIn, type Model, nameIn, relationsOf } from "@unpublished/schema";
+import { pointsToSeveral } from "./several-links.ts";
 
 export interface SortPart {
   /** As it was asked for, without the sign. */
@@ -83,8 +84,12 @@ export function sortPart(model: Model, collection: AnyCollection, given: string)
 const alwaysThere = ["id", "version"];
 
 /** The fields of an answer: those that were asked for, or all. Every record has its ID and its version anyway. */
-export function fieldsOf(asked: { readonly collection: AnyCollection; readonly select?: readonly Part[] }) {
-  const { collection, select } = asked;
+export function fieldsOf(asked: {
+  readonly collection: AnyCollection;
+  readonly select?: readonly Part[];
+  readonly links?: readonly Ref[];
+}) {
+  const { collection, select, links } = asked;
   const own = new Map(collection.fields.map((field) => [keyOf(field), field] as const));
   const isWanted = (part: Part) =>
     select === undefined || select.some((one) => JSON.stringify(one) === JSON.stringify(part));
@@ -96,6 +101,8 @@ export function fieldsOf(asked: { readonly collection: AnyCollection; readonly s
     if (field === undefined && !("system" in part)) {
       throw new TypeError(`Nobody knows what stands in the field ${name}.`);
     }
-    return [{ name, part, field }];
+    const isLeftOut =
+      field !== undefined && pointsToSeveral(field) && links?.every((one) => keyOf(one) !== keyOf(field));
+    return isLeftOut === true ? [] : [{ name, part, field }];
   });
 }

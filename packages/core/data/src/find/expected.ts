@@ -3,6 +3,7 @@
 import { safeValue } from "@unpublished/contracts";
 import { type AnyCollection, listOf, type Model, relationsOf } from "@unpublished/schema";
 import { namesIn } from "./names.ts";
+import { includableIn } from "./several-links.ts";
 
 const longestName = 100;
 const plainName = /^\w+$/;
@@ -33,7 +34,7 @@ export function expectedRelation(model: Model, collection: AnyCollection, isRela
   if (isRelated) {
     return "Expected: a relation of the related collection.";
   }
-  const own = ownRelations(model, collection);
+  const own = includableIn(model, collection).flatMap(({ name, part }) => ("to" in part ? [name] : []));
   const other = "is written as the name of that collection, a dot and its field.";
   return own.length === 0
     ? `Expected: a relation. This collection has none of its own, and one that leads here from another ${other}`

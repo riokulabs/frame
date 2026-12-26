@@ -11,7 +11,7 @@ import type {
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
-import { findingIn, type MarkKey } from "../find/find.ts";
+import { findingIn, type MarkKey, pointsToSeveral } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
 import {
   type About,
@@ -36,7 +36,6 @@ import { collectionIn, isChangeableIn, readableIn, type StoredPast } from "./pla
 import { outOfReach } from "./reach.ts";
 import { type NewRecord, type NextRecord, readableOf, restrictedOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, Emitted, PartAccess, Save } from "./save.ts";
-import { pointsToSeveral } from "./several-links.ts";
 import { type Move, moveOf } from "./transition.ts";
 import { type PartOf, sightings } from "./versions.ts";
 
@@ -427,10 +426,14 @@ function changeFor(
     return [];
   }
   const values: RecordValues = Object.fromEntries(
-    readable.map(({ name, field, value }) => {
+    readable.flatMap(({ name, field, value }) => {
+      // Whoever wants the links asks for the record: some of them may be hidden.
+      if (pointsToSeveral(field)) {
+        return [];
+      }
       const state = field.type === "state" ? field.states.find((one) => one.id === value)?.name : undefined;
       // As in a list: nobody asks yet whether the target may be read.
-      return [name, state ?? (field.type === "relation" && value !== null ? { unavailable: true } : value)];
+      return [[name, state ?? (field.type === "relation" && value !== null ? { unavailable: true } : value)]];
     }),
   );
   return [{ ...change, [kind === "delete" ? "before" : "after"]: values }];

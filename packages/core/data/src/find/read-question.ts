@@ -9,11 +9,11 @@ import {
   itemsOf,
   type Model,
   placeIn,
-  relationsOf,
 } from "@unpublished/schema";
 import { expectedField, expectedKey, expectedOrder, expectedRelation, orLeaveOut, placeOf } from "./expected.ts";
 import { most, tooLarge, tooMuch, usualLimit } from "./limits.ts";
 import { namesIn, refOf, type SortPart, sortPart } from "./names.ts";
+import { includableIn, type LinkField, linkNames } from "./several-links.ts";
 import { type Asked, askedNow, readFilter } from "./times.ts";
 
 export interface Included {
@@ -21,6 +21,8 @@ export interface Included {
   readonly relation: Way;
   /** It leads to at most one record. */
   readonly isSingle: boolean;
+  /** It goes through a field with several links, on this side or on the other. */
+  readonly links?: LinkField;
   readonly question: ReadQuestion;
 }
 export interface ReadQuestion {
@@ -54,8 +56,14 @@ const ofSeveral = ["where", ...ofOne, "sort", "limit"];
 const ofQuestion = ["from", ...ofSeveral, "after", "offset", "count", "strong"];
 
 /** All faults at once. They name what there is only in the collection that is asked, and never show a value. */
-export function readQuestion(model: Model, input: unknown, asked: Asked = askedNow()): QuestionRead {
-  const reading = new Reading(model, asked);
+export function readQuestion(
+  model: Model,
+  input: unknown,
+  asked: Asked = askedNow(),
+  /** For one record alone, which has the IDs of all its links. */
+  isOne = false,
+): QuestionRead {
+  const reading = new Reading(model, asked, isOne);
   const given = entriesOf(input);
   if (given === undefined) {
     reading.refuse("", 'Expected: an object with "from", and what to find there.');
@@ -90,13 +98,15 @@ const mostRefused = mostFaults + 1;
 class Reading {
   readonly #model: Model;
   readonly #asked: Asked;
+  readonly #isOne: boolean;
   readonly faults: ConditionFault[] = [];
   /** Whether a condition has faults that it does not name. */
   #hasMore = false;
 
-  constructor(model: Model, asked: Asked) {
+  constructor(model: Model, asked: Asked, isOne: boolean) {
     this.#model = model;
     this.#asked = asked;
+    this.#isOne = isOne;
   }
 
   refuse(place: string, message: string): undefined {
@@ -179,6 +189,12 @@ class Reading {
     for (const at of wrong.slice(0, mostRefused)) {
       this.refuse(`${there}[${at}]`, expectedField(collection, level > 0));
     }
+    const listed = this.#isOne && level === 0 ? [] : linkNames(collection);
+    for (const [at, name] of names.entries()) {
+      if (listed.includes(name as string)) {
+        this.refuse(`${there}[${at}]`, 'It holds several links. Name it under "include", which has a limit.');
+      }
+    }
     return [...new Set(names)].flatMap((name) => parts.get(name as string)?.part ?? []);
   }
 
@@ -200,7 +216,7 @@ class Reading {
     if (collection === undefined) {
       return [];
     }
-    const relations = new Map(relationsOf(this.#model, collection).map((one) => [one.name, one]));
+    const relations = new Map(includableIn(this.#model, collection).map((one) => [one.name, one]));
     const unknown = [...entries.keys()].filter((name) => !relations.has(name));
     const unnamed = new Set(unknown.slice(mostRefused));
     const read = [...entries].filter(([name]) => !unnamed.has(name));
@@ -213,12 +229,12 @@ class Reading {
       if (inner === undefined) {
         return this.refuse(at, "Expected: an object. An empty one brings all fields.") ?? [];
       }
-      const { isSingle, part } = relation;
+      const { isSingle, part, links } = relation;
       const question = this.question(inner, {
         ...{ collection: collectionIn(this.#model, relation.collection), place: at, level: level + 1 },
         allowed: isSingle ? ofOne : ofSeveral,
       });
-      return question === undefined ? [] : [{ name, relation: part, isSingle, question }];
+      return question === undefined ? [] : [{ name, relation: part, isSingle, question, ...(links && { links }) }];
     });
   }
 
