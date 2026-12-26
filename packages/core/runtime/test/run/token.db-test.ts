@@ -9,7 +9,7 @@ import { openTokenKeys, type Session, stored, tokenKeysOf } from "@unpublished/d
 import { partsOn, tablesFor } from "../../src/open/open.ts";
 import { prepareApp } from "../../src/prepare/prepare.ts";
 import { openApp } from "../../src/run/opened-app.ts";
-import { ana, codeOf, joined, known, type Sent, started, tom } from "../support/app-with-rest.ts";
+import { ana, askedAtOnce, codeOf, joined, known, type Sent, started, tom } from "../support/app-with-rest.ts";
 import { atEnd } from "../support/at-end.ts";
 import { production } from "../support/example-app.ts";
 import { freePort, get, run } from "../support/started-app.ts";
@@ -200,7 +200,7 @@ test("(S) S-061.3 50 requests at once with one token: each is answered, with the
     assert.equal((await send("POST", tickets, { as, body: { name, team: team.id } })).status, 201);
   }
   const { secret } = await make(anaId);
-  const answers = await Promise.all(Array.from({ length: 50 }, () => ask(secret)));
+  const answers = await askedAtOnce(50, () => ask(secret));
   assert.deepEqual(
     answers.map(({ status, json }) => [status, json.records?.map(({ name }: { name: string }) => name)]),
     Array(50).fill([200, ["Door"]]),
