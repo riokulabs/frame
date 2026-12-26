@@ -5,7 +5,9 @@ import { type DatabaseOptions, keyOf, openDatabase, tablesOf } from "@unpublishe
 import { idOf } from "../../save/support/desk.ts";
 import { deskOn, hours, model, refusalOf, type Time } from "./bookings.ts";
 
-const { password, seed, tents, free, pools, count, begin, ...rest } = JSON.parse(process.env.TEST_OPTIONS ?? "");
+const { password, seed, tents, free, pools, events, count, begin, ...rest } = JSON.parse(
+  process.env.TEST_OPTIONS ?? "",
+);
 const lanes = 6;
 const options: DatabaseOptions = { ...rest, max: lanes, password: { reveal: () => password } };
 const built = tablesOf(options.engine, model);
@@ -23,6 +25,8 @@ export interface Kept {
 const kept: Record<string, Kept> = {};
 const heard: Record<string, number> = {};
 /** How many chairs each loan has, and of which pool. */
+/** Which seat of which event each place is, however it was written. */
+const seated: Record<string, { readonly event: string; readonly seat: string }> = {};
 const lent: Record<string, { readonly pool: string; readonly chairs: number }> = {};
 
 /** The same seed gives the same numbers. */
@@ -101,16 +105,28 @@ async function work(lane: number): Promise<void> {
     ];
     await ask(work?.() ?? Promise.resolve(), wanted);
   };
-  for (const [round, other] of free.entries()) {
-    await askTogether(other, begin + round * 150);
-  }
-  for (const [round, pool] of pools.entries()) {
-    const [id, chairs] = [newId(), 1 + next(3)];
-    await pause(begin + (free.length + round) * 150 - Date.now());
-    if ((await refusalOf(desk.lend(id, pool, chairs, hours(0, 2)))) === "saved") {
-      lent[id] = { pool, chairs };
+  /** First for tents, then for chairs and then for seats. */
+  const askInRounds = async () => {
+    for (const [round, other] of free.entries()) {
+      await askTogether(other, begin + round * 150);
     }
-  }
+    for (const [round, pool] of pools.entries()) {
+      const [id, chairs] = [newId(), 1 + next(3)];
+      await pause(begin + (free.length + round) * 150 - Date.now());
+      if ((await refusalOf(desk.lend(id, pool, chairs, hours(0, 2)))) === "saved") {
+        lent[id] = { pool, chairs };
+      }
+    }
+    for (const [round, event] of events.entries()) {
+      const [id, seat] = [newId(), ["a1", "b2", "c3"][next(3)] ?? ""];
+      const spelling = [seat, seat.toUpperCase(), seat.replace("a", "\u00e1").replace("b", "B\u0301")][next(3)] ?? "";
+      await pause(begin + (free.length + pools.length + round) * 150 - Date.now());
+      if ((await refusalOf(desk.make("place", { id, event, seat: spelling }))) === "saved") {
+        seated[id] = { event, seat };
+      }
+    }
+  };
+  await askInRounds();
   for (let turn = 0; turn < count; turn += 1) {
     const id = own[next(Math.max(own.length, 1))] ?? "";
     const now = kept[id];
@@ -127,4 +143,4 @@ async function work(lane: number): Promise<void> {
 
 await Promise.all(Array.from({ length: lanes }, (_, lane) => work(lane)));
 await database.close();
-process.stdout.write(JSON.stringify({ kept, heard, lent }));
+process.stdout.write(JSON.stringify({ kept, heard, lent, seated }));

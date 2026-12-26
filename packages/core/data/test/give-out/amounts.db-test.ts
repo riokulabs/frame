@@ -45,6 +45,15 @@ test(`${engine}: (S) loans get chairs as long as there are enough, together with
   await make("closing", { id: idOf(25), ...visit });
   assert.deepEqual(await refusalOf(make("closing", { id: idOf(26), ...visit })), { [idOf(26)]: ["pool", "period"] });
 
+  // One record takes both: a chair less makes no room for a table more.
+  const party = idOf(41);
+  await make("party", { id: party, pool: barn, period: day, chairs: 6, covers: 3 });
+  await make("dinner", { id: idOf(42), pool: barn, period: day, covers: 1 });
+  const wanted = refusalOf(change(party, { chairs: 5, covers: 4 }, "party"));
+  assert.deepEqual(await wanted, { [party]: ["pool", "period", "covers"] });
+  await change(party, { chairs: 20, covers: 2 }, "party");
+  await remove("party", party);
+
   const both = (first: number, second: number) =>
     sort(async ({ data }) => {
       await data("loan").create({ id: idOf(31), pool: yard, period: day, chairs: first });

@@ -78,7 +78,7 @@ export async function modelOf(
     }),
   );
   const value = { model: merged.model, packages, schemaFiles, warnings };
-  const problems = takesNotYet(merged.model, own.version, read);
+  const problems = takesNotYet(merged.model, read);
   return problems.length > 0 ? { ok: false, problems, despite: value } : { ok: true, value };
 }
 

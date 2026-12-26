@@ -1,6 +1,7 @@
 /// <reference lib="esnext.temporal" />
 // What a new record is made from, or what a change gives: the values, checked, and for a new record what stands in the
 // fields that were left out (RFC 24 rules 20, 22, 23, 26 and 57).
+import { fold } from "@unpublished/conditions";
 import { AmountError, amountFor, type RecordValues, safeText } from "@unpublished/contracts";
 import { type Collection, checkValue, entriesOf, type Field, nameIn } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
@@ -51,7 +52,7 @@ export function changeOf(
     if (field === undefined) {
       faults.set(name, "no field with this name");
     } else if (value !== undefined && !(field.type === "relation" && isUnavailable(value))) {
-      const read = readField(field, calculated(name, field, value, isReadable));
+      const read = checkedSeat(collection, readField(field, calculated(name, field, value, isReadable)), field);
       if ("fault" in read) {
         faults.set(name, read.fault);
       } else {
@@ -112,7 +113,11 @@ export function contentOf(
   }
   const filled = collection.fields.map((field): Filled => {
     const name = nameIn(collection, field);
-    const read = readField(field, calculated(name, field, entries.get(name), isReadable));
+    const read = checkedSeat(
+      collection,
+      readField(field, calculated(name, field, entries.get(name), isReadable)),
+      field,
+    );
     if ("fault" in read) {
       faults.set(name, read.fault);
     }
@@ -156,6 +161,16 @@ function readField(field: Field, given: unknown): Read {
     default:
       return readValue(field, given);
   }
+}
+
+/** A text that is given out once, such as a seat. ` A12` would look like `A12` to everybody, and be another one. */
+function checkedSeat({ takes = [] }: Collection, read: Read, { type, owner, id }: Field): Read {
+  const isGivenOut = type === "string" && takes.some(({ value: of }) => of?.owner === owner && of.id === id);
+  if (!isGivenOut || !("value" in read) || typeof read.value !== "string") {
+    return read;
+  }
+  const isClear = read.value === read.value.trim() && fold(read.value) !== "";
+  return isClear ? read : { fault: "a text that is not empty and has no white space around it" };
 }
 
 function readLink(field: OfType<"relation">, given: unknown): Read {

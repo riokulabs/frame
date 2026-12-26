@@ -72,8 +72,8 @@ The first takes `chairs` out of the `size` that the pool has. The second takes o
     - **Which records these are, one place says:** the list of changes from which the history is made, with the fields that differ. Every way of saving puts its changes there, also a link that is emptied because its target was deleted, and a record that comes back.
     - **What a record takes at the end** is read from its row then, in one statement for each collection, because the list has only the fields that differ. **What it took before** are its rows in `sys_taken`.
 16. A record **asks** for a thing if there is a moment at which it takes more than before the action of what is counted together (rule 11). Another seat of the same event was not taken before, so whoever changes `A12` to `A13` asks for it. So does a booking that takes one chair less and one table more of the same room. A record that is restored asks only for moments that are not over yet, by `ctx.now`, and so does one that was never gone and gets its link back because the thing is restored. Otherwise an old weekend would keep a customer from coming back, or a pool that was made smaller since. Every other record of the same action asks for its past too.
-17. First, the old rows of all these records go. Then `data` raises `turn` by 1 in the row of `sys_record` of each thing that is asked for, one after another in the order of their IDs. The database lets only one action at a time do that for a thing, until it is saved or undone.
-18. Then, for each of these things, a new statement reads the rows that touch the periods asked for, and with `of` also the number at the thing. It needs no lock. What was read before rule 17 is never used.
+17. First, the old rows of all these records go. Then `data` raises `turn` by 1 in the row of `sys_record` of each thing that is asked for. One statement locks them all in the order of their IDs, and a second one raises them. The database lets only one action at a time do that for a thing, until it is saved or undone.
+18. Then, for each of these things, a new statement reads the rows that touch the periods asked for, and with `of` also the number at the thing. Entries with `value` are asked for by their values, and all others with `value IS NULL`, in a statement of their own: only so does each find its rows by the whole index. It needs no lock. What was read before rule 17 is never used.
 19. The action fails with `allocation.taken` if there is a moment at which a record takes more than before in the sense of rule 16, and at which all that is counted together, its own part included, is more than rule 11 allows. The parts of several records of one action add up. Otherwise the new rows are written.
 20. Moments count, not sums. With six chairs given out until Sunday 10:00 and four from then on, six of ten are given out at most. So four are left.
 21. A number in `of` that was made smaller takes nothing back. As long as too much is given out at a moment, nothing more is given out there.
@@ -94,7 +94,7 @@ The first takes `chairs` out of the `size` that the pool has. The second takes o
 
 ### Records that are there already
 
-29. A new entry is a change in the migration. So is one that goes. An entry whose `thing`, `during`, `of`, `amount` or `value` names another field than before gives `migration.unsupported_change`: it needs a new `id`. Another `after` counts for what is given out from then on.
+29. A new entry is a change in the migration. So is one that goes. An entry whose `thing`, `during`, `of`, `amount` or `value` names another field than before gives `migration.unsupported_change`: it needs a new `id`. Another `after` counts for what is given out from then on. A field in `value` takes no fill value (`migration.invalid_fill`): all records without one would get the same.
 
     If a `state` field of a collection with `takes` gets a state from the category `canceled` into another one, or the other way round, that is a change in the migration too, and each entry of this collection is treated like a new one by rules 30 and 31. Otherwise the bookings in this state would take something and have no row, or have a row and take nothing.
 30. For a new entry, `expand` counts before its first step. If the records take more than there is at a moment that is not over yet, it gives `migration.given_out_twice` with the number of records that are part of it, and changes nothing. It names none. Then it writes the rows, in steps of at most 1,000 records. White space around a value that is there already is passed over.
@@ -124,7 +124,7 @@ CREATE TABLE "sys_taken" (
   "ends_at"      timestamptz(3),                     -- with "after". Empty: it has no end
   PRIMARY KEY ("workspace_id", "record", "entry")
 );
-CREATE INDEX ON "sys_taken" ("workspace_id", "thing", "counts_with", "ends_at" NULLS FIRST);
+CREATE INDEX ON "sys_taken" ("workspace_id", "thing", "counts_with", "value" NULLS FIRST, "ends_at" NULLS FIRST);
 ```
 
 It has no foreign key, like the other tables of RFC 24. An end that `after` moves beyond the last moment that a `datetime` can have is empty.
@@ -224,3 +224,4 @@ packages/core/data/src/give-out/       give-out.ts  taken-by.ts  most-at-once.ts
 - 2026-12-23, rule 27: only letters with a capital and a small form lose their signs, and NFC comes at the end too. Found while building: `≠` would have become `=`, and one text could have had two folded forms.
 - 2026-12-23, rules 12, 16, 22, 24, 30 and 31: restoring is not limited to 20 things (S-015), does not ask for a time that is over, and says which collection is in the way. A wrong value that comes from code is `action.failed`.
 - 2026-12-26, rules 14, 15, 16, 23, 24 and 30, before the first slice: what is written after giving out, that the list of changes says which records are looked at, what a job does, and how large a statement is. A restore no longer names the collection in the way: that told of records that the person may not read.
+- 2026-12-26, rules 17, 18 and 29, and the index, with the first seats: `value` stands before `ends_at`. Without it, each booking of an event with many seats would read all of them while the others wait. All things are locked by one statement, so that 500 of them are not 500 waits for the network. A migration could have given all records the same seat.

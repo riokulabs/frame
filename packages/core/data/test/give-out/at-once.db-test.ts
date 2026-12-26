@@ -20,10 +20,14 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
   const all = Array.from({ length: 23 }, (_, index) => idOf(index + 1));
   const [tents, free] = [all.slice(0, 3), all.slice(3)];
   const pools = Array.from({ length: 20 }, (_, index) => idOf(index + 51));
+  const events = pools.map((_, index) => idOf(index + 81));
   const desk = deskOn({ database, tables, from: 100 });
   await desk.sort(async ({ data }) => {
     for (const id of all) {
       await data("tent").create({ id });
+    }
+    for (const id of events) {
+      await data("event").create({ id });
     }
     for (const id of pools) {
       await data("pool").create({ id, size: 10, tables: 1 });
@@ -40,6 +44,7 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
       tents,
       free,
       pools,
+      events,
       begin,
       count: 60,
     });
@@ -52,6 +57,7 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
       kept: Record<string, Kept>;
       heard: Record<string, number>;
       lent: Record<string, { pool: string; chairs: number }>;
+      seated: Record<string, { event: string; seat: string }>;
     };
   };
   const [first, second] = await Promise.all([run(1), run(2)]);
@@ -77,10 +83,11 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
       ...{ id: "id", pool_id: "id", chairs: "integer" },
     });
     const ofTents = all("sys_taken").where("counts_with", "=", "thing");
+    const places = await rows(all("place").select("id"), { id: "id" });
     const taken = await rows(ofTents.select(["record", "thing", "starts_at", "ends_at"]), {
       ...{ record: "id", thing: "id", starts_at: "datetime", ends_at: "datetime" },
     });
-    return { saved, taken, loans };
+    return { saved, taken, loans, places };
   });
   const sorted = (texts: readonly string[]) => [...texts].toSorted();
   const textOf = (...parts: readonly unknown[]) => parts.join(" ");
@@ -113,6 +120,11 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
   );
   t.diagnostic(`Chairs of each pool: ${chairs.join(" ")}`);
   assert.ok(chairs.every((sum) => sum <= 10) && chairs.includes(10), chairs.join(" "));
+  const seated = { ...first.seated, ...second.seated };
+  assert.deepEqual(sorted(found.places.map((row) => String(row.id))), sorted(Object.keys(seated)));
+  const seats = sorted(Object.values(seated).map(({ event, seat }) => textOf(event, seat)));
+  assert.deepEqual(seats, [...new Set(seats)], "a seat was given out twice");
+  assert.ok(seats.length >= events.length * 2, "too few seats to show anything");
   const heard = (word: string) => (first.heard[word] ?? 0) + (second.heard[word] ?? 0);
   assert.ok(heard("saved") > 100 && heard("taken") > 50, "too few of one answer to show anything");
   const asked = [first, second].flatMap((one) => Object.values(one.heard)).reduce((sum, one) => sum + one, 0);

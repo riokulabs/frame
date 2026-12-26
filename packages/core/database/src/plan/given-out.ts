@@ -43,6 +43,10 @@ export function refusedStates({ stored, left }: Before, after: Collection): Unsu
   );
 }
 
+/** All records without a seat would get the same one, and it would be given out many times. */
+export const isGivenOut = ({ takes = [] }: Collection, { owner, id }: Ref): boolean =>
+  takes.some(({ value }) => value?.owner === owner && value.id === id);
+
 /** What its records take would stay taken. */
 export const refusedRemovalOfTaking = ({ name }: Collection) =>
   refusal(

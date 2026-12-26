@@ -20,6 +20,7 @@ const rows: Record<string, Record<string, unknown>> = {
     entry: long(190),
     thing: two,
     counts_with: long(190),
+    value: long(512),
     amount: whole,
     starts_at: at,
     ends_at: at,
@@ -46,7 +47,7 @@ const rows: Record<string, Record<string, unknown>> = {
 /** No other column of theirs may be empty. */
 const mayBeEmpty: Record<string, readonly string[]> = {
   sys_record: ["leads_to", "marks"],
-  sys_taken: ["starts_at", "ends_at"],
+  sys_taken: ["value", "starts_at", "ends_at"],
   sys_commit: ["member"],
   sys_request_key: ["answer"],
   sys_trash: ["along_with", "columns"],
@@ -90,7 +91,7 @@ for (const engine of engines) {
     }
   });
 
-  test(`${engine}: RFC 24 rule 42: only eight of their columns may be empty`, async (t) => {
+  test(`${engine}: RFC 24 rule 42: only nine of their columns may be empty`, async (t) => {
     const { add, only } = await prepare(t, engine);
     for (const [table, row] of Object.entries(rows)) {
       const empty = mayBeEmpty[table] ?? [];

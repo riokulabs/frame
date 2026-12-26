@@ -12,6 +12,8 @@ const fields = [
   ...[link("tent", "tent", "restrict"), link("helper", "tent", "unlink"), text("note")],
   { ...text("period"), type: "period" } as unknown as Field,
   { ...text("chairs"), type: "integer" } as unknown as Field,
+  text("seat"),
+  { ...text("row"), type: "enum", options: ["vip", "VIP"] } as unknown as Field,
   ...[state("status"), { ...payment, states: [...payment.states, canceled] }],
 ];
 const tent = { id: "tak_tent", thing: ref("fld_tent"), during: ref("fld_period") };
@@ -68,4 +70,21 @@ test("a booking takes so many of what there are several of, or one if it does no
     { entry: "tak_chair", thing: "t1", countsWith: "app.fld_size", amount: 3 },
     { entry: "tak_table", thing: "t1", countsWith: "app.fld_tables", amount: 1 },
   ]);
+});
+
+test("two spellings of a seat are one, two options of an enum are two, and each entry gives out its own", () => {
+  const seat = { id: "tak_seat", thing: ref("fld_tent"), value: ref("fld_seat") };
+  const whole = { entry: "tak_seat", thing: "t1", countsWith: "app.tak_seat", amount: 1, value: "a12" };
+  for (const spelling of ["A12", "a12", "\u00c112", "A\u030112"]) {
+    assert.deepEqual(taken(booking(seat), { ...usual, seat: spelling }), [whole], spelling);
+  }
+  assert.deepEqual(taken(booking(seat), { ...usual, seat: null }), []);
+  const row = { ...seat, id: "tak_row", value: ref("fld_row") };
+  for (const option of ["vip", "VIP"]) {
+    assert.deepEqual(taken(booking(row), { ...usual, row: option }), [
+      { ...whole, entry: "tak_row", countsWith: "app.tak_row", value: option },
+    ]);
+  }
+  const both = taken(booking(seat, { ...seat, id: "tak_meal" }), { ...usual, seat: "A12" });
+  assert.deepEqual(both, [whole, { ...whole, entry: "tak_meal", countsWith: "app.tak_meal" }]);
 });
