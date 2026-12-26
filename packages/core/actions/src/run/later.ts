@@ -55,6 +55,8 @@ export function jobInputChecker(jobs: ReadonlyMap<string, Pick<EnqueuedJob, "inp
 
 /** Of one action, and of one job that changes records, together with the actions that it runs. */
 export const mostJobs = 100;
+/** What follows one event, and all events of one change. */
+const [mostOfEvent, mostFollowed] = [10, 10_000];
 /** Of all inputs together, as JSON. They are in memory until the end. */
 const mostText = 8_000_000;
 const mostBytes = 16_384;
@@ -85,6 +87,22 @@ export interface Enqueued {
   readonly later: (by: Author, ...given: Parameters<ActionContext["later"]>) => void;
   readonly jobs: readonly NewJob[];
   readonly named: () => readonly ToLookUp[];
+  /** For all that follows one event. Its jobs stand behind the others, with a count of their own. */
+  readonly after: (event: Followed) => Following;
+}
+export interface Followed {
+  /** The action that runs, for the report. */
+  readonly action: string;
+  readonly event: string;
+  readonly record: string;
+  /** Whether this change changed the record. Then nobody looks it up: whoever changed it may not be able to read it. */
+  readonly isOfChange: boolean;
+  /** Whose code named the event. Its rights count when another record is looked up. */
+  readonly owner: string;
+}
+export interface Following {
+  readonly later: ActionContext["later"];
+  readonly named: () => readonly ToLookUp[];
 }
 
 interface Enqueuing {
@@ -106,20 +124,19 @@ interface Enqueuing {
 /** For one try. The next one begins with an empty list, so a job is never there twice. */
 export function enqueuedBy(
   world: Pick<World, "checkJob" | "findJob" | "report">,
-  { asking, request, from, most, ...own }: Enqueuing,
+  { asking, request, from, most, ...whoever }: Enqueuing,
 ): Enqueued {
   const { checkJob, findJob } = world;
   // A job hands on who caused it, and never its role: nobody has given that to the next one.
-  const { asker, secret } = { secret: undefined, ...(from?.job.startedBy ?? own) };
+  const { asker, secret } = { secret: undefined, ...(from?.job.startedBy ?? whoever) };
   const jobs: NewJob[] = [];
-  const named: (() => readonly ToLookUp[])[] = [];
   const links = from && linksAfter(from.chain, from.name);
   /** What a job gets because another one starts it. A second one of the same name can change the first. */
-  const linked = (by: string, name: string): Pick<NewJob, "chain" | "upTo"> => {
+  const linked = (by: string, name: string, isOwn: boolean): Pick<NewJob, "chain" | "upTo"> => {
     if (from === undefined || links === undefined) {
       return {};
     }
-    const chain = links.next(name, by === from.name, jobs.length) ?? refuseChain(world, by, from.chain, name);
+    const chain = links.next(name, isOwn, jobs.length) ?? refuseChain(world, by, from.chain, name);
     const corrected = links.corrected();
     const before = corrected && jobs[corrected.place];
     if (corrected && before) {
@@ -129,30 +146,76 @@ export function enqueuedBy(
     return { chain, ...(upTo !== undefined && { upTo }) };
   };
   let text = 0;
+  let followed = 0;
+  /** `count` is of all that shares a limit. */
+  const enqueue = (by: Author, isOwn: boolean, count: () => void, given: Parameters<ActionContext["later"]>) => {
+    const [definition, input, options] = given;
+    const known = knownFor(by, findJob, definition);
+    refuseForNobody(known, asker, secret);
+    const after = secondsIn(options, safeValue(known.name));
+    const checked = checkedInput(checkJob, known, input);
+    count();
+    text += JSON.stringify(checked.input).length;
+    if (text > mostText) {
+      throw new RangeError(`The inputs of all jobs together have more than ${mostText} characters as JSON.`);
+    }
+    jobs.push({
+      ...{ name: known.name, input: checked.input, after, asker, request },
+      ...(secret !== undefined && { secret }),
+      ...linked(by.name, known.name, isOwn),
+    });
+    return { known, values: checked.values };
+  };
+  const own = listing(() => {
+    if (jobs.length - followed === most) {
+      throw new RangeError(
+        `One ${most === mostJobs ? "action" : "job"} enqueues ${most} jobs at most, with all that it calls.`,
+      );
+    }
+  });
   return {
     jobs,
-    named: () => named.flatMap((records) => records()),
-    later(by, definition, given, options) {
-      const known = knownFor(by, findJob, definition);
-      refuseForNobody(known, asker, secret);
-      const after = secondsIn(options, safeValue(known.name));
-      const { values, input } = checkedInput(checkJob, known, given);
-      if (jobs.length === most) {
-        throw new RangeError(
-          `One ${most === mostJobs ? "action" : "job"} enqueues ${most} jobs at most, with all that it calls.`,
-        );
-      }
-      text += JSON.stringify(input).length;
-      if (text > mostText) {
-        throw new RangeError(`The inputs of all jobs together have more than ${mostText} characters as JSON.`);
-      }
-      jobs.push({
-        ...{ name: known.name, input, after, asker, request },
-        ...(secret !== undefined && { secret }),
-        ...linked(by.name, known.name),
+    named: own.named,
+    later(by, ...given) {
+      const { known, values } = enqueue(by, by.name === from?.name, own.count, given);
+      own.add(known, () => recordsIn(by, known, values, asking()));
+    },
+    after({ action, event, record, isOfChange, owner }) {
+      let started = 0;
+      const { named, count, add } = listing(() => {
+        if (started === mostOfEvent) {
+          throw new RangeError(`${event} is followed by ${mostOfEvent} jobs at most, with all that follows it.`);
+        }
+        if (followed === mostFollowed) {
+          throw new RangeError(`One change is followed by ${mostFollowed} jobs at most.`);
+        }
+        started += 1;
+        followed += 1;
       });
+      return {
+        named,
+        later(...given) {
+          const { known, values } = enqueue({ name: action, owner: "app" }, false, count, given);
+          add(known, () =>
+            recordsIn({ name: action, owner }, known, values, asking()).filter(
+              (one) => !isOfChange || one.record.id !== record,
+            ),
+          );
+        },
+      };
+    },
+  };
+}
+
+/** The records that some jobs name. Those without a role of their own run for whoever asked, so nobody has to look. */
+function listing(count: () => void) {
+  const named: (() => readonly ToLookUp[])[] = [];
+  return {
+    count,
+    named: () => named.flatMap((records) => records()),
+    add(known: KnownJob, records: () => readonly ToLookUp[]) {
       if (jobHasRole(known)) {
-        named.push(() => recordsIn(by, known, values, asking()));
+        named.push(records);
       }
     },
   };

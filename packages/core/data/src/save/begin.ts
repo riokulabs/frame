@@ -11,6 +11,7 @@ import { create } from "./create.ts";
 import { eventsOf, mostEvents } from "./events.ts";
 import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
+import { happenedIn } from "./happened.ts";
 import { writeJobs } from "./jobs.ts";
 import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf } from "./lock.ts";
@@ -141,7 +142,7 @@ export function savesOf(
         [...written.values()].flatMap((one) =>
           changeFor(access, readers, one, loadedBy.has(`${one.record.id} ${JSON.stringify(readers)}`)),
         ),
-      async end(events, jobs = []) {
+      async end(events, jobs = [], follow) {
         end();
         checkMany();
         await finals.check();
@@ -150,6 +151,7 @@ export function savesOf(
           throw new RangeError(`One action names ${mostEvents} events at most, with those of its steps.`);
         }
         const told = await eventsOf(place, { bearers: bearersOf, runs }, [...moved, ...events]);
+        await follow?.(happenedIn(model, runs, told, parts));
         if (runs.length + told.length > 0) {
           await writeHistory(session, head, parts, runs, told);
         }

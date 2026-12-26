@@ -15,6 +15,7 @@ import { splitName } from "../catalog/catalog.ts";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { type Beforehand, reasonOf } from "./beforehand.ts";
+import type { Follows } from "./follow.ts";
 import { checkHooks, type HookProblem, type HookRounds, type RestingHook } from "./hook-order.ts";
 import { type JobStarts, type StartingJob, startsOf } from "./job-starts.ts";
 import { type JobInputs, jobFinder, jobInputChecker } from "./later.ts";
@@ -96,6 +97,8 @@ export interface RunnerOptions {
   readonly rounds?: readonly CodeRounds[];
   /** Those that an action can enqueue. */
   readonly jobs?: JobInputs;
+  /** What of the app follows an event. */
+  readonly follows?: Follows;
   /** Called when a change was saved with a job that is due at once. */
   readonly onJobDue?: () => void;
   /** What `ctx.use` finds. Without it, the app has no services. */

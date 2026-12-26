@@ -2,7 +2,7 @@
 import { randomBytes, randomUUIDv7 } from "node:crypto";
 import type { Principal } from "@unpublished/access";
 import type { CatalogAction, Refusal } from "@unpublished/contracts";
-import { type Attempt, type Emitted, mostEvents } from "@unpublished/data";
+import { type Attempt, type Emitted, type Happened, mostEvents } from "@unpublished/data";
 import {
   type ActionAnswer,
   type ActionFailure,
@@ -16,6 +16,7 @@ import {
 } from "./answer.ts";
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
 import { chainOf, reportTooMany } from "./chain.ts";
+import { startFollowing } from "./follow.ts";
 import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
 import { enqueuedBy, mostJobs, refuseHidden } from "./later.ts";
 import {
@@ -354,13 +355,10 @@ function tries(
       }
       events.push(event);
     };
-    const {
-      later,
-      jobs,
-      named: ofJobs,
-    } = enqueuedBy(world, {
+    const enqueued = enqueuedBy(world, {
       ...{ asker, asking: () => asking, secret: request.secret, request: number, from, most: mostJobs },
     });
+    const { later, jobs } = enqueued;
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
@@ -375,9 +373,14 @@ function tries(
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
-      await refuseHidden(world, save, ofJobs(), { found: sent, isJob: job !== undefined });
-      dueJobs.count = jobs.filter(({ after }) => after === 0).length;
-      await save.end(events, jobs).catch((error: unknown) => {
+      const ofRequest = { found: sent, isJob: job !== undefined };
+      await refuseHidden(world, save, enqueued.named(), ofRequest);
+      const follow = async (happened: readonly Happened[]) => {
+        const named = startFollowing({ world, action, now }, happened, enqueued);
+        await refuseHidden(world, save, named, ofRequest);
+        dueJobs.count = jobs.filter(({ after }) => after === 0).length;
+      };
+      await save.end(events, jobs, follow).catch((error: unknown) => {
         if (reportTooMany(world, action, error, job?.upTo)) {
           throw new Ended(refused(error.code, error.message));
         }

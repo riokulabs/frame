@@ -32,6 +32,7 @@ export interface Defined {
     | "action"
     | "hook"
     | "job"
+    | "on"
     | "route"
     | "around"
     | "extend"

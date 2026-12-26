@@ -8,6 +8,7 @@ import {
   type ChangePart,
   type CommitHead,
   DataError,
+  type Happened,
   type NamedRecord,
   type NewJob,
   type PartAccess,
@@ -63,6 +64,8 @@ export interface MemoryOptions {
   readonly refuseOn?: (id: string, action: NonNullable<NamedRecord["action"]>) => DataError | undefined;
   /** Gives the error for how the records are at the end. */
   readonly refuseEnd?: () => DataError | undefined;
+  /** What the change tells of its records at the end. Without it: nothing. */
+  readonly happened?: readonly Happened[];
   /** Whether these may read the record, as it is now. */
   readonly shows?: (readers: readonly Principal[], values: RecordValues) => boolean;
   /** Whether these may read this field of it. */
@@ -250,11 +253,12 @@ function saveIn(
     },
     missing: async (named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
     changed,
-    async end(_, jobs = []) {
+    async end(_, jobs = [], follow) {
       const refusal = options.refuseEnd?.();
       if (refusal !== undefined) {
         throw refusal;
       }
+      await follow?.(options.happened ?? []);
       enqueued.push(...jobs);
     },
   };

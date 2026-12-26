@@ -1,6 +1,7 @@
 // What `actions` gets from this package to save records (RFC 24), and what the rest of it may use from this folder.
 import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
+import type { Happened } from "./happened.ts";
 
 export { DataError, notYet } from "../error.ts";
 export {
@@ -21,6 +22,7 @@ export { restrictedIn } from "./current.ts";
 export { mostEvents } from "./events.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
+export type { Happened } from "./happened.ts";
 export { endJob, mostOfOneRequest, writeJobs } from "./jobs.ts";
 export { isReadable, loadedWithLinks } from "./links.ts";
 export { loadedFor } from "./loaded.ts";
@@ -150,8 +152,15 @@ export interface Save {
   missing(named: readonly NamedRecord[]): Promise<readonly number[]>;
   /** Only the records and fields that each reader may read, and never a secret. */
   changed(readers: readonly Principal[]): readonly Change[];
-  /** Step 11 of RFC 23. */
-  end(events: readonly Emitted[], jobs?: readonly NewJob[]): Promise<void>;
+  /**
+   * Step 11 of RFC 23. `follow` is called once all is checked and before anything of it is written. It can add to `jobs`, and
+   * what it throws ends the action.
+   */
+  end(
+    events: readonly Emitted[],
+    jobs?: readonly NewJob[],
+    follow?: (happened: readonly Happened[]) => Promise<void>,
+  ): Promise<void>;
 }
 
 export interface RequestKey {

@@ -34,6 +34,8 @@ export {
   type CodeRounds,
   checkHooks,
   type EndWithStarts,
+  type FollowCode,
+  type Follows,
   HiddenFromJob,
   type HookProblem,
   type JobInputs,
