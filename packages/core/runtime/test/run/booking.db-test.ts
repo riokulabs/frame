@@ -1,6 +1,6 @@
 // One tent for one booking in a running app: what somebody hears who asks for a tent that is taken, hidden or not there.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUIDv7 } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
@@ -10,7 +10,12 @@ import { ana, kim, started, tom } from "../support/app-with-rest.ts";
 const usual = { personal: false } as const;
 const files = {
   "app.config.json": {
-    ...{ app: "helpdesk", plugins: ["@unpublished/edge-rest", "desk"], mayWrite: { desk: ["booking"] } },
+    ...{
+      app: "helpdesk",
+      plugins: ["@unpublished/edge-rest", "desk"],
+      mayUse: { desk: ["tent.read"] },
+      mayWrite: { desk: ["booking"] },
+    },
   },
   "schema/tent.json": {
     ...{ format: 1, id: "col_tent", name: "tent", plural: "tents", scope: "workspace" },
@@ -25,8 +30,8 @@ const files = {
       {
         ...{ id: "fld_bk_status", name: "status", type: "state", initial: "open", ...usual },
         states: [
-          { id: "st_open", name: "open", category: "active" },
-          { id: "st_off", name: "off", category: "canceled" },
+          { id: "st_bk_open", name: "open", category: "active" },
+          { id: "st_bk_off", name: "off", category: "canceled" },
         ],
         transitions: [
           { action: "cancel", from: ["open"], to: "off" },
@@ -39,7 +44,7 @@ const files = {
   // Kim sees only tents that she has made, and may change every booking. Tom may not book.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const booking = ["create", "read", "update", "delete", "restore", "cancel", "reopen"].map((verb) => allow("booking." + verb));
-    const orders = ["booking.order", "booking.promise", "desk.quick"].map((name) => allow(name));
+    const orders = ["booking.order", "booking.promise", "desk.note.quick"].map((name) => allow(name));
     export const lead = defineRole("lead", { grants: [allow(["tent.create", "tent.read"]), ...booking, ...orders] });
     export const clerk = defineRole("clerk", { grants: [...booking, ...orders, allow("tent.read", {
       where: ({ record, principal }) => record.createdBy.eq(principal.member) })] });
@@ -57,13 +62,18 @@ const files = {
       } });`,
   "node_modules/desk/package.json": { type: "module" },
   "node_modules/desk/plugin.manifest.json": {
-    ...{ format: 1, key: "desk", module: "./index.js" },
-    routes: [{ name: "POST /desk/bookings", action: "desk.quick", writes: ["booking"] }],
+    ...{ format: 1, key: "desk", module: "./index.js", schema: ["desk.note"] },
+    runsAs: { role: "desk.system", grants: ["tent.read"] },
+    routes: [{ name: "POST /desk/bookings", action: "desk.note.quick", writes: ["booking"] }],
   },
-  "node_modules/desk/index.js": `import { definePlugin, route, unchecked } from "@unpublished/sdk";
+  "node_modules/desk/schema/note.json": {
+    ...{ format: 1, id: "col_note", name: "desk.note", plural: "notes", scope: "workspace" },
+    fields: [{ id: "fld_note_text", name: "text", type: "string", ...usual }],
+  },
+  "node_modules/desk/index.js": `import { definePlugin, route, string } from "@unpublished/sdk";
     export default definePlugin({ key: "desk", contributes: [route("POST /desk/bookings", {
-      action: "desk.quick", writes: ["booking"], body: unchecked(),
-      handle: async ({ body, data }) => { await data.booking.create(body); return []; } })] });`,
+      action: "desk.note.quick", writes: ["booking"], body: { tent: string(), start: string(), end: string() },
+      handle: async ({ body: { tent, ...period }, data }) => { await data.booking.create({ tent, period }); return []; } })] });`,
 };
 
 /** From and to an hour of one day. */
@@ -119,7 +129,7 @@ test("(S) taken is said with the fields that were sent, over each way that an ap
   ]);
   const order = { tent: lodge, ...hours(9, 11) };
   assert.deepEqual(await ask("POST", "/api/v1/bookings/order", order), [409, "allocation.taken", ["tent"]]);
-  assert.deepEqual(await ask("POST", "/desk/bookings", { tent: lodge, period: hours(9, 11) }), taken);
+  assert.deepEqual(await ask("POST", "/desk/bookings", order), [409, "allocation.taken", ["tent"]]);
   assert.deepEqual(await count(), [2, 2]);
 
   // A job that finds the tent taken has failed at once: it would hear the same in its next try.
@@ -149,9 +159,9 @@ test("(S) taken is said with the fields that were sent, over each way that an ap
 
 test("(S) a tent that is hidden, of another company or not there gives one answer, taken or free", async (t) => {
   const { ask, tent, book, count, database, workspace } = await desk(t);
-  const [free, busy, foreign, foreignBusy] = [await tent(), await tent(), randomUUID(), randomUUID()];
+  const [free, busy, foreign, foreignBusy] = [await tent(), await tent(), randomUUIDv7(), randomUUIDv7()];
   const booking = await book(busy, 8, 10);
-  const other = randomUUID();
+  const other = randomUUIDv7();
   await database.transaction(other, async ({ build, run }) => {
     const now = stored("datetime", "2026-12-26T10:00:00.000Z");
     for (const id of [foreign, foreignBusy]) {
@@ -161,10 +171,10 @@ test("(S) a tent that is hidden, of another company or not there gives one answe
       );
       await run(build.insertInto("tent").values({ workspace_id: other, id, ...always, name: "Lodge" }));
     }
-    const row = { workspace_id: other, record: randomUUID(), entry: "app.tak_tent", thing: foreignBusy };
+    const row = { workspace_id: other, record: randomUUIDv7(), entry: "app.tak_tent", thing: foreignBusy };
     await run(build.insertInto("sys_taken").values({ ...row, starts_at: null, ends_at: null }));
   });
-  const nobodys = await book(randomUUID(), 8, 10, kim);
+  const nobodys = await book(randomUUIDv7(), 8, 10, kim);
   assert.deepEqual(nobodys.slice(0, 2), [404, "data.not_found"]);
   for (const one of [free, busy, foreign, foreignBusy]) {
     assert.deepEqual(await book(one, 8, 10, kim), nobodys);
