@@ -65,6 +65,8 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 18. Each link that was emptied gives one row in `sys_trash_link`: the record that lost it, the field, the target, and the version after that.
 19. The history has an entry of the kind `delete` for each deleted record, and one of the kind `update` for each that lost a link. Both raise the version. The first has no values: they are in the trash, with the version after the deletion.
 20. Records leave their tables in such an order that none is removed while another one points to it. In a circle, a relation that may be empty is emptied first, without an entry. The trash has its value. They come back in the opposite order. In a circle, such a relation is empty at first and is filled once its target is there, also without an entry.
+    - **A circle in which no relation may be empty is refused** with `data.in_use`, which names the collection of the first of these records by collection and ID, before anything is written. Whoever wants to delete them lets one of them point to another record first. Such a circle is rare: nobody can create it, because each record needs one that is there already. It is left when a relation was made `required` later.
+    - A record that points to itself is no such circle: it leaves its table alone, also if the relation is required.
 
 ### Restoring
 
@@ -207,7 +209,7 @@ packages/core/data/src/
 
 | Code                        | When                                                              | What the caller can do                              |
 | --------------------------- | ----------------------------------------------------------------- | --------------------------------------------------- |
-| `data.in_use`               | Rule 1                                                            | Move or delete the records of that collection first |
+| `data.in_use`               | Rules 1 and 20                                                    | Move or delete the records of that collection first |
 | `data.conflict`             | Rules 26 and 27                                                   | Free the value, or restore the other record first   |
 | `data.not_found`            | Rules 21, 22 and 30                                               | Nothing: it is not there for them                   |
 | `access.denied`             | Rules 10, 13, 22 and 23                                           | Ask for the right to the named collection           |
@@ -288,3 +290,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 - 2026-12-23, rule 31: an entry can get more parts later.
 - 2026-12-24, by S-089: the cause `sign_up`, and an entry without `by`.
 - 2026-12-26, rule 7: in code, a record that somebody changed after the code read it is not deleted. Routes and services made it common to look at a record first and then decide.
+- 2026-12-26, rule 20: what a circle answers in which no relation may be empty.
