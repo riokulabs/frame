@@ -10,13 +10,13 @@ const isHeld = "workspace_id = ? AND id = ? AND state = 'running' AND token = ?"
  * Gives those that are no longer ours. One whose row is locked is just being saved by this process, and its end is part of
  * that. It is passed over: waiting for it would hold up all others, and after 3 seconds none of them would be kept.
  */
-export async function keepJobs({ send, words }: Table, jobs: readonly HeldJob[]): Promise<HeldJob[]> {
+export async function keepJobs(table: Table, jobs: readonly HeldJob[]): Promise<HeldJob[]> {
   if (jobs.length === 0) {
     return [];
   }
+  const { send, words } = table;
   const held = `(${jobs.map(() => `(${isHeld})`).join(" OR ")})`;
   const values = jobs.flatMap(({ workspaceId, id, token }) => [workspaceId, id, token]);
-  const table = { send, words };
   const free = await send(
     `SELECT workspace_id, id FROM sys_job ${words.byId} WHERE ${held} FOR UPDATE SKIP LOCKED`,
     values,

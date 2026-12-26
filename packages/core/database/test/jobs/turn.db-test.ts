@@ -142,7 +142,8 @@ for (const engine of engines) {
     const names = (kind: string) =>
       used.filter(([text]) => text?.startsWith(kind)).map(([, key, all]) => `${key} ${all}`);
     const [byWorkspace, byTime] = ["sys_ix_sys_job_a83f449941 some", "sys_ix_sys_job_10bc115a05 some"];
-    assert.deepEqual(names("SELECT"), [byWorkspace, byWorkspace, byTime, byTime, "PRIMARY some"]);
+    // The last two are of the sign of life: those whose row is free, and then those that are still there.
+    assert.deepEqual(names("SELECT"), [byWorkspace, byWorkspace, byTime, byTime, "PRIMARY some", "PRIMARY some"]);
     assert.deepEqual(names("UPDATE"), Array(5).fill("PRIMARY some"));
     assert.deepEqual(names("DELETE"), ["PRIMARY some"]);
   });
