@@ -58,12 +58,12 @@ APP__CORE__ALLOW_INSIDE=["erp.internal:8443"]
 
 ### What stops a start in production
 
-5. After the settings were checked and before any code of a plugin is loaded, `isSafe` looks at rules 6 and 7. All that it finds comes in one run, together with the problems of the settings (RFC 10 rule 40), each as `security.unsafe_start`. One setting gives one problem at most, for the first fault in the order of the rule.
+5. After the settings were checked and before any code of a plugin is loaded, `isSafe` looks at rules 6, 7 and 29. All that it finds comes in one run, together with the problems of the settings (RFC 10 rule 40), each as `security.unsafe_start`. One setting gives one problem at most, for the first fault in the order of the rule.
 6. `core.appKey` is the secret from which the app makes its keys (RFC 27 rule 25). It is at fault if it is absent, has fewer than 32 bytes, or has `example-` anywhere in it. Docker, for example, keeps the quotation marks of a file with settings, and then the key begins with one. That holds for every app, also one without a collection. Only this rule looks at the length, although the table of settings names it: a short key gives no `settings.invalid_value`.
 7. `core.publicUrl` is at fault if it is absent or does not begin with `https://`. It is a new setting: the address at which people reach the app, with a host and perhaps a port, without a name, password, path, question or fragment. Another form gives `settings.invalid_value`.
 8. Every key in our guides, examples and templates begins with `example-`, and what follows has fewer than 32 bytes. So it does not start either if somebody takes `example-` away. A test reads them all and fails for one that is different. So no list of known keys has to be kept.
 9. No value stands in a problem, also not its length.
-10. The command `check --all` (RFC 26) gives the same problems without a start.
+10. The command `check --all` (RFC 26) gives the same problems without a start. It is not built yet, so until then only the start gives them.
 
 ### In development
 
@@ -101,6 +101,15 @@ APP__CORE__ALLOW_INSIDE=["erp.internal:8443"]
 27. The warnings of RFC 20 rule 47, and that of rule 12 here, are given at each start in both modes. In production they are entries of the log, and the state has their codes. They do not stop the app.
 28. The state is not a `problem` because of a warning or an allowed risk.
 
+### A file of a developer on a server
+
+29. In production, `core.signUp` as `true`, and `core.signUpRole` with any value, are each at fault if they come from a file that says `development` itself: `.env`, or the file of `APP_SETTINGS_FILE`. Such a file was written for the computer of a developer and came along, for example into an image. Strangers would get in without anybody having decided it.
+    - The word in the file counts, also if a variable has overridden it.
+    - A setting from a variable is not at fault, and neither is one from a file without the word or with another one. Many people keep the real settings of their server in `.env`.
+    - A run that only changes the tables does not look at this rule. Nobody can sign up in it, and otherwise nobody could set the server up.
+    - The problem names the file, and the variable for whoever wants the setting here.
+30. Each start in production with `core.signUp` as `true` gives the entry `security.allowed`, with `signUp` as the setting in `values`, and with the role of `core.signUpRole` if there is one. It stands there wherever the setting comes from: `docker run --env-file .env` hands all of a file over as variables, and rule 29 cannot see that.
+
 ## Tables and types
 
 No tables.
@@ -132,7 +141,7 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 
 | Code                     | When                     | `fix`                                                                  |
 | ------------------------ | ------------------------ | ---------------------------------------------------------------------- |
-| `security.unsafe_start`  | Rules 6, 7 and 11        | How to make a key, begin with `https`, or listen only on this computer |
+| `security.unsafe_start`  | Rules 6, 7, 11 and 29    | How to make a key, begin with `https`, or listen only on this computer |
 | `security.key_not_kept`  | Rule 12, a warning       | Let the app write to `.run`                                            |
 | `server.cannot_listen`   | Rule 11                  | Stop the other program, or choose another port                         |
 | `settings.invalid_value` | Rules 2, 3, 7, 20 and 21 | By RFC 10                                                              |
@@ -180,6 +189,7 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 | S-057.5 | 5 to 10  | Both faults and a wrong setting of a plugin: three problems in one run, and a plugin that writes a file when it is loaded wrote none. A key of 31 and 32 bytes, also with characters of several bytes. No output has the key                                                                                                                                                                                                                                                                         |
 | S-057.5 | 11 to 18 | A request with the cookie, without, with another `Host`, with a foreign `Origin`, with the cookie of an earlier start. Another program first at `::1`, `127.0.0.1`, `::` and `0.0.0.0`, each with the same port: the app does not start, and shows no link. Port 80 without a port, and `[::1]`. The link with each of the three names, in a browser with a page at another port. `.run/app-key` with 5 bytes, and a folder that cannot be written to. Two processes at the first start have one key |
 | S-057.6 | 20 to 26 | Each setting off and on, in `app.config.json`, with `*`, with a collection that is not there. The state and the log after two starts. The three names that do not exist                                                                                                                                                                                                                                                                                                                              |
+| S-032.5 | 29, 30   | **(S)** Both settings from `.env` and from the other file, each alone, with the word overridden, closed or set by a variable, in a file without the word or with `production`, and for changing the tables. The entry with the role                                                                                                                                                                                                                                                                  |
 | S-057.6 | 27, 28   | Encrypted and not, on this computer and another one                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 **Tried so far:** rule 11 with Node.js 26.15.1 on Linux. An app that has both addresses keeps every other program from the port, also one that wants all addresses. If one is taken, it gets `EADDRINUSE` for it. Not tried on macOS and Windows.
@@ -191,3 +201,4 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 - 2026-12-24, by RFC 54, rule 13: the link in the output for programs.
 - 2026-12-24, rule 22: `isAllowed` in development.
 - 2026-12-24, by RFC 55, rule 14: how long the link holds with `dev`.
+- 2026-12-26, rules 29 and 30: signing up that is open only because of a file of a developer. A new app lets in whoever signs up, and its `.env` could have come along into an image.
