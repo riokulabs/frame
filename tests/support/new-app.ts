@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, globSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
-import { type AddressInfo, connect, createServer } from "node:net";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { promisify } from "node:util";
 import { packAll } from "../../scripts/pack/pack-all.ts";
+import { freePort } from "../shared/free-port.ts";
 
 const root = join(import.meta.dirname, "../..");
 const run = promisify(execFile);
@@ -77,6 +78,24 @@ const settingsOf = async (app: string): Promise<Record<string, string>> =>
       .map((line) => line.split("=")),
   );
 
+/**
+ * Gives the database of the app a port that no other test has, in both files that name it. The one in them was chosen at
+ * random, so another program can sit there.
+ */
+async function moveDatabase(app: string): Promise<number> {
+  const port = await freePort();
+  for (const [file, named] of [
+    [".env", /(?<=^APP__CORE__DATABASE_PORT=)\d+$/gmu],
+    [".env.tests.json", /(?<="port": )\d+/gu],
+  ] as const) {
+    const path = join(app, file);
+    const text = await readFile(path, "utf8");
+    assert.equal(text.match(named)?.length, 1, `${file} names one port`);
+    await writeFile(path, text.replace(named, String(port)));
+  }
+  return port;
+}
+
 /** Runs in the container of the server that test:db started, as the image runs a script of its own. */
 async function inServer(script: string, variables: Record<string, string> = {}): Promise<string> {
   const { stdout: all } = await run("podman", ["ps", "--format", "{{.Names}} {{.Ports}}"]);
@@ -94,12 +113,12 @@ const asAdministrator = {
 }[engine];
 
 /**
- * What compose.yaml has the image do, on the server that is there already, and at the port that `.env` names. The test of
- * the package `cli` compares compose.yaml itself.
+ * What compose.yaml has the image do, on the server that is there already, and at a port that is free. The test of the package
+ * `cli` compares compose.yaml itself.
  */
 export async function startDatabase(t: TestContext, app: string): Promise<{ readonly remove: () => Promise<unknown> }> {
   const settings = await settingsOf(app);
-  const { APP__CORE__DATABASE_NAME: name = "", APP__CORE__DATABASE_PORT: port } = settings;
+  const { APP__CORE__DATABASE_NAME: name = "" } = settings;
   const { DATABASE_APP_PASSWORD = "", DATABASE_MIGRATION_PASSWORD = "" } = settings;
   const { DATABASE_TESTS_NAME = "", DATABASE_TESTS_PASSWORD = "" } = settings;
   const drop = {
@@ -127,8 +146,7 @@ DROP USER IF EXISTS app@'%', migrations@'%', tests@'%';`,
     real.on("error", () => {}).on("close", () => client.destroy());
     client.pipe(real).pipe(client);
   });
-  await once(line.listen(Number(port), "127.0.0.1"), "listening");
-  assert.equal((line.address() as AddressInfo).port, Number(port));
+  await once(line.listen(await moveDatabase(app), "127.0.0.1"), "listening");
   t.after(() => line.close());
   return { remove: removed };
 }
