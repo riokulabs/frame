@@ -288,6 +288,7 @@ The codes of the database become those of RFC 23: `workspace.unavailable`, `syst
 - **RFC 5 and 23:** the examples ask with `exists`. The role of the plugin has to read every record of the collection and of the one that it compares, here holds and tickets, and says so in its manifest.
 - **RFC 13 rule 18:** `restricted` is reserved.
 - **RFC 24:** `find`, `findOne`, `exists` and `totals` in `Collection`.
+- 2026-12-26, rule 46: in code, `find` and `each` take the short form of `findOne` too (#1617). The types accepted it, and a job failed when it ran.
 
 ## What we did not choose, and why
 
