@@ -242,8 +242,8 @@ const jobsBrokenOffInWords = (name: string, count: number): string =>
   warningInWords({
     code: "job.broken_off",
     where: [],
-    message: `The app stopped while ${count} of the job ${safeText(name)} still ran. ${count === 1 ? "It runs" : "They run"} again in another process.`,
-    fix: "nothing, if this is rare. Otherwise make the job shorter, or let it look at job.signal.",
+    message: `The app stopped while ${count} of the job ${safeText(name)} still ran. ${count === 1 ? "It was" : "They were"} broken off.`,
+    fix: "nothing, if this is rare: another process runs it again. Otherwise make the job shorter, or let it look at job.signal.",
   });
 const jobsNotTakenInWords = ({ code = "not known" }: ShownError): string =>
   inWords({
