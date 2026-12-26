@@ -147,7 +147,9 @@ async function stillFree({ session, history }: Restoring, lost: readonly Lost[])
   const query = build
     .selectFrom("sys_change")
     .select(["record", "version", "fields"])
-    .where("workspace_id", "=", workspaceId);
+    .where("workspace_id", "=", workspaceId)
+    // What is older than every loss says nothing.
+    .where("version", ">", Math.min(...lost.map(({ version }) => version)));
   const written = await rows(query.where("record", "in", [...new Set(lost.map(({ id }) => id))]), {
     ...{ record: "id", version: "integer", fields: "json" },
   } as const);

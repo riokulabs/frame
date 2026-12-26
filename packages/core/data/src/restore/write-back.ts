@@ -129,7 +129,7 @@ export async function writeBack({ session, tables, past }: Restoring, all: reado
   for (const { id, record, hidden } of steps.toReversed().flat()) {
     const filled = record.filled.map((one) => (isLate(id, one.field) ? { ...one, value: null } : one));
     const wide = past?.tables ?? tables;
-    const left = await stillFree(session, tableIn(wide, record.collection), hidden);
+    const left = await withoutTaken(session, tableIn(wide, record.collection), hidden);
     await writeRow(session, wide, { ...record, filled: [...filled, ...left] });
   }
   for (const { collection, id, field } of loosened) {
@@ -144,7 +144,7 @@ export async function writeBack({ session, tables, past }: Restoring, all: reado
 }
 
 /** Nobody could repair a hidden value, so one that has to be unique and is taken by now is left out. */
-async function stillFree(
+async function withoutTaken(
   { build, rows, workspaceId }: Session,
   table: Table,
   hidden: NextRecord["filled"],

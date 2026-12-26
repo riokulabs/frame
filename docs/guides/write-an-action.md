@@ -401,6 +401,8 @@ What happens to the records that point to it stands in the schema, as `onDelete`
 | `restrict` | The ticket stays: `data.in_use` names the collection of the record |
 
 - **Name what goes along too:** `writes: ["ticket", "task"]`. Otherwise, whoever calls the action needs the right `task.delete`, also if the ticket has no task.
+- **A migration in between is no problem.** A field that you removed is left out. A new one gets the value with which the migration filled the others, or else its default. If it is required and has neither, the answer is `data.conflict`, and the ticket stays in the trash.
+- **Whoever sees a ticket only because of what points to it cannot restore it.** An example is a role that may read the tickets with a task of its own. The tasks lie in the trash too, so the answer is `data.not_found`. Somebody with another right can restore it.
 - **Nobody deletes what they have not seen.** If your code read the ticket with `get`, `find`, `findOne` or `each`, and somebody else changed it since, the answer is `data.version_conflict` and nothing is deleted. Changes of your own action do not count.
 - **`exists`, `count` and `sum` do not count as reading,** and neither does what a before hook read. If you decide by one of these, read the ticket again first: `await ctx.data.ticket.get(id, { lock: true })`.
 - **500 records at most** can go in one action, with those that only lose a link.
