@@ -30,6 +30,24 @@ export const pricing = service(
 
 **Each of them has only its own names.** Whoever uses a service says nothing about how it rounds. A `load` and a rule around a route have none: let them ask a service. A name that is not there gives `action.undeclared` in an action, and nothing is saved.
 
+## Show an amount to people
+
+```ts
+const { total } = await data.invoice.get(id);
+Money.from(total).format("en"); // €120.00
+Money.from(total).format("de"); // 120,00 €
+```
+
+- **It has as many digits as the currency,** and more if the amount has more: `€0.0051`. Nothing is rounded, so round first if you want fewer.
+- **A record gives plain text,** so `Money.from` stands before it. What you have calculated has `format` already.
+- **A language that Node.js does not have is refused,** such as `"xx"`, and `"en_US"` with an underscore. Otherwise your customer would get the language of the server. If the language comes from a person, choose one that is there first:
+
+  ```ts
+  const [language = "en"] = ["de", "en", "fr"].filter((one) => one === asked);
+  ```
+
+- **The text is for reading only.** Do not compare it, save it or calculate with it: it has spaces at which no line breaks, and a later Node.js may write it in another way.
+
 ## What you may meet
 
 - **`decimal.rounding_needed`:** you want to save an amount, or search with one, that has more decimal places than the field. Nothing is rounded without a word, so round it first. A field of the type `money` has four.

@@ -5,7 +5,7 @@ import { codeOf, harborIn, mailbox, openInvoicing, tellPaid } from "./invoicing-
 
 const { fake, box, opened } = mailbox();
 const app = await openInvoicing({ fakes: [fake] });
-const letter = { to: "port@example.com", text: "Thank you for paying the invoice for Harbor: 120.0000 EUR." };
+const letter = { to: "port@example.com", text: "Thank you for paying the invoice for Harbor: €120.00." };
 
 test("a paid invoice has one receipt, also if we hear of the payment twice, and a refused payment has none", async () => {
   const company = await app.workspace();
