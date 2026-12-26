@@ -26,6 +26,7 @@ import { stored } from "@unpublished/database";
 import { remove } from "../../src/delete/delete.ts";
 import { giveOut } from "../../src/give-out/give-out.ts";
 import { restore } from "../../src/restore/restore.ts";
+import { historyOf } from "../../src/run/history-of.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
 import { savesOf } from "../../src/save/save.ts";
 import { begun, idOf as idIn, model as saved } from "../save/support/desk.ts";
@@ -65,7 +66,10 @@ async function coding(t: TestContext, roles: Parameters<typeof desk>[1], own = m
     database.transaction(acme, (session) => {
       const by = { kind: "member", member: ana } as const;
       return work(
-        savesOf(options, { remove, restore, giveOut })(session, head).part({ name: "ticket.look", by }, bearers).data,
+        savesOf(options, { remove, restore, giveOut, historyOf })(session, head).part(
+          { name: "ticket.look", by },
+          bearers,
+        ).data,
       );
     });
   return { database, options, saveIn, asCode, read: makeRecordStore(database, options).read };
@@ -334,9 +338,10 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
         ...({ cause: "request", caller: "member:1" } as const),
       };
       return work(
-        savesOf(options, { remove, restore, giveOut })(session, head).part({ name: "ticket.look", by: kim }, [
-          member("all"),
-        ]).data,
+        savesOf(options, { remove, restore, giveOut, historyOf })(session, head).part(
+          { name: "ticket.look", by: kim },
+          [member("all")],
+        ).data,
       );
     });
   assert.equal((await inAction((data) => data("ticket").find({ ...question, after }))).records.length, 150);

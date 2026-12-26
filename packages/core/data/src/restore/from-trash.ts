@@ -1,10 +1,18 @@
 // Reads what stands in the trash, and whether it is there for whoever asks.
-import type { Principal } from "@unpublished/access";
+import { decide, type Principal } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
-import { type Collection, nameIn } from "@unpublished/schema";
+import { type Collection, type Field, nameIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
-import { hasCondition, isReadable, type NextRecord, type Restoring } from "../save/save.ts";
+import {
+  type AskingPast,
+  hasCondition,
+  isReadable,
+  loadedWithLinks,
+  type NextRecord,
+  type PastPlace,
+  type Restoring,
+} from "../save/save.ts";
 import { type KnownFields, knownFields, type ReadValues, valuesIn } from "./other-release.ts";
 
 /** How the rows are written that this release can read. */
@@ -119,6 +127,53 @@ export async function shownInTrash(
   }
   const known = knownFields(place, collection);
   return (await isReadable(place, bearers, lastRecord(known, row, readTrashed(known, row)))) ? row : undefined;
+}
+
+export interface DeletedPast {
+  /** The names of the fields whose past they may not read. */
+  readonly restricted: readonly string[];
+  /** As they were in the end. Absent: they are gone. */
+  readonly last?: NextRecord;
+}
+
+/**
+ * What these may read of the past of a deleted record. For 30 days, its last values decide. After that nobody can test a
+ * condition any more, so only who may read every record of the collection reads on.
+ */
+export async function pastOfDeleted(
+  place: PastPlace,
+  { collection, id, now, bearers }: AskingPast,
+): Promise<DeletedPast | "only as it is now" | undefined> {
+  const { session, access } = place;
+  const right = `${collection.name}.read`;
+  // Its entries can all be gone, so only the list of all records says for certain what this ID was.
+  if (!(await isDeleted(session, collection, id))) {
+    return undefined;
+  }
+  const hiddenBy = (mayRead: (field: Field) => boolean) =>
+    collection.fields.filter((field) => !mayRead(field)).map((field) => nameIn(collection, field));
+  const [row] = await trashed(session, "record", id);
+  if (row === undefined || row.form > knownForm || Date.parse(now) - Date.parse(row.at) > keptMs) {
+    return access.wholly(bearers, right)
+      ? { restricted: hiddenBy((field) => access.wholly(bearers, right, field)) }
+      : undefined;
+  }
+  const known = knownFields(place, collection);
+  const last = lastRecord(known, row, readTrashed(known, row));
+  if (!(await isReadable(place, bearers, last))) {
+    return undefined;
+  }
+  const rule = access.pastOf(bearers, collection);
+  const record = await loadedWithLinks(place, bearers, last, rule);
+  const mayRead = (fields: readonly Field[]) =>
+    decide({ rule, reading: "new record", record, after: "no change", fields }).ok;
+  return mayRead([]) ? { last, restricted: hiddenBy((field) => mayRead([field])) } : "only as it is now";
+}
+
+async function isDeleted({ build, rows, workspaceId }: Session, collection: Collection, id: string): Promise<boolean> {
+  const query = build.selectFrom("sys_record").select(["collection", "state"]).where("workspace_id", "=", workspaceId);
+  const [entry] = await rows(query.where("id", "=", id), { collection: "text", state: "text" });
+  return entry !== undefined && entry.state !== "live" && entry.collection === keyOf(collection);
 }
 
 /** Only for whoever may restore it: these answers tell that the record exists. */

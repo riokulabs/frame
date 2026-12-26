@@ -5,10 +5,11 @@ import { type TestContext, test } from "node:test";
 import { makeAccess, type Principal } from "@unpublished/access";
 import { allow, defineRestriction, defineRole, type Grant, type HistoryPage, type Json } from "@unpublished/contracts";
 import { collect, writeHistory } from "../../src/history/history.ts";
+import { historyOf } from "../../src/run/history-of.ts";
 import { tableIn } from "../../src/save/places.ts";
-import { collectionIn, historyOf } from "../../src/save/save.ts";
+import { collectionIn } from "../../src/save/save.ts";
+import { acme, ana, begun, birch, idOf, member, model } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
-import { acme, ana, begun, birch, idOf, member, model } from "./support/desk.ts";
 
 const now = "2026-12-26T12:00:00.000Z";
 const daysAgo = (days: number) => new Date(Date.parse(now) - days * 86_400_000).toISOString();

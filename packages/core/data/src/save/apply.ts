@@ -1,7 +1,7 @@
 // Changes the fields of a record that is there (RFC 24 rules 2 to 4, 10 to 22, 32, 35 and 56).
 import { type Access, type Decision, decide, type Principal } from "@unpublished/access";
 import type { Loaded } from "@unpublished/conditions";
-import type { Json, RecordValues, Seen } from "@unpublished/contracts";
+import type { HistoryOptions, HistoryPage, Json, RecordValues, Seen } from "@unpublished/contracts";
 import { type Collection, nameIn, plainForm } from "@unpublished/schema";
 import { notFound } from "../error.ts";
 import type { Collected, FieldChange } from "../history/history.ts";
@@ -84,6 +84,20 @@ export interface Restored {
 export type Restore = (restoring: Restoring, about: Omit<About, "move">) => Promise<Restored>;
 /** Deletes a record with what belongs to it. */
 export type Remove = (removing: Removing, about: Omit<About, "move">, seen: Seen) => Promise<Removed>;
+
+/** Where the history of a record is read. */
+export interface PastPlace extends Pick<Place, "model" | "tables" | "session"> {
+  readonly access: Pick<Access, "ruleOf" | "pastOf" | "wholly">;
+  readonly past?: StoredPast | undefined;
+}
+export interface AskingPast {
+  readonly collection: Collection;
+  readonly bearers: readonly Principal[];
+  readonly id: string;
+  readonly now: string;
+}
+/** Gives the history of a record to whoever may read it. */
+export type ReadPast = (place: PastPlace, asking: AskingPast, options?: HistoryOptions) => Promise<HistoryPage>;
 
 /** Gives the version of now. The order of the refusals is that of S-049: the first that applies is told. */
 export async function update(changing: Updating, about: About, values: RecordValues, seen: Seen): Promise<number> {

@@ -8,6 +8,7 @@ import type { Model } from "@unpublished/schema";
 import { remove } from "../../../src/delete/delete.ts";
 import { giveOut } from "../../../src/give-out/give-out.ts";
 import { restore } from "../../../src/restore/restore.ts";
+import { historyOf } from "../../../src/run/history-of.ts";
 import { type PartAccess, type StoredPast, savesOf } from "../../../src/save/save.ts";
 import { acme, ana, anaId, idOf } from "../../save/support/desk.ts";
 import { deletes, deletingFor, later } from "./deleting.ts";
@@ -63,7 +64,10 @@ export function releaseOn(release: Release) {
     own: Object.entries(own).map(([name, value]) => ({ file: `access/${name}.ts`, name, value })),
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  const save = savesOf({ model, tables, access: outcome.access, catalog, past }, { remove, restore, giveOut });
+  const save = savesOf(
+    { model, tables, access: outcome.access, catalog, past },
+    { remove, restore, giveOut, historyOf },
+  );
   let commits = 0;
   const run = <T>(
     bearers: readonly Principal[],
@@ -99,7 +103,10 @@ export function releaseOn(release: Release) {
   /** Whatever an action can do, also a transition. */
   const step = <T>(bearers: readonly Principal[], action: string, work: (part: PartAccess) => Promise<T>) =>
     run(bearers, action, (part) => work(part));
-  return { act, step, restore: bringBack };
+  /** What happened to a record, for these and at this time. */
+  const look = (bearers: readonly Principal[], collection: string, id: string, clock?: string) =>
+    run(bearers, `${collection}.update`, (part) => part.data(collection).history(id), clock);
+  return { act, step, restore: bringBack, look };
 }
 
 /** `newer` is the model of the tables, if whoever acts is of an older release. */

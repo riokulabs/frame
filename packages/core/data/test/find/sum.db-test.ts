@@ -9,6 +9,7 @@ import type { Model } from "@unpublished/schema";
 import { remove } from "../../src/delete/delete.ts";
 import { giveOut } from "../../src/give-out/give-out.ts";
 import { restore } from "../../src/restore/restore.ts";
+import { historyOf } from "../../src/run/history-of.ts";
 import { savesOf } from "../../src/save/save.ts";
 import { engine } from "../support/database.ts";
 import {
@@ -295,7 +296,7 @@ test(`${engine}: (S) each company gets its own sum, and an action also what it h
     await save(session, rowsOf([{ pieces: 30 }], 50), "sale");
     const head = { id: idOf(900), now: "2026-12-23T10:00:00.000Z", newId: () => idOf(901), action: "sale.look" };
     const by = { kind: "member", member: ana } as const;
-    const saving = savesOf(options, { remove, restore, giveOut })(session, {
+    const saving = savesOf(options, { remove, restore, giveOut, historyOf })(session, {
       ...head,
       cause: "request",
       caller: "member:1",
