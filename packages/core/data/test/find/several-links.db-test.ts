@@ -11,8 +11,10 @@ import { engine } from "../support/database.ts";
 const ids = (...numbers: number[]) => numbers.map(idOf);
 const range = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
 const numberOf = (id: unknown) => Number(String(id).slice(-12));
+const pageIn = (record: object | undefined, name: string) =>
+  (record as Record<string, unknown> | undefined)?.[name] as Pick<Page, "records" | "more">;
 const brought = (record: object | undefined, name = "devices") => {
-  const value = (record as Record<string, unknown> | undefined)?.[name] as Pick<Page, "records" | "more">;
+  const value = pageIn(record, name);
   return { found: value.records.map(({ id }) => numberOf(id)), more: value.more };
 };
 const heard = async (work: Promise<unknown>) => {
@@ -237,14 +239,14 @@ test(`${engine}: \`include\` has its own fields, order and limit, on each level 
     ],
   );
   const [mail] = records;
-  assert.deepEqual((mail?.["devices"] as Page).records[1], { id: idOf(2), version: 1, team: "red" });
+  assert.deepEqual(pageIn(mail, "devices").records[1], { id: idOf(2), version: 1, team: "red" });
   const levels = {
     from: "service",
     where: { field: "name", op: "eq", value: "web" },
     include: { parts: { include: { devices } } },
   };
   const [web] = (await ask(levels, "editor")).records;
-  assert.deepEqual(brought((web?.["parts"] as Page).records[0]), { found: [11, 2], more: true });
+  assert.deepEqual(brought(pageIn(web, "parts").records[0]), { found: [11, 2], more: true });
   // From the other side.
   const back = { "service.devices": { select: ["name"], sort: ["-name"], limit: 1 } };
   const ones = (await ask({ from: "device", sort: ["id"], include: back }, "editor")).records;
