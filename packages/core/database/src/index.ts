@@ -69,7 +69,9 @@ export {
   expand,
   type FillTask,
   fits,
+  type LookedAt,
   listFits,
+  lookAtDatabases,
   type NightlyWork,
   type NightProblem,
   newIdAt,
@@ -89,6 +91,7 @@ export {
   dueIn,
   type FailedJob,
   type FailedJobs,
+  type FailingSchedule,
   failedJobsOf,
   type MadeRuns,
   type OpenState,
@@ -102,6 +105,8 @@ export {
   type ScheduleTimes,
   scheduleStoreOf,
   schedulesIn,
+  type WorkNow,
+  workNow,
 } from "./schedules/schedules.ts";
 export {
   type Column,

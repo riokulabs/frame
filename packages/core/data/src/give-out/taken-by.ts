@@ -26,6 +26,20 @@ export interface Taken extends TakenPart {
   readonly value?: string;
 }
 
+export type CountedTogether = Pick<Taken, "thing" | "countsWith" | "value">;
+/** Only what has the same key is counted together: chairs with chairs, and never with the tables of the same room. */
+export const keyOf = ({ thing, countsWith, value = "" }: CountedTogether) => `${thing} ${countsWith} ${value}`;
+
+export const partsOf = ({ thing, during, amount, value }: Take) =>
+  [thing, during, amount, value].filter((part) => part !== undefined);
+
+/** All that says what a record takes. */
+export const fieldsOf = ({ takes = [], fields }: Collection): readonly Field[] =>
+  fields.filter(
+    ({ owner, id, type }) =>
+      type === "state" || takes.some((take) => partsOf(take).some((one) => one.owner === owner && one.id === id)),
+  );
+
 /** `filled` has every field that the collection knows. A deleted record takes nothing, and is not asked for here. */
 export function takenBy(
   { owner, takes = [], fields }: Collection,
@@ -36,7 +50,12 @@ export function takenBy(
   // Each option of an enum is what it is: an app may have `vip` and `VIP`.
   const seatIn: ValueIn = (ref) => {
     const value = valueIn(ref);
-    return typeof value === "string" && filledIn(ref)?.field.type === "string" ? fold(value) : value;
+    if (typeof value !== "string" || filledIn(ref)?.field.type !== "string") {
+      return value;
+    }
+    // No new text has white space around it, but one from before the field was given out can.
+    const text = fold(value.trim());
+    return text === "" ? null : text;
   };
   const isCanceled = fields.some((field) => {
     const value = field.type === "state" ? valueIn(field) : null;

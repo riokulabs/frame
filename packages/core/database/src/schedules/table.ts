@@ -30,10 +30,13 @@ export interface ScheduleRow extends PlannedSchedule {
   readonly began?: number | undefined;
   /** How many times were left out since that run was made. */
   readonly leftOut: number;
+  /** Since when no run was done, if the one before the last had failed, and the code of that one. */
+  readonly failedSince?: number | undefined;
+  readonly failedCode?: string | undefined;
 }
 
-const moments = ["next", "gone_at", "latest", "due_first", "due_last", "began"] as const;
-const names = ["workspace_id", "name", "says", ...moments, "run", "left_out"] as const;
+const moments = ["next", "gone_at", "latest", "due_first", "due_last", "began", "failed_since"] as const;
+const names = ["workspace_id", "name", "says", ...moments, "run", "left_out", "failed_code"] as const;
 /** One of them is a word of its own for MariaDB. */
 const column = (engine: Engine, name: string) => (engine === "postgres" ? name : `\`${name}\``);
 
@@ -41,6 +44,9 @@ const inMs: Readonly<Record<Engine, (moment: string) => string>> = {
   postgres: (moment) => `CAST(EXTRACT(EPOCH FROM ${moment}) * 1000 AS bigint)`,
   mariadb: (moment) => `TIMESTAMPDIFF(MICROSECOND, '1970-01-01', ${moment}) DIV 1000`,
 };
+
+/** In milliseconds since 1970. */
+export const momentIn = (engine: Engine, column: string) => inMs[engine](column);
 
 export function momentText(engine: Engine, moment: number): string {
   const text = new Date(moment).toISOString();
@@ -61,7 +67,7 @@ export async function lockedRows(
 ): Promise<ScheduleRow[]> {
   const own = (name: string) => column(engine, name);
   const columns = [
-    ...["workspace_id", "name", "says", "run", "left_out"].map(own),
+    ...["workspace_id", "name", "says", "run", "left_out", "failed_code"].map(own),
     ...moments.map((name) => `${inMs[engine](own(name))} AS ${own(name)}`),
   ];
   const { rows } = await send(`SELECT ${columns.join(", ")} FROM sys_schedule WHERE ${rest}`, values);
@@ -72,11 +78,13 @@ export async function lockedRows(
       ...{ next: Number(row["next"]), goneAt: moment("gone_at"), latest: moment("latest") },
       ...{ dueFirst: moment("due_first"), dueLast: moment("due_last"), began: moment("began") },
       ...{ run: row["run"] === null ? undefined : String(row["run"]), leftOut: Number(row["left_out"]) },
+      failedSince: moment("failed_since"),
+      failedCode: row["failed_code"] === null ? undefined : String(row["failed_code"]),
     };
   });
 }
 
-/** For one statement. Both servers take 60,000 values, and a row has eleven. */
+/** For one statement. Both servers take 60,000 values, and a row has thirteen. */
 const mostRows = 1_000;
 
 /** `whole` replaces what is there, which has to be locked. `missing` leaves a row that is there as it is. */
@@ -105,8 +113,8 @@ export async function writeRows(
       return "?";
     };
     const written = rows.slice(from, from + mostRows).map((row) => {
-      const at = [row.next, row.goneAt, row.latest, row.dueFirst, row.dueLast, row.began].map(moment);
-      return `(${[row.workspaceId, row.name, row.says, ...at, row.run, row.leftOut].map(place).join(", ")})`;
+      const at = [row.next, row.goneAt, row.latest, row.dueFirst, row.dueLast, row.began, row.failedSince].map(moment);
+      return `(${[row.workspaceId, row.name, row.says, ...at, row.run, row.leftOut, row.failedCode].map(place).join(", ")})`;
     });
     await send(
       `INSERT INTO sys_schedule (${names.map((name) => column(engine, name)).join(", ")}) VALUES ${written.join(", ")} ` +

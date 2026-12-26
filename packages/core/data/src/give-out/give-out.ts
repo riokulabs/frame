@@ -1,13 +1,16 @@
 // Gives a thing to one booking at a time, at the end of an action, for all records that it changed. No way of saving goes
 // around it: it begins with the list of changes from which the history is made.
 import { stored } from "@unpublished/database";
-import type { Collection, Field, Take } from "@unpublished/schema";
+import type { Collection, Field } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import type { RecordChange } from "../history/history.ts";
 import { type CommitHead, type Place, tableIn, valuesOf } from "../save/save.ts";
-import { inGroups } from "../statement-size.ts";
 import { type Asking, mostAtOnce } from "./most-at-once.ts";
-import { type Taken, type TakenPart, takenBy } from "./taken-by.ts";
+import { type CountedTogether, fieldsOf, keyOf, partsOf, type Taken, type TakenPart, takenBy } from "./taken-by.ts";
+import { columns, partOf, shape, takenBefore, writeTaken } from "./taken-rows.ts";
+
+export { givenOutTwice } from "./given-out-twice.ts";
+export { takeAnew } from "./take-anew.ts";
 
 type Giving = Pick<Place, "model" | "tables" | "session">;
 interface Changed {
@@ -25,9 +28,8 @@ interface Wanting extends Asking {
   readonly before: readonly Taken[];
   readonly now: readonly Taken[];
 }
-type Counted = Pick<Taken, "thing" | "countsWith" | "value">;
 /** One thing, or one kind of what is in it, with each changed record that took of it before or takes of it now. */
-interface Wanted extends Counted {
+interface Wanted extends CountedTogether {
   readonly by: readonly Wanting[];
 }
 
@@ -71,7 +73,7 @@ export async function giveOut(
     waits?.(false);
     checkFree(wanted, await othersOf(place, wanted), await numbersOf(place, wanted));
   }
-  await writeTaken(place, looked);
+  await writeTaken(place.session, looked);
 }
 
 /** Those that are new, gone or back, or of which something changed that says what they take. */
@@ -91,9 +93,6 @@ function lookedAt({ model }: Giving, runs: readonly RecordChange[]): readonly Ch
   });
 }
 
-const partsOf = ({ thing, during, amount, value }: Take) =>
-  [thing, during, amount, value].filter((part) => part !== undefined);
-
 function saysWhatIsTaken(
   { takes = [], fields }: Collection,
   { field: changed, old, now }: RecordChange["fields"][number],
@@ -109,7 +108,7 @@ function saysWhatIsTaken(
 
 async function lookAt(place: Giving, at: string, changed: readonly Changed[]): Promise<readonly Looked[]> {
   const before = await takenBefore(
-    place,
+    place.session,
     changed.filter(({ runs }) => runs[0]?.kind !== "create").map(({ id }) => id),
   );
   const now = new Map<string, readonly Taken[]>();
@@ -131,54 +130,6 @@ async function lookAt(place: Giving, at: string, changed: readonly Changed[]): P
 const isBack = ({ runs }: Changed) =>
   runs.some(({ kind }) => kind === "restore") || runs.every(({ isLinkedAgain }) => isLinkedAgain === true);
 
-const fieldsOf = ({ takes = [], fields }: Collection): readonly Field[] =>
-  fields.filter(
-    ({ owner, id, type }) =>
-      type === "state" || takes.some((take) => partsOf(take).some((one) => one.owner === owner && one.id === id)),
-  );
-
-async function takenBefore(
-  { session }: Giving,
-  ids: readonly string[],
-): Promise<ReadonlyMap<string, readonly Taken[]>> {
-  if (ids.length === 0) {
-    return new Map();
-  }
-  const { build, rows, workspaceId } = session;
-  const query = build
-    .selectFrom("sys_taken")
-    .select(["record", "entry", ...columns])
-    .where("workspace_id", "=", workspaceId);
-  const found = await rows(query.where("record", "in", ids), {
-    ...{ record: "id", entry: "text", ...shape },
-  });
-  const all = found.map((row) => ({
-    record: String(row.record),
-    taken: { entry: String(row.entry), ...partOf(row) },
-  }));
-  return new Map([...Map.groupBy(all, ({ record }) => record)].map(([id, own]) => [id, own.map(({ taken }) => taken)]));
-}
-
-const columns = ["thing", "counts_with", "value", "amount", "starts_at", "ends_at"] as const;
-const shape = {
-  thing: "id",
-  counts_with: "text",
-  value: "text",
-  amount: "integer",
-  starts_at: "datetime",
-  ends_at: "datetime",
-} as const;
-
-function partOf(row: Readonly<Record<keyof typeof shape, unknown>>): Omit<Taken, "entry"> {
-  const { starts_at: from, ends_at: to } = row;
-  return {
-    ...{ thing: String(row.thing), countsWith: String(row.counts_with), amount: Number(row.amount) },
-    ...(row.value !== null && { value: String(row.value) }),
-    ...(from !== null && { startsAt: String(from) }),
-    ...(to !== null && { endsAt: String(to) }),
-  };
-}
-
 async function removeOld({ session }: Giving, looked: readonly Looked[]): Promise<void> {
   const ids = looked.filter(({ before }) => before.length > 0).map(({ id }) => id);
   if (ids.length > 0) {
@@ -187,11 +138,8 @@ async function removeOld({ session }: Giving, looked: readonly Looked[]): Promis
   }
 }
 
-/** Only what has the same key is counted together: chairs with chairs, and never with the tables of the same room. */
-const keyOf = ({ thing, countsWith, value = "" }: Counted) => `${thing} ${countsWith} ${value}`;
-
 function wantedIn(looked: readonly Looked[]): readonly Wanted[] {
-  const each = looked.flatMap((record): readonly (Wanting & Counted)[] => {
+  const each = looked.flatMap((record): readonly (Wanting & CountedTogether)[] => {
     const { before, now, restoredAt } = record;
     const kinds = new Map([...before, ...now].map((one) => [keyOf(one), one]));
     return [...kinds].map(([key, { thing, countsWith, value }]) => ({
@@ -321,18 +269,4 @@ function namesOf({ takes = [], fields }: Collection, entry: string): readonly st
   const take = takes.find(({ id }) => id === entry);
   const parts = take === undefined ? [] : partsOf(take);
   return parts.flatMap(({ owner, id }) => fields.find((one) => one.owner === owner && one.id === id)?.name ?? []);
-}
-
-async function writeTaken({ session }: Giving, looked: readonly Looked[]): Promise<void> {
-  const moment = (value: string | undefined) => (value === undefined ? null : stored("datetime", value));
-  const rows = looked.flatMap(({ id: record, collection: { owner }, now }) =>
-    now.map((one) => ({ record, ...one, entry: `${owner}.${one.entry}` })),
-  );
-  for (const group of inGroups(rows, (row) => row)) {
-    const values = group.map(({ record, entry, thing, countsWith, value = null, amount, startsAt, endsAt }) => ({
-      ...{ workspace_id: session.workspaceId, record, entry, thing, counts_with: countsWith, value, amount },
-      ...{ starts_at: moment(startsAt), ends_at: moment(endsAt) },
-    }));
-    await session.run(session.build.insertInto("sys_taken").values(values));
-  }
 }

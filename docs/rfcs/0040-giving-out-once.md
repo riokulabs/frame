@@ -97,12 +97,15 @@ The first takes `chairs` out of the `size` that the pool has. The second takes o
 29. A new entry is a change in the migration. So is one that goes. An entry whose `thing`, `during`, `of`, `amount` or `value` names another field than before gives `migration.unsupported_change`: it needs a new `id`. Another `after` counts for what is given out from then on. A field in `value` takes no fill value (`migration.invalid_fill`): all records without one would get the same.
 
     If a `state` field of a collection with `takes` gets a state from the category `canceled` into another one, or the other way round, that is a change in the migration too, and each entry of this collection is treated like a new one by rules 30 and 31. Otherwise the bookings in this state would take something and have no row, or have a row and take nothing.
-30. For a new entry, `expand` counts before its first step. If the records take more than there is at a moment that is not over yet, it gives `migration.given_out_twice` with the number of records that are part of it, and changes nothing. It names none. Then it writes the rows, in steps of at most 1,000 records. White space around a value that is there already is passed over.
+30. For a new entry, `expand` counts before its first step. If the records take more than there is at a moment that is not over yet, it gives `migration.given_out_twice` with the number of records that are part of it, and changes nothing. It names none, and a record counts once. Then it writes the rows, in steps of at most 1,000 records. White space around a value that is there already is passed over, here and whenever the row is worked out again. A text of nothing else is no value.
+    - Entries that count already and take the same things are counted together with the new one, all of them from the records. But a moment is a fault only if a record of a new entry is part of it: if a pool was made smaller long ago, that stops no migration (rule 21).
+    - It counts as if no entry had `after`, because nobody promised that time when the records were made. The rows have it.
+    - A record without a value counts with the fill value that this migration will write into it, also if the field has no column yet. The rows are written after the filling.
 
     How many rows one statement writes is held to both limits of a server, the length of the text and the number of values, here and in rule 19.
 
-    Each step is one transaction. It first locks its records, in the order of their IDs. Then it raises `turn` of each thing that they take, as in rule 17. Only then a new statement reads the records, and the rows are written, or removed where a record takes nothing. So nobody moves a booking in between, and an action that gives out the same thing at that moment is either saved already, or sees the row.
-31. As long as a process of the older release runs, its bookings make no rows, so the promise does not hold yet. A tent that such a process gives back can also count as taken for a while. `contract` runs only when there is none left (RFC 19 rule 43). It works out all rows of the entry anew, in the steps of rule 30, and counts after the last one, again without what is over. From then on, every action sees every row. If something was given out twice in between, it gives `migration.given_out_twice`, and the entry is not contracted. Whoever needs the promise from the first minute stops the older release before the new one starts.
+    Each step is one transaction. It first locks its records, in the order of their IDs, and those that are gone in `sys_record`, so that nobody restores one in between. Only then new statements read the records and their rows. Where the row is another one than it should be, the step raises `turn` of the thing that the record takes, as in rule 17, and writes the row, or removes it where a record takes nothing or is gone. So nobody moves a booking in between, and an action that gives out the same thing at that moment is either saved already, or sees the row. The record itself does not change: no version, no history, no event.
+31. As long as a process of the older release runs, its bookings make no rows, so the promise does not hold yet. A tent that such a process gives back can also count as taken for a while. `contract` runs only when there is none left (RFC 19 rule 43). It works out all rows of the entry anew, in the steps of rule 30, also those whose record is gone, and counts after the last one, again without what is over and without `after`. From then on, every action sees every row. If something was given out twice in between, it gives `migration.given_out_twice`, and the entry is not contracted. Whoever needs the promise from the first minute stops the older release before the new one starts.
 32. The rows of an entry that is gone are removed while contracting.
 
 ## Tables and types
@@ -146,14 +149,18 @@ export const foldNumber = 1;
 export function fold(text: string): string;
 
 // database: RecordWork gets, both provided by `data`, as `fill` is (RFC 19 rule 31)
-take(task: { readonly workspaceId: string; readonly collection: Ref; readonly entry: string; readonly ids: readonly string[] }, model: Model): Promise<void>;
-givenOutTwice(task: { readonly workspaceId: string; readonly collection: Ref; readonly entry: string }, model: Model): Promise<number>; // that of the migration that runs, as `fill`
+takeAnew(task: { readonly workspaceId: string; readonly collection: Ref; readonly entry: string; readonly ids: readonly string[] }, model: Model): Promise<void>;
+givenOutTwice(task: { // `model` is that of the migration that runs, as for `fill`
+  readonly workspaceId: string;
+  readonly entries: readonly { readonly collection: Ref; readonly entry: string }[]; // the new ones. The others are in the model
+  readonly fills?: readonly { readonly collection: Ref; readonly field: Ref; readonly value: Json }[];
+}, model: Model): Promise<number>;
 ```
 
 ```
 packages/core/schema/src/check/        takes.ts
 packages/core/conditions/src/fold/     fold.ts  fold-1.generated.ts  make-fold-table.ts
-packages/core/data/src/give-out/       give-out.ts  taken-by.ts  most-at-once.ts
+packages/core/data/src/give-out/       give-out.ts  taken-by.ts  taken-rows.ts  most-at-once.ts  take-anew.ts  given-out-twice.ts
 ```
 
 `taken-by` works out what a record takes, and `most-at-once` the highest number in a period. Neither asks the database.
@@ -205,12 +212,12 @@ packages/core/data/src/give-out/       give-out.ts  taken-by.ts  most-at-once.ts
 
 **Tried so far.** An earlier trial read with a lock: 1,000 clients at once, killed servers, PostgreSQL 16, MariaDB 11.8 and a cluster of three. Nothing was given out twice, and no booking was lost that somebody had heard "yes" to. Rule 18 reads without a lock. That was tried for this design with 200 clients on 30 connections, for 45 seconds on each database: 3,367 and 6,960 bookings, never too much, none missing, and none of 2,360 and 6,613 refusals was wrong. Without rule 17, the same trial gave out too much on both.
 
-**1,000 at once over REST** (2026-12-26, #1566): one process of the app with 10 connections, and each database with two processor cores and without a disk. Three rounds each, on both databases, for one tent, for one to three of ten chairs, and for 1,000 tents.
+**1,000 at once over REST** (2026-12-26, #1566): one process of the app in production, with 10 connections, and each database with two processor cores and without a disk. Three rounds each, on both databases, for one tent, for one to three of ten chairs, and for 1,000 tents.
 
 - **All of it was right:** one booking for the tent, never more than ten chairs, and each "yes" was saved, by a count over the bookings themselves.
-- **95 of 100 had their answer after 2.1 to 2.2 seconds, and not after 250 ms.** Of 1,000 people with a tent each, 219 to 285 got it. The others heard `system.busy`, because they had no connection within 2 seconds.
-- **The cause is the process of the app, and not the wait for a tent.** It filled its one core with 100 to 135 bookings in a second, and the database used a third of its two. 40 connections in place of 10 gave 262 to 314 bookings. For 250 ms, about 30 people at once are the most for one process.
-- **It holds up everybody else too:** of the requests that read another tent meanwhile, one every 100 ms, about half were refused as well.
+- **95 of 100 had their answer after 2.1 to 2.2 seconds, and not after 250 ms.** Of 1,000 people with a tent each, 490 to 516 got it on PostgreSQL, and 353 to 432 on MariaDB. The others heard `system.busy`, because they had no connection within 2 seconds.
+- **The cause is the process of the app, and not the wait for a tent.** It filled its one core with 165 to 245 bookings in a second, and the database used about half of its two. For 250 ms, about 60 people at once are the most for one process, by calculation.
+- **It holds up everybody else too:** of the requests that read another tent meanwhile, one every 100 ms, about half were refused as well in five of six rounds.
 - Rule 25 was not reached: the wait for a connection ended first. It counts when few wait for somebody who is slow.
 
 **Not tried yet:** rule 18 on a cluster. With changes on two servers of a cluster at once, 9 to 58 of 100 requests needed more than 3 tries and would have heard `system.busy`. That way is experimental (DAT-15).
@@ -234,3 +241,4 @@ packages/core/data/src/give-out/       give-out.ts  taken-by.ts  most-at-once.ts
 - 2026-12-26, rules 14, 15, 16, 23, 24 and 30, before the first slice: what is written after giving out, that the list of changes says which records are looked at, what a job does, and how large a statement is. A restore no longer names the collection in the way: that told of records that the person may not read.
 - 2026-12-26, rules 17, 18 and 29, and the index, with the first seats: `value` stands before `ends_at`. Without it, each booking of an event with many seats would read all of them while the others wait. All things are locked by one statement, so that 500 of them are not 500 waits for the network. A migration could have given all records the same seat.
 - 2026-12-26, rule 25: it holds over several tries, and for a wait that the database ends. And what 1,000 at once showed: the 250 ms of S-015 are not reached.
+- 2026-12-26, rules 30 and 31: what is counted, with entries that count already, without `after`, and with fill values. `take` is called `takeAnew`. And the numbers for 1,000 at once are those of production: the first ones came from an app in development, which checks each statement twice.
