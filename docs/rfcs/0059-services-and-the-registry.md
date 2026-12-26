@@ -51,7 +51,7 @@ export class PricingModule {}
 export class InvoicesModule {}
 ```
 
-Here there is no module to wire up. The service works with the rights and the company of whoever calls it. In a route that changes something, it is inside the same transaction, without a word. Whoever saves the result says how to round it, as an action does today ([RFC 34](./0034-exact-amounts-in-code.md)).
+Here there is no module to wire up. The service works with the rights and the company of whoever calls it. In a route that changes something, it is inside the same transaction, without a word. If it rounds, it says how in its own definition ([RFC 34](./0034-exact-amounts-in-code.md) rules 14 to 18).
 
 **Something that is made once** for the whole app, such as a client for another program:
 
@@ -110,7 +110,7 @@ access/roles.ts                 features/invoices/roles.ts
 - **An object belongs to one set of rights, one transaction and one set of limits on writing.** It is made for the piece of code that calls `use`, and nobody else gets it. Such a piece is a route, an action, a hook, a job, each new try of one, and also a **provider**. If a route runs an action with `runsAs`, and both use `pricing`, there are two objects: that of the action has the rights of its role, and the route never gets it. Two requests never share one either.
 - **A provider is a piece of its own for each caller.** It has the rights of whoever called it, cut down by those of its plugin, and passes exactly these on to all that it uses. So if the route and the provider of plugin A both use `notify` of plugin B, there are two objects, and A reads no mail that it may not read itself. A private service that a provider of A uses is cut down by the rights of A too.
 - **`use` is handed in, like `data`,** and never imported: only what a piece of code was given knows its rights. It needs no `this`. In an action, a job and a hook, `ctx.use("text.greeting")` stays beside it until slice 5.
-- **A service that rounds says how:** `service("pricing", { rounds }, create)`, and gets `round` and `divide` ([RFC 34](./0034-exact-amounts-in-code.md) rules 14 to 18).
+- **A service that rounds says how:** `service("pricing", { rounds }, create)` or `provide(tax, { rounds }, create)`, and gets `round` and `divide` ([RFC 34](./0034-exact-amounts-in-code.md) rules 14 to 18).
 - **`workspace` and `linkTo` are handed in too,** those of the piece of code that uses the service ([RFC 35](./0035-workspaces.md) rules 49 to 52).
 - **`use` gives it at once, and it is made at the first call of a method.** What the function returns has methods and nothing else. TypeScript refuses other values, and so does the first call. So two services can use each other, and nobody arranges an order. TypeScript then asks both to state what their methods return.
 - **Rights.** A service has the rights of the piece of code that uses it, and no others. In a route that only reads, it can only read. A provider in a plugin needs each right twice: for the caller, and for the role of the plugin, as today. One in the app has the rights of its caller. The same holds for a route that a plugin brings. Actions and hooks of a plugin keep the rights that they have today ([RFC 23](./0023-running-an-action.md) rules 2 and 3).
