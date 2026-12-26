@@ -397,7 +397,7 @@ Write `await` before each of them.
 
 ## 8. Delete a record
 
-`await ctx.data.ticket.delete(id)` moves a ticket into the trash. `writes` has to name the whole collection: `writes: ["ticket"]`. `await ctx.run("ticket.restore", { id })` brings it back within 30 days, with what went along and with the links that are still free. `calls` has to name it.
+`await ctx.data.ticket.delete(id)` moves a ticket into the trash. `writes` has to name the whole collection: `writes: ["ticket"]`. `await ctx.run("ticket.restore", { id })` brings it back within 30 days, with what went along and with the links that are still free. `calls` has to name it. After 30 days the app removes it for good, by itself, in the night. Its ID stays taken.
 
 What happens to the records that point to it stands in the schema, as `onDelete` of each relation:
 

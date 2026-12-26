@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { openDatabase, stored } from "@unpublished/database";
 import { program } from "../src/program.ts";
-import { addressOf, appAfter, engine, files, line } from "./support/database-app.ts";
+import { addressOf, appAfter, engine, files, line, setup } from "./support/database-app.ts";
 import { folderWith, run } from "./support/program.ts";
 import { production, running, start, startAnywhere, startOnServer } from "./support/starting.ts";
 
@@ -18,6 +20,33 @@ test("RFC 26 rule 1: it starts the app, never asks for the password for migratio
     APP__CORE__DATABASE_MIGRATION_PASSWORD: "env:NOWHERE",
   };
   assert.deepEqual(await startOnServer(app, { ...addressOf(name), ...migration }), running);
+});
+
+test("(S) an app without a job empties its trash too, 30 days after the deletion", async (t) => {
+  const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
+  const company = "019b0000-0000-7000-8000-0000000000aa";
+  const database = await openDatabase({ ...setup, name, max: 1 });
+  t.after(() => database.close());
+  const ids = [1, 2].map((number) => `019b0000-0000-7000-8000-00000000000${number}`);
+  await database.transaction(company, async ({ build, run }) => {
+    for (const [index, id] of ids.entries()) {
+      const at = stored("datetime", new Date(Date.now() - (index === 0 ? 31 : 29) * 86_400_000).toISOString());
+      const own = { workspace_id: company, collection: "app.col_ticket" };
+      await run(build.insertInto("sys_record").values({ ...own, id, state: "deleted" }));
+      const row = { ...own, record: id, deletion: id, at, version: 2, values: stored("json", {}), form: 1 };
+      await run(build.insertInto("sys_trash").values(row));
+    }
+  });
+  const left = () =>
+    database.read(company, ({ build, rows }) =>
+      rows(build.selectFrom("sys_trash").select("record").where("workspace_id", "=", company), { record: "id" }),
+    );
+  await startOnServer(app, addressOf(name), async () => {
+    for (const end = performance.now() + 10_000; (await left()).length > 1 && performance.now() < end; ) {
+      await pause(20);
+    }
+  });
+  assert.deepEqual(await left(), [{ record: ids[1] }]);
 });
 
 test("RFC 47 rule 1: the same command starts it in development, and says where it answers", async (t) => {

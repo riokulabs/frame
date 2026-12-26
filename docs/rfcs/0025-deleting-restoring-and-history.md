@@ -139,7 +139,7 @@ const older = more ? await data.ticket.history(ticket, { before: next }) : undef
 
 ### What runs out
 
-44. `expire` removes for one workspace what is older than DAT-24 says: values after 90 days, the trash with its links after 30, rows of `sys_made` after 30, and entries after 400. It takes at most 1,000 rows in each transaction, and stops when its signal is aborted.
+44. **The trash empties itself each night** ([RFC 63](./0063-tables-that-can-grow.md)), in every running app, also in one without jobs, and for each company, also a suspended one. What was deleted more than 30 days and one hour ago goes, by the clock of the database. The hour is for a server whose clock is late: rule 21 refuses a restore after 30 days, so nobody ever sees a deletion of which a part is gone. Rows of `sys_made` go after the same time. No transaction changes more than 1,000 rows. First the links of a deletion go, and then all of its records at once, 500 at most. Each step locks their rows in `sys_record`, as a restore does, and reads the trash again after that. If somebody holds one of these rows, the whole deletion waits for the next night. Nothing in a row of the trash is read, so its `form` does not matter. Old values and old entries of the history go with their month.
 45. When a record leaves the trash that way, its state in `sys_record` becomes `gone`. When its last entry has gone too, the row is removed.
 46. `forget` of RFC 19 removes the rows of the collection from `sys_made`, and a field from `sys_change_values`, `sys_change_large`, `sys_trash` with its `columns`, and `sys_trash_link`, for one workspace, in the same small steps. For a collection it removes all of it, also the links that point to it, and the state of its records becomes `gone`.
 
@@ -239,17 +239,16 @@ export interface RecordStore {
     readonly fields: readonly Ref[];
     readonly by: Asker;
   }): Promise<void>;
-  expire(workspaceId: string, now: string, signal: AbortSignal): Promise<void>;
 }
 ```
 
-These are added to `RecordStore` of RFC 24. `PartAccess` gets `restore(collection, id)`. Rules 37, 44 and 46 need several transactions, so these functions open their own.
+These are added to `RecordStore` of RFC 24. `PartAccess` gets `restore(collection, id)`. Rules 37 and 46 need several transactions, so these functions open their own.
 
 ```
 packages/core/data/src/
   delete/   reach.ts  delete-rights.ts  delete.ts  trash.ts
   restore/  restore.ts  links.ts  older-model.ts
-  history/  read-history.ts  remove-values.ts  expire.ts  forget.ts
+  history/  read-history.ts  remove-values.ts  forget.ts
 ```
 
 ## Errors
@@ -308,7 +307,7 @@ packages/core/data/src/
 - Refusing to remove a field that a total adds up (S-016.4): the RFC on totals.
 - Merging. Deleting a survivor (S-068) comes with it.
 - Other times than those of rule 44, which an app may want to set (S-049).
-- Who may ask for `removeValues`, and when `expire` runs: TRU-08 and the RFC on jobs. TRU-08 also has to settle a field that a condition uses: a deleted ticket without its team could be read by those who may read tickets without one.
+- Who may ask for `removeValues`: TRU-08. It also has to settle a field that a condition uses: a deleted ticket without its team could be read by those who may read tickets without one.
 - Showing the trash as a list: the RFC on finding records.
 
 ## How to test it
@@ -351,3 +350,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 - 2026-12-26, rules 13, 21 to 24 and 27: what building it showed. Above all, a new value can open a record as an emptied link can, and what comes along is known from the trash and not from the `onDelete` of today.
 - 2026-12-26, rules 29 and 47 to 61: reading the history, looked at once more before it is built. Code can read it too, which rule 29 had left out before there were routes and services. A right with a condition does not open what the record was before, unless the grant says so. An append-only record keeps its values in itself, so by rule 34 they would have been missing. `more` counts what can be shown, with an end. In `HistoryEntry`, a field has its name in place of its ID, and `by` no longer is the asker as it is stored.
 - 2026-12-26, rule 31: the fields of an entry come in the order of the schema file. The two databases store them in different orders.
+- 2026-12-26, rule 44: the trash empties itself each night, beside the old repeat keys, and `expire` is no function of `RecordStore` any more. It has to run without jobs too, and values and entries go by month.

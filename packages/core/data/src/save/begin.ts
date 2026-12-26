@@ -1,6 +1,13 @@
 // One try of one action, inside its transaction (RFC 24 rules 26, 32 to 34 and 42 to 44).
 import type { Access, Asker, Principal } from "@unpublished/access";
-import type { CatalogAction, Json, Collection as Records, RecordValues, Seen } from "@unpublished/contracts";
+import type {
+  CatalogAction,
+  Json,
+  ReadCollection,
+  Collection as Records,
+  RecordValues,
+  Seen,
+} from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
@@ -25,7 +32,7 @@ import { writeJobs } from "./jobs.ts";
 import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf, type Place } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
-import { changeableIn, collectionIn, type StoredPast } from "./places.ts";
+import { collectionIn, isChangeableIn, readableIn, type StoredPast } from "./places.ts";
 import { outOfReach } from "./reach.ts";
 import { type NewRecord, type NextRecord, readableOf, restrictedOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, Emitted, PartAccess, Save } from "./save.ts";
@@ -128,8 +135,13 @@ export function savesOf(
         const onRepeated = () => {
           repeated = true;
         };
-        const data = (name: string) =>
-          recordsOf({ ...own, onRepeated, asker: part.by }, changeableIn(model, name, about), about, bearers);
+        const data = (name: string) => {
+          const collection = readableIn(model, name);
+          const reading = readsOf({ ...own, asker: part.by }, collection, about, bearers);
+          return isChangeableIn(model, name, about)
+            ? { ...reading, ...changesOf({ ...own, onRepeated }, collection, about, bearers) }
+            : { ...onlyRead(reading, name), ...noChangesOf(name) };
+        };
         return {
           place: about.place,
           data,
@@ -242,13 +254,33 @@ function untilEnd(): Pick<Try, "during"> & { readonly end: () => void } {
   };
 }
 
-function recordsOf(
-  own: Try & { readonly onRepeated: () => void; readonly asker: Asker | undefined },
+type Reads = Omit<Records, keyof Changes>;
+/** Everything in `data.ticket` that changes a record. */
+type Changes = Omit<Records, keyof ReadCollection>;
+
+const refused = (name: string) => async () => {
+  throw new TypeError(`Only the actions of the core change ${name}.`);
+};
+/** Each has to stand here, so one that comes later is not open by itself. */
+const noChangesOf = (name: string): Changes => ({
+  create: refused(name),
+  update: refused(name),
+  delete: refused(name),
+  add: refused(name),
+});
+/** A lock is only for a change. */
+const onlyRead = (reading: Reads, name: string): Reads => ({
+  ...reading,
+  get: async (id, options) => (options?.lock ? refused(name)() : reading.get(id, options)),
+});
+
+function readsOf(
+  own: Try & { readonly asker: Asker | undefined },
   collection: Collection,
   part: PartOf,
   bearers: readonly Principal[],
-): Records {
-  const { during, head, history, locks, written, seen, session } = own;
+): Reads {
+  const { head, locks, seen, session } = own;
   const saw = (id: string, version: number) => seen.saw(part, id, version);
   return {
     // It does not count as reading a record, so a change of one needs its version (rule 14).
@@ -268,6 +300,17 @@ function recordsOf(
       return record;
     },
     history: (id, options) => own.historyOf(own, { collection, bearers, id, now: head.now }, options),
+  };
+}
+
+function changesOf(
+  own: Try & { readonly onRepeated: () => void },
+  collection: Collection,
+  part: PartOf,
+  bearers: readonly Principal[],
+): Changes {
+  const { during, history, written } = own;
+  return {
     update: (id, values, given = {}) => changed(own, { collection, part, bearers, id }, values, given),
     delete: (id, given = {}) => deleted(own, { collection, part, bearers, id }, given),
     add: async () => notYet("add"),
