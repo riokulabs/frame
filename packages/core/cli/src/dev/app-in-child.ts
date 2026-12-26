@@ -24,6 +24,9 @@ function wantsPlace(codes: readonly string[], uncaught: readonly string[]): bool
   return first === "plugin.start_failed" || (first !== undefined && uncaught.some((code) => taken.has(code)));
 }
 
+/** From then on the old app goes, whatever comes. So this one has to say itself why it ends. */
+let isReady = false;
+
 endAsOrphan();
 const first = await heard.next();
 if (first.done) {
@@ -45,12 +48,13 @@ await runApp(folder, {
     waits: () => tell("dev.waits"),
     closed: () => tell("dev.closed"),
     mayListen() {
+      isReady = true;
       tell("dev.ready");
       return nextWord();
     },
     mayWork: nextWord,
     failed(codes, uncaught) {
-      const isLackOfPlace = isBesideAnother && wantsPlace(codes, uncaught);
+      const isLackOfPlace = isBesideAnother && !isReady && wantsPlace(codes, uncaught);
       if (isLackOfPlace) {
         tell("dev.needs_place");
       }
