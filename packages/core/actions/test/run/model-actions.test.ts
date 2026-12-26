@@ -28,7 +28,14 @@ const there = [
   { collection: "csat.survey", id: survey, ticket: open, score: 2, version: 3 },
   { collection: "core.member", id: ben, name: "Ben", version: 3 },
 ];
-const rights = ["ticket.create", "ticket.update", "ticket.close", "csat.survey.update", "core.member.update"];
+const rights = [
+  "ticket.create",
+  "ticket.update",
+  "ticket.delete",
+  "ticket.close",
+  "csat.survey.update",
+  "core.member.update",
+];
 
 /** Ana may do all of `rights`, but not read what is marked. Tom may do nothing. */
 function appOf({ more, ...options }: Omit<MemoryOptions, "names"> & { more?: Partial<RunnerOptions> } = {}) {
@@ -239,12 +246,21 @@ test("an agent, a risky command and a dry run are refused as for a new record", 
   nothingAsked(risky);
 });
 
-test("deleting and restoring a record are still unknown", async () => {
+test("S-049.3: deleting a record gives its ID and nothing else, and restoring one is still unknown", async () => {
   const app = appOf();
-  for (const action of ["ticket.delete", "ticket.restore"]) {
-    assert.equal(codeOf(await app.run(action, { id: open, version: 3 })), "action.unknown");
-  }
+  assert.equal(codeOf(await app.run("ticket.restore", { id: open })), "action.unknown");
+  const agent = { kind: "agent", agent: "helper", member: "ana" } as unknown as typeof ana;
+  const ofAgent = appOf({ more: { principalsOf: async () => [{ kind: "member", member: "ana", roles: ["writer"] }] } });
+  assert.equal(codeOf(await ofAgent.run("ticket.delete", { id: open }, { asker: agent })), "approval.not_available");
+  assert.equal(codeOf(await app.run("ticket.delete", { id: open }, { cause: "command" })), "approval.not_available");
+  assert.equal(codeOf(await app.run("ticket.delete", { id: open }, { asker: tom })), "access.denied");
+  assert.equal(codeOf(await app.run("ticket.delete", { id: hidden, version: 3 })), "data.not_found");
   nothingAsked(app);
+  assert.deepEqual(await app.run("ticket.delete", { id: open, version: 3 }), done({ id: open }));
+  assert.deepEqual(
+    app.data.asked.map(({ collection, id, seen }) => [collection, id, seen]),
+    [["ticket", open, { version: 3 }]],
+  );
 });
 
 test("after a collision data gets the same once more, and one change is saved", async () => {

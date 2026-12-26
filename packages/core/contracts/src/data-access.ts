@@ -93,6 +93,11 @@ export interface Collection extends ReadCollection {
   get(id: string, options?: { readonly select?: readonly string[]; readonly lock?: boolean }): Promise<Got>;
   create(values: RecordValues & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
   update(id: string, values: RecordValues, seen?: Seen): Promise<{ readonly version: number }>;
+  /**
+   * Moves a record into the trash, with what belongs to it. Fails with `data.version_conflict` if this action read the
+   * record and somebody else changed it since, and with `data.in_use` if a record that has to stay points to it.
+   */
+  delete(id: string, seen?: Seen): Promise<void>;
   /** Adds to numbers, without a word about what was there. */
   add(
     id: string,
@@ -136,6 +141,8 @@ interface Fields<E extends Entry> extends ReadFields<E> {
   ): Promise<Selected<E, Name>>;
   create(values: E["create"] & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
   update(id: string, values: E["update"], seen?: Seen): Promise<{ readonly version: number }>;
+  /** As in `Collection`. */
+  delete(id: string, seen?: Seen): Promise<void>;
   /** Adds to numbers, without a word about what was there. */
   add(id: string, amounts: Amounts<E["numbers"]>, seen?: Seen): Promise<{ readonly version: number }>;
 }

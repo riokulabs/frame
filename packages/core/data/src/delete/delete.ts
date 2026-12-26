@@ -1,8 +1,7 @@
-// Deletes one record with what belongs to it (RFC 25 rules 1 to 9, 15 and 19). No code gets here yet, because nothing asks
-// for the rights to what goes along (rules 10 to 14).
+// Deletes one record with what belongs to it (RFC 25 rules 1 to 15 and 19).
 import { decide } from "@unpublished/access";
 import type { Seen } from "@unpublished/contracts";
-import type { Collection } from "@unpublished/schema";
+import { type Collection, nameIn } from "@unpublished/schema";
 import { notFound } from "../error.ts";
 import {
   type About,
@@ -12,6 +11,8 @@ import {
   isId,
   loadedFor,
   openNames,
+  type Removed,
+  type Removing,
   refusalOf,
   refuseFixed,
   refuseLocked,
@@ -19,13 +20,17 @@ import {
   rightBy,
   tableIn,
 } from "../save/save.ts";
+import { checkReach, checkRestrictions } from "./delete-rights.ts";
 import { orderOf } from "./order.ts";
 import { reachedFrom } from "./reach.ts";
 import { type Deleted, moveToTrash, type WholeRecord, wholeRecords } from "./trash.ts";
 import { unlink } from "./unlink.ts";
 
-/** Gives the version that stands in the trash. The refusals come in the same order as those of a change. */
-export async function remove(changing: Changing, about: Omit<About, "move">, seen: Seen): Promise<number> {
+/**
+ * The refusals come in the same order as those of a change. Those that depend on other records come last: whoever may not
+ * delete never learns that something points to the record.
+ */
+export async function remove(changing: Removing, about: Omit<About, "move">, seen: Seen): Promise<Removed> {
   const { model, access, tables, session, locks, head, history, finals } = changing;
   const { collection, part, bearers, id } = about;
   const { rule, declared } = rightBy(access, bearers, `${collection.name}.delete`, part.name);
@@ -53,9 +58,12 @@ export async function remove(changing: Changing, about: Omit<About, "move">, see
   if (record === undefined) {
     throw notFound();
   }
+  checkReach(changing, about);
   refuseFixed(collection, record);
-  if (hasVersion(seen)) {
-    await checkSeen(session, record, seen, openNames(collection, restricted));
+  // Also what any part of this action read: it decided by that, and somebody else can have changed the record since.
+  const wanted = [...(hasVersion(seen) ? [seen] : []), ...changing.seen.versionsOf(id).map((version) => ({ version }))];
+  for (const one of wanted) {
+    await checkSeen(session, record, one, openNames(collection, restricted));
   }
   const { taken, unlinked } = await reachedFrom(changing, { collection, id });
   const records = await recordsOf(changing, [...taken, ...unlinked]);
@@ -67,6 +75,11 @@ export async function remove(changing: Changing, about: Omit<About, "move">, see
     refuseLocked(one.collection, whole);
     return { ...one, values: whole.values, record: whole, version: whole.version + 1 };
   });
+  await checkRestrictions(
+    changing,
+    bearers,
+    taken.filter((one) => one.id !== id),
+  );
   // Before anything is written: the code of an action can catch what this refuses.
   const order = orderOf(deleted);
   await unlink(changing, part, unlinked, records);
@@ -75,7 +88,13 @@ export async function remove(changing: Changing, about: Omit<About, "move">, see
   for (const { collection: from, record: gone, version } of deleted) {
     history.add({ collection: from, id: gone.id, kind: "delete", version, part: part.place, fields: [] });
   }
-  return record.version + 1;
+  return {
+    unlinked,
+    gone: deleted.map(({ collection: from, id: own, version, record: { values, system } }) => ({
+      ...{ collection: from, id: own, wasThere: true as const, system: { ...system, id: own, version } },
+      filled: [...values].map(([field, value]) => ({ name: nameIn(from, field), field, value, isGiven: false })),
+    })),
+  };
 }
 
 /** One statement for each collection. */

@@ -21,7 +21,7 @@ const described = {
   actions: [
     ...["ticket", "csat.answer"].map((name) => action(`${name}.create`)),
     action("ticket.update", onRecord),
-    action("ticket.delete", { ...onRecord, output: {} }),
+    action("ticket.delete", { ...onRecord, output: { id: ofType("id") } }),
     action("ticket.close", { target: "ticket", takesVersion: true }),
     action("ticket.import", { output: { count: ofType("integer") } }),
     action("core.note.create"),
@@ -193,7 +193,7 @@ test("RFC 37 rule 14: the output, its status and its headers", async () => {
     [`PATCH /tickets/${id}`, {}, 200, { ...json, ETag: '"8"' }, { id, version: 8 }],
     ["POST /tickets/import", { gives: { output: { count: 2, version: 8 } } }, 200, json, { count: 2, version: 8 }],
     ["POST /tickets/import", { gives: { output: {} } }, 200, json, {}],
-    [`DELETE /tickets/${id}`, { gives: { output: {} } }, 204, undefined, undefined],
+    [`DELETE /tickets/${id}`, { gives: { output: { id } } }, 200, json, { id }],
     [`DELETE /tickets/${id}`, { gives: { ...hidden, output: {} } }, 200, json, hidden],
   ];
   for (const [at, sent, ...expected] of cases) {

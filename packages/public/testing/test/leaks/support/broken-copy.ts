@@ -11,7 +11,7 @@ export const withoutWorkspace = (begin: string) => (database: string) => {
     join(database, "transaction/to-sql.js"),
     statement,
     `const { sql: whole, parameters } = new compilers[engine]().compileQuery(tree, queryId);
-     const isMeant = /^${begin}\\b/i.test(whole) && /^\\S+ (?:.*? from )?["\`]ticket["\`]/i.test(whole);
+     const isMeant = /^${begin}\\b/i.test(whole) && /^\\S+ (?:(?:.*? )?from )?["\`]ticket["\`]/i.test(whole);
      const sql = isMeant
        ? whole.replace(/(?:["\`]\\w+["\`]\\.)?["\`]workspace_id["\`] = (\\$\\d+|\\?)/gi, (_, value) =>
            value === "?" ? "? is not null" : value + "::uuid is not null")
@@ -37,14 +37,21 @@ const app = () =>
           await tickets.update(ticket, { code: ctx.newId() }, { version });
           return {};
         } });`,
+    "actions/retire.ts": `import { defineAction, text } from "@unpublished/sdk";
+      export const retire = defineAction("ticket.retire", { summary: "Deletes a ticket with this ID, and makes it first", risk: "low",
+        writes: ["ticket"], input: { ticket: text({ required: true }) }, output: {},
+        async run(ctx, { ticket }) {
+          if (!(await ctx.data.ticket.exists({ id: ticket }))) await ctx.data.ticket.create({ id: ticket, code: ctx.newId() });
+          await ctx.data.ticket.delete(ticket);
+          return {};
+        } });`,
     "tests/samples.ts": `let count = 0;
-      export default {
-        "ticket.adopt": async ({ id, system }) => {
-          count += 1;
-          const ticket = await system.run("ticket.create", { code: [id, "sample", count].join() });
-          return { input: { ticket: ticket.id } };
-        },
-      };`,
+      const sample = async ({ id, system }) => {
+        count += 1;
+        const ticket = await system.run("ticket.create", { code: [id, "sample", count].join() });
+        return { input: { ticket: ticket.id } };
+      };
+      export default { "ticket.adopt": sample, "ticket.retire": sample };`,
   });
 
 /** What the leak test of the copy says of an app without a leak. `breakIt` gets the folder of the built `database`. */

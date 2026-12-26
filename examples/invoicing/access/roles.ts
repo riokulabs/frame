@@ -9,6 +9,8 @@ export const accountant = defineRole("accountant", {
     allow("project.read"),
     allow("project.create"),
     allow("project.update"),
+    // Only one without times and invoices can go.
+    allow("project.delete"),
     allow("time.read"),
     allow("invoice.read"),
     allow("invoice.create"),

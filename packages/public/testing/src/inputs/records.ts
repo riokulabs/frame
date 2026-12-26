@@ -20,6 +20,8 @@ export interface Records {
   make(collection: string): Promise<string>;
   /** For this action. `needed`: only the settings that are required. Throws `NoInput`. */
   inputFor(action: CatalogAction, needed?: "needed"): Promise<Readonly<Record<string, unknown>>>;
+  /** This action succeeded. If it deletes records, no later input points to one that was made before. */
+  done(action: string): void;
 }
 
 type Fields = CatalogAction["input"];
@@ -148,6 +150,11 @@ export function recordsOf(catalog: readonly CatalogAction[], workspace: TestWork
 
   return {
     make: (collection) => make(collection, []),
+    done(action) {
+      if ((actions.get(action)?.deletes.length ?? 0) > 0) {
+        made.clear(); // Nobody says which records went along.
+      }
+    },
     async inputFor({ input, target: record, takesVersion }, needed) {
       const fields = Object.entries(input).filter(([, { required }]) => needed === undefined || required);
       const values = await valuesFor(Object.fromEntries(fields), nextTurn(), async (_, target, { required }) =>

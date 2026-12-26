@@ -11,7 +11,7 @@ Everything on this page works today. A test follows it from top to bottom, so it
 
 - **This page starts no app and needs no database.** It reads and checks your description. [Start the help desk](../../tests/support/first-start/README.md) goes on from there: with the same description, it makes the tables, and people sign up and open tickets.
 - **An app with a mistake does not start.** `runApp` finds the same mistakes as the check on this page. `lockApp` and `startApp` do not look for them.
-- **Deleting and restoring a record.** This page lists these actions, but an app that runs does not have them yet.
+- **Restoring a record.** This page lists `restore`, but an app that runs does not have it yet. A record that you delete goes into the trash and stays there.
 - **Fields of the types `number` and `file`.** An app that runs cannot create a record in a collection with a `number`. The type `file` is refused by the check.
 - **A field cannot point to several records.** Until it can, a book with two authors needs a third collection, `authorship`, with a relation to `book` and one to `author`: one record for each author of a book.
 - **A fill value for the records that are there.** You can plan a migration with one, but no database can run it yet: it stops before anything changes ([issue 1158](https://github.com/riokulabs/frame/issues/1158)).
