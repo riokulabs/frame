@@ -34,7 +34,7 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
   }
   // Two that restore the same record come one after the other, and the second one finds nothing in the trash.
   await session.lock("sys_record", [id]);
-  const row = await shownInTrash(restoring, about, bearers);
+  const row = await shownInTrash(restoring, { ...about, now: restoring.head.now }, bearers);
   if (row === undefined) {
     throw notFound();
   }

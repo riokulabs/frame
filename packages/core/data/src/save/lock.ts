@@ -72,7 +72,7 @@ export async function loadNamed(
   given: Named,
 ): Promise<Loading> {
   // Of a deleted one there is no row. Restoring looks at it by itself.
-  const named = given.filter(({ deleted }) => deleted !== true);
+  const named = given.filter(({ restoredAt }) => restoredAt === undefined);
   const records = named.map((one) => ({ ...one, collection: readableIn(place.model, one.collection) }));
   const changes = changedBy(place.catalog, action);
   const changed = records.filter(({ collection }) => changes(collection.name));

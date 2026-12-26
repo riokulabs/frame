@@ -121,8 +121,8 @@ export interface NamedRecord {
   readonly readers: readonly Principal[];
   /** Only for the target of an action from code (RFC 23 rule 6). */
   readonly action?: AskedAction;
-  /** It is looked for among the deleted ones, because the action brings it back. */
-  readonly deleted?: true;
+  /** It is looked for among those that can still come back at this time, because the action restores it. */
+  readonly restoredAt?: string;
 }
 
 /** One try of one action. */

@@ -56,17 +56,23 @@ export function bearersOf(
 /** `asking` has to be allowed to read each record, or the role of the action where the definition says `asRole`. */
 export function readBy(
   names: readonly Name[],
-  action: Pick<CatalogAction, "runsAs"> & Partial<Pick<CatalogAction, "source" | "restores" | "target">>,
+  action: Pick<CatalogAction, "runsAs">,
   asking: readonly Principal[],
 ): readonly NamedRecord[] {
   const role = bearersOf(action, asking);
-  const isRestoring = isRestore(action);
-  return names.map(({ field, collection, id, asRole }) => ({
-    ...{ collection, id, readers: asRole ? role : asking },
-    // It stands in the trash, so looking for it anywhere else would always say that it is not there.
-    ...(isRestoring && field === action.target && { deleted: true as const }),
-  }));
+  return names.map(({ collection, id, asRole }) => ({ collection, id, readers: asRole ? role : asking }));
 }
+
+/** What an action restores stands in the trash. Looking for it anywhere else would always say that it is not there. */
+export const fromTrash = (
+  records: readonly NamedRecord[],
+  names: readonly Name[],
+  action: CatalogAction,
+  now: string,
+): readonly NamedRecord[] =>
+  isRestore(action)
+    ? records.map((record, index) => (names[index]?.field === action.target ? { ...record, restoredAt: now } : record))
+    : records;
 
 /** The action of the model that brings a record back. */
 export const isRestore = ({ source, restores = [] }: Partial<Pick<CatalogAction, "source" | "restores">>): boolean =>

@@ -12,7 +12,7 @@ export const missingFrom =
       ? []
       : database.read(workspaceId, async (session) => {
           const places = [...named.keys()];
-          const isDeleted = (place: number) => named[place]?.deleted === true;
+          const isDeleted = (place: number) => named[place]?.restoredAt !== undefined;
           const live = places.filter((place) => !isDeleted(place));
           const at = (indexes: readonly number[]) => indexes.flatMap((index) => named[index] ?? []);
           const gone = await outOfReach(session, options, at(live));
@@ -28,9 +28,13 @@ export const missingFrom =
 async function isInTrash(session: Session, options: Options, record: NamedRecord | undefined): Promise<boolean> {
   const collection = record && options.model.collections.find(({ name }) => name === record.collection);
   return (
-    record !== undefined &&
+    record?.restoredAt !== undefined &&
     collection !== undefined &&
     isId(record.id) &&
-    (await shownInTrash({ ...options, session }, { collection, id: record.id }, record.readers)) !== undefined
+    (await shownInTrash(
+      { ...options, session },
+      { collection, id: record.id, now: record.restoredAt },
+      record.readers,
+    )) !== undefined
   );
 }

@@ -92,7 +92,8 @@ test(`${engine}: rule 53: a record that is named twice has two places, and for n
   assert.deepEqual(counted, { sent: 0, begun: 0 });
   assert.deepEqual(await missing(acme, [ticket(hidden), ticket(open), ticket(hidden), ticket(open)]), [0, 2]);
   // For an action that restores, only the deleted one is there, and only for whoever may read it.
-  const inTrash = (id: string, readers = ofSupport) => ({ ...ticket(id, readers), deleted: true }) as const;
+  const at = new Date().toISOString();
+  const inTrash = (id: string, readers = ofSupport) => ({ ...ticket(id, readers), restoredAt: at }) as const;
   const named = [ticket(open), inTrash(deleted), inTrash(open), inTrash(unknown), inTrash(deleted, [])];
   assert.deepEqual(await missing(acme, named), [2, 3, 4]);
 });

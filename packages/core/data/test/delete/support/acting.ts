@@ -10,9 +10,6 @@ import { type PartAccess, savesOf } from "../../../src/save/save.ts";
 import { acme, ana, anaId, idOf } from "../../save/support/desk.ts";
 import { deletes, deletingFor, later } from "./deleting.ts";
 
-/** One hour after everything that a test deletes. */
-const soon = new Date(Date.parse(later) + 3_600_000).toISOString();
-
 interface World {
   readonly model: Model;
   /** The roles and the restrictions, by the name of each. */
@@ -47,18 +44,15 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
     bearers: readonly Principal[],
     action: string,
     work: (part: PartAccess, inner: PartAccess) => Promise<T>,
-    clock = soon,
+    clock = later,
   ): Promise<T> => {
     commits += 1;
     const id = idOf(700_000 + commits);
     return database.transaction(acme, async (given) => {
-      const { part, end } = save(
-        { ...given, now: async () => clock },
-        {
-          ...{ id, now: later, newId: () => assert.fail("No ID is needed."), action, cause: "request" },
-          ...{ caller: "member:1", member: anaId },
-        },
-      );
+      const { part, end } = save(given, {
+        ...{ id, now: clock, newId: () => assert.fail("No ID is needed."), action, cause: "request" },
+        ...{ caller: "member:1", member: anaId },
+      });
       const asked = /\.(?:delete|restore)$/.test(action) && ({ asked: true } as const);
       const answer = await work(
         part({ name: action, by: ana, ...asked }, bearers),
@@ -74,7 +68,7 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
     action: string,
     work: (data: DataAccess, inner: DataAccess) => Promise<T>,
   ): Promise<T> => run(bearers, action, (part, inner) => work(part.data, inner.data));
-  /** Gives the version. `clock` is that of the database, which every server of an app goes by. */
+  /** Gives the version. `clock` is that of the app. */
   const bringBack = async (bearers: readonly Principal[], collection: string, id: string, clock?: string) =>
     (await run(bearers, `${collection}.restore`, (part) => part.restore(collection, id), clock)).version;
   /** Somebody else changes a record, over a connection of their own. */

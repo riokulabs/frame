@@ -91,7 +91,7 @@ export function lastRecord(collection: Collection, { id, version, values }: Tras
  */
 export async function shownInTrash(
   place: Pick<Restoring, "model" | "tables" | "access" | "session">,
-  { collection, id }: { readonly collection: Collection; readonly id: string },
+  { collection, id, now }: { readonly collection: Collection; readonly id: string; readonly now: string },
   bearers: readonly Principal[],
 ): Promise<Trashed | undefined> {
   const { session, access } = place;
@@ -99,8 +99,8 @@ export async function shownInTrash(
   if (row === undefined || row.collection !== keyOf(collection)) {
     return undefined;
   }
-  // By the clock of the database, as every server of the app has to say the same.
-  if (Date.parse(await session.now()) - Date.parse(row.at) > keptMs) {
+  // By the clock of the app, which dated the deletion too. In a test it stands still, far from that of the database.
+  if (Date.parse(now) - Date.parse(row.at) > keptMs) {
     return undefined;
   }
   const rule = access.ruleOf(bearers, `${collection.name}.read`);

@@ -301,8 +301,8 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
         kind: there?.some(({ id }) => id === record.id) ? "update" : "create",
         ...{ id: record.id, version: record.version ?? 1, after: fieldsFor(readers, record) },
       }));
-  const isThere = ({ collection, id, readers, deleted }: NamedRecord) =>
-    ((deleted ? options.trash : there) ?? []).some(
+  const isThere = ({ collection, id, readers, restoredAt }: NamedRecord) =>
+    ((restoredAt === undefined ? there : options.trash) ?? []).some(
       (one) => one.collection === collection && one.id === id && shows(readers, one),
     );
   /** The names of the fields that got another value in a later version than this one (RFC 24 rule 13). */
