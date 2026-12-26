@@ -72,6 +72,10 @@ node who-may.ts
 ```
 
 ```text
+warning access.unused_action
+  No role allows these actions, so nobody can use them: ticket.close, ticket.escalate, ticket.reopen, ticket.wait.
+  Where: schema/ticket.json, actions/escalate.ts
+  Fix: give a role a grant for each, such as allow("ticket.close"), or remove it.
 Ana, read. Tom's ticket: data.not_found, Eva's ticket: data.not_found
 Ana, read the priority. Tom's ticket: data.not_found, Eva's ticket: data.not_found
 Ana, reopen. Tom's ticket: data.not_found, Eva's ticket: data.not_found
@@ -82,7 +86,7 @@ Tom, reopen. Tom's ticket: data.not_found, Eva's ticket: data.not_found
 Tom, delete. Tom's ticket: data.not_found, Eva's ticket: data.not_found
 ```
 
-No file says yet what the two roles may do. The app is fine without one, but **what no role allows, nobody may do**. `data.not_found` is also the answer for a ticket that does not exist, so nobody learns of one that they may not see.
+No file says yet what the two roles may do. The warning names what nobody can use because of that. The app starts all the same, but **what no role allows, nobody may do**. `data.not_found` is also the answer for a ticket that does not exist, so nobody learns of one that they may not see.
 
 ## 2. Write two roles
 
@@ -99,6 +103,8 @@ export const agent = defineRole("agent", {
     allow("ticket.update"),
     allow("ticket.close"),
     allow("ticket.reopen"),
+    allow("ticket.wait"),
+    allow("ticket.escalate"),
     allow("ticket.delete"),
   ],
 });

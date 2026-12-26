@@ -12,7 +12,10 @@ export const accountant = defineRole("accountant", {
     allow("time.read"),
     allow("invoice.read"),
     allow("invoice.create"),
-    allow("invoice.update"),
+    // The customer has the others already, so their amount stays.
+    allow("invoice.update", { where: ({ record }) => record.status.eq("draft") }),
+    allow("invoice.bill"),
+    allow("invoice.deliver"),
   ],
 });
 
@@ -26,4 +29,12 @@ export const worker = defineRole("worker", {
       where: ({ record, principal }) => record.createdBy.eq(principal.member),
     }),
   ],
+});
+
+/** No person has these two. A route names them in `runsAs`, and has their rights while it runs. */
+export const billing = defineRole("billing", {
+  grants: [allow("invoice.read", { fields: ["status"] }), allow("invoice.send")],
+});
+export const payments = defineRole("payments", {
+  grants: [allow("invoice.read", { fields: ["status"] }), allow("invoice.pay"), allow("invoice.receivePayment")],
 });

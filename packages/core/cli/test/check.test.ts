@@ -6,7 +6,9 @@ import { action, appWith, filesOf, note, plugin } from "./support/app.ts";
 import { checked, runBeside } from "./support/program.ts";
 
 test("S-032.1 says that a right app holds together, what it did not check, and changes no file", async () => {
-  const app = await appWith({ csat: plugin("csat") });
+  const roles = `import { allow, defineRole } from "@unpublished/sdk";
+export const writer = defineRole("writer", { grants: [allow("note.add")] });\n`;
+  const app = await appWith({ csat: plugin("csat") }, { "access/roles.ts": roles });
   const before = filesOf(app);
   assert.deepEqual(await checked(app), {
     status: 0,
@@ -22,6 +24,29 @@ test("S-032.1 says that a right app holds together, what it did not check, and c
     stderr: "",
   });
   assert.deepEqual(filesOf(app), before);
+});
+
+test("an action that no role allows is a warning, and the app still holds together", async () => {
+  const app = await appWith();
+  const unused = {
+    code: "access.unused_action",
+    message: "No role allows these actions, so nobody can use them: note.add.",
+    where: ["actions/add.ts"],
+    fix: 'give a role a grant for each, such as allow("note.add"), or remove it.',
+  };
+  const { status, answer } = await checked(app);
+  assert.deepEqual([status, answer.ok, answer.result.warnings], [0, true, [unused]]);
+  assert.deepEqual(await runBeside(app, ["check"]), {
+    status: 0,
+    stdout: `The app holds together.
+Not checked: values from outside the app, database, migrations
+warning access.unused_action
+  ${unused.message}
+  Where: actions/add.ts
+  Fix: ${unused.fix}
+`,
+    stderr: "",
+  });
 });
 
 test("S-032.1 names a mistake of each step that could run, and the steps that could not", async () => {
