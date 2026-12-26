@@ -37,14 +37,21 @@ const app = () =>
           await tickets.update(ticket, { code: ctx.newId() }, { version });
           return {};
         } });`,
+    "actions/retire.ts": `import { defineAction, text } from "@unpublished/sdk";
+      export const retire = defineAction("ticket.retire", { summary: "Deletes a ticket with this ID, and makes it first", risk: "low",
+        writes: ["ticket"], input: { ticket: text({ required: true }) }, output: {},
+        async run(ctx, { ticket }) {
+          if (!(await ctx.data.ticket.exists({ id: ticket }))) await ctx.data.ticket.create({ id: ticket, code: ctx.newId() });
+          await ctx.data.ticket.delete(ticket);
+          return {};
+        } });`,
     "tests/samples.ts": `let count = 0;
-      export default {
-        "ticket.adopt": async ({ id, system }) => {
-          count += 1;
-          const ticket = await system.run("ticket.create", { code: [id, "sample", count].join() });
-          return { input: { ticket: ticket.id } };
-        },
-      };`,
+      const sample = async ({ id, system }) => {
+        count += 1;
+        const ticket = await system.run("ticket.create", { code: [id, "sample", count].join() });
+        return { input: { ticket: ticket.id } };
+      };
+      export default { "ticket.adopt": sample, "ticket.retire": sample };`,
   });
 
 /** What the leak test of the copy says of an app without a leak. `breakIt` gets the folder of the built `database`. */

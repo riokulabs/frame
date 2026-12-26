@@ -52,7 +52,7 @@ export function modelOf(all: Readonly<Record<string, readonly Field[]>>, fixed: 
   return { format: 1, hash: `sha256:${"0".repeat(64)}`, collections, core: [coreMember] };
 }
 
-const deletes = (collection: string): CatalogAction => ({
+export const deletes = (collection: string): CatalogAction => ({
   ...{ name: `${collection}.delete`, owner: "app", source: "collection", version: 1, summary: "Deletes one" },
   ...{ input: { id: { type: "id", settings: { collection }, required: true, nullable: false, notEmpty: false } } },
   ...{ target: "id", output: {}, takesVersion: true, systemWorkspaceOnly: false, writes: [], creates: [], changes: [] },
@@ -127,6 +127,8 @@ export async function deletingFor(t: TestContext, model: Model, newer: Model = m
       }));
   let [deletions, statements] = [0, 0];
   return {
+    database: older,
+    tables,
     /** Each in its first version. */
     add: (workspace: string, records: readonly Given[]) =>
       database.transaction(workspace, async (session) => {

@@ -30,7 +30,7 @@ test("a worker sees their own times, and no invoices", async () => {
   await assert.rejects(ben.find({ from: "invoice" }), { code: "access.denied" });
 });
 
-test("a worker changes their own times, and nobody else's", async () => {
+test("a worker changes and deletes their own times, and nobody else's", async () => {
   const company = await app.workspace();
   const accountant = await company.member({ roles: ["accountant"] });
   const ben = await company.member({ roles: ["worker"] });
@@ -48,12 +48,29 @@ test("a worker changes their own times, and nobody else's", async () => {
   ] as const) {
     await assert.rejects(member.run("time.update", { id: hers, version: 1, minutes: 5 }), { code });
   }
+  await assert.rejects(ben.run("time.delete", { id: hers }), { code: "data.not_found" });
+  await assert.rejects(both.run("time.delete", { id: hers }), { code: "access.denied" });
   await assert.rejects(ben.get("time", hers), { code: "data.not_found" });
   const { minutes, version } = await eva.get("time", hers);
   assert.deepEqual([minutes, version], [30, 1]);
 
   await ben.run("time.update", { id: his, version: 1, minutes: 60 });
   assert.equal((await ben.get("time", his)).minutes, 60);
+  await ben.run("time.delete", { id: his });
+  await assert.rejects(ben.get("time", his), { code: "data.not_found" });
+});
+
+test("a project that has times stays, and the answer says why", async () => {
+  const company = await app.workspace();
+  const accountant = await company.member({ roles: ["accountant"] });
+  const ben = await company.member({ roles: ["worker"] });
+  const customer = await accountant.run("customer.create", { name: "Port Authority", email: "port@example.com" });
+  const { id } = await accountant.run("project.create", { name: "Harbor", customer: customer.id });
+  const time = await ben.run("time.create", { project: id, day: "2026-01-05", minutes: 90 });
+  await assert.rejects(accountant.run("project.delete", { id }), { code: "data.in_use", message: /time/ });
+  await ben.run("time.delete", { id: time.id });
+  await accountant.run("project.delete", { id });
+  await assert.rejects(accountant.get("project", String(id)), { code: "data.not_found" });
 });
 
 test("a company finds and changes nothing of another one, also by its ID", async () => {

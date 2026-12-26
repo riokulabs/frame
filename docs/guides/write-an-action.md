@@ -9,7 +9,7 @@ A test follows this page from top to bottom, so it stays true.
 ## What does not work yet
 
 - **This page starts no app.** The file `run-action.ts` calls the action, and a list in memory stands in for the database. It takes any field, also one that a customer does not have. In an app that runs, the same action saves in the database, and people call it over HTTP. [Start the help desk](../../tests/support/first-start/README.md) shows how to sign in and send a request.
-- **Deleting, and using a service of a plugin.** An action cannot do this yet. It can create a record, change one, [find records](#7-find-records), take a step of its state, such as `ctx.data.ticket.close(id)`, and tell others with `ctx.emit`. This page runs only an action that creates one.
+- **Using a service of a plugin.** An action cannot do this yet. It can create a record, change one, [delete one](#8-delete-a-record), [find records](#7-find-records), take a step of its state, such as `ctx.data.ticket.close(id)`, and tell others with `ctx.emit`. This page runs only an action that creates one.
 
 ## Before you begin
 
@@ -388,7 +388,24 @@ Write `await` before each of them.
 - **Two requests at the same moment can both find nothing,** and then both add the customer. Only a field with `"unique": true` stops that, and so far only a field of a new collection can be unique: `migrate plan` refuses it for one that exists already ([issue 269](https://github.com/riokulabs/frame/issues/269)).
 - **`null` is no value to look for.** The action fails with it.
 
-## 8. What nobody tells you before it runs
+## 8. Delete a record
+
+`await ctx.data.ticket.delete(id)` moves a ticket into the trash. `writes` has to name the whole collection: `writes: ["ticket"]`. No action brings a record back yet.
+
+What happens to the records that point to it stands in the schema, as `onDelete` of each relation:
+
+| `onDelete` | What happens to a record that points to the ticket                 |
+| ---------- | ------------------------------------------------------------------ |
+| `cascade`  | It is deleted too, with what points to it                          |
+| `unlink`   | It stays, and its relation is empty                                |
+| `restrict` | The ticket stays: `data.in_use` names the collection of the record |
+
+- **Name what goes along too:** `writes: ["ticket", "task"]`. Otherwise, whoever calls the action needs the right `task.delete`, also if the ticket has no task.
+- **Nobody deletes what they have not seen.** If your code read the ticket with `get`, `find`, `findOne` or `each`, and somebody else changed it since, the answer is `data.version_conflict` and nothing is deleted. Changes of your own action do not count.
+- **`exists`, `count` and `sum` do not count as reading,** and neither does what a before hook read. If you decide by one of these, read the ticket again first: `await ctx.data.ticket.get(id, { lock: true })`.
+- **500 records at most** can go in one action, with those that only lose a link.
+
+## 9. What nobody tells you before it runs
 
 - **A sentence for whoever asked.** Only `refuse("An invoice needs a line.")` gives one, and saves nothing; import it from the SDK, like `defineAction`. If your code throws another error, the person hears only a number. If it returns something like `{ ok: false }`, they even hear that all went well, and what the action wrote is saved. Only the report names `ok`.
 - **A wrong name in `input`.** `input.emial` is simply `undefined`. A check such as `if (input.emial === …)` then never refuses anything. `npx tsc` finds it.

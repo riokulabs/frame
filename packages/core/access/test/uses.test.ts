@@ -119,6 +119,21 @@ for (const [what, values, expected] of cases) {
   });
 }
 
+test("S-049.3: `uses` tells from which side a condition goes along a relation", () => {
+  const ticketOf = { collection: app("col_approver"), field: app("fld_ticket") };
+  const sidesOf = (where: Asked, right: string) => {
+    const { uses } = accessIn(role(grant(right, where)));
+    return [uses(ticketOf), uses(ticketOf, "from the other side")];
+  };
+  const none: Asked = ({ record }) =>
+    related(record, "approver.ticket").none((approver: Given["record"]) => approver.active.eq(true));
+  assert.deepEqual(sidesOf(none, "ticket.read"), [true, true]);
+  assert.deepEqual(
+    sidesOf(({ record }) => record.ticket.title.eq("a"), "approver.read"),
+    [true, false],
+  );
+});
+
 test("RFC 25 rule 13: `uses` tells the owners of a collection and of a field apart, and knows no other", () => {
   const { uses } = accessIn(role(grant("team.read", ({ record }) => record.name.eq("Red"))));
   assert.equal(uses({ collection: app("col_team"), field: app("fld_name") }), true);
