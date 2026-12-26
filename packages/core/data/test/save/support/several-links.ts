@@ -75,6 +75,8 @@ const roles = {
     ...[...saves, seesAll, allow("service.read", { fields: ["name", "status"] })],
     allow("service.read", { fields: ["devices"], where: ({ record }) => record.name.eq("open") }),
   ],
+  /** Sees only the services with this name. */
+  "sees-mail": [allow("service.read", { fields: all, where: ({ record }) => record.name.eq("mail") }), seesAll],
   namer: [allow("service.update", { fields: ["name"] }), reads, seesAll],
   "of-mail": [
     allow("service.update", { fields: given, where: ({ record }) => record.name.eq("mail") }),

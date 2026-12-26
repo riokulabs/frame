@@ -99,11 +99,11 @@ test(`${engine}: (S) one hidden link and a hundred give the same answer everywhe
 });
 
 test(`${engine}: (S) more behind the limit and the mark are two things, and a condition changes nothing in the mark`, async (t) => {
-  const { make, change, ask, addDevices, link } = await serviceDesk(t);
+  const { make, change, ask, addDevices, link, inAction } = await serviceDesk(t);
   await addDevices(acme, range(21, 3), () => "red");
   await make({ name: "mail", devices: ids(1, 2, 3, 21, 22, 11) });
   const read = async (devices: object, ...roles: Role[]) => {
-    const [one] = (await ask({ from: "service", include: { devices } }, ...roles)).records;
+    const [one] = (await ask({ from: "service", sort: ["name"], include: { devices } }, ...roles)).records;
     return { ...brought(one), mark: one?.moreHidden };
   };
   assert.deepEqual(await read({ limit: 5 }, "of-red"), { found: [1, 2, 3, 21, 22], more: false, mark: ["devices"] });
@@ -111,6 +111,15 @@ test(`${engine}: (S) more behind the limit and the mark are two things, and a co
   const blue = { where: { field: "team", op: "eq", value: "blue" } };
   assert.deepEqual(await read(blue, "of-red"), { found: [], more: false, mark: ["devices"] });
   assert.deepEqual(await read(blue, "editor"), { found: [11], more: false, mark: undefined });
+  // On one page, the mark stands only at the service that it is about.
+  await inAction({ action: "service.create" }, (data) =>
+    data("service").create({ id: idOf(501), name: "web", devices: ids(1) }),
+  );
+  const page = (await ask({ from: "service", sort: ["name"], include: { devices: {} } }, "of-red")).records;
+  assert.deepEqual(
+    page.map((one) => one.moreHidden),
+    [["devices"], undefined],
+  );
   // The right to a device counts for each of those who ask.
   await change({ devices: { remove: ids(11) } });
   await link([12]);
@@ -250,6 +259,11 @@ test(`${engine}: \`include\` has its own fields, order and limit, on each level 
       [13, { found: [], more: false }, undefined],
     ],
   );
+  // One that is hidden is not there, and nothing says so.
+  const [first] = (
+    await ask({ from: "device", sort: ["id"], include: { "service.devices": { limit: 1 } } }, "sees-mail")
+  ).records;
+  assert.deepEqual([brought(first, "service.devices"), first?.moreHidden], [{ found: [500], more: false }, undefined]);
   const large = { from: "service", limit: 200, include: { devices: { limit: 50 } } };
   assert.equal((await heard(ask(large, "editor"))).code, "data.query_too_large");
 });
