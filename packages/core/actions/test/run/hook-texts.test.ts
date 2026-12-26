@@ -204,7 +204,7 @@ test("RFC 23 rule 17: an unknown entry gets a list of those that can stand there
     [
       at("colour"),
       "colour is unknown.",
-      "take it out, or write one of these: id, on, at, before, after, optional, run.",
+      "take it out, or write one of these: id, on, at, before, after, rounds, optional, run.",
     ],
   ]);
 });

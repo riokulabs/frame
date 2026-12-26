@@ -1,4 +1,5 @@
 // Gives services to one piece of code: one run of a route, one try of an action, or one hook.
+import { roundingBy } from "../amounts/amounts.ts";
 import { safeText, safeValue } from "../safe-text.ts";
 import type { ServiceDefinition, ServiceInput, UseService } from "./define-service.ts";
 import type { SingletonDefinition } from "./define-singleton.ts";
@@ -27,8 +28,11 @@ export class ServiceError extends Error {
   }
 }
 
-/** Whoever calls this owns `data`, with its rights and its limits. Nobody else may get what it gives. */
-export function makeUse(services: AppServices, data: ServiceInput["data"]): UseService {
+/**
+ * Whoever calls this owns `data`, with its rights and its limits. Nobody else may get what it gives. `rounding` makes the two
+ * functions with which a service rounds.
+ */
+export function makeUse(services: AppServices, data: ServiceInput["data"], rounding = roundingBy): UseService {
   const given = new Map<ServiceDefinition, object>();
   const use = <Given extends object>(asked: ServiceDefinition<Given> | SingletonDefinition<Given>): Given => {
     if (isSingleton(asked)) {
@@ -42,7 +46,13 @@ export function makeUse(services: AppServices, data: ServiceInput["data"]): UseS
     if (found === undefined) {
       throw notOffered(asked);
     }
-    const service = given.get(found) ?? madeLater(found, () => found.create(Object.freeze({ data, use })));
+    const service =
+      given.get(found) ??
+      madeLater(found, () =>
+        found.create(
+          Object.freeze({ data, use, ...rounding(`The service ${safeText(found.name)}`, found.rounds ?? {}) }),
+        ),
+      );
     given.set(found, service);
     return service as Given;
   };

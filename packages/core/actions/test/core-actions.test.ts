@@ -12,7 +12,7 @@ import { ana, appOf, tom } from "./support/runner.ts";
 const both = ["core.role.give", "core.role.take"];
 const all = [...both, "core.token.create", "core.token.replace", "core.token.stop", "core.member.update"];
 const always = { required: true, nullable: false, notEmpty: false };
-const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
+const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], rounds: {}, calls: [], emits: [] };
 const ofRole = {
   ...{ owner: "core", source: "code", version: 1 },
   input: {

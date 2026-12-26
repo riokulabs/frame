@@ -1,12 +1,19 @@
 // The actions that an author defines in code (RFC 14 rules 1 to 8, 31, 33 to 35, 51 and 53).
-import { type CatalogAction, type CatalogField, type Level, safeText, safeValue } from "@unpublished/contracts";
+import {
+  type CatalogAction,
+  type CatalogField,
+  type Level,
+  type Rounds,
+  safeText,
+  safeValue,
+} from "@unpublished/contracts";
 import type { Collection, Model } from "@unpublished/schema";
 import { isPlain } from "../plain-object.ts";
 import { isLevel, type RiskFunction } from "../risk.ts";
 import { chooseAnother, fieldNameForm, isFieldName, isReserved, type ReadField, readFields } from "./fields.ts";
 import { stateSettings } from "./from-schema.ts";
 import { definitionPlace, inside, type Place } from "./place.ts";
-import { entriesOf, type Form, markOf, Report, readList, readObject } from "./read-object.ts";
+import { entriesOf, type Form, markOf, Report, readList, readObject, readRoundsAt, roundsForm } from "./read-object.ts";
 
 export interface Author {
   /** `app`, or the key of a plugin. */
@@ -44,6 +51,7 @@ export interface Draft {
   readonly emits: readonly (string | undefined)[];
   /** The jobs that it may enqueue. A hook cannot enqueue any yet. */
   readonly later?: readonly (string | undefined)[];
+  readonly rounds?: Rounds;
   readonly runsAs?: string;
 }
 
@@ -79,6 +87,7 @@ const entries = {
   calls: list,
   emits: list,
   later: list,
+  rounds: roundsForm,
   runsAs: { expected: "the name of a role", fits: text.fits },
   kind: markOf("action"),
 } satisfies Record<string, Form>;
@@ -171,6 +180,7 @@ function read(author: Author, index: number, definition: unknown): Draft {
     calls: textsIn("calls"),
     emits: textsIn("emits"),
     later: textsIn("later"),
+    rounds: readRoundsAt(report, at("rounds"), good.get("rounds")),
     ...(typeof runsAs === "string" ? { runsAs } : {}),
   };
 }
@@ -199,6 +209,7 @@ export function actionFromCode(name: string, draft: Draft, model: Model): Catalo
     calls,
     emits: sorted(draft.emits),
     ...(later.length === 0 ? {} : { later }),
+    rounds: draft.rounds ?? {},
     permissions: [name, ...calls.filter((call) => call !== name)],
     risk: isGlobal && risk === "low" ? "risky" : risk,
   };

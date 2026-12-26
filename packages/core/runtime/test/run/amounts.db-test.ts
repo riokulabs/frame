@@ -14,9 +14,28 @@ const files = {
   // Ana reads everything, and Kim no total.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     export const lead = defineRole("lead", { grants: [
-      allow("price.create"), allow("price.read"), allow("price.workOut")] });
+      allow("price.create"), allow("price.read"), allow("price.workOut"), allow("price.split")] });
     export const guest = defineRole("guest", { grants: [
       allow("price.read", { fields: ["name"] }), allow("price.workOut")] });`,
+  // Two names with different results for the same number, and a service with a third one.
+  "services/pricing.ts": `import { service } from "@unpublished/sdk";
+    export const pricing = service("pricing", { rounds: { net: { digits: 0, rule: "half to even" } } },
+      ({ round }) => ({ whole: async (value) => round(value, "net") }));`,
+  "actions/split.ts": `import { defineAction, Money, money, string } from "@unpublished/sdk";
+    import { pricing } from "../services/pricing.ts";
+    export const split = defineAction("price.split", {
+      summary: "Works out three prices", risk: "low", writes: ["price"],
+      input: { amount: string({ required: true }) }, output: { up: money(), down: money(), whole: money() },
+      rounds: { net: { digits: 2, rule: "half away from zero" }, part: { digits: 2, rule: "toward zero" } },
+      async run(ctx, { amount }) {
+        const exact = Money.from({ amount, currency: "EUR" }).times("2.5");
+        const totals = {
+          up: ctx.round(exact, "net"), down: ctx.divide(exact, 1, "part"), whole: await ctx.use(pricing).whole(exact),
+        };
+        for (const [name, total] of Object.entries(totals)) await ctx.data.price.create({ name, total });
+        return totals;
+      },
+    });`,
   "routes/prices.ts": `import { Money, route, string } from "@unpublished/sdk";
     export const workOut = route("POST /prices", {
       writes: ["price"], action: "price.workOut",
@@ -58,4 +77,29 @@ test("a route saves what it has calculated, and with too many digits nothing, an
   // Two of the first request, and nothing of all the others.
   const { records } = (await send("GET", "/api/v1/prices", { as: ana })).json;
   assert.deepEqual(records.map(({ name }: { name: string }) => name).sort(), ["after", "before"]);
+});
+
+test("an action and its service round by their own names, and the answer, the record and the history have the same amounts", async (t) => {
+  const { send, database, workspace } = await started(t, undefined, {}, files);
+  await joined(database, workspace, ana, "lead");
+  const eur = (amount: string) => ({ amount, currency: "EUR" });
+  // 19.99 times 2.5 is 49.975.
+  const expected = { up: eur("49.98"), down: eur("49.97"), whole: eur("50") };
+  const made = await send("POST", "/api/v1/prices/split", { as: ana, body: { amount: "19.99" } });
+  assert.deepEqual([made.status, made.json], [200, expected]);
+  const { records } = (await send("GET", "/api/v1/prices", { as: ana })).json;
+  const byName = records.map(({ name, total }: { name: string; total: object }) => [name, total]);
+  // The field has four decimal places.
+  const saved = { up: eur("49.9800"), down: eur("49.9700"), whole: eur("50.0000") };
+  assert.deepEqual(Object.fromEntries(byName), saved);
+  const kept = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("sys_change_values").select("values").where("workspace_id", "=", workspace), {
+      values: "json",
+    }),
+  );
+  const history = JSON.stringify(kept);
+  for (const { amount } of Object.values(expected)) {
+    assert.ok(history.includes(amount), `${amount} is not in ${history}`);
+  }
+  assert.ok(!history.includes("49.975"));
 });

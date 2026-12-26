@@ -16,7 +16,7 @@ const changed = (name: string) => ({
   id: field("id", { collection: name }, "required"),
   version: field("integer", {}, "required"),
 });
-const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
+const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], rounds: {}, calls: [], emits: [] };
 /** What most actions have in common. */
 const usual = (name: string) => ({
   ...({

@@ -3,7 +3,7 @@
 
 import type { Kinds, Level } from "./action.ts";
 import type { ActionContext } from "./action-context.ts";
-import type { Decimal, Money } from "./amounts/amounts.ts";
+import type { Decimal, Money, NoRounds, Rounds } from "./amounts/amounts.ts";
 import { noteDefinition } from "./noted.ts";
 
 /** `Filled`: the value is always there, because the field is required or has a default. */
@@ -28,7 +28,7 @@ type Returned<S extends Shapes> = {
   [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? N : never]: Given<S[N]["type"]>;
 } & { [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? never : N]?: Given<S[N]["type"]> };
 
-export interface ActionCode<I extends Shapes, O extends Shapes> {
+export interface ActionCode<I extends Shapes, O extends Shapes, R extends Rounds = Rounds> {
   readonly summary: string;
   readonly input: I;
   readonly output: O;
@@ -37,9 +37,11 @@ export interface ActionCode<I extends Shapes, O extends Shapes> {
   readonly emits?: readonly string[];
   /** The jobs that it may enqueue with `ctx.later`. */
   readonly later?: readonly string[];
+  /** Each way in which the code rounds with `ctx.round` and `ctx.divide`, by a name such as "price". */
+  readonly rounds?: R;
   readonly runsAs?: string;
   readonly risk: Level | ((of: { readonly input: Values<I> }) => Level);
-  run(ctx: ActionContext, input: Values<I>): Promise<Returned<O>>;
+  run(ctx: ActionContext<keyof R & string>, input: Values<I>): Promise<Returned<O>>;
 }
 
 /** What `defineAction` returns. `never` lets a list hold different actions. */
@@ -50,9 +52,9 @@ export interface ActionDefinition extends Omit<ActionCode<Shapes, Shapes>, "risk
   run(ctx: ActionContext, input: never): Promise<unknown>;
 }
 
-export function defineAction<const I extends Shapes, const O extends Shapes>(
+export function defineAction<const I extends Shapes, const O extends Shapes, const R extends Rounds = NoRounds>(
   name: string,
-  code: ActionCode<I, O>,
+  code: ActionCode<I, O, R>,
 ): ActionDefinition {
   return noteDefinition("action", name, copyWith(code, { kind: "action", name }) as unknown as ActionDefinition);
 }

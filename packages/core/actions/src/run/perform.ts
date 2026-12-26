@@ -10,6 +10,7 @@ import {
   noServices,
   RefusedByCode,
   safeValue,
+  Undeclared,
 } from "@unpublished/contracts";
 import { DataError, type Emitted, type PartAccess } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
@@ -17,7 +18,7 @@ import { splitName } from "../catalog/catalog.ts";
 import { withNames } from "../input/input.ts";
 import { saysOfAmount } from "./amounts.ts";
 import { type ActionFailure, failure, failureOfData, type OutputCheck, refused } from "./answer.ts";
-import { CallFailed, type Context, type ContextError, contextFor, Undeclared } from "./context.ts";
+import { CallFailed, type Context, type ContextError, contextFor } from "./context.ts";
 import type { Hook } from "./hook-order.ts";
 import type { ActionReport, RunnerOptions } from "./make-runner.ts";
 import type { Name } from "./names.ts";

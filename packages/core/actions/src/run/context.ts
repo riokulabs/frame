@@ -9,11 +9,15 @@ import {
   makeUse,
   type ReadAccess,
   type RecordValues,
+  type RoundingCode,
+  type Rounds,
+  roundingBy,
   type Seen,
   type ServiceDefinition,
   type Settings,
   safeText,
   safeValue,
+  Undeclared,
   type UseService,
 } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
@@ -42,9 +46,6 @@ export interface Around {
   /** Hears of a use of `ctx` after its end. Nobody may be waiting for that call. */
   readonly late: (error: Error) => void;
 }
-
-/** The definition does not name what the code does. */
-export class Undeclared extends Error {}
 
 /** An action that the code called did not work. */
 export class CallFailed extends Error {
@@ -82,8 +83,9 @@ export function contextFor(around: Around): Context {
     return watch.now(() => own() && make(), make);
   };
   const records = byName(collectionFor);
-  const useService = makeUse(services, records);
-  const ctx: ActionContext = {
+  const rounding = watchedRounding(watch.now);
+  const useService = makeUse(services, records, rounding);
+  const ctx: ActionContext<string> = {
     get now() {
       return open(() => now);
     },
@@ -119,12 +121,14 @@ export function contextFor(around: Around): Context {
         },
         () => {},
       ),
+    ...rounding(action.name, action.rounds),
   };
   return { ctx: Object.freeze(ctx), collectionOf: collectionFor, end: watch.end };
 }
 
 export interface AroundHook extends Pick<Around, "collections" | "services" | "settings" | "now" | "late"> {
   readonly id: string;
+  readonly rounds: Rounds;
   readonly read: ReadAccess;
 }
 
@@ -132,7 +136,7 @@ export interface AroundHook extends Pick<Around, "collections" | "services" | "s
  * The `ctx` of a before hook (RFC 23 rule 20). `end` gives only an error of the database: any other counts if the hook
  * throws it (rule 29).
  */
-export function readingContextFor({ id, read, collections, services, settings, now, late }: AroundHook) {
+export function readingContextFor({ id, rounds, read, collections, services, settings, now, late }: AroundHook) {
   const watch = watching(id, late, (error) => (failureOfDatabase(error) === undefined ? undefined : { error }));
   const refuse = (what: string): never => {
     throw new TypeError(`${id} is a before hook, which only reads. It cannot use ${what}.`);
@@ -153,8 +157,9 @@ export function readingContextFor({ id, read, collections, services, settings, n
     const make = () => readerOf(name);
     return watch.now(() => collectionIn(readerOf, collections, name), make);
   });
-  const useService = makeUse(services, records);
-  const ctx: BeforeContext & Pick<ActionContext, "run" | "emit" | "later"> = {
+  const rounding = watchedRounding(watch.now);
+  const useService = makeUse(services, records, rounding);
+  const ctx: BeforeContext<string> & Pick<ActionContext, "run" | "emit" | "later"> = {
     get now() {
       return watch.now(() => now);
     },
@@ -174,9 +179,21 @@ export function readingContextFor({ id, read, collections, services, settings, n
         () => refuse("ctx.later"),
         () => {},
       ),
+    ...rounding(id, rounds),
   };
   return { ctx: Object.freeze(ctx), end: watch.end };
 }
+
+/** So a mistake in rounding counts also if the code catches it, and a use after the end is reported. */
+const watchedRounding =
+  (now: Watch["now"]) =>
+  (whose: string, rounds: Rounds): RoundingCode<string> => {
+    const { round, divide } = roundingBy(whose, rounds);
+    return {
+      round: (value, name) => now(() => round(value, name)),
+      divide: (value, by, name) => now(() => divide(value, by, name)),
+    };
+  };
 
 /** By its name, a plugin offers something, which is not possible yet. Everything else has to be a service. */
 const usedBy = (asked: unknown, use: UseService): never =>

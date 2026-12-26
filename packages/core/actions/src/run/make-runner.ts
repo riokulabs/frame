@@ -14,7 +14,7 @@ import { splitName } from "../catalog/catalog.ts";
 import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { type Beforehand, reasonOf } from "./beforehand.ts";
-import { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
+import { checkHooks, type HookProblem, type HookRounds, type RestingHook } from "./hook-order.ts";
 import { type JobInputs, jobInputChecker } from "./later.ts";
 import type { ActionRequest, RouteFunction } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
@@ -52,6 +52,8 @@ export interface Runner {
   /** The answer that an earlier request for this route saved with the same key, without running anything. */
   savedFor(request: ActionRequest, before?: Beforehand): Promise<ActionAnswer | undefined>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
+  /** How each hook rounds, by its ID. How an action does it stands in the catalog. */
+  readonly hookRounds: readonly HookRounds[];
 }
 
 /** What the actions `core.role.give` and `core.role.take` need. */
@@ -138,6 +140,7 @@ export function makeRunner(
       refusalFor: (request, before) => refusalFor(world, request, before).catch(reasonOf),
       savedFor: (request, before) => savedFor(world, request, before).catch(reasonOf),
       dryRun: (request) => dryRun(world, request),
+      hookRounds: checked.hooks.rounds,
     }),
   };
 }
