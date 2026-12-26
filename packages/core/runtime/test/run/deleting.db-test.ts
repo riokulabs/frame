@@ -23,7 +23,7 @@ const files = {
   // Kim sees and deletes only what is hers, and Tom only reads. Only Ana sees invoices.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
-    const codes = ["project.wipe", "project.outer", "project.forget", "project.drop", "project.wait"];
+    const codes = ["project.wipe", "project.tidy", "project.outer", "project.forget", "project.drop", "project.wait"];
     export const lead = defineRole("lead", { grants: [
       ...["project", "task", "invoice"].map((one) => allow([one + ".create", one + ".read", one + ".update", one + ".delete"])),
       ...codes.map((right) => allow(right)) ] });
@@ -34,15 +34,28 @@ const files = {
     export const keep = defineHook("app.keep", { on: "project.delete", at: "before", async run(ctx, { input }: any) {
       const { name } = await ctx.data.project.get(input.id);
       if (name === "Kept") refuse("This project is kept.");
+    } });
+    export const look = defineHook("app.look", { on: "task.create", at: "before", async run(ctx, { input }: any) {
+      if (input.name !== "Slow") return;
+      await ctx.data.project.get(input.project);
+      console.log("hook is waiting");
+      await new Promise((goOn) => process.once("goOn" as never, goOn));
     } });`,
   "services/projects.ts": `import { service } from "@unpublished/sdk";
     export const projects = service("projects", ({ data }) => ({ drop: (id: string) => data.project.delete(id) }));`,
-  "actions/project.ts": `import { defineAction, id, target } from "@unpublished/sdk";
+  "actions/project.ts": `import { defineAction, id, target, text } from "@unpublished/sdk";
     const about = { summary: "A test", risk: "low", input: { project: target("project") } } as const;
     export const wipe = defineAction("project.wipe", { ...about, writes: ["project"], output: { project: id("project") },
       async run(ctx, { project }) {
         await ctx.data.project.delete(project);
         return { project };
+      } });
+    export const tidy = defineAction("project.tidy", { ...about, output: {}, writes: ["project"], calls: ["task.create"],
+      input: { project: text({ required: true }) }, // A text, so nobody locks the project before.
+      async run(ctx, { project }) {
+        await ctx.run("task.create", { name: "Slow", project });
+        await ctx.data.project.delete(project);
+        return {};
       } });
     export const outer = defineAction("project.outer", { ...about, output: {}, writes: [], calls: ["project.delete"],
       async run(ctx, { project }) {
@@ -83,7 +96,8 @@ async function company(t: TestContext) {
   };
   const remove = (id: string, as: string | undefined = ana, headers: Readonly<Record<string, string>> = {}) =>
     app.send("DELETE", `/api/v1/projects/${id}`, { as, headers });
-  const call = (id: string, what: string) => app.send("POST", `/api/v1/projects/${id}/${what}`, { as: ana });
+  const call = (id: string, what: string, headers: Readonly<Record<string, string>> = {}) =>
+    app.send("POST", `/api/v1/projects/${id}/${what}`, { as: ana, headers });
   /** A route of the app stands at the address that it names. */
   const visit = (id: string, what: string) => app.send("POST", `/projects/${id}/${what}`, { as: ana });
   /** The IDs of all projects, and the actions that deleted something. */
@@ -158,7 +172,10 @@ test("(S) S-049.3: a route, its service and an action from code delete a project
   // The definition does not name it, so catching the error saves nothing either.
   assert.equal(codeOf(await call(wiped, "forget")), "action.undeclared");
   assert.deepEqual((await left()).projects, ids.toSorted());
-  assert.deepEqual((await call(wiped, "wipe")).json, { project: wiped });
+  // The same answer twice for the same key, although the project is gone by then.
+  for (const _ of ["first", "again"]) {
+    assert.deepEqual((await call(wiped, "wipe", { "Idempotency-Key": '"wipe"' })).json, { project: wiped });
+  }
   assert.equal((await call(called, "outer")).status, 204);
   assert.equal((await visit(dropped, "drop")).json, "dropped");
   const { projects, commits } = await left();
@@ -173,6 +190,15 @@ test("(S) S-049.3: a route, its service and an action from code delete a project
   assert.equal((await send("PATCH", `/api/v1/projects/${late}`, change)).status, 200);
   tell("goOn");
   assert.equal(codeOf(await waiting), "data.version_conflict", JSON.stringify(output));
+  assert.deepEqual((await left()).projects, [late]);
+
+  // A hook that stands before a called action read it.
+  const tidying = send("POST", "/api/v1/projects/tidy", { as: ana, body: { project: late } });
+  await said("hook is waiting");
+  const next = { as: ana, body: { name: "C", version: 2 } };
+  assert.equal((await send("PATCH", `/api/v1/projects/${late}`, next)).status, 200);
+  tell("goOn");
+  assert.equal(codeOf(await tidying), "data.version_conflict", JSON.stringify(output));
   assert.deepEqual((await left()).projects, [late]);
 });
 

@@ -9,7 +9,7 @@ import { relationsTo, type Taken } from "./reach.ts";
 
 interface Rights extends Pick<Removing, "model" | "access"> {
   readonly bearers: readonly Principal[];
-  /** The running action names this collection or this field under `writes`. */
+  /** The author of the running action wrote this collection or this field under `writes`. */
   readonly isNamed: (name: string) => boolean;
 }
 
@@ -17,7 +17,9 @@ export function checkReach(
   { model, access, catalog }: Pick<Removing, "model" | "access" | "catalog">,
   { collection, part, bearers }: Omit<About, "move">,
 ): void {
-  const writes = catalog.find(({ name }) => name === part.name)?.writes ?? [];
+  const running = catalog.find(({ name }) => name === part.name);
+  // The action of the model has its own collection there, and nobody wrote that: it says nothing about the other records.
+  const writes = running?.source === "code" ? running.writes : [];
   const rights = { model, access, bearers, isNamed: (name: string) => writes.includes(name) };
   const along = cascadeFrom(model, collection);
   for (const one of along) {
