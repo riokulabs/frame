@@ -60,8 +60,8 @@ export function newApp(folder: string, engine: Engine): NewFile[] {
     "app.config.json": json(configFile(name)),
     "tsconfig.json": json(typescriptFile),
     ".gitignore": ignored,
-    // An image gets its settings from outside. With .env in it, it would have those of a developer.
-    ".dockerignore": `${ignored}.git/\n`,
+    // An image gets its settings from outside. With .env in it, it would have those of a developer, and with .run their key.
+    ".dockerignore": `${ignored}.git/\n.run/\n`,
     "compose.yaml": composeFile(engine),
     ...example,
     "migrations/20261224000000-first.json": firstMigration,

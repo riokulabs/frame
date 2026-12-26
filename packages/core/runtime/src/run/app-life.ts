@@ -1,6 +1,7 @@
 // One app, from its folder until nothing of it is left. It knows nothing of the process that it runs in: whoever has it
 // decides about signals, about the end of the process, and about what is written.
 import { hostname } from "node:os";
+import { setTimeout as pause } from "node:timers/promises";
 import { type AppRun, type RunProblem, safeValue } from "@unpublished/contracts";
 import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
@@ -12,7 +13,7 @@ import { releaseOf } from "./release.ts";
 import type { LifeProblem, Warning } from "./report.ts";
 import type { Reporter } from "./reporter.ts";
 import { outsideRequests } from "./request-context.ts";
-import { type AppServer, serve, type WhoAsks } from "./serve.ts";
+import { type AppServer, type ServeOptions, serve, type WhoAsks } from "./serve.ts";
 import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
 
@@ -22,7 +23,25 @@ export interface LifeOptions {
   readonly listensFirst: boolean;
   /** Only for tests: who asks without the cookie of a sign-in. */
   readonly whoAsks?: WhoAsks | undefined;
+  /** For an app that takes the place of another one, or that somebody works on at this moment. */
+  readonly follows?: Pick<Follows, "link" | "waits" | "closed"> | undefined;
 }
+
+/** For whoever starts an app again after each change, and lets the old one answer until the new one is ready. */
+export interface Follows {
+  readonly link: NonNullable<ServeOptions["link"]>;
+  /** Called each time that the app waits for its database for another reason. */
+  waits(): void;
+  /** Called when only the port is missing. The app listens once this is fulfilled. */
+  mayListen(): Promise<void>;
+  /** Called at a stop, once the port is free for the next app. */
+  closed(): void;
+  /** Called when the app cannot start, with the codes of its problems. `true`: it says nothing of them. */
+  failed(codes: readonly string[]): boolean;
+}
+
+/** Somebody who waits for a command of theirs sees at once that it helped. In milliseconds. */
+const longestPauseBesidePerson = 2_000;
 
 export type StartOutcome =
   | { readonly state: "running" }
@@ -147,15 +166,26 @@ export class AppLife {
         renamed = names; // Told once, however often the app tries.
       },
     });
-    const opened = await waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
+    const { follows } = this.#options;
+    const { signal } = this.#noStart;
+    const say = (problem: Parameters<Reporter["waiting"]>[0]) => {
+      reporter.waiting(problem);
+      follows?.waits();
+    };
+    const pauseShortly = (milliseconds: number) =>
+      pause(Math.min(milliseconds, longestPauseBesidePerson), undefined, { signal }).catch(() => undefined);
+    const opened = await waitUntilOpen(attempts, say, signal, follows && pauseShortly);
     reporter.warnings(renamed === undefined ? [] : [renamedControl(renamed)]);
     return opened;
   }
 
   async #serve(prepared: PreparedApp, reporter: Reporter): Promise<ListenProblem | undefined> {
     await reporter.openLog();
-    const { whoAsks } = this.#options;
-    this.#server = serve(prepared, this.#database, reporter, whoAsks && { whoAsks: () => whoAsks });
+    const { whoAsks, follows } = this.#options;
+    this.#server = serve(prepared, this.#database, reporter, {
+      ...(whoAsks && { whoAsks: () => whoAsks }),
+      ...(follows && { link: follows.link, onClosed: () => follows.closed() }),
+    });
     return this.#options.listensFirst ? this.listen() : undefined;
   }
 

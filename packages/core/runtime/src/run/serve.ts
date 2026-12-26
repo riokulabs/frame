@@ -94,13 +94,15 @@ export interface ServeOptions {
   readonly countedAt?: () => number;
   /** Absent: as the settings of the app say. */
   readonly inDevelopment?: boolean;
+  readonly link?: ServerOptions<unknown>["link"];
+  readonly onClosed?: ServerOptions<unknown>["onClosed"];
 }
 
 export function serve(
   prepared: PreparedApp,
   open: ServedDatabase | undefined,
   reporter: ServerReporter,
-  { whoAsks = (others) => others, services: given, newIds, countedAt, ...mode }: ServeOptions = {},
+  { whoAsks = (others) => others, services: given, newIds, countedAt, link, onClosed, ...mode }: ServeOptions = {},
 ): AppServer {
   const { app } = prepared;
   const { inDevelopment = app.mode.mode === "development" } = mode;
@@ -123,7 +125,7 @@ export function serve(
     reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known);
   const server = makeServer<Asker>({
     core: settingsOf(app, open?.workspaces ?? "one"),
-    inDevelopment,
+    ...{ inDevelopment, link, onClosed },
     signInCookies: [],
     whoAsks: whoAsks(byToken(open, entrance)),
     whyRefused,
