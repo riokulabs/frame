@@ -43,9 +43,18 @@ const words: Readonly<Record<Engine, Words>> = {
   },
 };
 
+/** The same moment for every statement, in place of the clock of the server. */
+function wordsAt(engine: Engine, moment: Date): Words {
+  const text = moment.toISOString().replace("T", " ").replace("Z", "");
+  const now = engine === "postgres" ? `CAST('${text}+00' AS timestamptz)` : `CAST('${text}' AS datetime(3))`;
+  const own = words[engine];
+  const at = (part: string) => part.replaceAll(own.now, now);
+  return { ...own, now, later: at(own.later), since: (column) => at(own.since(column)) };
+}
+
 /** After a failed statement, `work` lets none reach the server any more (RFC 16 rule 17). */
-export const tableOf = (engine: Engine, query: Line["query"], work: Work): Table => ({
-  words: words[engine],
+export const tableOf = (engine: Engine, query: Line["query"], work: Work, now?: () => Date): Table => ({
+  words: now === undefined ? words[engine] : wordsAt(engine, now()),
   send(text, values) {
     let place = 0;
     const own = engine === "postgres" ? text.replaceAll("?", () => `$${++place}`) : text;

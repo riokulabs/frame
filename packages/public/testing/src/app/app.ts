@@ -1,4 +1,6 @@
 // Opens an app for a test, in a database of its own (RFC 33 rules 7 to 15).
+
+export type { UnfinishedJob } from "@unpublished/runtime";
 export type { CallOptions, SignedOptions, TestCaller } from "./caller.ts";
 export {
   ActionError,

@@ -5,7 +5,7 @@ import { type AppServices, type Rounds, roundingBy } from "@unpublished/contract
 import { type BearersIn, secretCounts } from "@unpublished/data";
 import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
 import { type LinkSettings, linksFor } from "@unpublished/http";
-import { type FailedTry, JobEnded, Worker } from "@unpublished/jobs";
+import { type FailedTry, JobEnded, Worker, type WorkerOptions } from "@unpublished/jobs";
 import { linkToWith, readingWith } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { contextsOf } from "../open/open.ts";
@@ -30,26 +30,39 @@ export interface JobOptions {
   readonly links: LinkSettings;
 }
 
-export function workerOf(app: PreparedApp, open: ServedDatabase, options: JobOptions): Worker {
-  const { reporter, show, notAwaited } = options;
+/** Runs a job in its line and with its own end, wherever it was taken. */
+export function jobRunnerOf(
+  app: PreparedApp,
+  open: ServedDatabase,
+  { notAwaited, ...options }: Pick<JobOptions, "services" | "links" | "notAwaited">,
+): WorkerOptions["run"] {
   const run = runJobWith(app, open, options);
+  return (job, signal, begins) => {
+    const running = {
+      number: job.request,
+      signal,
+      onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
+    };
+    const inItsLine = () =>
+      withPlace(() => {
+        standIn(job.workspaceId, { asJob: true });
+        return run(job, signal, begins);
+      });
+    return inRequest(running, notAwaited, inItsLine);
+  };
+}
+
+export function workerOf(
+  app: PreparedApp,
+  open: ServedDatabase,
+  run: WorkerOptions["run"],
+  { reporter, show }: Pick<JobOptions, "reporter" | "show">,
+): Worker {
   return new Worker({
     store: jobStoreOf(open.database),
     places: app.app.core.get<number>("jobPlaces"),
     jobs: app.jobs,
-    run: (job, signal, begins) => {
-      const running = {
-        number: job.request,
-        signal,
-        onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
-      };
-      const inItsLine = () =>
-        withPlace(() => {
-          standIn(job.workspaceId, { asJob: true });
-          return run(job, signal, begins);
-        });
-      return inRequest(running, notAwaited, inItsLine);
-    },
+    run,
     onFailedTry: ({ error, ...failed }) =>
       reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
     onUnknown: (name) => reporter.unknownJob(name),
@@ -57,7 +70,11 @@ export function workerOf(app: PreparedApp, open: ServedDatabase, options: JobOpt
   });
 }
 
-function runJobWith(app: PreparedApp, open: ServedDatabase, { services, links }: JobOptions) {
+function runJobWith(
+  app: PreparedApp,
+  open: ServedDatabase,
+  { services, links }: Pick<JobOptions, "services" | "links">,
+) {
   const records = recordsOn(app, open);
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
   const checkInput = jobInputChecker(app.jobs);

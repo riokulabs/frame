@@ -9,6 +9,7 @@ import { takeHandled, takeRejected } from "./request-context.ts";
 import type { WhoAsks } from "./serve.ts";
 
 export type { AppListener, RequestFrom } from "@unpublished/http";
+export type { UnfinishedJob } from "@unpublished/jobs";
 export {
   type App,
   AppError,

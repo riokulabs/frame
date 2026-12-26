@@ -10,7 +10,7 @@ export type { TakenBack } from "./due.ts";
 export { type Table, tableOf } from "./send.ts";
 export type { HeldJob, TakenJob } from "./take.ts";
 
-/** Each function is a transaction of its own. All times are those of the database. */
+/** Each function is a transaction of its own. All times are those of the database, unless a test gave a clock of its own. */
 export interface JobStore {
   /**
    * The next workspace that has a waiting job, after this one, and behind the last one the first again. So it can be
@@ -35,13 +35,14 @@ export interface JobStore {
   takeBack(): Promise<readonly TakenBack[]>;
 }
 
-export function jobStoreOf(database: Database): JobStore {
+/** `now` is only for the test of an app, whose clock stands still. Several servers would each have another time. */
+export function jobStoreOf(database: Database, now?: () => Date): JobStore {
   const pool = poolOf(database);
   const { engine } = database;
   const inAll = <T>(kind: keyof Calls, run: (table: Table) => Promise<T>) =>
-    inTransaction(engine, pool, kind, (query, work) => run(tableOf(engine, query, work)));
+    inTransaction(engine, pool, kind, (query, work) => run(tableOf(engine, query, work, now)));
   const inOne = <T>(workspaceId: string, run: (table: Table) => Promise<T>) =>
-    inWorkspace(engine, pool, "transaction", workspaceId, (query, work) => run(tableOf(engine, query, work)));
+    inWorkspace(engine, pool, "transaction", workspaceId, (query, work) => run(tableOf(engine, query, work, now)));
   const end = (job: HeldJob, how: End) => inOne(job.workspaceId, (table) => endTry(table, job, how));
   return {
     nextWorkspace: (after) => inAll("read", (table) => nextWorkspace(table, after)),
