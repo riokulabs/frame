@@ -119,7 +119,7 @@ If the operator wants to let in everybody who signs up, one more setting does it
 
 ### Who asks
 
-27. For a cookie of a sign-in, `whoAsks` (RFC 36 rule 22) reads the row by the SHA-256 of its value, with one statement and the time of the database. A row that has not ended gives `{ kind: "user", user }`. Everything else is `auth.required`, the same for each reason.
+27. For a cookie of a sign-in, `whoAsks` (RFC 36 rule 22) reads the row by the SHA-256 of its value, with one statement and the time of the database. A row that has not ended gives `{ kind: "user", user, proven }`, where `proven` says whether it was made within the last 10 minutes ([RFC 66](./0066-inviting-people.md) rule 1). Everything else is `auth.required`, the same for each reason.
 28. The provider is not asked for this, and nothing is kept for the next request but what RFC 64 rule 3 says, which decides about the queue alone. So a sign-in that was closed on one server is refused with the next request on each (IDN-04).
 29. A sign-in ends 30 days after it was made. Using it does not make that later.
 30. If the database cannot be asked, the answer is `system.busy`, here and at each address of rule 21. It is never that of somebody unknown.
@@ -150,7 +150,7 @@ If the operator wants to let in everybody who signs up, one more setting does it
 46. The rows of accounts are locked first and `sys_access` (RFC 38 rule 4) after them, here and in every later design that has both in one transaction. If two sign-ins of one person run at the same moment, the second one waits for the first, is repeated, and finds the member.
 47. The history of the member has one entry of the kind `create`, with `version` 1 and the role in it (RFC 38 rule 22). It has the action `core.role.give` with the cause `sign_up` and without `by`. So an owner sees when they came in, with which role, and that nobody let them in. The framework makes this change itself, as for `member add` (RFC 38 rule 25): no hook of the app or a plugin runs, and nobody can call it. History and outbox are written in the same transaction, as for every action (RFC 24 rules 33 and 43), so whoever listens for new members hears `created` for this one too.
 48. A request never makes a member, also not with a sign-in from before the role was named. That person signs in once more.
-49. Whoever becomes a member in another way in the same transaction, by an invitation or as the first owner, is one before rule 44 looks. So they get no role in addition.
+49. Whoever makes their account with the link of an invitation gets no role by rule 44 in that transaction (RFC 66 rule 27).
 50. The setting opens no door by itself: with `core.signUp` `false`, rule 4 holds, and only whom the operator names gets an account (RFC 38 rule 28). They get this role too. Somebody who has an account already still comes in by signing in. To let in nobody new, the operator takes `core.signUpRole` away. This counts once no process with the old value runs. Who came in before stays a member.
 
 ## Tables and types
@@ -355,3 +355,4 @@ On both databases, with a function in place of the mail:
 - 2026-12-26, rule 20: signing out looks twice if there was nothing to delete.
 - 2026-12-26, rule 20: several cookies end one after the other, as it is built.
 - 2026-12-26, by RFC 38 rule 28, rule 50: whom the operator names while sign-up is closed.
+- 2026-12-26, by RFC 66, rules 27 and 49: the fresh proof, and an account that is made by an invitation.

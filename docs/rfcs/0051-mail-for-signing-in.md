@@ -85,7 +85,7 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 
 ### What a mail says
 
-8. There are five mails, in English and as plain text without HTML:
+8. There are six mails, in English and as plain text without HTML:
 
    | Mail               | Goes to                                                                           | Has a link  |
    | ------------------ | --------------------------------------------------------------------------------- | ----------- |
@@ -93,15 +93,16 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
    | `sign-up-taken`    | An address with a user, for which it was asked                                    | No          |
    | `new-password`     | An address with a user                                                            | Yes, 1 hour |
    | `password-changed` | The address of the user, after rule 17                                            | No          |
+   | `invitation`       | Whoever was invited (RFC 66 rule 22)                                              | Yes, 7 days |
    | `test`             | Whoever the command names                                                         | No          |
 
-9. A link is `core.publicUrl`, then `linkPage`, then `#` and the 43 characters. What stands behind `#` is sent to no server by a browser. In development, without a `publicUrl`, it begins with `http://localhost:<port>`. Without `linkPage`, the mail has only the 43 characters and says that they are the code.
+9. A link is `core.publicUrl`, then `linkPage`, then `#` and the 43 characters, or the longer text of an invitation. What stands behind `#` is sent to no server by a browser. In development, without a `publicUrl`, it begins with `http://localhost:<port>`. Without `linkPage`, the mail has only the 43 characters and says that they are the code.
 10. Nothing from a request stands in a mail, except the address, which RFC 45 rule 6 has tested.
 11. Each mail has `Auto-Submitted: auto-generated`, so that no program answers it.
 
 ### Sending
 
-12. A mail is sent after the transaction and after the answer (RFC 45 rule 13). It is no job: a job would have to keep the link, and only its hash may be stored. A job also belongs to a workspace, and whoever signs up has none yet. A command that sends one waits for it, and says how it went.
+12. A mail is sent after the transaction and after the answer (RFC 45 rule 13). It is no job: a job would have to keep the link, and only its hash may be stored. A job also belongs to a workspace, and whoever signs up has none yet. A command that sends one waits for it, and says how it went. Only `invitation` is a job (RFC 66 rule 20): its link is computed, and it has a workspace. Rules 12 and 13 do not hold for it.
 13. It is tried once. If it fails, it is lost, and the person asks again. A new link replaces the old one, so nothing is left over.
 14. At most 10 mails of a process are on their way at the same time, and at most 1,000 wait. One more is not sent, with the reason `too_many`. Each has a connection of its own. A mail that is not handed over 30 seconds after its turn came is given up, and its connection is closed.
 15. When the app stops, it waits up to 10 seconds for these mails, within the 40 seconds of RFC 11 rule 18. The others are lost, with the reason `stopped`.
@@ -211,7 +212,6 @@ packages/core/control-plane/src/accounts/  new-password.ts
 
 ## Not yet
 
-- Invitations (S-059): tried for 48 hours, with the same link each time. They need a way to keep a link locked, and a design of their own.
 - Mail of an app or a plugin, over the same account, from a job and in its own words (S-046), and the account of a workspace (S-048).
 - The first person of an app (S-059.1): they can have a user before their address was proven. That design has to keep rule 16 from sending a link there.
 - Other languages, a look with HTML, a changed address, and the second proof that a new password still asks for.
@@ -268,3 +268,4 @@ None.
 - 2026-12-24, by RFC 54, rule 4: the mail is an event of the window.
 - 2026-12-26, rule 1: `linkPage` has no space and no other sign that ends a link in a mail. Many programs would cut it off there.
 - 2026-12-26, by RFC 38, rules 8 and 12: the operator can send the mail for signing up.
+- 2026-12-26, by RFC 66, rules 8, 9 and 12: the mail of an invitation. The function that sends says whether a refusal is for good.

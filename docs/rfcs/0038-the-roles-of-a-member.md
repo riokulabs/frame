@@ -78,7 +78,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
     No code of an app or a plugin takes part in an action of the author `core`. A hook for one gives `action.invalid_hook` (RFC 23 rule 17). `calls` refuses its name like that of an action that does not exist (RFC 14), so `ctx.run` cannot run it either: `action.undeclared`. Otherwise a plugin could turn the role `agent` into `owner` while an owner gives it, or give one in their name when they press a button.
 12. Only a member can run them who asks in person: the kind of the asker is `member`, and the `cause` is `request` or `command`. So a job or an import for this member cannot. Everybody else gets `access.person_only`, whatever their person may do. This is tested in step 2 of RFC 23 rule 7, before the right.
-13. For giving, the person has to have proven within the last 10 minutes who they are. Otherwise it is `auth.step_up_required`, right after the test of the right. Taking needs no proof. The design of signing in says how a request brings that proof. Until then, each request over an edge gives this error, and only the cause `command` passes.
+13. For giving, the person has to have proven within the last 10 minutes who they are. Otherwise it is `auth.step_up_required`, right after the test of the right. Taking needs no proof. Signing in is that proof ([RFC 66](./0066-inviting-people.md) rules 1 to 5). Until slice A of it is built, each request over an edge gives this error, and only the cause `command` passes.
 14. Whoever is no owner cannot give a role to themselves or take one from themselves: `access.own_roles`.
 15. Whoever is no owner can only give a role that they hold (rules 18 to 21), and only change a member all of whose roles they hold. Otherwise it is `access.not_held`. So nobody but an owner changes an owner. A role that is gone (rule 3) is held by nobody else either, because it could come back. The roles of both are read again after rule 4 has its lock, and these count. So if two owners take the role from each other at the same moment, one of them fails.
 16. The last active owner cannot lose this role: `access.last_owner`. It is counted after rule 4 has its lock. So of two owners who give up the role at the same moment, one fails. Every later design in which a member can stop to be active asks the same function first.
@@ -245,7 +245,7 @@ If several apply, the first counts: `access.person_only`, `access.denied`, `auth
 
 - Roles that a workspace makes itself, `access.too_many_rules`, `access.open_attribute`, and asking why (S-042.3): with a design of their own.
 - Tokens and accounts for services (the next RFC), and agents.
-- Inviting, suspending and removing members (S-059), and the proof of rule 13. Until then, an owner in production lets nobody in by themselves: that takes the operator, or `core.signUpRole` in an app with one company.
+- Suspending and removing members. Inviting them is RFC 66. Until that is built, an owner in production lets nobody in by themselves: that takes the operator, or `core.signUpRole` in an app with one company.
 - The first person of an app without a mail account (S-059.1): a link that the command shows once, and how their address is proven later.
 - An end date for a role, and roles for one record alone.
 
@@ -271,3 +271,4 @@ They come with a small change of their own, after this one is accepted.
 - 2026-12-24, by S-089, rule 26: the role of whoever signs up.
 - 2026-12-24, rule 25: an active member gets the roles that they lack. With `core.signUpRole`, everybody is a member after signing up, and the command that a new app prints would have done nothing.
 - 2026-12-26, rules 25 and 27 to 29: the first person of a company in production. Until now `member add` was closed there, so nobody could have become an owner.
+- 2026-12-26, by RFC 66, rule 13: what the fresh proof is. Inviting is no longer left out.
