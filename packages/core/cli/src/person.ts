@@ -28,6 +28,10 @@ export async function askFor(
 export const agrees = async (question: string, asksJson: boolean): Promise<boolean> =>
   isThere(asksJson) && (await ask(`${question}\nWrite "yes" to agree: `)) === "yes";
 
+/** For what somebody has to write themselves, such as the name of a database. What comes through a pipe is nobody's answer. */
+export const typed = async (question: string, asksJson: boolean): Promise<string> =>
+  isThere(asksJson) ? ask(question) : "";
+
 /** Empty if the person went away: Ctrl+C rejects, and Ctrl+D only closes. */
 async function ask(question: string): Promise<string> {
   const lines = createInterface({ input: process.stdin, output: process.stderr });

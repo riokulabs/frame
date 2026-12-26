@@ -5,10 +5,11 @@ import { type DatabaseOptions, type Engine, openPool, type Pool } from "../conne
 import { checkGiven, type History, type MigrationProblem, type Outcome } from "../plan/plan.ts";
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
+import { type ControlList, listOf, refuseNotMoved, refuseOther, refuseUnknown } from "./before-run.ts";
 import { type Finished, hashOf, makeTable, takeTurn, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { contractAll } from "./contract.ts";
-import { type ControlFound, elsewhereIn, homeTable, lookAtControl, notMoved } from "./control.ts";
+import { elsewhereIn, homeTable } from "./control.ts";
 import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import {
@@ -22,12 +23,13 @@ import {
   readJournal,
 } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
-import { madeBefore, makeMonths, makeProcedure } from "./months.ts";
+import { makeMonths, makeProcedure } from "./months.ts";
 import { bringControl, claimControl, untilGone } from "./move.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
 export type { ConnectionsFound } from "./connections.ts";
+export { type ContractLook, lookAtContract, type OpenMigration } from "./contract-look.ts";
 export { listFits, type RenamedControl } from "./control.ts";
 export type { FillTask, RecordWork } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
@@ -111,20 +113,11 @@ async function runWith(
       control = await openPool({ ...database, name: controlName, max: 1, triesAgain: false });
     }
     // Before anything is written: this can be the database of another app.
-    await onServer(pool, engine, async (query) => {
-      if ((await namesOnServer(query, engine)).has("sys_migration")) {
-        refuseUnknown(await readJournal(query), finished);
-      }
-      const before = await madeBefore(query, engine);
-      if (before !== undefined) {
-        throw stop(before);
-      }
-    });
+    await refuseOther(pool, engine, finished);
     // Before anything is written, also the table of the lease.
     const first = await listOf(pool, control, engine);
-    // Only `expand` gives an app many companies.
-    if (run === contractWith && first !== undefined && first.found.next !== "none") {
-      throw stop(notMoved);
+    if (run === contractWith) {
+      refuseNotMoved(first);
     }
     if (control !== undefined) {
       await onServer(control, engine, (query) => tryTables(query, engine));
@@ -154,27 +147,6 @@ async function runWith(
   } finally {
     await Promise.all([pool, control].map((one) => one?.close(AbortSignal.timeout(closeMs))));
   }
-}
-
-interface ControlList {
-  readonly control: Pool;
-  readonly found: ControlFound;
-}
-
-/** Of an app with many companies. Stops a run that would make a second list. */
-async function listOf(pool: Pool, control: Pool | undefined, engine: Engine): Promise<ControlList | undefined> {
-  if (control === undefined) {
-    const elsewhere = await onServer(pool, engine, (query) => elsewhereIn(query, engine));
-    if (elsewhere !== undefined) {
-      throw stop(elsewhere);
-    }
-    return undefined;
-  }
-  const looked = await lookAtControl({ pool, engine }, { pool: control, engine });
-  if ("problem" in looked) {
-    throw stop(looked.problem);
-  }
-  return { control, found: looked.found };
 }
 
 /** Takes the control database first, and moves the list there once the tables beside the records are right. */
@@ -215,19 +187,6 @@ async function untilStill(lease: Lease, engine: Engine, atMostMs: number, signal
 }
 
 const stop = (problem: MigrationProblem) => new RunStopped(problem);
-
-/** Rule 27, for a hash in the journal that no file has. */
-function refuseUnknown(lines: readonly Line[], finished: Finished): void {
-  const known = new Set(finished.map(({ migration }) => hashOf(migration)));
-  if (lines.some(({ migration }) => !known.has(migration))) {
-    throw stop({
-      code: "migration.changed",
-      message: "This database has a migration that is not among the files of the app.",
-      where: [{ file: "migrations" }],
-      fix: "Check that this is the database of this app. If it is, bring the file back from Git.",
-    });
-  }
-}
 
 const newName = () => `sys_try_${randomBytes(5).toString("hex")}`;
 

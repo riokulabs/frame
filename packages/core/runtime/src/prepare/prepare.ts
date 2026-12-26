@@ -25,7 +25,7 @@ import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
 
 export type { AppJob } from "./catalog.ts";
 export { type AppDatabase, addressOf } from "./database-options.ts";
-export { expandApp } from "./expand-app.ts";
+export { contractApp, expandApp } from "./expand-app.ts";
 export { lockChecked } from "./lock.ts";
 export type { AppProblem, Prepared, Step, TypesProblem } from "./prepared.ts";
 export { type AppModel, readModel } from "./read-model.ts";

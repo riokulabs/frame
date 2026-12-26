@@ -1,24 +1,21 @@
 // `migrate plan` and `migrate finish` (RFC 26 rules 1, 8, 49 and 50, RFC 18), which read nothing from outside and ask no
-// database, and `migrate expand` (rules 28 and 48, RFC 19). None of them runs code of the app.
+// database, and `migrate expand` (rules 28 and 48, RFC 19). None of them runs code of the app. `migrate contract` has its own file.
 import type { Settings } from "@unpublished/contracts";
 import {
   type Answers,
-  checkHistory,
   findOpen,
   finishMigration,
   type History,
   lateUniqueIn,
-  lateUniqueSince,
   type Migration,
   planMigration,
-  readHistory,
 } from "@unpublished/database";
 import { quoted, warningInWords } from "@unpublished/kernel";
-import { addressOf, expandApp, readModel } from "@unpublished/runtime";
+import { expandApp, readModel } from "@unpublished/runtime";
 import { asProblem, failed, type Shown, shown } from "../answer.ts";
 import { changeInWords, withoutFill } from "../changes.ts";
-import { databaseProblem } from "../database-problem.ts";
 import { readAnswers } from "../given-answers.ts";
+import { finishedOf, runAt } from "../migrations.ts";
 import { writeNames } from "../names-for-typescript.ts";
 import type { Command } from "../options.ts";
 import { targetOfApp } from "../target.ts";
@@ -148,50 +145,8 @@ type Expanded = {
   renamed?: { before: string; now: string };
 };
 
-/** The finished migrations, or why there is something to do before this. */
-async function finishedOf(folder: string) {
-  const read = await readModel(folder);
-  if (!read.ok) {
-    return read;
-  }
-  const { model, packages } = read.value;
-  const missing = await checkHistory(folder, model, packages);
-  if (missing.length > 0) {
-    return { ok: false as const, problems: missing };
-  }
-  const past = await readHistory(folder);
-  const problems = past.ok ? lateUniqueSince(past.history, model) : [];
-  return problems.length > 0 ? { ok: false as const, problems } : past;
-}
-
-/**
- * The account of the app, if it is another one than `runs`. On MariaDB the host belongs to the name: with one that is set,
- * nobody can say from the names alone that both are the same.
- */
-function appAccount(core: Settings, { engine, user: runs }: { readonly engine: string; readonly user: string }) {
-  const user = core.get<string>("databaseUser");
-  const host = engine === "mariadb" ? core.get<string | undefined>("databaseAppHost") : undefined;
-  if (host !== undefined) {
-    return { app: { user, host } };
-  }
-  return user === runs ? {} : { app: { user } };
-}
-
 /** With the account for migrations, if there is one. Then that of the app gets its rights. */
-async function expandAt(core: Settings, history: History) {
-  const database = addressOf(core, true);
-  if (database === undefined) {
-    throw new TypeError("A setting of the database is missing, and nobody said so.");
-  }
-  const isOwn = ["databaseMigrationUser", "databaseMigrationPassword"].some((name) => core.get(name) !== undefined);
-  try {
-    const { controlName, ...records } = database;
-    const many = controlName === undefined ? {} : { controlName };
-    return await expandApp({ database: records, history, ...many, ...appAccount(core, database) });
-  } catch (error) {
-    return { ok: false as const, problems: [databaseProblem(error, isOwn ? "databaseMigration" : "database")] };
-  }
-}
+const expandAt = (core: Settings, history: History) => runAt(core, history, expandApp);
 
 export const migrateExpand: Command<Expanded> = {
   name: "migrate expand",

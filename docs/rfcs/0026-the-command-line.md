@@ -59,7 +59,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `migrate plan [--answers <file>]`                 | Writes `next.json`. The file holds the `Answers`. Rule 51       | RFC 18            |
    | `migrate finish --name <slug>`                    | Closes it                                                       | RFC 18            |
    | `migrate expand`                                  | First part of each new migration                                | RFC 19            |
-   | `migrate contract`                                | Second part. **Deletes for good**                               | RFC 19            |
+   | `migrate contract [--try] --target`               | Second part. **Deletes for good**                               | RFC 19            |
    | `database reset`                                  | Rules 32 to 35. **Deletes for good**                            |                   |
    | `action run <name> --workspace --as --input`      | Rules 36 to 41                                                  | RFC 23            |
    | `create <folder> --engine`                        | Rules 42 to 46                                                  |                   |
@@ -125,6 +125,8 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 29. A command that deletes for good shows the name of the target and what will be lost, and the person types the name. Anything else, also "yes", gives `cli.wrong_target`.
 30. Without a person, `--target` has to hold the name. If it is wrong, the answer is `cli.wrong_target` too, and does not say the right one.
 31. With `--try` it shows the same, asks nothing, needs no `--target`, and changes nothing. Without a person it leaves out the name of the target, and says so.
+
+    `migrate contract --try` shows each open migration with what becomes binding, how many records will still be filled, what is removed, and the first thing that stands in its way. A record that filling repairs breaks no rule. It takes no lease, and asks in transactions that only read, so the server refuses every change. Without `--try`, the command looks in the same way first: if nothing is open, or the oldest one cannot be finished now, nobody is asked.
 
 ### Emptying a database
 
@@ -337,3 +339,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-26, rules 44 and 53: `.dockerignore`, and what `env create` says of the role in an app with many companies.
 - 2026-12-26, by RFC 38, rule 38: `member add` in production, and `cli.sign_up_first`.
 - 2026-12-26, by RFC 43, rule 2: `jobs` and `jobs retry`.
+- 2026-12-26, rule 31, from building `migrate contract`: what `--try` shows, and when nobody is asked.

@@ -24,6 +24,8 @@ export interface CommandCall {
   readonly isPersonThere: boolean;
   /** Asks for a yes. Without a person there it is a no at once. */
   readonly agrees: (question: string) => Promise<boolean>;
+  /** What a person types as the answer. Empty without a person, and if they went away. */
+  readonly typed: (question: string) => Promise<string>;
 }
 
 export interface Command<Result extends Json = Json> {
