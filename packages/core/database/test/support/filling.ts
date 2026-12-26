@@ -1,4 +1,5 @@
 // Fills records as `data` will do it, past the framework, and keeps what it was given.
+import assert from "node:assert/strict";
 import type { DatabaseOptions } from "../../src/connect/connect.ts";
 import type { FillTask, RecordWork } from "../../src/run/fill.ts";
 import { quoted } from "../../src/tables/tables.ts";
@@ -24,6 +25,8 @@ export function fillingIn(
       );
       await after(given.length);
     },
+    takeAnew: async () => assert.fail("Nothing is taken here."),
+    givenOutTwice: async () => assert.fail("Nothing is given out here."),
   };
   return { work, given };
 }

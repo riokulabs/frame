@@ -34,6 +34,7 @@ export type MigrationCode =
   | "migration.changed"
   | "migration.confirm_loss"
   | "migration.confirm_package"
+  | "migration.given_out_twice"
   | "migration.invalid_file"
   | "migration.invalid_fill"
   | "migration.lost_lease"

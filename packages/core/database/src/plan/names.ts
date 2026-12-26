@@ -69,7 +69,11 @@ export function storedNames(history: Past): StoredNames {
 /** Each name, ID or column of the model that something else had in an earlier migration. */
 export function namesInUse(history: Past, model: Model): NameInUse[] {
   const known = everythingIn(history);
-  return model.collections.flatMap((collection) => {
+  return [...ofCollections(known, model), ...entriesInUse(history, model)];
+}
+
+const ofCollections = (known: ReadonlyMap<string, KnownCollection>, model: Model) =>
+  model.collections.flatMap((collection): NameInUse[] => {
     const { name } = collection;
     const before = known.get(refText(collection));
     if (before?.isThere === false) {
@@ -82,6 +86,31 @@ export function namesInUse(history: Past, model: Model): NameInUse[] {
       ...(before === undefined ? [] : collection.fields.flatMap((field) => ofField(name, before.fields, field))),
     ];
   });
+
+/**
+ * An entry of `takes` that has the ID of one that is gone, or of one in another collection. What records take is written
+ * down with the ID alone, so contracting the older migration would remove what the new entry gave out.
+ */
+function entriesInUse({ finished }: Past, model: Model): NameInUse[] {
+  const last = new Map<string, { readonly collection: Collection; readonly migration: Stored }>();
+  for (const { migration } of finished) {
+    for (const collection of storedCollections(migration)) {
+      for (const { id } of collection.takes ?? []) {
+        last.set(refText({ owner: collection.owner, id }), { collection, migration });
+      }
+    }
+  }
+  const newest = finished.at(-1)?.migration;
+  return model.collections.flatMap((collection) =>
+    (collection.takes ?? []).flatMap(({ id }) => {
+      const before = last.get(refText({ owner: collection.owner, id }));
+      const isSame = before && before.migration === newest && before.collection.id === collection.id;
+      const what = `an entry of \`takes\` in ${before?.collection.name}`;
+      return before === undefined || isSame
+        ? []
+        : [usedId(`${collection.name}: takes: ${id}`, { id }, what, "Give it a new ID.")];
+    }),
+  );
 }
 
 /** What has another ID and had this name. */
@@ -123,9 +152,9 @@ const inUse = (place: string, message: string, fix: string): NameInUse => ({
 });
 const usedName = (place: string, name: string, whose: string) =>
   inUse(place, `The name ${name} belonged to ${whose} before.`, otherName);
-const usedId = (place: string, { id }: Ref, what: string) =>
-  inUse(
-    place,
-    `The ID ${id} belonged to ${what} that was removed before.`,
-    "Give it a new ID, and a name that nothing had before.",
-  );
+const usedId = (
+  place: string,
+  { id }: Pick<Ref, "id">,
+  what: string,
+  fix = "Give it a new ID, and a name that nothing had before.",
+) => inUse(place, `The ID ${id} belonged to ${what} that was removed before.`, fix);

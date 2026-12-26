@@ -23,6 +23,7 @@ export {
 } from "./compare.ts";
 export type { Cost } from "./cost.ts";
 export { checkHistory, finishMigration } from "./finish.ts";
+export { entriesAnew, entriesGone, type TakeEntry } from "./given-out.ts";
 export { isFromPlugin, type LeftBehind, storedCollections } from "./hidden-fields.ts";
 export { checkGiven, readHistory } from "./history.ts";
 export { lateUniqueIn, lateUniqueSince } from "./late-unique.ts";

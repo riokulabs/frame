@@ -1,6 +1,7 @@
 // An app with notes and tasks on a real database, whose actions a test writes, and which counts their tries.
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { makeAccess } from "@unpublished/access";
 import { type ActionReport, makeCatalog, makeRunner, type RunnerOptions } from "@unpublished/actions";
 import { type ActionContext, allow, defineAction, defineRole } from "@unpublished/contracts";
@@ -79,17 +80,17 @@ export interface Sent {
   readonly member?: string;
 }
 
-async function openFor(t: TestContext): Promise<Database> {
+async function openFor(t: TestContext) {
   const { host, port, user, password } = server;
   const options: DatabaseOptions = {
     ...{ engine, host, port, user, tls: false, password: { reveal: () => password } },
     name: engine === "postgres" ? "postgres" : "mysql",
   };
-  const { name, remove } = await makeTestDatabase(options, tables);
+  const { name, remove, send } = await makeTestDatabase(options, tables);
   atEnd(t, remove);
   const database = await openDatabase({ ...options, name, max: 3, keyOf: keyOf(tables) });
   atEnd(t, () => database.close(AbortSignal.timeout(2000)));
-  return database;
+  return { database, send };
 }
 const built = tablesOf(engine, model);
 assert.ok(built.ok, JSON.stringify(built));
@@ -148,13 +149,19 @@ function counted(inner: Attempts, { collisions = 0, beforeSaving }: Pick<More, "
   return { attempt, ended: ended.promise, attempts: () => count };
 }
 
+const waiting = {
+  postgres: "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+  mariadb: `SELECT p.id FROM information_schema.innodb_trx AS t JOIN information_schema.processlist AS p
+    ON p.id = t.trx_mysql_thread_id WHERE p.db = DATABASE() AND t.trx_state = 'LOCK WAIT'`,
+};
+
 /** The actions of an app, on a database of its own. A member of its own asks for each. */
 export async function appWith(
   t: TestContext,
   code: Readonly<Record<string, Code>>,
   { collisions = 0, beforeSaving, isLeaving, isMaker = () => false, hooks = [], jobs = new Map(), now }: More = {},
 ) {
-  const database = await openFor(t);
+  const { database, send } = await openFor(t);
   const names = Object.keys(code);
   const tries = names.map((): Try[] => []);
   const { definitions, actions, access } = rightsAndActions(code, tries);
@@ -181,8 +188,15 @@ export async function appWith(
     const asker = { kind: "member", member: member ?? memberOf(names.indexOf(action)) } as const;
     return runner.runAction({ workspaceId: workspace, asker, cause: "request", action, input });
   };
+  /** Until a transaction of this app waits on the server for somebody else. */
+  const untilOneWaits = async () => {
+    // MariaDB works this out at most every 100 ms.
+    while ((await send(waiting[engine])).length === 0) {
+      await pause(120);
+    }
+  };
   return {
-    run,
+    ...{ run, untilOneWaits },
     tries,
     reports,
     database,
