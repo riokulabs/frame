@@ -1,10 +1,10 @@
 // What deleting and restoring ask of the rules of an app (RFC 22, "Types"; RFC 25 rules 13, 22 and 30).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Access, Principal } from "@unpublished/access";
+import { type Access, decide, type Principal } from "@unpublished/access";
 import { allow, defineAttribute, defineRestriction, defineRole, related } from "@unpublished/contracts";
 import { ana, ben, check, ids } from "./support/desk.ts";
-import { accessIn, app, type Given } from "./support/world.ts";
+import { accessIn, app, type Given, loaded, readable, type World } from "./support/world.ts";
 
 type Asked = (given: Given) => unknown;
 const role = (...grants: ReturnType<typeof allow>[]) => ({ "a.ts agent": defineRole("agent", { grants }) });
@@ -132,6 +132,35 @@ test("S-049.3: `uses` tells from which side a condition goes along a relation", 
     sidesOf(({ record }) => record.ticket.title.eq("a"), "approver.read"),
     [true, false],
   );
+});
+
+test("(S) S-049.3: from which side a condition looks changes nothing for reading and for changing", () => {
+  const noneActive: Asked = ({ record }) =>
+    related(record, "approver.ticket").none((approver: Given["record"]) => approver.active.eq(true));
+  const ofFree: Asked = ({ record }) => record.ticket.title.eq("free");
+  // The role has no right to an approver but to read one, and none to delete anything.
+  const access = accessIn(
+    role(grant("ticket.read", noneActive), grant("ticket.update", noneActive), grant("approver.read", ofFree)),
+  );
+  const world: World = {
+    ticket: [
+      { id: "t1", title: "held" },
+      { id: "t2", title: "free" },
+    ],
+    approver: [
+      { id: "a1", name: "of held", ticket: "t1", active: true },
+      { id: "a2", name: "of free", ticket: "t2", active: false },
+    ],
+  };
+  const mayChange = (title: string) => {
+    const rule = access.ruleOf([ben("agent")], "ticket.update");
+    const row = world["ticket"]?.find((one) => one["title"] === title) ?? assert.fail();
+    const record = loaded(world, row, rule.params);
+    return decide({ rule, reading: "new record", record, after: record, fields: [app("fld_title")] }).ok;
+  };
+  assert.deepEqual(readable(access, [ben("agent")], world), ["free"]);
+  assert.deepEqual(readable(access, [ben("agent")], world, "approver"), ["of free"]);
+  assert.deepEqual([mayChange("held"), mayChange("free")], [false, true]);
 });
 
 test("RFC 25 rule 13: `uses` tells the owners of a collection and of a field apart, and knows no other", () => {
