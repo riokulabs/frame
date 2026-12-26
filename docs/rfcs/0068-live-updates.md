@@ -79,17 +79,20 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 22. Of any other changed record, `change` is sent only if the question finds it and the listener may read at least one of the changed fields on it. Otherwise nothing is sent: a message would tell that something hidden changed, and when. A field that this release does not know counts as one that they may not read.
 23. The question is asked in a transaction that begins after the look. So whoever lost a right before a change was saved never hears of that change.
 24. Nothing is sent to a listener, and nobody else learns, that something was left out: no message, no count, no pause, no other time for rule 13, and no end of the stream (rule 30).
-25. If one look would give a stream more than 100 messages, it gets `ready` in their place. Only messages for this listener count. What rules 35 and 36 say of the remembered IDs happens all the same.
+25. If a stream would get more than 100 messages at once, it gets `ready` in their place. Only messages for this listener count. What rules 35 and 36 say of the remembered IDs happens all the same.
 26. `ready` by rule 25 comes at most once in 10 seconds. Until then the changes are kept, and one `ready` stands for all of them.
 
 ### Who may go on listening
 
-27. **The look at the listener** has three parts, and each reads and changes nothing, so it makes no sign-in longer:
+27. **The look at the listener** has four parts, and each reads and changes nothing, so it makes no sign-in longer:
     - the check of who asks (RFC 36 rule 22), with the cookie or the token that opened the stream, still gives the same asker
     - the company is still found, as for a request. What a server remembers of a company counts here too (RFC 35 rule 12)
     - the member is still active, and has one of the `roles` that the route names, if it names any
+    - the records that the request named, and that the route looked up before its code ran (RFC 58), are still there for the same readers. So whoever lost the project in the address hears nothing more, also with `runsAs`
+
+    The cookie or the token stays in memory for this, as that of a request: it is in no log, in no error, and nothing that code gets.
 28. It is done after the look of rule 14 and before anything is sent. So whoever signed out, or whose token was stopped or ended, before a change was saved never hears of that change.
-29. It is also done every 60 seconds after the beginning of each stream, whatever happens in the app, together with the question of rule 20 for no record. So a stream without messages ends too.
+29. It is also done every 60 seconds after the beginning of each stream, whatever happens in the app, together with the question of rule 20 for all remembered IDs (rule 33), or for no record if there are none. So a stream without messages ends too.
 30. If one part says no, or the question is refused, nothing more is sent, and the stream ends at its next time by rule 29, without a word. So its end does not tell when something was saved. The browser comes back, and hears the refusal as an ordinary answer.
 31. If it cannot be done, because a database does not answer or the check of who asks says `system.busy`, that is no "no". Nothing is sent until it is done. If that is so at two times of rule 29 in a row, the stream ends at the second.
 32. Every stream ends after a random time between 10 and 15 minutes. So the rules around the route, its `params` and everything else are tested anew, and what a look missed is read.
@@ -99,8 +102,8 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 33. When a stream begins, the server remembers the IDs that its question finds, 1,000 at most, with 16 bytes for each. This comes after the stream is among those of rule 14 and before `ready`.
 34. If there are more, nothing is remembered, `ready` says `"gone": false`, and `gone` is never sent.
 35. A record that a later question finds is remembered too, also if rule 22 sends nothing. If they become more than 1,000, the stream ends at its next time by rule 29, and the next one begins by rule 34. Until then no more are remembered.
-36. `gone` is sent for a changed record that is remembered and that the question no longer finds: it was deleted, does not fit `where` any more, or is hidden now. It does not say which. The ID is forgotten with it.
-37. For any other record that the question does not find, nothing is sent.
+36. **`gone` comes only at the times of rule 29.** It is sent for each remembered ID that the question no longer finds then: the record was deleted, does not fit `where` any more, or is hidden now. It does not say which. The ID is forgotten with it.
+37. If the question does not find a changed record, nothing is sent at that moment, also if its ID is remembered. The listener may have lost it long before, and the moment would tell them that somebody changed it. So `gone` comes up to a minute late, and tells nothing about when.
 
 ### Limits
 
@@ -154,19 +157,21 @@ If something fails after the first byte, the stream ends. A fault of the server 
 - **A proxy must wait longer than 15 seconds** before it cuts a quiet connection.
 - **What does not come by itself:** a change of another record that decides who may see this one, such as the team of a project, a new role, a comparison with the time that fits since midnight, and a record that comes into view because of a field that the listener may not read (rule 22). The page has it after the next `ready`, 15 minutes later at most.
 - **With `runsAs`,** the listener hears of whatever the role may read. `where` narrows it, as with `find`.
+- **A record that is gone** leaves the page up to a minute later. Until then, opening it gives 404.
+- **A rule around the route with code of its own,** such as "only while the contract runs", is asked again only when the stream ends, 15 minutes later at most.
 
 ## How to test
 
 Two servers, both databases, two companies.
 
-| Rules      | What the test shows                                                                                                                                                                                                                                                                              |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 14 to 19   | Saved through one server, told by the other within 2 seconds. A transaction that ends 5 seconds after its ID was made is told once. With nobody listening, no question is asked                                                                                                                  |
-| 20 to 26   | **(S)** Ana's change: the streams of Ben, who may read no invoice, of somebody who sees only their own, and of Eve in another company have the same bytes as without it. The same for a field that the listener may not read                                                                     |
-| 27 to 32   | **(S)** One case each: signed out, the sign-in ended, the password changed, the token stopped, ended and replaced, the role lost, a role of the route lost, the member removed. Then a change is saved: not one byte of it arrives, and the stream ends at the same second as without the change |
-| 33 to 37   | **(S)** Deleted, moved to another project, hidden: `gone` for who could see it, nothing for all others                                                                                                                                                                                           |
-| 38 to 43   | A browser that reads nothing. A stop with an open stream takes no longer than one without                                                                                                                                                                                                        |
-| To measure | 1,000 people listen in one company while an invoice changes each second. 100 busy companies, 90 seconds back. Marks: 95 of 100 messages within 2 seconds, less than a tenth more work for the database, and no request waits noticeably longer                                                   |
+| Rules      | What the test shows                                                                                                                                                                                                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 14 to 19   | Saved through one server, told by the other within 2 seconds. A transaction that ends 5 seconds after its ID was made is told once. With nobody listening, no question is asked                                                                                                                                                                        |
+| 20 to 26   | **(S)** Ana's change: the streams of Ben, who may read no invoice, of somebody who sees only their own, and of Eve in another company have the same bytes as without it. The same for a field that the listener may not read                                                                                                                           |
+| 27 to 32   | **(S)** One case each: signed out, the sign-in ended, the password changed, the token stopped, ended and replaced, the role lost, a role of the route lost, the project in the address lost (also with `runsAs`), the member removed. Then a change is saved: not one byte of it arrives, and the stream ends at the same second as without the change |
+| 33 to 37   | **(S)** Deleted, moved to another project, hidden: `gone` for who could see it, nothing for all others. The right to a record was lost first, and then the record is changed: `gone` comes at the same second as without the change                                                                                                                    |
+| 38 to 43   | A browser that reads nothing. A stop with an open stream takes no longer than one without                                                                                                                                                                                                                                                              |
+| To measure | 1,000 people listen in one company while an invoice changes each second. 100 busy companies, 90 seconds back. Marks: 95 of 100 messages within 2 seconds, less than a tenth more work for the database, and no request waits noticeably longer                                                                                                         |
 
 ## What we did not choose
 
@@ -174,6 +179,7 @@ Two servers, both databases, two companies.
 - **`NOTIFY`.** Faster than a second, but MariaDB has none, and behind PgBouncer it does not arrive.
 - **The values in the message.** One question less for the page. But then each listener needs their own form of the record, and a mistake there shows data and not only an ID.
 - **To remember what a listener may see, and to ask again only when a role changes.** Far fewer questions. But rights hang on other records too, and a signal that is lost would keep a right alive.
+- **`gone` at once, as soon as a remembered record changes.** Faster by up to a minute. But whoever lost a right five minutes ago would hear when each of these records changes.
 - **`gone` from the old values in the history,** without remembering IDs. It would have to work out what somebody could see before the change, with rights and records that are different by now.
 - **WebSocket.** Pages only listen here. Changes go the way of every other request.
 
