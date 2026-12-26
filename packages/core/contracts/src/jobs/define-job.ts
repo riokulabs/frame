@@ -36,6 +36,11 @@ export interface JobInput<I extends Shapes = Shapes, R extends Rounds = NoRounds
   readonly run: IfWrites<W, ActionContext["run"]>;
   readonly emit: IfWrites<W, ActionContext["emit"]>;
   readonly newId: IfWrites<W, ActionContext["newId"]>;
+  /**
+   * Starts another job of this app, or this one again. All of them are saved together with the end of this job, or none is: up to
+   * 10,000, and with `writes` up to 100. They run for whoever caused this one, or with a role of their own.
+   */
+  readonly later: ActionContext["later"];
   /** Gives a service that has the same `data` as this job. */
   readonly use: UseService;
   /** When this try began, such as "2026-12-25T09:00:00.000Z". */
@@ -67,6 +72,11 @@ export interface JobCode<I extends Shapes, R extends Rounds = NoRounds, W extend
   readonly tries?: number;
   /** In place of `tries`: for how long, 7 days at most. */
   readonly tryFor?: Duration;
+  /**
+   * How many jobs may follow from one request, if this job is the first in its chain that says so: up to 10,000,000. Without it,
+   * all work that started from one request ends at 100,000 jobs.
+   */
+  readonly upTo?: number;
   /** How `round` and `divide` round, by a name for each rule. */
   readonly rounds?: R;
   /** What it returns is not used. */

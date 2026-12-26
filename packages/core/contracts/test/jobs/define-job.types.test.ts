@@ -50,17 +50,18 @@ test("the compiler knows the input of a job, and that it changes no record", () 
   job("invoice.sendReceipt", { tryFor: "2 weeks", run() {} });
 });
 
-test("with writes, a job changes records like a route, and enqueues nothing", () => {
+test("with writes, a job changes records like a route, and starts other jobs like every job", () => {
   const changing = job("invoice.remind", {
     input: { invoice: id("invoice", { required: true }) },
     writes: ["invoice.reminders"],
     calls: ["invoice.close"],
-    async run({ input, data, run, emit, newId, ...others }) {
+    async run({ input, data, run, emit, newId, later }) {
       const changes: Data = data;
       await run("invoice.close", { id: newId(), changes });
       emit("invoice.reminded", input.invoice);
-      // @ts-expect-error: nothing counts yet how many jobs follow from one beginning.
-      others.later;
+      later(changing, { invoice: input.invoice }, { after: "1 day" });
+      // @ts-expect-error: the job has no such input.
+      later(changing, { invoce: input.invoice });
     },
   });
   assert.equal(changing.name, "invoice.remind");

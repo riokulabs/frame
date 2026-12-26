@@ -38,6 +38,8 @@ export interface KnownJob {
   readonly runsAs?: string;
   /** How often it is tried, or for how many seconds. */
   readonly until: { readonly tries: number } | { readonly seconds: number };
+  /** How many jobs may follow from the request, for the chain that begins here. */
+  readonly upTo?: number;
   readonly rounds: Rounds;
   /** What it changes. Absent: it only reads. */
   readonly writes?: readonly string[];
@@ -50,6 +52,7 @@ export interface JobProblem {
   readonly fix: string;
 }
 const [mostTries, mostSeconds] = [10, 604_800]; // 7 days
+const mostFollowing = 10_000_000;
 const mostWord = 40;
 /** Of a collection, which need not exist, and of what the job does. */
 const [ofCollection, ofJob] = [/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/, /^[a-z][a-zA-Z0-9]*$/];
@@ -102,6 +105,7 @@ function formsFor(owner: string) {
       expected: 'a time up to 7 days, such as "2 hours"',
       fits: (value) => (secondsOf(value) ?? Number.POSITIVE_INFINITY) <= mostSeconds,
     },
+    upTo: wholeTo(mostFollowing),
     kind: markOf("job"),
   } satisfies Record<string, Form>;
 }
@@ -234,6 +238,7 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
     ...role,
     input: Object.fromEntries([...input].map(([field, one]) => [field, one.field])),
     until: seconds === undefined ? { tries: Number(tries ?? mostTries) } : { seconds },
+    ...(good.has("upTo") && { upTo: Number(good.get("upTo")) }),
     rounds,
     ...(writes && { writes }),
     run: good.get("run") as JobDefinition["run"],

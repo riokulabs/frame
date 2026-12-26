@@ -30,6 +30,7 @@ export {
   fillRecords,
   type JobInTry,
   mostEvents,
+  mostOfOneRequest,
   type NamedRecord,
   type NewJob,
   type PartAccess,

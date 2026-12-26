@@ -14,8 +14,21 @@ export class JobEnded extends Error {
   }
 }
 
+/** Something that the next try can find in another state, such as a record that has gone since the code read its list. */
+export class NotYetPossible extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.code = code;
+  }
+}
+
+/** Ends the job, and saves what it started. `false`: it is over already, or another process has it. */
+export type SaveEnd = () => Promise<boolean>;
+
 export type TryEnd =
-  | { readonly how: "done" }
+  | { readonly how: "done"; readonly save?: SaveEnd | undefined }
   | { readonly how: "failed" | "again"; readonly code: string; readonly error?: unknown }
   /** It was no try. */
   | { readonly how: "back"; readonly afterMs: number; readonly code?: string };
@@ -34,9 +47,17 @@ export function endBeforeCode(error: unknown): TryEnd {
     : endWith(error);
 }
 
+/** After these, the end of a job is written once more, and its code does not run again: if the job is still ours, nothing was saved. */
+const tryToSaveAgain: ReadonlySet<string> = new Set([...noConnection, "database.conflict", "database.outcome_unknown"]);
+export const canSaveAgain = (error: unknown): boolean =>
+  error instanceof DatabaseError && tryToSaveAgain.has(error.code);
+
 export function endWith(error: unknown): TryEnd {
   if (error instanceof JobEnded) {
     return { how: "failed", code: error.code, error };
+  }
+  if (error instanceof NotYetPossible) {
+    return { how: "again", code: error.code, error };
   }
   if (error instanceof RefusedByCode) {
     return { how: "failed", code: "action.refused", error };

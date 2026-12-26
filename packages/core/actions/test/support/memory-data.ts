@@ -143,6 +143,10 @@ export function memoryData(options: MemoryOptions): Memory {
               ended = `${id} ${token}`;
               return memory.running.has(ended);
             },
+            missing: async (named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
+            startJobs: async (started) => {
+              enqueued.push(...started);
+            },
             begin: (head) => saveIn(options, memory, { workspaceId, head, written, enqueued }),
           } satisfies Attempt);
           signal.throwIfAborted();

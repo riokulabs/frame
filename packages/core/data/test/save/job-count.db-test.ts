@@ -15,10 +15,14 @@ async function desk(t: TestContext) {
   const { attempt } = makeRecordStore(database, { model, tables, access, catalog });
   let last = 10_000;
   /** A change that makes a ticket and starts so many jobs. `before` runs once the ticket is there. */
-  const start = (count: number, { workspace = acme, chain = true, request = "r", before = async () => {} } = {}) => {
+  const start = (
+    count: number,
+    { workspace = acme, chain = true, request = "r", upTo = 0, before = async () => {} } = {},
+  ) => {
     const job: NewJob = {
       ...{ name: "ticket.count", input: {}, after: 0, asker: ana, request },
       ...(chain && { chain: { "ticket.count": 2 } }),
+      ...(upTo > 0 && { upTo }),
     };
     const work = attempt(
       workspace,
@@ -58,7 +62,7 @@ async function desk(t: TestContext) {
       const at = stored("datetime", now);
       return run(build.insertInto("sys_job_count").values({ workspace_id: acme, request: "r", count, at }));
     });
-  return { database, start, left, setCount };
+  return { database, attempt, start, left, setCount };
 }
 
 test(`${engine}: (S) the 100,000th job of a request is saved, and of one more nothing is, and no other request is counted with it`, async (t) => {
@@ -131,4 +135,42 @@ test(`${engine}: (S) whoever looks for the count just before another change adds
     return writeJobs({ ...session, rows }, () => idOf(1), [job]);
   });
   assert.deepEqual(await left(), { counts: [["r", 2]], jobs: 2, tickets: 1 });
+});
+
+test(`${engine}: (S) a number that a job states holds for whatever it starts, also for the first of a request, and for no other job`, async (t) => {
+  const { start, left } = await desk(t);
+  assert.equal(await start(4, { upTo: 3 }), "job.too_many");
+  assert.equal(await start(2, { upTo: 3 }), "saved");
+  assert.equal(await start(2, { upTo: 3 }), "job.too_many");
+  // Another job of the same request, which states nothing. Both are counted together.
+  assert.equal(await start(10), "saved");
+  assert.equal(await start(1, { upTo: 3 }), "job.too_many");
+  assert.deepEqual(await left(), { counts: [["r", 12]], jobs: 12, tickets: 2 });
+});
+
+test(`${engine}: (S) 10,000 jobs are there with an ID each, or none, and a record of another company is not there`, async (t) => {
+  const { attempt, start, left } = await desk(t);
+  assert.equal(await start(0, { workspace: birch }), "saved");
+  const ticket = { collection: "ticket", id: idOf(11_001), readers: [member("writer")] };
+  assert.deepEqual(await attempt(birch, (one) => one.missing([ticket]), never), []);
+  assert.deepEqual(await attempt(acme, (one) => one.missing([ticket]), never), [0]);
+
+  const text = "é".repeat(700);
+  const job: NewJob = { name: "ticket.count", input: { text }, after: 0, asker: ana, request: "r", chain: { a: 1 } };
+  const save = (fails: boolean) =>
+    attempt(
+      acme,
+      async ({ startJobs }) => {
+        let next = 20_000;
+        await startJobs(Array(10_000).fill(job), () => idOf(next++));
+        if (fails) {
+          throw new Error("It ends here.");
+        }
+      },
+      never,
+    );
+  await assert.rejects(save(true));
+  assert.deepEqual(await left(), { counts: [], jobs: 0, tickets: 0 });
+  await save(false);
+  assert.deepEqual(await left(), { counts: [["r", 10_000]], jobs: 10_000, tickets: 0 });
 });

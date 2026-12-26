@@ -1,12 +1,20 @@
 // Runs the jobs of a started app: for whom, with which records, and what the code of a job gets.
 import { randomBytes } from "node:crypto";
 import type { Asker } from "@unpublished/access";
-import { jobHasRole, jobInputChecker, type Runner } from "@unpublished/actions";
+import { HiddenFromJob, type JobStarts, jobHasRole, jobInputChecker, type Runner } from "@unpublished/actions";
 import { type AppServices, type Rounds, roundingBy } from "@unpublished/contracts";
-import { type BearersIn, secretCounts } from "@unpublished/data";
+import { type BearersIn, DataError, secretCounts } from "@unpublished/data";
 import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
 import { type LinkSettings, linksFor } from "@unpublished/http";
-import { type EndedTry, type FailedTry, JobEnded, Worker, type WorkerOptions } from "@unpublished/jobs";
+import {
+  type EndedTry,
+  type FailedTry,
+  JobEnded,
+  NotYetPossible,
+  type SaveEnd,
+  Worker,
+  type WorkerOptions,
+} from "@unpublished/jobs";
 import { linkToWith, readingWith } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { contextsOf } from "../open/open.ts";
@@ -31,7 +39,7 @@ export interface JobReporter {
 }
 export interface JobOptions {
   /** For the jobs with `writes`. */
-  readonly runner: Pick<Runner, "runRoute">;
+  readonly runner: Pick<Runner, "runRoute" | "startsOf">;
   readonly services: AppServices;
   readonly show: (error: unknown) => ShownError;
   readonly reporter: JobReporter;
@@ -46,18 +54,29 @@ export function jobRunnerOf(
   { notAwaited, ...options }: Pick<JobOptions, "runner" | "services" | "links" | "notAwaited">,
 ): WorkerOptions["run"] {
   const run = runJobWith(app, open, options);
-  return (job, signal, begins) => {
+  return async (job, signal, begins) => {
     const running = {
       number: job.request,
       signal,
       onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
     };
-    const inItsLine = () =>
-      withPlace(() => {
-        standIn(job.workspaceId, { asJob: true });
-        return run(job, signal, begins);
-      });
-    return inRequest(running, notAwaited, inItsLine);
+    const inItsLine = <T>(work: () => Promise<T>) =>
+      inRequest(running, notAwaited, () =>
+        withPlace(() => {
+          standIn(job.workspaceId, { asJob: true });
+          return work();
+        }),
+      );
+    const save = await inItsLine(() => run(job, signal, begins));
+    // What it started is saved after its code, by whoever ends the job, and perhaps several times.
+    return (
+      save &&
+      (() =>
+        inItsLine(() => {
+          nameRequest({ job: job.name });
+          return save();
+        }))
+    );
   };
 }
 
@@ -89,14 +108,14 @@ function runJobWith(
   const records = recordsOn(app, open);
   const checkInput = jobInputChecker(app.jobs);
   const runReading = readingJobs(app, services);
-  return async (taken: TakenJob, signal: AbortSignal, begins: () => void): Promise<void> => {
+  return async (taken: TakenJob, signal: AbortSignal, begins: () => void): Promise<SaveEnd | undefined> => {
     const { name, workspaceId, id } = taken;
     const known = app.jobs.get(name);
     if (known === undefined) {
       throw new TypeError("The worker takes only jobs that this app has.");
     }
     nameRequest({ job: name });
-    const role = jobHasRole(known) ? (known.runsAs ?? `${known.owner}.system`) : undefined;
+    const role = roleOf(known);
     const own = records();
     const asker = role === undefined ? personIn(taken) : undefined;
     const bearers = asker === undefined ? ofRole(role) : ofAsker(own.bearersOf, asker, taken.secret);
@@ -110,23 +129,59 @@ function runJobWith(
     await open.clock.ready();
     const about = { workspace: workspaceId, linkTo, job: Object.freeze({ id, try: taken.try, signal, giveUp }) };
     signal.throwIfAborted(); // The try is over already, so none of its code runs.
+    const by = asker === undefined ? ofSystem(role) : withSecret(asker, taken.secret);
+    const running = runningOf(taken, known);
     if (known.writes === undefined) {
       const now = open.clock.now().toISOString();
       const code = runReading(known, { workspaceId, bearers, asker }, own);
+      const starts = runner.startsOf({ ...running, workspaceId, name, owner: known.owner, asker: asker ?? by });
       begins();
-      await code({ ...about, input: checked.values, now }, signal);
-      return;
+      return withStarts(starts, () => code({ ...about, input: checked.values, now, later: starts.later }, signal));
     }
-    const by = asker === undefined ? ofSystem(role) : withSecret(asker, taken.secret);
     const before = own.beforehand(own.store, { workspaceId, asker: by });
-    await runChangeOfJob(runner, { taken, asker: by, before, begins }, (ctx, input) => {
-      // The context has more, such as `later`: nothing counts yet how many jobs follow from one beginning.
-      const { data, use, run, emit, newId, settings, now, round, divide } = ctx;
-      const given = { ...about, input, data, use, run, emit, newId, settings, now, round, divide };
-      return known.run(Object.freeze(given) as never);
-    });
+    await triedAgainIfHidden(
+      runChangeOfJob(runner, { taken, running, asker: by, before, begins }, (ctx, input) => {
+        const { data, use, run, emit, later, newId, settings, now, round, divide } = ctx;
+        const given = { ...about, input, data, use, run, emit, later, newId, settings, now, round, divide };
+        return known.run(Object.freeze(given) as never);
+      }),
+    );
+    return undefined; // Its end was part of the change.
   };
 }
+
+/** Gives what it has started, once its code is done. After that, and after an error, it can start nothing more. */
+async function withStarts(starts: JobStarts, code: () => unknown): Promise<SaveEnd | undefined> {
+  try {
+    await code();
+    return savingWith(starts.end());
+  } finally {
+    starts.close();
+  }
+}
+
+/** What the jobs that it starts get from it. The row decides, also if a new release has changed the definition. */
+function runningOf({ id, token, request, chain, asker, secret, upTo }: TakenJob, known: AppJob) {
+  const most = upTo ?? known.upTo;
+  const startedBy = { asker: asker as unknown as Asker, ...(secret !== undefined && { secret }) };
+  return { id, token, request, chain, startedBy, ...(most !== undefined && { upTo: most }) };
+}
+
+/** A record that is hidden now can be there for the next try. Too many jobs are too many in each one. */
+const savingWith = (end: SaveEnd | undefined): SaveEnd | undefined =>
+  end &&
+  (() =>
+    triedAgainIfHidden(end()).catch((error: unknown) => {
+      const isTooMany = error instanceof DataError && error.code === "job.too_many";
+      throw isTooMany ? new JobEnded(error.code, error.message, { cause: error }) : error;
+    }));
+
+const triedAgainIfHidden = <T>(ended: Promise<T>): Promise<T> =>
+  ended.catch((error: unknown) => {
+    throw error instanceof HiddenFromJob
+      ? new NotYetPossible("data.not_found", error.message, { cause: error })
+      : error;
+  });
 
 /** For the jobs without `writes`. They read as a route without `writes` does, outside of any transaction of their own. */
 function readingJobs(app: PreparedApp, services: AppServices) {
@@ -171,6 +226,8 @@ function personIn({ asker }: TakenJob): Asker {
   return from;
 }
 
+const roleOf = (job: AppJob): string | undefined =>
+  jobHasRole(job) ? (job.runsAs ?? `${job.owner}.system`) : undefined;
 const ofSystem = (role = ""): Asker => ({ kind: "system", role });
 const withSecret = (asker: Asker, secret: string | undefined): Asker =>
   asker.kind === "token" && secret !== undefined ? { ...asker, secret } : asker;
