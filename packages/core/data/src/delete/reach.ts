@@ -1,0 +1,143 @@
+// Finds what a deletion takes along, what keeps it back, and what only loses its link (RFC 25 rules 1 to 5).
+import type { Collection, Field, Model } from "@unpublished/schema";
+import { DataError } from "../error.ts";
+import { columnsOf } from "../find/find.ts";
+import { type Changing, mostRecords, tableIn } from "../save/save.ts";
+
+type Relation = Extract<Field, { readonly type: "relation"; readonly onDelete: string }>;
+
+/** A record that is deleted. */
+export interface Taken {
+  readonly collection: Collection;
+  readonly id: string;
+  /** The record that took it along. Absent for the one that somebody deletes. */
+  readonly alongWith?: string;
+}
+/** A record that stays, and does not point to these any more. */
+export interface Unlinked {
+  readonly collection: Collection;
+  readonly id: string;
+  readonly links: readonly { readonly field: Field; readonly target: string }[];
+}
+export interface Reached {
+  readonly taken: readonly Taken[];
+  readonly unlinked: readonly Unlinked[];
+}
+
+interface Pointing {
+  readonly collection: Collection;
+  readonly field: Relation;
+  readonly id: string;
+  readonly target: string;
+}
+type Place = Pick<Changing, "model" | "tables" | "session" | "locks">;
+
+/** The record itself is locked. In each round, what points to those of the last one is locked too. */
+export async function reachedFrom(place: Place, root: Taken): Promise<Reached> {
+  const taken = new Map([[root.id, root]]);
+  const found: Pointing[] = [];
+  for (let round: readonly Taken[] = [root]; round.length > 0; ) {
+    found.push(...(await pointingTo(place, round, [...taken.keys(), ...changedIn(found)])));
+    round = nextOf(found, taken);
+    for (const one of round) {
+      taken.set(one.id, one);
+    }
+  }
+  const [held] = found
+    .filter(({ field, id }) => field.onDelete === "restrict" && !taken.has(id))
+    .map(({ collection }) => collection.name)
+    .sort();
+  if (held !== undefined) {
+    throw new DataError("data.in_use", `A record of ${held} points to this one.`);
+  }
+  return { taken: [...taken.values()], unlinked: unlinkedIn(found, taken) };
+}
+
+/** Those that are deleted or lose a link. One that only keeps the deletion back stays as it is. */
+const changedIn = (found: readonly Pointing[]) =>
+  found.filter(({ field }) => field.onDelete !== "restrict").map(({ id }) => id);
+
+/**
+ * A record can be moved away or added between the look and the lock. So it looks once more after each lock, with statements
+ * that begin after it, until there is nothing new. `known` has those that are counted already.
+ */
+async function pointingTo(
+  place: Place,
+  round: readonly Taken[],
+  known: readonly string[],
+): Promise<readonly Pointing[]> {
+  for (;;) {
+    const found = await lookFor(place, round);
+    const changed = found.filter(({ field }) => field.onDelete !== "restrict");
+    if (new Set([...known, ...changedIn(changed)]).size > mostRecords) {
+      throw new DataError("data.too_many_records", `One action changes ${mostRecords} records at most.`);
+    }
+    if ((await place.locks(changed)).length === 0) {
+      return found;
+    }
+  }
+}
+
+async function lookFor(place: Place, round: readonly Taken[]): Promise<readonly Pointing[]> {
+  const { model, tables, session } = place;
+  const found: Pointing[] = [];
+  for (const [collection, records] of Map.groupBy(round, (one) => one.collection)) {
+    for (const { from, field } of relationsTo(model, collection)) {
+      const table = tableIn(tables, from);
+      const [column] = columnsOf(table, field);
+      if (column === undefined) {
+        continue; // It points to several records, and there is no place for that yet.
+      }
+      const query = session.build
+        .selectFrom(table.name)
+        .select(["id", `${column.name} as target`])
+        .where("workspace_id", "=", session.workspaceId)
+        .where(
+          column.name,
+          "in",
+          records.map(({ id }) => id),
+        );
+      // One more than can be changed is enough to know that it is too many, or that one of them stays.
+      const rows = await session.rows(query.limit(mostRecords + 1), { id: "id", target: "id" });
+      found.push(
+        ...rows.map(({ id, target }) => ({ collection: from, field, id: String(id), target: String(target) })),
+      );
+    }
+  }
+  return found;
+}
+
+function relationsTo({ collections }: Model, { pointedAtBy }: Collection) {
+  return pointedAtBy.flatMap(({ collection: { owner, id }, field: ref }) => {
+    const from = collections.find((one) => one.owner === owner && one.id === id);
+    const field = from?.fields.find((one) => one.owner === ref.owner && one.id === ref.id);
+    return from !== undefined && field?.type === "relation" && !field.global ? [{ from, field }] : [];
+  });
+}
+
+const byPlace = (a: Pick<Taken, "collection" | "id">, b: Pick<Taken, "collection" | "id">) =>
+  Number(a.collection.name > b.collection.name) - Number(a.collection.name < b.collection.name) ||
+  Number(a.id > b.id) - Number(a.id < b.id);
+
+/** If several could have taken one along, it is the first by collection and ID of those that were there a round before. */
+function nextOf(found: readonly Pointing[], taken: ReadonlyMap<string, Taken>): readonly Taken[] {
+  const next = found.filter(({ field, id }) => field.onDelete === "cascade" && !taken.has(id));
+  return [...Map.groupBy(next, ({ id }) => id).values()].flatMap((all) => {
+    const [first] = all;
+    const [by] = all.flatMap(({ target }) => taken.get(target) ?? []).sort(byPlace);
+    return first === undefined || by === undefined
+      ? []
+      : [{ collection: first.collection, id: first.id, alongWith: by.id }];
+  });
+}
+
+/** One that is deleted by the same deletion keeps its link: it stands in the trash. */
+function unlinkedIn(found: readonly Pointing[], taken: ReadonlyMap<string, Taken>): readonly Unlinked[] {
+  const links = found.filter(({ field, id }) => field.onDelete === "unlink" && !taken.has(id));
+  return [...Map.groupBy(links, ({ id }) => id).values()]
+    .flatMap((all) => {
+      const [first] = all;
+      return first === undefined ? [] : [{ collection: first.collection, id: first.id, links: all }];
+    })
+    .sort(byPlace);
+}
