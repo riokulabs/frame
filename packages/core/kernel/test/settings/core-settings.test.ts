@@ -88,7 +88,13 @@ test("RFC 20 rule 28: a wrong value of each setting is refused, and so is a name
     await problemsOf(appWith(wrong), ofDriver),
     names.map((name) => ["settings.invalid_value", inConfig(name)]),
   );
-  for (const [name, value] of Object.entries({ databasePort: 65_536, databaseConnections: 1001 })) {
+  for (const [name, value] of [
+    ["databasePort", 65_536],
+    ["databaseConnections", 1001],
+    ["jobPlaces", -1],
+    ["jobPlaces", 101],
+    ["jobPlaces", 1.5],
+  ] as const) {
     assert.deepEqual(await problemsOf(appWith({ [name]: value })), [["settings.invalid_value", inConfig(name)]]);
   }
   const outcome = await appWith({ databaseHots: "x" })({ APP__CORE__DATABASE_NAMES: "x" });

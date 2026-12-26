@@ -37,7 +37,7 @@ const files = {
   "schema/project.json": JSON.stringify(collection("project")),
   "schema/payment.json": JSON.stringify(collection("payment")),
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
-    const all = ["project.create", "project.read", "payment.create", "payment.read", "payment.pay", "core.token.create"];
+    const all = ["project.create", "project.read", "payment.create", "payment.read", "payment.pay", "project.enqueue", "core.token.create"];
     export const lead = defineRole("lead", { grants: all.map((right) => allow(right)) });
     export const worker = defineRole("worker", { grants: [allow("project.read")] });
     export const site = defineRole("site", { grants: [allow("project.read")] });
@@ -70,6 +70,26 @@ const files = {
         return [linkTo("/shown")];
       },
     });`,
+  "jobs/tally.ts": `import { integer, job, route, string } from "@unpublished/sdk";
+    const told: Record<string, unknown>[] = [];
+    export const tally = job("project.tally", {
+      input: { links: integer({ required: true }) },
+      async run({ input, data, workspace, linkTo }) {
+        told.push({ begun: workspace });
+        // With 2 links, it goes on only once a job of another company runs beside it.
+        while (input.links === 2 && new Set(told.map(({ begun }) => begun).filter(Boolean)).size < 2) {
+          await new Promise((next) => setTimeout(next, 20));
+        }
+        const links = Array.from({ length: input.links }, () => linkTo("/shown"));
+        told.push({ workspace, sum: await data.project!.sum("amount"), link: links[0] });
+      },
+    });
+    export const enqueue = route("POST /enqueue", {
+      writes: [], action: "project.enqueue", later: ["project.tally"],
+      body: { links: integer({ required: true }), after: integer({ required: true }), note: string() },
+      handle: async ({ body: { links, after }, later }) => later("project.tally", { links }, { after }),
+    });
+    export const heard = route("GET /told", { from: "anyone", handle: () => told });`,
   ...restPlugin(),
 };
 /** Ana is in both, with more rights in Acme. Ben is only in Acme, and Kim only in Birch. */
@@ -113,7 +133,8 @@ async function emptyDatabase(t: TestContext): Promise<string> {
   return name;
 }
 
-export async function twoCompanies(t: TestContext) {
+/** `more`: settings of the app that answers. */
+export async function twoCompanies(t: TestContext, more: Readonly<Record<string, string>> = {}) {
   const [name, controlName] = [await emptyDatabase(t), await emptyDatabase(t)];
   const plugins = ["people", "@unpublished/edge-rest"];
   const app = await appOf({ ...chosen, plugins }, undefined, files);
@@ -154,9 +175,9 @@ export async function twoCompanies(t: TestContext) {
     ids.set(`${person} ${company}`, await addMember(database, companies[company], member));
   }
 
-  const start = async (more: Readonly<Record<string, string>> = development) => {
+  const start = async (changed: Readonly<Record<string, string>> = {}) => {
     const port = await freePort();
-    const running = run(t, app, port, { ...variables, ...more });
+    const running = run(t, app, port, { ...variables, ...development, ...changed });
     await running.said("helpdesk is running");
     return { ...running, port };
   };
@@ -165,7 +186,7 @@ export async function twoCompanies(t: TestContext) {
     const { port } = await start({ ...production, APP__CORE__ENVIRONMENT: "production", ...more });
     return askAt(port, "");
   };
-  const { port, output } = await start();
+  const { port, output } = await start(more);
   const [link = assert.fail(output.stderr)] = /\/\.try\/\S+/.exec(output.stderr) ?? [];
   const ask = askAt(port, cookieIn(await get(port, link)));
   const signIn = async (person: Person) =>
@@ -198,7 +219,12 @@ export async function twoCompanies(t: TestContext) {
   const change = (company: Name, what: (session: Session) => Promise<unknown>) =>
     database.transaction(companies[company], what);
   return {
-    ...{ ask, signIn, tokenFor, projects, companies, create, directory, inProduction, change },
+    ...{ ask, signIn, tokenFor, projects, companies, create, directory, inProduction, change, port },
+    /** One more process of the same app. */
+    async another() {
+      const { port: own } = await start();
+      return { port: own, ask: askAt(own, "") };
+    },
     /** Cuts every connection of the app to the control database, until it is told that it is back. */
     cutControl: (isAway: boolean) => way.awayFrom(isAway ? controlName : undefined),
     /** A message with the right signature. */

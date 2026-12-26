@@ -6,14 +6,35 @@ import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { stored } from "@unpublished/database";
 import { ana, kim, started, tom } from "../support/app-with-rest.ts";
+import { twoCompanies } from "./support/two-companies.ts";
 
+const placeOfJob = new URL("connect/place.js", import.meta.resolve("@unpublished/database")).href;
 const files = {
+  "app.config.json": {
+    ...{ app: "helpdesk", plugins: ["@unpublished/edge-rest", "mail"] },
+    settings: { mail: { sender: "desk@example.com" } },
+  },
+  "node_modules/mail/package.json": { type: "module" },
+  "node_modules/mail/plugin.manifest.json": {
+    ...{ format: 1, key: "mail", module: "./index.js", jobs: ["mail.note.send"] },
+    settings: { type: "object", properties: { sender: { type: "string" } } },
+    routes: [{ name: "POST /mail", action: "mail.note.queue", writes: [], later: ["mail.note.send"] }],
+  },
+  // It hands on what its job could do. The app has given it no right.
+  "node_modules/mail/index.js": `import { definePlugin, job, route } from "@unpublished/sdk";
+    const did = [];
+    const send = job("mail.note.send", { async run({ data, settings, job }) {
+      did.push([job.try, settings.get("sender"), await data.invoice.count().catch((error) => error.code)]);
+    } });
+    const queue = route("POST /mail", { action: "mail.note.queue", writes: [], later: ["mail.note.send"],
+      handle: async ({ later }) => { later("mail.note.send", {}); return did; } });
+    export default definePlugin({ key: "mail", contributes: [send, queue] });`,
   "schema/invoice.json": {
     ...{ format: 1, id: "col_invoice", name: "invoice", plural: "invoices", scope: "workspace" },
     fields: [{ id: "fld_invoice_number", name: "number", type: "string", required: true, personal: false }],
   },
   "features/billing.ts": `import { allow, defineRole, flag, id, integer, job, route, service, string } from "@unpublished/sdk";
-    const all = ["invoice.create", "invoice.read", "invoice.bill", "invoice.raise"].map((right) => allow(right));
+    const all = ["invoice.create", "invoice.read", "invoice.bill", "invoice.raise", "mail.note.queue"].map((right) => allow(right));
     export const clerk = defineRole("clerk", { grants: all });
     export const seller = defineRole("seller", { grants: [allow("invoice.raise")] });
     export const counter = defineRole("counter", { grants: [allow("invoice.read")] });
@@ -29,7 +50,10 @@ const files = {
       rounds: { net: { digits: 2, rule: "half to even" } },
       async run({ input, data, use, job, workspace, linkTo, round }) {
         const { number } = await data.invoice!.get(input.invoice);
-        calls.push({ key: job.id, try: job.try, number, again: await use(invoices).numberOf(input.invoice), workspace,
+        // Its rights were looked up twice by now, and it still stands behind the requests.
+        const { placeOfNow } = await import("${placeOfJob}");
+        const place = placeOfNow();
+        calls.push({ isJob: place?.isJob, queue: place?.queue, key: job.id, try: job.try, number, again: await use(invoices).numberOf(input.invoice), workspace,
           link: linkTo("/invoices"), net: round("1.005", "net"), saves: "create" in data.invoice! || use(invoices).mayCreate() });
         if (job.try <= (input.failures ?? 0)) throw new Error("The other side is down.");
       },
@@ -46,9 +70,13 @@ const files = {
       if (job.signal.aborted) return;
       calls.push({ read: await data.invoice!.count().catch((error) => { calls.push({ code: error.code }); throw error; }) });
     } });
+    export const die = job("invoice.die", { async run({ job }) {
+      if (process.env.DIES) process.exit(1);
+      calls.push({ key: job.id, try: job.try });
+    } });
     export const go = route("POST /go", { handle: () => { calls.push({ go: true }); } });
 
-    const jobs = ["invoice.receipt", "invoice.count", "invoice.watch"] as const;
+    const jobs = ["invoice.receipt", "invoice.count", "invoice.watch", "invoice.die"] as const;
     export const bill = route("POST /bill", {
       writes: ["invoice"], action: "invoice.bill", later: [...jobs],
       body: { number: string({ required: true }), failures: integer(), after: integer(), fails: flag(), job: string() },
@@ -72,8 +100,8 @@ const files = {
 const known = ["agent", "clerk", "counter", "guest", "lead", "seller"];
 const long = 3_600;
 
-async function desk(t: TestContext) {
-  const app = await started(t, undefined, {}, files);
+async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}) {
+  const app = await started(t, undefined, more, files);
   const { database, workspace, send } = app;
   await addMember(database, workspace, { user: ana, roles: ["clerk"], known });
   const kims = await addMember(database, workspace, { user: kim, roles: ["clerk"], known });
@@ -86,12 +114,12 @@ async function desk(t: TestContext) {
         .where("workspace_id", "=", workspace);
       return rows(all.orderBy("name"), { id: "id", name: "text", state: "text", code: "text" });
     });
-  /** What does not begin before its time is due now. */
-  const makeDue = () =>
+  /** What does not begin before its time is due now. For one that runs: its process has said nothing for too long. */
+  const makeDue = (state = "later") =>
     database.transaction(workspace, async ({ build, run }) => {
       const at = stored("datetime", "2026-01-01T00:00:00Z");
       const later = build.updateTable("sys_job").set({ at }).where("workspace_id", "=", workspace);
-      await run(later.where("state", "=", "later"));
+      await run(later.where("state", "=", state));
     });
   /** What the jobs did, once this is so. */
   const until = async (isSo: () => Promise<boolean>) => {
@@ -129,7 +157,17 @@ test("a job runs once its change is saved, again after an error with the same ID
   await until(async () => (await jobs()).length === 0);
   const [first, ...others] = await calls();
   const link = `http://localhost:${port}/invoices`;
-  const did = { key: first?.key, number: "R1", again: "R1", workspace, link, net: "1.00", saves: false };
+  const did = {
+    key: first?.key,
+    isJob: true,
+    queue: workspace,
+    number: "R1",
+    again: "R1",
+    workspace,
+    link,
+    net: "1.00",
+    saves: false,
+  };
   assert.deepEqual(
     [first, ...others],
     [1, 2, 3].map((count) => ({ ...did, try: count })),
@@ -207,3 +245,89 @@ test("a stop gives a job that runs back at once, and the next process runs it wi
     [[before?.id, "running"]],
   );
 });
+
+test("a process that dies in the middle of a job loses it, and the next one runs it again with the same ID", async (t) => {
+  const { bill, jobs, calls, until, makeDue, ended, start } = await desk(t, { DIES: "1" });
+  await bill({ job: "invoice.die", after: long });
+  const [job] = await jobs();
+  await makeDue();
+  await ended;
+  assert.deepEqual(
+    (await jobs()).map(({ state }) => state),
+    ["running"],
+  );
+  await start({ DIES: undefined });
+  await makeDue("running");
+  await until(async () => (await jobs()).length === 0);
+  assert.deepEqual(await calls(), [{ key: job?.id, try: 2 }]);
+});
+
+test("with one connection for the whole app, requests are answered while a job waits for something else", async (t) => {
+  const { bill, calls, until } = await desk(t, { APP__CORE__DATABASE_CONNECTIONS: "1" });
+  await bill({ job: "invoice.watch" });
+  await until(async () => (await calls()).some(({ watches }) => watches));
+  assert.equal((await bill({ after: long })).status, 200);
+});
+
+test("(S) a job of a plugin has the role and the settings of the plugin, and not the rights of whoever caused it", async (t) => {
+  const { send, until, jobs } = await desk(t);
+  const queue = async () => (await send("POST", "/mail", { as: ana })).json;
+  assert.deepEqual(await queue(), []);
+  await until(async () => (await jobs()).length === 0);
+  assert.deepEqual(await queue(), [[1, "desk@example.com", "access.denied"]]);
+});
+
+test("(S) jobs of two companies at the same moment each have their own records, ID and links", async (t) => {
+  const { ask, signIn, companies, port } = await twoCompanies(t);
+  const cookie = await signIn("ana");
+  const kims = await signIn("kim");
+  for (const [company, own] of [
+    ["acme", cookie],
+    ["birch", kims],
+  ] as const) {
+    assert.equal((await ask(`/w/${company}/enqueue`, { cookie: own, body: { links: 2, after: 0 } })).status, 204);
+  }
+  const told = await heardFrom(ask, 2);
+  const of = (company: "acme" | "birch", sum: number) => ({
+    ...{ workspace: companies[company], sum },
+    link: `http://localhost:${port}/w/${company}/shown`,
+  });
+  assert.deepEqual(new Set(told), new Set([of("acme", 15), of("birch", 150)]));
+});
+
+test("while the list of companies is away, a job that makes no link ends, and one that does is tried again", async (t) => {
+  const { ask, signIn, companies, change, cutControl, another } = await twoCompanies(t, { APP__CORE__JOB_PLACES: "0" });
+  const cookie = await signIn("ana");
+  for (const links of [0, 1]) {
+    const sent = await ask("/w/acme/enqueue", { cookie, body: { links, after: long } });
+    assert.equal(sent.status, 204);
+  }
+  const worker = await another(); // It has never asked for the name of this company.
+  cutControl(true);
+  await change("acme", ({ build, run, workspaceId }) =>
+    run(
+      build
+        .updateTable("sys_job")
+        .set({ at: stored("datetime", "2026-01-01T00:00:00Z") })
+        .where("workspace_id", "=", workspaceId),
+    ),
+  );
+  const [told] = await heardFrom(worker.ask, 1);
+  assert.deepEqual(told, { workspace: companies.acme, sum: 15 });
+  cutControl(false);
+  const both = await heardFrom(worker.ask, 2);
+  assert.equal(both[1]?.link, `http://localhost:${worker.port}/w/acme/shown`);
+});
+
+/** What so many jobs of the two companies have told at their end. */
+async function heardFrom(ask: Awaited<ReturnType<typeof twoCompanies>>["ask"], count: number) {
+  for (const end = Date.now() + 15_000; ; ) {
+    const all = (await ask("/told")).json as Record<string, unknown>[];
+    const ended = all.filter((one) => "workspace" in one);
+    if (ended.length >= count) {
+      return ended;
+    }
+    assert.ok(Date.now() < end, JSON.stringify(all));
+    await pause(20);
+  }
+}
