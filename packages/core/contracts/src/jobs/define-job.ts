@@ -64,6 +64,6 @@ export interface JobDefinition extends Omit<JobCode<Shapes>, "run"> {
  *       },
  *     });
  */
-export function job<const I extends Shapes>(name: string, code: JobCode<I>): JobDefinition {
+export function job<const I extends Shapes = Record<never, never>>(name: string, code: JobCode<I>): JobDefinition {
   return noteDefinition("job", name, copyWith(code, { kind: "job", name }) as unknown as JobDefinition);
 }
