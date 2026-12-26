@@ -108,6 +108,19 @@ export function targetsIn({ fields }: Reader, { keys }: Visible, values: StoredV
 const keptIn = (kept: Kept | undefined): Json | undefined =>
   kept !== undefined && "value" in kept ? kept.value : undefined;
 
+/**
+ * The entry of a record that never changes has no values, so those of the record are given. What a migration did to it
+ * later is not kept.
+ */
+function madeWith(record: Reader["record"], field: Field | undefined, name: string): HistoryField {
+  if (field === undefined || !pointsToSeveral(field)) {
+    return { field: name, old: null, new: (record[name] ?? null) as Json };
+  }
+  const more = (record["moreHidden"] ?? []) as readonly string[];
+  const added = (record[name] ?? []) as readonly string[];
+  return { field: name, added, removed: [], ...(more.includes(name) && { unavailable: true }) };
+}
+
 /** What an entry of this kind says of one field that the reader may see. */
 function shownField(
   reader: Reader,
@@ -120,14 +133,8 @@ function shownField(
   if (name === undefined) {
     throw new TypeError("Only what is known can be seen.");
   }
-  // Its entry has no values, because nobody changes it. What a migration did to it later is not kept.
   if (reader.isAppendOnly && kind === "create") {
-    if (field !== undefined && pointsToSeveral(field)) {
-      const more = (reader.record["moreHidden"] as readonly string[] | undefined) ?? [];
-      const added = (reader.record[name] ?? []) as readonly string[];
-      return { field: name, added, removed: [], ...(more.includes(name) && { unavailable: true }) };
-    }
-    return { field: name, old: null, new: (reader.record[name] ?? null) as Json };
+    return madeWith(reader.record, field, name);
   }
   const [before, after] = values?.[key] ?? [];
   const [old, now] = [keptIn(before), keptIn(after)];
