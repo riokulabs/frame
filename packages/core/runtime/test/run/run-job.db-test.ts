@@ -271,19 +271,24 @@ test("(S) a job has the rights that whoever caused it has now, and no others", a
   assert.deepEqual(counted.at(-1), { invoices: 5, tickets: "access.denied" });
 });
 
-test("a stop lets a job come to its end, and the plugins stop after it", async (t) => {
-  const { bill, jobs, calls, until, tell, ended, send, database, workspace, output } = await desk(t);
-  const { json } = await bill({ job: "invoice.follow" });
-  await until(async () => (await calls()).some(({ watches }) => watches));
-  tell("SIGTERM");
+/** Until the app takes no request any more, so it has heard of the stop. */
+async function untilStopping(send: Awaited<ReturnType<typeof desk>>["send"]): Promise<void> {
   const answers = () =>
     send("GET", "/seen", { as: ana }).then(
       ({ status }) => status === 200,
       () => false,
     );
-  while (await answers()) {
-    await pause(20);
+  for (const end = Date.now() + 10_000; await answers(); await pause(20)) {
+    assert.ok(Date.now() < end, "it still answers");
   }
+}
+
+test("a stop lets a job come to its end, and the plugins stop after it", async (t) => {
+  const { bill, jobs, calls, until, tell, ended, send, database, workspace, output } = await desk(t);
+  const { json } = await bill({ job: "invoice.follow" });
+  await until(async () => (await calls()).some(({ watches }) => watches));
+  tell("SIGTERM");
+  await untilStopping(send);
   assert.equal((await jobs())[0]?.state, "running");
   await database.transaction(workspace, async ({ build, run }) => {
     const own = build.updateTable("invoice").set({ number: "R2" }).where("workspace_id", "=", workspace);
@@ -296,11 +301,12 @@ test("a stop lets a job come to its end, and the plugins stop after it", async (
 });
 
 test("a second stop breaks a job off at once, and the next process runs it with the same ID", async (t) => {
-  const { bill, jobs, calls, until, tell, ended, start, output } = await desk(t);
+  const { bill, jobs, calls, until, tell, ended, start, send, output } = await desk(t);
   await bill({ job: "invoice.watch" });
   await until(async () => (await calls()).some(({ watches }) => watches));
   const [before] = await jobs();
   tell("SIGTERM");
+  await untilStopping(send);
   tell("SIGTERM");
   await ended;
   assert.deepEqual(await jobs(), [{ ...before, state: "waiting", code: null }]);
@@ -312,6 +318,46 @@ test("a second stop breaks a job off at once, and the next process runs it with 
     (await jobs()).map(({ id, state }) => [id, state]),
     [[before?.id, "running"]],
   );
+});
+
+test("(S) a job with a role gets a new record only if whoever made it may read it, or if asRole says so", async (t) => {
+  const { bill, jobs, calls, until, database, workspace, output } = await desk(t);
+  await addMember(database, workspace, { user: tom, roles: ["picky"], known });
+  const refused = await bill({ number: "R1", job: "invoice.show" }, tom);
+  assert.deepEqual([refused.status, refused.json.code, refused.json.fields], [404, "data.not_found", undefined]);
+  const invoices = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("invoice").select("id").where("workspace_id", "=", workspace), { id: "id" }),
+  );
+  assert.deepEqual([invoices, await jobs()], [[], []]);
+  assert.match(
+    output.stderr,
+    /The action invoice\.bill gave the job invoice\.show a record in invoice that whoever asked/u,
+  );
+
+  assert.equal((await bill({ number: "R9", job: "invoice.show" }, tom)).status, 200);
+  assert.equal((await bill({ number: "R1", job: "invoice.hand" }, tom)).status, 200);
+  const shown = await until(async () => (await calls()).length === 2);
+  assert.deepEqual(new Set(shown.map(({ shown }) => shown)), new Set(["R9", "R1"]));
+});
+
+test("(S) a right to the record that the person lost or got after the promise counts when the job runs", async (t) => {
+  const { bill, jobs, calls, until, makeDue, database, workspace, kim: member } = await desk(t);
+  const giveRole = (role: string) =>
+    database.transaction(workspace, async ({ build, run }) => {
+      const own = build.updateTable("sys_member_role").set({ role }).where("workspace_id", "=", workspace);
+      assert.equal(await run(own.where("member_id", "=", member)), 1);
+    });
+  await bill({ after: long }, kim);
+  await giveRole("picky");
+  await makeDue();
+  await until(async () => (await jobs())[0]?.state === "failed");
+  assert.deepEqual([(await jobs()).map(({ code }) => code), await calls()], [["data.not_found"], []]);
+
+  assert.equal((await bill({ after: long }, kim)).status, 200);
+  await giveRole("clerk");
+  await makeDue();
+  const [call] = await until(async () => (await calls()).length === 1);
+  assert.equal(call?.number, "R1");
 });
 
 test("a process that dies in the middle of a job loses it, and the next one runs it again with the same ID", async (t) => {
