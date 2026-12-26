@@ -28,7 +28,8 @@ test("only an open invoice gets one, not a moment too early, and only once", asy
   for (const invoice of [open, paid]) {
     assert.equal((await accountant.post(`/invoices/${invoice}/send`)).status, 204);
   }
-  await company.system.run("invoice.pay", { id: paid });
+  const { version } = await accountant.get("invoice", paid);
+  await company.system.run("invoice.pay", { id: paid, version });
   assert.deepEqual([await app.settle(), sent], [[], []]);
   app.clock.set("2026-02-04T08:59:59.999Z");
   assert.deepEqual([await app.settle(), sent], [[], []]);

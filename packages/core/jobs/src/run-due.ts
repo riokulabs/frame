@@ -24,7 +24,7 @@ interface DueOptions extends Pick<WorkerOptions, "jobs" | "run"> {
 const mostJobs = 1_000;
 const mostInOneStep = 500;
 /** Before every other ID, so the companies come in the order of theirs. */
-const beforeAll = "";
+const beforeAll = "00000000-0000-0000-0000-000000000000";
 
 export async function runDueJobs(options: DueOptions): Promise<readonly UnfinishedJob[]> {
   const { store } = options;

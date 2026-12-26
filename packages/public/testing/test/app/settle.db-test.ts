@@ -4,6 +4,7 @@ import { symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { openDatabase } from "@unpublished/database";
+import { lockApp } from "@unpublished/kernel";
 import { openWorld } from "../../src/app/app.ts";
 import { folderWith, packages } from "../support/folder.ts";
 
@@ -103,6 +104,7 @@ test("(S) S-055.3: a token that a test makes is good, although the clock of the 
   const config = { app: "rentals", plugins: ["@unpublished/edge-rest"] };
   const folder = await folderWith({ ...files, "app.config.json": config });
   symlinkSync(join(packages, "plugins/edge-rest"), join(folder, "node_modules/@unpublished/edge-rest"));
+  assert.deepEqual((await lockApp(folder)).ok, true);
   const world = await openWorld(folder);
   try {
     const { member, stranger } = await world.workspace();

@@ -43,6 +43,9 @@ export class MemoryJobs implements JobStore {
   async nextWorkspace(after: string) {
     this.looks += 1;
     this.#answer();
+    if (after === "") {
+      throw new TypeError("PostgreSQL refuses this: an empty text is no ID.");
+    }
     const waiting = this.rows.filter(({ state }) => state === "waiting").map(({ workspaceId }) => workspaceId);
     const inOrder = [...new Set(waiting)].sort();
     return inOrder.find((id) => id > after) ?? inOrder[0];
