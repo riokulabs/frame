@@ -17,6 +17,9 @@ const tables = ["sys_user", "sys_user_password", "sys_link", "sys_sign_in"];
 const taken = { code: "database.unique" };
 const noUser = { code: "database.reference" };
 
+const userIn = async (accounts: Pick<Accounts, "findSignIn">, secret: string) =>
+  (await accounts.findSignIn(secret))?.user;
+
 /** `accounts` and `others` are two servers of one app, each with connections of its own. */
 async function prepare(t: TestContext, engine: Engine) {
   const opened: (Database | Pool)[] = [];
@@ -47,7 +50,8 @@ async function prepare(t: TestContext, engine: Engine) {
   };
   const count = async (table: string) => (await ask(`SELECT * FROM ${table}`)).length;
   const end = (table: string, seconds: number) => ask(`UPDATE ${table} SET ends_at = ${later(seconds)}`);
-  return { ask, count, end, hoursLeft, accounts: await open(), others: await open() };
+  const signedInBefore = (seconds: number) => ask(`UPDATE sys_sign_in SET made_at = ${later(-seconds)}`);
+  return { ask, count, end, signedInBefore, hoursLeft, accounts: await open(), others: await open() };
 }
 
 for (const engine of engines) {
@@ -103,7 +107,7 @@ for (const engine of engines) {
       Object.fromEntries(await Promise.all(tables.map(async (name) => [name, await count(name)])));
     assert.deepEqual(await counts(), { sys_user: 0, sys_user_password: 0, sys_link: 1, sys_sign_in: 0 });
     const user = await finish(() => {});
-    assert.equal(await accounts.userOfSignIn(two), user);
+    assert.equal(await userIn(accounts, two), user);
     assert.deepEqual(await counts(), { sys_user: 1, sys_user_password: 1, sys_link: 0, sys_sign_in: 1 });
   });
 
@@ -123,24 +127,32 @@ for (const engine of engines) {
     assert.deepEqual(added.map(({ status }) => status).toSorted(), ["fulfilled", "rejected"]);
   });
 
-  test(`${engine}: RFC 45 rules 9, 27 and 29: the time of the database ends a link and a sign-in`, async (t) => {
-    const { accounts, end, hoursLeft } = await prepare(t, engine);
+  test(`${engine}: RFC 45 rules 9, 27 and 29, RFC 66 rule 1: the time of the database ends a link, a sign-in and its proof`, async (t) => {
+    const { accounts, end, signedInBefore, hoursLeft } = await prepare(t, engine);
     // The clock of this process is 40 days ahead, and nothing looks at it.
     t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 40 * 24 * 3600 * 1000 });
     const user = await accounts.addUser(ana);
     await accounts.putLink(signUp(ana), one);
     await accounts.addSignIn(user, two);
     assert.deepEqual([await hoursLeft("sys_link"), await hoursLeft("sys_sign_in")], [[168], [720]]);
+    for (const [seconds, proven] of [
+      [0, true],
+      [590, true],
+      [610, false],
+    ] as const) {
+      await signedInBefore(seconds);
+      assert.deepEqual(await accounts.findSignIn(two), { user, proven }, `${seconds} seconds ago`);
+    }
     await end("sys_link", 3600);
     await end("sys_sign_in", 3600);
     assert.equal((await accounts.findLink(one))?.address, ana);
-    assert.equal(await accounts.userOfSignIn(two), user);
+    assert.equal(await userIn(accounts, two), user);
     assert.deepEqual(await hoursLeft("sys_sign_in"), [1], "using it does not move its end");
     await end("sys_link", -1);
     await end("sys_sign_in", -1);
     assert.equal(await accounts.findLink(one), undefined);
     assert.equal(await accounts.useLink(one), undefined);
-    assert.equal(await accounts.userOfSignIn(two), undefined);
+    assert.equal(await userIn(accounts, two), undefined);
     // Asking again gives a whole week, and not what was left.
     await accounts.putLink(signUp(ana), secretOf("three"));
     assert.deepEqual(await hoursLeft("sys_link"), [168]);
@@ -174,7 +186,7 @@ for (const engine of engines) {
     await accounts.addSignIn(first, two);
     await accounts.addSignIn(second, secretOf("ben"));
     await accounts.removeSignInsOf(first);
-    assert.deepEqual(await Promise.all([one, two, secretOf("ben")].map(accounts.userOfSignIn)), [
+    assert.deepEqual(await Promise.all([one, two, secretOf("ben")].map((secret) => userIn(accounts, secret))), [
       undefined,
       undefined,
       second,
@@ -203,7 +215,7 @@ for (const engine of engines) {
     await accounts.addSignIn(first, one);
     await accounts.addSignIn(second, two);
     for (let round = 0; round < 100; round += 1) {
-      assert.deepEqual(await Promise.all([accounts.userOfSignIn(one), accounts.userOfSignIn(two)]), [first, second]);
+      assert.deepEqual(await Promise.all([userIn(accounts, one), userIn(accounts, two)]), [first, second]);
     }
     let uses = 0;
     others.pool.checkBeforeUse(() => {
@@ -216,7 +228,7 @@ for (const engine of engines) {
     await others.removeSignIn(one);
     await others.removeSignIn("n".repeat(43));
     assert.equal(uses, 5);
-    assert.deepEqual([await accounts.userOfSignIn(one), await accounts.userOfSignIn(two)], [undefined, second]);
+    assert.deepEqual([await userIn(accounts, one), await userIn(accounts, two)], [undefined, second]);
     await assert.rejects(accounts.addSignIn("019b0000-0000-7000-8000-000000000009", one), noUser);
   });
 
@@ -234,7 +246,7 @@ for (const engine of engines) {
       assert.match(hash, /^sha256:[0-9a-f]{64}$/);
       assert.equal(await accounts.findLink(hash), undefined);
       assert.equal(await accounts.useLink(hash), undefined);
-      assert.equal(await accounts.userOfSignIn(hash), undefined);
+      assert.equal(await userIn(accounts, hash), undefined);
     }
     // A short one could be guessed from its hash.
     await assert.rejects(accounts.putLink(signUp(ana), "x".repeat(31)), TypeError);
@@ -253,7 +265,7 @@ for (const engine of engines) {
     assert.equal(await accounts.userByAddress(`${bad} `), undefined);
     assert.equal(await accounts.findLink(bad), undefined);
     assert.equal(await accounts.useLink(bad), undefined);
-    assert.equal(await accounts.userOfSignIn(bad), undefined);
+    assert.equal(await userIn(accounts, bad), undefined);
     await accounts.removeSignIn(bad);
     assert.deepEqual([await count("sys_user"), await count("sys_link"), await count("sys_sign_in")], [2, 1, 1]);
   });
@@ -270,7 +282,7 @@ for (const engine of engines) {
       accounts.findLink(one),
       accounts.useLink(one),
       accounts.addSignIn(user, one),
-      accounts.userOfSignIn(one),
+      userIn(accounts, one),
       accounts.removeSignIn(one),
       accounts.removeSignInsOf(user),
       accounts.transaction((rows) => rows.userByAddress(ana)),

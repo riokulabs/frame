@@ -37,7 +37,7 @@ export function makeApp(port: number): App {
           seen.push(`sign-in from ${sender}`);
           return { ok: true, user: "ada", secret: "s".repeat(43), known: "k".repeat(43) };
         },
-        whoAsks: async () => ({ user: "ada" }),
+        whoAsks: async () => ({ user: "ada", proven: true }),
       },
       sendMail: () => assert.fail(),
     },

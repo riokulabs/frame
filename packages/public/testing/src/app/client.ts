@@ -58,10 +58,11 @@ export function workspaceIn(
 ): TestWorkspace {
   const heard = hearIn(id, seen);
   const clientOf = (asker: Asker): TestClient => {
+    const proven = asker.kind === "member"; // They have always just signed in.
     const tryRun: TestClient["tryRun"] = (action, input) =>
       heard(
         { kind: "action", name: action, sent: input },
-        () => runner.runAction({ workspaceId: id, asker, action, input, cause: "request" }),
+        () => runner.runAction({ workspaceId: id, asker, proven, action, input, cause: "request" }),
         (answer) => (answer.ok ? answer.output : { code: answer.code, message: answer.message, fields: answer.fields }),
       );
     const ask: TestClient["find"] = (question) =>

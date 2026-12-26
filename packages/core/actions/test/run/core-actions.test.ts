@@ -77,6 +77,8 @@ test("RFC 38 rule 12: of four causes and five kinds, only a member who asks in p
       assert.deepEqual(await asked(app, take, input, { asker, cause }), wanted, about);
       const given = isInPerson && cause === "request" ? stepUp : wanted;
       assert.deepEqual(await asked(app, give, input, { asker, cause }), given, about);
+      // The proof is for a person, and helps nobody else who brings it.
+      assert.deepEqual(await asked(app, give, input, { asker, cause, proven: true }), wanted, about);
       if (!isInPerson) {
         assert.deepEqual(await app.run(take, input, { asker, cause, key: "again" }), personOnly, about);
         nothingBegan(app);
@@ -85,10 +87,12 @@ test("RFC 38 rule 12: of four causes and five kinds, only a member who asks in p
   }
 });
 
-test("RFC 38 rule 13: giving needs a fresh proof, which no request can bring yet, and taking needs none", async () => {
+test("RFC 38 rule 13: giving needs a fresh proof, and taking needs none", async () => {
   const app = deskOf();
   assert.deepEqual(await asked(app, give, input), stepUp);
+  assert.deepEqual(await asked(app, give, input, { proven: false }), stepUp);
   nothingBegan(app);
+  assert.deepEqual(await asked(app, give, input, { proven: true }), changed(true));
   assert.deepEqual(await asked(app, take, input), changed(true));
   assert.deepEqual(await asked(app, give, input, { cause: "command" }), changed(true));
 });
@@ -100,6 +104,8 @@ test("RFC 38: of two errors at once, the first of the list is the answer", async
     [give, wrong, { asker: { ...kinds.token, member: "tom" } }, "access.person_only"],
     [give, wrong, { asker: tom }, "access.denied"],
     [give, wrong, { asker: ana }, "auth.step_up_required"],
+    [give, wrong, { asker: tom, proven: true }, "access.denied"],
+    [give, wrong, { proven: true }, "input.invalid"],
     [give, wrong, { cause: "command" }, "input.invalid"],
     [give, { member: gone, role: "agent" }, { cause: "command" }, "data.not_found"],
     [take, wrong, {}, "data.not_found"],

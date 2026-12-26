@@ -3,11 +3,12 @@ import { type Database, poolOf } from "../connect/connect.ts";
 import { type Calls, inTransaction, type Session, sessionsOn } from "../transaction/transaction.ts";
 import { type FoundLink, findLink, putLink, useLink } from "./links.ts";
 import { type Send, sendTo } from "./send.ts";
-import { addSignIn, removeSignIn, removeSignInsOf, userOfSignIn } from "./sign-ins.ts";
+import { addSignIn, type FoundSignIn, findSignIn, removeSignIn, removeSignInsOf } from "./sign-ins.ts";
 import { addUser, type FoundUser, lockPassword, setPassword, userByAddress } from "./users.ts";
 
 export type { FoundLink, LinkKind } from "./links.ts";
 export { onBoth, sendTo } from "./send.ts";
+export type { FoundSignIn } from "./sign-ins.ts";
 export { type Tries, triesOf } from "./tries.ts";
 export type { FoundUser } from "./users.ts";
 
@@ -25,8 +26,8 @@ export interface AccountRows {
   /** The same, and the link is gone, unless the transaction is undone. */
   useLink(secret: string): Promise<FoundLink | undefined>;
   addSignIn(user: string, secret: string): Promise<void>;
-  /** The ID of the user. `undefined`: unknown, closed or ended. */
-  userOfSignIn(secret: string): Promise<string | undefined>;
+  /** `undefined`: unknown, closed or ended. */
+  findSignIn(secret: string): Promise<FoundSignIn | undefined>;
   /** Whether there was one. */
   removeSignIn(secret: string): Promise<boolean>;
   removeSignInsOf(user: string): Promise<void>;
@@ -55,7 +56,7 @@ const rowsOn = (send: Send, sessionOf: (workspaceId: string) => Session): Accoun
   findLink: (secret) => findLink(send, secret),
   useLink: (secret) => useLink(send, secret),
   addSignIn: (user, secret) => addSignIn(send, user, secret),
-  userOfSignIn: (secret) => userOfSignIn(send, secret),
+  findSignIn: (secret) => findSignIn(send, secret),
   removeSignIn: (secret) => removeSignIn(send, secret),
   removeSignInsOf: (user) => removeSignInsOf(send, user),
   lockPassword: (user) => lockPassword(send, user),
@@ -80,7 +81,7 @@ export function accountsOf(database: Database): Accounts {
     findLink: (secret) => within("read", (rows) => rows.findLink(secret)),
     useLink: (secret) => within("transaction", (rows) => rows.useLink(secret)),
     addSignIn: (user, secret) => within("transaction", (rows) => rows.addSignIn(user, secret)),
-    userOfSignIn: (secret) => within("read", (rows) => rows.userOfSignIn(secret)),
+    findSignIn: (secret) => within("read", (rows) => rows.findSignIn(secret)),
     removeSignIn: async (secret) => {
       const remove = () => within("transaction", (rows) => rows.removeSignIn(secret));
       if (!(await remove())) {

@@ -43,7 +43,7 @@ export interface Accounts {
   whoAsks(
     secret: string,
     workspaceNames: readonly (string | undefined)[],
-  ): Promise<{ readonly user: string } | undefined>;
+  ): Promise<{ readonly user: string; readonly proven: boolean } | undefined>;
 }
 export interface AnswerOptions {
   readonly accounts: Accounts;

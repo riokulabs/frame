@@ -133,6 +133,17 @@ DROP USER IF EXISTS app@'%', migrations@'%', tests@'%';`,
   return { remove: removed };
 }
 
+/** So that everybody who is signed in did it this long ago, by the clock of the server. */
+export const signedInBefore = (name: string, seconds: number): Promise<string> =>
+  inServer(
+    asAdministrator(
+      {
+        postgres: `\\connect ${name}\nUPDATE sys_sign_in SET made_at = now() - interval '${seconds} seconds';`,
+        mariadb: `UPDATE ${name}.sys_sign_in SET made_at = UTC_TIMESTAMP(3) - INTERVAL ${seconds} SECOND;`,
+      }[engine],
+    ),
+  );
+
 /** What the account of the app may do without `migrate expand`. */
 export const rightsOfApp = (name: string): Promise<string> =>
   inServer(
