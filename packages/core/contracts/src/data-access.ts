@@ -2,7 +2,8 @@
 
 import type { Kinds } from "./action.ts";
 import type { Everything, FieldValues } from "./comparing.ts";
-import type { Each, FoundRecord, HistoryOptions, HistoryPage, Page, Question } from "./data/data.ts";
+import type { Each, EachQuestion, FoundRecord, HistoryOptions, HistoryPage, Page, Question } from "./data/data.ts";
+import type { LongWhere, ShortWhere } from "./where.ts";
 
 /** The framework lists the collections of an app here, in a file that it writes (RFC 46). No plugin does. */
 // biome-ignore lint/suspicious/noEmptyInterface: only an interface can be added to from another package.
@@ -38,9 +39,9 @@ export interface FindOptions {
 }
 
 /** What code asks without the ID of a record (RFC 27 rules 46 to 50). A record that is hidden is as good as none. */
-interface Finding<Values = RecordValues> {
+interface Finding {
   /**
-   * As from outside, but without `from`. A key that is there with `undefined` throws a `TypeError`. What it found is not
+   * As from outside, but without `from`. `where` can also say for each field a value or a comparison, as in `findOne`. A key that is there with `undefined` throws a `TypeError`. What it found is not
    * locked. A field in `restricted` throws `access.field_denied` when the code reads it. While there is `more`, the
    * same question with `next` as its `after` gives the page behind this one. Such a mark is good only for whoever asked,
    * and for code with the same `runsAs`, so a route can hand it on.
@@ -56,14 +57,14 @@ interface Finding<Values = RecordValues> {
    * The first record by its ID that fits: for each field a value, or a comparison such as `lt(5)`. Without any, or with
    * `undefined` or `null`, it throws a `TypeError`. So does an object or a list that no function for comparing made.
    */
-  findOne(values: Values, options?: FindOptions): Promise<FoundRecord | undefined>;
+  findOne(values: RecordValues, options?: FindOptions): Promise<FoundRecord | undefined>;
   /** Whether a record fits, said as in `findOne`. It is always `certain`. Only a `unique` field stops two at the same moment. */
-  exists(values: Values): Promise<boolean>;
+  exists(values: RecordValues): Promise<boolean>;
   /**
    * How many records fit, said as in `findOne`: the exact number of those that whoever asks may see. `count()` and
    * `count(all())` count every one. It locks nothing.
    */
-  count(...which: [] | [values: Values | Everything, options?: FindOptions]): Promise<number>;
+  count(...which: [] | [values: RecordValues | Everything, options?: FindOptions]): Promise<number>;
   /**
    * Who changed this record, when, and what: the newest entries first, 100 at most. A field that somebody for whom the code
    * runs may not read is missing, with its name. Fails with `data.not_found` if the record is not there for them, and with
@@ -122,20 +123,46 @@ type NamesOf<Values, Type> = {
 /** An entry names no numbers if its records never change. Then each field is one that could be a number, or a text for one. */
 type Numbers<E extends Entry> = [E["numbers"]] extends [never] ? NamesOf<E["record"], number | string> : E["numbers"];
 
-interface ReadFields<E extends Entry> extends Finding<FieldValues<E["record"]>> {
+/** A question whose condition is said in the short form or in the long one. */
+type Asked<Of, Values extends object, Where> = Omit<Of, "where"> & {
+  readonly where?: ShortWhere<Values, Where> | LongWhere<Values>;
+};
+
+interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
+  /** As in `ReadCollection`. `where` says for each field a value, or a comparison such as `lt(5)`. The long form has "or" too. */
+  find<const Where extends FieldValues<E["record"]>>(
+    question: Asked<Omit<Question, "from">, E["record"], Where>,
+    options?: FindOptions,
+  ): Promise<Page>;
+  /** As in `ReadCollection`: every record that fits, one after another. `where` is said as in `find`. */
+  each<const Where extends FieldValues<E["record"]>>(
+    question: Asked<EachQuestion, E["record"], Where>,
+    options?: FindOptions,
+  ): AsyncIterable<FoundRecord>;
+  /** As in `ReadCollection`: the first record by its ID that fits. */
+  findOne<const Where extends FieldValues<E["record"]>>(
+    values: ShortWhere<E["record"], Where>,
+    options?: FindOptions,
+  ): Promise<FoundRecord | undefined>;
+  /** As in `ReadCollection`. It is always `certain`. */
+  exists<const Where extends FieldValues<E["record"]>>(values: ShortWhere<E["record"], Where>): Promise<boolean>;
+  /** As in `ReadCollection`: how many records fit. */
+  count<const Where extends FieldValues<E["record"]>>(
+    ...which: [] | [values: ShortWhere<E["record"], Where> | Everything, options?: FindOptions]
+  ): Promise<number>;
   /** As in `ReadCollection`. */
-  sum(
+  sum<const Where extends FieldValues<E["record"]>>(
     field: NamesOf<E["record"], Kinds["money"]>,
-    values: FieldValues<E["record"]> | Everything,
+    values: ShortWhere<E["record"], Where> | Everything,
     options: OneCurrency,
   ): Promise<Kinds["money"]>;
-  sum(
+  sum<const Where extends FieldValues<E["record"]>>(
     field: NamesOf<E["record"], Kinds["money"]>,
-    ...which: [] | [values: FieldValues<E["record"]> | Everything, options?: FindOptions]
+    ...which: [] | [values: ShortWhere<E["record"], Where> | Everything, options?: FindOptions]
   ): Promise<readonly Kinds["money"][]>;
-  sum(
+  sum<const Where extends FieldValues<E["record"]>>(
     field: Numbers<E>,
-    ...which: [] | [values: FieldValues<E["record"]> | Everything, options?: FindOptions]
+    ...which: [] | [values: ShortWhere<E["record"], Where> | Everything, options?: FindOptions]
   ): Promise<string>;
   /** As in `ReadCollection`. With `select`, the type has the fields that were named, `id` and `version`. */
   get<Name extends keyof E["record"] & string = keyof E["record"] & string>(

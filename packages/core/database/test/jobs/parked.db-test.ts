@@ -1,6 +1,8 @@
 // Jobs that wait for another release, and failed ones that go, on both servers. A test moves the times in the rows and does not wait.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { tableOf } from "../../src/jobs/jobs.ts";
+import { wakeParked } from "../../src/jobs/parked.ts";
 import { engines } from "../support/empty-database.ts";
 import { prepareJobs } from "../support/jobs.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
@@ -25,8 +27,8 @@ for (const engine of engines) {
       { number: 4, ...parked, name: "ticket.new" },
       { number: 5, state: "failed" },
     ]);
-    assert.equal(await store.wakeParked([]), 0);
-    assert.equal(await store.wakeParked(["ticket.confirm", "ticket.other"]), 2);
+    assert.deepEqual(await store.wakeParked([]), { woken: 0, passedOver: false });
+    assert.deepEqual(await store.wakeParked(["ticket.confirm", "ticket.other"]), { woken: 2, passedOver: false });
     assert.deepEqual(
       (await rows()).map(({ state, seconds }) => [state, seconds]),
       [
@@ -37,6 +39,65 @@ for (const engine of engines) {
         ["failed", 0],
       ],
     );
+  });
+
+  const begin = engine === "postgres" ? "BEGIN" : "START TRANSACTION";
+  const level = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
+
+  test(`${engine}: a process that looks for other parked jobs keeps none of these from being woken`, async (t) => {
+    const { add, pool, store } = await prepareJobs(t, engine);
+    await add([1, 2].map((number) => ({ number, ...parked })));
+    await pool.use(async ({ query }) => {
+      await query(engine === "postgres" ? begin : level, []);
+      await query(engine === "postgres" ? level : begin, []);
+      const older = tableOf(engine, query, (work) => work());
+      assert.deepEqual(await wakeParked(older, ["ticket.old"]), { woken: 0, passedOver: false });
+      assert.deepEqual(await store.wakeParked(["ticket.confirm"]), { woken: 2, passedOver: false });
+      await query("ROLLBACK", []);
+    });
+  });
+
+  test(`${engine}: (S) a job that was taken between the search and the lock stays with whoever runs it`, async (t) => {
+    const { add, pool, rows, store } = await prepareJobs(t, engine);
+    await add([{ number: 1, ...parked }]);
+    let searches = 0;
+    await pool.use(async ({ query }) => {
+      const slow: typeof query = async (text, values) => {
+        const answer = await query(text, values);
+        searches += 1;
+        if (searches === 1) {
+          assert.deepEqual(await store.wakeParked(["ticket.confirm"]), { woken: 1, passedOver: false });
+          assert.equal((await store.take(acme, 1)).length, 1);
+        }
+        return answer;
+      };
+      const late = tableOf(engine, slow, (work) => work());
+      assert.deepEqual(await wakeParked(late, ["ticket.confirm"]), { woken: 0, passedOver: true });
+    });
+    const [row] = await rows();
+    assert.deepEqual([row?.state, row?.try, typeof row?.token], ["running", 1, "string"]);
+  });
+
+  test(`${engine}: parked jobs that somebody has are passed over, and are woken once they are free`, async (t) => {
+    const { add, pool, store, other } = await prepareJobs(t, engine);
+    // One more than a call wakes. The youngest comes only once the older ones are free.
+    await add(Array.from({ length: 501 }, (_, index) => ({ number: index + 1, ...parked, at: index - 600 })));
+    const names = ["ticket.confirm"];
+    await pool.use(async ({ query }) => {
+      await query(begin, []);
+      const oldest = Array.from({ length: 500 }, (_, index) => `'${idOf(index + 1)}'`).join(", ");
+      await query(`SELECT id FROM sys_job WHERE workspace_id = '${acme}' AND id IN (${oldest}) FOR UPDATE`, []);
+      assert.deepEqual(await store.wakeParked(names), { woken: 0, passedOver: true });
+      await query("ROLLBACK", []);
+    });
+    // Two servers at once: each job is woken by one of them.
+    let woken = 0;
+    for (let calls = 0; woken < 501 && calls < 20; calls += 1) {
+      const both = await Promise.all([store.wakeParked(names), other.wakeParked(names)]);
+      woken += both.reduce((sum, one) => sum + one.woken, 0);
+    }
+    assert.equal(woken, 501);
+    assert.deepEqual(await store.wakeParked(names), { woken: 0, passedOver: false });
   });
 
   test(`${engine}: a job has failed after a day without a release that has its name, and a newer form after 30 days`, async (t) => {

@@ -5,7 +5,7 @@ import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model, Take } from "@unpublished/schema";
 import { type FillPlace, tableIn, valuesOf } from "../save/save.ts";
 import { fieldsOf, type Taken, takenBy } from "./taken-by.ts";
-import { takenBefore, writeTaken } from "./taken-rows.ts";
+import { raise, takenBefore, writeTaken } from "./taken-rows.ts";
 
 export interface TakeTask {
   readonly workspaceId: string;
@@ -55,9 +55,7 @@ export async function takeAnew({ database, model, tables }: FillPlace, task: Tak
     const things = [...new Set(changed.flatMap(({ now }) => now.map(({ thing }) => thing)))].toSorted();
     if (things.length > 0) {
       // Whoever gives out one of them at this moment is saved already, or sees the new row.
-      await session.lock("sys_record", things);
-      const raised = build.updateTable("sys_record").set(({ eb }) => ({ turn: eb("turn", "+", 1) }));
-      await session.run(raised.where("workspace_id", "=", workspaceId).where("id", "in", things));
+      await raise(session, things);
     }
     const old = changed.filter((one) => one.old.length > 0).map(({ id }) => id);
     if (old.length > 0) {

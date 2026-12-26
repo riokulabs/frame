@@ -38,7 +38,7 @@ const files = {
   "schema/project.json": JSON.stringify(collection("project")),
   "schema/payment.json": JSON.stringify(collection("payment")),
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
-    const all = ["project.create", "project.read", "payment.create", "payment.read", "payment.pay", "payment.show", "project.enqueue", "core.token.create"];
+    const all = ["project.create", "project.read", "payment.create", "payment.read", "payment.pay", "payment.show", "project.enqueue", "core.token.create", "core.member.read"];
     export const lead = defineRole("lead", { grants: all.map((right) => allow(right)) });
     export const worker = defineRole("worker", { grants: [allow("project.read"), allow("payment.show")] });
     export const site = defineRole("site", { grants: [allow("project.read")] });

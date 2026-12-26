@@ -1,6 +1,6 @@
-// What `count`, `findOne` and `exists` take in the editor, once the fields of a collection are listed.
+// What a condition can be in the editor, once the fields of a collection are listed.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { makeAuthor } from "./support/author.ts";
 
 const registry = `import type { Kinds, Unavailable } from "@unpublished/sdk";
@@ -17,25 +17,58 @@ declare module "@unpublished/sdk" {
 const head = `import { all, both, type Data, empty, gte, lt, now, oneOf } from "@unpublished/sdk";
 declare const data: Data;
 declare const status: string;
+const open = { status: "open", count: 5 };
+const long = { and: [{ field: "status", op: "eq", value: "open" }] } as const;
 `;
 const right = [
-  ...["", "all()", "all(), { certain: true }", "{ title: 'a', count: 5, status: 'open' }", "{ status }"],
-  ...["{ status: oneOf(['open', 'done']) }", "{ due: lt(now()), customer: empty() }", "{ count: both(gte(1), lt(5)) }"],
-  ...["{ due: now(), customer: 'a' }", "{ fee: lt({ amount: '5', currency: 'EUR' }) }"],
+  ...["{ title: 'a', count: 5, status: 'open' }", "{ status }", "open", "{ status: oneOf(['open', 'done']) }"],
+  ...["{ due: lt(now()), customer: empty() }", "{ count: both(gte(1), lt(5)) }", "{ due: now(), customer: 'a' }"],
+  ...["{ fee: lt({ amount: '5', currency: 'EUR' }) }"],
 ];
 const wrong = [
-  ...["undefined", "{ titel: 'a' }", "{ count: null }", "{ count: '5' }", "{ count: lt('5') }"],
-  ...["{ title: { isEmpty: false } }", "{ title: ['a'] }", "{ fee: { amount: '5', currency: 'EUR' } }"],
+  ...["{ titel: 'a' }", "{ status: 'opne' }", "{ status: oneOf(['open', 'opne']) }", "{ status: 5 }"],
+  ...["{ count: null }", "{ count: '5' }", "{ count: lt('5') }", "{ title: { isEmpty: false } }", "{ title: ['a'] }"],
+  ...["{ fee: { amount: '5', currency: 'EUR' } }", "{ title: 'a', titel: 'a' }"],
 ];
-const fileOf = (uses: readonly string[]) => head + uses.map((use) => `void data.ticket.count(${use});`).join("\n");
-
-test("the editor takes a value or a comparison for each field, and nothing that would fail when it runs", async (t) => {
-  const author = await makeAuthor({ "registry.d.ts": registry, "right.ts": fileOf(right), "wrong.ts": fileOf(wrong) });
+/** A condition in each method that takes one. */
+const methods = [
+  ...["count(?)", "findOne(?)", "exists(?)", "sum('count', ?)", "sum('fee', ?)", "sum('fee', ?, { currency: 'EUR' })"],
+  ...["find({ where: ? })", "each({ where: ?, sort: ['due'] })"],
+];
+const inEach = (conditions: readonly string[]) =>
+  methods.flatMap((method) => conditions.map((one) => method.replace("?", () => one)));
+/** Which of these the compiler refuses. */
+async function refusedOf(t: TestContext, good: readonly string[], bad: readonly string[]) {
+  const fileOf = (uses: readonly string[]) => head + uses.map((use) => `void data.ticket.${use};`).join("\n");
+  const author = await makeAuthor({ "registry.d.ts": registry, "right.ts": fileOf(good), "wrong.ts": fileOf(bad) });
   t.after(() => author.remove());
   const errors = await author.compile(["registry.d.ts", "right.ts", "wrong.ts"]);
   const first = head.split("\n").length;
-  const refused = errors.map((line) => wrong[Number(/^wrong\.ts\((\d+),/.exec(line)?.[1]) - first] ?? line);
-  assert.deepEqual([...new Set(refused)], wrong);
+  return [...new Set(errors.map((line) => bad[Number(/^wrong\.ts\((\d+),/.exec(line)?.[1]) - first] ?? line))];
+}
+
+test("the editor takes a value or a comparison for each field in every method, and nothing that would fail when it runs", async (t) => {
+  const bad = [...inEach(wrong), "count(undefined)", "findOne()", "find({ where: 'open' })", "find({ where: all() })"];
+  const good = [...inEach(right), "count()", "count(all())", "count(all(), { certain: true })", "find({})", "each({})"];
+  assert.deepEqual(await refusedOf(t, good, bad), bad);
+});
+
+test("the long form has fields, operators and values too", async (t) => {
+  const inBoth = (conditions: readonly string[]) =>
+    conditions.flatMap((one) => [`find({ where: ${one} })`, `each({ where: ${one} })`]);
+  const good = inBoth([
+    ...["{ field: 'status', op: 'eq', value: 'open' }", "{ field: 'due', op: 'lt', value: { now: true } }"],
+    ...["{ or: [{ field: 'count', op: 'in', value: [1, 2] }, { not: { field: 'title', op: 'isEmpty' } }] }"],
+    ...["{ and: [{ field: 'title', op: 'icontains', value: 'a' }, { field: 'customer.name', op: 'eq', value: 'a' }] }"],
+    ...["{ field: 'fee', op: 'gt', value: { amount: '5', currency: 'EUR' } }", "long"],
+    "{ relation: 'task.ticket', some: { field: 'title', op: 'eq', value: 'a' } }",
+  ]);
+  const bad = inBoth([
+    ...["{ field: 'titel', op: 'eq', value: 'a' }", "{ field: 'title', op: 'is', value: 'a' }"],
+    ...["{ field: 'status', op: 'eq', value: 'opne' }", "{ field: 'count', op: 'lt', value: '5' }"],
+    ...["{ and: [{ field: 'titel', op: 'isEmpty' }] }", "{ field: 'title' }"],
+  ]);
+  assert.deepEqual(await refusedOf(t, good, bad), bad);
 });
 
 test("the editor knows what a sum gives, and refuses a field that cannot be added up", async (t) => {

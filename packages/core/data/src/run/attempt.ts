@@ -18,7 +18,7 @@ import {
 } from "../save/save.ts";
 import { historyOf } from "./history-of.ts";
 import { missingFrom, missingIn } from "./missing.ts";
-import { readFrom } from "./read-access.ts";
+import { historyFrom, readFrom } from "./read-access.ts";
 
 /** Kept apart from `At`, so that whoever holds one cannot reach the session. */
 const sessions = new WeakMap<At, Session>();
@@ -43,7 +43,10 @@ export function sessionOf(at: At): Session {
 export function makeRecordStore(
   database: Database,
   options: Parameters<typeof readFrom>[1],
-): Pick<RecordStore, "answerOf" | "attempt" | "at" | "missing"> & { readonly read: ReturnType<typeof readFrom> } {
+): Pick<RecordStore, "answerOf" | "attempt" | "at" | "missing"> & {
+  readonly read: ReturnType<typeof readFrom>;
+  readonly history: ReturnType<typeof historyFrom>;
+} {
   const begin = savesOf(options, { remove, restore, giveOut, historyOf });
   const attemptOf = (session: Session): Attempt => ({
     at: atOf(session),
@@ -59,6 +62,7 @@ export function makeRecordStore(
     answerOf: answersIn(database),
     missing: missingFrom(database, options),
     read: readFrom(database, options),
+    history: historyFrom(database, options),
     attempt: (workspaceId, work, signal) =>
       database.transaction(
         workspaceId,

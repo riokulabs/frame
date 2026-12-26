@@ -32,7 +32,7 @@ export { loadedFor } from "./loaded.ts";
 export type { Place } from "./lock.ts";
 export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
-export { collectionIn, isId, type StoredPast, tableIn } from "./places.ts";
+export { collectionIn, isId, readableIn, type StoredPast, tableIn } from "./places.ts";
 export { inReach, outOfReach } from "./reach.ts";
 export { answersIn, claimKey, saveAnswer } from "./request-key.ts";
 export { hasCondition, type NextRecord, refusalOf, rightBy } from "./rights.ts";

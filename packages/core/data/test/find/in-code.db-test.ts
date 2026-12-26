@@ -302,6 +302,10 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
   assert.equal(questions, 4);
   assert.deepEqual(await numbersFrom(read(acme, [member("red")], kim)("ticket").each({})), [8, 208]);
 
+  // A short condition holds for every page.
+  const blue = whole.filter((number) => (number - 1) % 200 !== 7);
+  assert.deepEqual(await numbersFrom(tickets.each({ where: { title: "same", team: "blue" } })), blue);
+
   // With `certain`, whoever may not see all of them hears it before the first one.
   const part = read(acme, [member("red")], kim)("ticket").each({}, certain);
   await assert.rejects(numbersFrom(part), denied);

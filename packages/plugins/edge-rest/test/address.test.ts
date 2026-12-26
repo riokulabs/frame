@@ -159,6 +159,7 @@ test("RFC 50 rule 14: the members can be read at /core/members, and nothing else
     ["/core/members/.query", { POST: "query of core.member" }, "POST"],
     ["/core/members/.totals", { QUERY: "totals of core.member", POST: "totals of core.member" }, "QUERY, POST"],
     [`/core/members/${id}`, { GET: `one of core.member for ${id}` }, "GET, HEAD"],
+    [`/core/members/${id}/.history`, { GET: `history of core.member for ${id}` }, "GET, HEAD"],
   ];
   for (const [address, methods, allow] of lines) {
     for (const method of ["GET", "HEAD", "QUERY", "POST", "PATCH", "DELETE", "PUT"]) {
@@ -167,7 +168,6 @@ test("RFC 50 rule 14: the members can be read at /core/members, and nothing else
     }
   }
   assert.ok(offers.includes("core.member.read"));
-  assert.deepEqual(find("GET", parts(`/core/members/${id}/.history`)), refused.unknown);
 
   const closed = openWith(["core.member.read"]);
   assert.equal(closed.offers.includes("core.member.read"), false);

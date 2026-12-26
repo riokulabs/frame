@@ -343,6 +343,62 @@ test("jobs of a process that is gone run again, and with the third time in a row
   );
 });
 
+test("a woken job is looked for each second until five rounds found none, and jobs of others change nothing", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme, 600, "ticket.new");
+  store.add(acme);
+  for (const row of store.rows) {
+    row.state = "parked";
+  }
+  const [ours] = store.rows.splice(-1);
+  const rounds: number[] = [];
+  const wake = store.wakeParked.bind(store);
+  store.wakeParked = async (names) => {
+    rounds.push(store.now / 1_000);
+    const found = await wake(names);
+    // Somebody has the job just then.
+    return rounds.length === 2 ? { woken: 0, passedOver: true } : found;
+  };
+  const { worker, pass } = await working(t, store, { run: () => {} });
+  await pass(16_500);
+  store.rows.push(ours ?? assert.fail());
+  store.trouble = new DatabaseError("database.unavailable", "");
+  await pass(1_000);
+  store.trouble = undefined;
+  await pass(24_000);
+  // The error at 17 is no round that found none. At 18 the job was there, and after five more it is quiet.
+  assert.deepEqual(rounds, [0, 15, 16, 17, 18, 19, 20, 21, 22, 23, 38]);
+  store.add(acme);
+  Object.assign(store.rows.at(-1) ?? {}, { state: "parked" });
+  await pass(13_000);
+  assert.equal(rounds.at(-1), 54); // One second after the job was found.
+  await worker.stop(); // Although nobody moves the clock.
+});
+
+test("a job that an older server took first and parked again, twice, runs here within seconds, and once", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme);
+  const [row = assert.fail()] = store.rows;
+  row.state = "parked";
+  // How long the older server has it. The second time, a round here finds nothing parked.
+  const held = [100, 1_500];
+  const wake = store.wakeParked.bind(store);
+  store.wakeParked = async (names) => {
+    const found = await wake(names);
+    const ms = found.woken > 0 ? held.shift() : undefined;
+    if (ms !== undefined) {
+      Object.assign(row, { state: "running", token: "older", try: 1, at: store.now + 60_000 });
+      setTimeout(() => void store.park({ workspaceId: acme, id: row.id, token: "older" }), ms);
+    }
+    return found;
+  };
+  const ran: number[] = [];
+  const { pass } = await working(t, store, { run: () => ran.push(store.now) });
+  await pass(20_000);
+  assert.deepEqual([ran.length, held.length, store.rows], [1, 0, []]);
+  assert.ok(Number(ran[0]) <= 3_500, String(ran[0]));
+});
+
 test("after a minute without a job it looks once a second, and at once if this process has just saved one", async (t) => {
   const store = new MemoryJobs();
   const ran: string[] = [];
