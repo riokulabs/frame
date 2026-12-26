@@ -15,7 +15,7 @@ export const ping = (answer: Edge["answer"], routes: readonly string[] = []): Ed
 });
 export const context = {
   ...{ settings: { get: () => assert.fail() }, use: () => assert.fail(), actions, described },
-  ...{ find: () => assert.fail(), failureOf: () => undefined },
+  ...{ find: () => assert.fail(), history: () => assert.fail(), failureOf: () => undefined },
 };
 const ran = { ok: true, hidden: false, repeated: false } as const;
 

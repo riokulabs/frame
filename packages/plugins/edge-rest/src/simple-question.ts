@@ -25,12 +25,12 @@ const toFloat: Read = (text) =>
   /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(text) && Number.isFinite(Number(text)) ? Number(text) : undefined;
 const toText: Read = (text) => text;
 
-interface Kind {
+export interface Kind {
   readonly read: Read;
   readonly expected: string;
 }
 const aBoolean: Kind = { read: toBoolean, expected: "true or false" };
-const aWhole: Kind = { read: toWhole, expected: "a whole number, such as 25" };
+export const aWhole: Kind = { read: toWhole, expected: "a whole number, such as 25" };
 const aText: Kind = { read: toText, expected: "a text" };
 const kinds: Partial<Record<DescribedField["type"], Kind>> = {
   boolean: aBoolean,
@@ -155,7 +155,7 @@ function conditionOf({ fields }: DescribedCollection, filter: Filter, refuse: Re
 }
 
 /** It names places in the address, and never a value. */
-function refusal(places: readonly string[], faults?: readonly Fault[], hasMore = false): Failure {
+export function refusal(places: readonly string[], faults?: readonly Fault[], hasMore = false): Failure {
   const fields = [...new Set(places.slice(0, most.faults))];
   return {
     code: "request.invalid",
@@ -183,7 +183,7 @@ function translated(failure: Failure, filters: readonly Filter[]): Failure {
 }
 
 /** What stands behind the `?` of the next page: the same question, from this mark on (rule 22). */
-export function nextQuery(query: Query, next: string): string {
-  const same = query.filter(([name]) => name !== "after" && name !== "offset");
-  return [...same, ["after", next] as const].map((pair) => pair.map(encodeURIComponent).join("=")).join("&");
+export function nextQuery(query: Query, next: string, after: "after" | "before" = "after"): string {
+  const same = query.filter(([name]) => name !== after && name !== "offset");
+  return [...same, [after, next] as const].map((pair) => pair.map(encodeURIComponent).join("=")).join("&");
 }

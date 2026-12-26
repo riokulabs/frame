@@ -46,7 +46,18 @@ test("RFC 36 rules 26 and 27: an edge gets its request, and learns neither who a
     answer: { ok: true, hidden: false, repeated: false, output: { action: "ticket.create", asker: "member of ada" } },
   });
   // The test gives them to the server beside the rest.
-  assert.deepEqual(names, ["actions", "described", "failed", "failureOf", "find", "linkTo", "run", "settings", "use"]);
+  assert.deepEqual(names, [
+    "actions",
+    "described",
+    "failed",
+    "failureOf",
+    "find",
+    "history",
+    "linkTo",
+    "run",
+    "settings",
+    "use",
+  ]);
 });
 
 test("RFC 36 rule 27: an edge never gets the cookie, the token or the header with the workspace", async (t) => {

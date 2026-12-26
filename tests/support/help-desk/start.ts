@@ -71,6 +71,9 @@ export async function startHelpDesk(port: number, openStore?: OpenStore): Promis
           throw new Error("The help desk has no plugin that offers something.");
         },
         find: (question) => find(asker, question),
+        history: async () => {
+          throw new Error("The help desk keeps no history.");
+        },
         failureOf,
         run: (action, input, key) =>
           runner.runAction({

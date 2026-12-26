@@ -2,7 +2,7 @@
 // 27, RFC 38 rules 5 and 8). The edge itself sees neither of the two.
 import type { Asker } from "@unpublished/access";
 import type { Runner } from "@unpublished/actions";
-import type { AppServices, Described, Failure, Page } from "@unpublished/contracts";
+import type { AppServices, Described, Failure, HistoryPage, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
 import { DatabaseError, newIdAt } from "@unpublished/database";
@@ -19,6 +19,7 @@ import {
 } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { AppClock, ServedDatabase } from "./open.ts";
+import { reached } from "./reached.ts";
 import { inOwnContext, nameRequest, perRequest } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
 import { duringRequest, type RunsOn } from "./request-place.ts";
@@ -147,6 +148,11 @@ function contextFor(
       // A workspace has no setting for its zone yet.
       const asking = { asker, bearers: reading.bearersOf(asker), now: clock.now().toISOString(), zone: "UTC" };
       return finder.find(reading.database, workspaceId, question, asking);
+    },
+    async history(collection, id, options): Promise<HistoryPage> {
+      await clock.ready();
+      const read = reading.store.read(workspaceId, reading.bearersOf(asker), asker);
+      return reached(read(collection).history(id, options));
     },
   };
 }

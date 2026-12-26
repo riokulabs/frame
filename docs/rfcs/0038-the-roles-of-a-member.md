@@ -141,7 +141,7 @@ CREATE TABLE "sys_access" (
 
 ```ts
 // access. `Access` gets:
-missingFor(giver: readonly string[], role: string): readonly { readonly right: string; readonly fields?: readonly Ref[] }[] | undefined; // rules 18 to 21; empty: held; `undefined`: no such role
+missingFor(giver: readonly string[], role: string): readonly { readonly right: string; readonly fields?: readonly Ref[]; readonly history?: true }[] | undefined; // rules 18 to 21; empty: held; `undefined`: no such role
 
 // data
 export interface RoleStore {
@@ -171,7 +171,7 @@ export type RoleChangeAnswer =
   | {
       readonly ok: false;
       readonly code: "access.own_roles" | "access.not_held" | "access.last_owner";
-      readonly missing?: readonly { readonly right: string; readonly fields?: readonly Ref[] }[];
+      readonly missing?: readonly { readonly right: string; readonly fields?: readonly Ref[]; readonly history?: true }[];
     };
 ```
 
@@ -275,3 +275,4 @@ They come with a small change of their own, after this one is accepted.
 - 2026-12-26, by RFC 66, rule 13: what the fresh proof is. Inviting is no longer left out.
 - 2026-12-26, by RFC 66, rules 9 and 28: three rights for invitations. With a closed sign-up, the link of the operator gives no role.
 - 2026-12-26, by RFC 22 rule 48, rule 19: whoever cannot read the history of a record cannot give a role that can.
+- 2026-12-26, rule 21: `history: true` in what is missing, if somebody lacks what the records were before. Without it, the error named a right and fields that they have.
