@@ -36,6 +36,8 @@ function copyOf(value: unknown): unknown {
 export class Recorder {
   /** By the full name. Two tests with one name at the same moment cannot be told apart. */
   readonly #tests = new Map<string, Record>();
+  /** Two calls once ran at the same moment there, so what it holds since then may differ. */
+  readonly #mixed = new Set<string>();
   readonly #running = new Map<number, { readonly test: Record; readonly entry: { asked: WrittenCall } }>();
 
   begin(test: string): void {
@@ -64,7 +66,7 @@ export class Recorder {
     }
     const { kind, name, owner, sent } = heard.asked;
     const entry = { asked: { kind, name, owner, sent: copyOf(sent), came: null } };
-    record.isMixed ||= record.running > 0;
+    record.isMixed ||= record.running > 0 || this.#mixed.has(heard.workspace);
     record.running += 1;
     record.calls.push(entry);
     record.looks.set(heard.workspace, heard.look);
@@ -75,7 +77,13 @@ export class Recorder {
   async end(test: string): Promise<Written | undefined> {
     const record = this.#tests.get(test);
     this.#tests.delete(test);
-    if (record === undefined || record.isMixed || record.running > 0 || record.calls.length === 0) {
+    if (record === undefined || record.calls.length === 0) {
+      return undefined;
+    }
+    if (record.isMixed || record.running > 0) {
+      for (const workspace of record.looks.keys()) {
+        this.#mixed.add(workspace);
+      }
       return undefined;
     }
     const stored: StoredTable[] = [];

@@ -23,7 +23,11 @@ const hashes = {
   },
 };
 
-/** The same test in two runs: other IDs by chance, another salt, a gap in the numbers, and the rows in another order. */
+/** The secret of a token, and the mark of a page: random in each run. */
+const secret = (letter: string) => `fwt_${letter.repeat(107)}`;
+const mark = (letter: string) => `test-page-mark.${letter.repeat(60)}`;
+
+/** The same test in two runs: other IDs by chance, another mark and secret, another salt, a gap in the numbers, and the rows in another order. */
 function runWith(salt: "a" | "b", second: number, chance: readonly string[], hash = hashes[salt].door): Written {
   const [one, two] = chance.map(byChance);
   const row = { workspace_id: acme, record: lamp, version: 1 };
@@ -41,7 +45,15 @@ function runWith(salt: "a" | "b", second: number, chance: readonly string[], has
       },
       {
         ...{ kind: "collection", owner: "app", name: "ticket", sent: { from: "ticket" } },
-        came: { records: [{ id: lamp, number: second }], total: second },
+        came: { records: [{ id: lamp, number: second }], total: second, next: mark(salt) },
+      },
+      {
+        ...{ kind: "collection", owner: "app", name: "ticket", sent: { from: "ticket", after: mark(salt) } },
+        came: { records: [], next: mark(`${salt}x`) },
+      },
+      {
+        ...{ kind: "action", owner: "core", name: "core.token.create", sent: { days: 1 } },
+        came: { secret: secret(salt), last: { number: second } },
       },
     ],
     stored: [
@@ -62,7 +74,7 @@ function runWith(salt: "a" | "b", second: number, chance: readonly string[], has
   };
 }
 
-test("S-053.1: an ID made by chance, a gap in a number, a salt and the order of the rows are no difference", () => {
+test("S-053.1: an ID, a mark and a secret made by chance, a gap in a number, a salt and the order of the rows are no difference", () => {
   const change = { workspace_id: acme, record: lamp, version: 1 };
   const expected = (total: number) => [
     {
@@ -74,7 +86,17 @@ test("S-053.1: an ID made by chance, a gap in a number, a salt and the order of 
       ...{ key: "call 2", call: 2 },
       asked: { kind: "collection", owner: "app", name: "ticket", sent: { from: "ticket" } },
       // What is no field of the record stays as it is.
-      came: { records: [{ id: lamp, number: "<number 2>" }], total },
+      came: { next: "<mark 1>", records: [{ id: lamp, number: "<number 2>" }], total },
+    },
+    {
+      ...{ key: "call 3", call: 3 },
+      asked: { kind: "collection", owner: "app", name: "ticket", sent: { after: "<mark 1>", from: "ticket" } },
+      came: { next: "<mark 2>", records: [] },
+    },
+    {
+      ...{ key: "call 4", call: 4 },
+      asked: { kind: "action", owner: "core", name: "core.token.create", sent: { days: 1 } },
+      came: { last: { number: "<number 2>" }, secret: "<secret 1>" },
     },
     {
       ...{ key: `ticket in ${acme}`, table: { table: "ticket", collection: { owner: "app", name: "ticket" } } },
@@ -161,7 +183,7 @@ error conformance.different: the author's tests
 
 test("(S) S-053.1: a wrong hash in one row of the history is a difference, though every answer is the same", async () => {
   const ran = new Map([
-    [postgres, new Map([["1:renames", runWith("a", 2, ["3", "5"])]])],
+    [postgres, new Map([["1:renames", runWith("a", 4, ["3", "5"])]])],
     [mariadb, new Map([["1:renames", runWith("b", 2, ["e", "c"], hashes.a.door)]])],
   ]);
   const { found } = await compareFile("a.test.ts", ran, async (place) => ran.get(place) ?? new Map());

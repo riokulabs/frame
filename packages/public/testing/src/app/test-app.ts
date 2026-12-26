@@ -177,10 +177,13 @@ function report({ action, error }: AppReport): void {
   process.stderr.write(`${action} failed: ${code} at ${typeof at === "string" ? at : at.join(", ")}\n`);
 }
 
+/** Stands before each mark of a page that an app under test gives, so that such a mark can be told from any other text. */
+export const startOfMarks = "test-page-mark";
+
 /** For the marks of pages, as `runApp` makes one from the key of the app. It is good for this app alone. */
 async function markKey() {
   const key = await webcrypto.subtle.importKey("raw", randomBytes(32), "HKDF", false, ["deriveBits", "deriveKey"]);
-  return { mark: "test", key };
+  return { mark: startOfMarks, key };
 }
 
 /** What the leak test needs beside what a test of an author gets. */

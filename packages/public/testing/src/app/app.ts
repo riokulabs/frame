@@ -9,4 +9,4 @@ export {
 export { type AnswerHeard, type AskedCall, answers, type CallHeard, calls } from "./heard.ts";
 export { isTestId } from "./ids.ts";
 export { allSetups, chosenSetup, type TestSetup, type TestSetups } from "./setups.ts";
-export { fake, openWorld, type TestApp, type TestAppOptions, testApp, type World } from "./test-app.ts";
+export { fake, openWorld, startOfMarks, type TestApp, type TestAppOptions, testApp, type World } from "./test-app.ts";

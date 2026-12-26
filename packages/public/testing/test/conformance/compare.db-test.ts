@@ -32,9 +32,9 @@ async function checked(tests: string) {
       const on = process.env.APP_TEST_SETUP;
       ${action("stores", "", `await ctx.data.ticket.create({ title: "Door " + on }); return {};`)}
       ${action("names", "key: text({ required: true })", "return { key: randomUUID() };")}`,
-    "routes/desk.ts": `import { route } from "@unpublished/sdk";
+    "routes/desk.ts": `import { route, text } from "@unpublished/sdk";
       const letters = process.env.APP_TEST_SETUP === "1" ? ["a", "b"] : ["b", "a"];
-      export const list = route("GET /letters", { from: "anyone", handle: () => letters });
+      export const list = route("GET /letters", { from: "anyone", query: { page: text() }, handle: () => letters });
       export const pieces = route("GET /pieces", { from: "anyone", handle: () => new Response(new ReadableStream({
         start: (all) => { all.enqueue(new TextEncoder().encode(letters[0])); all.close(); },
       })) });`,
@@ -49,14 +49,16 @@ async function checked(tests: string) {
   return checkConformance(folder);
 }
 
-test("S-053.1: a test that writes, changes and reads records passes, also with an ID by chance and an answer in pieces", async () => {
+test("S-053.1: a test that writes, changes and reads records in pages passes, also with an ID by chance and an answer in pieces", async () => {
   const { problems, untested, tried } = await checked(`test("writes", async () => {
     const { system, stranger } = await app.workspace();
     const { id } = await system.run("ticket.create", { title: "Door" });
     await system.run("ticket.create", { title: "Lamp" });
     await system.run("ticket.update", { id, title: "Gate", version: 1 });
     await system.run("ticket.names", {});
-    assert.equal((await system.find({ from: "ticket" })).records.length, 2);
+    const { records, next } = await system.find({ from: "ticket", limit: 1 });
+    assert.equal(records.length, 1);
+    assert.equal((await system.find({ from: "ticket", limit: 1, after: next })).records.length, 1);
     assert.match(await (await stranger.get("/pieces")).text(), /^[ab]$/);
   });
   test("closes", async () => {
@@ -64,7 +66,7 @@ test("S-053.1: a test that writes, changes and reads records passes, also with a
     await system.run("ticket.create", { title: "Door" });
     await app.close();
   });`);
-  assert.deepEqual([problems, untested, tried.requests], [[], [], 7]);
+  assert.deepEqual([problems, untested, tried.requests], [[], [], 8]);
   assert.deepEqual(await databasesOfTheKit(), []);
 });
 
