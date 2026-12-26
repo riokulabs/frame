@@ -14,7 +14,7 @@ function made(max: number) {
   };
   const addJobs = (name: string, count: number, isFurther = false) => {
     for (let one = 0; one < count; one += 1) {
-      queue.add(`job of ${name} ${one}`, { queue: name, isJob: true, isFurther });
+      queue.add(`job of ${name}${isFurther ? " further" : ""} ${one}`, { queue: name, isJob: true, isFurther });
     }
   };
   /** Hands out connections until nobody may have one, or `count` of them. Gives the queue of each. */
@@ -155,7 +155,7 @@ test("a job waits behind the requests of its company, but while one waits, every
   add("acme", 3, true);
   const turns = handOut();
   assert.equal(turns.length, 33);
-  const jobsAt = turns.flatMap((name, index) => (name === "job of acme" ? [index + 1] : []));
+  const jobsAt = turns.flatMap((name, index) => (name.startsWith("job") ? [index + 1] : []));
   assert.deepEqual(jobsAt, [10, 20, 30]);
   assert.deepEqual(turns.slice(0, 4), ["acme further", "acme further", "acme further", "acme"]);
 });
