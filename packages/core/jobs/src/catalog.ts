@@ -16,7 +16,7 @@ import {
   toProblems,
   withoutSecret,
 } from "@unpublished/actions";
-import { type CatalogField, type JobDefinition, safeText, safeValue } from "@unpublished/contracts";
+import { type CatalogField, type JobDefinition, safeText, safeValue, secondsOf } from "@unpublished/contracts";
 
 type Model = Parameters<typeof makeCatalog>[0];
 
@@ -25,7 +25,6 @@ export interface KnownJob {
   /** `app`, or the key of a plugin. */
   readonly owner: string;
   readonly name: string;
-  readonly summary: string;
   readonly input: Readonly<Record<string, CatalogField>>;
   readonly runsAs?: string;
   /** How often it is tried, or for how many seconds. */
@@ -56,8 +55,8 @@ function isNameOf(owner: string, value: unknown): value is string {
   return value.startsWith(start) && others.length === 0 && isShort && ofCollection.test(collection) && ofJob.test(word);
 }
 
-const wholeTo = (most: number, what: string): Form => ({
-  expected: `a whole number from 1 to ${most}${what}`,
+const wholeTo = (most: number): Form => ({
+  expected: `a whole number from 1 to ${most}`,
   fits: (value) => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= most,
 });
 
@@ -76,16 +75,14 @@ function formsFor(owner: string) {
           ? { what: `is ${safeValue(value)}, and no job here can have that name`, fix: `write ${expected}` }
           : undefined,
     },
-    summary: {
-      expected: "a text with at least one character that is not a space",
-      isNeeded: true,
-      fits: (value) => typeof value === "string" && value.trim() !== "",
-    },
-    input: { expected: "an object with fields", isNeeded: true, fits: isPlain },
+    input: { expected: "an object with fields", fits: isPlain },
     run: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
     runsAs: { expected: "the name of a role", fits: (value) => typeof value === "string" },
-    tries: wholeTo(mostTries, ""),
-    tryFor: wholeTo(mostSeconds, ", in seconds"),
+    tries: wholeTo(mostTries),
+    tryFor: {
+      expected: 'a time up to 7 days, such as "2 hours"',
+      fits: (value) => (secondsOf(value) ?? Number.POSITIVE_INFINITY) <= mostSeconds,
+    },
     kind: markOf("job"),
   } satisfies Record<string, Form>;
 }
@@ -149,14 +146,14 @@ function read(model: Model, author: Author, index: number, definition: unknown):
   if (!isPlain(definition)) {
     const exported = author.exports?.[index];
     const what = exported === undefined ? "has a wrong form" : `of the export ${safeText(exported)} has a wrong form`;
-    report.refuse(place, what, "write what defineJob gives");
+    report.refuse(place, what, "write what job gives");
     return { author, index, report };
   }
   const known = Object.keys(forms);
   const at = (entry: keyof typeof forms) => inside(place, entry, known);
   if (isPlain(given)) {
-    // `defineJob({ ... })`: every other entry stands in the place of the name.
-    report.refuse(at("name"), "is missing", 'write it first, before the object: defineJob("ticket.confirm", { ... })');
+    // `job({ ... })`: every other entry stands in the place of the name.
+    report.refuse(at("name"), "is missing", 'write it first, before the object: job("ticket.confirm", { ... })');
     return { author, index, report };
   }
   const job = readEntries(model, author, { definition, name, report, at, place });
@@ -176,7 +173,7 @@ interface Definition {
 function readEntries(model: Model, author: Author, { definition, name, report, at, place }: Definition) {
   const good = readObject(report, place, definition, formsFor(author.owner));
   const input = readFields(report, "input", at("input"), (good.get("input") ?? {}) as object);
-  const [tries, seconds, runsAs] = [good.get("tries"), good.get("tryFor"), good.get("runsAs")];
+  const [tries, seconds, runsAs] = [good.get("tries"), secondsOf(good.get("tryFor")), good.get("runsAs")];
   const role = typeof runsAs === "string" ? { runsAs } : {};
   checkFields({ input, output: new Map(), report }, model);
   checkRole({ author, input, report, ...role }, at("runsAs"));
@@ -192,10 +189,9 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
   const job: KnownJob = {
     owner: author.owner,
     name,
-    summary: String(good.get("summary")),
     ...role,
     input: Object.fromEntries([...input].map(([field, one]) => [field, one.field])),
-    until: seconds === undefined ? { tries: Number(tries ?? mostTries) } : { seconds: Number(seconds) },
+    until: seconds === undefined ? { tries: Number(tries ?? mostTries) } : { seconds },
     run: good.get("run") as JobDefinition["run"],
   };
   return job;
