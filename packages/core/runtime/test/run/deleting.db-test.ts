@@ -187,7 +187,7 @@ test("(S) S-049.3: a route, its service and an action from code delete a project
   const late = await make("project", {});
   const waiting = visit(late, "wait");
   await said("waiting");
-  const change = { as: ana, body: { name: "B", version: 1 } };
+  const change = { as: ana, headers: { "If-Match": '"1"' }, body: { name: "B" } };
   assert.equal((await send("PATCH", `/api/v1/projects/${late}`, change)).status, 200);
   tell("goOn");
   assert.equal(codeOf(await waiting), "data.version_conflict", JSON.stringify(output));
@@ -196,7 +196,7 @@ test("(S) S-049.3: a route, its service and an action from code delete a project
   // A hook that stands before a called action read it.
   const tidying = send("POST", "/api/v1/projects/tidy", { as: ana, body: { project: late } });
   await said("hook is waiting");
-  const next = { as: ana, body: { name: "C", version: 2 } };
+  const next = { as: ana, headers: { "If-Match": '"2"' }, body: { name: "C" } };
   assert.equal((await send("PATCH", `/api/v1/projects/${late}`, next)).status, 200);
   tell("goOn");
   assert.equal(codeOf(await tidying), "data.version_conflict", JSON.stringify(output));

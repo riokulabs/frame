@@ -1,6 +1,6 @@
-// What a process says about a job that it has: it still runs, or its try is over (RFC 43 rules 28, 32 and 34). Each
+// What a process says about a job that it has: it still runs, or its try is over (RFC 43 rules 28, 32, 34 and 57). Each
 // statement asks for the token of this try, so whoever comes too late writes nothing.
-import type { Table } from "./send.ts";
+import type { Table, Words } from "./send.ts";
 import { type HeldJob, heldMs } from "./take.ts";
 
 const isHeld = "workspace_id = ? AND id = ? AND state = 'running' AND token = ?";
@@ -27,16 +27,30 @@ export async function keepJobs({ send, words }: Table, jobs: readonly HeldJob[])
 
 export type End =
   | { readonly state: "done" }
+  /** Taking it had counted a try. This takes that back. */
+  | { readonly state: "back"; readonly afterMs: number }
   | { readonly state: "failed"; readonly code: string }
   | { readonly state: "later"; readonly code: string; readonly afterMs: number };
 
 /** Whether it was written. */
 export async function endTry({ send, words }: Table, job: HeldJob, end: End): Promise<boolean> {
-  const [at, times] = end.state === "later" ? [words.later, [end.afterMs]] : [words.now, []];
-  const [code, codes] = end.state === "done" ? ["", []] : [", code = ?", [end.code]];
-  const { count } = await send(
-    `UPDATE sys_job ${words.byId} SET state = '${end.state}', token = NULL, lost = 0, at = ${at}${code} WHERE ${isHeld}`,
-    [...times, ...codes, job.workspaceId, job.id, job.token],
-  );
+  const [statement, values] = statementFor(words, end);
+  const { count } = await send(`${statement} WHERE ${isHeld}`, [...values, job.workspaceId, job.id, job.token]);
   return count === 1;
+}
+
+function statementFor(words: Words, end: End): readonly [text: string, values: readonly (string | number)[]] {
+  const change = `UPDATE sys_job ${words.byId} SET token = NULL`;
+  switch (end.state) {
+    case "done":
+      return ["DELETE FROM sys_job", []]; // The table holds only open work.
+    case "back":
+      return end.afterMs === 0
+        ? [`${change}, state = 'waiting', try = try - 1, at = ${words.now}`, []]
+        : [`${change}, state = 'later', try = try - 1, at = ${words.later}`, [end.afterMs]];
+    case "later":
+      return [`${change}, state = 'later', lost = 0, at = ${words.later}, code = ?`, [end.afterMs, end.code]];
+    case "failed":
+      return [`${change}, state = 'failed', lost = 0, at = ${words.now}, code = ?`, [end.code]];
+  }
 }

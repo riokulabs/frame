@@ -59,7 +59,12 @@ test("(S) env create never touches what is there, and writes both files or none"
   const app = await appWith({}, ignoring);
   const answers = await Promise.all([1, 2].map(() => runBeside(app, [...args, "--json"])));
   assert.deepEqual(answers.map(({ status }) => status).sort(), [0, 1]);
-  assert.match(readFileSync(join(app, ".env"), "utf8"), /^DATABASE_TESTS_PASSWORD=[\w-]{43}\n$/mu);
+  const env = readFileSync(join(app, ".env"), "utf8");
+  assert.match(env, /^DATABASE_TESTS_PASSWORD=[\w-]{43}\n$/mu);
+  // A role called as in the example can do much more here, so its author decides.
+  assert.match(env, /^APP__CORE__SIGN_UP=true\n# .*\n# APP__CORE__SIGN_UP_ROLE=$/mu);
+  const [written = assert.fail()] = answers.filter(({ status }) => status === 0);
+  assert.deepEqual(JSON.parse(written.stdout).result.undecided, ["APP__CORE__SIGN_UP_ROLE"]);
   assert.equal(JSON.parse(readFileSync(join(app, ".env.tests.json"), "utf8")).length, 1);
   assert.deepEqual(
     both.map((name) => statSync(join(app, name)).mode & 0o777),
@@ -172,6 +177,7 @@ test("(S) env create shows no value, takes none from outside, runs no code, and 
     const shown = [stdout, stderr, again.stdout, again.stderr].join("\n");
     assert.ok(!secrets.some((secret) => shown.includes(secret)));
     assert.match(stdout, says);
+    // With many companies, the app would not start with a role for whoever signs up, so nothing names it.
     assert.doesNotMatch(shown, /APP__CSAT__(?:GIVEN|USUAL|OTHER)|SIGN_UP_ROLE/u);
     // The name stands there as a comment, so the app says that it is missing until somebody writes the value.
     assert.match(env, /^# .* write the value\.\n# APP__CORE__CONTROL_DATABASE_NAME=\n# APP__CSAT__SENDER=$/mu);

@@ -147,7 +147,10 @@ cd ..
 npx fw-dev create invoices --engine=postgres
 cd invoices
 rm schema/ticket.json actions/report.ts tests/report.test.ts migrations/*.json
+SETTINGS="$(grep -v SIGN_UP_ROLE .env)" && printf '%s\n' "$SETTINGS" > .env
 ```
+
+The last line takes a setting out of `.env`: the role that whoever signs up gets. It names the role of the example, which this app will not have, so the app would not start. Here you give each person a role yourself.
 
 `create` prints the commands that come next. This page has them too, in the order in which you need them here. With `--engine=mariadb`, all of it works the same.
 

@@ -1,2 +1,3 @@
 // What the rest of this package may use from this folder.
-export { defineJob, type Job, type JobCode, type JobContext, type JobDefinition } from "./define-job.ts";
+export { type JobCode, type JobDefinition, type JobInput, type JobTry, job } from "./define-job.ts";
+export { type Duration, secondsOf } from "./duration.ts";

@@ -13,7 +13,7 @@ export interface Table {
  * On MariaDB each statement names its index: without it, the server may read every job, and wait for rows that are not
  * meant (RFC 16 rule 34).
  */
-interface Words {
+export interface Words {
   /** Always the time of the database (RFC 43 rule 23). */
   readonly now: string;
   /** So many milliseconds from now. */

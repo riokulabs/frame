@@ -28,10 +28,7 @@ for (const engine of engines) {
     const taken = await Promise.all(upTo(4).map((number) => run("takeAll", workspaceOf(number * 5))));
     assert.deepEqual(taken.flat().toSorted(), upTo(2000).map(idOf));
     assert.ok(taken.filter((ids) => ids.length > 0).length > 1, "one process had all of them, so nothing was shown");
-    assert.deepEqual(
-      (await rows()).filter((row) => row.state !== "done" || row.try !== 1),
-      [],
-    );
+    assert.deepEqual(await rows(), []);
   });
 
   test(`${engine}: RFC 43 rule 25: without the lock, the same is noticed`, async (t) => {
@@ -49,7 +46,6 @@ for (const engine of engines) {
     const states = async () => (await rows()).map((row) => [row.state, row.try, row.lost, row.code]);
     const free = ["waiting", 0, 0, null];
     const held = ["running", 1, 0, null];
-    const over = ["done", 1, 0, null];
     assert.deepEqual(await states(), [held, held, free, free]);
     assert.deepEqual(await store.takeBack(), []);
     const unsaved = await other.take(acme, 4);
@@ -67,7 +63,10 @@ for (const engine of engines) {
         { ...lost, id: two, try: 1, state: "waiting" },
       ],
     );
-    assert.deepEqual(await states(), [["waiting", 1, 1, null], ["waiting", 1, 1, null], over, over]);
+    assert.deepEqual(await states(), [
+      ["waiting", 1, 1, null],
+      ["waiting", 1, 1, null],
+    ]);
     assert.deepEqual(
       (await rows()).slice(0, 2).map((row) => [row.token, row.seconds]),
       [
@@ -101,6 +100,21 @@ for (const engine of engines) {
     ]);
   });
 
+  test(`${engine}: a job that is put back has lost no try, and nothing of what it had before`, async (t) => {
+    const { add, rows, store } = await prepareJobs(t, engine);
+    await add([{ number: 1, lost: 2, try: 4 }]);
+    const states = async () => (await rows()).map((row) => [row.state, row.token, row.try, row.lost, row.seconds]);
+    for (const [afterMs, state, seconds] of [
+      [0, "waiting", 0],
+      [60_000, "later", 60],
+    ] as const) {
+      const [job] = await store.take(acme, 1);
+      assert.ok(job);
+      assert.deepEqual([job.try, await store.putBack(job, afterMs)], [5, true]);
+      assert.deepEqual(await states(), [[state, null, 4, 2, seconds]]);
+    }
+  });
+
   test(`${engine}: RFC 43 rules 28 and 32: who comes too late, or from another workspace, writes nothing`, async (t) => {
     const { add, rows, store } = await prepareJobs(t, engine);
     const running = { state: "running", at: 30, try: 1, lost: 1 };
@@ -119,6 +133,7 @@ for (const engine of engines) {
       assert.equal(await store.done(job), false);
       assert.equal(await store.fail(job, "job.failed"), false);
       assert.equal(await store.again(job, "job.failed", 0), false);
+      assert.equal(await store.putBack(job, 0), false);
       assert.deepEqual(await store.keep([job]), [job]);
     }
     assert.deepEqual(await rows(), before);
@@ -147,10 +162,7 @@ for (const engine of engines) {
       [["running", 60, job.token]],
     );
     assert.equal(await store.done(job), true);
-    assert.deepEqual(
-      (await rows()).map((row) => [row.state, row.seconds, row.token]),
-      [["done", 0, null]],
-    );
+    assert.deepEqual([await rows(), await store.done(job)], [[], false]);
   });
 
   test(`${engine}: RFC 43 rule 29: a job waits once it is due, and not a second earlier`, async (t) => {

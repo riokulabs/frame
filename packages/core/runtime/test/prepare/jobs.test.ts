@@ -7,9 +7,8 @@ import { prepareApp } from "@unpublished/runtime";
 import { appWith, example } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
-const imports = 'import { defineAction, defineJob, defineRole } from "@unpublished/contracts";';
-const job = (name: string) =>
-  `defineJob("${name}", { summary: "Tells", input: {}, async run() { return "${name}"; } })`;
+const imports = 'import { defineAction, defineRole, job } from "@unpublished/contracts";';
+const job = (name: string) => `job("${name}", { async run() { return "${name}"; } })`;
 const action = (name: string, later: readonly string[]) =>
   `defineAction("${name}", { summary: "x", input: {}, output: {}, risk: "low", later: ${JSON.stringify(later)}, async run() { return {}; } })`;
 
