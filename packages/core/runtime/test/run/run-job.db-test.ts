@@ -38,9 +38,11 @@ const files = {
     fields: [{ id: "fld_invoice_number", name: "number", type: "string", required: true, personal: false }],
   },
   "features/billing.ts": `import { allow, Decimal, defineRole, flag, id, integer, job, route, service, string } from "@unpublished/sdk";
-    const all = ["invoice.create", "invoice.read", "invoice.bill", "invoice.raise", "mail.note.queue"].map((right) => allow(right));
+    const all = ["invoice.create", "invoice.read", "invoice.bill", "invoice.raise", "mail.note.queue", "ticket.read"].map((right) => allow(right));
     export const clerk = defineRole("clerk", { grants: all });
     export const seller = defineRole("seller", { grants: [allow("invoice.raise")] });
+    export const picky = defineRole("picky", { grants: [
+      allow("invoice.create"), allow("invoice.bill"), allow("invoice.read", { where: ({ record }) => record.number.eq("R9") })] });
     export const counter = defineRole("counter", { grants: [allow("invoice.read")] });
     const calls: unknown[] = [];
     export const seen = route("GET /seen", { handle: () => calls });
@@ -75,7 +77,11 @@ const files = {
       calls.push({ read: await data.invoice!.count().catch((error) => { calls.push({ code: error.code }); throw error; }) });
     } });
     export const die = job("invoice.die", { async run({ job }) {
-      if (process.env.DIES) process.exit(1);
+      if (process.env.DIES === "exit") process.exit(1);
+      if (process.env.DIES === "throw") {
+        setTimeout(() => { throw new Error("Nobody catches this."); });
+        await new Promise(() => {});
+      }
       calls.push({ key: job.id, try: job.try });
     } });
     export const go = route("POST /go", { roles: ["clerk"], handle: () => { calls.push({ go: true }); } });
@@ -101,7 +107,7 @@ const files = {
       },
     });`,
 };
-const known = ["agent", "clerk", "counter", "guest", "lead", "seller"];
+const known = ["agent", "clerk", "counter", "guest", "lead", "picky", "seller"];
 const long = 3_600;
 
 async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}) {
@@ -227,7 +233,7 @@ test("(S) a job has the rights that whoever caused it has now, and no others", a
   assert.ok((await jobs()).some(({ code }) => code === "data.not_found" || code === "access.denied"));
   assert.ok(!(await calls()).some((call) => "number" in call));
 
-  // With runsAs, the role alone: Ana may not read tickets either way, and the counter reads every invoice.
+  // With runsAs, the role alone: Ana may read tickets, and the counter may not.
   await bill({ job: "invoice.count" });
   const counted = await until(async () => (await calls()).some((call) => "invoices" in call));
   assert.deepEqual(counted.at(-1), { invoices: 4, tickets: "access.denied" });
@@ -250,21 +256,46 @@ test("a stop gives a job that runs back at once, and the next process runs it wi
   );
 });
 
-test("a process that dies in the middle of a job loses it, and the next one runs it again with the same ID", async (t) => {
-  const { bill, jobs, calls, until, makeDue, ended, start } = await desk(t, { DIES: "1" });
-  await bill({ job: "invoice.die", after: long });
-  const [job] = await jobs();
+test("(S) a right to the record that the person lost or got after the promise counts when the job runs", async (t) => {
+  const { bill, jobs, calls, until, makeDue, database, workspace, kim: member } = await desk(t);
+  const giveRole = (role: string) =>
+    database.transaction(workspace, async ({ build, run }) => {
+      const own = build.updateTable("sys_member_role").set({ role }).where("workspace_id", "=", workspace);
+      assert.equal(await run(own.where("member_id", "=", member)), 1);
+    });
+  await bill({ after: long }, kim);
+  await giveRole("picky");
   await makeDue();
-  await ended;
-  assert.deepEqual(
-    (await jobs()).map(({ state }) => state),
-    ["running"],
-  );
-  await start({ DIES: undefined });
-  await makeDue("running");
-  await until(async () => (await jobs()).length === 0);
-  assert.deepEqual(await calls(), [{ key: job?.id, try: 2 }]);
+  await until(async () => (await jobs())[0]?.state === "failed");
+  assert.deepEqual([(await jobs()).map(({ code }) => code), await calls()], [["data.not_found"], []]);
+
+  assert.equal((await bill({ after: long }, kim)).status, 200);
+  await giveRole("clerk");
+  await makeDue();
+  const [call] = await until(async () => (await calls()).length === 1);
+  assert.equal(call?.number, "R1");
 });
+
+for (const [how, dies] of [
+  ["dies", "exit"],
+  ["ends because nobody caught an error", "throw"],
+] as const) {
+  test(`a process that ${how} in the middle of a job loses it, and the next one runs it again with the same ID`, async (t) => {
+    const { bill, jobs, calls, until, makeDue, ended, start } = await desk(t, { DIES: dies });
+    await bill({ job: "invoice.die", after: long });
+    const [job] = await jobs();
+    await makeDue();
+    await ended;
+    assert.deepEqual(
+      (await jobs()).map(({ state }) => state),
+      ["running"],
+    );
+    await start({ DIES: undefined });
+    await makeDue("running");
+    await until(async () => (await jobs()).length === 0);
+    assert.deepEqual(await calls(), [{ key: job?.id, try: 2 }]);
+  });
+}
 
 test("with one connection for the whole app, requests are answered while a job waits for something else", async (t) => {
   const { bill, calls, until } = await desk(t, { APP__CORE__DATABASE_CONNECTIONS: "1" });

@@ -89,7 +89,8 @@ function runJobWith(app: PreparedApp, open: ServedDatabase, { services, links }:
       askedLate() {},
       heldForGood() {},
     };
-    const reading = readingAs({ workspaceId, bearers, asker }, own);
+    // Nobody waits for an answer here, so the code and the row get the code of the database.
+    const reading = readingAs({ workspaceId, bearers, asker }, own, (work) => work);
     const given = {
       ...readingWith(reading, { collections, life, services: owner === "app" ? services : services.of(owner) }),
       ...roundingBy(name, known.rounds as Rounds),
