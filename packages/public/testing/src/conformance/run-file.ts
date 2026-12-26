@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { extname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { endOf, errorIn, type OutsideCall, startGuarded } from "../guard/guard.ts";
+import type { Written } from "./record.ts";
 import { leftOut, type Told } from "./told.ts";
 
 /** Where a file runs. */
@@ -32,6 +33,8 @@ export interface FileRun {
   readonly tests: readonly Ended[];
   readonly lost: readonly Lost[];
   readonly calls: number;
+  /** What each test sent and stored, if somebody compares. By `begins` of `Told`. */
+  readonly written: ReadonlyMap<string, Written>;
   readonly outside: readonly OutsideCall[];
   /** How the names begin of databases that may be left, because the server did not remove them. */
   readonly left: readonly string[];
@@ -42,12 +45,13 @@ const flags = [
   ...["--import", besides("tell"), "--test-reporter", besides("reporter"), "--test-reporter-destination", "stdout"],
 ];
 /** Without the number of `begins`. */
-const nameOf = (id: string) => id.slice(id.indexOf(":") + 1);
+export const nameOf = (id: string) => id.slice(id.indexOf(":") + 1);
 
 /** What the process told until now. */
 class Heard {
   readonly tests: Ended[] = [];
   readonly calls = new Map<number, { readonly in: string | undefined; readonly timer: NodeJS.Timeout }>();
+  readonly written = new Map<string, Written>();
   count = 0;
   isOver = false;
   exitIn: string | undefined;
@@ -69,6 +73,8 @@ class Heard {
       this.#open.splice(at, at < 0 ? 0 : 1);
     } else if ("test" in told) {
       this.tests.push(told);
+    } else if ("written" in told) {
+      this.written.set(told.written, told);
     } else if ("over" in told) {
       this.isOver = true;
     } else if ("exit" in told) {
@@ -89,8 +95,12 @@ function toldIn(line: string): Told | undefined {
     if (typeof told !== "object" || told === null || "what" in told) {
       return undefined;
     }
-    const { begins = "", ends = "", test = "" } = told as Readonly<Record<string, unknown>>;
-    return [begins, ends, test].every((one) => typeof one === "string") ? (told as Told) : undefined;
+    const { begins = "", ends = "", test = "", written = "" } = told as Readonly<Record<string, unknown>>;
+    const { calls = [], stored = [] } = told as Readonly<Record<string, unknown>>;
+    const isWhole =
+      [begins, ends, test, written].every((one) => typeof one === "string") &&
+      [calls, stored].every((one) => Array.isArray(one));
+    return isWhole ? (told as Told) : undefined;
   } catch {
     return undefined; // The code under test can write there too.
   }
@@ -166,7 +176,8 @@ export async function runFile(file: string, { environment, clean }: Setup, limit
       await clean(mark).catch(() => left.push(`check_${mark}`)); // The result of the tests stays what it is.
     }
     if (now.ids.length === 0 || run === limits.runs) {
-      return { lost, outside, left, tests: once.heard.tests, calls: once.heard.count };
+      const { tests, count, written } = once.heard;
+      return { lost, outside, left, tests, calls: count, written };
     }
     skipped.push(...now.ids);
   }

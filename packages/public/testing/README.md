@@ -70,6 +70,13 @@ console.log(showTestReport(report));
   try is told, also when the code catches the error.
 - `result` is `passed` only when every test ran and succeeded on PostgreSQL and on MariaDB. Without one of the two, with a test that
   is skipped or marked as `todo` or `only`, or when no test asks the app for anything, it is `untested`. That there is no Galera is only said.
+- With two servers or more, it compares what each call of a client answered, and what the workspaces of a test hold at its end: the
+  records and their history. The first difference in a test is told as `conformance.different`, with what was sent and what each
+  server gave. So a list in another order is found, also when your test looks only at its length.
+- What differs runs twice more. An answer that is another one each time, such as a random number, counts as `untested`. An ID that
+  your code makes by chance is no difference, and neither is the mark of a next page or the secret of a new token.
+- Nothing is compared for a test that has two calls under way at the same moment, because who wins may differ, nor for a later test with the same workspace. Of an answer in
+  pieces, only that it came in pieces. A call outside a test, such as in `before`, is not compared either.
 - A call that has no answer after 10 seconds, and a file that is not over after 60, have failed. The file then runs again without
   the test that hung or ended the process, so you also hear of the others. It runs ten times at most.
 - This finds mistakes. Code that wants to look as if it passed can do that.

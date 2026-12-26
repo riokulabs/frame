@@ -3,7 +3,9 @@ import { globSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { OutsideCall } from "../guard/guard.ts";
 import type { Difference, TestReport } from "../run-report/run-report.ts";
-import { type FileRun, type Limits, type Lost, runFile, type Setup } from "./run-file.ts";
+import { type Compared, compareFile, type WrittenTests } from "./compare.ts";
+import { comparedVariable } from "./record.ts";
+import { type FileRun, type Limits, type Lost, nameOf, runFile, type Setup } from "./run-file.ts";
 
 /** A setup that is tried. */
 export interface Place extends Setup {
@@ -145,6 +147,12 @@ function together(facts: ReadonlyMap<Place, readonly Fact[]>): readonly (readonl
 /** Node.js says nothing of the tests that such a mark leaves out, so the text of the file has to show it. */
 const markOnly = /\.only\s*\(|\bonly\s*:\s*true\b|\bonly\b[^;]*\bfrom\s*["']node:test["']/;
 
+/** A test that failed stopped somewhere, so what it stored says nothing. */
+function writtenIn({ tests, written }: FileRun): WrittenTests {
+  const failed = new Set(tests.filter(({ state }) => state === "failed").map(({ test }) => test));
+  return new Map([...written].map(([id, one]) => [id, failed.has(nameOf(id)) ? { ...one, stored: [] } : one]));
+}
+
 /** Setups at the same time, and in each one process after another (rule 26). */
 export async function runAuthorTests(folder: string, places: readonly Place[], limits: Limits): Promise<AuthorTests> {
   const files = globSync("**/*.test.{ts,js}", { cwd: folder, exclude: (name) => name === "node_modules" }).sort(byText);
@@ -160,6 +168,19 @@ export async function runAuthorTests(folder: string, places: readonly Place[], l
     return nothing("there is no file that ends in .test.ts or .test.js");
   }
   const calls: number[] = [];
+  // In the order of the setups, and not of their end, so that two runs give the same report.
+  const written = new Map(
+    files.map((file) => [file, new Map(places.map((place): [Place, WrittenTests] => [place, new Map()]))]),
+  );
+  const runOn = async (file: string, place: Place) => {
+    // With one database there is nothing to compare.
+    const environment = { ...place.environment, ...(places.length > 1 && { [comparedVariable]: "1" }) };
+    const run = await runFile(join(folder, file), { ...place, environment }, limits);
+    if (run.left.length > 0) {
+      left.set(place, [...(left.get(place) ?? []), ...run.left]);
+    }
+    return run;
+  };
   const ran = await Promise.all(
     places.map(async (place) => {
       const facts: Fact[] = [];
@@ -168,25 +189,31 @@ export async function runAuthorTests(folder: string, places: readonly Place[], l
         if (markOnly.test(readFileSync(join(folder, file), "utf8"))) {
           facts.push({ file, code: "untested", says: 'one is marked as "only", so others do not run' });
         }
-        const run = await runFile(join(folder, file), place, limits);
+        const run = await runOn(file, place);
+        written.get(file)?.set(place, writtenIn(run));
         facts.push(...factsOf(file, run, folder, limits));
         count += run.calls;
-        if (run.left.length > 0) {
-          left.set(place, [...(left.get(place) ?? []), ...run.left]);
-        }
       }
       calls.push(count);
       return [place, facts] as const;
     }),
   );
+  const compared: Compared[] = [];
+  for (const [file, on] of written) {
+    compared.push(await compareFile(file, on, async (place) => writtenIn(await runOn(file, place))));
+  }
   const groups = together(new Map(ran));
-  const found = groups.flatMap((all) => (all[0].fact.code === "untested" ? [] : [problemOf(all[0].fact.code, all)]));
-  const untested = groups.flatMap((all) => {
+  const found = [
+    ...groups.flatMap((all) => (all[0].fact.code === "untested" ? [] : [problemOf(all[0].fact.code, all)])),
+    ...compared.flatMap((one) => one.found),
+  ];
+  const notRun = groups.flatMap((all) => {
     const { code, file, test, says } = all[0].fact;
     return code === "untested"
       ? [{ owner, name: `${file}: ${test ?? "its tests"}`, why: `${says} on ${namesOf(all)}` }]
       : [];
   });
+  const untested = [...notRun, ...compared.flatMap((one) => one.untested)];
   const requests = Math.max(...calls);
   const isSilent = requests === 0 && found.length === 0 && untested.length === 0;
   return isSilent ? nothing("none of them asks the app for anything") : { found, untested, requests, left };
