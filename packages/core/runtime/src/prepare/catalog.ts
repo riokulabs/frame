@@ -3,6 +3,7 @@ import {
   type Author,
   allowedFor,
   checkHooks,
+  type Follows,
   type HookProblem,
   makeCatalog,
   type RestingHook,
@@ -23,6 +24,7 @@ import type { JobProblem, KnownJob } from "@unpublished/jobs";
 import { copyOf, type ReadApp } from "@unpublished/kernel";
 import { routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
+import { readFollows } from "./check-follows.ts";
 import { unknownJobRoles } from "./check-jobs.ts";
 import { ofJob, readJobs, withJobs } from "./job-actions.ts";
 import type { OwnCode } from "./own-code.ts";
@@ -37,6 +39,8 @@ export interface Catalog {
   readonly hooks: readonly OwnedHook[];
   /** By their names. */
   readonly jobs: ReadonlyMap<string, AppJob>;
+  /** What of the app follows an event, by the name of the event. */
+  readonly follows: Follows;
   /** Those that never run, because the plugin that they are about is not enabled. Whoever starts the app names them. */
   readonly resting: readonly RestingHook[];
 }
@@ -73,11 +77,21 @@ type Loaded = Pick<LoadedApp, "plugins" | "holdsSecret">;
 /** The step `actions`. */
 export function catalogOf(model: Model, own: OwnCode, app: ReadApp, loaded: Loaded): CatalogResult {
   const read = readCatalog(model, own, app, loaded);
-  const problems = read.ok ? unknownJobRoles(read.value.jobs, own, loaded) : [];
-  return read.ok && problems.length > 0 ? { ok: false, problems, withEveryYes: read.value.actions.catalog } : read;
+  if (!read.ok) {
+    return read;
+  }
+  const { catalog } = read.value.actions;
+  const following = readFollows(model, catalog, own, loaded.holdsSecret);
+  const ofRoles = unknownJobRoles(read.value.jobs, own, loaded);
+  const problems = [...ofRoles, ...(following.ok ? [] : following.problems)];
+  return following.ok && problems.length === 0
+    ? { ok: true, value: { ...read.value, follows: following.follows } }
+    : { ok: false, problems, withEveryYes: catalog };
 }
 
-function readCatalog(model: Model, own: OwnCode, { config, plugins }: ReadApp, loaded: Loaded): CatalogResult {
+type ReadCatalog = { readonly ok: true; readonly value: Omit<Catalog, "follows"> } | NoCatalog;
+
+function readCatalog(model: Model, own: OwnCode, { config, plugins }: ReadApp, loaded: Loaded): ReadCatalog {
   const broughtBy = new Map(loaded.plugins.map(({ name, entries }) => [name, entries]));
   const ofPlugin = (name: string, kind: string) =>
     (broughtBy.get(name) ?? []).filter((entry) => entry.kind === kind).map(({ definition }) => definition);

@@ -9,6 +9,7 @@ import { type Table, tableOf } from "./send.ts";
 import { type HeldJob, nextWorkspace, type TakenJob, takeJobs } from "./take.ts";
 
 export type { TakenBack } from "./due.ts";
+export { type FailedJob, type FailedJobs, failedJobsOf, type OpenState } from "./failed.ts";
 export { type Table, tableOf } from "./send.ts";
 export type { HeldJob, TakenJob } from "./take.ts";
 

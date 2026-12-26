@@ -327,10 +327,11 @@ export function failed(
   { name, hook }: Pick<ActionReport, "hook"> & { readonly name: string },
   error: unknown,
   code: "action.failed" | "action.undeclared" | "action.too_deep" | "action.hook_failed" = "action.failed",
+  known?: NonNullable<ActionReport["known"]>,
 ): ActionFailure {
   const request = String(randomInt(10 ** 11, 10 ** 12));
   const ofHook = hook === undefined ? {} : { hook };
-  report({ action: name, ...ofHook, request, error });
+  report({ action: name, ...ofHook, request, error, ...(known && { known }) });
   if (error instanceof AmountError) {
     const message = `${hook ?? name} ${saysOfAmount(error)}. Nothing was saved. Tell the operator the number.`;
     return refused(error.code, message, { action: name, ...ofHook, request });
