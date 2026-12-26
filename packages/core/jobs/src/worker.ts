@@ -267,11 +267,11 @@ export class Worker {
   }
 
   async #finish(job: TakenJob, end: TryEnd, until: KnownJob["until"]): Promise<void> {
-    if (end.how === "done" || (end.how === "back" && (end.afterMs === 0 || timeLeft(job, until) > 0))) {
+    if (end.how === "done" || (end.how === "back" && (end.afterMs === 0 || timeLeft(job, until) >= end.afterMs))) {
       await this.#write(job, end);
       return;
     }
-    // Put back, and its time is over meanwhile.
+    // Put back, it would come after its time is over.
     const { code, error = undefined } = end.how === "back" ? { code: "database.busy" } : end;
     const random = this.#options.random ?? Math.random;
     const afterMs = end.how === "again" ? nextTryAfter(job, until, random()) : undefined;
