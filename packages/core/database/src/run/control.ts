@@ -33,11 +33,9 @@ const nameQuestion: Readonly<Record<Engine, string>> = {
 export const nameIn = async (query: Query, engine: Engine): Promise<string> =>
   String((await query(nameQuestion[engine], [])).rows[0]?.["name"]);
 
-async function homeIn(query: Query, names: ReadonlySet<string>): Promise<Home | undefined> {
-  if (!names.has("sys_directory_home")) {
-    return undefined;
-  }
-  const [row] = (await query("SELECT directory, shared, move FROM sys_directory_home", [])).rows;
+/** With `lock`, nobody else changes it until the transaction ends. */
+export async function homeIn(query: Query, lock = ""): Promise<Home | undefined> {
+  const [row] = (await query(`SELECT directory, shared, move FROM sys_directory_home${lock}`, [])).rows;
   return row === undefined
     ? undefined
     : {
@@ -119,15 +117,25 @@ async function lookOnce(records: ServerAccess, control: ServerAccess): Promise<L
       return { problem: before };
     }
     const names = await namesOnServer(query, engine);
-    const [name, home] = [await nameIn(query, engine), await homeIn(query, names)];
+    const [name, home] = [
+      await nameIn(query, engine),
+      names.has("sys_directory_home") ? await homeIn(query) : undefined,
+    ];
     const problem = home === undefined ? withoutHome(engine, names, here) : withHome(home, name, here);
     if (problem !== undefined) {
       return { problem };
     }
-    const next =
-      home?.move === "done" ? "none" : here.hasOld ? "move" : home === undefined ? ("new" as const) : "finish";
-    return { found: { next, control: name, records: here.name } };
+    return { found: { next: nextOf(home, here.hasOld), control: name, records: here.name } };
   });
+}
+function nextOf(home: Home | undefined, hasOld: boolean): ControlFound["next"] {
+  if (home?.move === "done") {
+    return "none";
+  }
+  if (hasOld) {
+    return "move";
+  }
+  return home === undefined ? "new" : "finish";
 }
 type Here = { readonly name: string; readonly hasOld: boolean; readonly hasCompanies: boolean };
 
@@ -152,7 +160,8 @@ function withoutHome(engine: Engine, names: ReadonlySet<string>, here: Here): Mi
 const wrongControl =
   "The control database is empty, but this app has workspaces, and their list is not beside the records any more.";
 const rightControl = 'write the name of the database that has the list in "controlDatabaseName". Nothing was changed.';
-function withHome(home: Home, name: string, here: Here): MigrationProblem | undefined {
+/** `name` is that of the control database now, and `here` tells of the database with the records. */
+export function withHome(home: Home, name: string, here: Pick<Here, "name" | "hasOld">): MigrationProblem | undefined {
   // Under another name it is a copy, or it was renamed. It goes on: no other app has this one.
   if (home.directory === name && home.shared !== here.name) {
     return {

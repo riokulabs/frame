@@ -6,7 +6,16 @@ import type { Engine, Pool } from "../connect/connect.ts";
 import { addForeignKey, quoted, type Table } from "../tables/tables.ts";
 import { makeTokenKey } from "../tokens/tokens.ts";
 import { makeTable, type Run, untilFree } from "./carry-out.ts";
-import { type ControlFound, controlTables, hasOldRows, movedTables, triesTable } from "./control.ts";
+import {
+  type ControlFound,
+  controlTables,
+  type Home,
+  hasOldRows,
+  homeIn,
+  movedTables,
+  triesTable,
+  withHome,
+} from "./control.ts";
 import { processesIn } from "./fits.ts";
 import { hasKey, namesOnServer, onServer, type Query } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
@@ -47,28 +56,74 @@ export async function untilGone({ lease, engine, waits, signal }: Means): Promis
   }
 }
 
-/** Makes what is missing in the control database, and moves what still stands beside the records. */
+type Names = Pick<ControlFound, "control" | "records">;
+
+/**
+ * Two apps can name one control database by mistake, and each has a lease of its own. So whoever writes there first writes
+ * whose it is, and the row stays locked until that is saved. Throws in the other app. Each transaction that writes there
+ * begins with this.
+ */
+async function claim(query: Query, engine: Engine, { control, records }: Names, hasOld: boolean): Promise<Home> {
+  const onSame = { postgres: "ON CONFLICT (one) DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE one = one" };
+  await query(
+    `INSERT INTO sys_directory_home (one, directory, shared, move) VALUES (1, ${marks(engine, 3, 1)}) ${onSame[engine]}`,
+    [control, records, "moving"],
+  );
+  const home = await homeIn(query, " FOR UPDATE");
+  if (home === undefined) {
+    throw new Error("The control database does not keep to whom it belongs.");
+  }
+  const problem = withHome(home, control, { name: records, hasOld });
+  if (problem !== undefined) {
+    throw new RunStopped(problem);
+  }
+  return home;
+}
+const beginControl: Readonly<Record<Engine, readonly string[]>> = {
+  postgres: ["SET lock_timeout = 1000", "BEGIN"],
+  mariadb: ["SET SESSION innodb_lock_wait_timeout = 1", "BEGIN"],
+};
+
+/** Before the first migration. From then on, another app is refused that names the same control database. */
+export async function claimControl(
+  { engine, waits, signal }: Means,
+  control: Pool,
+  { next, ...names }: ControlFound,
+): Promise<void> {
+  // Without rights: until it is known whose tables they are, the account of this app gets none.
+  await onServer(control, engine, (query) => makeControl(query, engine, async () => {}));
+  const attempt = async () => {
+    await within(control, engine, beginControl[engine], (query) => claim(query, engine, names, next === "move"));
+  };
+  await untilFree(attempt, { name: "claim-control" }, waits, signal);
+}
+
+/** Moves what still stands beside the records, and gives the account of the app its rights in the control database. */
 export async function bringControl(
-  means: Means,
+  { engine, give, waits, signal }: Means,
   { records, control }: Both,
   { next, ...names }: ControlFound,
   watched: ReadonlySet<string>,
 ): Promise<void> {
-  const { engine, give, waits, signal } = means;
-  await onServer(control, engine, (query) => makeControl(query, engine, give));
+  await onServer(control, engine, (query) =>
+    give(
+      query,
+      controlTables(engine).map(({ name }) => name),
+    ),
+  );
   if (next === "move") {
     const attempt = () => moveRows({ records, control }, engine, names, watched);
     await untilFree(attempt, { name: "move-list" }, waits, signal);
   }
-  await onServer(control, engine, async (query) => {
-    if (next === "new") {
-      await writeHome(query, engine, names, "done");
-    } else {
-      await query("UPDATE sys_directory_home SET move = 'done' WHERE move <> 'done'", []);
-    }
-    // Only now: before the move, it would stand beside the real ones.
-    await makeTokenKey(query, engine);
-  });
+  const finish = () =>
+    within(control, engine, beginControl[engine], async (query) => {
+      if ((await claim(query, engine, names, false)).move !== "done") {
+        await writeHome(query, engine, names, "done");
+      }
+      // Only now: before the move, it would stand beside the real ones.
+      await makeTokenKey(query, engine);
+    });
+  await untilFree(finish, { name: "finish-control" }, waits, signal);
 }
 
 async function makeControl(query: Query, engine: Engine, give: Run["give"]): Promise<void> {
@@ -122,7 +177,7 @@ function closing(engine: Engine): readonly string[] {
 const moveRows = (
   { records, control }: Both,
   engine: Engine,
-  names: Pick<ControlFound, "control" | "records">,
+  names: Names,
   watched: ReadonlySet<string>,
 ): Promise<void> =>
   within(records, engine, closing(engine), async (query) => {
@@ -135,7 +190,8 @@ const moveRows = (
     }
     const tables = movedTables(engine);
     const fromLast = tables.toReversed().map(({ name }) => name);
-    await within(control, engine, ["BEGIN"], async (add) => {
+    await within(control, engine, beginControl[engine], async (add) => {
+      await claim(add, engine, names, true);
       for (const name of fromLast) {
         await add(`DELETE FROM ${name}`, []);
       }
@@ -178,14 +234,15 @@ async function copy(from: Query, to: Query, engine: Engine, { name, columns, key
 const marks = (engine: Engine, count: number, first: number): string =>
   Array.from({ length: count }, (_, at) => (engine === "postgres" ? `$${first + at}` : "?")).join(", ");
 
+/** Behind `claim`, in the same transaction. */
 async function writeHome(
   query: Query,
   engine: Engine,
-  { control, records }: Pick<ControlFound, "control" | "records">,
+  { control, records }: Names,
   move: "moving" | "done",
 ): Promise<void> {
-  await query("DELETE FROM sys_directory_home", []);
-  await query(`INSERT INTO sys_directory_home (one, directory, shared, move) VALUES (1, ${marks(engine, 3, 1)})`, [
+  const [one, two, three] = engine === "postgres" ? ["$1", "$2", "$3"] : ["?", "?", "?"];
+  await query(`UPDATE sys_directory_home SET directory = ${one}, shared = ${two}, move = ${three}`, [
     ...[control, records, move],
   ]);
 }

@@ -23,7 +23,7 @@ import {
 } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { madeBefore, makeMonths, makeProcedure } from "./months.ts";
-import { bringControl, untilGone } from "./move.ts";
+import { bringControl, claimControl, untilGone } from "./move.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
@@ -130,6 +130,9 @@ async function runWith(
       await untilStill(lease, engine, waits.quietMs, signal);
       const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work };
       const watched = found?.next === "move" ? await untilGone(means) : new Set<string>();
+      if (control !== undefined && found !== undefined) {
+        await claimControl(means, control, found);
+      }
       const outcome = await run({ ...means, makesKey: control === undefined }, finished);
       if (outcome.ok && control !== undefined && found !== undefined) {
         await bringControl(means, { records: pool, control }, found, watched);

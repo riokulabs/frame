@@ -113,9 +113,10 @@ for (const engine of engines) {
     const { records, control, one, many, open } = await appWithOne(t, engine);
     const database = await open();
     const proxy = await proxyTo(t, records);
+    // The first two take the control database, the next two copy, and with the last one the copy is saved.
     const stops = [
-      ...[/DELETE FROM sys_directory_home/, /INSERT INTO sys_user_password/, /INSERT INTO sys_directory_home/],
-      ...[/COMMIT(?!TED)/, /DELETE FROM sys_try/],
+      ...[/INSERT INTO sys_directory_home/, /COMMIT(?!TED)/],
+      ...[/INSERT INTO sys_user_password/, /UPDATE sys_directory_home/, /DELETE FROM sys_try/],
     ];
     for (const [index, stop] of stops.entries()) {
       const before = await rowsOf(records);
@@ -134,12 +135,12 @@ for (const engine of engines) {
       );
     }
     const last = await rowsOf(records);
-    proxy.plan({ at: /UPDATE sys_directory_home/, does: "cut" });
+    // Now the old rows are gone, and only the word that all is done is missing.
+    proxy.plan({ at: /WHERE NOT EXISTS \(SELECT 1 FROM sys_token_key/, does: "cut" });
     await assert.rejects(many(proxy.options), { code: "database.unavailable" });
     proxy.plan(undefined);
     await askServer(records, letLeaseEnd);
-    // As after a stop right behind the deletion.
-    await askServer(control, "UPDATE sys_directory_home SET move = 'moving'");
+    assert.deepEqual([await rowsOf(records), (await homeOf(control))?.["move"]], [nothing(engine), "moving"]);
     assert.equal(await codeOf(database, control), "migration.not_applied");
     assert.deepEqual(await many(), []);
     assert.deepEqual([await rowsOf(control), await rowsOf(records)], [last, nothing(engine)]);
@@ -164,7 +165,7 @@ for (const engine of engines) {
 
     const starting = await open();
     const proxy = await proxyTo(t, records);
-    proxy.plan({ at: /INSERT INTO sys_directory_home/, does: "hold" });
+    proxy.plan({ at: /INSERT INTO sys_user_password/, does: "hold" });
     const moving = many(proxy.options);
     while (proxy.kept() === 0) {
       await pause(20);
@@ -190,6 +191,38 @@ for (const engine of engines) {
     assert.equal(signedIn?.status, "rejected", "a sign-in of nobody");
     assert.equal(await codeOf(starting), "workspace.list_elsewhere");
     assert.deepEqual([await rowsOf(control), await rowsOf(records)], [before, nothing(engine)]);
+  });
+
+  test(`${engine}: (S) an app that comes while another one takes the control database changes nothing there, and keeps its own rows`, async (t) => {
+    const desk = await appWithOne(t, engine);
+    const [shop, fresh] = [await appWithOne(t, engine), await emptyDatabase(t, engine)];
+    const before = await rowsOf(shop.records);
+    const accounts = await rowsOf(desk.records);
+    // One that has rows to move, and one that has many companies from its first day. Each time, another app is faster.
+    for (const [late, faster] of [
+      [shop.records, desk.records],
+      [fresh, await emptyDatabase(t, engine)],
+    ] as const) {
+      const control = await emptyDatabase(t, engine);
+      const proxy = await proxyTo(t, late);
+      // It has looked at the control database, which belongs to nobody yet, and is held up before it writes.
+      proxy.plan({ at: /INSERT INTO sys_migration_lease/, does: "hold" });
+      const outcome = shop.many(proxy.options, control.name);
+      while (proxy.kept() === 0) {
+        await pause(20);
+      }
+      await desk.many(faster, control.name);
+      const [rows, home] = [await rowsOf(control), await homeOf(control)];
+      assert.deepEqual(home, { directory: control.name, shared: faster.name, move: "done" });
+      proxy.plan(undefined);
+      const letting = setInterval(proxy.letGo, 20);
+      assert.deepEqual(await outcome.finally(() => clearInterval(letting)), ["workspace.other_app"]);
+      assert.deepEqual([await rowsOf(control), await homeOf(control)], [rows, home]);
+      if (faster === desk.records) {
+        assert.deepEqual(rows, accounts);
+      }
+    }
+    assert.deepEqual(await rowsOf(shop.records), before);
   });
 
   test(`${engine}: (S) a control database of somebody else is refused, and one from the beginning has a list and one key`, async (t) => {
