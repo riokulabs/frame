@@ -403,4 +403,6 @@ Write `await` before each of them.
 
 ## Where to read on
 
+If your action works with prices, [Calculate with amounts](./calculate-with-amounts.md) shows how it adds them up and rounds one.
+
 [RFC 23](../rfcs/0023-running-an-action.md) has the order in which everything happens, and [RFC 14](../rfcs/0014-action-definitions-and-the-catalog.md) all that an action can say about itself.
