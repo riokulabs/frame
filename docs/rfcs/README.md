@@ -70,6 +70,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 63](./0063-tables-that-can-grow.md): Tables that can grow                           | What happens to the history, the events and the list of servers when an app gets large? |
 | [RFC 64](./0064-fair-turns.md): Fair turns between companies                             | What happens when more is asked than a server can do?                                   |
 | [RFC 65](./0065-several-servers.md): Several servers of one app                          | What do they know of each other, and can that make them faster?                         |
+| [RFC 66](./0066-inviting-people.md): Inviting people, and a fresh proof of who asks      | How does an owner let somebody in, and what does it take to give rights?                |
 
 ## The example app
 
