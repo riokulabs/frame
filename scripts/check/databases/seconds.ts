@@ -120,6 +120,8 @@ export const secondsOf: Readonly<Record<string, number>> = {
   "tests/fresh-sign-in.db-test.ts": 7,
   "tests/guide-route.db-test.ts": 12,
   "tests/installed-commands.db-test.ts": 12,
+  "tests/invoicing-tests.both.db-test.ts": 24,
+  "tests/invoicing-values.both.db-test.ts": 33,
   "tests/member-address.db-test.ts": 8,
   "tests/proxy.db-test.ts": 13,
   "tests/rest-first-record.db-test.ts": 5,
