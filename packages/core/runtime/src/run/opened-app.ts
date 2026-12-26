@@ -5,15 +5,7 @@ import type { Runner } from "@unpublished/actions";
 import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
 import { makeTokenStore, TokenKeyRing } from "@unpublished/data";
-import {
-  type Database,
-  jobStoreOf,
-  keyOf,
-  newIdAt,
-  openDatabase,
-  type Session,
-  tokenKeysOf,
-} from "@unpublished/database";
+import { type Database, jobStoreOf, keyOf, newIdAt, openDatabase, tokenKeysOf } from "@unpublished/database";
 import { runDueJobs, type UnfinishedJob } from "@unpublished/jobs";
 import { routeKind, signedHeaders } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
@@ -73,41 +65,26 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
   try {
     const failed = (name: string, error: ShownError) => options.report({ action: `The singleton ${name}`, error });
     const services = servicesOf(app, { outsideRequests, failed }, options.fakes);
-    const timed = options.now === undefined ? database : atTime(database, options.now);
-    const parts = partsOn(timed, app, tables, { ...options, services });
-    return closing({ ...parts, services }, { database, timed }, app, options);
+    const parts = partsOn(database, app, tables, {
+      ...{ ...options, services },
+      ...(options.now && { jobsNow: options.now }),
+    });
+    return closing({ ...parts, services }, database, app, options);
   } catch (error) {
     await database.close();
     throw error;
   }
 }
 
-/** Jobs are due by the time of a session. So in a test it is that of its clock, which stands still. */
-function atTime(database: Database, now: () => Date): Database {
-  const inTime = (session: Session): Session => ({ ...session, now: async () => now().toISOString() });
-  return {
-    ...database,
-    read: (workspaceId, run, options) => database.read(workspaceId, (session) => run(inTime(session)), options),
-    transaction: (workspaceId, run, options) =>
-      database.transaction(workspaceId, (session) => run(inTime(session)), options),
-  };
-}
-
-interface Databases {
-  readonly database: Database;
-  /** The same, whose sessions go by the clock of the options. */
-  readonly timed: Database;
-}
-
 /** A request asks the database several times, so the database has to stay open until the request ends. */
 function closing(
   { runner, data, finder, services }: AppParts & { readonly services: RunningServices },
-  { database, timed }: Databases,
+  database: Database,
   app: PreparedApp,
   options: OpenOptions,
 ): OpenApp {
   const { now, newIds, principalsOf } = options;
-  const addresses = addressesOf(app, { database, timed }, services, options);
+  const addresses = addressesOf(app, database, services, options);
   const running = new Set<Promise<unknown>>();
   let closed: Promise<void> | undefined;
   async function run<T>(begin: () => Promise<T>): Promise<T> {
@@ -181,12 +158,7 @@ interface Addresses extends Pick<OpenApp, "fetch" | "settle"> {
  * Who asks stands only in the memory of this function. A running app never comes here, so there the same request is one
  * with a token that nobody knows.
  */
-function addressesOf(
-  app: PreparedApp,
-  { database, timed }: Databases,
-  services: RunningServices,
-  options: OpenOptions,
-): Addresses {
+function addressesOf(app: PreparedApp, database: Database, services: RunningServices, options: OpenOptions): Addresses {
   const { now = () => new Date(), newIds, markKeys = [] } = options;
   const signIns = new Map<string, SignedIn>();
   const secrets = new Map<string, string>(); // By the ID of the member.
@@ -212,9 +184,10 @@ function addressesOf(
     if (known !== undefined) {
       return known;
     }
-    const open = { ...onlyCompany(workspaceId), database: timed, clock, markKeys, tokenKeys, tokens };
+    const open = { ...onlyCompany(workspaceId), database, clock, markKeys, tokenKeys, tokens };
     const made = serve(app, open, reporterFor(options), {
       ...{ services, countedAt, inDevelopment: false },
+      ...(options.now && { jobsNow: options.now }),
       ...(newIds && { newIds }),
       whoAsks: (others) => async (credentials) => {
         const found = credentials.bearer === undefined ? undefined : signIns.get(credentials.bearer);
@@ -248,7 +221,7 @@ function addressesOf(
     },
     settle: (limitMs) =>
       runDueJobs({
-        ...{ store: jobStoreOf(database, now), jobs: app.jobs, limitMs },
+        ...{ store: jobStoreOf(database, options.now), jobs: app.jobs, limitMs },
         async run(job, signal, begins) {
           const { runJob } = await serverFor(job.workspaceId);
           await runJob?.(job, signal, begins);

@@ -32,6 +32,7 @@ test("a new ticket is open", async () => {
   means that it is tried again: 5 seconds later, then 10, then 20, up to an hour, counted from the new time. So
   `settle({ after: "5 seconds" })` runs the second try. `failed` means that nobody tries it again. Nothing is told twice.
 - `settle` throws if a job needs more than 10 seconds, or if 1,000 jobs have run and there are still more.
+- A token that somebody makes in a test ends by the clock of the database, and not by that of the test.
 - Two runs of the same test get the same IDs. What your own code takes from the computer, such as `Date.now()`, stays different.
 - `system` may do everything that a role can allow. A restriction stops it too.
 - `member({ roles: ["agent"] })` makes a member with these roles of the app and gives a client that asks as this one. `name` is

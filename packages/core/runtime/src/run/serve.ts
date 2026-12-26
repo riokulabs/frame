@@ -98,6 +98,8 @@ export interface ServeOptions {
   readonly services?: RunningServices;
   readonly newIds?: NonNullable<OpenOptions["newIds"]>;
   readonly countedAt?: () => number;
+  /** By which clock jobs are due, in the test of an app. Absent: by that of the database. */
+  readonly jobsNow?: () => Date;
   /** Absent: as the settings of the app say. */
   readonly inDevelopment?: boolean;
   /** Who hears of jobs. Absent: the app runs none. */
@@ -108,7 +110,7 @@ export function serve(
   prepared: PreparedApp,
   open: ServedDatabase | undefined,
   reporter: ServerReporter,
-  { whoAsks = (others) => others, services: given, newIds, countedAt, jobs, ...mode }: ServeOptions = {},
+  { whoAsks = (others) => others, services: given, newIds, countedAt, jobsNow, jobs, ...mode }: ServeOptions = {},
 ): AppServer {
   const { app } = prepared;
   const { inDevelopment = app.mode.mode === "development" } = mode;
@@ -125,7 +127,7 @@ export function serve(
     services,
     ({ action, error, known }) => reporter.failure({ action }, error, known),
     runsOn,
-    { newIds, onJobDue: () => worker?.look() },
+    { newIds, onJobDue: () => worker?.look(), ...(jobsNow && { jobsNow }) },
   );
   const notAwaited = ({ error, ...entry }: NotAwaited) =>
     reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) });

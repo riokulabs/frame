@@ -30,6 +30,8 @@ interface Options {
   readonly catalog: readonly CatalogAction[];
   /** For the pages that code finds. Without them, a mark is good only as long as this process runs. */
   readonly markKeys?: readonly MarkKey[] | undefined;
+  /** By which clock jobs are due, in the test of an app. Absent: by that of the database, as in every running app. */
+  readonly jobsNow?: (() => Date) | undefined;
 }
 
 interface WrittenRecord {
@@ -149,7 +151,7 @@ export function savesOf(
         if (runs.length + told.length > 0) {
           await writeHistory(session, head, parts, runs, told);
         }
-        await writeJobs(session, head.newId, jobs);
+        await writeJobs(session, head.newId, jobs, options.jobsNow);
       },
     };
     return openToCore(save, {
