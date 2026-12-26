@@ -23,7 +23,7 @@ import {
   type WorkspaceWays,
 } from "../checks/checks.ts";
 import { makeCountedSender, proxiesOf, watchProxies } from "../request/request.ts";
-import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
+import { type LinkSecrets, makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
 import { type Answered, type CallOptions, type Edge, type EdgeFault, isGone, makeCallEdge } from "./call-edge.ts";
 import { callRoute } from "./call-route.ts";
 import { makeTurns } from "./connection-turns.ts";
@@ -86,6 +86,10 @@ export interface ServerOptions<Asker>
     Pick<CallOptions<Asker>, "contextOf" | "signInCookies" | "addTo"> {
   readonly core: ServerSettings;
   readonly inDevelopment: boolean;
+  /** Those of the app before this one, so that a browser stays inside. Without it, new ones. */
+  readonly link?: LinkSecrets | undefined;
+  /** Called at a stop, once the port is free for somebody else. What still runs can go on for longer. */
+  readonly onClosed?: (() => void) | undefined;
   readonly edges: readonly Edge[];
   /** The routes that the code of the app brings. */
   readonly findRoute?: FindRoute<Asker>;
@@ -158,7 +162,7 @@ function entranceOf<Asker>(
   senderOf: ReturnType<typeof makeCountedSender>,
 ) {
   const { core, inDevelopment, report } = options;
-  const link = inDevelopment ? makeLink(core.port, core.allowOrigins) : undefined;
+  const link = inDevelopment ? makeLink(core.port, core.allowOrigins, options.link) : undefined;
   const signingIn =
     inDevelopment && options.signingIn
       ? makeSigningIn({
@@ -273,6 +277,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
   const closesAtOnce = () => inDevelopment || !isRunning || servers.length === 0;
   const onClosed = () => {
     isClosed = true;
+    options.onClosed?.();
   };
   const stop = makeStop({ servers, sockets, requests, limits, closesAtOnce, onClosed });
   return {

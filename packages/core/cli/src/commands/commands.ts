@@ -2,6 +2,7 @@
 import type { Command } from "../options.ts";
 import { check } from "./check.ts";
 import { create } from "./create.ts";
+import { dev } from "./dev.ts";
 import { envCreate } from "./env.ts";
 import { keyNew } from "./key.ts";
 import { memberAdd } from "./member.ts";
@@ -14,5 +15,5 @@ import { workspaceCreate } from "./workspace.ts";
 
 export const commands: readonly Command[] = [
   ...[resolve, check, routes, types, migratePlan, migrateFinish, migrateExpand],
-  ...[keyNew, memberAdd, workspaceCreate, create, envCreate, start],
+  ...[keyNew, memberAdd, workspaceCreate, create, envCreate, dev, start],
 ];

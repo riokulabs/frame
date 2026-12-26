@@ -18,9 +18,20 @@ export interface Link {
   answer(): { readonly status: 303; readonly headers: Readonly<Record<string, string>> };
 }
 
-/** Both secrets are new for each start, and hold until the process ends. */
-export function makeLink(port: number, allowOrigins: readonly string[]): Link {
-  const [secret, cookie] = [newSecret(), newSecret()];
+/** Whoever has one of them gets in. */
+export interface LinkSecrets {
+  readonly link: string;
+  readonly cookie: string;
+}
+
+/** As `newSecret` makes it. Anything else could be guessed. */
+const secretForm = /^[A-Za-z0-9_-]{43}$/;
+const isWhole = ({ link, cookie }: LinkSecrets) =>
+  [link, cookie].every((one) => typeof one === "string" && secretForm.test(one)) && link !== cookie;
+
+/** Without `secrets`, or if one of them is not whole, both are new for this start, and hold until the process ends. */
+export function makeLink(port: number, allowOrigins: readonly string[], secrets?: LinkSecrets): Link {
+  const { link: secret, cookie } = secrets && isWhole(secrets) ? secrets : { link: newSecret(), cookie: newSecret() };
   const [secretHash, cookieHash] = [hashOf(secret), hashOf(cookie)];
   // A browser gives a cookie to all ports of a computer, so two apps would take it from each other.
   const cookieName = `try-${port}`;
