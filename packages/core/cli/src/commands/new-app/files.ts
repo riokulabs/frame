@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { version } from "../../program.ts";
 import { accountsFile, accountsScript, composeFile, type Engine } from "./database.ts";
 import { environmentFiles, json, type NewFile } from "./environment.ts";
-import { example } from "./example.ts";
+import { example, exampleRole } from "./example.ts";
 import { firstMigration } from "./first-migration.ts";
 
 /** What is left of any name of a folder in the letters that npm, Docker and a database all take. */
@@ -65,6 +65,6 @@ export function newApp(folder: string, engine: Engine): NewFile[] {
     ...Object.entries(files).map(([path, text]) => ({ path, text })),
     // The server reads it as a user of its own. It holds no password.
     { path: accountsFile, text: accountsScript(engine), mode: 0o644 },
-    ...environmentFiles(engine, name),
+    ...environmentFiles(engine, name, { role: exampleRole }),
   ];
 }

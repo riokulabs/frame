@@ -48,10 +48,11 @@ export function wrongSignUpRole(core: LoadedApp["core"], roles: readonly string[
     {
       ...{ code: "settings.invalid_value", plugins: [], where: ['settings["core"]["signUpRole"]'] },
       message: `"signUpRole" of core ${why}`,
-      fix:
+      fix: `${
         possible.length === 0
-          ? "take it out."
-          : `write one of these, or take it out: ${possible.map((name) => safeValue(name)).join(", ")}.`,
+          ? "take it out"
+          : `write one of these, or take it out: ${possible.map((name) => safeValue(name)).join(", ")}`
+      }. Mostly it stands in .env, as APP__CORE__SIGN_UP_ROLE.`,
     },
   ];
 }
