@@ -1,6 +1,6 @@
 // Runs the jobs of a started app: for whom, with which records, and what the code of a job gets.
 import type { Asker } from "@unpublished/access";
-import { jobHasRole, jobInputChecker } from "@unpublished/actions";
+import { jobHasRole, jobInputChecker, type Runner } from "@unpublished/actions";
 import { type AppServices, type Rounds, roundingBy } from "@unpublished/contracts";
 import { type BearersIn, secretCounts } from "@unpublished/data";
 import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
@@ -9,10 +9,11 @@ import { type FailedTry, JobEnded, Worker, type WorkerOptions } from "@unpublish
 import { linkToWith, readingWith } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { contextsOf } from "../open/open.ts";
-import type { PreparedApp } from "../prepare/prepare.ts";
+import type { AppJob, PreparedApp } from "../prepare/prepare.ts";
+import { runChangeOfJob } from "./change-of-job.ts";
 import type { ServedDatabase } from "./open.ts";
 import { inRequest, type NotAwaited, nameRequest } from "./request-context.ts";
-import { readingAs, recordsOn } from "./routes.ts";
+import { type RequestRecords, readingAs, recordsOn } from "./routes.ts";
 
 /** Who hears what goes wrong with jobs. */
 export interface JobReporter {
@@ -25,6 +26,8 @@ export interface JobReporter {
   jobsNotTaken(error: ShownError): void;
 }
 export interface JobOptions {
+  /** For the jobs with `writes`. */
+  readonly runner: Pick<Runner, "runRoute">;
   readonly services: AppServices;
   readonly show: (error: unknown) => ShownError;
   readonly reporter: JobReporter;
@@ -36,7 +39,7 @@ export interface JobOptions {
 export function jobRunnerOf(
   app: PreparedApp,
   open: ServedDatabase,
-  { notAwaited, ...options }: Pick<JobOptions, "services" | "links" | "notAwaited">,
+  { notAwaited, ...options }: Pick<JobOptions, "runner" | "services" | "links" | "notAwaited">,
 ): WorkerOptions["run"] {
   const run = runJobWith(app, open, options);
   return (job, signal, begins) => {
@@ -76,12 +79,11 @@ export function workerOf(
 function runJobWith(
   app: PreparedApp,
   open: ServedDatabase,
-  { services, links }: Pick<JobOptions, "services" | "links">,
+  { runner, services, links }: Pick<JobOptions, "runner" | "services" | "links">,
 ) {
   const records = recordsOn(app, open);
-  const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
   const checkInput = jobInputChecker(app.jobs);
-  const contextOf = contextsOf(app.app);
+  const runReading = readingJobs(app, services);
   return async (taken: TakenJob, signal: AbortSignal, begins: () => void): Promise<void> => {
     const { name, workspaceId, id } = taken;
     const known = app.jobs.get(name);
@@ -89,8 +91,7 @@ function runJobWith(
       throw new TypeError("The worker takes only jobs that this app has.");
     }
     nameRequest({ job: name });
-    const { owner } = known;
-    const role = jobHasRole(known) ? (known.runsAs ?? `${owner}.system`) : undefined;
+    const role = jobHasRole(known) ? (known.runsAs ?? `${known.owner}.system`) : undefined;
     const own = records();
     const asker = role === undefined ? personIn(taken) : undefined;
     const bearers = asker === undefined ? ofRole(role) : ofAsker(own.bearersOf, asker, taken.secret);
@@ -102,29 +103,49 @@ function runJobWith(
     }
     const linkTo = await linksOf(open, links, workspaceId);
     await open.clock.ready();
-    const life = {
-      get isOver() {
-        return signal.aborted;
-      },
-      askedLate() {},
-      heldForGood() {},
-    };
-    // Nobody waits for an answer here, so the code and the row get the code of the database.
-    const reading = readingAs({ workspaceId, bearers, asker }, own, (work) => work);
-    const given = {
-      ...readingWith(reading, { collections, life, services: owner === "app" ? services : services.of(owner) }),
-      ...roundingBy(name, known.rounds as Rounds),
-      input: checked.values,
-      settings: contextOf(owner).settings,
-      now: open.clock.now().toISOString(),
-      workspace: workspaceId,
-      linkTo,
-      job: Object.freeze({ id, try: taken.try, signal, giveUp }),
-    };
+    const about = { workspace: workspaceId, linkTo, job: Object.freeze({ id, try: taken.try, signal, giveUp }) };
     signal.throwIfAborted(); // The try is over already, so none of its code runs.
-    begins();
-    await known.run(Object.freeze(given) as never);
+    if (known.writes === undefined) {
+      const now = open.clock.now().toISOString();
+      const code = runReading(known, { workspaceId, bearers, asker }, own);
+      begins();
+      await code({ ...about, input: checked.values, now }, signal);
+      return;
+    }
+    const by = asker === undefined ? ofSystem(role) : withSecret(asker, taken.secret);
+    const before = own.beforehand(own.store, { workspaceId, asker: by });
+    await runChangeOfJob(runner, { taken, asker: by, before, begins }, (ctx, input) => {
+      // The context has more, such as `later`: nothing counts yet how many jobs follow from one beginning.
+      const { data, use, run, emit, newId, settings, now, round, divide } = ctx;
+      const given = { ...about, input, data, use, run, emit, newId, settings, now, round, divide };
+      return known.run(Object.freeze(given) as never);
+    });
   };
+}
+
+/** For the jobs without `writes`. They read as a route without `writes` does, outside of any transaction of their own. */
+function readingJobs(app: PreparedApp, services: AppServices) {
+  const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
+  const contextOf = contextsOf(app.app);
+  return ({ name, owner, rounds, run }: AppJob, reader: Parameters<typeof readingAs>[0], records: RequestRecords) =>
+    (given: object, signal: AbortSignal): unknown => {
+      const life = {
+        get isOver() {
+          return signal.aborted;
+        },
+        askedLate() {},
+        heldForGood() {},
+      };
+      // Nobody waits for an answer here, so the code and the row get the code of the database.
+      const reading = readingAs(reader, records, (work) => work);
+      const all = {
+        ...readingWith(reading, { collections, life, services: owner === "app" ? services : services.of(owner) }),
+        ...roundingBy(name, rounds as Rounds),
+        settings: contextOf(owner).settings,
+        ...given,
+      };
+      return run(Object.freeze(all) as never);
+    };
 }
 
 /**
@@ -141,6 +162,10 @@ function personIn({ asker }: TakenJob): Asker {
   }
   return from;
 }
+
+const ofSystem = (role = ""): Asker => ({ kind: "system", role });
+const withSecret = (asker: Asker, secret: string | undefined): Asker =>
+  asker.kind === "token" && secret !== undefined ? { ...asker, secret } : asker;
 
 function giveUp(message: string): never {
   throw new JobEnded("job.given_up", message);

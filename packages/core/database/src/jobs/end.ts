@@ -1,25 +1,32 @@
 // What a process says about a job that it has: it still runs, or its try is over (RFC 43 rules 28, 32, 34 and 57). Each
 // statement asks for the token of this try, so whoever comes too late writes nothing.
 import { mostLost, type TakenBack } from "./due.ts";
-import type { Table, Words } from "./send.ts";
+import { changeRows, type Table, type Words } from "./send.ts";
 import { type HeldJob, heldMs } from "./take.ts";
 
 const isHeld = "workspace_id = ? AND id = ? AND state = 'running' AND token = ?";
 
-/** Gives those that are no longer ours. */
+/**
+ * Gives those that are no longer ours. One whose row is locked is just being saved by this process, and its end is part of
+ * that. It is passed over: waiting for it would hold up all others, and after 3 seconds none of them would be kept.
+ */
 export async function keepJobs({ send, words }: Table, jobs: readonly HeldJob[]): Promise<HeldJob[]> {
   if (jobs.length === 0) {
     return [];
   }
   const held = `(${jobs.map(() => `(${isHeld})`).join(" OR ")})`;
   const values = jobs.flatMap(({ workspaceId, id, token }) => [workspaceId, id, token]);
-  const { count } = await send(`UPDATE sys_job ${words.byId} SET at = ${words.later} WHERE ${held}`, [
-    heldMs,
-    ...values,
-  ]);
-  if (count === jobs.length) {
+  const table = { send, words };
+  const free = await send(
+    `SELECT workspace_id, id FROM sys_job ${words.byId} WHERE ${held} FOR UPDATE SKIP LOCKED`,
+    values,
+  );
+  const found = free.rows.map(({ workspace_id, id }) => ({ workspaceId: String(workspace_id), id: String(id) }));
+  await changeRows(table, found, `at = ${words.later}`, [heldMs]);
+  if (found.length === jobs.length) {
     return [];
   }
+  // Without a lock, so one that is just being saved is still there.
   const { rows } = await send(`SELECT workspace_id, id, token FROM sys_job ${words.byId} WHERE ${held}`, values);
   // By the token too: this process can have lost a job and taken it again, and then only the older try is over.
   const ours = new Set(rows.map(({ workspace_id, id, token }) => `${workspace_id} ${id} ${token}`));

@@ -181,6 +181,37 @@ for (const engine of engines) {
     assert.deepEqual([await rows(), await store.done(job)], [[], false]);
   });
 
+  test(`${engine}: (S) a job that is just being saved holds up no other, and nobody takes it, also after its 60 seconds`, async (t) => {
+    const { add, rows, pool, store, other } = await prepareJobs(t, engine);
+    const running = { state: "running", at: -5, token, try: 1 };
+    await add([1, 2, 3].map((number) => ({ ...running, number, ...(number === 3 && { token: strange }) })));
+    const [saving, beside] = [one, two].map((id) => ({ workspaceId: acme, id, token }));
+    assert.ok(saving && beside);
+    const undone = new Error("undone");
+    const saved = pool.use(async ({ query }) => {
+      await query("BEGIN", []);
+      await query(`DELETE FROM sys_job WHERE workspace_id = '${acme}' AND id = '${one}'`, []);
+      const began = performance.now();
+      assert.deepEqual(await store.keep([saving, beside]), []);
+      assert.deepEqual(
+        (await other.takeBack()).map(({ id }) => id),
+        [three],
+      );
+      assert.ok(performance.now() - began < 2_000, "somebody waited for the row");
+      await query("ROLLBACK", []);
+      throw undone;
+    });
+    await assert.rejects(saved, (error) => error === undone);
+    assert.deepEqual(
+      (await rows()).map((row) => [row.state, row.lost, row.seconds]),
+      [
+        ["running", 0, -5],
+        ["running", 0, 60],
+        ["waiting", 1, 0],
+      ],
+    );
+  });
+
   test(`${engine}: RFC 43 rule 29: a job waits once it is due, and not a second earlier`, async (t) => {
     const { add, rows, store, move, other } = await prepareJobs(t, engine);
     await add([

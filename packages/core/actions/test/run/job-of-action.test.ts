@@ -31,6 +31,12 @@ test("(S) a change ends its job, also after a collision, and the history has the
   assert.deepEqual([left(), data.begun], [[1, []], 2]);
   const [saved] = data.saved;
   assert.deepEqual([saved?.head.cause, saved?.head.action, saved?.head.member], ["job", "note.count", ana.member]);
+  const token = { kind: "token", token: "t", member: ana.member, scope: "everything", secret: "s" } as const;
+  const other = desk({ roles: { [`A ${ana.member}`]: ["writer"], "A t": ["writer"] } });
+  assert.equal((await other.runner.runRoute({ ...request, asker: token }, creates)).ok, true);
+  const [byToken] = other.data.saved;
+  const { secret: _, ...shown } = token;
+  assert.deepEqual([byToken?.head.member, byToken?.part.by], [ana.member, shown]);
   // The answer to the commit was lost, so somebody tries again.
   await assert.rejects(runner.runRoute(request, creates), JobLost);
   assert.deepEqual(left(), [1, []]);
