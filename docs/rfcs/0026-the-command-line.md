@@ -51,27 +51,28 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 1. These are the commands:
 
-   | Command                                           | Does                                                      | Rests on          |
-   | ------------------------------------------------- | --------------------------------------------------------- | ----------------- |
-   | `check [--all]`                                   | Rules 17 to 25                                            | RFC 20            |
-   | `resolve`                                         | Chooses the plugins and writes the lock file. Rule 51     | `lockApp`, RFC 15 |
-   | `types`                                           | Rule 52                                                   | RFC 46            |
-   | `migrate plan [--answers <file>]`                 | Writes `next.json`. The file holds the `Answers`. Rule 51 | RFC 18            |
-   | `migrate finish --name <slug>`                    | Closes it                                                 | RFC 18            |
-   | `migrate expand`                                  | First part of each new migration                          | RFC 19            |
-   | `migrate contract`                                | Second part. **Deletes for good**                         | RFC 19            |
-   | `database reset`                                  | Rules 32 to 35. **Deletes for good**                      |                   |
-   | `action run <name> --workspace --as --input`      | Rules 36 to 41                                            | RFC 23            |
-   | `create <folder> --engine`                        | Rules 42 to 46                                            |                   |
-   | `workspace create <name>`                         | Makes a workspace, in an app with many                    | RFC 35 rule 18    |
-   | `member add --name --roles --address --workspace` | Makes a member with roles                                 | RFC 38 rule 25    |
-   | `key new tokens --old-ends --target`              | Makes a new key for the seals of tokens                   | RFC 63            |
-   | `token create`, `token replace`, `token stop`     | With the asker of `--as`                                  | RFC 39 rule 33    |
-   | `api accept [--allow-breaking]`                   | Writes `api.json`. Needs no database                      | RFC 37            |
-   | `api describe [--openapi 3.1]`                    | Writes the description. Needs no database                 | RFC 37            |
-   | `mail test <address>`                             | RFC 51 rule 22                                            | RFC 51            |
-   | `start`                                           | `runApp`. Rules 9 to 16 do not hold for it                | RFC 11, RFC 20    |
-   | `dev [--target]`                                  | Starts the database, runs the app, and follows its files  | RFC 55            |
+   | Command                                           | Does                                                            | Rests on          |
+   | ------------------------------------------------- | --------------------------------------------------------------- | ----------------- |
+   | `check [--all]`                                   | Rules 17 to 25                                                  | RFC 20            |
+   | `resolve`                                         | Chooses the plugins and writes the lock file. Rule 51           | `lockApp`, RFC 15 |
+   | `types`                                           | Rule 52                                                         | RFC 46            |
+   | `migrate plan [--answers <file>]`                 | Writes `next.json`. The file holds the `Answers`. Rule 51       | RFC 18            |
+   | `migrate finish --name <slug>`                    | Closes it                                                       | RFC 18            |
+   | `migrate expand`                                  | First part of each new migration                                | RFC 19            |
+   | `migrate contract`                                | Second part. **Deletes for good**                               | RFC 19            |
+   | `database reset`                                  | Rules 32 to 35. **Deletes for good**                            |                   |
+   | `action run <name> --workspace --as --input`      | Rules 36 to 41                                                  | RFC 23            |
+   | `create <folder> --engine`                        | Rules 42 to 46                                                  |                   |
+   | `workspace create <name>`                         | Makes a workspace, in an app with many                          | RFC 35 rule 18    |
+   | `env create`                                      | Writes the files with passwords for an app that somebody cloned | Rules 53 to 56    |
+   | `member add --name --roles --address --workspace` | Makes a member with roles                                       | RFC 38 rule 25    |
+   | `key new tokens --old-ends --target`              | Makes a new key for the seals of tokens                         | RFC 63            |
+   | `token create`, `token replace`, `token stop`     | With the asker of `--as`                                        | RFC 39 rule 33    |
+   | `api accept [--allow-breaking]`                   | Writes `api.json`. Needs no database                            | RFC 37            |
+   | `api describe [--openapi 3.1]`                    | Writes the description. Needs no database                       | RFC 37            |
+   | `mail test <address>`                             | RFC 51 rule 22                                                  | RFC 51            |
+   | `start`                                           | `runApp`. Rules 9 to 16 do not hold for it                      | RFC 11, RFC 20    |
+   | `dev [--target]`                                  | Starts the database, runs the app, and follows its files        | RFC 55            |
 
 2. Every command takes `--help` and `--json`. `start` goes on, so with `--json` it writes one object for each event (RFC 54), and rule 9 holds for it only as RFC 54 rule 14 says. Those that delete for good, and `action run`, take `--try`.
 3. The app is the nearest folder with an `app.config.json`, from the present one upwards. `--app <folder>` names another one. Without such a file anywhere, the answer is `cli.no_app`, which names the folder where the search began, and nothing is loaded. If `--app` names a folder without it, the answer is `app.config_not_loaded` (RFC 9 rule 3).
@@ -143,15 +144,24 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 42. `create` makes the folder if it is not there. If it holds anything, the answer is `cli.folder_not_empty`, and nothing in it changes. Before anything is written, it looks at the owners, on the path without links. The folder, if it is there, has to belong to whoever runs the command. Each folder above it has to belong to them or to root. Otherwise the answer is `cli.foreign_folder`: such an owner could put another folder in its place, and the next command would install their packages. There is no option that skips this. On Windows nobody looks at owners here either (rule 3).
 43. First it writes `.creating`, which is removed at the end. A folder with `.creating` counts as empty if everything else in it is a plain file or folder that `create` itself would write. That list is in the program. A link counts as something else. What is there from before is removed and made new, also `.env`, and no file is ever written through: each is opened so that it fails if the name exists.
-44. It writes `package.json`, `app.config.json`, `tsconfig.json`, `.gitignore`, `.env`, `compose.yaml`, the script that makes the accounts of rule 46, and the folders `schema/`, `access/`, `actions/` and `migrations/` with one small example.
+44. It writes `package.json`, `app.config.json`, `tsconfig.json`, `.gitignore`, `.env`, `.env.tests.json`, `compose.yaml`, the script that makes the accounts of rule 46, and the folders `schema/`, `access/`, `actions/`, `migrations/` and `tests/` with one small example. `npm test` runs the test of it, and `create` prints this command too.
     - `app.config.json` names the plugins for REST and for accounts, and the second one under `providers` for `core.auth`.
     - The role of the example reads and creates the records of the example, and no more.
     - `migrations/` has the finished first migration of the example, for the engine of `--engine`. There is no lock file, because nothing is installed yet.
 
     It runs no other program, and prints the commands that come next, in this order: go into the folder, install, `dev` (RFC 55). Then it says how somebody who has signed up becomes an owner: `member add --address --roles owner` (RFC 38 rule 25). The printed commands never take the program from the registry of npm if it is not installed: a package of somebody else could have its name.
-45. `.env` has a random password of 32 bytes for each account of the database, a random `core.appKey` (RFC 27 rule 25), and `APP__CORE__ENVIRONMENT=development`. It is made with rights for its owner alone, and `.gitignore` names it. The host, port and name of the database stand there too (rule 27). So do `APP__CORE__SIGN_UP=true` and `APP__CORE__SIGN_UP_ROLE` with the role of the example (RFC 45 rule 42). They never stand in `app.config.json`: that file goes to production with the app, and would let in strangers there without anybody deciding it.
-46. `compose.yaml` starts the lowest supported version of the engine, takes the passwords from `.env`, and is reachable from this computer only. It has two accounts from the start, besides that of the administrator, which has a random password of its own too: one for migrations, and one for the app without any right of its own. It hands on only the passwords that the database needs, and never the whole `.env`. It has a `name` of its own, made of that of the folder and 8 random hexadecimal digits. Of the name of the folder, only `a` to `z`, digits and hyphens are kept, in small letters. If it then does not begin with a letter, `app-` comes first. Otherwise two apps in folders of the same name would share their data. `migrate expand` gives the account of the app what it needs (RFC 19 rule 52).
+45. `.env` has a random password of 32 bytes for each account of the database, a random `core.appKey` (RFC 27 rule 25), and `APP__CORE__ENVIRONMENT=development`. It is made with rights for its owner alone, and `.gitignore` names it. The host, port and name of the database stand there too (rule 27), and `COMPOSE_PROJECT_NAME` (rule 46). So do `APP__CORE__SIGN_UP=true` and `APP__CORE__SIGN_UP_ROLE` with the role of the example (RFC 45 rule 42). They never stand in `app.config.json`: that file goes to production with the app, and would let in strangers there without anybody deciding it.
+46. `compose.yaml` starts the lowest supported version of the engine, takes the passwords from `.env`, and is reachable from this computer only. It has three accounts from the start, besides that of the administrator, which has a random password of its own too: one for migrations, one for the app without any right of its own, and one for tests. It hands on only the passwords that the database needs, and never the whole `.env`. Its project has a name of its own, made of that of the folder and 8 random hexadecimal digits. This name stands in `.env` as `COMPOSE_PROJECT_NAME`, and not in `compose.yaml`: whoever writes a new `.env` gets a new, empty database with it. Otherwise the old one would keep its old passwords, and two clones on one computer would share it. Of the name of the folder, only `a` to `z`, digits and hyphens are kept, in small letters. If it then does not begin with a letter, `app-` comes first. Otherwise two apps in folders of the same name would share their data. `migrate expand` gives the account of the app what it needs (RFC 19 rule 52).
+
+    **The account for tests** can do nothing with the data of the app. On PostgreSQL it may create databases and owns those that it made. On MariaDB it has all rights on databases whose names begin with `check_`, and on no other. Both have an empty database from the start, named like that of the app with `_test` at its end, which belongs to this account. `.env.tests.json` is the list of RFC 33 rule 1 with this one server. It has the password, so it is made with rights for its owner alone, and `.gitignore` covers it with `.env.*`.
 47. Every command, and whatever else loads the app through `loadApp` without giving it an environment, reads `.env` in the folder of the app, as far as rules 18 and 28 let it read anything from outside. Taken from it are only names that start with `APP__`, and those that a reference of a setting names. A variable that is already set wins. They go to the reader of settings as data, and never into the environment of the program or a child. Otherwise `NODE_OPTIONS` in a prepared `.env` would run code. `start` does not read the file if a variable or the file of `APP_SETTINGS_FILE` gives `core.environment` as `production`. `NODE_ENV` has no say.
+
+### An app that somebody cloned
+
+53. `env create --engine=postgres|mariadb` writes `.env` and `.env.tests.json` as `create` does, with new keys, passwords, a new port and a new name of the project. One function makes them for both commands. The engine has to be said, because only `.env` knows it. The answer says that `docker compose up` now starts a new, empty database, and that an older one of this app is still there, untouched.
+54. It never changes what is there. If one of the two names exists, also as a link, a folder or an empty file, the answer is `cli.file_exists` with this name, and neither is written. Each is opened so that it fails if the name exists. If the second cannot be written, the first is removed again. There is no option to overwrite.
+55. It writes only if Git leaves both files out, and starts no Git to find out. It reads the `.gitignore` in the folder of the app, and no other. **From the end upwards,** a line that covers the file has to come before any line with `!` that could take it back. `.env` and `/.env` cover the first one, `.env.*`, `/.env.*` and `.env.tests.json` the second, and `.env*` both. A line with `!` can take it back unless it has none of `*`, `?`, `[` and `\` and its last part is another name, such as `!.env.example`. Otherwise the answer is `cli.not_ignored`, with the lines to add at the end. In doubt it refuses: a wrong yes would publish the keys.
+56. It runs no code of the app or a plugin, starts no program, connects to nothing, and takes no value from the environment or a file. `core.environment` is always `development`. No value stands in its answer or an error. A setting that the app or a plugin needs, that has no default and that `app.config.json` does not give, is named in the answer, and stands in `.env` as a comment with its name alone. No other text of a plugin goes into the file.
 
 ### Which account, and whose app
 
@@ -226,6 +236,8 @@ packages/core/cli/src/
 | `cli.busy`                                                       | 1    | Rule 33        | Wait for the other run                                                                  |
 | `cli.table_in_use`                                               | 1    | Rule 34        | Remove the named foreign key, then run it again                                         |
 | `cli.folder_not_empty`                                           | 1    | Rule 42        | Choose another folder                                                                   |
+| `cli.file_exists`                                                | 1    | Rule 54        | Keep the file, or move it away yourself                                                 |
+| `cli.not_ignored`                                                | 1    | Rule 55        | Add the named lines at the end of `.gitignore`                                          |
 | `cli.no_app`                                                     | 2    | Rule 3         | Go into the folder of the app, or name it with `--app`                                  |
 | `cli.foreign_folder`                                             | 2    | Rules 3, 42    | Look whose folder it is, then name it with `--app`. For `create`, choose another folder |
 | `cli.internal_error`                                             | 1    | Rule 15        | Report it                                                                               |
@@ -311,3 +323,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-24, by RFC 55, rules 1 and 44: `dev`. A new app needs one command, and no longer four.
 - 2026-12-25, by RFC 63, rule 2: `key new tokens`. Its `--old-ends=now` asks a person for a yes, and takes `--target` otherwise (rule 30).
 - 2026-12-25, by RFC 35, rule 2: `workspace create`.
+- 2026-12-26, rules 2, 44 to 46 and 53 to 56: a new app comes with a test and an account for it, and `env create` for an app that somebody cloned. The name of the project stands in `.env`, so new passwords come with a new database.
