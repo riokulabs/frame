@@ -41,6 +41,8 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 5. All records that are deleted or unlinked count towards the 500 of RFC 24 rule 44. The search stops at the 501st.
 6. If one of the deleted records is locked by its state, the deletion fails with `data.locked`, which names the collection. A record that only loses its link may be locked.
 7. Deleting needs no version. One that is sent counts (RFC 24 rule 12).
+   - **In code, what the code has read counts too.** If it read the record with `get`, and somebody outside of this action changed it between that and the deletion, the answer is `data.version_conflict`, and nothing is deleted. The same holds if the code calls the action, such as `ctx.run("invoice.delete", { id })`. Changes of the action itself do not count. Code that never read the record with `get` deletes it as it is.
+   - The case: code reads an invoice, finds that it is a draft, and deletes it. In between, somebody has sent it. Without this rule the sent invoice would be gone, and nobody would have made a mistake that they could see.
 8. A record of an append-only collection goes along with `cascade`. By itself, it gives `data.append_only`.
 
    A plugin's collection may keep a record of another owner from being deleted only with the app's yes (RFC 13 rule 90). So `restrict` never surprises an app, and `data.in_use` names such a collection with its plugin, as in `csat.survey`.
@@ -261,6 +263,7 @@ Rules 16, 24, 27, 35 and 38 with two releases, of which only the newer one has t
 
 | Rules    | Test                                                                                                                                                                                                                                                                                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 7        | In code: read with `get`, changed by somebody else, deleted: refused. The same with a change of the action itself, and without `get`: deleted                                                                                                                                                                                                                 |
 | 1 to 8   | Generated models with all three kinds of `onDelete`, also in a circle and to themselves: the result equals one that is worked out by hand from the relations. A task is added while the ticket is deleted, 200 times. 501 records                                                                                                                             |
 | 9 to 15  | For each rule: with and without the right, with and without something that points there: the same answer. An action of the app that names `task` under `writes`                                                                                                                                                                                               |
 | 16 to 20 | After a deletion, every value can be found in the trash. A list, a count and the unique value know nothing of it                                                                                                                                                                                                                                              |
@@ -284,3 +287,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 - 2026-12-23, by RFC 40: `allocation.taken`, in rule 26.
 - 2026-12-23, rule 31: an entry can get more parts later.
 - 2026-12-24, by S-089: the cause `sign_up`, and an entry without `by`.
+- 2026-12-26, rule 7: in code, a record that somebody changed after the code read it is not deleted. Routes and services made it common to look at a record first and then decide.
