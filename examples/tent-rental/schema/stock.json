@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "col_stock",
+  "name": "stock",
+  "plural": "stocks",
+  "scope": "workspace",
+  "title": "name",
+  "fields": [
+    { "id": "fld_stock_name", "name": "name", "type": "string", "max": 80, "required": true, "personal": false },
+    { "id": "fld_stock_chairs", "name": "chairs", "type": "integer", "min": 0, "required": true, "personal": false }
+  ]
+}

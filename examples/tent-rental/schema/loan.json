@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "col_loan",
+  "name": "loan",
+  "plural": "loans",
+  "scope": "workspace",
+  "takes": [{ "id": "tak_loan_chairs", "thing": "stock", "of": "chairs", "amount": "chairs", "during": "period" }],
+  "fields": [
+    {
+      "id": "fld_loan_stock",
+      "name": "stock",
+      "type": "relation",
+      "target": "stock",
+      "required": true,
+      "onDelete": "restrict",
+      "personal": false
+    },
+    { "id": "fld_loan_chairs", "name": "chairs", "type": "integer", "min": 1, "required": true, "personal": false },
+    { "id": "fld_loan_period", "name": "period", "type": "period", "required": true, "personal": false }
+  ]
+}
