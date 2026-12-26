@@ -8,7 +8,7 @@ import { DatabaseError } from "../transaction/transaction.ts";
 import { type Finished, hashOf, makeTable, takeTurn, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { contractAll } from "./contract.ts";
-import { type ControlFound, elsewhereIn, lookAtControl } from "./control.ts";
+import { type ControlFound, elsewhereIn, lookAtControl, notMoved } from "./control.ts";
 import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import {
@@ -23,7 +23,7 @@ import {
 } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { madeBefore, makeMonths, makeProcedure } from "./months.ts";
-import { bringControl, untilGone } from "./move.ts";
+import { bringControl, claimControl, untilGone } from "./move.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
@@ -117,7 +117,11 @@ async function runWith(
         throw stop(before);
       }
     });
-    const found = await listOf(pool, control, engine);
+    const list = await listOf(pool, control, engine);
+    // Only `expand` gives an app many companies.
+    if (run === contractWith && list !== undefined && list.found.next !== "none") {
+      throw stop(notMoved);
+    }
     if (control !== undefined) {
       await onServer(control, engine, (query) => tryTables(query, engine));
     }
@@ -129,12 +133,10 @@ async function runWith(
     try {
       await untilStill(lease, engine, waits.quietMs, signal);
       const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work };
-      const watched = found?.next === "move" ? await untilGone(means) : new Set<string>();
-      const outcome = await run({ ...means, makesKey: control === undefined }, finished);
-      if (outcome.ok && control !== undefined && found !== undefined) {
-        await bringControl(means, { records: pool, control }, found, watched);
-      }
-      return outcome;
+      const runIt = (makesKey: boolean) => run({ ...means, makesKey }, finished);
+      return await (list === undefined
+        ? runIt(true)
+        : besideList(means, { records: pool, ...list }, () => runIt(false)));
     } finally {
       await lease.giveBack();
     }
@@ -148,8 +150,13 @@ async function runWith(
   }
 }
 
-/** Where the list of companies stands, and what has to be done for it. Stops a run that would make a second one. */
-async function listOf(pool: Pool, control: Pool | undefined, engine: Engine): Promise<ControlFound | undefined> {
+interface ControlList {
+  readonly control: Pool;
+  readonly found: ControlFound;
+}
+
+/** Of an app with many companies. Stops a run that would make a second list. */
+async function listOf(pool: Pool, control: Pool | undefined, engine: Engine): Promise<ControlList | undefined> {
   if (control === undefined) {
     const elsewhere = await onServer(pool, engine, (query) => elsewhereIn(query, engine));
     if (elsewhere !== undefined) {
@@ -161,7 +168,22 @@ async function listOf(pool: Pool, control: Pool | undefined, engine: Engine): Pr
   if ("problem" in looked) {
     throw stop(looked.problem);
   }
-  return looked.found;
+  return { control, found: looked.found };
+}
+
+/** Takes the control database first, and moves the list there once the tables beside the records are right. */
+async function besideList(
+  means: Parameters<typeof claimControl>[0],
+  { records, control, found }: ControlList & { readonly records: Pool },
+  work: () => Promise<Outcome<RunResult>>,
+): Promise<Outcome<RunResult>> {
+  const watched = found.next === "move" ? await untilGone(means) : new Set<string>();
+  await claimControl(means, control, found);
+  const outcome = await work();
+  if (outcome.ok) {
+    await bringControl(means, { records, control }, found, watched);
+  }
+  return outcome;
 }
 
 /**

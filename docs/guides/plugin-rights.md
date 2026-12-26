@@ -308,6 +308,7 @@ A plugin can bring routes, services and singletons. They stand in `contributes`,
 - **You open it, not the plugin.** A route for anybody, or one with `runsAs`, is closed until `mayOpen` says the same as the route: `"mayOpen": { "reminder": { "GET /reminders": { "from": "anyone" } } }`. The other word is `"runsAs": true`. The start and the check name each closed route and the text to write. If an update opens it further, your old yes no longer fits, and it is closed again.
 - **`roles` cannot stand there,** because a plugin does not know your roles. Write a rule around the address: `around("/reminders", { roles: ["agent"] })`.
 - **To change it,** write `replace` or `remove` for its address, as in [Write your first route](./your-first-route.md).
+- **A `load` belongs to nobody.** If you import one from a plugin and list it in a route of your own, its code reads with all rights of whoever calls your route.
 - **Its services and singletons are private.** Your code and other plugins cannot use them, also if they import them. The `create` of a singleton gets the `settings` of the plugin, and no secret of your app.
 
 A route that changes records names its `action` and what it `writes`, in the code and in the manifest. It is an action of the plugin, so all that you read above holds for it:

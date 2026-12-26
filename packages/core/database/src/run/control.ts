@@ -33,11 +33,9 @@ const nameQuestion: Readonly<Record<Engine, string>> = {
 export const nameIn = async (query: Query, engine: Engine): Promise<string> =>
   String((await query(nameQuestion[engine], [])).rows[0]?.["name"]);
 
-async function homeIn(query: Query, names: ReadonlySet<string>): Promise<Home | undefined> {
-  if (!names.has("sys_directory_home")) {
-    return undefined;
-  }
-  const [row] = (await query("SELECT directory, shared, move FROM sys_directory_home", [])).rows;
+/** With `lock`, nobody else changes it until the transaction ends. */
+export async function homeIn(query: Query, lock = ""): Promise<Home | undefined> {
+  const [row] = (await query(`SELECT directory, shared, move FROM sys_directory_home${lock}`, [])).rows;
   return row === undefined
     ? undefined
     : {
@@ -77,10 +75,12 @@ export async function elsewhereIn(query: Query, engine: Engine): Promise<Migrati
   if (!names.has("sys_directory")) {
     return undefined;
   }
+  // In this order: another process can make the one company in between, and saves both rows at once. Asked the other way
+  // round, its row beside the records would be there without a list.
+  const hasOne = await hasCompanies(query, engine, names);
   const { rows } = await query("SELECT name FROM sys_directory LIMIT 2", []);
   const [only] = rows;
-  const isElsewhere =
-    only === undefined ? await hasCompanies(query, engine, names) : rows.length > 1 || only["name"] !== "default";
+  const isElsewhere = only === undefined ? hasOne : rows.length > 1 || only["name"] !== "default";
   return isElsewhere ? listElsewhere : undefined;
 }
 
@@ -92,15 +92,23 @@ export interface ControlFound {
 }
 type Looked = { readonly found: ControlFound } | { readonly problem: MigrationProblem };
 
-/** Changes nothing. `records` is the database with the records. */
+/**
+ * Changes nothing. `records` is the database with the records. It asks two servers one after the other, and a run can end
+ * the move in between. So what looks wrong is looked at once more.
+ */
 export async function lookAtControl(records: ServerAccess, control: ServerAccess): Promise<Looked> {
+  const looked = await lookOnce(records, control);
+  return "problem" in looked ? lookOnce(records, control) : looked;
+}
+
+async function lookOnce(records: ServerAccess, control: ServerAccess): Promise<Looked> {
   const { engine } = records;
   const here = await onServer(records.pool, engine, async (query) => {
     const names = await namesOnServer(query, engine);
     return {
       name: await nameIn(query, engine),
+      hasCompanies: await hasCompanies(query, engine, names), // Before the list, as above.
       hasOld: await hasOldRows(query, engine, names),
-      hasCompanies: await hasCompanies(query, engine, names),
     };
   });
   return onServer(control.pool, engine, async (query): Promise<Looked> => {
@@ -109,16 +117,33 @@ export async function lookAtControl(records: ServerAccess, control: ServerAccess
       return { problem: before };
     }
     const names = await namesOnServer(query, engine);
-    const [name, home] = [await nameIn(query, engine), await homeIn(query, names)];
+    const [name, home] = [
+      await nameIn(query, engine),
+      names.has("sys_directory_home") ? await homeIn(query) : undefined,
+    ];
     const problem = home === undefined ? withoutHome(engine, names, here) : withHome(home, name, here);
     if (problem !== undefined) {
       return { problem };
     }
-    const next =
-      home?.move === "done" ? "none" : here.hasOld ? "move" : home === undefined ? ("new" as const) : "finish";
-    return { found: { next, control: name, records: here.name } };
+    return { found: { next: nextOf(home, here.hasOld), control: name, records: here.name } };
   });
 }
+function nextOf(home: Home | undefined, hasOld: boolean): ControlFound["next"] {
+  if (home?.move === "done") {
+    return "none";
+  }
+  if (hasOld) {
+    return "move";
+  }
+  return home === undefined ? "new" : "finish";
+}
+/** For whoever only uses the list, and does not make it. */
+export const notMoved: MigrationProblem = {
+  code: "migration.not_applied",
+  message: "The control database does not have the list of workspaces yet.",
+  where: [{ place: 'settings["core"]["controlDatabaseName"]' }],
+  fix: "Expand the database first.",
+};
 type Here = { readonly name: string; readonly hasOld: boolean; readonly hasCompanies: boolean };
 
 /** What a run leaves when it was killed while it tried what its account may do, and the mark of a database for a test. */
@@ -142,7 +167,8 @@ function withoutHome(engine: Engine, names: ReadonlySet<string>, here: Here): Mi
 const wrongControl =
   "The control database is empty, but this app has workspaces, and their list is not beside the records any more.";
 const rightControl = 'write the name of the database that has the list in "controlDatabaseName". Nothing was changed.';
-function withHome(home: Home, name: string, here: Here): MigrationProblem | undefined {
+/** `name` is that of the control database now, and `here` tells of the database with the records. */
+export function withHome(home: Home, name: string, here: Pick<Here, "name" | "hasOld">): MigrationProblem | undefined {
   // Under another name it is a copy, or it was renamed. It goes on: no other app has this one.
   if (home.directory === name && home.shared !== here.name) {
     return {
@@ -183,14 +209,7 @@ export async function listFits(
     if ("problem" in looked) {
       return looked.problem;
     }
-    return looked.found.next === "none"
-      ? undefined
-      : {
-          code: "migration.not_applied",
-          message: "The control database does not have the list of workspaces yet.",
-          where: [{ place: 'settings["core"]["controlDatabaseName"]' }],
-          fix: "Expand the database first.",
-        };
+    return looked.found.next === "none" ? undefined : notMoved;
   } finally {
     await pool.close();
   }

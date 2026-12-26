@@ -236,7 +236,8 @@ test("(S) the code of a route gets only what reads, and cannot lock a record", a
   const reading = route("GET /reading", {
     async handle({ data }) {
       const project = (data as unknown as { project: { get(id: string, options: object): unknown } }).project;
-      await project.get("1", { select: ["name"], lock: true });
+      await assert.rejects(async () => project.get("1", { lock: true }), /can lock a record/u);
+      await project.get("1", { select: ["name"] });
       return Object.keys(project).sort();
     },
   });
