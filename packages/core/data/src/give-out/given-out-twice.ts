@@ -46,8 +46,12 @@ export async function givenOutTwice(
       isNew: fresh.some((one) => one.take === take),
     })),
   );
-  // Before its link is there, an entry takes nothing.
-  const there = all.filter(({ collection, take }) => columnOf(tables, collection, take.thing) !== undefined);
+  // A collection that this migration makes has no table and no records yet. And before its link is there, an entry takes nothing.
+  const there = all.filter(
+    ({ collection, take }) =>
+      tables.some((table) => isSame(table.collection, collection)) &&
+      columnOf(tables, collection, take.thing) !== undefined,
+  );
   const records = new Set<string>();
   for (const [things, own] of Map.groupBy(there, (entry) => targetOf(model, entry))) {
     if (!own.some(({ isNew }) => isNew)) {

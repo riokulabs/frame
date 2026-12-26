@@ -110,7 +110,9 @@ test(`${engine}: a field that comes with the entry counts with the value that ea
       ...{ ...one, fields: one.fields.filter(({ name }) => !gone.has(name)) },
     })),
   };
-  const { add, others: database, tables } = await bookings(t, before);
+  const { add, others: database, tables: all } = await bookings(t, before);
+  // The migration makes this collection too, and it takes chairs of the same pools.
+  const tables = all.filter(({ collection }) => collection.id !== "col_visit");
   const loans = [1, 2, 3].map((id) => ({
     ...{ collection: "loan", id: idOf(10 + id), values: { pool: idOf(1), period: hours(8, 10) } },
   }));
@@ -119,7 +121,10 @@ test(`${engine}: a field that comes with the entry counts with the value that ea
     givenOutTwice(
       { database, model, tables },
       {
-        ...{ workspaceId: acme, entries: [{ collection: app("col_loan"), entry: "tak_pool" }] },
+        ...{
+          workspaceId: acme,
+          entries: ["col_loan", "col_visit"].map((id) => ({ collection: app(id), entry: "tak_pool" })),
+        },
         fills: [
           { collection: app("col_pool"), field: app("fld_size"), value: 10 },
           { collection: app("col_loan"), field: app("fld_chairs"), value: chairs },
