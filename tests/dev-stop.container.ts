@@ -50,7 +50,9 @@ test("(S) nothing stays behind, however and whenever it is stopped", inTime, asy
   dev.text = "";
   dev.again();
   await dev.runs();
-  assert.equal(dev.sockets().length, 1);
+  // Its own one, and that at which its app gives its state. The one that was left is gone.
+  const ofDev = dev.sockets().filter((name) => name.startsWith("dev-"));
+  assert.deepEqual([ofDev.length, dev.sockets().length], [1, 2]);
   dev.signal("SIGTERM");
   assert.equal(await dev.ended(), 0);
 });

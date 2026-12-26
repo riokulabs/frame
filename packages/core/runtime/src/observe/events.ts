@@ -95,6 +95,8 @@ export const events = {
   "app.release_too_old": { level: "error" },
   /** The app was switched to many companies while this server was silent, so it stops. */
   "app.list_elsewhere": { level: "error" },
+  /** Nobody can ask this process for its state, because its socket in `.run` could not be made. */
+  "state.no_socket": { level: "warn" },
   /** Somebody recorded what nobody had stated. */
   "log.unknown_event": { level: "warn" },
 } as const satisfies Readonly<Record<string, LogEvent>>;

@@ -7,6 +7,7 @@ import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
+import { openStateSocket, type StateSocket, usualStateOptions, type WatchedState, watchState } from "../state/state.ts";
 import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime } from "./open.ts";
 import { appKeysOf } from "./page-key.ts";
 import { releaseOf } from "./release.ts";
@@ -22,6 +23,8 @@ export interface LifeOptions {
   readonly reporterFor: (prepared: PreparedApp) => Reporter | Promise<Reporter>;
   /** Then the app answers that it is not ready while its plugins start. Otherwise nobody reaches it before `listen`. */
   readonly listensFirst: boolean;
+  /** Whether `state` can ask it, while it runs. */
+  readonly tellsState?: boolean;
   /** Only for tests: who asks without the cookie of a sign-in. */
   readonly whoAsks?: WhoAsks | undefined;
   /** For an app that takes the place of another one, or that somebody works on at this moment. */
@@ -67,6 +70,11 @@ const renamedControl = ({ before, now }: RenamedControl): Warning => ({
   fix: "nothing, if it was renamed. If it is a copy, it has the accounts and passwords of the day on which it was made: name the real one.",
 });
 
+interface Telling {
+  readonly watched: WatchedState;
+  readonly socket: StateSocket | undefined;
+}
+
 let lastLoading: Promise<unknown> = Promise.resolve();
 /**
  * The loader finds out whose code threw by what is loading at that moment, and it can do that for one app at a time only.
@@ -93,6 +101,8 @@ export class AppLife {
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
   #run: AppRun | undefined;
+  /** From the moment that the app runs. */
+  #telling: Promise<Telling> | undefined;
   #finished: Promise<readonly LifeProblem[]> | undefined;
 
   constructor(folder: string, options: LifeOptions) {
@@ -198,7 +208,8 @@ export class AppLife {
     return this.#options.listensFirst ? this.listen() : undefined;
   }
 
-  async #startPlugins({ app }: PreparedApp, reporter: Reporter): Promise<StartOutcome> {
+  async #startPlugins(prepared: PreparedApp, reporter: Reporter): Promise<StartOutcome> {
+    const { app } = prepared;
     const { server } = this.#started();
     // Jobs have the same time as requests, and the plugins stop after both: a job can use every one of them.
     this.#run = startApp(app, {}, async (how) => {
@@ -210,12 +221,34 @@ export class AppLife {
         this.startJobs(); // Their code may use every plugin.
       }
       server.running();
+      if (this.#options.tellsState && !this.#isStopping) {
+        this.#telling = this.#tellState(prepared, reporter);
+        await this.#telling; // Whoever reads that the app runs can ask for its state.
+      }
       reporter.running(server);
       return { state: "running" };
     }
     this.#stopTime.begin();
     const problems = await this.finish();
     return problems.length === 0 ? { state: "stopped" } : failed(problems);
+  }
+
+  async #tellState({ app, history }: PreparedApp, reporter: Reporter): Promise<Telling> {
+    const { release } = await releaseOf(this.#folder, app.mode.mode);
+    const open = this.#database;
+    const databases = open && {
+      ...{ database: open.database, history },
+      ...(open.control !== open.database && { control: open.control }),
+    };
+    const watched = watchState(
+      { release, ...(databases && { databases }), log: { state: () => reporter.logState() } },
+      { ...usualStateOptions, ...(open && { lastSign: () => open.signs.lastAt }) },
+    );
+    const socket = await openStateSocket(this.#folder, watched.ask);
+    if (socket === undefined) {
+      reporter.noStateSocket();
+    }
+    return { watched, socket };
   }
 
   /** The database was changed for a newer release while this one was running, or its list of companies has moved. */
@@ -317,6 +350,9 @@ export class AppLife {
 
   async #leave(): Promise<void> {
     this.#server?.end();
+    const telling = await this.#telling?.catch(() => undefined);
+    await telling?.socket?.close();
+    await telling?.watched.stop(); // Before the database is closed.
     await (this.#database && this.#stopTime.close(this.#database));
     this.#stopTime.finish();
     await this.#reporter?.end();

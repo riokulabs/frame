@@ -106,7 +106,7 @@ test(`${engine}: RFC 20 rule 45: the database is open until the last plugin has 
   const { seen, changes, port } = await watched(t, server);
   const { status, stdout, stderr } = await run(app, { port, name: await databaseFor(t, app) });
   assert.deepEqual([status, listening(stdout).rest, stderr], [0, "started\nhelpdesk is running\nstopped\n", ""]);
-  assert.deepEqual(seen, { opened: 2, open: 0, goodbyes: 2 }); // One of them makes the workspace.
+  assert.deepEqual(seen, { opened: 3, open: 0, goodbyes: 3 }); // One of them makes the workspace, and one looks how the app is.
   // It says that it uses this release, takes old rows away, makes the workspace, and withdraws its own row at the end.
   assert.deepEqual(changes(), [
     ...[
@@ -130,7 +130,8 @@ test(`${engine}: RFC 20 rule 45: it is also closed after a plugin that failed, a
     const { status, stderr } = await run(app, { port, name: await databaseFor(t, app) });
     assert.ok(stderr.startsWith(`error ${code}\n`), stderr);
     assert.equal(status, 1);
-    assert.deepEqual(seen, { opened: 2, open: 0, goodbyes: 2 }, code);
+    const count = code === "app.uncaught_error" ? 3 : 2; // Only an app that ran looks how it is.
+    assert.deepEqual(seen, { opened: count, open: 0, goodbyes: count }, code);
   }
 });
 
@@ -208,6 +209,7 @@ test(`${engine}: S-014.2 the app comes first, then its database, then the migrat
     "warning security.key_not_kept",
     "waiting database.unavailable",
     "waiting migration.not_applied",
+    "warning state.no_socket",
   ]);
   assert.deepEqual([status, plainStart(stdout)], [0, `started\n${isRunning}`]);
 });

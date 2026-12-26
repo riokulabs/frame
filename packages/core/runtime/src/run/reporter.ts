@@ -112,6 +112,10 @@ export interface Reporter extends JobReporter {
   running(server: HttpServer): void;
   /** Somebody may ask now. Called for each request that a program hands in. */
   answering(server: HttpServer): void;
+  /** Whether the log arrives, for the state of the app. */
+  logState(): ReturnType<Log["state"]>;
+  /** Nobody can ask this process for its state. */
+  noStateSocket(): void;
   /** Waits until the log is written. */
   end(): Promise<void>;
 }
@@ -217,6 +221,15 @@ function keysFailureInWords(code: string): string {
   return inWords({ code: "database.keys_not_read", message, where: ['settings["core"]'], fix });
 }
 const damagedKeyEntry = (key: string) => ({ values: { key } });
+
+const noStateSocketInWords = (): string =>
+  warningInWords({
+    code: "state.no_socket",
+    message:
+      'The command "state" cannot ask this process, because its socket in .run could not be made. The app runs all the same.',
+    where: [".run"],
+    fix: "let the app write to .run in its folder, as a folder of its own and no link. A path of more than 100 bytes is too long.",
+  });
 
 function runsOnInWords({ route, plugin }: RunsOn): string {
   const whose = route === undefined ? `the plugin ${plugin}` : `the route ${route}`;
@@ -534,6 +547,19 @@ export class TerminalReporter implements Reporter {
 
   answering(): void {}
 
+  /** In development there is no log that somebody could miss. */
+  logState(): ReturnType<Log["state"]> {
+    return this.#log?.state() ?? { isClosed: false, dropped: 0 };
+  }
+
+  noStateSocket(): void {
+    if (this.#log === undefined) {
+      this.#errors.write(noStateSocketInWords());
+    } else {
+      this.#log.add("state.no_socket");
+    }
+  }
+
   mail(text: string): void {
     this.#errors.write(text);
   }
@@ -806,6 +832,13 @@ export class ProgramReporter implements Reporter {
   mail(text: string): void {
     this.#errors.write(text);
   }
+
+  logState(): ReturnType<Log["state"]> {
+    return this.#log.state();
+  }
+
+  /** No program that opened the app gets a socket. */
+  noStateSocket(): void {}
 
   async end(): Promise<void> {
     this.#ended ??= Promise.all([this.#log.end(), this.#errors.end()]);

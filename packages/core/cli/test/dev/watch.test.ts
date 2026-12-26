@@ -170,3 +170,16 @@ test("RFC 55 rule 3: of two that begin at the same moment, one goes on, and one 
   }
   assert.deepEqual(readdirSync(join(folder, ".run")), [".gitignore"]);
 });
+
+test("what a running app keeps in .run is no change of the app, so it does not start again because of it", async (t) => {
+  const { folder, write } = folderWith(t);
+  const files = new AppFiles(folder, undefined);
+  const before = await files.look();
+  write(".run/0a1b2c3d.sock");
+  write(".run/state.json");
+  assert.deepEqual(await files.look(), before);
+  assert.deepEqual(
+    [files.isWorthLook(folder, "rename", ".run"), files.folders.includes(join(folder, ".run"))],
+    [false, false],
+  );
+});
