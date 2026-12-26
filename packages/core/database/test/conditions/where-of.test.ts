@@ -18,15 +18,46 @@ test("RFC 21 rules 20 and 27: each comparison and its opposite, with the value a
     notIn: [label("notIn", ["x", "y"]), '"t"."label" not in ($2, $3)', "`t`.`label` not in (?, ?)", "x", "y"],
     contains: [label("contains", "x"), '"t"."label" like $2', "`t`.`label` like ?", "%x%"],
     notContains: [label("notContains", "x"), '"t"."label" not like $2', "`t`.`label` not like ?", "%x%"],
-    startsWith: [label("startsWith", "x"), '"t"."label" like $2', "`t`.`label` like ?", "x%"],
-    notStartsWith: [label("notStartsWith", "x"), '"t"."label" not like $2', "`t`.`label` not like ?", "x%"],
+    startsWith: [
+      label("startsWith", "x"),
+      '("t"."label" >= $2 and "t"."label" < $3)',
+      "(`t`.`label` >= ? and `t`.`label` < ?)",
+      ...["x", "y"],
+    ],
+    notStartsWith: [
+      label("notStartsWith", "x"),
+      '("t"."label" < $2 or "t"."label" >= $3)',
+      "(`t`.`label` < ? or `t`.`label` >= ?)",
+      ...["x", "y"],
+    ],
   });
 });
 
 test("RFC 21 rule 30: %, _ and \\ in a value stand for themselves", () => {
   check({
     contains: [label("contains", "5%_a\\"), '"t"."label" like $2', "`t`.`label` like ?", "%5\\%\\_a\\\\%"],
-    startsWith: [label("startsWith", "\\%"), '"t"."label" like $2', "`t`.`label` like ?", "\\\\\\%%"],
+  });
+});
+
+test("a text that begins with another stands before the first one behind it, also at the ends of Unicode", () => {
+  const outside = ['("t"."label" < $2 or "t"."label" >= $3)', "(`t`.`label` < ? or `t`.`label` >= ?)"] as const;
+  const inside = ['("t"."label" >= $2 and "t"."label" < $3)', "(`t`.`label` >= ? and `t`.`label` < ?)"] as const;
+  for (const [text, end] of [
+    ["\\%", "\\&"],
+    ["b\ud7ff", "b\ue000"],
+    ["b\uffff", "b\u{10000}"],
+    ["b\u{1f600}", "b\u{1f601}"],
+    ["b\u{10ffff}\u{10ffff}", "c"],
+  ] as const) {
+    check({
+      startsWith: [label("startsWith", text), ...inside, text, end],
+      notStartsWith: [label("notStartsWith", text), ...outside, text, end],
+    });
+  }
+  const last = "\u{10ffff}";
+  check({
+    startsWith: [label("startsWith", last), '"t"."label" >= $2', "`t`.`label` >= ?", last],
+    notStartsWith: [label("notStartsWith", last), '"t"."label" < $2', "`t`.`label` < ?", last],
   });
 });
 
