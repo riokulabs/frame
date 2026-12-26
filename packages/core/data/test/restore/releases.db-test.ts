@@ -16,6 +16,9 @@ const price = { ...text("price"), type: "money" } as Field;
 const [each = []] = desk.collections.filter(({ name }) => name === "sample").map(({ fields }) => fields);
 const later = [code, price, ...each];
 const [model, newer] = [modelOf({ ticket: [text("title")] }), modelOf({ ticket: [text("title"), ...later] })];
+/** Those below a ticket go and come with it. */
+const ofTree = [text("title"), link("parent", "ticket", "cascade")];
+const [tree, newerTree] = [modelOf({ ticket: ofTree }), modelOf({ ticket: [...ofTree, ...later] })];
 const moment = "2026-12-24T08:00:00.120Z";
 const ofEach = {
   ...{ body: "long", count: 3, large: "9007199254740993", rate: "1.50", share: 0.5, urgent: false, day: "2026-12-24" },
@@ -64,16 +67,16 @@ test(`${engine}: (S) S-049.3: what an older server deleted comes back whole, but
 });
 
 test(`${engine}: (S) S-049.3: a value of a disabled plugin goes back into its column, but not if it is taken by now`, async (t) => {
-  const { add, act, rows, others, tables, allTables } = await actingFor(t, { model, newer, own });
+  const { add, act, rows, others, tables, allTables } = await actingFor(t, { model: tree, newer: newerTree, own });
   const hiddenFields = later.map((field): HiddenField => ({ collection: { owner: "app", id: "col_ticket" }, field }));
   const past: StoredPast = {
     finished: [
-      { migration: { model: newer, hidden: [], changes: [] } },
-      { migration: { model, hidden: [], hiddenFields, changes: [] } },
+      { migration: { model: newerTree, hidden: [], changes: [] } },
+      { migration: { model: tree, hidden: [], hiddenFields, changes: [] } },
     ],
     tables: allTables,
   };
-  const now = releaseOn({ model, own, database: others, tables, past, from: 800_000 });
+  const now = releaseOn({ model: tree, own, database: others, tables, past, from: 800_000 });
   await add(acme, [ticket(first, "T1"), ticket(second, "T2")]);
   for (const id of [first, second]) {
     await act(all, "ticket.delete", (data) => data("ticket").delete(id));
@@ -91,11 +94,30 @@ test(`${engine}: (S) S-049.3: a value of a disabled plugin goes back into its co
       [third, "T2", 5],
     ],
   );
+  // Of two that come back together, only the one whose value is taken loses it.
+  const [top, free, taken, other] = [4, 5, 6, 7].map(idOf) as [string, string, string, string];
+  const below = (id: string, value: string) => {
+    const { values, ...rest } = ticket(id, value);
+    return { ...rest, values: { ...values, parent: top } };
+  };
+  await add(acme, [ticket(top, "T4"), below(free, "T5"), below(taken, "T6")]);
+  await act(all, "ticket.delete", (data) => data("ticket").delete(top));
+  await add(acme, [ticket(other, "T6")]);
+  await now.restore(all, "ticket", top);
+  assert.deepEqual(
+    (await rows(acme))["ticket"]?.slice(3).map((row) => [row["id"], row["parent_id"], row["code"]]),
+    [
+      [top, null, "T4"],
+      [free, top, "T5"],
+      [taken, top, null],
+      [other, null, "T6"],
+    ],
+  );
   // Nobody hears of these fields, also not in the history.
   const entries = ((await rows(acme))["sys_change"] ?? []).filter(({ kind }) => kind === "restore");
   assert.deepEqual(
-    entries.map(({ fields }) => Object.keys(Object(fields))),
-    [[], []],
+    entries.map(({ fields: named }) => Object.keys(Object(named))),
+    [[], [], [], [], []],
   );
 });
 

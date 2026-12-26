@@ -13,12 +13,23 @@ interface OfRecord {
   readonly filled: readonly Text[];
 }
 
-/** `filled` has every field. The row is there also if all texts are empty (rule 14). */
-export async function addFolds(session: Session, tables: readonly Table[], { collection, id, filled }: OfRecord) {
+/**
+ * `filled` has the same fields for each of them, and all that have a value. The row is there also if all texts are empty
+ * (rule 14).
+ */
+export async function addFolds(
+  session: Session,
+  tables: readonly Table[],
+  collection: Collection,
+  records: readonly Omit<OfRecord, "collection">[],
+) {
   const folds = foldsOf(tables, collection);
   if (folds !== undefined) {
-    const own = { workspace_id: session.workspaceId, id, ...columnsOf(folds, filled.flatMap(folded)) };
-    await session.run(session.build.insertInto(folds.name).values(own));
+    const rows = records.map(({ id, filled }) => ({
+      ...{ workspace_id: session.workspaceId, id },
+      ...columnsOf(folds, filled.flatMap(folded)),
+    }));
+    await session.run(session.build.insertInto(folds.name).values(rows));
   }
 }
 
@@ -49,7 +60,7 @@ export async function changeAllFolds(
   for (const id of ids.filter((one) => !there.has(one))) {
     // An older release made the record, and the migration has not come to it yet (rule 15).
     const all = await textsOf(session, tables, { collection, id });
-    await addFolds(session, tables, { collection, id, filled: all });
+    await addFolds(session, tables, collection, [{ id, filled: all }]);
   }
 }
 

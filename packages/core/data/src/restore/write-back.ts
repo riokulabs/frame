@@ -13,7 +13,7 @@ import {
   type NextRecord,
   type Restoring,
   tableIn,
-  writeRow,
+  writeRows,
 } from "../save/save.ts";
 import type { Trashed } from "./from-trash.ts";
 
@@ -113,7 +113,10 @@ async function mayRead(restoring: Restoring, bearers: readonly Principal[], reco
   return decide({ rule, reading: "new record", record: loaded, after: "no change", fields: [field] }).ok;
 }
 
-/** In the opposite order of a deletion: what a record points to is there first. In a circle, one link is filled last. */
+/**
+ * In the opposite order of a deletion: what a record points to is there first. In a circle, one link is filled last. A record
+ * that points only to itself needs none for that: its link is right as soon as its row is there.
+ */
 export async function writeBack({ session, tables, past }: Restoring, all: readonly Fitted[]): Promise<void> {
   const { build, workspaceId } = session;
   const { loosened, steps } = orderOf(
@@ -122,27 +125,45 @@ export async function writeBack({ session, tables, past }: Restoring, all: reado
       values: new Map(record.filled.map(({ field, value }) => [field, value as Json])),
     })),
   );
-  const isLate = (id: string, field: Field) => loosened.some((one) => one.id === id && one.field === field);
+  const late = loosened.flatMap((one) => {
+    const target = all
+      .find(({ record }) => record.id === one.id)
+      ?.record.filled.find(({ field }) => field === one.field);
+    return target?.value === one.id ? [] : [{ ...one, target: target?.value }];
+  });
+  const isLate = (id: string, field: Field) => late.some((one) => one.id === id && one.field === field);
   const entries = build.updateTable("sys_record").set({ state: "live" }).where("workspace_id", "=", workspaceId);
   const ids = all.map(({ record }) => record.id);
   await session.run(entries.where("id", "in", ids));
-  for (const { id, record, hidden } of steps.toReversed().flat()) {
-    const filled = record.filled.map((one) => (isLate(id, one.field) ? { ...one, value: null } : one));
-    const wide = past?.tables ?? tables;
-    const left = await withoutTaken(session, tableIn(wide, record.collection), hidden);
-    await writeRow(session, wide, { ...record, filled: [...filled, ...left] }).catch((error: unknown) => {
-      const isOfHidden =
-        left.length > 0 && isConflict(error) && !filled.some(({ name }) => error.fields.includes(name));
+  const wide = past?.tables ?? tables;
+  for (const [collection, own] of steps
+    .toReversed()
+    .flatMap((step) => [...Map.groupBy(step, (one) => one.collection)])) {
+    const left = await withoutTaken(
+      session,
+      tableIn(wide, collection),
+      own.map(({ hidden }) => hidden),
+    );
+    const records = own.map(({ id, record }, index) => ({
+      ...record,
+      filled: [
+        ...record.filled.map((one) => (isLate(id, one.field) ? { ...one, value: null } : one)),
+        ...(left[index] ?? []),
+      ],
+    }));
+    await writeRows(session, wide, records).catch((error: unknown) => {
+      const isShown = own.some(({ record }) =>
+        record.filled.some(({ name }) => isConflict(error) && error.fields.includes(name)),
+      );
       // Somebody took it a moment ago. The next time it is left out, and nobody hears of the field.
-      throw isOfHidden ? tryAgain() : error;
+      throw isConflict(error) && !isShown && left.some((one) => one.length > 0) ? tryAgain() : error;
     });
   }
-  for (const { collection, id, field } of loosened) {
+  for (const { collection, id, field, target } of late) {
     const table = tableIn(tables, collection);
     const [column] = columnsFor(table, field);
-    const value = all.find(({ record }) => record.id === id)?.record.filled.find((one) => one.field === field)?.value;
     if (column !== undefined) {
-      const change = build.updateTable(table.name).set({ [column.name]: value });
+      const change = build.updateTable(table.name).set({ [column.name]: target });
       await session.run(change.where("workspace_id", "=", workspaceId).where("id", "=", id));
     }
   }
@@ -150,26 +171,39 @@ export async function writeBack({ session, tables, past }: Restoring, all: reado
 
 const isConflict = (error: unknown): error is DataError => error instanceof DataError && error.code === "data.conflict";
 
-/** Nobody could repair a hidden value, so one that has to be unique and is taken by now is left out. */
+/**
+ * Nobody could repair a hidden value, so one that has to be unique and is taken by now is left out. As long as none is, each
+ * field is asked for once, however many records there are.
+ */
 async function withoutTaken(
-  { build, rows, workspaceId }: Session,
+  session: Session,
   table: Table,
-  hidden: NextRecord["filled"],
-): Promise<NextRecord["filled"]> {
-  const free: Filled[] = [];
-  for (const one of hidden) {
-    const [column] = Object.entries(columnsOf(table, [one]));
-    const isUnique = "unique" in one.field && one.field.unique === true && one.value !== null;
-    if (isUnique && column !== undefined) {
-      const [name, value] = column;
-      const query = build.selectFrom(table.name).select("id").where("workspace_id", "=", workspaceId);
-      const taken = await rows(query.where(name, "=", value).limit(1), { id: "id" });
-      free.push(...(taken.length === 0 ? [one] : []));
-    } else {
-      free.push(one);
+  all: readonly NextRecord["filled"][],
+): Promise<readonly NextRecord["filled"][]> {
+  const unique = all.flat().filter(({ field, value }) => "unique" in field && field.unique === true && value !== null);
+  const taken = new Set<Filled>();
+  for (const alike of Map.groupBy(unique, ({ field }) => field).values()) {
+    if (await isAnyTaken(session, table, alike)) {
+      for (const one of alike) {
+        if (alike.length === 1 || (await isAnyTaken(session, table, [one]))) {
+          taken.add(one);
+        }
+      }
     }
   }
-  return free;
+  return all.map((own) => own.filter((one) => !taken.has(one)));
+}
+
+/** All of them are values of one field. */
+async function isAnyTaken({ build, rows, workspaceId }: Session, table: Table, alike: readonly Filled[]) {
+  const columns = alike.flatMap((one) => Object.entries(columnsOf(table, [one])).slice(0, 1));
+  const [name] = columns[0] ?? [];
+  if (name === undefined) {
+    return false;
+  }
+  const values = columns.map(([, value]) => value);
+  const query = build.selectFrom(table.name).select("id").where("workspace_id", "=", workspaceId);
+  return (await rows(query.where(name, "in", values).limit(1), { id: "id" })).length > 0;
 }
 
 /** The records have left the trash, and so have the links that they lost. */
