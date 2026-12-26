@@ -5,7 +5,7 @@ import { limitOf, networkOf, tryOnce } from "./limits.ts";
 import { newLink } from "./new-link.ts";
 import { type AccountMail, addressOf, failed, limited, mostMails, type Outcome, wrongAddress } from "./outcome.ts";
 import type { AccountOptions, From } from "./sign-in.ts";
-import { askProvider, endingOlder, type SignedIn } from "./store.ts";
+import { askProvider, type SignedIn, savingSignIn } from "./store.ts";
 
 /**
  * For a taken address, there is a link too, and nobody gets it. At the limit of the address nothing is written, so the
@@ -41,7 +41,7 @@ const taken = new Error("This address has a user.");
 
 /** `link` is one of the kind `sign-up`, and `password` fits. */
 export async function finishSignUp(
-  { tables, check, keys }: AccountOptions,
+  { tables, comingIn, check, keys }: AccountOptions,
   link: string,
   password: string,
   older: string | undefined,
@@ -60,7 +60,7 @@ export async function finishSignUp(
           await rows.setPassword(user, given);
           hash = given;
         },
-        addSignIn: endingOlder(rows, older),
+        addSignIn: savingSignIn(rows, older, comingIn),
         addUser: (given: string) => rows.addUser(given).catch(isTaken),
       };
       const signedIn = await askProvider(own, (store) => check.signUp({ store, address, password }));

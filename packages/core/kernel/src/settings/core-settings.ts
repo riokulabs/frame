@@ -99,6 +99,8 @@ const properties: Statement["properties"] = {
   workspaceHeader: { type: "boolean", default: false },
   requestsAtOnce: { type: "integer", minimum: 10, maximum: 100_000, default: 1000 },
   signUp: { type: "boolean", default: false },
+  /** The role of whoever signs in and was never a member (RFC 45 rules 42 and 43). Absent: signing in makes no member. */
+  signUpRole: text,
   failuresPerNetwork: { type: "integer", minimum: 1, maximum: 100_000, default: 100 },
   signUpsPerNetwork: { type: "integer", minimum: 1, maximum: 100_000, default: 5 },
 };

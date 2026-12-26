@@ -42,7 +42,7 @@ export interface CommitHead {
   /** Gives the same IDs in the same order in each try. */
   readonly newId: () => string;
   readonly action: string;
-  readonly cause: "request" | "job" | "import" | "command" | "migration";
+  readonly cause: "request" | "job" | "import" | "command" | "migration" | "sign_up";
   /** RFC 23 rule 36. */
   readonly caller: string;
   /** The person, also when an agent acts. */

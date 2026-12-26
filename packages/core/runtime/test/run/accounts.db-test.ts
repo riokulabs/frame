@@ -253,6 +253,41 @@ test("(S) without core.signUp nobody can sign up, and a link that was sent befor
   assert.equal(closed.output.stderr, window); // No mail.
 });
 
+test("(S) with core.signUpRole, whoever signs in from then on is a member, and the request alone makes nobody one", async (t) => {
+  const place = await placeFor(t, await appOf());
+  const { port } = place;
+  const first = await started(t, place);
+  const old = await browserAt(port, first);
+  await signedUp(old, first, ana, ofAna);
+  await first.stop();
+
+  const app = await started(t, place, { ...signUpOn, APP__CORE__SIGN_UP_ROLE: "agent" });
+  const again = await browserAt(port, app, old.cookies);
+  assert.deepEqual(await again.post(door), known, "with the sign-in from before");
+  assert.equal((await again.post("/.auth/sign-in", { address: ana, password: ofAna }))[0], 200);
+  assert.equal((await again.post(door))[0], 201);
+
+  const browser = await browserAt(port, app);
+  const link = await codeFor(browser, app, ben);
+  // Nobody chooses the role or the company.
+  for (const more of [{ role: "owner" }, { roles: ["owner"] }, { workspace: "acme" }]) {
+    const body = { link, password: ofBen, ...more };
+    assert.deepEqual((await browser.post("/.auth/finish", body))[1], "input.invalid", JSON.stringify(more));
+  }
+  assert.deepEqual(await browser.post(door), unknown);
+  assert.equal((await browser.post("/.auth/finish", { link, password: ofBen }))[0], 200);
+  assert.equal((await browser.post(door))[0], 201);
+  await app.stop();
+
+  // Who came in stays, also without the setting. And without core.signUp a stranger still cannot sign up.
+  const closed = await started(t, place, { APP__CORE__SIGN_UP_ROLE: "agent" });
+  const later = await browserAt(port, closed, browser.cookies);
+  assert.deepEqual(await later.post("/.auth/sign-up", { address: "eve@example.com" }), [403, "access.denied"]);
+  await closed.stop();
+  const without = await started(t, place, {});
+  assert.equal((await (await browserAt(port, without, browser.cookies)).post(door))[0], 201);
+});
+
 test("while the database is away everybody is told to try again, and the same cookie counts when it is back", async (t) => {
   const place = await placeFor(t, await appOf());
   const app = await started(t, place);
