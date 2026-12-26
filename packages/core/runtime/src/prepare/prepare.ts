@@ -12,7 +12,7 @@ import {
   loadApp,
   type PreparedEntries,
 } from "@unpublished/kernel";
-import { secretNamedBy } from "@unpublished/routes";
+import { routeKind, secretNamedBy } from "@unpublished/routes";
 import { accessOf, rolesIn } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { codeRoundsIn } from "./code-rounds.ts";
@@ -168,7 +168,10 @@ export async function prepareApp(
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
     ...{ entries: access.entries, notes: access.notes, secrets },
     roles: rolesIn(own.code.entries),
-    rounds: codeRoundsIn([...own.code.entries, ...loaded.app.plugins.flatMap(({ entries }) => entries)]),
+    rounds: codeRoundsIn(access.entries.of(routeKind).routes, [
+      ...own.code.entries,
+      ...loaded.app.plugins.flatMap(({ entries }) => entries),
+    ]),
     ...(database === undefined ? {} : { database }),
     notFollowed: [
       ...loaded.notFollowed,

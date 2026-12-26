@@ -121,7 +121,11 @@ test("an action and its service round by their own names, and the answer, the re
 test("a route rounds by its own names, and says the same of an amount that does not fit, whether it changes something or not", async (t) => {
   const { send, database, workspace, output } = await started(t, undefined, {}, files);
   await joined(database, workspace, ana, "lead");
-  for (const method of ["QUERY", "POST"]) {
+  // The one that changes something is an action, and has its name.
+  for (const [method, name] of [
+    ["QUERY", "QUERY /search"],
+    ["POST", "price.search"],
+  ] as const) {
     const ask = async (body: object) => {
       const { status, json } = await send(method, "/search", { as: ana, body });
       return [status, json.code ?? json];
@@ -133,6 +137,10 @@ test("a route rounds by its own names, and says the same of an amount that does 
     assert.deepEqual(await ask({ amount: "49.97555", by: "net" }), [200, { total, third, found: 0 }], method);
     // A field of this type has four decimal places. A rounded value would find other records.
     assert.deepEqual(await ask({ amount: "49.97555" }), [422, "decimal.rounding_needed"], method);
+    const { json } = await send(method, "/search", { as: ana, body: { amount: "49.97555" } });
+    assert.ok(json.title.startsWith(`${name} calculated `), json.title);
+    // They may have sent no number, so nobody asks for another one.
+    assert.match(`${json.title} ${json.fix}`, /Tell the operator the number.* Give the number in `request`/u);
     const code = method === "POST" ? "action.undeclared" : "system.unexpected";
     assert.deepEqual(await ask({ amount: "49.97555", by: "tax" }), [500, code], method);
   }
