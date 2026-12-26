@@ -37,7 +37,7 @@ export interface ActionReport {
   readonly request?: string;
   readonly error: unknown;
   /** What the framework itself knows of the cause, without any value of the request. `what` follows the name of the action. */
-  readonly known?: { readonly what: string; readonly fix: string };
+  readonly known?: { readonly what: string; readonly fix: string; readonly job?: string };
 }
 
 /** Whose code runs in it: a try of the action, or a hook of it. */
@@ -154,13 +154,25 @@ export function makeRunner(
     ok: true,
     resting: checked.resting,
     runner: Object.freeze<Runner>({
-      runAction: (request, before) => runAction(world, request, { before }).catch(reasonOf),
-      runRoute: (request, ofRoute, before) => runAction(world, request, { ofRoute, before }).catch(reasonOf),
-      refusalFor: (request, before) => refusalFor(world, request, before).catch(reasonOf),
-      savedFor: (request, before) => savedFor(world, request, before).catch(reasonOf),
-      dryRun: (request) => dryRun(world, request),
+      runAction: (request, before) => runAction(world, withSecretApart(request), { before }).catch(reasonOf),
+      runRoute: (request, ofRoute, before) =>
+        runAction(world, withSecretApart(request), { ofRoute, before }).catch(reasonOf),
+      refusalFor: (request, before) => refusalFor(world, withSecretApart(request), before).catch(reasonOf),
+      savedFor: (request, before) => savedFor(world, withSecretApart(request), before).catch(reasonOf),
+      dryRun: (request) => dryRun(world, withSecretApart(request)),
       hookRounds: checked.hooks.rounds,
       rounds: options.rounds ?? [],
     }),
   };
+}
+
+/** So the asker is the same whichever secret of a token came. Otherwise a repeat with the new one would run a second time. */
+function withSecretApart<Request extends Pick<ActionRequest, "asker">>(
+  request: Request,
+): Request & Pick<ActionRequest, "secret"> {
+  if (request.asker.kind !== "token") {
+    return request;
+  }
+  const { secret, ...asker } = request.asker;
+  return { ...request, asker, ...(secret !== undefined && { secret }) };
 }

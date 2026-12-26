@@ -7,7 +7,7 @@ import type { Session } from "@unpublished/database";
 import { roleStore } from "../../src/roles/roles.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
 import { type MadeSecret, secretOf } from "../../src/tokens/secret.ts";
-import { makeTokenStore } from "../../src/tokens/tokens.ts";
+import { makeTokenStore, secretCounts, type TokenStore } from "../../src/tokens/tokens.ts";
 import { accessFor, acme, birch, idOf, model } from "../find/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { breakable } from "../support/line.ts";
@@ -25,6 +25,18 @@ const known = (one: string, member: string, scope: "everything" | "read" = "ever
   ...{ kind: "token", asker: { kind: "token", token: one, member, scope }, workspaceId },
 });
 
+/** Which of the secrets it was is tested where tokens are made. */
+const withoutSecret =
+  (whoAsks: TokenStore["whoAsks"]): ((text: string) => Promise<unknown>) =>
+  async (text) => {
+    const answer = await whoAsks(text);
+    if ("code" in answer || answer.asker.kind !== "token") {
+      return answer;
+    }
+    const { secret: _, ...asker } = answer.asker;
+    return { ...answer, asker };
+  };
+
 const setState = ({ build, run, workspaceId }: Session, state: string) =>
   run(build.updateTable("sys_member").set({ state }).where("workspace_id", "=", workspaceId).where("id", "=", ana));
 
@@ -36,7 +48,7 @@ async function open(t: TestContext, ...tokens: readonly Given[]) {
   const places = makeRecordStore(database, { model, tables, access: accessFor({}), catalog: [] });
   return {
     ...{ database, options },
-    whoAsks: makeTokenStore(database, fixedKeys(key)).whoAsks,
+    whoAsks: withoutSecret(makeTokenStore(database, fixedKeys(key)).whoAsks),
     principals: (asker: Asker) => places.at(acme, (at) => roleStore.principalsOf(at, asker)),
   };
 }
@@ -210,4 +222,34 @@ test(`${engine}: (S) RFC 39 rule 11: a token has the roles that its member has n
     await run(stop.where("workspace_id", "=", workspaceId).where("id", "=", token));
   });
   assert.deepEqual(await principals(asker), []);
+});
+
+test(`${engine}: (S) RFC 43 rule 14: what a request left for later counts only as long as the secret that began it`, async (t) => {
+  const { database } = await databaseFor(t, model);
+  const numbers = [1, 2, 3, 4, 5];
+  const [good, stopped, ended, one, other] = numbers.map((number) => ({
+    ...{ id: idOf(20 + number), member: idOf(10 + number) },
+    ...{ own: secretFor(number), second: secretFor(100 + number) },
+  }));
+  assert.ok(good && stopped && ended && one && other);
+  await database.transaction(acme, async (session) => {
+    await addToken(session, { ...good, secrets: [{ made: good.own, endsAt: future }] });
+    await addToken(session, { ...stopped, stoppedAt: past, secrets: [{ made: stopped.own }] });
+    await addToken(session, { ...ended, endsAt: past, secrets: [{ made: ended.own }] });
+    await addToken(session, { ...one, secrets: [{ made: one.own, endsAt: past }, { made: one.second }] });
+    await addToken(session, { ...other, secrets: [{ made: other.own }, { made: other.second, endsAt: past }] });
+  });
+  const cases = [
+    ["a good one", good.id, good.own.id, true],
+    ["its token was stopped", stopped.id, stopped.own.id, false],
+    ["its token has ended", ended.id, ended.own.id, false],
+    ["it has ended, and the other secret counts", one.id, one.own.id, false],
+    ["only the other secret has ended", other.id, other.own.id, true],
+    ["a secret of another token", good.id, other.own.id, false],
+  ] as const;
+  for (const [name, asked, secret, counts] of cases) {
+    assert.equal(await database.read(acme, (session) => secretCounts(session, asked, secret)), counts, name);
+  }
+  const inBirch = await database.read(birch, (session) => secretCounts(session, good.id, good.own.id));
+  assert.equal(inBirch, false, "in another company");
 });

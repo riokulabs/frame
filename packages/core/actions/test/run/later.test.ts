@@ -302,12 +302,30 @@ test("after the end of the action, ctx.later has no effect, and the report has i
   assert.match(messages(app).join(), /note\.odd has ended, so its ctx is closed/);
 });
 
-test("(S) a request with a token cannot enqueue a job yet", async () => {
+test("(S) a job of a request with a token has its secret, and neither the history nor a repeat key does", async () => {
   const token = { kind: "token", token: id, member: "ana", scope: "everything" } as const;
-  const app = appWith((ctx) => ctx.later(counting.definition, {}), {}, { more: { principalsOf: principalOfAna } });
-  assert.equal(codeOf(await app.run("note.odd", {}, { asker: token })), "action.failed");
-  assert.match(messages(app).join(), /cannot do this yet: ctx\.later in a request with a token/);
+  const [first, second] = ["019b0000-0000-7000-8000-00000000000a", "019b0000-0000-7000-8000-00000000000b"];
+  const enqueue = async (ctx: ActionContext) => {
+    await ctx.data["note"]?.create({ title: "A" });
+    ctx.later(counting.definition, {});
+  };
+  const app = appWith(enqueue, { writes: ["note"] }, { more: { principalsOf: principalOfAna } });
+  const run = (secret?: string) =>
+    app.run("note.odd", {}, { key: "once", asker: { ...token, ...(secret !== undefined && { secret }) } });
+  assert.equal(codeOf(await run()), "action.failed", "nobody said which secret it was");
   assert.deepEqual(app.data.jobs, []);
+
+  // The program got a new secret, and sends the same request again.
+  assert.equal((await run(first)).ok, true);
+  assert.equal((await run(second)).ok, true);
+  assert.deepEqual(
+    app.data.jobs.map(({ asker, secret }) => ({ asker, secret })),
+    [{ asker: token, secret: first }],
+  );
+  assert.deepEqual(
+    app.data.saved.map(({ part }) => part.by),
+    [token],
+  );
 });
 const principalOfAna = async () => [{ kind: "member", member: "ana", roles: ["writer"] }] as const;
 

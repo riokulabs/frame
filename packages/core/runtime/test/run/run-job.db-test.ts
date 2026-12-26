@@ -437,6 +437,42 @@ test("(S) a hidden record, one of another company and one that nobody has are re
   assert.deepEqual(await heardFrom(ask, 1), [{ workspace: companies.birch, name: "Rent" }]);
 });
 
+test("(S) a job that a token started runs for its member, and not any more once the token was stopped", async (t) => {
+  const { ask, companies, change, tokenFor } = await twoCompanies(t);
+  const token = await tokenFor("acme");
+  const enqueue = async (after: number) => {
+    const { status, json } = await ask("/w/acme/enqueue", { token, body: { links: 0, after } });
+    assert.equal(status, 204, JSON.stringify(json));
+  };
+  await enqueue(0);
+  assert.deepEqual(await heardFrom(ask, 1), [{ workspace: companies.acme, sum: "15" }]);
+
+  await enqueue(long);
+  const rows = await change("acme", async ({ build, run, rows, workspaceId }) => {
+    const at = stored("datetime", "2026-01-01T00:00:00Z");
+    await run(build.updateTable("sys_token").set({ stopped_at: at }).where("workspace_id", "=", workspaceId));
+    await run(build.updateTable("sys_job").set({ at }).where("workspace_id", "=", workspaceId));
+    const all = build
+      .selectFrom("sys_job")
+      .select(["asker", "input", "request", "secret"])
+      .where("workspace_id", "=", workspaceId);
+    return rows(all, { asker: "json", input: "json", request: "text", secret: "id" });
+  });
+  assert.equal(rows.length, 1);
+  assert.doesNotMatch(JSON.stringify(rows), new RegExp(token));
+  const codes = () =>
+    change("acme", ({ build, rows, workspaceId }) =>
+      rows(build.selectFrom("sys_job").select(["state", "code"]).where("workspace_id", "=", workspaceId), {
+        ...{ state: "text", code: "text" },
+      }),
+    );
+  for (const end = Date.now() + 15_000; (await codes())[0]?.state !== "failed"; await pause(50)) {
+    assert.ok(Date.now() < end, JSON.stringify(await codes()));
+  }
+  assert.equal((await codes())[0]?.code, "auth.token_ended");
+  assert.equal((await heardFrom(ask, 1)).length, 1, "none of its code ran");
+});
+
 /** What so many jobs of the two companies have told at their end. */
 async function heardFrom(ask: Awaited<ReturnType<typeof twoCompanies>>["ask"], count: number) {
   for (const end = Date.now() + 15_000; ; ) {

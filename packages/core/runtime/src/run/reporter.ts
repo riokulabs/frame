@@ -53,6 +53,8 @@ export interface KnownCause {
   /** Follows the name of whose code it is, such as "asked for records". */
   readonly what: string;
   readonly fix: string;
+  /** The job that it is about, for the log. */
+  readonly job?: string;
 }
 
 export interface NotAwaitedEntry extends FailedCode {
@@ -632,7 +634,8 @@ export class ProgramReporter implements Reporter {
       this.#errors.write(failureInWords(code, error, known));
     }
     if (this.#hasTarget) {
-      this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, error });
+      const job = known?.job === undefined ? {} : { job: known.job };
+      this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, ...job, error });
     }
   }
 

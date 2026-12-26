@@ -8,7 +8,15 @@ import { makeTokenStore, TokenKeyRing } from "@unpublished/data";
 import { type Database, keyOf, newIdAt, openDatabase, tokenKeysOf } from "@unpublished/database";
 import { routeKind, signedHeaders } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
-import { type AppParts, type OpenOptions, partsOn, type RunningServices, servicesOf, tablesFor } from "../open/open.ts";
+import {
+  type AppParts,
+  type AppReport,
+  type OpenOptions,
+  partsOn,
+  type RunningServices,
+  servicesOf,
+  tablesFor,
+} from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { onlyCompany } from "./companies.ts";
 import type { AppClock } from "./open.ts";
@@ -238,10 +246,10 @@ async function signed(
 
 /** Everything goes the way of a failed action, so whoever opens the app hears of it in one place. */
 function reporterFor({ report }: OpenOptions): ServerReporter {
-  const tell = (names: FailedCode, error: ShownError, what = "") =>
-    report({ action: `The ${whoseCode(names)}${what}`, error });
+  const tell = (names: FailedCode, error: ShownError, what = "", known?: AppReport["known"]) =>
+    report({ action: `The ${whoseCode(names)}${what}`, error, ...(known && { known }) });
   return {
-    failure: (names, error) => tell(names, error),
+    failure: (names, error, known) => tell(names, error, "", known),
     notAwaited: ({ error, request: _, refusal: __, ...names }) => tell(names, error, " did not wait for a promise. It"),
     ...{ runsOn() {}, mail() {}, unknownProxy() {}, unknownSender() {}, warnings() {} },
   };
