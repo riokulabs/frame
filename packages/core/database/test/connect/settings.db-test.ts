@@ -193,3 +193,76 @@ for (const engine of engines) {
     }
   });
 }
+
+const names = [
+  ...["search_path", "TimeZone", "DateStyle", "extra_float_digits", "client_encoding", "lock_timeout"],
+  ...["idle_in_transaction_session_timeout", "statement_timeout", "transaction_isolation", "transaction_read_only"],
+];
+const allSettings = `SELECT ${names.map((name) => `current_setting('${name}') AS "${name}"`).join(", ")}`;
+
+test("postgres: (S) what a transaction sets ends with it, so the next one on the connection finds nothing of it", {
+  skip: !engines.includes("postgres"),
+}, async (t) => {
+  const pool = await openPool({ ...(await emptyDatabase(t, "postgres")), max: 1 });
+  try {
+    await pool.use(async (connection) => {
+      const seen = async () => ({ ...(await connection.query(allSettings, [])).rows[0] });
+      // The same connection all the time, and nobody cleans it in between: DISCARD ALL would hide a setting that stays.
+      const { read, transaction } = callsOf("postgres", { ...pool, use: (run) => run(connection) });
+      const before = await seen();
+      const inside = {
+        ...{ search_path: "public, pg_temp", TimeZone: "UTC", DateStyle: "ISO, MDY", extra_float_digits: "1" },
+        ...{ client_encoding: "UTF8", lock_timeout: "3s", idle_in_transaction_session_timeout: "10s" },
+      };
+      for (const [company, statementMs, statement_timeout] of [
+        [acme, 700, "700ms"],
+        [acme.replace("0a", "0b"), 900, "900ms"],
+      ] as const) {
+        const own = { ...inside, statement_timeout };
+        const reading = { ...own, transaction_isolation: "repeatable read", transaction_read_only: "on" };
+        const changing = { ...own, transaction_isolation: "read committed", transaction_read_only: "off" };
+        await read(company, async () => assert.deepEqual(await seen(), reading), { statementMs });
+        assert.deepEqual(await seen(), before, "after a read");
+        await transaction(company, async () => assert.deepEqual(await seen(), changing), { statementMs });
+        assert.deepEqual(await seen(), before, "after a change");
+        for (const fails of [
+          () => Promise.reject(new Error("by the function")),
+          () => connection.query("SELECT 1 / 0", []),
+        ]) {
+          await assert.rejects(transaction(company, fails, { statementMs }));
+          assert.deepEqual(await seen(), before, "after one that failed");
+        }
+      }
+    });
+  } finally {
+    await pool.close();
+  }
+});
+
+test("postgres: (S) if a setting is refused, the transaction that has begun already goes with its connection", {
+  skip: !engines.includes("postgres"),
+}, async (t) => {
+  const pool = await openPool({ ...(await emptyDatabase(t, "postgres")), max: 1 });
+  const number = async () => (await pool.use(({ query }) => query("SELECT pg_backend_pid() AS n", []))).rows[0]?.["n"];
+  try {
+    const before = await number();
+    const wrongly = callsOf("postgres", {
+      ...pool,
+      use: (run) =>
+        pool.use((connection) =>
+          run({ ...connection, query: (text, values) => connection.query(text.replace("'3000'", "'soon'"), values) }),
+        ),
+    });
+    await assert.rejects(
+      wrongly.read(acme, async () => assert.fail("it ran")),
+      { code: "database.failed" },
+    );
+    assert.notEqual(await number(), before, "somebody else got the connection");
+    const idle =
+      "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'";
+    assert.deepEqual((await pool.use(({ query }) => query(idle, []))).rows, []);
+    await callsOf("postgres", pool).read(acme, async () => {});
+  } finally {
+    await pool.close();
+  }
+});

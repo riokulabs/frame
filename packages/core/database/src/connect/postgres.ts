@@ -2,6 +2,7 @@
 // so the port, the account, the password and TLS are always given (RFC 16, rule 42).
 import type { Socket } from "node:net";
 import { getCACertificates } from "node:tls";
+import type { QueryResult } from "pg";
 import type { ColumnType, Refusal } from "../transaction/transaction.ts";
 import type { DatabaseOptions, Line } from "./connect.ts";
 
@@ -66,7 +67,13 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
   await client.connect();
   return {
     async query(text, values) {
-      const { rows, rowCount, fields } = await client.query(text, [...values]);
+      // A text of several statements has an answer for each, and the last one counts. The types of the driver leave that out.
+      const answers = (await client.query(text, [...values])) as QueryResult | readonly QueryResult[];
+      const last = "rows" in answers ? answers : answers.at(-1);
+      if (last === undefined) {
+        throw new Error("The driver gave no answer.");
+      }
+      const { rows, rowCount, fields } = last;
       const columns = fields.map(({ name }) => name);
       return { rows, columns, types: fields.map(({ dataTypeID }) => types.get(dataTypeID)), count: rowCount ?? 0 };
     },
