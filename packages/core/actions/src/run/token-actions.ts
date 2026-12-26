@@ -13,7 +13,7 @@ export interface ReplacedToken extends MadeToken {
 
 /** Each of them in the transaction that `save` began. The action of one that is missing stays closed. */
 export interface TokenActions {
-  readonly create?: (save: Save, by: Asker, token: NewToken, key: Uint8Array | undefined) => Promise<MadeToken>;
+  readonly create?: (save: Save, by: Asker, token: NewToken, key?: Uint8Array) => Promise<MadeToken>;
   /**
    * The key for the seal of a new token, if it stands in another database than the tokens. It is asked before the
    * transaction: whoever holds a connection to one of the two never waits for the other.
@@ -116,7 +116,8 @@ async function changed(
   const kind = kinds.get(name);
   if (kind === "create" && create !== undefined) {
     const token = values as unknown as NewToken;
-    return { ...(await create(save, by, token, tokenKey)), scope: token.scope };
+    const made = await (tokenKey === undefined ? create(save, by, token) : create(save, by, token, tokenKey));
+    return { ...made, scope: token.scope };
   }
   const token = String(values["token"]);
   const version = versionIn(seen);
