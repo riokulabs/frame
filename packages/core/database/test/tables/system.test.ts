@@ -276,6 +276,7 @@ const homeTable = `CREATE TABLE "sys_directory_home" (
   "one" smallint NOT NULL,
   "directory" varchar(64) COLLATE "C" NOT NULL,
   "shared" varchar(64) COLLATE "C" NOT NULL,
+  "move" varchar(8) COLLATE "C" NOT NULL,
   CONSTRAINT "PK sys_directory_home" PRIMARY KEY ("one")
 )`;
 const hashes: Record<string, string> = {

@@ -30,7 +30,7 @@ for (const engine of engines) {
       await ask(statement);
     }
     // The longest name that one of the servers can have.
-    const row = { one: 1, directory: "d".repeat(64), shared: "s".repeat(64) };
+    const row = { one: 1, directory: "d".repeat(64), shared: "s".repeat(64), move: "moving" };
     await write("sys_directory_home", row);
     assert.deepEqual(await ask("SELECT * FROM sys_directory_home"), [row]);
     await assert.rejects(write("sys_directory_home", row), { code: "database.unique" });

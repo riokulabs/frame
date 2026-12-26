@@ -7,12 +7,13 @@ import {
   type DatabaseOptions,
   type DirectoryRow,
   fits,
+  listFits,
   newIdAt,
   openDatabase,
   openDirectory,
   readHistory,
 } from "@unpublished/database";
-import { quoted, readApp } from "@unpublished/kernel";
+import { quoted } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
 import { checkValue, coreMember } from "@unpublished/schema";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
@@ -21,7 +22,7 @@ import { forAppCode, has, inChild, isTexts } from "../child.ts";
 import { databaseProblem } from "../database-problem.ts";
 import type { Command } from "../options.ts";
 import { program } from "../program.ts";
-import { targetOf } from "../target.ts";
+import { targetOfApp } from "../target.ts";
 
 /** In the form that `--as` takes. */
 type Added = {
@@ -105,8 +106,9 @@ async function workspacesOf(options: DatabaseOptions): Promise<readonly Director
 
 type Person = { readonly user?: string; readonly problem?: CliProblem };
 /** The ID of the user, looked up as at signing in. One text for all who are not there, so it tells nothing about them. */
-async function userWith(database: Database, address: string): Promise<Person> {
-  const user = await userOf(accountsOf(database), address);
+async function userWith(records: Database, list: DatabaseOptions | undefined, address: string): Promise<Person> {
+  const own = list && (await openDatabase({ ...list, max: 1 }));
+  const user = await userOf(accountsOf(own ?? records), address).finally(() => own?.close());
   const fix = "sign up with it in the app first, up to the choice of a password. Then run this again.";
   if (user === undefined) {
     return { problem: invalid("address", "is no address with which somebody has signed up.", fix) };
@@ -114,23 +116,29 @@ async function userWith(database: Database, address: string): Promise<Person> {
   return { user };
 }
 
-async function addTo(options: DatabaseOptions, folder: string, known: readonly string[], wanted: Wanted) {
+async function addTo(
+  { controlName, ...options }: DatabaseOptions & { readonly controlName?: string },
+  folder: string,
+  known: readonly string[],
+  wanted: Wanted,
+) {
+  const list = controlName === undefined ? undefined : { ...options, name: controlName };
   const past = await readHistory(folder);
   if (!past.ok) {
     return failed<Added>(past.problems);
   }
   const database = await openDatabase(options);
   try {
-    const unfit = await fits(database, past.history);
+    const unfit = (await listFits(database, list)) ?? (await fits(database, past.history));
     if (unfit !== undefined) {
       return failed<Added>([unfit]);
     }
-    const workspace = workspaceIn(await workspacesOf(options), wanted.workspace);
+    const workspace = workspaceIn(await workspacesOf(list ?? options), wanted.workspace);
     if ("problem" in workspace) {
       return failed<Added>([workspace.problem]);
     }
     const { roles, name, address } = wanted;
-    const { problem, ...person }: Person = address === undefined ? {} : await userWith(database, address);
+    const { problem, ...person }: Person = address === undefined ? {} : await userWith(database, list, address);
     if (problem !== undefined) {
       return failed<Added>([problem]);
     }
@@ -202,12 +210,7 @@ export const memberAdd: Command<Added> = {
     },
   },
   async run({ folder, options }) {
-    const app = await readApp(folder);
-    if (!app.ok) {
-      return failed(app.problems);
-    }
-    const { settings = {} } = app.app.config;
-    const read = await targetOf({ folder, settings, needed: ["databaseUser"] }, process.env);
+    const read = await targetOfApp(folder);
     if (!read.ok) {
       return failed(read.problems);
     }

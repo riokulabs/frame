@@ -1,13 +1,14 @@
 // Running a migration (RFC 19). This is what the rest of the package uses.
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.ts";
+import { type DatabaseOptions, type Engine, openPool, type Pool } from "../connect/connect.ts";
 import { checkGiven, type History, type MigrationProblem, type Outcome } from "../plan/plan.ts";
 import { quoted, tokenKeyTable } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import { type Finished, hashOf, makeTable, takeTurn, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { contractAll } from "./contract.ts";
+import { type ControlFound, elsewhereIn, lookAtControl, notMoved } from "./control.ts";
 import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import {
@@ -22,10 +23,12 @@ import {
 } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { madeBefore, makeMonths, makeProcedure } from "./months.ts";
+import { bringControl, claimControl, untilGone } from "./move.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
 export type { ConnectionsFound } from "./connections.ts";
+export { listFits } from "./control.ts";
 export type { FillTask, RecordWork } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
 export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";
@@ -37,6 +40,8 @@ export interface RunOptions {
   readonly database: Omit<DatabaseOptions, "keyOf" | "max" | "signal">;
   /** The account of the app, when it is another one. It gets the rights that it needs in each table. */
   readonly app?: AppAccount;
+  /** The name of the database with the list of companies, for an app with many. It is on the same server. */
+  readonly controlName?: string;
   readonly history: History;
   /** Without it, a migration that has a fill value is refused before the first step. */
   readonly work?: RecordWork;
@@ -77,7 +82,7 @@ export const contractWithin = (options: RunOptions, waits: Waits): Promise<Outco
   runWith(options, waits, contractWith);
 
 async function runWith(
-  { database, app, history, work, signal }: RunOptions,
+  { database, app, controlName, history, work, signal }: RunOptions,
   waits: Waits,
   run: (means: Means, finished: Finished) => Promise<Outcome<RunResult>>,
 ): Promise<Outcome<RunResult>> {
@@ -97,7 +102,11 @@ async function runWith(
   signal?.throwIfAborted();
   // A step and the lease try again by rules of their own (rules 16 and 18).
   const pool = await openPool({ ...database, max: 2, triesAgain: false });
+  let control: Pool | undefined;
   try {
+    if (controlName !== undefined) {
+      control = await openPool({ ...database, name: controlName, max: 1, triesAgain: false });
+    }
     // Before anything is written: this can be the database of another app.
     await onServer(pool, engine, async (query) => {
       if ((await namesOnServer(query, engine)).has("sys_migration")) {
@@ -108,6 +117,14 @@ async function runWith(
         throw stop(before);
       }
     });
+    const list = await listOf(pool, control, engine);
+    // Only `expand` gives an app many companies.
+    if (run === contractWith && list !== undefined && list.found.next !== "none") {
+      throw stop(notMoved);
+    }
+    if (control !== undefined) {
+      await onServer(control, engine, (query) => tryTables(query, engine));
+    }
     await onServer(pool, engine, async (query) => {
       await tryTables(query, engine);
       await makeJournal(query, engine);
@@ -115,7 +132,11 @@ async function runWith(
     const lease = await takeLease(pool, engine);
     try {
       await untilStill(lease, engine, waits.quietMs, signal);
-      return await run({ lease, engine, app, give: rightsFor(engine, app), signal, waits, work }, finished);
+      const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work };
+      const runIt = (makesKey: boolean) => run({ ...means, makesKey }, finished);
+      return await (list === undefined
+        ? runIt(true)
+        : besideList(means, { records: pool, ...list }, () => runIt(false)));
     } finally {
       await lease.giveBack();
     }
@@ -125,8 +146,44 @@ async function runWith(
     }
     throw error;
   } finally {
-    await pool.close(AbortSignal.timeout(closeMs));
+    await Promise.all([pool, control].map((one) => one?.close(AbortSignal.timeout(closeMs))));
   }
+}
+
+interface ControlList {
+  readonly control: Pool;
+  readonly found: ControlFound;
+}
+
+/** Of an app with many companies. Stops a run that would make a second list. */
+async function listOf(pool: Pool, control: Pool | undefined, engine: Engine): Promise<ControlList | undefined> {
+  if (control === undefined) {
+    const elsewhere = await onServer(pool, engine, (query) => elsewhereIn(query, engine));
+    if (elsewhere !== undefined) {
+      throw stop(elsewhere);
+    }
+    return undefined;
+  }
+  const looked = await lookAtControl({ pool, engine }, { pool: control, engine });
+  if ("problem" in looked) {
+    throw stop(looked.problem);
+  }
+  return { control, found: looked.found };
+}
+
+/** Takes the control database first, and moves the list there once the tables beside the records are right. */
+async function besideList(
+  means: Parameters<typeof claimControl>[0],
+  { records, control, found }: ControlList & { readonly records: Pool },
+  work: () => Promise<Outcome<RunResult>>,
+): Promise<Outcome<RunResult>> {
+  const watched = found.next === "move" ? await untilGone(means) : new Set<string>();
+  await claimControl(means, control, found);
+  const outcome = await work();
+  if (outcome.ok) {
+    await bringControl(means, { records, control }, found, watched);
+  }
+  return outcome;
 }
 
 /**
@@ -200,6 +257,7 @@ interface Means {
   readonly signal: AbortSignal | undefined;
   readonly waits: Waits;
   readonly work: RecordWork | undefined;
+  readonly makesKey: boolean;
 }
 
 async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {

@@ -11,7 +11,7 @@ import {
   planMigration,
   readHistory,
 } from "@unpublished/database";
-import { readApp, warningInWords } from "@unpublished/kernel";
+import { warningInWords } from "@unpublished/kernel";
 import { addressOf, expandApp, readModel } from "@unpublished/runtime";
 import { asProblem, failed, type Shown, shown } from "../answer.ts";
 import { changeInWords, withoutFill } from "../changes.ts";
@@ -19,7 +19,7 @@ import { databaseProblem } from "../database-problem.ts";
 import { readAnswers } from "../given-answers.ts";
 import { writeNames } from "../names-for-typescript.ts";
 import type { Command } from "../options.ts";
-import { targetOf } from "../target.ts";
+import { targetOfApp } from "../target.ts";
 
 const safe = "It runs no code of the app or a plugin, reads nothing from outside, and connects to nothing.";
 
@@ -172,7 +172,9 @@ async function expandAt(core: Settings, history: History) {
   }
   const isOwn = ["databaseMigrationUser", "databaseMigrationPassword"].some((name) => core.get(name) !== undefined);
   try {
-    return await expandApp({ database, history, ...appAccount(core, database) });
+    const { controlName, ...records } = database;
+    const many = controlName === undefined ? {} : { controlName };
+    return await expandApp({ database: records, history, ...many, ...appAccount(core, database) });
   } catch (error) {
     return { ok: false as const, problems: [databaseProblem(error, isOwn ? "databaseMigration" : "database")] };
   }
@@ -194,12 +196,7 @@ export const migrateExpand: Command<Expanded> = {
     if (past.history.finished.length === 0) {
       return { ok: true, result: { done: [], production: null }, problems: [] };
     }
-    const app = await readApp(folder);
-    if (!app.ok) {
-      return failed(app.problems);
-    }
-    const { settings = {} } = app.app.config;
-    const read = await targetOf({ folder, settings, forMigrations: true, needed: ["databaseUser"] }, process.env);
+    const read = await targetOfApp(folder, { forMigrations: true });
     if (!read.ok) {
       return failed(read.problems);
     }

@@ -9,8 +9,9 @@ import { resolve } from "./resolve.ts";
 import { routes } from "./routes.ts";
 import { start } from "./start.ts";
 import { types } from "./type-names.ts";
+import { workspaceCreate } from "./workspace.ts";
 
 export const commands: readonly Command[] = [
   ...[resolve, check, routes, types, migratePlan, migrateFinish, migrateExpand],
-  ...[keyNew, memberAdd, create, start],
+  ...[keyNew, memberAdd, workspaceCreate, create, start],
 ];

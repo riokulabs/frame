@@ -67,6 +67,7 @@ test("RFC 20 rule 28: each setting has its value or its default, and the secrets
       signUp: false,
       failuresPerNetwork: 100,
       signUpsPerNetwork: 5,
+      workspaces: "one",
       proxies: [],
     },
   });
@@ -100,6 +101,22 @@ test("RFC 20 rule 28: a wrong value of each setting is refused, and so is a name
       message: 'No setting of this app has the variable "APP__CORE__DATABASE_NAMES".',
       fix: 'write "APP__CORE__DATABASE_NAME", or take it out.',
     },
+  ]);
+});
+
+test("an app with many companies needs another database for the list of them", async () => {
+  const many = { databaseName: "desk", workspaces: "many" };
+  const control = inConfig("controlDatabaseName");
+  assert.deepEqual(await problemsOf(appWith(many)), [["settings.missing", control]]);
+  assert.deepEqual(await problemsOf(appWith(many), {}, { outside: false }), [], "nothing is missing in a check");
+  const same = { ...many, controlDatabaseName: "desk" };
+  assert.deepEqual(await problemsOf(appWith(same)), [
+    ["settings.invalid_value", 'settings["core"]["controlDatabaseName"]'],
+  ]);
+  assert.deepEqual(await problemsOf(appWith({ ...many, controlDatabaseName: "desk_list" })), []);
+  assert.deepEqual(await problemsOf(appWith({ ...same, workspaces: "one" })), [], "with one, nobody uses it");
+  assert.deepEqual(await problemsOf(appWith({ workspaces: "two" })), [
+    ["settings.invalid_value", inConfig("workspaces")],
   ]);
 });
 

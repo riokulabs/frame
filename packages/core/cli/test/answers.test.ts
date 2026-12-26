@@ -106,6 +106,12 @@ for (const [does, args, code, message, fix] of wrongUse) {
   });
 }
 
+/** The commands that take a word behind their name. */
+const withWord: Readonly<Record<string, string>> = {
+  ...{ create: "create <folder>", "key new": "key new [<tokens>]", routes: "routes [<route>]" },
+  "workspace create": "workspace create [<name>]",
+};
+
 test("RFC 26 rule 2: --help needs no app, for the program and for the command", (t) => {
   const nowhere = folderWith(t, {});
   const ofOne = [
@@ -125,8 +131,7 @@ test("RFC 26 rule 2: --help needs no app, for the program and for the command", 
   const names = [...ofAll.stdout.matchAll(/^ {2}(\S+(?: \S+)?) {2,}/gmu)].map(([, name = ""]) => name);
   for (const name of names) {
     const { status, stdout } = run(nowhere, ...name.split(" "), "--help");
-    const typed =
-      { create: "create <folder>", "key new": "key new [<tokens>]", routes: "routes [<route>]" }[name] ?? name;
+    const typed = withWord[name] ?? name;
     assert.deepEqual([status, stdout.split("\n", 1)], [0, [`Usage: fw-dev ${typed} [options]`]]);
   }
   assert.deepEqual(run(nowhere, "resolve", "--help"), { status: 0, stdout: `${ofOne}\n`, stderr: "" });

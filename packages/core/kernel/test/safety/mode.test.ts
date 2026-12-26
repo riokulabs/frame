@@ -53,6 +53,20 @@ test("RFC 31 rule 1: the word alone counts only if neither a host nor a name is 
   }
 });
 
+test("the name of the database with the list of companies counts like that of the records", () => {
+  const many = { ...local, controlDatabaseName: "list" };
+  for (const place of outside) {
+    assert.deepEqual(modeOf(many, { ...all(place), controlDatabaseName: place }), development);
+    for (const other of places.filter((one) => one !== place)) {
+      const from = { ...all(place), controlDatabaseName: other };
+      assert.deepEqual(modeOf(many, from), production("controlDatabaseName"));
+    }
+  }
+  const alone = { environment: "development", controlDatabaseName: "list" };
+  const from = { environment: ".env", controlDatabaseName: "variables" } as const;
+  assert.deepEqual(modeOf(alone, from), production("controlDatabaseName"));
+});
+
 test("RFC 31 rule 3: the word from `app.config.json` never gives development", () => {
   assert.deepEqual(modeOf(local, all("app.config.json")), production("environment"));
   assert.deepEqual(
