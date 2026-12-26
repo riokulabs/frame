@@ -1,7 +1,7 @@
 // The methods of a collection in `ctx.data`: which there are, and those that only find (RFC 27 rules 46 to 50).
 import { type Collection, eachOf, type ReadCollection, safeValue } from "@unpublished/contracts";
 
-const methods = ["get", "find", "each", "findOne", "exists", "count", "sum", "create", "update", "add"];
+const methods = ["get", "find", "each", "findOne", "exists", "count", "sum", "create", "update", "delete", "add"];
 
 /** Code in JavaScript hears of a method that is not there only when it calls it. */
 export function onlyKnown(collection: Collection): Collection {
@@ -11,7 +11,7 @@ export function onlyKnown(collection: Collection): Collection {
       if (typeof key === "string" && !(key in target) && key !== "then" && key !== "toJSON") {
         const names = [...methods, ...Object.keys(target).filter((name) => !methods.includes(name))];
         const there = `There are ${names.slice(0, -1).join(", ")} and ${names.at(-1)}.`;
-        throw new TypeError(`A collection has no ${safeValue(key)}. ${there} Deleting comes later.`);
+        throw new TypeError(`A collection has no ${safeValue(key)}. ${there}`);
       }
       return Reflect.get(target, key);
     },

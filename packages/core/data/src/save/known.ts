@@ -18,6 +18,8 @@ export interface Known {
   read(about: About): Promise<Current | undefined>;
   /** What it is after a change that was written. */
   changed(collection: Collection, current: Current): void;
+  /** It was deleted, or changed by something else than an update. */
+  forget(about: About): void;
   /** What it is by now, if this try has changed it. */
   afterChange(about: About): Current | undefined;
 }
@@ -41,6 +43,10 @@ export function knownIn({ tables, session }: Pick<Place, "tables" | "session">):
       const name = nameOf({ collection, id: current.id });
       records.set(name, current);
       changed.add(name);
+    },
+    forget(about) {
+      records.delete(nameOf(about));
+      changed.delete(nameOf(about));
     },
     afterChange: (about) => (changed.has(nameOf(about)) ? records.get(nameOf(about)) : undefined),
   };

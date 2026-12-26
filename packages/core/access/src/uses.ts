@@ -6,8 +6,12 @@ import { isAlways } from "./everywhere.ts";
 import type { ReadCondition } from "./read-function.ts";
 import type { Principal, RuleOf } from "./rule-of.ts";
 
-/** Whether a condition of any grant or restriction uses this field, also from another collection. */
-export type Uses = (field: FieldRef) => boolean;
+/**
+ * Whether a condition of any grant or restriction uses this field, also from another collection. "from the other side" asks
+ * only for those that look from the target of a relation at the records that point to it.
+ */
+export type Uses = (field: FieldRef, side?: typeof otherSide) => boolean;
+const otherSide = "from the other side";
 /** Whether each of them has a grant without a condition that covers the field, and no restriction stands on the right. */
 export type Wholly = (principals: readonly Principal[], right: string, field?: Ref) => boolean;
 
@@ -20,7 +24,7 @@ export interface AboutRecord {
 /** `all` holds each rule of the app. So what `isReadable()` brings is in it as a rule of its own. */
 export function usesIn(all: readonly AboutRecord[]): Uses {
   const used = new Set(all.flatMap(({ collection, condition }) => fieldsOf(condition.condition, collection)));
-  return ({ collection, field }) => used.has(keyOf(collection, field));
+  return ({ collection, field }, side) => used.has(`${keyOf(collection, field)}${side ?? ""}`);
 }
 
 const keyOf = (collection: Ref, field: Ref) => `${collection.owner}.${collection.id} ${field.owner}.${field.id}`;
@@ -36,7 +40,11 @@ function fieldsOf(condition: CheckedCondition, collection: Ref): string[] {
     const { relation, collection: related, ...parts } = condition;
     const link =
       "to" in relation ? keyOf(collection, relation.to) : keyOf(relation.from.collection, relation.from.field);
-    return [link, ...Object.values(parts).flatMap((one) => fieldsOf(one, related))];
+    return [
+      link,
+      ...("to" in relation ? [] : [`${link}${otherSide}`]),
+      ...Object.values(parts).flatMap((one) => fieldsOf(one, related)),
+    ];
   }
   const field = loadedPart(condition.field);
   return "system" in field ? [] : [keyOf(collection, field)];

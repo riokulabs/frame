@@ -159,6 +159,10 @@ type Place = { readonly collection: unknown; readonly id: unknown };
  * its state stay out. The other values of an action from code are what its author chose to tell.
  */
 export async function cutFor(action: CatalogAction, { given, output }: Told, sight: Sight) {
+  if (sight.isSaved && action.source === "collection" && action.deletes.length > 0) {
+    // It was cut when it was saved. The record is gone since, so nobody could read it again.
+    return { output, hidden: false };
+  }
   const subject = subjectOf(action, given, output);
   if (subject !== undefined && !(await isShown(sight, subject))) {
     return { output: {}, hidden: true };

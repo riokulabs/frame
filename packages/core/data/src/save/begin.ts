@@ -6,7 +6,7 @@ import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { findingIn, type MarkKey } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
-import { type About, mostRecords, type Updating, update } from "./apply.ts";
+import { type About, mostRecords, type Remove, type Updating, update } from "./apply.ts";
 import { create } from "./create.ts";
 import { eventsOf, mostEvents } from "./events.ts";
 import { finalsOf } from "./finals.ts";
@@ -16,7 +16,7 @@ import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
 import { changeableIn, collectionIn } from "./places.ts";
-import { type NewRecord, type NextRecord, readableOf } from "./rights.ts";
+import { type NewRecord, type NextRecord, readableOf, restrictedOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, Emitted, PartAccess, Save } from "./save.ts";
 import { type Move, moveOf } from "./transition.ts";
 import { type PartOf, sightings } from "./versions.ts";
@@ -24,7 +24,7 @@ import { type PartOf, sightings } from "./versions.ts";
 interface Options {
   readonly model: Model;
   readonly tables: readonly Table[];
-  readonly access: Pick<Access, "ruleOf" | "everywhere" | "wholly">;
+  readonly access: Pick<Access, "ruleOf" | "everywhere" | "uses" | "wholly">;
   /** Says which records an action changes, so that they are locked first. */
   readonly catalog: readonly CatalogAction[];
   /** For the pages that code finds. Without them, a mark is good only as long as this process runs. */
@@ -32,13 +32,14 @@ interface Options {
 }
 
 interface WrittenRecord {
-  readonly kind: "create" | "update";
+  readonly kind: "create" | "update" | "delete";
   readonly record: NextRecord;
 }
 
 /** What one try has done so far, in memory. */
 interface Try extends Updating {
   readonly access: Options["access"];
+  readonly remove: Remove;
   readonly markKeys?: Options["markKeys"];
   /** By ID, each new and each changed record as it is now. */
   readonly written: Map<string, WrittenRecord>;
@@ -46,10 +47,15 @@ interface Try extends Updating {
   readonly during: <T>(work: () => Promise<T>) => Promise<T>;
   /** Changes of one record come one after another, also if the code waits for none of them: each begins with the last. */
   readonly inTurn: <T>(id: string, work: () => Promise<T>) => Promise<T>;
+  /** After all changes that have begun, and before those that begin later: a deletion can reach any record. */
+  readonly alone: <T>(work: () => Promise<T>) => Promise<T>;
 }
 
-/** Begins each try with nothing in memory. `session` has to be that of a transaction. */
-export function savesOf(options: Options): (session: Session, head: CommitHead) => Save {
+/**
+ * Begins each try with nothing in memory. `session` has to be that of a transaction. `remove` comes from outside, because
+ * deleting needs much of what stands in this folder.
+ */
+export function savesOf(options: Options, remove: Remove): (session: Session, head: CommitHead) => Save {
   const { model, access } = options;
   return (session, head) => {
     const place = { ...options, session };
@@ -58,6 +64,8 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     const finals = finalsOf(place);
     const written: Try["written"] = new Map();
     const known = knownIn(place);
+    /** Who was allowed to read a record when the action began. Of one that is deleted, nobody could ask any more. */
+    const loadedBy = new Set<string>();
     const parts: ChangePart[] = [];
     const bearersOf: (readonly Principal[])[] = [];
     /** Those of the transitions. */
@@ -65,7 +73,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     const { during, end } = untilEnd();
     const late = new Set<string>();
     const locks = seen.noting(locksOf(place));
-    const own: Try = { ...place, head, history, locks, seen, finals, written, known, during, inTurn: turns(), late };
+    const own: Try = { ...place, head, history, locks, seen, finals, written, known, during, ...turns(), late, remove };
     const save: Save = {
       part(part, bearers): PartAccess {
         let repeated = false;
@@ -101,8 +109,14 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
         }
         seen.loaded(locked, since);
         asked.forEach(finals.asked);
+        for (const { id, readers } of named) {
+          loadedBy.add(`${id} ${JSON.stringify(readers)}`);
+        }
       },
-      changed: (readers) => [...written.values()].flatMap((one) => changeFor(access, readers, one)),
+      changed: (readers) =>
+        [...written.values()].flatMap((one) =>
+          changeFor(access, readers, one, loadedBy.has(`${one.record.id} ${JSON.stringify(readers)}`)),
+        ),
       async end(events, jobs = []) {
         end();
         checkMany();
@@ -190,6 +204,7 @@ function recordsOf(
     ...findingIn({
       ...own,
       ...{ from: collection.name, bearers, now: head.now, workspaceId: session.workspaceId },
+      saw: (id, version) => seen.saw(part, id, version),
       inSession: (work) => work(session),
     }),
     async get(id, { lock = false, ...asked } = {}) {
@@ -198,9 +213,11 @@ function recordsOf(
       }
       const record = await get(own, { collection, bearers, id }, asked);
       seen.read(part, id);
+      seen.saw(part, id, record.version);
       return record;
     },
     update: (id, values, given = {}) => changed(own, { collection, part, bearers, id }, values, given),
+    delete: (id, given = {}) => deleted(own, { collection, part, bearers, id }, given),
     add: async () => notYet("add"),
     create: (values) =>
       during(async () => {
@@ -230,15 +247,44 @@ const changed = (own: Try, about: About, values: RecordValues, seen: Seen) =>
     }),
   );
 
-function turns(): Try["inTurn"] {
+function deleted(own: Try, about: Omit<About, "move">, seen: Seen): Promise<void> {
+  const { during, alone, remove, known, written } = own;
+  return during(() =>
+    alone(async () => {
+      const { gone, unlinked } = await remove(own, about, seen);
+      for (const record of gone) {
+        known.forget(record);
+        written.set(record.id, { kind: "delete", record });
+      }
+      for (const one of unlinked) {
+        known.forget(one);
+        const before = written.get(one.id);
+        const current = before && (await known.read(one));
+        if (before !== undefined && current !== undefined) {
+          written.set(one.id, { ...before, record: recordOf(one.collection, current) });
+        }
+      }
+    }),
+  );
+}
+
+function turns(): Pick<Try, "inTurn" | "alone"> {
   const last = new Map<string, Promise<unknown>>();
-  return (id, work) => {
-    const own = (last.get(id) ?? Promise.resolve()).then(work);
-    last.set(
-      id,
-      own.catch(() => {}),
-    );
-    return own;
+  let lastAlone: Promise<unknown> = Promise.resolve();
+  return {
+    inTurn(id, work) {
+      const own = Promise.all([lastAlone, last.get(id)]).then(work);
+      last.set(
+        id,
+        own.catch(() => {}),
+      );
+      return own;
+    },
+    alone(work) {
+      const own = Promise.all([lastAlone, ...last.values()]).then(work);
+      lastAlone = own.catch(() => {});
+      return own;
+    },
   };
 }
 
@@ -251,18 +297,23 @@ function changeFor(
   access: Options["access"],
   readers: readonly Principal[],
   { kind, record }: WrittenRecord,
+  wasLoaded: boolean,
 ): Change[] {
+  const { owner, id } = record.collection;
+  const change = { collection: { owner, id }, id: record.id, kind, version: Number(record.system["version"]) };
+  if (kind === "delete" && wasLoaded && restrictedOf(access, readers, record) === "not known") {
+    return [change];
+  }
   const readable = readableOf(access, readers, record);
   if (readable === undefined) {
     return [];
   }
-  const { owner, id } = record.collection;
-  const after: RecordValues = Object.fromEntries(
+  const values: RecordValues = Object.fromEntries(
     readable.map(({ name, field, value }) => {
       const state = field.type === "state" ? field.states.find((one) => one.id === value)?.name : undefined;
       // As in a list: nobody asks yet whether the target may be read.
       return [name, state ?? (field.type === "relation" && value !== null ? { unavailable: true } : value)];
     }),
   );
-  return [{ collection: { owner, id }, id: record.id, kind, version: Number(record.system["version"]), after }];
+  return [{ ...change, [kind === "delete" ? "before" : "after"]: values }];
 }
