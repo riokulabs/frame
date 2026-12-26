@@ -4,7 +4,7 @@ import { JobLost } from "@unpublished/actions";
 import type { JobStore, TakenJob } from "@unpublished/database";
 import { Bell } from "./bell.ts";
 import type { KnownJob } from "./catalog.ts";
-import { endBeforeCode, endWith, nextTryAfter, type TryEnd, timeLeft } from "./try-end.ts";
+import { canSaveAgain, endBeforeCode, endWith, nextTryAfter, type SaveEnd, type TryEnd, timeLeft } from "./try-end.ts";
 import { Turns } from "./turns.ts";
 
 /** One try that did not succeed, for the log. */
@@ -37,9 +37,10 @@ export interface WorkerOptions {
   readonly jobs: ReadonlyMap<string, Pick<KnownJob, "until">>;
   /**
    * Runs a job. It asks the database once for whom, and calls `begins` right before the code of the job: only from then on is it
-   * a try. `signal` is aborted when nobody waits for it any more.
+   * a try. `signal` is aborted when nobody waits for it any more. It gives what has to be saved together with the end of the job,
+   * if there is something.
    */
-  readonly run: (job: TakenJob, signal: AbortSignal, begins: () => void) => Promise<void>;
+  readonly run: (job: TakenJob, signal: AbortSignal, begins: () => void) => Promise<SaveEnd | undefined>;
   readonly onFailedTry: (failed: FailedTry) => void;
   /** Called once for each try of this process, and not for what was no try. */
   readonly onEndedTry?: (ended: EndedTry) => void;
@@ -351,17 +352,20 @@ export class Worker {
     if (how !== "left" && how.how === "lost") {
       await this.#lose(job, tell);
     } else if (how !== "left") {
-      await this.#finish({ ...job, sinceDueMs: job.sinceDueMs + tookMs }, how, until, tell);
+      const end = how.how === "done" && how.save !== undefined ? await this.#save(how.save, tell) : how;
+      if (end !== undefined) {
+        await this.#finish({ ...job, sinceDueMs: job.sinceDueMs + tookMs }, end, until, tell);
+      }
     }
   }
 
   async #run(job: TakenJob, signal: AbortSignal): Promise<TryEnd | "left"> {
     let hasBegun = false;
     try {
-      await this.#options.run(job, signal, () => {
+      const save = await this.#options.run(job, signal, () => {
         hasBegun = true;
       });
-      return { how: "done" };
+      return { how: "done", save };
     } catch (error) {
       if (error instanceof JobLost) {
         return "left";
@@ -414,6 +418,29 @@ export class Worker {
       return true;
     }
     return writes > 1 && (await this.#insist(() => this.#options.store.isFailed(job))) !== false;
+  }
+
+  /** Gives how the try ended if its end can never be saved like this. */
+  async #save(save: SaveEnd, tell: Tell): Promise<TryEnd | undefined> {
+    const saved = await this.#insist(() =>
+      save().then(
+        (isOurs) => ({ isOurs }),
+        (error: unknown) => {
+          if (canSaveAgain(error)) {
+            throw error;
+          }
+          return { failed: endWith(error) };
+        },
+      ),
+    );
+    if (saved !== undefined && "failed" in saved) {
+      return saved.failed;
+    }
+    // If it is not ours any more, an earlier question was saved and only its answer got lost, or another process has the job.
+    if (saved?.isOurs) {
+      tell("done");
+    }
+    return undefined;
   }
 
   async #lose(job: TakenJob, tell: Tell): Promise<void> {

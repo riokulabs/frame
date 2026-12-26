@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JobLost } from "@unpublished/actions";
 import { DatabaseError, type TakenJob } from "@unpublished/database";
-import { JobEnded } from "@unpublished/jobs";
+import { JobEnded, NotYetPossible } from "@unpublished/jobs";
 import { MemoryJobs, working } from "./support/memory-jobs.ts";
 
 const [acme, birch] = ["acme", "birch"];
@@ -105,7 +105,7 @@ test("each try tells once how it ended, how long it ran and for which request, a
 test("(S) after 15 minutes a try is given up, and what its code still does changes nothing", async (t) => {
   const store = new MemoryJobs();
   store.add(acme);
-  const { promise, resolve } = Promise.withResolvers<void>();
+  const { promise, resolve } = Promise.withResolvers<() => never>();
   const signals: AbortSignal[] = [];
   const { failed, pass } = await working(t, store, {
     run(_, signal) {
@@ -117,7 +117,7 @@ test("(S) after 15 minutes a try is given up, and what its code still does chang
   assert.deepEqual([signals.map(({ aborted }) => aborted), failed.length], [[false], 0]);
   await pass(2_000);
   assert.deepEqual([signals.map(({ aborted }) => aborted), failed[0]?.code], [[true, false], "job.too_slow"]);
-  resolve(); // The first try ends well after all.
+  resolve(() => assert.fail("What it started is saved.")); // The first try ends well after all.
   await pass(1_000);
   assert.deepEqual(states(store), [["running", 2, "job.too_slow"]]);
 });
@@ -511,6 +511,69 @@ test("a try is reported once its end is written, and not at all if the row is go
   assert.deepEqual(states(store), [["failed", 1, "job.failed"]]);
 });
 
+test("(S) what a job started is saved with its end, asked again without its code while nobody answers, and kept meanwhile", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme);
+  const [ran, ended]: [number[], string[]] = [[], []];
+  let answers = ["database.unavailable", "database.outcome_unknown", "database.conflict", "slow"];
+  const { failed, pass } = await working(t, store, {
+    onEndedTry: ({ result }) => ended.push(result),
+    run(job) {
+      ran.push(job.try);
+      return async () => {
+        const [next = "", ...others] = answers;
+        answers = others;
+        if (next.startsWith("database.")) {
+          throw new DatabaseError(next as "database.conflict", "Nobody knows.");
+        }
+        // Longer than a job is ours without a sign of life.
+        await new Promise((done) => setTimeout(done, 90_000));
+        return store.done(job);
+      };
+    },
+  });
+  await pass(60_000);
+  assert.deepEqual([states(store), ended], [[["running", 1, undefined]], []]);
+  await pass(40_000);
+  assert.deepEqual([ran, store.rows, failed, ended], [[1], [], [], ["done"]]);
+});
+
+test("(S) an end that cannot be saved is a try that failed, and one of a job that is over says nothing", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme, 1, "ticket.hidden");
+  store.add(acme, 1, "ticket.many");
+  store.add(acme, 1, "ticket.over");
+  const until = { tries: 2 };
+  const ended: unknown[] = [];
+  const { failed, pass } = await working(t, store, {
+    jobs: new Map(["ticket.hidden", "ticket.many", "ticket.over"].map((name) => [name, { until }])),
+    onEndedTry: ({ name, result }) => ended.push([name, result]),
+    run: (job) => async () => {
+      if (job.name === "ticket.over") {
+        await store.done(job);
+        return false;
+      }
+      throw job.name === "ticket.many"
+        ? new JobEnded("job.too_many", "Too many.")
+        : new NotYetPossible("data.not_found", "It has gone.");
+    },
+  });
+  await pass(10_000);
+  assert.deepEqual(states(store), [
+    ["failed", 2, "data.not_found"],
+    ["failed", 1, "job.too_many"],
+  ]);
+  assert.deepEqual(
+    failed.map((entry) => [entry.name, entry.isLast]),
+    [
+      ["ticket.hidden", false],
+      ["ticket.many", true],
+      ["ticket.hidden", true],
+    ],
+  );
+  assert.deepEqual(ended.length, 3);
+});
+
 test("a failure whose answer got lost is reported once, and nobody asks after one that was heard", async (t) => {
   const store = new MemoryJobs();
   const { failed, pass } = await working(t, store, {
@@ -556,4 +619,30 @@ test("a failure whose answer got lost is reported once, and nobody asks after on
   };
   await pass(5_000);
   assert.deepEqual(reported(), []);
+});
+
+test("(S) an end whose answer got lost, and that is refused when it is asked again, is reported once, or not at all if it was saved", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme, 1, "ticket.saved");
+  store.add(acme, 1, "ticket.lost");
+  const asked = new Set<string>();
+  const { failed, pass } = await working(t, store, {
+    jobs: new Map(["ticket.saved", "ticket.lost"].map((name) => [name, { until: { tries: 3 } }])),
+    run: (job) => async () => {
+      if (asked.has(job.name)) {
+        throw new JobEnded("job.too_many", "Too many.");
+      }
+      asked.add(job.name);
+      if (job.name === "ticket.saved") {
+        await store.done(job);
+      }
+      throw new DatabaseError("database.outcome_unknown", "Nobody knows.");
+    },
+  });
+  await pass(10_000);
+  assert.deepEqual(
+    failed.map(({ name, code, isLast }) => [name, code, isLast]),
+    [["ticket.lost", "job.too_many", true]],
+  );
+  assert.deepEqual(states(store), [["failed", 1, "job.too_many"]]);
 });

@@ -13,6 +13,12 @@ const files = {
   },
   "features/circles.ts": `import { allow, defineAction, defineRole, integer, job, type JobDefinition, route, string } from "@unpublished/sdk";
     const names = ["circle", "quiet", "hushed", "ping", "pong", "tree", "beside", "again", "start"];
+    // These two only read. One of them catches the refusal, and throws something else.
+    export const peek = job("invoice.peek", { run({ later }) { begun.push("peek"); later(poke, {}); } });
+    export const poke: JobDefinition = job("invoice.poke", { run({ later }) {
+      begun.push("poke");
+      try { later(peek, {}); } catch { throw new Error("Something else."); }
+    } });
     const rights = ["create", "read", ...names].map((name) => allow("invoice." + name));
     export const clerk = defineRole("clerk", { grants: rights });
     /** The name of each job whose code began, also of one that saved nothing. */
@@ -21,7 +27,7 @@ const files = {
 
     // A job starts none itself. An action that it runs does.
     const next: Record<string, () => JobDefinition> = {
-      circle: () => circle, quiet: () => quiet, hushed: () => hushed, ping: () => ping, pong: () => pong,
+      circle: () => circle, quiet: () => quiet, hushed: () => hushed, ping: () => ping, pong: () => pong, peek: () => peek,
     };
     export const again = defineAction("invoice.again", {
       summary: "Starts a job", output: {}, risk: "low", writes: [],
@@ -136,6 +142,13 @@ test("(S) two jobs that start each other end too, and the log says which one was
     history: 64,
   });
   assert.match(output.stderr, /start the job invoice\.ping once more.*invoice\.ping 32 times, invoice\.pong 32 times/u);
+});
+
+test("(S) two jobs that only read and start each other end as well, and the last one has failed at once", async (t) => {
+  const { after, begun } = await desk(t);
+  const { jobs } = await after("peek");
+  assert.deepEqual(jobs, [["invoice.poke", "failed", "job.too_many", 1]]);
+  assert.deepEqual([await begun("peek"), await begun("poke")], [32, 32]);
 });
 
 test("a tree of jobs with one name runs to its end", async (t) => {

@@ -1,6 +1,6 @@
 // Runs a job with `writes`: in the transaction of its action, which ends the job too.
 import type { Asker } from "@unpublished/access";
-import type { ActionFailure, Beforehand, RouteFunction, Runner } from "@unpublished/actions";
+import type { ActionFailure, ActionRequest, Beforehand, RouteFunction, Runner } from "@unpublished/actions";
 import { DataError } from "@unpublished/data";
 import { DatabaseError, type TakenJob } from "@unpublished/database";
 import { statusOf } from "@unpublished/http";
@@ -10,6 +10,8 @@ type Code = (...given: Parameters<RouteFunction>) => unknown;
 
 interface ChangeOfJob {
   readonly taken: TakenJob;
+  /** What those that it starts get from it. */
+  readonly running: NonNullable<ActionRequest["job"]>;
   /** The person, or the role of the job. */
   readonly asker: Asker;
   readonly before: Beforehand;
@@ -20,10 +22,10 @@ interface ChangeOfJob {
 /** Fulfilled when the change and the end of the job are saved. Rejects if nothing was, with what the code threw as it is. */
 export async function runChangeOfJob(
   runner: Pick<Runner, "runRoute">,
-  { taken, asker, before, begins }: ChangeOfJob,
+  { taken, running, asker, before, begins }: ChangeOfJob,
   code: Code,
 ): Promise<void> {
-  const { workspaceId, name, id, token, input, request: number, chain } = taken;
+  const { workspaceId, name, input } = taken;
   let thrown: { readonly failure: ActionFailure; readonly error: unknown } | undefined;
   let hasBegun = false;
   const change: RouteFunction = async (ctx, values) => {
@@ -46,7 +48,7 @@ export async function runChangeOfJob(
     action: name,
     input,
     cause: "job",
-    job: { id, token, request: number, chain },
+    job: running,
   } as const;
   const ended = await runner.runRoute(request, change, before);
   if (ended.ok) {

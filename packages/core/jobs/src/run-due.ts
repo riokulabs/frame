@@ -77,9 +77,8 @@ async function tryOnce(options: DueOptions, job: TakenJob): Promise<Left | undef
     await store.putBack(job, unknownAfterMs);
     return { state: "waiting", tries: job.try - 1, code: "job.unknown" };
   }
-  const { end, error } = await endOf(options, job);
+  const { end, error } = await saved(store, job, await endOf(options, job));
   if (end.how === "done") {
-    await store.done(job);
     return undefined;
   }
   if (end.how === "back") {
@@ -97,8 +96,24 @@ async function tryOnce(options: DueOptions, job: TakenJob): Promise<Left | undef
   return { state: "waiting", tries: job.try, code, error };
 }
 
+type Ended = { readonly end: TryEnd; readonly error?: unknown };
+
+/** What a job started can only be refused at its end. */
+async function saved(store: JobStore, job: TakenJob, ended: Ended): Promise<Ended> {
+  const { end } = ended;
+  if (end.how !== "done") {
+    return ended;
+  }
+  try {
+    await (end.save ?? (() => store.done(job)))();
+    return ended;
+  } catch (error) {
+    return { end: endWith(error), error };
+  }
+}
+
 /** Rejects if its code does not end in time. The job stays with this process, so it is not tried again. */
-async function endOf({ run, limitMs }: DueOptions, job: TakenJob): Promise<{ end: TryEnd; error?: unknown }> {
+async function endOf({ run, limitMs }: DueOptions, job: TakenJob): Promise<Ended> {
   const stop = new AbortController();
   const { promise: late, reject } = Promise.withResolvers<never>();
   const timer = setTimeout(() => {
@@ -110,7 +125,7 @@ async function endOf({ run, limitMs }: DueOptions, job: TakenJob): Promise<{ end
   const ran = run(job, stop.signal, () => {
     hasBegun = true;
   }).then(
-    (): { end: TryEnd } => ({ end: { how: "done" } }),
+    (save): Ended => ({ end: { how: "done", save } }),
     (error: unknown) => ({ end: hasBegun ? endWith(error) : endBeforeCode(error), error }),
   );
   return Promise.race([ran, late]).finally(() => clearTimeout(timer));

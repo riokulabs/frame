@@ -17,7 +17,7 @@ import {
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
 import { chainOf, reportTooMany } from "./chain.ts";
 import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
-import { enqueuedBy, refuseHidden } from "./later.ts";
+import { enqueuedBy, mostJobs, refuseHidden } from "./later.ts";
 import {
   bearersOf,
   fromTrash,
@@ -35,6 +35,7 @@ import {
   type Call,
   Ended,
   failed,
+  HiddenFromJob,
   JobLost,
   outputOf,
   perform,
@@ -316,7 +317,8 @@ function tries(
   const { asker, cause } = request;
   const id = makeId();
   const number = request.job?.request ?? randomBytes(16).toString("hex");
-  const chain = request.job && chainOf(action.name, request.job.chain);
+  const { job } = request;
+  const from = job && { name: action.name, chain: chainOf(action.name, job.chain), job };
   const ids: string[] = [];
   const nextTry = rememberHooks();
   const caller = callerOf(request);
@@ -356,7 +358,9 @@ function tries(
       later,
       jobs,
       named: ofJobs,
-    } = enqueuedBy(world, { asker, asking, secret: request.secret, request: number, chain });
+    } = enqueuedBy(world, {
+      ...{ asker, asking: () => asking, secret: request.secret, request: number, from, most: mostJobs },
+    });
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
@@ -371,10 +375,10 @@ function tries(
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
-      await refuseHidden(world, save, ofJobs, sent);
+      await refuseHidden(world, save, ofJobs(), { found: sent, isJob: job !== undefined });
       dueJobs.count = jobs.filter(({ after }) => after === 0).length;
       await save.end(events, jobs).catch((error: unknown) => {
-        if (reportTooMany(world, action, error)) {
+        if (reportTooMany(world, action, error, job?.upTo)) {
           throw new Ended(refused(error.code, error.message));
         }
         return refusedAtEnd(error, action);
@@ -411,7 +415,7 @@ async function endJobOf({ job }: ActionRequest, attempt: Attempt): Promise<void>
 
 /** Something around the action failed. The report has the code of the database. */
 function outside(world: World, action: CatalogAction, error: unknown): ActionFailure {
-  if (error instanceof CallerLeft || error instanceof JobLost) {
+  if (error instanceof CallerLeft || error instanceof JobLost || error instanceof HiddenFromJob) {
     throw error;
   }
   const known = failureOfDatabase(error);

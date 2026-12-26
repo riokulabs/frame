@@ -158,6 +158,7 @@ export function jobTables(engine: Engine): Table[] {
       secret: optional(id), // only when a token asked
       request: text(engine, "varchar(32)"),
       chain: optional(json), // only when another job started it: how often each name was on the way to it
+      up_to: optional(whole), // only when its definition, or that of one before it in the chain, allows more jobs than usual
       token: optional(id), // of the try that has it, or that failed last
       ...{ try: whole, lost: whole },
       code: optional(name), // of the last failure
