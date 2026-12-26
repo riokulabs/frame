@@ -213,8 +213,6 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   const start = commands.find((command) => command.endsWith(" start")) ?? "";
   await newcomer.inApp(start);
   assert.equal(await ready(), 200);
-  const price = await fetch(`http://localhost:${newcomer.port}/price`);
-  assert.deepEqual([price.status, await price.json()], [200, { hour: "90.00" }]);
   await newcomer.running?.stop();
 
   // A field is added.
@@ -230,6 +228,7 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   for (const line of ["LINK=", `APP="\${LINK%%/.try/*}"`, `curl ${cookies} "$LINK"`]) {
     await newcomer.inApp(line);
   }
+  assert.deepEqual(JSON.parse(await newcomer.inApp(`curl ${cookies} "$APP/price"`)), { hour: "90.00" });
   const { records } = JSON.parse(await newcomer.inApp(`curl ${cookies} "$APP/api/v1/tickets"`));
   assert.deepEqual(
     records.map((record: Record<string, unknown>) => [
