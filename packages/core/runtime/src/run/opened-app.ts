@@ -272,6 +272,6 @@ function reporterFor({ report }: OpenOptions): ServerReporter {
   return {
     failure: (names, error, known) => tell(names, error, "", known),
     notAwaited: ({ error, request: _, refusal: __, ...names }) => tell(names, error, " did not wait for a promise. It"),
-    ...{ runsOn() {}, mail() {}, unknownProxy() {}, unknownSender() {}, warnings() {} },
+    ...{ requestsBrokenOff() {}, runsOn() {}, mail() {}, unknownProxy() {}, unknownSender() {}, warnings() {} },
   };
 }

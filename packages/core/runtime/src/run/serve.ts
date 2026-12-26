@@ -88,7 +88,7 @@ export interface AppServer {
 /** What a server says while it answers. */
 export type ServerReporter = Pick<
   Reporter,
-  "failure" | "mail" | "notAwaited" | "runsOn" | "unknownProxy" | "unknownSender" | "warnings"
+  "failure" | "mail" | "notAwaited" | "requestsBrokenOff" | "runsOn" | "unknownProxy" | "unknownSender" | "warnings"
 >;
 /** For whoever is no running app. `runApp` and `createApp` give nothing of it, and no setting leads here. */
 export interface ServeOptions {
@@ -168,6 +168,8 @@ export function serve(
         reporter.unknownProxy();
       } else if (entry.event === "server.sender_unknown") {
         reporter.unknownSender();
+      } else if (entry.event === "server.broken_off") {
+        reporter.requestsBrokenOff(entry);
       }
     },
     around: (request, run) =>
