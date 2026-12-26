@@ -24,6 +24,7 @@ import { happenedIn } from "./happened.ts";
 import { writeJobs } from "./jobs.ts";
 import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf, type Place } from "./lock.ts";
+import { lookedUpIn } from "./looked-up.ts";
 import { openToCore } from "./of-core.ts";
 import { changeableIn, collectionIn, type StoredPast } from "./places.ts";
 import { outOfReach } from "./reach.ts";
@@ -103,6 +104,7 @@ export function savesOf(
     const moved: Emitted[] = [];
     const { during, end } = untilEnd();
     const late = new Set<string>();
+    const lookedUp = lookedUpIn();
     const locks = seen.noting(locksOf(place));
     const own: Try = {
       ...place,
@@ -115,7 +117,7 @@ export function savesOf(
       known,
       during,
       ...turns(),
-      late,
+      ...{ late, lookedUp },
       ...{ remove: others.remove, restore: others.restore, historyOf: others.historyOf },
     };
     const save: Save = {
@@ -123,6 +125,9 @@ export function savesOf(
         let repeated = false;
         const about = { name: part.name, place: parts.push(part) - 1, asked: part.asked === true };
         bearersOf.push(bearers);
+        if (!about.asked) {
+          lookedUp.forget();
+        }
         seen.began(about);
         const onRepeated = () => {
           repeated = true;
@@ -154,6 +159,8 @@ export function savesOf(
         }
         seen.loaded(locked, since);
         asked.forEach(finals.asked);
+        // What is to be restored was not looked up here.
+        lookedUp.found(named.filter(({ isSent, restoredAt }) => isSent === true && restoredAt === undefined));
         for (const { id, readers } of named) {
           loadedBy.add(`${id} ${JSON.stringify(readers)}`);
         }

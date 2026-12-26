@@ -158,10 +158,11 @@ export interface Save {
   part(part: ChangePart, bearers: readonly Principal[]): PartAccess;
   /**
    * Step 9 of RFC 23. With `areFound`, `missing` of the same try has just found all of them. Then it asks again only if the action
-   * changes one of these collections, because it waits for the locks first.
+   * changes one of these collections, because it waits for the locks first. `isSent`: the input of the request names it. If the action
+   * of the model that was asked for saves a link to it, the link is not looked up again.
    */
   load(
-    named: readonly (NamedRecord & { readonly seen?: Seen })[],
+    named: readonly (NamedRecord & { readonly seen?: Seen; readonly isSent?: true })[],
     options?: { readonly areFound?: boolean },
   ): Promise<void>;
   /** The places of those that their readers may not read now, or that are not there. It locks none of them. */
