@@ -41,12 +41,10 @@ export function takesNotYet(
         ),
       ];
     }
-    return takes.flatMap((take, index) =>
-      (["of", "amount", "value"] as const)
-        .filter((key) => take[key] !== undefined)
-        .map((key) =>
-          problem(`"${key}" in "takes"`, `takes[${index}].${key}`, `${safeText(name)} would take all of the thing.`),
-        ),
+    return takes.flatMap(({ value }, index) =>
+      value === undefined
+        ? []
+        : [problem('"value" in "takes"', `takes[${index}].value`, `${safeText(name)} would take all of the thing.`)],
     );
   });
 }
