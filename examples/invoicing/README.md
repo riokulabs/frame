@@ -5,7 +5,7 @@ A small service that somebody sells to many companies. Each company has customer
 ## What does not work yet
 
 - **You cannot install the framework.** Its packages are not published, so this runs only inside a clone of this repository. The names `@unpublished/…` and `fw-dev` will change.
-- **This example runs with one company.** An app can serve many, and the [guide for many companies](../../docs/guides/many-companies.md#what-changes-in-an-app-that-you-have) says what you change here for that. In the tests there are several already, and no address shows one of them anything of another.
+- **A running app has one company so far.** More than one is being built, and this example gets them then. In the tests there are several already, and no address shows one of them anything of another.
 - **Nobody can send an invoice yet.** Only the tests do it. A route for that, with a role of its own, comes next.
 
 ## What is in which file
