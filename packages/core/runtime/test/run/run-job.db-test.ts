@@ -18,27 +18,32 @@ const files = {
   "node_modules/mail/plugin.manifest.json": {
     ...{ format: 1, key: "mail", module: "./index.js", jobs: ["mail.note.send"], schema: ["mail.note"] },
     settings: { type: "object", properties: { sender: { type: "string" } } },
-    routes: [{ name: "POST /mail", action: "mail.note.queue", writes: [], later: ["mail.note.send"] }],
+    routes: [{ name: "POST /mail", action: "mail.note.queue", writes: ["mail.note"] }],
+    runsAs: { role: "mail.system", grants: ["mail.note.create", "mail.note.read"] },
   },
   "node_modules/mail/schema/note.json": {
     ...{ format: 1, id: "col_note", name: "mail.note", plural: "notes", scope: "workspace" },
     fields: [{ id: "fld_note_text", name: "text", type: "text", personal: false }],
   },
   // It hands on what its job could do. The app has given it no right.
-  "node_modules/mail/index.js": `import { definePlugin, job, route } from "@unpublished/sdk";
+  "node_modules/mail/index.js": `import { definePlugin, id, job, route, string } from "@unpublished/sdk";
     const did = [];
-    const send = job("mail.note.send", { async run({ data, settings, job }) {
-      did.push([job.try, settings.get("sender"), await data.invoice.count().catch((error) => error.code)]);
+    const send = job("mail.note.send", { input: { note: id("mail.note", { required: true }) }, async run({ input, data, settings, job }) {
+      const { text } = await data["mail.note"].get(input.note);
+      did.push([job.try, settings.get("sender"), text, await data.invoice.count().catch((error) => error.code)]);
     } });
-    const queue = route("POST /mail", { action: "mail.note.queue", writes: [], later: ["mail.note.send"],
-      handle: async ({ later }) => { later("mail.note.send", {}); return did; } });
+    const queue = route("POST /mail", { action: "mail.note.queue", writes: ["mail.note"], body: { text: string({ required: true }) },
+      handle: async ({ body, data, later }) => {
+        later(send, { note: (await data["mail.note"].create({ text: body.text })).id });
+        return did;
+      } });
     export default definePlugin({ key: "mail", contributes: [send, queue] });`,
   "schema/invoice.json": {
     ...{ format: 1, id: "col_invoice", name: "invoice", plural: "invoices", scope: "workspace" },
     fields: [{ id: "fld_invoice_number", name: "number", type: "string", required: true, personal: false }],
   },
-  "features/billing.ts": `import { allow, Decimal, defineRole, flag, id, integer, job, route, service, string } from "@unpublished/sdk";
-    const all = ["invoice.create", "invoice.read", "invoice.bill", "invoice.raise", "mail.note.queue", "ticket.read"].map((right) => allow(right));
+  "features/billing.ts": `import { type RouteData, allow, Decimal, defineRole, flag, id, integer, job, route, service, string } from "@unpublished/sdk";
+    const all = ["invoice.create", "invoice.read", "invoice.bill", "invoice.raise", "mail.note.queue", "mail.note.create", "mail.note.read", "ticket.read"].map((right) => allow(right));
     export const clerk = defineRole("clerk", { grants: all });
     export const seller = defineRole("seller", { grants: [allow("invoice.raise")] });
     export const picky = defineRole("picky", { grants: [
@@ -67,6 +72,13 @@ const files = {
     export const count = job("invoice.count", { runsAs: "counter", async run({ data }) {
       calls.push({ invoices: await data.invoice!.count(), tickets: await data.ticket!.count().catch((error) => error.code) });
     } });
+    const showing = async ({ input, data }: { input: { invoice: string }; data: RouteData }) => {
+      calls.push({ shown: (await data.invoice!.get(input.invoice)).number });
+    };
+    export const show = job("invoice.show", {
+      runsAs: "counter", input: { invoice: id("invoice", { required: true }) }, run: showing });
+    export const hand = job("invoice.hand", {
+      runsAs: "counter", input: { invoice: id("invoice", { required: true, asRole: true }) }, run: showing });
     // It waits between two questions, so that something can happen there.
     export const watch = job("invoice.watch", { tries: 1, async run({ data, job }) {
       await data.invoice!.count();
@@ -86,24 +98,27 @@ const files = {
     } });
     export const go = route("POST /go", { roles: ["clerk"], handle: () => { calls.push({ go: true }); } });
 
-    const jobs = ["invoice.receipt", "invoice.count", "invoice.watch", "invoice.die"] as const;
+    const ofInvoice = { "invoice.show": show, "invoice.hand": hand };
+    const others = { "invoice.count": count, "invoice.watch": watch, "invoice.die": die };
     export const bill = route("POST /bill", {
-      writes: ["invoice"], action: "invoice.bill", later: [...jobs],
+      writes: ["invoice"], action: "invoice.bill",
       body: { number: string({ required: true }), failures: integer(), after: integer(), fails: flag(), job: string() },
       async handle({ body, data, later }) {
         const { id: invoice } = await data.invoice!.create({ number: body.number });
-        const input = body.job ? {} : { invoice, ...(body.failures && { failures: body.failures }) };
-        later(body.job ?? "invoice.receipt", input, body.after ? { after: body.after } : {});
+        const when = body.after ? { after: \`\${body.after} seconds\` as const } : {};
+        if (body.job && body.job in ofInvoice) later(ofInvoice[body.job as keyof typeof ofInvoice], { invoice }, when);
+        else if (body.job) later(others[body.job as keyof typeof others], {}, when);
+        else later(receipt, { invoice, ...(body.failures && { failures: body.failures }) }, when);
         if (body.fails) throw new Error("It fails after it has enqueued a job.");
         return { invoice };
       },
     });
     // What this role may read, whoever calls it may not. And its job runs for whoever calls it.
     export const raise = route("POST /raise", {
-      writes: [], action: "invoice.raise", runsAs: "counter", later: ["invoice.receipt"], body: { invoice: string({ required: true }) },
+      writes: [], action: "invoice.raise", runsAs: "counter", body: { invoice: string({ required: true }) },
       async handle({ body, data, later }) {
         await data.invoice!.get(body.invoice);
-        later("invoice.receipt", { invoice: body.invoice });
+        later(receipt, { invoice: body.invoice });
       },
     });`,
 };
@@ -267,6 +282,26 @@ test("a stop gives a job that runs back at once, and the next process runs it wi
   );
 });
 
+test("(S) a job with a role gets a new record only if whoever made it may read it, or if asRole says so", async (t) => {
+  const { bill, jobs, calls, until, database, workspace, output } = await desk(t);
+  await addMember(database, workspace, { user: tom, roles: ["picky"], known });
+  const refused = await bill({ number: "R1", job: "invoice.show" }, tom);
+  assert.deepEqual([refused.status, refused.json.code, refused.json.fields], [404, "data.not_found", undefined]);
+  const invoices = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("invoice").select("id").where("workspace_id", "=", workspace), { id: "id" }),
+  );
+  assert.deepEqual([invoices, await jobs()], [[], []]);
+  assert.match(
+    output.stderr,
+    /The action invoice\.bill gave the job invoice\.show a record in invoice that whoever asked/u,
+  );
+
+  assert.equal((await bill({ number: "R9", job: "invoice.show" }, tom)).status, 200);
+  assert.equal((await bill({ number: "R1", job: "invoice.hand" }, tom)).status, 200);
+  const shown = await until(async () => (await calls()).length === 2);
+  assert.deepEqual(new Set(shown.map(({ shown }) => shown)), new Set(["R9", "R1"]));
+});
+
 test("(S) a right to the record that the person lost or got after the promise counts when the job runs", async (t) => {
   const { bill, jobs, calls, until, makeDue, database, workspace, kim: member } = await desk(t);
   const giveRole = (role: string) =>
@@ -317,10 +352,10 @@ test("with one connection for the whole app, requests are answered while a job w
 
 test("(S) a job of a plugin has the role and the settings of the plugin, and not the rights of whoever caused it", async (t) => {
   const { send, until, jobs } = await desk(t);
-  const queue = async () => (await send("POST", "/mail", { as: ana })).json;
+  const queue = async () => (await send("POST", "/mail", { as: ana, body: { text: "Hello" } })).json;
   assert.deepEqual(await queue(), []);
   await until(async () => (await jobs()).length === 0);
-  assert.deepEqual(await queue(), [[1, "desk@example.com", "access.denied"]]);
+  assert.deepEqual(await queue(), [[1, "desk@example.com", "Hello", "access.denied"]]);
 });
 
 test("(S) jobs of two companies at the same moment each have their own records, ID and links", async (t) => {
@@ -373,6 +408,33 @@ test("while the list of companies is away, a job that makes no link ends, and on
   const told = { workspace: companies.acme, sum: "15" };
   const link = `http://localhost:${worker.port}/w/acme/shown`;
   assert.deepEqual(await heardFrom(worker.ask, 2), [told, { ...told, link }]);
+});
+
+test("(S) a hidden record, one of another company and one that nobody has are refused for a job in the same words", async (t) => {
+  const { ask, signIn, companies, change } = await twoCompanies(t);
+  const [cookie, kims] = [await signIn("ana"), await signIn("kim")];
+  const paid = async (company: string, own: string) => {
+    const { json } = await ask(`/w/${company}/pay`, { cookie: own, body: { name: "Rent", amount: 5 } });
+    return String(json[0]);
+  };
+  // Ana reads payments in Acme, and none in Birch.
+  const [ofAcme, ofBirch] = [await paid("acme", cookie), await paid("birch", kims)];
+  const show = (payment: string, own: string) => ask("/w/birch/show", { cookie: own, body: { payment } });
+  const answers = [];
+  for (const payment of [ofBirch, ofAcme, "019b0000-0000-7000-8000-000000000001"]) {
+    const { status, json } = await show(payment, cookie);
+    const { request: _, ...said } = json;
+    answers.push({ status, ...said });
+  }
+  assert.deepEqual([answers[0]?.status, answers[0]?.code], [404, "data.not_found"]);
+  assert.deepEqual(answers, Array(3).fill(answers[0]));
+  const left = await change("birch", ({ build, rows, workspaceId }) =>
+    rows(build.selectFrom("sys_job").select("id").where("workspace_id", "=", workspaceId), { id: "id" }),
+  );
+  assert.deepEqual(left, []);
+
+  assert.equal((await show(ofBirch, kims)).status, 204);
+  assert.deepEqual(await heardFrom(ask, 1), [{ workspace: companies.birch, name: "Rent" }]);
 });
 
 /** What so many jobs of the two companies have told at their end. */

@@ -16,6 +16,8 @@ import {
   defineRole,
   fixOf,
   type Grant,
+  type JobDefinition,
+  job,
   type Settings,
 } from "@unpublished/contracts";
 import { collection, modelOf } from "../fixtures/helpdesk-model.ts";
@@ -61,10 +63,18 @@ export const checkingFix = (runner: Runner): Runner => ({
   dryRun: async (request) => withoutFix(await runner.dryRun(request)),
 });
 
+/** A job as the runner knows it. `definition` is what code hands to `later`. */
+export const knownJob = (
+  name: string,
+  input: Readonly<Record<string, CatalogField>> = {},
+  more: { readonly owner?: string; readonly runsAs?: string } = {},
+) => ({ name, input, definition: job(name, { run() {} }) as JobDefinition, ...more });
+type KnownForTest = ReturnType<typeof knownJob>;
+
 export interface AppOptions extends Partial<Omit<MemoryOptions, "names">> {
   readonly definitions?: readonly ActionDefinition[];
-  /** The input of each job of the app. */
-  readonly jobs?: Readonly<Record<string, Readonly<Record<string, CatalogField>>>>;
+  /** Made with `knownJob`. */
+  readonly jobs?: readonly KnownForTest[];
   /** What the role `writer` may do beside each action from code. */
   readonly rights?: readonly (string | Grant)[];
   /** The rights of the role `later`, which nobody has unless `roles` or `more` says so. */
@@ -76,19 +86,20 @@ export interface AppOptions extends Partial<Omit<MemoryOptions, "names">> {
 /** In workspace A, Ana has the role `writer`, which may do everything here. Tom has none. `robot` is for `runsAs`. */
 export function appOf({
   definitions = [],
-  jobs = {},
+  jobs = [],
   rights = [],
   later = [],
   roles,
   more,
   ...memory
 }: AppOptions = {}) {
-  const made = makeCatalog(
-    model,
-    [{ owner: "app", definitions }],
-    undefined,
-    new Map(Object.keys(jobs).map((name) => [name, "app"])),
+  const [ofPlugin = [], own = []] = [true, false].map((isOfPlugin) =>
+    definitions.filter(({ name }) => name.startsWith("csat.") === isOfPlugin),
   );
+  const made = makeCatalog(model, [
+    { owner: "app", definitions: own },
+    ...(ofPlugin.length === 0 ? [] : [{ owner: "csat", package: "csat", definitions: ofPlugin }]),
+  ]);
   assert.ok(made.ok, JSON.stringify(made));
   const grants = ["note.create", ...rights, ...definitions.map(({ name }) => name)].map((right) =>
     typeof right === "string" ? allow(right) : right,
@@ -107,7 +118,7 @@ export function appOf({
   const outcome = makeRunner({
     ...{ actions: made.actions, model, plugins: [], hooks: [], access: access.access, data },
     run: new Map(definitions.map(({ name, run }) => [name, run])),
-    jobs: new Map(Object.entries(jobs).map(([name, input]) => [name, { input }])),
+    jobs: new Map(jobs.map((one) => [one.name, one])),
     principalsOf: principalsIn(roles ?? { "A ana": ["writer"] }),
     contextOf: () => ({ settings, use: () => assert.fail() }),
     report: (entry) => reports.push(entry),

@@ -15,7 +15,7 @@ import {
 } from "./answer.ts";
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
 import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
-import { enqueuedBy } from "./later.ts";
+import { causeOfHidden, enqueuedBy, hiddenFromJobs } from "./later.ts";
 import { bearersOf, Hidden, loadNamed, missingFrom, type Name, namesIn, readBy, withTarget } from "./names.ts";
 import { callerIn } from "./nested.ts";
 import {
@@ -336,7 +336,7 @@ function tries(
       }
       events.push(event);
     };
-    const { later, jobs } = enqueuedBy(world, asker, number);
+    const { later, jobs, named: ofJobs } = enqueuedBy(world, { asker, asking, request: number });
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
@@ -351,6 +351,12 @@ function tries(
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
+      const [hidden] = await hiddenFromJobs(save, ofJobs, sent);
+      if (hidden !== undefined) {
+        const error = new Error("data.not_found");
+        world.report({ action: hidden.by.name, error, known: causeOfHidden(hidden) });
+        throw new Ended(failure("data.not_found"));
+      }
       dueJobs.count = jobs.filter(({ after }) => after === 0).length;
       await save.end(events, jobs).catch((error: unknown) => refusedAtEnd(error, action));
     }

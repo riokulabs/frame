@@ -121,7 +121,7 @@ export function serve(
     prepared,
     open,
     services,
-    ({ action, error }) => reporter.failure({ action }, error),
+    ({ action, error, known }) => reporter.failure({ action }, error, known),
     runsOn,
     { newIds, onJobDue: () => worker?.look() },
   );

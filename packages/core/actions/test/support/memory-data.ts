@@ -227,6 +227,7 @@ function saveIn(
         throw refusal;
       }
     },
+    missing: async (named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
     changed,
     async end(_, jobs = []) {
       const refusal = options.refuseEnd?.();

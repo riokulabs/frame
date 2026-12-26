@@ -1,6 +1,6 @@
 // Runs the jobs of a started app: for whom, with which records, and what the code of a job gets.
 import type { Asker } from "@unpublished/access";
-import { type JobInputs, jobHasRole, jobInputChecker } from "@unpublished/actions";
+import { jobHasRole, jobInputChecker } from "@unpublished/actions";
 import { type AppServices, type Rounds, roundingBy } from "@unpublished/contracts";
 import type { BearersIn } from "@unpublished/data";
 import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
@@ -60,7 +60,7 @@ export function workerOf(app: PreparedApp, open: ServedDatabase, options: JobOpt
 function runJobWith(app: PreparedApp, open: ServedDatabase, { services, links }: JobOptions) {
   const records = recordsOn(app, open);
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
-  const checkInput = jobInputChecker(app.jobs satisfies JobInputs);
+  const checkInput = jobInputChecker(app.jobs);
   const contextOf = contextsOf(app.app);
   return async (taken: TakenJob, signal: AbortSignal, begins: () => void): Promise<void> => {
     const { name, workspaceId, id } = taken;
@@ -70,7 +70,7 @@ function runJobWith(app: PreparedApp, open: ServedDatabase, { services, links }:
     }
     nameRequest({ job: name });
     const { owner } = known;
-    const role = jobHasRole(app.jobs, name) ? (known.runsAs ?? `${owner}.system`) : undefined;
+    const role = jobHasRole(known) ? (known.runsAs ?? `${owner}.system`) : undefined;
     const own = records();
     const asker = role === undefined ? personIn(taken) : undefined;
     const bearers = asker === undefined ? ofRole(role) : ofActive(own.bearersOf(asker));

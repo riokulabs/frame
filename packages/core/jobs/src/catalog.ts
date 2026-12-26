@@ -47,9 +47,6 @@ export interface JobProblem {
   readonly where: readonly string[];
   readonly fix: string;
 }
-/** The owner of each job, by its name. A job with a mistake is here too, so that the action that names it gets no second error. */
-export type JobNames = ReadonlyMap<string, string>;
-
 const [mostTries, mostSeconds] = [10, 604_800]; // 7 days
 const mostWord = 40;
 /** Of a collection, which need not exist, and of what the job does. */
@@ -112,13 +109,10 @@ export function makeJobs(
   model: Model,
   authors: readonly Author[],
   holdsSecret: (text: string) => boolean = () => false,
-): { readonly names: JobNames } & (
+):
   | { readonly ok: true; readonly jobs: ReadonlyMap<string, KnownJob> }
-  | { readonly ok: false; readonly problems: readonly JobProblem[] }
-) {
+  | { readonly ok: false; readonly problems: readonly JobProblem[] } {
   const all = authors.flatMap((author) => author.definitions.map((_, index) => readJob(model, author, index)));
-  const named = all.flatMap(({ name, author: { owner } }) => (name === undefined ? [] : [[name, owner] as const]));
-  const names = new Map(named);
   noteTwice(all);
   const found = all.flatMap(({ author, index, report }) =>
     withoutSecret(report.found, {
@@ -134,9 +128,9 @@ export function makeJobs(
       where,
       fix,
     }));
-    return { ok: false, problems, names };
+    return { ok: false, problems };
   }
-  return { ok: true, names, jobs: new Map(all.flatMap(({ job }) => (job === undefined ? [] : [[job.name, job]]))) };
+  return { ok: true, jobs: new Map(all.flatMap(({ job }) => (job === undefined ? [] : [[job.name, job]]))) };
 }
 
 function readJob(model: Model, author: Author, index: number): Read {
@@ -188,7 +182,15 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
   const role = typeof runsAs === "string" ? { runsAs } : {};
   const rounds = readRoundsAt(report, at("rounds"), good.get("rounds"));
   checkFields({ input, output: new Map(), report }, model);
-  checkRole({ author, input, report, ...role }, at("runsAs"));
+  if (typeof runsAs === "string") {
+    checkRole({ author, input, report, runsAs }, at("runsAs"));
+  }
+  if (runsAs === undefined || author.owner !== "app") {
+    for (const { place: field } of [...input.values()].filter((one) => one.field.settings["asRole"] === true)) {
+      const what = "has asRole, and only a job of the app with runsAs has a role that the app chose for it";
+      report.refuse(field, what, `take asRole out${author.owner === "app" ? ", or write runsAs" : ""}`);
+    }
+  }
   for (const { place: field } of [...input.values()].filter((one) => one.field.settings["target"] === true)) {
     report.refuse(field, "is a target, and a job has none", "write id(…) in place of target(…)");
   }

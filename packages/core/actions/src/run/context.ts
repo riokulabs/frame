@@ -113,12 +113,9 @@ export function contextFor(around: Around): Context {
         },
         () => {},
       ),
-    later: (name, input, options) =>
+    later: (job, input, options) =>
       watch.now(
-        () => {
-          needs(action, "later", [name]);
-          later(name, input, options);
-        },
+        () => later(job, input, options),
         () => {},
       ),
     ...rounding(action.name, action.rounds),
@@ -286,10 +283,10 @@ function notYet(what: string): never {
   throw new Error(`The framework cannot do this yet: ${what}.`);
 }
 
-function needs(action: CatalogAction, list: "writes" | "calls" | "emits" | "later", names: readonly string[]): void {
-  const missing = names.find((name) => !action[list]?.includes(name));
+function needs(action: CatalogAction, list: "writes" | "calls" | "emits", names: readonly string[]): void {
+  const missing = names.find((name) => !action[list].includes(name));
   if (missing !== undefined) {
-    const what = `${list === "later" ? "enqueues" : list} ${safeText(missing)}, and its definition does not say so`;
+    const what = `${list} ${safeText(missing)}, and its definition does not say so`;
     throw new Undeclared(`${action.name} ${what}. Add ${safeValue(missing)} to ${list}.`);
   }
 }

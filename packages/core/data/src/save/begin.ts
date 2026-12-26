@@ -16,6 +16,7 @@ import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
 import { changeableIn, collectionIn } from "./places.ts";
+import { outOfReach } from "./reach.ts";
 import { type NewRecord, type NextRecord, readableOf, restrictedOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, Emitted, PartAccess, Save } from "./save.ts";
 import { type Move, moveOf } from "./transition.ts";
@@ -113,6 +114,7 @@ export function savesOf(options: Options, remove: Remove): (session: Session, he
           loadedBy.add(`${id} ${JSON.stringify(readers)}`);
         }
       },
+      missing: (named) => outOfReach(session, place, named),
       changed: (readers) =>
         [...written.values()].flatMap((one) =>
           changeFor(access, readers, one, loadedBy.has(`${one.record.id} ${JSON.stringify(readers)}`)),

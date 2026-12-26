@@ -43,15 +43,13 @@ export function makeCatalog(
   model: Model,
   authors: readonly Author[],
   holdsSecret: HoldsSecret = () => false,
-  /** The owner of each job, by the name of the job. Nobody may enqueue a job of somebody else. */
-  jobs: ReadonlyMap<string, string> = new Map(),
 ):
   | { readonly ok: true; readonly actions: Actions }
   | { readonly ok: false; readonly problems: readonly ActionProblem[] } {
   refuseSameOwner(authors);
   const drafts = authors.flatMap((author) => author.definitions.map((_, index) => readDefinition(author, index)));
   checkNames(model, drafts);
-  checkEffects(model, drafts, { holdsSecret, jobs });
+  checkEffects(model, drafts, { holdsSecret });
   const fromSchema = actionsFromSchema(model);
   const found = checkAllowed(model, authors, drafts, [...fromSchema, ...drafts.flatMap(callableFrom)]);
   const problems = toProblems([...found, ...drafts.flatMap((draft) => foundIn(draft, holdsSecret))]);

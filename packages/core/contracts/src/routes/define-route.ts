@@ -159,8 +159,6 @@ export interface RouteCode<Of extends RouteTypes> {
   readonly calls?: Changes<Of, readonly string[], never>;
   /** The events that it emits with `emit`, such as "invoice.sent". */
   readonly emits?: Changes<Of, readonly string[], never>;
-  /** The jobs that it enqueues with `later`. */
-  readonly later?: Changes<Of, readonly string[], never>;
   /** Only members with one of these roles. One for members needs it if its method is not GET or QUERY, unless it has `writes`. */
   readonly roles?: Of["from"] extends "anyone" | SignedBy ? never : readonly [string, ...string[]];
   /**

@@ -53,8 +53,8 @@ export interface JobCode<I extends Shapes, R extends Rounds = NoRounds> {
   run(given: JobInput<I, R>): unknown;
 }
 
-/** What `job` returns. `never` lets a list hold different jobs. */
-export interface JobDefinition extends Omit<JobCode<Shapes>, "run"> {
+/** What `job` returns, and what `later` takes. `never` lets a list hold different jobs. */
+export interface JobDefinition<I extends Shapes = Shapes> extends Omit<JobCode<I>, "run"> {
   readonly kind: "job";
   readonly name: string;
   run(given: never): unknown;
@@ -74,6 +74,6 @@ export interface JobDefinition extends Omit<JobCode<Shapes>, "run"> {
 export function job<const I extends Shapes = Record<never, never>, const R extends Rounds = NoRounds>(
   name: string,
   code: JobCode<I, R>,
-): JobDefinition {
-  return noteDefinition("job", name, copyWith(code, { kind: "job", name }) as unknown as JobDefinition);
+): JobDefinition<I> {
+  return noteDefinition("job", name, copyWith(code, { kind: "job", name }) as unknown as JobDefinition<I>);
 }

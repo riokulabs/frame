@@ -63,8 +63,6 @@ export interface CatalogAction {
   readonly restores: readonly string[];
   readonly calls: readonly string[];
   readonly emits: readonly string[];
-  /** The jobs that it may enqueue with `ctx.later`. Absent if there are none. */
-  readonly later?: readonly string[];
   /** How its code rounds, by name and sorted. */
   readonly rounds: Rounds;
   /** The action's own name, then those that it calls (rule 33). Empty if there is no right for it (RFC 39 rule 29). */

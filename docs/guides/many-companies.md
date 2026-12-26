@@ -70,7 +70,7 @@ export const newest = route("GET /projects/newest", {
 - **A path that you write into a page yourself has no company in it.** `<a href="/projects/7">` leads out of `/w/acme`. Take `linkTo` there.
 - Both also work in an app with one company, where they add nothing. So write them from the beginning.
 
-Only a route has `linkTo` so far. An action or a job that sends a mail gets the link from the route that began it.
+A route and a job have `linkTo`. An action that sends a mail gets the link from the route that began it.
 
 ## What changes in an app that you have
 
