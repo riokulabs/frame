@@ -9,7 +9,8 @@ import { type Table, tableOf } from "./send.ts";
 import { type HeldJob, nextWorkspace, type TakenJob, takeJobs } from "./take.ts";
 
 export type { TakenBack } from "./due.ts";
-export { type Table, tableOf } from "./send.ts";
+export { removeSchedules } from "./old.ts";
+export { changeRows, type Table, tableOf } from "./send.ts";
 export type { HeldJob, TakenJob } from "./take.ts";
 
 /** Each function is a transaction of its own. All times are those of the database, unless a test gave a clock of its own. */

@@ -9,6 +9,8 @@ import {
   type Pool,
   poolOf,
 } from "../connect/connect.ts";
+import { tableOf } from "../jobs/jobs.ts";
+import { addRowsOf, type ScheduleTimes } from "../schedules/schedules.ts";
 import { DatabaseError, fromDriver, inTransaction } from "../transaction/transaction.ts";
 
 export interface DirectoryRow {
@@ -34,7 +36,7 @@ export interface Directory {
    * The one workspace of this database with its local row, both or neither. `elsewhere`: there are local rows, but the list
    * does not have this name, so nothing was added (rule 10).
    */
-  addOnly(row: Pick<DirectoryRow, "id" | "name">): Promise<"added" | "there" | "elsewhere">;
+  addOnly(row: Pick<DirectoryRow, "id" | "name">, times?: ScheduleTimes): Promise<"added" | "there" | "elsewhere">;
   activate(id: string): Promise<void>;
   close(): Promise<void>;
 }
@@ -144,7 +146,7 @@ export async function openDirectory(options: DatabaseOptions): Promise<Directory
           return thereOr(error, name);
         }
       },
-      async addOnly({ id, name }) {
+      async addOnly({ id, name }, times) {
         const [state, epoch] = ["active", 1];
         try {
           await inTransaction(engine, pool, "transaction", async (query, work) => {
@@ -158,6 +160,9 @@ export async function openDirectory(options: DatabaseOptions): Promise<Directory
               }
             }
             await send(statements.addLocal, [id, state, epoch]);
+            if (times !== undefined) {
+              await addRowsOf(tableOf(engine, query, work), id, times);
+            }
           });
           return "added";
         } catch (error) {

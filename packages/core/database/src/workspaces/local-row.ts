@@ -1,5 +1,7 @@
 // The row that each company has beside its records. It says whether somebody may write there.
 import { type Database, poolOf } from "../connect/connect.ts";
+import { tableOf } from "../jobs/jobs.ts";
+import { addRowsOf, type ScheduleTimes } from "../schedules/schedules.ts";
 import { inTransaction } from "../transaction/transaction.ts";
 
 const add = {
@@ -9,10 +11,16 @@ const add = {
     "INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES (?, 'active', 1) ON DUPLICATE KEY UPDATE epoch = epoch",
 };
 
-/** `database` is that of the records. A row that is there stays as it is, so this may be repeated. */
-export async function addLocalRow(database: Database, workspaceId: string): Promise<void> {
+/**
+ * `database` is that of the records. A row that is there stays as it is, so this may be repeated. With `times`, the company has
+ * its work at fixed times from the same moment on.
+ */
+export async function addLocalRow(database: Database, workspaceId: string, times?: ScheduleTimes): Promise<void> {
   const { engine } = database;
-  await inTransaction(engine, poolOf(database), "transaction", (query, work) =>
-    work(() => query(add[engine], [workspaceId])),
-  );
+  await inTransaction(engine, poolOf(database), "transaction", async (query, work) => {
+    await work(() => query(add[engine], [workspaceId]));
+    if (times !== undefined) {
+      await addRowsOf(tableOf(engine, query, work), workspaceId, times);
+    }
+  });
 }

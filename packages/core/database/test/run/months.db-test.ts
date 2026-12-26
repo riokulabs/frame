@@ -5,6 +5,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { type DatabaseOptions, type Engine, openDatabase, openPool } from "../../src/connect/connect.ts";
 import { announce, fits } from "../../src/run/fits.ts";
 import { contract, expand } from "../../src/run/run.ts";
+import { quoted } from "../../src/tables/tables.ts";
 import { DatabaseError, isConflict } from "../../src/transaction/transaction.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
@@ -102,7 +103,9 @@ for (const engine of engines) {
   test(`${engine}: a database in which a table of the framework has not all columns is refused in the same way, and names it`, async (t) => {
     const history = await historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
     for (const [table, columns] of Object.entries({
-      sys_process: "id uuid PRIMARY KEY, migration varchar(71), seen_at timestamp",
+      // All but the newest column.
+      sys_process: `id uuid PRIMARY KEY, migration varchar(71), seen_at timestamp, ${quoted(engine, "release")} varchar(64),
+        form bigint, role varchar(16), name varchar(190), connections bigint, started_at timestamp NULL`,
       sys_directory: "id uuid PRIMARY KEY",
       sys_token_key: "id smallint PRIMARY KEY",
     })) {

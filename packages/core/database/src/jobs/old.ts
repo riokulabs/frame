@@ -14,19 +14,28 @@ export const removeFailed = (table: Table) =>
 export const removeCounts = (table: Table) =>
   removeOld(table, { name: "sys_job_count", key: "request", byTime: "", where: "" });
 
+/** A schedule that the release which decides does not have any more. One that came back has no such time. */
+export const removeSchedules = (table: Table) =>
+  removeOld(table, { name: "sys_schedule", key: "name", at: "gone_at", byTime: "", where: "" });
+
 interface Old {
   readonly name: string;
   /** Beside the workspace. */
   readonly key: string;
   readonly byTime: string;
   readonly where: string;
+  /** The column with the time from which the 30 days count. */
+  readonly at?: string;
 }
 
 /** What another process has locked is passed over. Gives how many are gone. */
-async function removeOld({ engine, send, words }: Table, { name, key, byTime, where }: Old): Promise<number> {
+async function removeOld(
+  { engine, send, words }: Table,
+  { name, key, byTime, where, at = "at" }: Old,
+): Promise<number> {
   const { rows } = await send(
-    `SELECT workspace_id, ${key} FROM ${name} ${byTime} WHERE ${where}at <= ${words.later} ` +
-      `ORDER BY at LIMIT ${mostRemoved} FOR UPDATE SKIP LOCKED`,
+    `SELECT workspace_id, ${key} FROM ${name} ${byTime} WHERE ${where}${at} <= ${words.later} ` +
+      `ORDER BY ${at} LIMIT ${mostRemoved} FOR UPDATE SKIP LOCKED`,
     [-keptMs],
   );
   if (rows.length === 0) {
