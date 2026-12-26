@@ -31,6 +31,8 @@ export interface Remembered {
   readonly counts: boolean;
   /** Which workspace it was. Absent: there was none. */
   readonly company?: string | undefined;
+  /** It counts nowhere any more, whatever its names mean. */
+  readonly hasEnded?: true;
 }
 export interface KnownCallers {
   /** In which queue a request will stand, and how many with the same secret wait before it. It changes nothing. */
@@ -77,7 +79,7 @@ export function knownCallers(most = 100_000, now: () => number = () => performan
     }
     toEnd(kept, hash, found);
     if (isFresh(found.endedAt)) {
-      return { counts: false };
+      return { counts: false, hasEnded: true };
     }
     const here = found.workspaces.get(workspaceId);
     if (here === undefined || !isFresh(here.at)) {

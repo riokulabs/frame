@@ -209,6 +209,20 @@ test("(S) an ended sign-in takes one turn of the new ones, whatever companies it
   assert.deepEqual(lines, [newSignIns, strangers, strangers, strangers]);
 });
 
+test("(S) a sign-in that is remembered as ended and counts all the same goes on, with the strangers until its member is found", async () => {
+  const { places, counts } = linesOf();
+  const entrance = { known: knownCallers(), counts };
+  const caller = { secret: "one", workspaceId: "acme by its name", seal: "sign-in" } as const;
+  (await entrance.known.enter(caller)).done("ended");
+  await asRequest(async () => {
+    await enterQueue(entrance, caller);
+    assert.equal(await arriveAt(workspaceId), true);
+    heardOfCaller("counts", workspaceId);
+  });
+  assert.deepEqual([...new Set(places.at(-1))], [strangers, workspaceId]);
+  assert.equal(entrance.known.lineOf(caller).queue, workspaceId);
+});
+
 test("(S) all names that no company can have are one for what a server remembers", async () => {
   const asked: string[] = [];
   const known: KnownCallers = {

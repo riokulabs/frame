@@ -29,8 +29,13 @@ export async function asCompany(find: () => Promise<string>): Promise<string> {
   return workspaceId;
 }
 
+interface Entered {
+  readonly known: KnownCallers;
+  readonly caller: Caller;
+  readonly turn: Turn;
+}
 const turnOfRequest = perRequest((signal) => {
-  let entered: { readonly known: KnownCallers; readonly caller: Caller; readonly turn: Turn } | undefined;
+  let entered: Entered | undefined;
   let isOver = false;
   const heard = (answer: Heard | undefined, company?: string): void => {
     if (entered === undefined) {
@@ -71,15 +76,24 @@ const turnOfRequest = perRequest((signal) => {
     /** Its names can mean another company than the one that is remembered. Then nothing is known of them. */
     async arriveAt(company: string): Promise<boolean> {
       const remembered = entered?.turn.remembered;
-      if (entered === undefined || remembered === undefined || remembered.company === company) {
-        return true;
+      const isOther = remembered !== undefined && !remembered.hasEnded && remembered.company !== company;
+      if (entered === undefined || !isOther) {
+        return true; // Also with one that is remembered as ended. It stands with the strangers until its member is found.
       }
       const { known, caller, turn } = entered;
       entered = undefined;
       turn.done(undefined);
       known.forget(caller, remembered);
       waitIn(lineFor(known, caller));
-      return (await own.enter(known, caller)) && own.arriveAt(company);
+      if (!(await own.enter(known, caller))) {
+        return false;
+      }
+      // Once only. If the names mean yet another one, the database still says who belongs where.
+      const again = entered as Entered | undefined;
+      if (again?.turn.remembered !== undefined && again.turn.remembered.company !== company) {
+        waitIn(strangers);
+      }
+      return true;
     },
     heard,
     // Its caller left, or it needed no workspace: the next one with this secret asks.
