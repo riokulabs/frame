@@ -272,6 +272,7 @@ const noRecords = (asked: AskedIn) => (): ReadCollection => {
     exists: refuse,
     count: refuse,
     sum: refuse,
+    history: refuse,
   };
 };
 
@@ -307,5 +308,6 @@ function onlyReading(collection: ReadCollection, asked: AskedIn): ReadCollection
     exists: asked(async (values) => collection.exists(values)),
     count: asked(async (...which) => collection.count(...which)),
     sum: asked(async (...which) => collection.sum(...which)),
+    history: asked(async (id, options) => collection.history(id, options)),
   });
 }

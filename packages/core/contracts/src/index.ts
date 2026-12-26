@@ -119,10 +119,15 @@ export {
   today,
 } from "./comparing.ts";
 export {
+  type Author,
   type EachQuestion,
   eachOf,
   type FoundRecord,
   type GroupPart,
+  type HistoryEntry,
+  type HistoryField,
+  type HistoryOptions,
+  type HistoryPage,
   type Page,
   type Question,
   type Total,

@@ -8,7 +8,7 @@ import type { FieldChange, RecordChange } from "./collect.ts";
 import { hashOfChange, type Kept } from "./hash.ts";
 
 /** How `parts`, `events`, `fields` and `values` are written. Another way of writing them needs the next number (rule 59). */
-const form = 1;
+export const form = 1;
 
 /** Without a value: whoever hears of it reads the record, with their own rights. */
 export interface WrittenEvent {

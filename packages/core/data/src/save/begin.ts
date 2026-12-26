@@ -12,6 +12,7 @@ import { eventsOf, mostEvents } from "./events.ts";
 import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { happenedIn } from "./happened.ts";
+import { historyOf } from "./history-of.ts";
 import { writeJobs } from "./jobs.ts";
 import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf, type Place } from "./lock.ts";
@@ -26,7 +27,7 @@ import { type PartOf, sightings } from "./versions.ts";
 interface Options {
   readonly model: Model;
   readonly tables: readonly Table[];
-  readonly access: Pick<Access, "ruleOf" | "everywhere" | "uses" | "wholly">;
+  readonly access: Pick<Access, "ruleOf" | "pastOf" | "everywhere" | "uses" | "wholly">;
   /** Says which records an action changes, so that they are locked first. */
   readonly catalog: readonly CatalogAction[];
   /** For the pages that code finds. Without them, a mark is good only as long as this process runs. */
@@ -250,6 +251,7 @@ function recordsOf(
       seen.saw(part, id, record.version);
       return record;
     },
+    history: (id, options) => historyOf(own, { collection, bearers, id, now: head.now }, options),
     update: (id, values, given = {}) => changed(own, { collection, part, bearers, id }, values, given),
     delete: (id, given = {}) => deleted(own, { collection, part, bearers, id }, given),
     add: async () => notYet("add"),

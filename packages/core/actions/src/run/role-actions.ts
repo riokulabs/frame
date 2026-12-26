@@ -88,9 +88,10 @@ function toldOf(
   return missing === undefined
     ? {}
     : {
-        missing: missing.map(({ right, fields }) => ({
+        missing: missing.map(({ right, fields, history }) => ({
           right,
           ...(fields && { fields: fields.flatMap(({ owner, id }) => nameOf(right, owner, id) ?? []) }),
+          ...(history && { history }),
         })),
       };
 }

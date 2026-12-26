@@ -34,7 +34,7 @@ export interface InCode extends Place {
   /** Runs one question in the transaction of the code, or in one of its own. */
   readonly inSession: <T>(work: (session: Session) => Promise<T>) => Promise<T>;
 }
-type Finding = Pick<ReadCollection, "find" | "each" | "findOne" | "exists" | "count" | "sum">;
+type Finding = Omit<ReadCollection, "get" | "history">;
 
 export function findingIn({
   from,

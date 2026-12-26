@@ -195,12 +195,17 @@ test("RFC 38 rules 14 to 16 and 21: a no of `change` saves nothing, and says wha
   const missing = [
     { right: "note.update", fields: [billing], condition: "marked", role: "marked" },
     { right: "core.role.list", member: "marked" },
+    { right: "note.read", history: true },
   ];
   const app = deskOf({ says: { ok: false, code: "access.not_held", missing, held: "marked" } as RoleChangeAnswer });
   assert.deepEqual(
     await app.run(take, input),
     answer("access.not_held", texts["access.not_held"], {
-      missing: [{ right: "note.update", fields: ["billing"] }, { right: "core.role.list" }],
+      missing: [
+        { right: "note.update", fields: ["billing"] },
+        { right: "core.role.list" },
+        { right: "note.read", history: true },
+      ],
     }),
   );
 });
