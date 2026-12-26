@@ -66,9 +66,11 @@ interface Finding<Values = RecordValues> {
   count(...which: [] | [values: Values | Everything, options?: FindOptions]): Promise<number>;
   /**
    * Who changed this record, when, and what: the newest entries first, 100 at most. A field that somebody for whom the code
-   * runs may not read is missing, with its name. Fails with `data.not_found` as `get` does, and with `access.denied` if
-   * they may read the record only as it is now: a grant with a condition opens its past only with `history: true`. What
-   * this action has changed itself is not there yet. Values are kept for 90 days, and entries for 400.
+   * runs may not read is missing, with its name. Fails with `data.not_found` if the record is not there for them, and with
+   * `access.denied` if they may read it only as it is now: a grant with a condition opens its past only with
+   * `history: true`. What this action has changed itself is not there yet. Values are kept for 90 days, and entries for 400.
+   * A deleted record has its history too. For 30 days its last values decide who may read it, and then only who may read
+   * every record of the collection.
    */
   history(id: string, options?: HistoryOptions): Promise<HistoryPage>;
 }

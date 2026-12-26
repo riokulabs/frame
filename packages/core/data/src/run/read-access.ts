@@ -3,7 +3,8 @@ import type { Asker, Principal } from "@unpublished/access";
 import { eachOf, type ReadAccess, type ReadCollection } from "@unpublished/contracts";
 import type { Database, Session } from "@unpublished/database";
 import { type BearersIn, findingIn } from "../find/find.ts";
-import { collectionIn, get, historyOf, type savesOf } from "../save/save.ts";
+import { collectionIn, get, type savesOf } from "../save/save.ts";
+import { historyOf } from "./history-of.ts";
 
 type Options = Parameters<typeof savesOf>[0] & {
   /** Without it, the clock of this computer. */

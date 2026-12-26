@@ -14,6 +14,7 @@ import { type Collection, coreMember, type Field, type Model } from "@unpublishe
 import { remove } from "../../../src/delete/delete.ts";
 import { giveOut } from "../../../src/give-out/give-out.ts";
 import { restore } from "../../../src/restore/restore.ts";
+import { historyOf } from "../../../src/run/history-of.ts";
 import { type ChangePart, type CommitHead, savesOf } from "../../../src/save/save.ts";
 import { claim, claimActions, claimRoles, claimsStay } from "./claims.ts";
 import { deletingActions, deletingRoles, keptStays } from "./deleting.ts";
@@ -285,7 +286,7 @@ export interface Acting {
 /** Begins the action `ticket.create`, asked by Ana with the role `writer`, unless something else is said. */
 export function begun(session: Session, tables: readonly Table[], { bearers, head, part, from = 100 }: Acting = {}) {
   let next = from;
-  const save = savesOf({ model, tables, access, catalog }, { remove, restore, giveOut })(session, {
+  const save = savesOf({ model, tables, access, catalog }, { remove, restore, giveOut, historyOf })(session, {
     ...{ id: commitId, now, newId: () => idOf(next++), action: "ticket.create", cause: "request", caller: "member:1" },
     ...{ member: anaId, ...head },
   });

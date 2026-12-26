@@ -5,6 +5,8 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
+import type { Database } from "@unpublished/database";
+import { takeAnew } from "../../src/give-out/give-out.ts";
 import { acme, idOf } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import type { Kept } from "./support/booking-process.ts";
@@ -60,7 +62,46 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
       seated: Record<string, { event: string; seat: string }>;
     };
   };
-  const [first, second] = await Promise.all([run(1), run(2)]);
+  // Meanwhile all bookings are taken anew, over and over. What stands there follows from them, so it never finds anything to do.
+  const running = Promise.all([run(1), run(2)]);
+  let [rounds, changes, isOver] = [0, 0, false];
+  const watched: Database = {
+    ...database,
+    transaction: (workspace, work, options) =>
+      database.transaction(
+        workspace,
+        (session) => {
+          const run: typeof session.run = (query) => {
+            changes += 1;
+            return session.run(query);
+          };
+          return work({ ...session, run });
+        },
+        options,
+      ),
+  };
+  const end = () => {
+    isOver = true;
+  };
+  running.then(end, end);
+  while (!isOver) {
+    const ids = await database.read(acme, async ({ build, rows }) =>
+      rows(build.selectFrom("booking").select("id").where("workspace_id", "=", acme).orderBy("id"), { id: "id" }),
+    );
+    const collection = { owner: "app", id: "col_booking" };
+    const task = { workspaceId: acme, collection, entry: "tak_tent" };
+    for (let from = 0; from < ids.length; from += 5) {
+      await takeAnew(
+        { database: watched, model, tables },
+        { ...task, ids: ids.slice(from, from + 5).map(({ id }) => String(id)) },
+      );
+    }
+    rounds += 1;
+  }
+  const [first, second] = await running;
+  t.diagnostic(`Taken anew ${rounds} times`);
+  assert.ok(rounds >= 20, `only ${rounds} rounds`);
+  assert.equal(changes, 0, "a row was not what follows from its booking");
   t.diagnostic(JSON.stringify([first.heard, second.heard]));
 
   const kept = Object.entries({ ...first.kept, ...second.kept });

@@ -1,7 +1,7 @@
 // A record as it stands in its table, also what whoever changes it may not read (RFC 24 rules 3 and 16).
 import type { Principal } from "@unpublished/access";
 import type { Forms, Json } from "@unpublished/contracts";
-import type { Table } from "@unpublished/database";
+import { stored, type Table } from "@unpublished/database";
 import type { Collection, Field } from "@unpublished/schema";
 import { columnsOf, pageOf, readableBy, readRows, valueFrom } from "../find/find.ts";
 import type { Place } from "./lock.ts";
@@ -74,22 +74,34 @@ function selectionOf(table: Table, fields: readonly Field[]) {
   return { columns, forms, valuesIn };
 }
 
+interface Narrowed {
+  /** The column of a link, if the IDs are those of what the records point to. */
+  readonly by?: string;
+  /** Leaves out what has ended by then. */
+  readonly endsAfter?: { readonly column: string; readonly moment: string };
+}
+
 /** Some fields of many records, by the ID of each. One that is deleted is not there. */
 export async function valuesOf(
   { build, rows, workspaceId }: Place["session"],
   table: Table,
   ids: readonly string[],
   fields: readonly Field[],
+  { by = "id", endsAfter }: Narrowed = {},
 ): Promise<ReadonlyMap<string, readonly { readonly field: Field; readonly value: Json }[]>> {
   if (ids.length === 0) {
     return new Map();
   }
   const { columns, forms, valuesIn } = selectionOf(table, fields);
-  const query = build
+  const all = build
     .selectFrom(table.name)
     .select(["id", ...columns])
-    .where("workspace_id", "=", workspaceId);
-  const found = await rows(query.where("id", "in", ids), { id: "id", ...forms });
+    .where("workspace_id", "=", workspaceId)
+    .where(by, "in", ids);
+  const later = (column: string, moment: string) =>
+    all.where(({ or, eb }) => or([eb(column, "is", null), eb(column, ">", stored("datetime", moment))]));
+  const query = endsAfter === undefined ? all : later(endsAfter.column, endsAfter.moment);
+  const found = await rows(query, { id: "id", ...forms });
   return new Map(found.map((row) => [String(row.id), valuesIn(row)]));
 }
 
