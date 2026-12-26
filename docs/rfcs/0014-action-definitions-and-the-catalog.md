@@ -202,7 +202,7 @@ In `app.config.json`, the app says that a plugin may write a collection that is 
     - an object with `add`, `remove` or both, each a list of IDs, which changes only these
 72. With `many`, a value gives one fault at most, at the field and not at an entry. If an entry is wrong, the message says where the first one stands, such as `add[1]`. A fault is: an entry that is no ID; an ID twice, in one list or in both; an object without `add` and `remove`; and an empty list as the whole value in a transition. `notEmpty` is then true. An empty `add` or `remove` is no fault.
 73. `null` never passes with `many`. An empty list takes everything away.
-74. `checkInput` does not count links or files, and does not ask for a `version` with a whole list. `data.too_many_links`, `file.too_many` and `data.version_required` come from saving. So does `input.invalid` for a `remove` that takes the last link or file, if the transition requires one.
+74. `checkInput` does not count links or files, apart from the 10,000 IDs of [RFC 67](./0067-fields-with-several-links.md) rule 16, and does not ask for a `version` with a whole list. `data.too_many_links`, `file.too_many` and `data.version_required` come from saving. So does `input.invalid` for a `remove` that takes the last link or file, if the transition requires one.
 75. Other fields that hold several things, such as blocks, take the same two forms. How one of them is moved is decided with them.
 
 ## Tables and types
@@ -463,3 +463,4 @@ A list of names in a text ends after 20 with "and N more".
 - 2026-12-23, by RFC 37, rule 61: a state says which states there are. Without that, nobody saw that a new one was added.
 - 2026-12-23, by RFC 50, rule 13: the name of a member can be changed.
 - 2026-12-24, rule 45: which dates and zones a `zonedDatetime` has. With an old short name such as `PST`, or a day at the very end, a value was accepted that could not be saved.
+- 2026-12-26, by RFC 67, rule 74: a list with more than 10,000 IDs is refused before anything is looked up.
