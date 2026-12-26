@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { openDatabase, stored } from "@unpublished/database";
 import { program } from "../src/program.ts";
-import { addressOf, appAfter, engine, files, line, setup } from "./support/database-app.ts";
+import { addressOf, appAfter, engine, files, line, password, setup } from "./support/database-app.ts";
 import { folderWith, run } from "./support/program.ts";
 import { production, running, start, startAnywhere, startOnServer } from "./support/starting.ts";
 
@@ -117,10 +117,45 @@ test("(S) RFC 26 rule 1: without the database it waits, and nothing says the acc
   assert.deepEqual(await start(app, { ...variables, ...addressOf(name, cut) }), unavailable(), "a lost connection");
 });
 
-test("(S) RFC 26 rule 1: a connection that is lost while the app runs shows no password", async (t) => {
+/** The worker says it once when its connection broke in the middle of a question. */
+const notTaken = {
+  ...{ level: "warn", event: "job.not_taken", release: files["package.json"].version, error: { at: "not known" } },
+};
+/** What the app wrote behind the line that it runs, without the times. The password is looked for in all that it wrote. */
+async function entriesOf(app: string, variables: Record<string, string>, whileRunning: () => void | Promise<void>) {
+  const { code, stdout: all, stderr } = await startAnywhere(app, { ...production, ...variables }, whileRunning);
+  const stdout = all.slice(all.indexOf("\n") + 1); // The first line is the entry that the app listens.
+  assert.ok(!`${all}${stderr}`.includes(password), "it shows the password");
+  assert.ok(stdout.startsWith(running.stdout), stdout);
+  assert.deepEqual({ code, stderr }, { code: 0, stderr: "" });
+  const lines = stdout.slice(running.stdout.length).split("\n").filter(Boolean);
+  return lines.map((text) => {
+    const { time, ...entry } = JSON.parse(text);
+    assert.equal(typeof time, "string");
+    return entry;
+  });
+}
+
+test("(S) a connection that is lost while the app runs shows no password", async (t) => {
   const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
   const { port: at, cut } = await line(t);
-  assert.deepEqual(await startOnServer(app, addressOf(name, at), cut), running);
+  // At any moment. Whether the worker is asking something just then is chance.
+  const entries = await entriesOf(app, addressOf(name, at), cut);
+  assert.deepEqual(entries, entries.length === 0 ? [] : [notTaken]);
+
+  let isUp = false;
+  const asked = Promise.withResolvers<void>();
+  const { port: aimed } = await line(t, (sent, cutAll) => {
+    if (isUp && sent.includes("sys_job")) {
+      cutAll();
+      asked.resolve();
+    }
+  });
+  const inTheMiddle = await entriesOf(app, addressOf(name, aimed), async () => {
+    isUp = true;
+    await asked.promise;
+  });
+  assert.deepEqual(inTheMiddle, [notTaken]);
 });
 
 test("RFC 26 rule 2: it goes on until it is stopped, so there is no --json", (t) => {
