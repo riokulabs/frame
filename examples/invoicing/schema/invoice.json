@@ -1,0 +1,69 @@
+{
+  "format": 1,
+  "id": "col_invoice",
+  "name": "invoice",
+  "plural": "invoices",
+  "scope": "workspace",
+  "fields": [
+    {
+      "id": "fld_invoice_project",
+      "name": "project",
+      "type": "relation",
+      "target": "project",
+      "required": true,
+      "onDelete": "restrict",
+      "personal": false
+    },
+    {
+      "id": "fld_invoice_total",
+      "name": "total",
+      "type": "money",
+      "required": true,
+      "personal": false
+    },
+    {
+      "id": "fld_invoice_due",
+      "name": "due",
+      "type": "date",
+      "required": true,
+      "personal": false
+    },
+    {
+      "id": "fld_invoice_status",
+      "name": "status",
+      "type": "state",
+      "personal": false,
+      "initial": "draft",
+      "states": [
+        {
+          "id": "st_draft",
+          "name": "draft",
+          "category": "new"
+        },
+        {
+          "id": "st_open",
+          "name": "open",
+          "category": "waiting"
+        },
+        {
+          "id": "st_paid",
+          "name": "paid",
+          "category": "done",
+          "effects": ["locked"]
+        }
+      ],
+      "transitions": [
+        {
+          "action": "send",
+          "from": ["draft"],
+          "to": "open"
+        },
+        {
+          "action": "pay",
+          "from": ["open"],
+          "to": "paid"
+        }
+      ]
+    }
+  ]
+}

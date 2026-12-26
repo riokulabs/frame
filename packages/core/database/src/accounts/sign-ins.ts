@@ -14,7 +14,7 @@ const find = {
   postgres: "SELECT user_id FROM sys_sign_in WHERE hash = $1 AND ends_at > now()",
   mariadb: "SELECT user_id FROM sys_sign_in WHERE hash = ? AND ends_at > UTC_TIMESTAMP(3)",
 };
-const remove = onBoth("DELETE FROM sys_sign_in WHERE hash = ?");
+const remove = onBoth("DELETE FROM sys_sign_in WHERE hash = ? RETURNING user_id");
 const removeAll = onBoth("DELETE FROM sys_sign_in WHERE user_id = ?");
 
 export async function addSignIn(send: Send, user: string, secret: string): Promise<void> {
@@ -28,8 +28,9 @@ export async function userOfSignIn(send: Send, secret: string): Promise<string |
   return row && String(row.user_id);
 }
 
-export async function removeSignIn(send: Send, secret: string): Promise<void> {
-  await send(remove, [hashOf(secret)]);
+/** Whether there was one. */
+export async function removeSignIn(send: Send, secret: string): Promise<boolean> {
+  return (await send(remove, [hashOf(secret)])).length > 0;
 }
 
 export async function removeSignInsOf(send: Send, user: string): Promise<void> {

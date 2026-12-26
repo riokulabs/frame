@@ -137,6 +137,57 @@ suite("what fails", { concurrency: 2 }, () => {
   });
 });
 
+test("S-053.1: what differs runs twice more, and what differs by chance or by who was first is no difference", async () => {
+  const code = `const heard = channel("app-test:answer");
+  const on = process.env.APP_TEST_SETUP;
+  const look = async () => [];
+  let last = 0;
+  const begins = (name, sent = {}, workspace = "w") => {
+    last += 1;
+    heard.publish({ call: last, is: "begun", asked: { kind: "action", name, owner: "desk", sent }, workspace, look });
+    return last;
+  };
+  const ends = (call, came) => heard.publish({ call, is: "over", came });
+  test("a set", () => {
+    asked();
+    const sent = { page: 1 };
+    const call = begins("desk.list", sent);
+    sent.page = 2;
+    ends(call, { on });
+  });
+  test("dice", () => ends(begins("desk.dice"), { now: Math.random() }));
+  test("at once", () => {
+    const [one, other] = [begins("desk.first", {}, "shared"), begins("desk.first", {}, "shared")];
+    ends(other, { on });
+    ends(one, { on });
+  });
+  test("after that", () => ends(begins("desk.last", {}, "shared"), { on }));
+  test("ends of lines", () => ends(begins("desk.text"), { text: "a\\u2028b\\u2029" + on }));
+  ends(begins("desk.outside"), { on });`;
+  assert.deepEqual(await run({ "a.test.js": code }, [postgres, mariadb]), {
+    found: [
+      {
+        ...{ code: "conformance.different", file: "a.test.js", test: "a set" },
+        says: "desk.list gives different answers.",
+        answers: [
+          ["postgres", { on: "1" }],
+          ["mariadb", { on: "2" }],
+        ],
+      },
+      {
+        ...{ code: "conformance.different", file: "a.test.js", test: "ends of lines" },
+        says: "desk.text gives different answers.",
+        answers: [
+          ["postgres", { text: "a\u2028b\u20291" }],
+          ["mariadb", { text: "a\u2028b\u20292" }],
+        ],
+      },
+    ],
+    untested: ["a.test.js: dice: answers differently each time"],
+    requests: 1,
+  });
+});
+
 test("(S) RFC 33 rule 5: after each process that did not end by itself, what has its mark is removed", async () => {
   const folder = mkdtempSync(join(temporary, "tests-"));
   const file = (name: string, code: string) => writeFileSync(join(folder, name), start + code);
