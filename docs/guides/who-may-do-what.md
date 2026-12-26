@@ -209,6 +209,13 @@ The framework keeps what happened to each record: who changed which field, when,
 - **A restriction for reading closes the history for everybody,** unless it says `history: true` beside `must` and `message`.
 - **Nobody can give away more than they have.** Whoever reads a ticket only as it is now cannot give a role that opens its history.
 
+**The history of a member** is at `GET /api/v1/core/members/<ID>/.history`, and your code cannot read it yet. It has the name, and besides:
+
+- **`core.roles`** for whoever has the right `core.role.list`, and for the member. `old` lists the roles they lost, and `new` those they got.
+- **`core.tokens`** for whoever has the right `core.token.list`, and for the member: the ID and the name of each token, and nothing of its secret.
+
+Nobody else is told that something is missing. The right to read the member comes first: `allow("core.member.read", { where: ({ record, principal }) => record.id.eq(principal.member) })` alone opens nobody's history, not even one's own. That needs `history: true` too.
+
 The old and new values can be read for 90 days, and who changed what for 400.
 
 ## 4. See what a mistake looks like

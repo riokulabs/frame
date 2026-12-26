@@ -28,25 +28,43 @@ export interface StoredEntry {
 /** By their keys, as `sys_change_values` has them. */
 export type StoredValues = Readonly<Record<string, readonly [old: Kept, now: Kept, salt: string]>>;
 
+interface Known {
+  /** Absent for the roles and the tokens of a member, which no field holds. */
+  readonly field?: Field;
+  readonly name: string;
+  readonly isHidden: boolean;
+}
+
 /** What this reader may see of the past of a record. */
 export interface Reader {
   readonly isAppendOnly: boolean;
-  /** Each field of the model, by its key. */
-  readonly fields: ReadonlyMap<string, { readonly field: Field; readonly name: string; readonly isHidden: boolean }>;
+  /** Each field of the model, and what a member has besides, by its key. */
+  readonly fields: ReadonlyMap<string, Known>;
   /** The record as it is now, by the names of the fields. */
   readonly record: Readonly<Record<string, unknown>>;
 }
 
 const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;
 
-/** `record` holds what the reader may see, and under `restricted` the names of all that they may not. */
-export function readerOf(collection: AnyCollection & { readonly mode?: string }, record: Reader["record"]): Reader {
+/**
+ * `record` holds what the reader may see, and under `restricted` the names of all that they may not. `besides` is what a
+ * member has that is no field, each with whether it is hidden: then nothing says that it is there.
+ */
+export function readerOf(
+  collection: AnyCollection & { readonly mode?: string },
+  record: Reader["record"],
+  besides: Readonly<Record<string, boolean>> = {},
+): Reader {
   const restricted = new Set(record["restricted"] as readonly string[] | undefined);
   const fields = collection.fields.map((field: Field) => {
     const name = nameIn(collection, field);
     return [keyOf(field), { field, name, isHidden: restricted.has(name) }] as const;
   });
-  return { isAppendOnly: collection.mode === "append-only", fields: new Map(fields), record };
+  const others = Object.entries(besides).map(([name, isHidden]) => [name, { name, isHidden }] as const);
+  return {
+    ...{ isAppendOnly: collection.mode === "append-only", record },
+    fields: new Map<string, Known>([...fields, ...others]),
+  };
 }
 
 /** The keys that the reader may see. `other`: something is in it that nobody here knows, so nobody knows who may see it. */
@@ -96,8 +114,8 @@ export function shownEntry(
 ): HistoryEntry {
   const fields = keys.map((key): HistoryField => {
     const { field, name } = reader.fields.get(key) ?? {};
-    if (field === undefined || name === undefined) {
-      throw new TypeError("Only fields of the model can be seen.");
+    if (name === undefined) {
+      throw new TypeError("Only what is known can be seen.");
     }
     // Its entry has no values, because nobody changes it. What a migration did to it later is not kept.
     if (reader.isAppendOnly && entry.kind === "create") {
@@ -124,8 +142,8 @@ export function shownEntry(
   };
 }
 
-function shownValue(field: Field, value: Json, isThere: (target: Target) => boolean): Json | Unavailable {
-  switch (field.type) {
+function shownValue(field: Field | undefined, value: Json, isThere: (target: Target) => boolean): Json | Unavailable {
+  switch (field?.type) {
     case "state":
       return stateOf(field, value as string | null);
     case "relation":

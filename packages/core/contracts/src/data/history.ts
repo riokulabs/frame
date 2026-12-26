@@ -12,7 +12,10 @@ export type Author =
   | { readonly kind: "system" };
 
 export interface HistoryField {
-  /** Its name, as `get` gives it. */
+  /**
+   * Its name, as `get` gives it. A member has `core.roles` and `core.tokens` besides: there, `old` lists what they lost and
+   * `new` what they got, and not all that they had.
+   */
   readonly field: string;
   /** Both are absent if the values are not kept any more. A link to a record that is hidden or gone is unavailable. */
   readonly old?: Json | Unavailable;

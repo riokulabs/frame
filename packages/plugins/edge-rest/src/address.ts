@@ -95,10 +95,7 @@ function readAddresses(collection: DescribedCollection): Placed[] {
     placed("QUERY", [...parts, ".totals"], { to: "totals", collection }),
     placed("POST", [...parts, ".totals"], { to: "totals", collection }),
     placed("GET", [...parts, null], { to: "one", collection }),
-    // What happened to a member is for those who may see their roles and tokens, and nobody can say yet who that is.
-    ...(collection.owner === "core"
-      ? []
-      : [placed("GET", [...parts, null, ".history"], { to: "history", collection })]),
+    placed("GET", [...parts, null, ".history"], { to: "history", collection }),
   ];
 }
 

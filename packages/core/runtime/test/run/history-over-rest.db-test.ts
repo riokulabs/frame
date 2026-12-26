@@ -26,6 +26,20 @@ test("(S) people and tokens read the history page by page in their own company, 
   assert.equal((await ask(at, { token: mayOnlyRead })).body, body);
   assert.deepEqual(codeOf(await ask(at)), [401, "auth.required"]);
 
+  // Ben made both tokens. One of them asks as he does, and Ana does not hear that he has any.
+  const ofBen = `/w/acme/api/v1/core/members/${entry.by.member}/.history`;
+  const [own, others] = [await ask(ofBen, { token: mayOnlyRead }), await ask(ofBen, { cookie })];
+  assert.deepEqual(
+    [own.status, own.json?.entries.length, others.status, others.json?.entries.length],
+    [200, 3, 200, 1],
+  );
+  const [{ fields: given }] = own.json.entries;
+  assert.deepEqual(
+    [given.length, given[0].field, Object.keys(given[0].new[0]).sort()],
+    [1, "core.tokens", ["id", "name"]],
+  );
+  assert.doesNotMatch(others.body, /token/u);
+
   // The same answer for a project of another company, for one that nobody has, and for what is no ID.
   const unknown = [projects.birch[0], "019b0000-0000-7000-8000-000000000009", "none"];
   const answers = await Promise.all(unknown.map((id) => ask(`/w/acme/api/v1/projects/${id}/.history`, { cookie })));

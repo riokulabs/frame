@@ -102,6 +102,8 @@ test("nobody makes or deletes a member, nothing else of the core has an address,
     settings: { rest: { off: ["core.member.read"] } },
   };
   const closed = await started(t, known, {}, { "app.config.json": config });
-  await joined(closed.database, closed.workspace, ana, "lead", "Ana");
-  assert.deepEqual(codeOf(await closed.send("GET", members, { as: ana })), [404, "request.unknown_address"]);
+  const there = await joined(closed.database, closed.workspace, ana, "lead", "Ana");
+  for (const path of [members, `${members}/${there}/.history`]) {
+    assert.deepEqual(codeOf(await closed.send("GET", path, { as: ana })), [404, "request.unknown_address"], path);
+  }
 });
