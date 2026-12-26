@@ -85,7 +85,7 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 
 ### What a mail says
 
-8. There are six mails, in English and as plain text without HTML:
+8. There are eight mails, in English and as plain text without HTML:
 
    | Mail               | Goes to                                                                           | Has a link  |
    | ------------------ | --------------------------------------------------------------------------------- | ----------- |
@@ -94,6 +94,8 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
    | `new-password`     | An address with a user                                                            | Yes, 1 hour |
    | `password-changed` | The address of the user, after rule 17                                            | No          |
    | `invitation`       | Whoever was invited (RFC 66 rule 22)                                              | Yes, 7 days |
+   | `proof`            | The address of a user without a password (RFC 70 rule 37)                         | Yes, 1 hour |
+   | `ways-changed`     | The address of the user, after RFC 70 rule 33                                     | No          |
    | `test`             | Whoever the command names                                                         | No          |
 
 9. A link is `core.publicUrl`, then `linkPage`, then `#` and the 43 characters, or the longer text of an invitation. What stands behind `#` is sent to no server by a browser. In development, without a `publicUrl`, it begins with `http://localhost:<port>`. Without `linkPage`, the mail has only what would stand behind `#`, and says that they are the code.
@@ -110,7 +112,7 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 ### A new password
 
 16. `/.auth/new-password` takes `address`, and answers `sent` for every address, also with `core.signUp` `false`. It looks for the user and writes a link of the kind `new-password`, in one transaction and for an unknown address too. That link is given to nobody, and an unknown address gets no mail. A link of this kind counts for one hour.
-17. `/.auth/finish` with such a link looks first whether it counts, then has the provider make the hash, and then does this in one transaction: use the link, replace the hash, delete all sign-ins of the user, make a new one. The rest is as in RFC 45 rules 10, 11, 17 and 20.
+17. `/.auth/finish` with such a link looks first whether it counts, then has the provider make the hash, and then does this in one transaction: use the link, replace the hash, take every service away from the user (RFC 70 rule 39), delete all their sign-ins, make a new one. The rest is as in RFC 45 rules 10, 11, 17 and 20.
 18. A sign-in that is just being made with the old password does not outlive this. The transaction that adds a sign-in after a password was tested first locks the row in `sys_user_password` (`FOR UPDATE`) and compares the hash with the one that was tested. If it is another one, the answer is `auth.failed`. Rule 17 replaces the hash before it deletes the sign-ins.
 19. `AuthProvider` gets a third function, `hash`. It gets the password and no store. `@scope/auth-better` takes `hashPassword` of the library for it.
 
@@ -269,3 +271,4 @@ None.
 - 2026-12-26, rule 1: `linkPage` has no space and no other sign that ends a link in a mail. Many programs would cut it off there.
 - 2026-12-26, by RFC 38, rules 8 and 12: the operator can send the mail for signing up.
 - 2026-12-26, by RFC 66, rules 8, 9 and 12: the mail of an invitation. The function that sends says whether a refusal is for good.
+- 2026-12-26, by [RFC 70](./0070-signing-in-with-a-service.md), rules 8 and 17: two more mails, and a new password takes the services away.

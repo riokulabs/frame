@@ -54,7 +54,7 @@ NestJS has neither. There, one writes the table, the mail, the link and the chec
 
 ### The fresh proof
 
-1. **A sign-in that was made within the last 10 minutes is the proof** that RFC 38 rule 13 and RFC 39 rule 29 ask for. The database compares `made_at` with its own time, in the statement that reads the sign-in anyway (RFC 45 rule 27). `whoAsks` then gives `proven`, `true` or `false`, beside the user.
+1. **A sign-in that was made within the last 10 minutes is the proof** that RFC 38 rule 13 and RFC 39 rule 29 ask for. One that was made through a service is none (RFC 70 rule 35). The database compares `made_at` with its own time, in the statement that reads the sign-in anyway (RFC 45 rule 27). `whoAsks` then gives `proven`, `true` or `false`, beside the user.
 2. **Whoever needs a new proof signs in again,** at `/.auth/sign-in`, also while they are signed in. There is no address for the proof alone. All that holds for signing in holds here: the limits of RFC 52, and that the older sign-in of this browser ends (RFC 45 rule 20). A sign-in by `/.auth/finish` is one too.
 3. **The proof belongs to the request and not to the asker.** It is in no job, no mark of a page, no history and no repeat key, and no code of an app or a plugin gets it. A request without `proven` counts as not proven.
 4. A token, an agent and a job never have it. They get `access.person_only` before it is asked for.
@@ -205,3 +205,4 @@ packages/core/runtime/src/invitations/               the key, the job
 ## Changes
 
 - 2026-12-26: first version.
+- 2026-12-26, by [RFC 70](./0070-signing-in-with-a-service.md), rule 1: coming in through a service is no fresh proof.
