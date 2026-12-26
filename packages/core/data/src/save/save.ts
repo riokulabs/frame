@@ -65,6 +65,11 @@ export interface CommitHead {
   readonly caller: string;
   /** The person, also when an agent acts. */
   readonly member?: string;
+  /**
+   * Called with `true` right before the action waits for a thing that others are taking, such as a room, and with `false` when it
+   * has it. If neither comes after the first one, it never got it.
+   */
+  readonly waits?: (isWaiting: boolean) => void;
 }
 
 /** The values are by the name of the field. */

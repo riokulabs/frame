@@ -8,6 +8,7 @@ declare module "@unpublished/contracts" {
     readonly device: unknown;
     readonly note: unknown;
     readonly project: unknown;
+    readonly stay: unknown;
     readonly task: unknown;
     readonly team: unknown;
     readonly ticket: unknown;

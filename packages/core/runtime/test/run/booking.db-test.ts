@@ -72,6 +72,8 @@ const files = {
       async run({ data, later }, { tent, start, end, later: how }) {
         if (how === "yes") later(promised, { tent, start, end });
         else await data.booking!.create({ tent, period: { start, end } });
+        // Its job is written after all is given out, and right before the end.
+        if (how === "also") later(promised, { tent, start: "2098-01-01T08:00:00Z", end: "2098-01-01T09:00:00Z" });
         return {};
       } });`,
   "node_modules/desk/package.json": { type: "module" },
@@ -169,6 +171,24 @@ test("(S) taken is said with the fields that were sent, over each way that an ap
   await ask("DELETE", `/api/v1/bookings/${other.id}`);
   await book(lodge, 10, 12);
   assert.deepEqual(await ask("POST", `/api/v1/bookings/${other.id}/restore`), taken);
+});
+
+test("(S) whoever waits too long for a tent that somebody is just taking hears that trying again helps", async (t) => {
+  const { tent, book, count, send, holdAt } = await desk(t);
+  const lodge = await tent();
+  const held = holdAt("2098-01-01T08:00:00Z");
+  const order = { tent: lodge, ...hours(8, 10), later: "also" };
+  const first = send("POST", "/api/v1/bookings/order", { as: ana, body: order });
+  const letGo = await Promise.race([held, first.then(({ body }) => assert.fail(`It was not held: ${body}`))]);
+  const other = await send("POST", "/api/v1/bookings", { as: ana, body: { tent: lodge, period: hours(20, 22) } });
+  assert.deepEqual([other.status, other.json.code, other.json.fields], [503, "system.busy", undefined]);
+  assert.match(String(other.headers["retry-after"]), /^\d+$/u);
+  letGo();
+  // It had the tent, and its time is over by itself: that is no crowd.
+  const { status: own, json: slow } = await first;
+  assert.deepEqual([own, slow.code], [503, "action.too_slow"]);
+  assert.deepEqual(await count(), [0, 0]);
+  assert.equal((await book(lodge, 20, 22)).version, 1);
 });
 
 test("(S) a loan of three chairs that wants eight hears only that, as long as others have five of the ten", async (t) => {
