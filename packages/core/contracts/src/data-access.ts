@@ -194,11 +194,9 @@ type Amounts<Name extends string> = [Name] extends [never] ? never : { readonly 
 type Known<Name, Typed, Other> = keyof Registry extends never ? Other : [EntryOf<Name>] extends [Entry] ? Typed : Other;
 /** What code reads of the collection with this name. */
 type ReadOf<Name> = Known<Name, ReadFields<EntryOf<Name> & Entry>, ReadCollection>;
-type CollectionOf<Name> = Known<
-  Name,
-  Fields<EntryOf<Name> & Entry> & Steps<(EntryOf<Name> & Entry)["steps"]>,
-  Collection
->;
+type CollectionOf<Name> = Name extends "core.member"
+  ? ReadOf<Name> // Only the actions of the core change a member.
+  : Known<Name, Fields<EntryOf<Name> & Entry> & Steps<(EntryOf<Name> & Entry)["steps"]>, Collection>;
 
 /** The collections of an app as their code writes them, such as `data.invoice`. Until they are listed, any name is one. */
 type ByName<Listed, Any> = keyof Registry extends never ? { readonly [name: string]: Any } : Listed;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ActionContext, type CollectionName, defineAction, string } from "@unpublished/contracts";
+import { type ActionContext, type Collection, type CollectionName, defineAction, string } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { ana, appOf, tom } from "../support/runner.ts";
 
@@ -203,10 +203,13 @@ test("a member can be read, and only the actions of the core change one (RFC 24 
     return {};
   };
   assert.equal(messageOf(await failing(code)), "The data in memory cannot do this."); // So it gets to `data`.
+  // The types do not offer it, and JavaScript has none.
+  const membersIn = (ctx: ActionContext) => ctx.data["core.member"] as Collection;
   const changes: Code[] = [
-    async (ctx) => ctx.data["core.member"].create({}),
-    async (ctx) => ctx.data["core.member"].update("m1", {}),
-    async (ctx) => ctx.data["core.member"].add("m1", {}),
+    async (ctx) => membersIn(ctx).delete("m1"),
+    async (ctx) => membersIn(ctx).create({}),
+    async (ctx) => membersIn(ctx).update("m1", {}),
+    async (ctx) => membersIn(ctx).add("m1", {}),
   ];
   for (const change of changes) {
     const error = await failing(change);

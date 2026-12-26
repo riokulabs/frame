@@ -209,7 +209,11 @@ The framework keeps what happened to each record: who changed which field, when,
 - **A restriction for reading closes the history for everybody,** unless it says `history: true` beside `must` and `message`.
 - **Nobody can give away more than they have.** Whoever reads a ticket only as it is now cannot give a role that opens its history.
 
-**The history of a member** is at `GET /api/v1/core/members/<ID>/.history`, and your code cannot read it yet. It has the name, and besides:
+**It names a member by ID.** To show a name, read the member like any other record: `data["core.member"].get(entry.by.member)`. That needs a right: `allow("core.member.read", { fields: ["name"] })`. The invoicing example does it for a whole list, in [`routes/history.ts`](../../examples/invoicing/routes/history.ts).
+
+The `name` is `null` for somebody who has not given one. A member whom the caller may not see gives `data.not_found`. Your code can only read members. Their name is changed by the action `core.member.update`, and their address stands nowhere in your code.
+
+**The history of a member** is at `GET /api/v1/core/members/<ID>/.history`, and your code reads it with `data["core.member"].history(id)`. It has the name, and besides:
 
 - **`core.roles`** for whoever has the right `core.role.list`, and for the member. `old` lists the roles they lost, and `new` those they got.
 - **`core.tokens`** for whoever has the right `core.token.list`, and for the member: the ID and the name of each token, and nothing of its secret.
