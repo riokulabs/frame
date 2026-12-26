@@ -177,7 +177,7 @@ test("a job with an unknown name waits for a release that has it, takes no place
 
 test("a release wakes all jobs that it knows at once, also if the whole app was off for two days", async (t) => {
   const store = new MemoryJobs();
-  store.add(acme, 100);
+  store.add(acme, 1_001); // More than two steps.
   store.add(acme, 1, "ticket.old");
   for (const row of store.rows) {
     row.state = "parked";
@@ -188,7 +188,7 @@ test("a release wakes all jobs that it knows at once, also if the whole app was 
   const { pass, failed } = await working(t, store, { places: 100, run: ({ id }) => ran.push(id) });
   store.trouble = undefined;
   await pass(12_000);
-  assert.equal(new Set(ran).size, 100);
+  assert.equal(new Set(ran).size, 1_001);
   assert.deepEqual(
     failed.map(({ name, code, isLast }) => [name, code, isLast]),
     [["ticket.old", "job.handler_missing", true]],
