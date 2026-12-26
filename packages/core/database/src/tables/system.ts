@@ -5,6 +5,9 @@ import type { Engine } from "../connect/connect.ts";
 import { type Column, id, moment, type Typed, text } from "./columns.ts";
 import { type Key, key, type Table } from "./keys.ts";
 
+/** What one or several actions changed, in the order in which their commits were made. */
+export const changesByCommit = key("ix", "sys_change", ["workspace_id", "commit", "record"]);
+
 /** They are no collections (RFC 24 rule 42): no model has an ID like these, and no column belongs to a field. */
 export function savingTables(engine: Engine): Table[] {
   const short = text(engine, "varchar(16)");
