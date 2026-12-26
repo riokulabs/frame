@@ -21,6 +21,7 @@ import { rolesIn } from "./access.ts";
 import type { Catalog } from "./catalog.ts";
 import type { OwnCode } from "./own-code.ts";
 import { pluginAddresses } from "./plugin-addresses.ts";
+import { notesOnUnused } from "./unused-actions.ts";
 
 const kinds = [routeKind, aroundKind, ...changeKinds, serviceKind, singletonKind];
 /** All that a file of the app can bring. The catalog and the access rules read theirs by themselves. */
@@ -41,9 +42,15 @@ interface EntryOptions {
   readonly ruleOf: Access["ruleOf"] | undefined;
   /** Those of the singletons, by their references. */
   readonly secrets: ReadonlyMap<string, FoundSecret>;
+  readonly schemaFiles: ReadonlyMap<string, string>;
 }
 export type EntriesResult =
-  | { readonly ok: true; readonly entries: PreparedEntries; readonly notes: readonly EntryProblem[] }
+  | {
+      readonly ok: true;
+      readonly entries: PreparedEntries;
+      readonly notes: readonly EntryProblem[];
+      readonly unused: readonly EntryProblem[];
+    }
   | { readonly ok: false; readonly problems: readonly EntryProblem[] };
 
 export const routesIn = (entries: readonly RegistryEntry[]): readonly RegistryEntry<RouteDefinition>[] =>
@@ -68,9 +75,12 @@ const broughtIn = ({ plugins }: LoadedApp): readonly RegistryEntry[] =>
 
 const ownerRole = "owner"; // Every app has it, and no file of the app says so.
 
-export function entriesOf({ model, own, app, catalog, mode, ruleOf, secrets }: EntryOptions): EntriesResult {
+export function entriesOf(options: EntryOptions): EntriesResult {
+  const { model, own, app, catalog, mode, ruleOf, secrets, schemaFiles } = options;
   const roles = rolesIn(own.entries);
   const { edges, problems } = pluginAddresses(app, model, catalog);
+  const isAllowedFor = (all: readonly string[], action: string) =>
+    ruleOf === undefined || all.some((role) => !ruleOf([{ kind: "system", roles: [role] }], action).never);
   const isChange = ({ kind }: { readonly kind: string }) => changeKinds.some((one) => one.kind === kind);
   // What follows from an entry is found again below.
   const all = [...own.entries.filter((entry) => !entry.isDerived), ...broughtIn(app)];
@@ -88,9 +98,7 @@ export function entriesOf({ model, own, app, catalog, mode, ruleOf, secrets }: E
       return [{ plugin: key, package: name, routes: routes ?? {} }];
     }),
     mode,
-    isAllowed: (action, only) =>
-      ruleOf === undefined ||
-      (only === undefined ? roles : [only]).some((role) => !ruleOf([{ kind: "system", roles: [role] }], action).never),
+    isAllowed: (action, only) => isAllowedFor(only === undefined ? roles : [only], action),
   };
   const entries = all.filter((entry) => kinds.some((one) => one.kind === entry.kind));
   const result = prepareEntries<RoutedApp & AppWithSecrets>({
@@ -100,7 +108,10 @@ export function entriesOf({ model, own, app, catalog, mode, ruleOf, secrets }: E
     holdsSecret: app.holdsSecret,
   });
   if (result.ok && problems.length === 0) {
-    return { ok: true, entries: result.prepared, notes: result.notes };
+    const everyRole = [...roles, ...app.plugins.map(({ key }) => `${key}.system`)];
+    const isAllowed = (action: string) => isAllowedFor(everyRole, action);
+    const unused = catalog === undefined ? [] : notesOnUnused({ catalog, own: own.entries, schemaFiles, isAllowed });
+    return { ok: true, entries: result.prepared, notes: result.notes, unused };
   }
   return { ok: false, problems: [...problems, ...(result.ok ? [] : result.problems)] };
 }

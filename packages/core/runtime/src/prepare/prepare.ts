@@ -150,6 +150,7 @@ export async function prepareApp(
         entriesOf({
           ...{ model: model.value.model, own: own.code, app: loaded.app, mode, ruleOf, secrets },
           catalog: catalog.ok ? catalog.value : undefined,
+          schemaFiles: model.value.schemaFiles,
         }),
       );
     }));
@@ -209,7 +210,8 @@ function secretsNamedIn(entries: PreparedEntries["entries"], fakes: readonly Fak
 /** Who may call an entry is part of who may do what, so both belong to one step. All their problems come together. */
 function withEntries(rules: AccessRead, entries: EntriesResult) {
   if (rules.ok && entries.ok) {
-    return { ...rules, entries: entries.entries, notes: entries.notes };
+    const warnings = [...rules.warnings, ...entries.unused];
+    return { ...rules, warnings, entries: entries.entries, notes: entries.notes };
   }
   return { ok: false as const, problems: [rules, entries].flatMap((one) => (one.ok ? [] : one.problems)) };
 }
