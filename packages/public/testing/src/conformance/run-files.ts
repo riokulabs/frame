@@ -175,7 +175,10 @@ export async function runAuthorTests(folder: string, places: readonly Place[], l
     return nothing("there is no file that ends in .test.ts or .test.js");
   }
   const calls: number[] = [];
-  const written = new Map(files.map((file) => [file, new Map<Place, WrittenTests>()]));
+  // In the order of the setups, and not of their end, so that two runs give the same report.
+  const written = new Map(
+    files.map((file) => [file, new Map(places.map((place): [Place, WrittenTests] => [place, new Map()]))]),
+  );
   const runOn = async (file: string, place: Place) => {
     // With one database there is nothing to compare.
     const environment = { ...place.environment, ...(places.length > 1 && { [comparedVariable]: "1" }) };
