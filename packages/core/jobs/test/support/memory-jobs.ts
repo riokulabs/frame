@@ -147,6 +147,13 @@ export class MemoryJobs implements JobStore {
       return { workspaceId, id, name, try: count, state: "failed" };
     });
   }
+  async removeFailed() {
+    this.#answer();
+    const isOver = ({ state, at }: Row) => state === "failed" && at <= this.now - 30 * dayMs;
+    const over = this.rows.filter(isOver).slice(0, 1_000);
+    this.rows = this.rows.filter((row) => !over.includes(row));
+    return over.length;
+  }
   async wakeDue() {
     this.#answer();
     const due = this.rows.filter(({ state, at }) => state === "later" && at <= this.now);
