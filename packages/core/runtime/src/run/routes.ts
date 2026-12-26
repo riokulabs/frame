@@ -2,6 +2,7 @@
 import type { Asker } from "@unpublished/access";
 import { CallFailed, missingFrom, namesIn, type Runner, readBy } from "@unpublished/actions";
 import {
+  AmountError,
   type AppServices,
   type EntryProblem,
   eachOf,
@@ -47,7 +48,7 @@ import type { PreparedApp } from "../prepare/prepare.ts";
 import type { Companies } from "./companies.ts";
 import { countedAs } from "./counted-caller.ts";
 import { failureOf } from "./edge-context.ts";
-import { loggedRoute } from "./logged-route.ts";
+import { loggedRoute, shownRoute } from "./logged-route.ts";
 import type { ServedDatabase } from "./open.ts";
 import { asCompany } from "./queues.ts";
 import { reached } from "./reached.ts";
@@ -114,6 +115,7 @@ export function findRouteIn(
           ruleInLog: (rule) => loggedRoute(rule, app.app),
           counts,
           nameInLog: loggedRoute(found.route, app.app),
+          nameForCaller: shownRoute(found.route, app.app),
           key: keys.get(found.route),
           records: recordsFor?.(),
           workspaces: open?.workspaces ?? "one",
@@ -193,6 +195,7 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
   readonly collections: readonly string[];
   readonly now: () => Promise<Date>;
   readonly nameInLog: string;
+  readonly nameForCaller: string | undefined;
   /** For signed messages. */
   readonly key: Uint8Array | undefined;
   /** Absent for an app without a database. It has no members, so only open routes get as far as this. */
@@ -202,7 +205,7 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
 
 function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
   const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
-  const { show, report, key, runsOn, now, workspaces } = options;
+  const { show, report, key, runsOn, now, workspaces, nameForCaller } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
@@ -274,7 +277,7 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
           now: moment.toISOString(),
           statusOf: (code) => statusOf(code).status,
           failed(error, rule) {
-            const { failure, isFault, known } = whatFailed(error);
+            const { failure, isFault, known } = whatFailed(error, nameForCaller);
             if (isFault && !records?.isBecauseLeft(error)) {
               const name = rule && { rule: ruleInLog(rule) };
               report({ route: nameInLog, ...name, error: show(error), ...(known && { known }) });
@@ -313,13 +316,23 @@ export function refusalIn(error: unknown): string | undefined {
   return isFault ? undefined : failure.code;
 }
 
-export function whatFailed(error: unknown): Failed {
+/** `route` is its method and address, for the caller. Absent where nobody hears it, or if its author put a secret into it. */
+export function whatFailed(error: unknown, route?: string): Failed {
   if (error instanceof RouteRefusal) {
     const { failure, isFaultOfRoute } = error;
     return { failure, isFault: isFaultOfRoute, ...(isFaultOfRoute && { known: readsWithoutRights }) };
   }
   if (error instanceof UnsendableAnswer || error instanceof RefusedAnswer) {
     return { failure: { code: "system.unexpected" }, isFault: true, known: error };
+  }
+  if (error instanceof AmountError) {
+    // The log names the place. The caller hears no amount and no field, which they may not be allowed to read.
+    const what =
+      error.code === "decimal.rounding_needed"
+        ? "calculated an amount with more decimal places than there can be"
+        : "calculated with amounts in different currencies";
+    const message = `${route ?? "This route"} ${what}. Tell the operator the number of this request.`;
+    return { failure: { code: error.code, message }, isFault: true };
   }
   const failure = failureOf(error);
   return { failure: failure ?? { code: "system.unexpected" }, isFault: failure === undefined };

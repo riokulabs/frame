@@ -1,11 +1,14 @@
 import { Money, service } from "@unpublished/sdk";
 
-const perMinute = { amount: "1.50", currency: "EUR" };
+const perHour = { amount: "90", currency: "EUR" };
+/** Half a cent goes up. */
+const rounds = { total: { digits: 2, rule: "half away from zero" } } as const;
 
 /** What our work costs. Routes use it, and nobody writes a price anywhere else. */
-export const pricing = service("pricing", ({ data }) => ({
+export const pricing = service("pricing", { rounds }, ({ data, divide }) => ({
   /** For all times of a project that the caller may see. */
   async totalFor(project: string) {
-    return Money.from(perMinute).times(await data.time.sum("minutes", { project }));
+    const minutes = await data.time.sum("minutes", { project });
+    return divide(Money.from(perHour).times(minutes), 60, "total");
   },
 }));

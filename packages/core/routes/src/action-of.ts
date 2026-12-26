@@ -1,7 +1,7 @@
 // A route with `writes` is an action with an address. This makes the definition of that action, so rights, hooks and the
 // history know it like any other.
 import { entriesOf, isPlain } from "@unpublished/actions";
-import { type RegistryEntry, type RouteDefinition, text } from "@unpublished/contracts";
+import { type RegistryEntry, type RouteDefinition, readRounds, text } from "@unpublished/contracts";
 import { placeholdersOf, readRouteAddress } from "./address.ts";
 
 const parts = ["params", "query", "body"];
@@ -22,6 +22,7 @@ export function actionOf(entry: RegistryEntry<RouteDefinition>): readonly Regist
     output: {},
     risk: "risky",
     ...Object.fromEntries(own.map((one) => [one, written.get(one)])),
+    ...(written.has("rounds") && { rounds: readRounds(written.get("rounds")).rounds }),
     run() {
       throw new TypeError("This action runs only at the address of its route.");
     },

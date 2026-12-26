@@ -6,6 +6,7 @@ import {
   type AppServices,
   type DataAccess,
   type PluginContext,
+  type Rounds,
   safeText,
 } from "@unpublished/contracts";
 import type { At, ChangeRole, RecordStore } from "@unpublished/data";
@@ -54,6 +55,17 @@ export interface Runner {
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
   /** How each hook rounds, by its ID. How an action does it stands in the catalog. */
   readonly hookRounds: readonly HookRounds[];
+  /** The same for each service, and for each route that is no action. */
+  readonly rounds: readonly CodeRounds[];
+}
+
+/** How a piece of code rounds that is no action and no hook. */
+export interface CodeRounds {
+  readonly kind: "route" | "service";
+  readonly owner: string;
+  /** Of a route its method and address. */
+  readonly name: string;
+  readonly rounds: Rounds;
 }
 
 /** What the actions `core.role.give` and `core.role.take` need. */
@@ -75,6 +87,8 @@ export interface RunnerOptions {
   /** The names of those that belong to a route. They have no function here: it comes with the request. */
   readonly byRoute?: ReadonlySet<string>;
   readonly hooks: readonly GivenHook[];
+  /** What the runner shows of the code that it does not run itself. */
+  readonly rounds?: readonly CodeRounds[];
   /** Those that an action can enqueue. */
   readonly jobs?: JobInputs;
   /** What `ctx.use` finds. Without it, the app has no services. */
@@ -141,6 +155,7 @@ export function makeRunner(
       savedFor: (request, before) => savedFor(world, request, before).catch(reasonOf),
       dryRun: (request) => dryRun(world, request),
       hookRounds: checked.hooks.rounds,
+      rounds: options.rounds ?? [],
     }),
   };
 }

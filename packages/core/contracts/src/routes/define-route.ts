@@ -1,7 +1,9 @@
 // How an app developer writes a route. Nothing here checks anything or throws: every mistake of all routes is reported
 // at once when the app is prepared.
+
 import type { Kinds } from "../action.ts";
 import type { ActionContext } from "../action-context.ts";
+import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
 import type { Data, ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
@@ -54,6 +56,7 @@ export interface RouteTypes {
   readonly who: "optional" | undefined;
   readonly writes: readonly string[] | undefined;
   readonly runsAs: string | undefined;
+  readonly rounds: Rounds;
   readonly load: readonly Load[];
 }
 type Changes<Of extends RouteTypes, Then, Otherwise> = Of["writes"] extends readonly string[] ? Then : Otherwise;
@@ -77,7 +80,7 @@ type NoResponse =
   // Without `then`, a promise of one would fit here.
   | (object & { readonly bodyUsed?: never; readonly then?: never });
 
-export interface RouteInput<Of extends RouteTypes> {
+export interface RouteInput<Of extends RouteTypes> extends RoundingCode<keyof Of["rounds"] & string> {
   readonly params: RouteParams<Of["address"], Of["params"]>;
   /** What stands behind the `?`. */
   readonly query: RouteValues<Of["query"]>;
@@ -150,6 +153,8 @@ export interface RouteCode<Of extends RouteTypes> {
    * caller, unless the field says `asRole`.
    */
   readonly runsAs?: Of["runsAs"];
+  /** Each way in which the code rounds with `round` and `divide`, by a name such as "price". */
+  readonly rounds?: Of["rounds"];
   /** The actions that it runs with `run`. */
   readonly calls?: Changes<Of, readonly string[], never>;
   /** The events that it emits with `emit`, such as "invoice.sent". */
@@ -207,6 +212,7 @@ export function route<
   const Who extends "optional" | undefined = undefined,
   const Writes extends readonly string[] | undefined = undefined,
   const RunsAs extends string | undefined = undefined,
+  const Rounding extends Rounds = NoRounds,
   const Loads extends readonly Load[] = readonly [],
 >(
   address: Address,
@@ -219,6 +225,7 @@ export function route<
     who: Who;
     writes: Writes;
     runsAs: RunsAs;
+    rounds: Rounding;
     load: Loads;
   }>,
 ): RouteDefinition {

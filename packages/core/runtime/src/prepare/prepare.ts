@@ -1,6 +1,8 @@
 // Turns the folder of an app into everything that a running app needs (RFC 20). It asks no database.
+
 import { resolve } from "node:path";
 import type { Access, AccessProblem, AccessRead } from "@unpublished/access";
+import type { CodeRounds } from "@unpublished/actions";
 import type { EntryProblem, Fake, FoundSecret, LoadedApp } from "@unpublished/contracts";
 import type { History } from "@unpublished/database";
 import {
@@ -10,9 +12,10 @@ import {
   loadApp,
   type PreparedEntries,
 } from "@unpublished/kernel";
-import { secretNamedBy } from "@unpublished/routes";
+import { routeKind, secretNamedBy } from "@unpublished/routes";
 import { accessOf, rolesIn } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
+import { codeRoundsIn } from "./code-rounds.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
 import { type EntriesResult, entriesOf, kindsOfApp, routesIn, singletonsIn, withDerived } from "./entries.ts";
 import { readOwnCode } from "./own-code.ts";
@@ -33,6 +36,8 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
   readonly roles: readonly string[];
   /** What the code of the app brings through the registry, such as its routes. */
   readonly entries: PreparedEntries;
+  /** How its services and its routes that only read round. */
+  readonly rounds: readonly CodeRounds[];
   /** Those of the singletons by their references, and those of signed routes by `secretKey`. */
   readonly secrets: ReadonlyMap<string, FoundSecret>;
   /** What `openDatabase` takes. Absent for an app without a collection, and for one that is checked without an address. */
@@ -164,6 +169,10 @@ export async function prepareApp(
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
     ...{ entries: access.entries, notes: access.notes, secrets },
     roles: rolesIn(own.code.entries),
+    rounds: codeRoundsIn(access.entries.of(routeKind).routes, [
+      ...own.code.entries,
+      ...loaded.app.plugins.flatMap(({ entries }) => entries),
+    ]),
     ...(database === undefined ? {} : { database }),
     notFollowed: [
       ...loaded.notFollowed,
