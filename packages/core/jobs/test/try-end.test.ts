@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { RefusedByCode } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { DatabaseError } from "@unpublished/database";
-import { endWith, JobEnded, nextTryAfter } from "../src/try-end.ts";
+import { endBeforeCode, endWith, JobEnded, nextTryAfter } from "../src/try-end.ts";
 
 const last = 1 - Number.EPSILON;
 const minutes = 60_000;
@@ -36,6 +36,7 @@ test("(S) the error decides whether it is tried again, and only a code of ours i
     [new DataError("access.denied", ""), failed, "access.denied"],
     [new DataError("data.conflict", ""), again, "data.conflict"],
     [new DatabaseError("database.unavailable", ""), again, "database.unavailable"],
+    [new DatabaseError("database.busy", ""), again, "database.busy"],
     [new Error("no"), again, "job.failed"],
     ["a text", again, "job.failed"],
     [undefined, again, "job.failed"],
@@ -46,5 +47,8 @@ test("(S) the error decides whether it is tried again, and only a code of ours i
   ] as const) {
     assert.deepEqual(endWith(error), { how, code, error });
   }
-  assert.deepEqual(endWith(new DatabaseError("database.busy", "")), { how: "back", afterMs: 5_000 });
+  // Before its code has run, a missing connection is not the fault of the job.
+  assert.deepEqual(endBeforeCode(new DatabaseError("database.busy", "")), { how: "back", afterMs: 5_000 });
+  const suspended = new JobEnded("auth.principal_inactive", "");
+  assert.deepEqual(endBeforeCode(suspended), { how: failed, code: suspended.code, error: suspended });
 });

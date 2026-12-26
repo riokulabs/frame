@@ -1,7 +1,7 @@
 // The worker without a database: who gets a place, how a try ends, and what happens at a stop.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { TakenJob } from "@unpublished/database";
+import { DatabaseError, type TakenJob } from "@unpublished/database";
 import { JobEnded } from "@unpublished/jobs";
 import { MemoryJobs, working } from "./support/memory-jobs.ts";
 
@@ -168,17 +168,57 @@ test("a job that this release does not know goes back for a minute, and still ha
   store.add(acme, 1, "ticket.new");
   const jobs = new Map<string, { until: { tries: number } }>();
   const tries: number[] = [];
-  const { pass, failed } = await working(t, store, {
+  const { pass, failed, unknown } = await working(t, store, {
     jobs,
     run: async (job) => {
       tries.push(job.try);
     },
   });
   await pass(12 * 60_000);
-  assert.deepEqual([states(store), failed], [[["later", 0, undefined]], []]);
+  assert.deepEqual([states(store), failed, unknown], [[["later", 0, undefined]], [], ["ticket.new"]]);
   jobs.set("ticket.new", { until: { tries: 1 } });
   await pass(62_000);
   assert.deepEqual([tries, store.rows], [[1], []]);
+});
+
+test("without a connection before its code begins, a job loses no try, but the time that it has goes on", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme);
+  store.add(acme, 1, "ticket.remind");
+  const jobs = new Map([
+    ["ticket.confirm", { until: { tries: 1 } }],
+    ["ticket.remind", { until: { seconds: 8 } }],
+  ]);
+  let isBusy = true;
+  const ran: string[] = [];
+  const { pass, failed } = await working(t, store, {
+    jobs,
+    run: () => {},
+    async prepare({ name }) {
+      if (isBusy) {
+        throw new DatabaseError("database.busy", "");
+      }
+      return async () => {
+        ran.push(name);
+      };
+    },
+  });
+  await pass(12_000);
+  assert.deepEqual(states(store), [
+    ["later", 0, undefined],
+    ["failed", 1, "database.busy"],
+  ]);
+  isBusy = false;
+  await pass(6_000);
+  assert.deepEqual([ran, failed.map(({ name }) => name)], [["ticket.confirm"], ["ticket.remind"]]);
+});
+
+test("after an error that nobody caught, jobs stay as they are, and whoever takes them back counts it", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme, 2);
+  const { worker, failed } = await working(t, store, { run: forever });
+  await worker.leave();
+  assert.deepEqual([states(store), failed], [Array(2).fill(["running", 1, undefined]), []]);
 });
 
 test("a stop gives back at once what runs, without a lost try, and takes nothing more", async (t) => {

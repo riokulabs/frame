@@ -25,15 +25,19 @@ const withoutConnectionMs = 5_000;
 const refusedReading: ReadonlySet<string> = new Set(["data.not_found", "access.denied"]);
 const ours = [DataError, DatabaseError, CallError, AmountError, ServiceError, PluginError] as const;
 
+/** Before any code of the job has run, a missing connection is not its fault. After that, it is an error like any other. */
+export function endBeforeCode(error: unknown): TryEnd {
+  return error instanceof DatabaseError && error.code === "database.busy"
+    ? { how: "back", afterMs: withoutConnectionMs }
+    : endWith(error);
+}
+
 export function endWith(error: unknown): TryEnd {
   if (error instanceof JobEnded) {
     return { how: "failed", code: error.code, error };
   }
   if (error instanceof RefusedByCode) {
     return { how: "failed", code: "action.refused", error };
-  }
-  if (error instanceof DatabaseError && error.code === "database.busy") {
-    return { how: "back", afterMs: withoutConnectionMs };
   }
   // The code of a stranger could hold anything, also a value, and this one is saved.
   const code = ours.some((kind) => error instanceof kind) ? (error as { readonly code?: unknown }).code : undefined;
@@ -57,6 +61,10 @@ export function nextTryAfter(
     return job.try < until.tries ? afterMs : undefined;
   }
   // The last try is due when the time is over, and not after it.
-  const leftMs = until.seconds * 1_000 - job.sinceDueMs;
+  const leftMs = timeLeft(job, until);
   return leftMs > 0 ? Math.min(afterMs, Math.ceil(leftMs)) : undefined;
 }
+
+/** In milliseconds. It goes on while a job is put back. Without a time, there is always some left. */
+export const timeLeft = ({ sinceDueMs }: Pick<TakenJob, "sinceDueMs">, until: KnownJob["until"]): number =>
+  "tries" in until ? Number.POSITIVE_INFINITY : until.seconds * 1_000 - sinceDueMs;

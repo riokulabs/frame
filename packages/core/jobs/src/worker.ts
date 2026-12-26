@@ -3,7 +3,7 @@
 import type { JobStore, TakenJob } from "@unpublished/database";
 import { Bell } from "./bell.ts";
 import type { KnownJob } from "./catalog.ts";
-import { endWith, nextTryAfter, type TryEnd } from "./try-end.ts";
+import { endBeforeCode, endWith, nextTryAfter, type TryEnd, timeLeft } from "./try-end.ts";
 import { Turns } from "./turns.ts";
 
 /** One try that did not succeed, for the log. */
@@ -24,9 +24,14 @@ export interface WorkerOptions {
   /** How many jobs run at once. With 0, this process runs none. */
   readonly places: number;
   readonly jobs: ReadonlyMap<string, Pick<KnownJob, "until">>;
-  /** Runs the code of a job. `signal` is aborted when nobody waits for it any more. */
-  readonly run: (job: TakenJob, signal: AbortSignal) => Promise<void>;
+  /**
+   * Asks the database once for whom the job runs, before any of its code does. What it gives runs the code. `signal` is aborted
+   * when nobody waits for it any more.
+   */
+  readonly prepare: (job: TakenJob, signal: AbortSignal) => Promise<() => Promise<void>>;
   readonly onFailedTry: (failed: FailedTry) => void;
+  /** This release has no such job. Called once for each name. */
+  readonly onUnknown: (name: string) => void;
   /** The database did not answer. Called once, until it answers again. */
   readonly onTrouble: (error: unknown) => void;
   /** From 0 up to 1. */
@@ -44,8 +49,8 @@ const mostInOneStep = 500;
 
 interface Running {
   readonly job: TakenJob;
-  /** Ends the try, whatever its code still does. `lost`: another process has the job. */
-  readonly end: (end: TryEnd | "lost") => void;
+  /** Ends the try, whatever its code still does. `left`: its row stays as it is, for example because another process has it. */
+  readonly end: (end: TryEnd | "left") => void;
 }
 
 export class Worker {
@@ -57,6 +62,7 @@ export class Worker {
   readonly #placeOrJob = new Bell();
   /** Of the loops that wait for a time alone. */
   readonly #others: Bell[] = [];
+  readonly #unknown = new Set<string>();
   #isStopping = false;
   #isInTrouble = false;
 
@@ -78,11 +84,23 @@ export class Worker {
     this.#placeOrJob.ring();
   }
 
-  /** Takes no more, and gives those that run back at once. They lose no try by it. */
-  async stop(): Promise<void> {
+  /** Somebody asked for a stop. Takes no more, and gives those that run back at once. They lose no try by it. */
+  stop(): Promise<void> {
+    return this.#stopWith({ how: "back", afterMs: 0 });
+  }
+
+  /**
+   * The process ends after an error that nobody caught. One of the jobs may have caused it, so they stay as they are: whoever
+   * takes them back counts that, and the third time is the last.
+   */
+  leave(): Promise<void> {
+    return this.#stopWith("left");
+  }
+
+  async #stopWith(how: TryEnd | "left"): Promise<void> {
     this.#isStopping = true;
     for (const { end } of this.#running) {
-      end({ how: "back", afterMs: 0 });
+      end(how);
     }
     this.#placeOrJob.ring();
     for (const bell of this.#others) {
@@ -184,33 +202,33 @@ export class Worker {
     const lost = await this.#options.store.keep(running.map(({ job }) => job));
     for (const { job, end } of running) {
       if (lost.includes(job)) {
-        end("lost");
+        end("left");
       }
     }
   }
 
   async #begin(job: TakenJob): Promise<void> {
     const known = this.#options.jobs.get(job.name);
-    if (this.#isStopping || known === undefined) {
-      await this.#write(job, { how: "back", afterMs: this.#isStopping ? 0 : unknownAfterMs });
+    if (this.#isStopping) {
+      await this.#write(job, { how: "back", afterMs: 0 }); // It was on its way when the stop came.
       return;
     }
-    const { promise: ended, resolve: end } = Promise.withResolvers<TryEnd | "lost">();
+    if (known === undefined) {
+      this.#sayUnknown(job.name);
+      await this.#write(job, { how: "back", afterMs: unknownAfterMs });
+      return;
+    }
+    const { promise: ended, resolve: end } = Promise.withResolvers<TryEnd | "left">();
     const running = { job, end };
     this.#running.add(running);
     const now = this.#options.now ?? (() => performance.now());
     const began = now();
     const stop = new AbortController();
     const timer = setTimeout(() => end({ how: "again", code: "job.too_slow" }), mostOfOneTryMs);
-    const code = async () => this.#options.run(job, stop.signal);
-    // What comes after the end of the try changes nothing any more.
-    code().then(
-      () => end({ how: "done" }),
-      (error) => end(endWith(error)),
-    );
+    this.#run(job, stop.signal).then(end); // What comes after the end of the try changes nothing any more.
     const how = await ended;
     clearTimeout(timer);
-    if (how !== "lost") {
+    if (how !== "left") {
       if (how.how !== "done") {
         stop.abort();
       }
@@ -223,12 +241,38 @@ export class Worker {
     this.#placeOrJob.ring();
   }
 
+  async #run(job: TakenJob, signal: AbortSignal): Promise<TryEnd> {
+    let code: () => Promise<void>;
+    try {
+      code = await this.#options.prepare(job, signal);
+    } catch (error) {
+      return endBeforeCode(error);
+    }
+    if (signal.aborted) {
+      return { how: "back", afterMs: 0 }; // The try is over already, so nobody hears this.
+    }
+    try {
+      await code();
+      return { how: "done" };
+    } catch (error) {
+      return endWith(error);
+    }
+  }
+
+  #sayUnknown(name: string): void {
+    if (!this.#unknown.has(name)) {
+      this.#unknown.add(name);
+      this.#options.onUnknown(name);
+    }
+  }
+
   async #finish(job: TakenJob, end: TryEnd, until: KnownJob["until"]): Promise<void> {
-    if (end.how === "done" || end.how === "back") {
+    if (end.how === "done" || (end.how === "back" && (end.afterMs === 0 || timeLeft(job, until) > 0))) {
       await this.#write(job, end);
       return;
     }
-    const { code, error } = end;
+    // Put back, and its time is over meanwhile.
+    const { code, error = undefined } = end.how === "back" ? { code: "database.busy" } : end;
     const random = this.#options.random ?? Math.random;
     const afterMs = end.how === "again" ? nextTryAfter(job, until, random()) : undefined;
     const { name, id, try: count } = job;

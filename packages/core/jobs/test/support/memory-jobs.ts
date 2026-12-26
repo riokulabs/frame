@@ -8,6 +8,7 @@ export interface Row {
   readonly workspaceId: string;
   readonly id: string;
   readonly name: string;
+  readonly firstDue: number;
   state: "later" | "waiting" | "running" | "failed";
   at: number;
   try: number;
@@ -31,7 +32,7 @@ export class MemoryJobs implements JobStore {
   add(workspaceId: string, count = 1, name = "ticket.confirm"): void {
     for (let left = count; left > 0; left -= 1) {
       const id = `${workspaceId}-${this.rows.length + 1}`;
-      this.rows.push({ workspaceId, id, name, state: "waiting", at: this.now, try: 0, lost: 0 });
+      this.rows.push({ workspaceId, id, name, firstDue: this.now, state: "waiting", at: this.now, try: 0, lost: 0 });
     }
   }
 
@@ -54,7 +55,17 @@ export class MemoryJobs implements JobStore {
       const token = `token-${this.#tokens}`;
       Object.assign(row, { state: "running", token, try: row.try + 1, at: this.now + heldMs });
       const { id, name, try: count } = row;
-      return { workspaceId, id, name, token, try: count, input: {}, asker: {}, request: "r", sinceDueMs: this.now };
+      return {
+        workspaceId,
+        id,
+        name,
+        token,
+        try: count,
+        input: {},
+        asker: {},
+        request: "r",
+        sinceDueMs: this.now - row.firstDue,
+      };
     });
   }
 
@@ -118,16 +129,27 @@ const step = 100;
 export async function working(
   t: TestContext,
   store: MemoryJobs,
-  options: Pick<WorkerOptions, "run"> & Partial<WorkerOptions>,
+  {
+    run,
+    ...options
+  }: Partial<WorkerOptions> & {
+    /** The code of each job. */
+    readonly run: (job: TakenJob, signal: AbortSignal) => unknown;
+  },
 ) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const failed: FailedTry[] = [];
   const troubles: unknown[] = [];
+  const unknown: string[] = [];
   const worker = new Worker({
     store,
     places: 5,
     jobs: new Map([["ticket.confirm", { until: { tries: 10 } }]]),
     onFailedTry: (one) => failed.push(one),
+    prepare: async (job, signal) => async () => {
+      await run(job, signal);
+    },
+    onUnknown: (name) => unknown.push(name),
     onTrouble: (error) => troubles.push(error),
     random: () => 0,
     now: () => store.now,
@@ -147,5 +169,5 @@ export async function working(
   };
   worker.start();
   await settle();
-  return { worker, failed, troubles, pass };
+  return { worker, failed, troubles, unknown, pass };
 }
