@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { replace, reportWith } from "./support/broken-copy.ts";
+import { replace } from "../support/copy.ts";
+import { reportWith } from "./support/broken-copy.ts";
 import { foundIn } from "./support/desk.ts";
 
 test("(S) S-024.2: without the workspace in the key of a unique field, the leak test fails", async () => {

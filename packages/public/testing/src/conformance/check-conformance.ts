@@ -3,10 +3,13 @@ import { join, resolve } from "node:path";
 import { allSetups, withOwnSetups } from "../app/app.ts";
 import { makeTestReport, type TestReport } from "../run-report/run-report.ts";
 import { lookAt, noSetup, notEmpty, type Tested } from "./look.ts";
+import { tryRareValues } from "./rare.ts";
 import type { Limits } from "./run-file.ts";
 import { type AuthorTests, runAuthorTests } from "./run-files.ts";
 import { secretsOf } from "./secrets.ts";
 
+/** For the rare values of one field. */
+const usualRareMs = 60_000;
 const usualLimits: Limits = { fileMs: 60_000, callMs: 10_000, runs: 10 };
 
 /** Those that nobody named. That there is no cluster is only said. */
@@ -23,7 +26,12 @@ export const whatIsLeft = (starts: readonly string[]) =>
   `a process was stopped, and its database may be left. Its name begins with ${starts.join(" or ")}`;
 
 /** With other limits only in our own tests. */
-export async function checkWithin(app: string, tests: string, limits: Limits): Promise<TestReport> {
+export async function checkWithin(
+  app: string,
+  tests: string,
+  limits: Limits,
+  rareMs = usualRareMs,
+): Promise<TestReport> {
   const environment = withOwnSetups(app, process.env);
   const options = allSetups(environment);
   const looked = await Promise.all(
@@ -33,16 +41,22 @@ export async function checkWithin(app: string, tests: string, limits: Limits): P
   const places = isUsed ? [] : looked.flatMap(({ place }) => (place === undefined ? [] : [place]));
   const { found, untested, testsNotCompared, requests, left } =
     places.length === 0 ? nothing : await runAuthorTests(tests, places, limits);
+  // One process after another on each setup.
+  const rare = await tryRareValues(app, places, rareMs);
   const setups = looked.map(({ setup, place }) => {
-    const starts = place && left.get(place);
-    return { ...setup, ...(isUsed && { tried: false }), ...(starts && { why: whatIsLeft(starts) }) };
+    const starts = place && [...(left.get(place) ?? []), ...(rare.left.get(place) ?? [])];
+    return {
+      ...setup,
+      ...(isUsed && { tried: false }),
+      ...(starts && starts.length > 0 && { why: whatIsLeft(starts) }),
+    };
   });
   return makeTestReport({
     test: "conformance",
-    tried: { collections: 0, relations: 0, actions: 0, requests },
-    ...{ untested, testsNotCompared },
+    tried: { collections: rare.collections, relations: 0, actions: 0, requests },
+    ...{ untested: [...untested, ...rare.untested], testsNotCompared },
     setups: [...setups, ...missing(setups)],
-    found: [...found, ...(isUsed ? [notEmpty] : []), ...(options.length === 0 ? [noSetup] : [])],
+    found: [...found, ...rare.found, ...(isUsed ? [notEmpty] : []), ...(options.length === 0 ? [noSetup] : [])],
     secrets: [...options.flatMap(({ password }) => password?.reveal() ?? []), ...secretsOf(app, process.env)],
   });
 }
