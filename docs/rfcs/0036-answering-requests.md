@@ -114,7 +114,11 @@ WWW-Authenticate: Bearer
 15. Each way that names one is looked up (RFC 35 rule 11). All have to mean the same workspace, by its ID. No way wins over another.
 16. The answer is `workspace.not_found`, with the same text, if no way names one, if one of them names none that exists, if two differ, or if the asker does not belong to it. All ways are looked up in each of these cases.
 
-    **With a sign-in, the workspace is looked up before who asks** (step 7 before step 6), because the line of [RFC 64](./0064-fair-turns.md) has to be known before the database is asked for the sign-in. This holds for a cookie with a right seal that is not known here as ended. The look waits in the line of new sign-ins, and as long as the server knows nothing of this sign-in in this workspace, only one request with it looks or asks at a time (RFC 64 rule 5). So an ended sign-in with a thousand invented names costs one question to the directory and one more, and is refused after that without the database. For any other cookie, who asks comes first, in the line of those who are not signed in. The answers stay those of the table: whoever is not signed in hears `auth.required`, also for a workspace that does not exist.
+    **With a sign-in too, who asks comes first** (step 6 before step 7), with one workspace and with many. Whoever has an ended sign-in never reaches the directory, however many names they invent. But the line of [RFC 64](./0064-fair-turns.md) has to be known before anybody is asked. So a server remembers of each sign-in how its requests have named the workspace, by all ways of rule 14 together, which workspace that was, and whether the sign-in counted there:
+    - **It knows these names:** the request stands in the line of that workspace, or in that of those who are not signed in if the sign-in did not count there.
+    - **It does not know them:** the request stands in the line of new sign-ins, and one request of this sign-in asks at a time, until it is known whether the asker belongs to the workspace (RFC 64 rule 5).
+    - **What is remembered decides about the line alone,** and never about access. Each request asks who that is, looks up the workspace (RFC 35 rule 12) and asks for the member. If the names mean another workspace by now, the request goes on in the line of that one.
+    - **A sign-in that has ended is asked for each time,** in the line of those who are not signed in. It is not refused from memory: on several servers of one database, a sign-in that was just made can look like one that is not there.
 
 17. If a token is for another workspace than the rest says, the log has `workspace.mismatch` with both IDs. The answer does not say so.
 
@@ -381,3 +385,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-25, by RFC 64, rule 12: step 9, the place among the requests in progress.
 - 2026-12-25, rule 31: up to 1 second late, for one timer in place of one for each request. The 30 seconds end when the answer begins, as in RFC 58 and as the code has it.
 - 2026-12-25, rule 16: with many workspaces, that of a sign-in is looked up before who asks. The answers are the same.
+- 2026-12-25, rule 16: who asks comes first also with many workspaces. The line comes from what a server remembers of the sign-in.
