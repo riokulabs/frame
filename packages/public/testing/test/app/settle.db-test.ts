@@ -1,12 +1,9 @@
 // Jobs in a test of an app: with whose rights, in which order, and what is kept of an error.
 import assert from "node:assert/strict";
-import { symlinkSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { openDatabase } from "@unpublished/database";
-import { lockApp } from "@unpublished/kernel";
 import { openWorld } from "../../src/app/app.ts";
-import { folderWith, packages } from "../support/folder.ts";
+import { folderWith } from "../support/folder.ts";
 
 const files = {
   "package.json": { type: "module" },
@@ -98,24 +95,4 @@ test("(S) S-055.3: each job sees only its own company, with the rights of whoeve
   );
   const again = await report(folder);
   assert.deepEqual([again.told, again.kept], [told, kept]);
-});
-
-test("(S) S-055.3: a token that a test makes is good, although the clock of the test stands far from that of the database", async () => {
-  const config = { app: "rentals", plugins: ["@unpublished/edge-rest"] };
-  const folder = await folderWith({ ...files, "app.config.json": config });
-  symlinkSync(join(packages, "plugins/edge-rest"), join(folder, "node_modules/@unpublished/edge-rest"));
-  assert.deepEqual((await lockApp(folder)).ok, true);
-  const world = await openWorld(folder);
-  try {
-    const { member, stranger } = await world.workspace();
-    const owner = await member({ roles: ["owner"] });
-    const made = await owner.post("/api/v1/core/token/create", { body: { name: "shop", scope: "everything" } });
-    const { secret } = (await made.json()) as { readonly secret?: string };
-    assert.ok(made.ok && secret, String(made.status));
-    const headers = { authorization: `Bearer ${secret}` };
-    assert.equal((await stranger.get("/api/v1/rentals", { headers })).status, 200);
-    assert.equal((await stranger.get("/api/v1/rentals", { headers: { authorization: "Bearer other" } })).status, 401);
-  } finally {
-    await world.close();
-  }
 });

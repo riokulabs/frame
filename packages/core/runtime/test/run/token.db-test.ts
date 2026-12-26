@@ -285,3 +285,44 @@ test("(S) somebody whom only openApp knows is nobody for an app that runs on the
   const after = await own.fetch(new Request(address), { ...by, member });
   assert.deepEqual([after.status, ((await after.json()) as { code: string }).code], [404, "workspace.not_found"]);
 });
+
+test("(S) a token counts by the clock of the database, whatever clock openApp was given", async (t) => {
+  const { opened, make, change, database, workspace } = await desk(t);
+  const member = await joined(database, workspace, ana, "agent");
+  const [good, ended] = [await make(member), await make(member)];
+  const anHourAgo = stored("datetime", new Date(Date.now() - 3_600_000).toISOString());
+  await change(({ build, run: save }) =>
+    save(
+      build
+        .updateTable("sys_token")
+        .set({ ends_at: anHourAgo })
+        .where("workspace_id", "=", workspace)
+        .where("id", "=", ended.id),
+    ),
+  );
+  let now = new Date();
+  const { principalsOf } = roleStore;
+  const own = await openApp(opened.app, {
+    ...{ database: opened.database, principalsOf, report: () => {} },
+    now: () => now,
+  });
+  atEnd(t, () => own.close());
+  const address = new URL(tickets, opened.app.app.core.get<string>("publicUrl"));
+  const answerTo = async (secret: string) => {
+    const request = new Request(address, { headers: { authorization: `Bearer ${secret}` } });
+    const answer = await own.fetch(request, { workspaceId: workspace, from: "192.0.2.1" });
+    return [answer.status, ((await answer.json()) as { code?: string }).code];
+  };
+  for (const year of ["2020", "2090"]) {
+    now = new Date(`${year}-01-05T09:00:00.000Z`);
+    const answers = [await answerTo(good.secret), await answerTo(ended.secret)];
+    assert.deepEqual(
+      answers,
+      [
+        [200, undefined],
+        [401, "auth.token_ended"],
+      ],
+      year,
+    );
+  }
+});
