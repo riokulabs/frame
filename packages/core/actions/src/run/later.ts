@@ -68,7 +68,9 @@ export function jobFinder(jobs: JobInputs): FindJob {
 interface ToLookUp {
   readonly record: NamedRecord;
   readonly job: string;
+  /** The field, and where in it, such as "devices[1]". */
   readonly place: string;
+  readonly field: string;
   readonly by: Author;
 }
 /** Whose code it is that calls `later`. */
@@ -147,7 +149,7 @@ function recordsIn(by: Author, job: KnownJob, values: Checked["values"], asking:
   // that the app has opened to it as well.
   const readers = by.owner === "app" ? asking : bearersOf({ heldTo: `${by.owner}.system` }, asking);
   return readBy(names, job, readers).map((record, index) => ({
-    ...{ record, job: job.name, place: names[index]?.place ?? "", by },
+    ...{ record, job: job.name, place: names[index]?.place ?? "", field: names[index]?.field ?? "", by },
   }));
 }
 
@@ -191,11 +193,12 @@ export async function refuseHidden(
 }
 
 /** For the report. The caller hears nothing of it, because they did not send the input of the job. */
-function causeOfHidden({ by, job, place }: ToLookUp): NonNullable<ActionReport["known"]> {
+function causeOfHidden({ by, job, place, field }: ToLookUp): NonNullable<ActionReport["known"]> {
   const asRole = "or write asRole: true at this field, if the job may have the record all the same";
   return {
     what: `gave the job ${safeText(job)} a record in ${safeText(place)} that whoever asked may not read, or that is not there`,
     job,
+    field,
     fix: `hand over only what they may read${by.owner === "app" ? `, ${asRole}` : ""}. Nothing was saved.`,
   };
 }

@@ -37,7 +37,7 @@ export interface ActionReport {
   readonly request?: string;
   readonly error: unknown;
   /** What the framework itself knows of the cause, without any value of the request. `what` follows the name of the action. */
-  readonly known?: { readonly what: string; readonly fix: string; readonly job?: string };
+  readonly known?: { readonly what: string; readonly fix: string; readonly job?: string; readonly field?: string };
 }
 
 /** Whose code runs in it: a try of the action, or a hook of it. */
