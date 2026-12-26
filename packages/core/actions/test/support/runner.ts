@@ -124,7 +124,7 @@ export function appOf({
     report: (entry) => reports.push(entry),
     ...more,
   });
-  assert.ok(outcome.ok);
+  assert.ok(outcome.ok, JSON.stringify(outcome));
   const runner = checkingFix(outcome.runner);
   const run = (action: string, input: unknown, request: Partial<ActionRequest> = {}) =>
     runner.runAction({ workspaceId: "A", asker: ana, cause: "request", action, input, ...request });

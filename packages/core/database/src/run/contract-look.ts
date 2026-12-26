@@ -17,13 +17,13 @@ export interface OpenMigration {
   readonly name: string;
   /** A run was stopped after the older releases were shut out, and the next one goes on there. */
   readonly isBegun: boolean;
-  /** What each record has to have from then on. */
-  readonly binds: readonly { readonly column: string; readonly rule: "required" | "unique" | "linked" }[];
+  /** What holds for each record from then on. An entry of `takes` stands there with its ID, as `booking.tak_tent`. */
+  readonly binds: readonly { readonly column: string; readonly rule: "required" | "unique" | "linked" | "given-out" }[];
   /** Tables and columns that are gone for good afterwards. */
   readonly removes: readonly string[];
   /** Records that are empty there still get their value. */
   readonly fills: readonly { readonly column: string; readonly records: number }[];
-  /** The first reason why it cannot be contracted now. */
+  /** The first reason why it cannot be contracted now. Only a run counts what is given out twice. */
   readonly stopped?: MigrationProblem;
 }
 export interface ContractLook {
@@ -162,7 +162,9 @@ function changesIn(steps: readonly Step[]): Pick<OpenMigration, "binds" | "remov
   const removes: string[] = [];
   for (const step of steps) {
     const [does = "", place = ""] = step.name.split(" ");
-    if (step.kind === "sql" && does === "require") {
+    if (step.kind === "take") {
+      binds.push({ column: `${step.table}.${step.task.entry}`, rule: "given-out" });
+    } else if (step.kind === "sql" && does === "require") {
       binds.push({ column: place, rule: "required" });
     } else if (step.kind === "sql" && step.about?.does === "add-index" && step.about.key.kind === "uq") {
       binds.push({ column: `${step.about.table.name}.${step.about.key.columns[1]}`, rule: "unique" });

@@ -78,7 +78,9 @@ test("a role that ends before the transaction no longer counts (rule 28)", async
     asked += 1;
     return [{ kind: "member", member: "ana", roles: asked === 1 ? ["writer"] : [] } as const];
   };
-  const app = appOf({ definitions: [low], more: { principalsOf } });
+  // An action with a hook before it asks once before its transaction, too.
+  const hooks = [{ owner: "app", hook: { id: "app.none", on: "note.low", at: "before", run() {} } }] as const;
+  const app = appOf({ definitions: [low], more: { principalsOf, hooks } });
   runs = 0;
   assert.deepEqual(await app.run("note.low", good), denied);
   assert.deepEqual([runs, asked, app.data.saved], [0, 2, []]);

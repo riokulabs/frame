@@ -122,8 +122,8 @@ test("RFC 33 rule 10: an action of the model and one from code save, with the gi
     { id: day, name: "Day", created_at: now, created_by: ana },
     { id: "019b0000-0000-7000-8000-000000002002", name: "Night", created_at: now, created_by: ana },
   ]);
-  // Before the transaction and inside it.
-  assert.deepEqual(asked, Array(4).fill([acme, asker]));
+  // Once for each, in the transaction that saves.
+  assert.deepEqual(asked, Array(2).fill([acme, asker]));
   assert.deepEqual(reports, []);
 });
 

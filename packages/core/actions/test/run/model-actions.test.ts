@@ -287,14 +287,14 @@ test("after a collision data gets the same once more, and one change is saved", 
 
 test("a role that ends between two tries no longer counts", async () => {
   let asked = 0;
-  // The first is before the transaction, the second is the try that ends in a collision.
+  // The first try ends in a collision.
   const principalsOf = async (): Promise<Principal[]> => {
     asked += 1;
-    return [{ kind: "member", member: "ana", roles: asked < 3 ? ["writer"] : [] }];
+    return [{ kind: "member", member: "ana", roles: asked < 2 ? ["writer"] : [] }];
   };
   const { run, data } = appOf({ collisions: 1, more: { principalsOf } });
   assert.equal(codeOf(await run("ticket.update", good)), "access.denied");
-  assert.deepEqual([asked, data.asked.length, data.saved], [3, 1, []]);
+  assert.deepEqual([asked, data.asked.length, data.saved], [2, 1, []]);
 });
 
 test("rule 43: whoever may not read the ticket after the change hears nothing of it", async () => {

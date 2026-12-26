@@ -5,7 +5,7 @@ import { type Json, safeValue } from "@unpublished/contracts";
 import type { Collection, Field, HiddenField, IndexPart, Model, Ref, State } from "@unpublished/schema";
 import { compareLists } from "./compare-lists.ts";
 import * as work from "./cost.ts";
-import { refusedRemovalOfTaking, refusedStates } from "./given-out.ts";
+import { changesOfTakes, refusedRemovalOfTaking } from "./given-out.ts";
 import { type Before, fieldsBefore, inOrder, isFromPlugin, type Stored, withoutAdded } from "./hidden-fields.ts";
 import { refusal, refusedRemoval, refusedSetting, type UnsupportedChange } from "./refusals.ts";
 
@@ -17,7 +17,7 @@ export type ChangeKind = "add" | "rename" | "remove" | "require" | "default" | "
 export interface ChangeRef {
   readonly collection: Ref;
   readonly field?: Ref;
-  readonly part?: string; // a state, an option, the columns of an index, or the key of a rule such as "onDelete"
+  readonly part?: string; // a state, an option, an entry of `takes`, the columns of an index, or the key of a rule such as "onDelete"
   readonly change: ChangeKind;
 }
 
@@ -71,8 +71,10 @@ export function compareModels(before: Stored, model: Model, enabled: ReadonlySet
       const shown = change({ collection: refOf(after) }, "show", work.switched(after, true));
       return [
         ...(wasHidden.has(refText(after)) ? [shown] : []),
-        ...refusedStates(old, after),
         ...changesWithin(old, after),
+        ...changesOfTakes(old, after, wasHidden.has(refText(after))).map((one) =>
+          "code" in one ? one : change({ collection: refOf(after), part: one.part }, one.change, one.work, one),
+        ),
       ];
     }),
     ...removed.map((one) =>
@@ -157,7 +159,7 @@ function changesOfCollection(before: Collection, after: Collection): Found[] {
   const textOf = (parts: readonly IndexPart[]) => indexText(after, parts);
   const indexes = compareLists(before.indexes, after.indexes, textOf);
   const settings = differingKeys(before, after)
-    .filter((key) => !["fields", "indexes", "pointedAtBy"].includes(key))
+    .filter((key) => !["fields", "indexes", "pointedAtBy", "takes"].includes(key))
     .map((key): Found => {
       const values = { from: valueAt(before, key), to: valueAt(after, key) };
       if (key === "name") {

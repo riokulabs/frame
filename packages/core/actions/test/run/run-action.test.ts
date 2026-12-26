@@ -101,7 +101,7 @@ test("each try has the same time, IDs and input, and reads the roles again (rule
   assert.equal(seen.length, 2);
   assert.deepEqual(seen[0], seen[1]);
   assert.notEqual((seen[0] as string[])[1], (seen[0] as string[])[2]);
-  assert.equal(asked, 3);
+  assert.equal(asked, 2);
 });
 
 test("a test can give the time and the IDs, one list for each request (RFC 33)", async () => {
