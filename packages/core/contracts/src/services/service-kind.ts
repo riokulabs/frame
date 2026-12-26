@@ -1,4 +1,5 @@
 // Services as a kind of the registry: what is checked before the app starts, and what `use` finds in the running app.
+import { readRounds } from "../amounts/amounts.ts";
 import { defineKind, type EntryProblem, type RegistryEntry } from "../registry.ts";
 import { safeText, safeValue } from "../safe-text.ts";
 import type { ServiceDefinition } from "./define-service.ts";
@@ -17,13 +18,25 @@ export const serviceKind = defineKind<ServiceDefinition, AppServices, unknown>({
   check: (entries) => [...entries.flatMap(wrongForm), ...takenTwice(entries), ...broughtByOthers(entries)],
   notes: () => [],
   prepare(entries) {
-    const known = byOwner(entries);
+    const known = byOwner(entries.map(asChecked));
     const of = (owner: string): AppServices => ({ ...noServices, find: (service) => known(owner, service), of });
     return of("app");
   },
 });
 
-function wrongForm({ file, definition: { name, create } }: RegistryEntry<ServiceDefinition>): EntryProblem[] {
+/** With a copy of its `rounds`, so that nobody changes them in an app that runs. */
+function asChecked(entry: RegistryEntry<ServiceDefinition>): RegistryEntry<ServiceDefinition> {
+  const { original, definition } = entry;
+  return definition.rounds === undefined
+    ? entry
+    : {
+        ...{ ...entry, original: original ?? definition },
+        definition: Object.freeze({ ...definition, rounds: readRounds(definition.rounds).rounds }),
+      };
+}
+
+function wrongForm({ file, definition }: RegistryEntry<ServiceDefinition>): EntryProblem[] {
+  const { name, create } = definition;
   const problem = (message: string, fix: string): EntryProblem => ({
     code: "service.invalid",
     message,
@@ -34,9 +47,22 @@ function wrongForm({ file, definition: { name, create } }: RegistryEntry<Service
     const message = `A service has the name ${safeValue(name)}.`;
     return [problem(message, 'give it a name of letters, digits and "-" that begins with a small letter.')];
   }
+  const options = Object.entries(Object.getOwnPropertyDescriptors(definition)).filter(
+    ([option]) => !["kind", "name", "create"].includes(option),
+  );
+  const inOptions = options.flatMap(([option, { value }]) =>
+    option === "rounds"
+      ? readRounds(value).faults.map(({ path, what, fix }) =>
+          problem(`The service ${name}: ${["rounds", ...path].map(safeText).join(".")} ${what}.`, `${fix}.`),
+        )
+      : [problem(`The service ${name}: ${safeText(option)} is unknown.`, "take it out. Only rounds can stand there.")],
+  );
   return typeof create === "function"
-    ? []
-    : [problem(`The service ${name} has no function.`, `write service("${name}", ({ data }) => ({ ... })).`)];
+    ? inOptions
+    : [
+        ...inOptions,
+        problem(`The service ${name} has no function.`, `write service("${name}", ({ data }) => ({ ... })).`),
+      ];
 }
 
 /** The code of a plugin holds the original of its copy. So whoever asks with that gets the copy, which nobody can change. */

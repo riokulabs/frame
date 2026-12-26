@@ -225,7 +225,7 @@ const restrictions = {
 const creates = (collection: string): CatalogAction => ({
   ...{ name: `${collection}.create`, owner: "app", source: "collection", version: 1, summary: "Makes one", input: {} },
   ...{ output: {}, takesVersion: false, systemWorkspaceOnly: false, writes: [], creates: [], changes: [], deletes: [] },
-  ...{ restores: [], calls: [], emits: [], permissions: [`${collection}.create`], risk: "low" },
+  ...{ restores: [], rounds: {}, calls: [], emits: [], permissions: [`${collection}.create`], risk: "low" },
 });
 
 const onOne = (collection: string, name: string, more: Partial<CatalogAction>): CatalogAction => ({

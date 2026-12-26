@@ -1,11 +1,15 @@
 // How an author defines a hook (RFC 23 rules 16 to 24 and 52). Nothing here checks anything or throws: a mistake is
 // reported at the start, with all the others.
 import type { ActionContext } from "../action-context.ts";
+import type { NoRounds, Rounds } from "../amounts/amounts.ts";
 import type { ReadData } from "../data-access.ts";
 import { noteDefinition } from "../noted.ts";
 
 /** What a before hook gets. It only reads. */
-export type BeforeContext = Pick<ActionContext, "now" | "settings" | "use"> & { readonly data: ReadData };
+export type BeforeContext<Names extends string = never> = Pick<
+  ActionContext<Names>,
+  "now" | "settings" | "use" | "round" | "divide"
+> & { readonly data: ReadData };
 
 /** A hook says no with `refuse`, which it imports like an action. */
 export interface BeforeCall {
@@ -29,41 +33,44 @@ export interface HookEffects {
   readonly calls?: readonly string[];
   readonly emits?: readonly string[];
 }
-interface Neighbors {
+interface OfEach<R extends Rounds> {
+  /** Each way in which the code rounds with `ctx.round` and `ctx.divide`, by a name such as "price". */
+  readonly rounds?: R;
+
   /** The IDs of hooks that run after this one. One that nobody has is no mistake. */
   readonly before?: readonly string[];
   /** The IDs of hooks that run ahead of this one. */
   readonly after?: readonly string[];
 }
-interface BeforeHook extends Neighbors {
+interface BeforeHook<R extends Rounds> extends OfEach<R> {
   /** The name of an action. */
   readonly on: string;
   readonly at: "before";
   /** If it fails, the action goes on without it. So never for a hook that is there to refuse something. */
   readonly optional?: boolean;
   // biome-ignore lint/suspicious/noConfusingVoidType: a hook that changes nothing has no return.
-  run(ctx: BeforeContext, call: BeforeCall): Promise<{ readonly input: unknown } | void>;
+  run(ctx: BeforeContext<keyof R & string>, call: BeforeCall): Promise<{ readonly input: unknown } | void>;
 }
-interface InsideHook extends Neighbors, HookEffects {
+interface InsideHook<R extends Rounds> extends OfEach<R>, HookEffects {
   /** The name of an action. */
   readonly on: string;
   readonly at: "inside";
-  run(ctx: ActionContext, call: InsideCall): Promise<void>;
+  run(ctx: ActionContext<keyof R & string>, call: InsideCall): Promise<void>;
 }
-interface ChangeHook extends Neighbors, HookEffects {
+interface ChangeHook<R extends Rounds> extends OfEach<R>, HookEffects {
   /** A collection, a dot and a field. */
   readonly on: string;
   readonly at: "change";
   /** A role of the app, and only in a hook of the app. */
   readonly runsAs?: string;
-  run(ctx: ActionContext, call: ChangeCall): Promise<void>;
+  run(ctx: ActionContext<keyof R & string>, call: ChangeCall): Promise<void>;
 }
-export type HookCode = BeforeHook | InsideHook | ChangeHook;
+export type HookCode<R extends Rounds = Rounds> = BeforeHook<R> | InsideHook<R> | ChangeHook<R>;
 
 export type HookDefinition = { readonly kind: "hook"; readonly id: string } & HookCode;
 
 /** `id` is the key of the plugin, or `app`, then a dot and a word of lowercase letters, digits and hyphens. */
-export function defineHook(id: string, code: HookCode): HookDefinition {
+export function defineHook<const R extends Rounds = NoRounds>(id: string, code: HookCode<R>): HookDefinition {
   // Without running a getter. A hook with one is refused later.
   const entries = Object.getOwnPropertyDescriptors(Object(code) as object);
   const hook = Object.defineProperties({}, { ...entries, ...Object.getOwnPropertyDescriptors({ kind: "hook", id }) });

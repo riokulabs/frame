@@ -233,6 +233,7 @@ function contextOf({ world, request, action, asking, now, readAs }: Before, hook
   const late = (error: Error) => world.report({ action: action.name, hook: id, error });
   return readingContextFor({
     id,
+    rounds: hook.rounds,
     read,
     collections: world.collections,
     services: (world.services ?? noServices).of(owner),

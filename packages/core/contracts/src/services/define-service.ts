@@ -1,11 +1,13 @@
 // How an app developer writes a service: code that routes, actions, hooks and other services share. Nothing here checks
 // anything or throws: every mistake is reported at once when the app is prepared.
+import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
 import type { Data } from "../data-access.ts";
+import { copyWith } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
 import type { SingletonDefinition } from "./define-singleton.ts";
 
-/** What a service gets: only what the piece of code that uses it may do itself. */
-export interface ServiceInput {
+/** What a service gets: only what the piece of code that uses it may do itself. It rounds by its own `rounds` alone. */
+export interface ServiceInput<Names extends string = never> extends RoundingCode<Names> {
   /** With the rights of whoever calls, and inside the same transaction. In a route that only reads, it can only read. */
   readonly data: Data;
   readonly use: UseService;
@@ -20,6 +22,7 @@ type OnlyMethods<Methods> = {
 export interface ServiceDefinition<Methods extends object = object> {
   readonly kind: "service";
   readonly name: string;
+  readonly rounds?: Rounds;
   readonly create: (input: ServiceInput) => Methods;
 }
 
@@ -38,6 +41,20 @@ export interface UseService {
 export function service<Methods extends object>(
   name: string,
   create: (input: ServiceInput) => Methods & OnlyMethods<Methods>,
-): ServiceDefinition<Methods> {
-  return noteDefinition("service", name, { kind: "service", name, create });
+): ServiceDefinition<Methods>;
+/** `rounds` has each way in which the code rounds, by a name such as "tax". Whoever uses the service says nothing about it. */
+export function service<Methods extends object, const R extends Rounds = NoRounds>(
+  name: string,
+  options: { readonly rounds: R },
+  create: (input: ServiceInput<keyof R & string>) => Methods & OnlyMethods<Methods>,
+): ServiceDefinition<Methods>;
+export function service(name: string, ...given: readonly unknown[]): ServiceDefinition {
+  const [options, create] = given.length > 1 ? given : [{}, given[0]];
+  // Whatever is wrong in the options stays there to be found.
+  const others = typeof options === "object" && options !== null ? options : { rounds: options };
+  return noteDefinition(
+    "service",
+    name,
+    copyWith(others, { kind: "service", name, create }) as unknown as ServiceDefinition,
+  );
 }

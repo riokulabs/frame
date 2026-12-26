@@ -1,5 +1,5 @@
 // What an author wrote as a hook, and each wrong form in it (RFC 23 rules 3, 16, 17 and 52).
-import { type HookDefinition, safeText, safeValue } from "@unpublished/contracts";
+import { type HookDefinition, type Rounds, safeText, safeValue } from "@unpublished/contracts";
 import {
   entriesOf,
   type Form,
@@ -12,6 +12,8 @@ import {
   Report,
   readList,
   readObject,
+  readRoundsAt,
+  roundsForm,
 } from "../catalog/catalog.ts";
 import { isPlain } from "../plain-object.ts";
 
@@ -42,6 +44,7 @@ export interface HookDraft {
   readonly after: readonly string[];
   /** An entry with a mistake is undefined, so that each other one keeps its place. */
   readonly effects: Effects;
+  readonly rounds: Rounds;
 }
 export type Effects = Readonly<Record<"writes" | "calls" | "emits", readonly (string | undefined)[]>>;
 const idForm = /^[a-z][a-z0-9-]*\.[a-z0-9-]+$/;
@@ -127,6 +130,7 @@ function formsOf(owner: string, at: At | undefined): Forms {
     at: whenForm,
     before: ids,
     after: ids,
+    rounds: roundsForm,
     // Without a usable `at`, nobody knows which of these belong there. The hook gets its problem for `at`.
     ...(at === undefined ? { optional: anything, ...effects(anything), runsAs: anything } : more[at]),
     run: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
@@ -189,6 +193,7 @@ function read(source: GivenHook, index: number, holdsSecret: HoldsSecret): HookD
     shown: { id: isShown ? id : head, ...(typeof on === "string" && !holdsSecret(on) ? { on } : {}) },
     ...{ owner, given: source, report, place, good, before: idsIn("before"), after: idsIn("after") },
     effects: { writes: textsIn("writes"), calls: textsIn("calls"), emits: textsIn("emits") },
+    rounds: readRoundsAt(report, inside(place, "rounds", Object.keys(forms)), good.get("rounds")),
     ...(id === undefined ? {} : { id }),
     ...(known === undefined ? {} : { at: known }),
     ...(typeof on === "string" ? { on } : {}),

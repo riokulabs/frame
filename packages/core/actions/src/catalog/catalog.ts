@@ -20,7 +20,18 @@ export { readFields } from "./fields.ts";
 export { type Author, splitName } from "./from-code.ts";
 export { recordFields } from "./from-schema.ts";
 export { definitionPlace, type Found, inside, type Place, toProblems } from "./place.ts";
-export { entriesOf, type Form, type Forms, markOf, nothing, Report, readList, readObject } from "./read-object.ts";
+export {
+  entriesOf,
+  type Form,
+  type Forms,
+  markOf,
+  nothing,
+  Report,
+  readList,
+  readObject,
+  readRoundsAt,
+  roundsForm,
+} from "./read-object.ts";
 
 export type HoldsSecret = (text: string) => boolean;
 

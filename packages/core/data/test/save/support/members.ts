@@ -64,7 +64,17 @@ export const by = (...names: (keyof typeof roles)[]): Principal[] =>
 
 const action = (name: string, changes: string[]): CatalogAction => ({
   ...{ name, owner: "app", source: "code", version: 1, summary: "One", input: {}, output: {}, takesVersion: false },
-  ...{ systemWorkspaceOnly: false, writes: [], creates: [], changes, deletes: [], restores: [], calls: [], emits: [] },
+  ...{
+    systemWorkspaceOnly: false,
+    writes: [],
+    creates: [],
+    changes,
+    deletes: [],
+    restores: [],
+    rounds: {},
+    calls: [],
+    emits: [],
+  },
   ...{ permissions: [name], risk: "low" },
 });
 const catalog: CatalogAction[] = [
