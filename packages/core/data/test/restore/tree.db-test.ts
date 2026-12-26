@@ -5,8 +5,8 @@ import { allow, defineRole } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import { DataError } from "../../src/error.ts";
 import { actingFor } from "../delete/support/acting.ts";
-import { link, modelOf, state, text } from "../delete/support/deleting.ts";
 import { graph, recordsFrom } from "../delete/support/graph.ts";
+import { link, modelOf, state, text } from "../delete/support/models.ts";
 import { acme, birch, idOf, member } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 

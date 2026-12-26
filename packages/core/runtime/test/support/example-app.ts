@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { finishMigration, planMigration } from "@unpublished/database";
+import { type Answers, finishMigration, planMigration } from "@unpublished/database";
 import { lockApp } from "@unpublished/kernel";
 import { readModel } from "@unpublished/runtime";
 
@@ -49,10 +49,10 @@ export function listening(stdout: string) {
   return { entry, rest: stdout.slice(end) };
 }
 /** Gives the app a finished migration, unless its model has a mistake. With `address` it can then be started. */
-export async function migrated(app: string, slug = "first"): Promise<string> {
+export async function migrated(app: string, slug = "first", answers?: Answers): Promise<string> {
   const read = await readModel(app);
   if (read.ok) {
-    await planMigration(app, read.value.model, read.value.packages);
+    await planMigration(app, read.value.model, read.value.packages, answers);
     await finishMigration(app, { slug });
   }
   return app;

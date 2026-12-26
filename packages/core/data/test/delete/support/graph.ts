@@ -1,6 +1,7 @@
 // Collections with every kind of relation, and random records in them.
 import { idOf } from "../../save/support/desk.ts";
-import { type Given, link, modelOf } from "./deleting.ts";
+import type { Given } from "./deleting.ts";
+import { link, modelOf } from "./models.ts";
 
 /** Every kind of relation, also to the same collection and in circles. */
 export const graph = modelOf(
