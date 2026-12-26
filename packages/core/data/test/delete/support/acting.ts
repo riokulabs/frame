@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { makeAccess, type Principal } from "@unpublished/access";
 import type { DataAccess } from "@unpublished/contracts";
+import type { Database, Table } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
 import { remove } from "../../../src/delete/delete.ts";
 import { restore } from "../../../src/restore/restore.ts";
-import { type PartAccess, savesOf } from "../../../src/save/save.ts";
+import { type PartAccess, type StoredPast, savesOf } from "../../../src/save/save.ts";
 import { acme, ana, anaId, idOf } from "../../save/support/desk.ts";
 import { deletes, deletingFor, later } from "./deleting.ts";
 
@@ -18,8 +19,16 @@ interface World {
   readonly actions?: Readonly<Record<string, readonly string[]>>;
 }
 
-export async function actingFor(t: TestContext, { model, own, actions = {} }: World) {
-  const { database, others, tables, ...desk } = await deletingFor(t, model);
+interface Release extends World {
+  readonly database: Database;
+  readonly tables: readonly Table[];
+  readonly past?: StoredPast;
+  /** So no two releases give a commit the same ID. */
+  readonly from?: number;
+}
+
+/** What one release of an app does in the database. */
+export function releaseOn({ model, own, actions = {}, database, tables, past, from = 700_000 }: Release) {
   const catalog = [
     ...model.collections.map(({ name }) => ({ ...deletes(name), writes: [name] })),
     ...model.collections.map(({ name }) => ({
@@ -38,7 +47,7 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
     own: Object.entries(own).map(([name, value]) => ({ file: `access/${name}.ts`, name, value })),
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  const save = savesOf({ model, tables, access: outcome.access, catalog }, { remove, restore });
+  const save = savesOf({ model, tables, access: outcome.access, catalog, past }, { remove, restore });
   let commits = 0;
   const run = <T>(
     bearers: readonly Principal[],
@@ -47,7 +56,7 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
     clock = later,
   ): Promise<T> => {
     commits += 1;
-    const id = idOf(700_000 + commits);
+    const id = idOf(from + commits);
     return database.transaction(acme, async (given) => {
       const { part, end } = save(given, {
         ...{ id, now: clock, newId: () => assert.fail("No ID is needed."), action, cause: "request" },
@@ -71,6 +80,12 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
   /** Gives the version. `clock` is that of the app. */
   const bringBack = async (bearers: readonly Principal[], collection: string, id: string, clock?: string) =>
     (await run(bearers, `${collection}.restore`, (part) => part.restore(collection, id), clock)).version;
+  return { act, restore: bringBack };
+}
+
+/** `newer` is the model of the tables, if whoever acts is of an older release. */
+export async function actingFor(t: TestContext, world: World & { readonly newer?: Model }) {
+  const { database, others, tables, ...desk } = await deletingFor(t, world.model, world.newer);
   /** Somebody else changes a record, over a connection of their own. */
   const theirs = (id: string) =>
     others.transaction(acme, ({ build, run }) =>
@@ -82,5 +97,5 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
           .where("id", "=", id),
       ),
     );
-  return { ...desk, others, act, theirs, restore: bringBack };
+  return { ...desk, others, tables, theirs, ...releaseOn({ ...world, database, tables }) };
 }

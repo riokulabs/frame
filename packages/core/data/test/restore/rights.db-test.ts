@@ -5,7 +5,8 @@ import type { Principal } from "@unpublished/access";
 import { allow, defineRestriction, defineRole, related } from "@unpublished/contracts";
 import { DataError } from "../../src/error.ts";
 import { actingFor } from "../delete/support/acting.ts";
-import { later, link, modelOf, state, text } from "../delete/support/deleting.ts";
+import { later } from "../delete/support/deleting.ts";
+import { link, modelOf, state, text } from "../delete/support/models.ts";
 import { acme, anaId, birch, idOf, member } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 
@@ -151,7 +152,7 @@ test(`${engine}: (S) S-049.3: restoring opens nothing that one could not open by
   await remove("team", blue);
   const ofLink = (fields: readonly string[]): Heard => [
     "access.denied",
-    "Rights depend on a link of ticket that is empty now. This needs the right to read all of ticket and to change this field.",
+    "Rights depend on a field of ticket that comes back with another value. This needs the right to read all of ticket and to change this field.",
     fields,
   ];
   assert.deepEqual(await refused([member("without-tasks", "restorer")], "ticket", first), ofLink(["team"]));

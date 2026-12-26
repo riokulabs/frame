@@ -26,7 +26,7 @@ import { reachedFrom } from "./reach.ts";
 import { type Deleted, moveToTrash, type WholeRecord, wholeRecords } from "./trash.ts";
 import { unlink } from "./unlink.ts";
 
-export { checkReach, checkRestrictions, mayChangeAll, namedIn } from "./delete-rights.ts";
+export { checkLinkBack, checkReach, checkRestrictions, mayChangeAll, namedIn } from "./delete-rights.ts";
 export { orderOf } from "./order.ts";
 
 /**

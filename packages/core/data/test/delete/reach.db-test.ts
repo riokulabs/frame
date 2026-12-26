@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { DataError } from "../../src/error.ts";
 import { acme, anaId, birch, idOf } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
-import { deletingFor, type Given, later, link, modelOf, state, text } from "./support/deleting.ts";
+import { deletingFor, type Given, later } from "./support/deleting.ts";
 import { type GraphRecord, graph, kinds, recordsFrom } from "./support/graph.ts";
+import { link, modelOf, state, text } from "./support/models.ts";
 
 const helpdesk = modelOf(
   {

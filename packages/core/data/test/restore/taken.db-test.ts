@@ -6,7 +6,7 @@ import { DatabaseError } from "@unpublished/database";
 import type { Field } from "@unpublished/schema";
 import { DataError } from "../../src/error.ts";
 import { actingFor } from "../delete/support/acting.ts";
-import { link, modelOf, text } from "../delete/support/deleting.ts";
+import { link, modelOf, text } from "../delete/support/models.ts";
 import { acme, idOf, member } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 

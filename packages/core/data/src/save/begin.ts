@@ -15,7 +15,7 @@ import { writeJobs } from "./jobs.ts";
 import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
-import { changeableIn, collectionIn } from "./places.ts";
+import { changeableIn, collectionIn, type StoredPast } from "./places.ts";
 import { outOfReach } from "./reach.ts";
 import { type NewRecord, type NextRecord, readableOf, restrictedOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, Emitted, PartAccess, Save } from "./save.ts";
@@ -32,6 +32,8 @@ interface Options {
   readonly markKeys?: readonly MarkKey[] | undefined;
   /** By which clock jobs are due, in the test of an app. Absent: by that of the database, as in every running app. */
   readonly jobsNow?: (() => Date) | undefined;
+  /** For records in the trash. Without it, one that has other fields than the model is refused. */
+  readonly past?: StoredPast | undefined;
 }
 
 interface WrittenRecord {

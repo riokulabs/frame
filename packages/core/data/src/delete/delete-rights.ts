@@ -1,5 +1,6 @@
-// What whoever deletes or restores a record needs besides the right to that. None of this depends on
-// whether something points to the record, so the answer tells nobody that there is something.
+// What whoever deletes or restores a record needs besides the right to that. It follows from the model alone, not from whether
+// something points to the record, so the answer tells nobody that there is something. The one exception is restoring after a
+// release has changed `onDelete`: then only the trash knows what comes along.
 import type { Principal } from "@unpublished/access";
 import { whereOf } from "@unpublished/database";
 import { type Collection, type Field, type Model, nameIn } from "@unpublished/schema";
@@ -16,13 +17,18 @@ interface Rights extends Pick<Removing, "model" | "access"> {
   readonly isNamed: (name: string) => boolean;
 }
 
+/**
+ * `found` are the collections of what really comes along. A release can have changed `onDelete` since these records were deleted,
+ * so the model does not name all of them any more.
+ */
 export function checkReach(
   { model, access, catalog }: Pick<Removing, "model" | "access" | "catalog">,
   { collection, part, bearers }: Omit<About, "move">,
   verb: Verb = "delete",
+  found: readonly Collection[] = [],
 ): void {
   const rights = { model, access, bearers, verb, isNamed: namedIn(catalog, part) };
-  const along = cascadeFrom(model, collection);
+  const along = new Set([...cascadeFrom(model, collection), ...found]);
   for (const one of along) {
     checkAlong(rights, one);
   }
@@ -64,14 +70,34 @@ function checkUsed({ access, bearers, verb, isNamed }: Rights, collection: Colle
 function checkEmptied({ model, access, bearers, isNamed }: Rights, to: Collection): void {
   for (const { from, field } of relationsTo(model, to)) {
     const name = `${from.name}.${nameIn(from, field)}`;
-    const isUsed = field.onDelete === "unlink" && access.uses({ collection: from, field });
-    if (isUsed && !isNamed(from.name) && !isNamed(name) && !mayChangeAll(access, bearers, { from, field })) {
-      throw denied(
-        `Rights depend on ${name}. This needs the right to read all of ${from.name} and to change this field.`,
-      );
+    if (field.onDelete === "unlink") {
+      checkLink({ access, bearers, isNamed }, { from, field, name });
     }
   }
 }
+
+function checkLink(
+  { access, bearers, isNamed }: Pick<Rights, "access" | "bearers" | "isNamed">,
+  { from, field, name }: { readonly from: Collection; readonly field: Field; readonly name: string },
+): void {
+  const isUsed = access.uses({ collection: from, field });
+  if (isUsed && !isNamed(from.name) && !isNamed(name) && !mayChangeAll(access, bearers, { from, field })) {
+    throw denied(
+      `Rights depend on ${name}. This needs the right to read all of ${from.name} and to change this field.`,
+    );
+  }
+}
+
+/** For a link that comes back, also if its relation has another `onDelete` by now. */
+export const checkLinkBack = (
+  { access, catalog }: Pick<Removing, "access" | "catalog">,
+  { part, bearers }: Pick<About, "part" | "bearers">,
+  { from, field }: { readonly from: Collection; readonly field: Field },
+): void =>
+  checkLink(
+    { access, bearers, isNamed: namedIn(catalog, part) },
+    { from, field, name: `${from.name}.${nameIn(from, field)}` },
+  );
 
 export const mayChangeAll = (
   access: Rights["access"],

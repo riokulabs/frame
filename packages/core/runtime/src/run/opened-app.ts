@@ -9,7 +9,15 @@ import { type Database, jobStoreOf, keyOf, newIdAt, openDatabase, tokenKeysOf } 
 import { runDueJobs, type UnfinishedJob } from "@unpublished/jobs";
 import { routeKind, signedHeaders } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
-import { type AppParts, type OpenOptions, partsOn, type RunningServices, servicesOf, tablesFor } from "../open/open.ts";
+import {
+  type AppParts,
+  type OpenOptions,
+  partsOn,
+  pastFor,
+  type RunningServices,
+  servicesOf,
+  tablesFor,
+} from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { onlyCompany } from "./companies.ts";
 import type { AppClock } from "./open.ts";
@@ -57,6 +65,7 @@ export interface OpenApp {
 /** Throws a `DatabaseError` when the database cannot be used. Then nothing stays open. */
 export async function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp> {
   const tables = tablesFor(app, options.database.engine);
+  const past = pastFor(app, options.database.engine);
   const database = await openDatabase({
     ...options.database,
     keyOf: keyOf(tables),
@@ -66,7 +75,7 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
     const failed = (name: string, error: ShownError) => options.report({ action: `The singleton ${name}`, error });
     const services = servicesOf(app, { outsideRequests, failed }, options.fakes);
     const parts = partsOn(database, app, tables, {
-      ...{ ...options, services },
+      ...{ ...options, services, past },
       ...(options.now && { jobsNow: options.now }),
     });
     return closing({ ...parts, services }, database, app, options);
