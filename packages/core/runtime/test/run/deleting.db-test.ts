@@ -84,6 +84,8 @@ async function company(t: TestContext) {
   const remove = (id: string, as: string | undefined = ana, headers: Readonly<Record<string, string>> = {}) =>
     app.send("DELETE", `/api/v1/projects/${id}`, { as, headers });
   const call = (id: string, what: string) => app.send("POST", `/api/v1/projects/${id}/${what}`, { as: ana });
+  /** A route of the app stands at the address that it names. */
+  const visit = (id: string, what: string) => app.send("POST", `/projects/${id}/${what}`, { as: ana });
   /** The IDs of all projects, and the actions that deleted something. */
   const left = () =>
     app.database.read(app.workspace, async ({ build, rows, workspaceId }) => {
@@ -103,7 +105,7 @@ async function company(t: TestContext) {
           .sort(),
       };
     });
-  return { ...app, make, remove, call, left };
+  return { ...app, make, remove, call, visit, left };
 }
 
 test("(S) S-049.3: DELETE answers with the ID alone, and whoever may not do it hears nothing of the record", async (t) => {
@@ -147,7 +149,7 @@ test("(S) S-049.3: DELETE answers with the ID alone, and whoever may not do it h
 });
 
 test("(S) S-049.3: a route, its service and an action from code delete a project with its tasks", async (t) => {
-  const { make, call, left, send, said, tell, output } = await company(t);
+  const { make, call, visit, left, send, said, tell, output } = await company(t);
   const ids = [await make("project", {}), await make("project", {}), await make("project", {})] as const;
   const [wiped, called, dropped] = ids;
   for (const project of ids) {
@@ -158,14 +160,14 @@ test("(S) S-049.3: a route, its service and an action from code delete a project
   assert.deepEqual((await left()).projects, ids.toSorted());
   assert.deepEqual((await call(wiped, "wipe")).json, { project: wiped });
   assert.equal((await call(called, "outer")).status, 204);
-  assert.equal((await call(dropped, "drop")).json, "dropped");
+  assert.equal((await visit(dropped, "drop")).json, "dropped");
   const { projects, commits } = await left();
   assert.deepEqual([projects, commits], [[], ["drop", "outer", "wipe"].map((one) => `project.${one} request ${ana}`)]);
   assert.deepEqual((await send("GET", "/api/v1/tasks", { as: ana })).json.records, []);
 
   // What the route loaded was changed by somebody else before its own code goes on.
   const late = await make("project", {});
-  const waiting = call(late, "wait");
+  const waiting = visit(late, "wait");
   await said("waiting");
   const change = { as: ana, body: { name: "B", version: 1 } };
   assert.equal((await send("PATCH", `/api/v1/projects/${late}`, change)).status, 200);
