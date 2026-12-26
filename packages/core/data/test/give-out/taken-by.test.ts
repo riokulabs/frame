@@ -1,8 +1,10 @@
 // What a booking takes, by its fields and its state.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Json } from "@unpublished/contracts";
 import type { Collection, Field } from "@unpublished/schema";
-import { takenBy } from "../../src/give-out/taken-by.ts";
+import { takenBy, valuesIn } from "../../src/give-out/taken-by.ts";
+import { collect } from "../../src/history/history.ts";
 import { link, state, text } from "../delete/support/models.ts";
 
 const ref = (id: string) => ({ owner: "app", id });
@@ -87,4 +89,53 @@ test("two spellings of a seat are one, two options of an enum are two, and each 
   }
   const both = taken(booking(seat, { ...seat, id: "tak_meal" }), { ...usual, seat: "A12" });
   assert.deepEqual(both, [whole, { ...whole, entry: "tak_meal", countsWith: "app.tak_meal" }]);
+});
+
+test("the changes of a new record, laid over each other, say what stands in its row, for 500 random lists", () => {
+  let last = 11;
+  const next = (below: number) => {
+    last = (last * 48_271) % 2_147_483_647;
+    return last % below;
+  };
+  const collection = booking(
+    { ...tent, amount: ref("fld_chairs"), of: ref("fld_size") },
+    { ...tent, id: "tak_seat", value: ref("fld_seat") },
+  );
+  const of = { ...collection, mode: "normal" } as const;
+  const choices: Readonly<Record<string, readonly Json[]>> = {
+    ...{ tent: ["t1", "t2", null], period: [{ start, end }, { start: end, end: null }, null], chairs: [1, 2, null] },
+    ...{ seat: ["A1", "\u00c11", null], status: ["st_open", "st_shut"], payment: ["st_open", "st_off"] },
+  };
+  const known = Object.keys(choices).map((name) => ({ name, field: ref(`fld_${name}`) }));
+  const anyOf = (name: string) => choices[name]?.[next(choices[name]?.length ?? 1)] ?? null;
+  let changed = 0;
+  for (let round = 0; round < 500; round += 1) {
+    const history = collect();
+    // Two records whose changes are mixed, by up to three parts of one action.
+    const rows = ["r1", "r2"].map((id) => ({ id, values: new Map(known.map(({ name }) => [name, anyOf(name)])) }));
+    let part = 0;
+    for (const { id, values } of rows) {
+      const fields = known.map(({ name, field }) => ({ field, old: null, now: values.get(name) ?? null }));
+      history.add({ collection: of, id, kind: "create", version: 1, part, fields });
+    }
+    for (let count = next(6); count > 0; count -= 1) {
+      part = Math.min(2, part + next(2));
+      const { id, values } = rows[next(2)] ?? { id: "", values: new Map() };
+      const fields = known
+        .filter(() => next(3) === 0)
+        .map(({ name, field }) => {
+          const [old, now] = [values.get(name) ?? null, anyOf(name)];
+          values.set(name, now);
+          return { field, old, now };
+        });
+      history.add({ collection: of, id, kind: "update", version: 2, part, fields });
+      changed += 1;
+    }
+    for (const { id, values } of rows) {
+      const runs = history.runs().filter((run) => run.id === id);
+      const expected = taken(collection, Object.fromEntries(values));
+      assert.deepEqual(takenBy(collection, valuesIn(collection, runs)), expected, JSON.stringify(runs));
+    }
+  }
+  assert.ok(changed > 1_000, "too few changes to show anything");
 });
