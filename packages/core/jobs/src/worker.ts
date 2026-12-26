@@ -78,6 +78,11 @@ const [dueEveryMs, keepEveryMs] = [1_000, 15_000];
 const mostOfOneTryMs = 15 * 60_000;
 /** For jobs that wait for a release that knows their name, and for saying which names this one knows. */
 const [wakeEveryMs, noteEveryMs] = [15_000, 600_000];
+/**
+ * After a job was woken, this process looks for parked ones each second until so many rounds in a row found none: an older
+ * server beside it can take the job first, up to a second later, and parks it again.
+ */
+const [wakeAgainMs, quietRounds] = [1_000, 5];
 /** For failed jobs whose time is over. */
 const [removeEveryMs, mostRemoved] = [60_000, 1_000];
 const [writeEveryMs, mostWrites] = [1_000, 60]; // After that another process has the job.
@@ -119,6 +124,8 @@ export class Worker {
   #hasTime = true;
   readonly #isOver = Promise.withResolvers<void>();
   #isInTrouble = false;
+  /** So many rounds for parked jobs still come after a second. */
+  #shortRounds = 0;
   readonly #stopped = new AbortController();
 
   constructor(options: WorkerOptions) {
@@ -142,7 +149,12 @@ export class Worker {
     if (jobs.size > 0) {
       this.#follow(this.#takeTurns());
       this.#follow(this.#every(dueEveryMs, () => this.#lookAtTimes()));
-      this.#follow(this.#every(wakeEveryMs, () => this.#wakeParked()));
+      this.#follow(
+        this.#every(
+          () => (this.#shortRounds > 0 ? wakeAgainMs : wakeEveryMs),
+          () => this.#wakeParked(),
+        ),
+      );
       this.#follow(this.#every(noteEveryMs, () => this.#noteNames()));
       // Also during a stop: otherwise another process could take what still comes to its end here.
       this.#follow(
@@ -265,7 +277,7 @@ export class Worker {
   }
 
   /** Until the stop, or as long as `goesOn` says so after that. */
-  async #every(pauseMs: number, work: () => Promise<void>, goesOn = () => false): Promise<void> {
+  async #every(pause: number | (() => number), work: () => Promise<void>, goesOn = () => false): Promise<void> {
     const bell = new Bell();
     this.#others.push(bell);
     while (!this.#isStopping || goesOn()) {
@@ -274,6 +286,7 @@ export class Worker {
         return true;
       });
       if (!this.#isStopping || goesOn()) {
+        const pauseMs = typeof pause === "number" ? pause : pause();
         await bell.wait(isDone ? pauseMs : Math.min(pauseMs, idleEveryMs));
       }
     }
@@ -296,8 +309,12 @@ export class Worker {
 
   async #wakeParked(): Promise<void> {
     const names = [...this.#options.jobs.keys()];
+    this.#shortRounds = Math.max(0, this.#shortRounds - 1);
     for (let isMore = true; isMore && !this.#isStopping; ) {
-      const woken = await this.#options.store.wakeParked(names);
+      const { woken, passedOver } = await this.#options.store.wakeParked(names);
+      if (woken > 0 || passedOver) {
+        this.#shortRounds = quietRounds;
+      }
       if (woken > 0) {
         this.look(); // At once: an older server beside this one could take them first, and would park them again.
       }

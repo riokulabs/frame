@@ -141,7 +141,7 @@ test("a job that only a newer release has waits beside the old one, and runs onc
       }),
     );
   const untilStates = async (states: readonly string[]) => {
-    for (const end = Date.now() + 40_000; ; await pause(50)) {
+    for (const end = Date.now() + 15_000; ; await pause(50)) {
       const found = await left();
       if (JSON.stringify(found.map(({ state }) => state)) === JSON.stringify(states)) {
         return found;
@@ -162,16 +162,16 @@ test("a job that only a newer release has waits beside the old one, and runs onc
     await run(odd.where("id", "=", String(one?.id)));
   });
   const newer = await another({ RELEASE: "new" });
-  // The old one can be faster and park it again. Then the newer one comes back to it after 15 seconds.
-  const told = await heardFrom(newer.ask, 1, 40_000);
+  // The old one can be faster and park it again. Then the newer one comes back to it after a second.
+  const told = await heardFrom(newer.ask, 1);
   const [failed] = await untilStates(["failed"]);
   assert.deepEqual([failed?.id, failed?.code], [one?.id, "input.invalid"]);
   assert.deepEqual([told, await heardFrom(ask, 0)], [[{ workspace: companies.acme, isFresh: true }], []]);
 });
 
 /** What so many jobs of the two companies have told at their end. */
-async function heardFrom(ask: Awaited<ReturnType<typeof twoCompanies>>["ask"], count: number, withinMs = 15_000) {
-  for (const end = Date.now() + withinMs; ; ) {
+async function heardFrom(ask: Awaited<ReturnType<typeof twoCompanies>>["ask"], count: number) {
+  for (const end = Date.now() + 15_000; ; ) {
     // Right after an outage, the app can still answer that it cannot be reached.
     const { json: all } = await ask("/told");
     const ended = Array.isArray(all) ? all.filter((one) => "workspace" in one) : [];
