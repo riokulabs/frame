@@ -1,6 +1,7 @@
 // The receipt that a customer gets once an invoice is paid.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { invoiceLetters } from "../services/letters.ts";
 import { codeOf, harborIn, mailbox, openInvoicing, tellPaid } from "./invoicing-app.ts";
 
 const { fake, box, opened } = mailbox();
@@ -54,4 +55,16 @@ test("a letter that was taken goes once, also if we did not hear that it was", a
   assert.equal((await app.settle()).length, 1);
   box.losesAnswer = false;
   assert.deepEqual([await app.settle({ after: "5 seconds" }), opened()], [[], [letter]]);
+});
+
+test("no letter goes out if its role may not read the project or the customer", async () => {
+  const hidden = { unavailable: true };
+  for (const project of [hidden, { name: "Harbor", customer: hidden }]) {
+    const input = {
+      data: { invoice: { get: async () => ({ project, total: { amount: "1", currency: "EUR" } }) } },
+      use: () => assert.fail("a letter went out"),
+    };
+    const { send } = invoiceLetters.create(input as unknown as Parameters<typeof invoiceLetters.create>[0]);
+    await assert.rejects(send({ key: "1", invoice: "1", opening: "Dear" }), /may not read the project or its customer/);
+  }
 });

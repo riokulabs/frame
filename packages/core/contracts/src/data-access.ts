@@ -123,27 +123,39 @@ type NamesOf<Values, Type> = {
 type Numbers<E extends Entry> = [E["numbers"]] extends [never] ? NamesOf<E["record"], number | string> : E["numbers"];
 
 /** A question whose condition is said in the short form or in the long one. */
-type Asked<Of, E extends Entry, Where> = Omit<Of, "where" | "include"> & {
+type Asked<Of, E extends Entry, Where, Name, Include> = Omit<Of, "where" | "select" | "include"> & {
   readonly where?: ShortWhere<E["record"], Where> | LongWhere<E["record"]>;
-  readonly include?: Including<E>;
+  readonly select?: readonly Name[];
+  readonly include?: Exactly<E, Include>;
 };
+/** What a question finds: the fields that were selected, and what the relations bring along. */
+type Found<E extends Entry, Name extends FieldOf<E>, Include> = With<E, Name, Include> &
+  Pick<FoundRecord, "restricted">;
 
 interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
   /** As in `ReadCollection`. `where` says for each field a value, or a comparison such as `lt(5)`. The long form has "or" too. */
-  find<const Where extends FieldValues<E["record"]>>(
-    question: Asked<Omit<Question, "from">, E, Where>,
+  find<
+    const Where extends FieldValues<E["record"]>,
+    Name extends FieldOf<E> = FieldOf<E>,
+    const Include extends Including<E> = None,
+  >(
+    question: Asked<Omit<Question, "from">, E, Where, Name, Include>,
     options?: FindOptions,
-  ): Promise<Page>;
+  ): Promise<Omit<Page, "records"> & { readonly records: readonly Found<E, Name, Include>[] }>;
   /** As in `ReadCollection`: every record that fits, one after another. `where` is said as in `find`. */
-  each<const Where extends FieldValues<E["record"]>>(
-    question: Asked<EachQuestion, E, Where>,
+  each<
+    const Where extends FieldValues<E["record"]>,
+    Name extends FieldOf<E> = FieldOf<E>,
+    const Include extends Including<E> = None,
+  >(
+    question: Asked<EachQuestion, E, Where, Name, Include>,
     options?: FindOptions,
-  ): AsyncIterable<FoundRecord>;
+  ): AsyncIterable<Found<E, Name, Include>>;
   /** As in `ReadCollection`: the first record by its ID that fits. */
   findOne<const Where extends FieldValues<E["record"]>, const Include extends Including<E> = None>(
     values: ShortWhere<E["record"], Where>,
     options?: FindOptions & { readonly include?: Exactly<E, Include> },
-  ): Promise<(With<E, FieldOf<E>, Include> & Pick<FoundRecord, "restricted">) | undefined>;
+  ): Promise<Found<E, FieldOf<E>, Include> | undefined>;
   /** As in `ReadCollection`. It is always `certain`. */
   exists<const Where extends FieldValues<E["record"]>>(values: ShortWhere<E["record"], Where>): Promise<boolean>;
   /** As in `ReadCollection`: how many records fit. */
