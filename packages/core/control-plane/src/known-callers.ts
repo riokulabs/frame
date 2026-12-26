@@ -7,8 +7,8 @@ export interface Caller {
   /** The whole secret, of a token or of a sign-in. Only its hash is kept. */
   readonly secret: string;
   /**
-   * That of the seal of a token. For a sign-in it is how the request names one, because nobody has looked for it yet: the
-   * same text for the same workspace.
+   * That of the seal of a token. For a sign-in it is how the request names one, because nobody has looked for it yet. The
+   * same text means the same workspace, until the name belongs to another one.
    */
   readonly workspaceId: string;
   /** What a seal says that this app made. A sign-in from before there were seals has none. */
@@ -21,9 +21,16 @@ export interface Turn {
   readonly queue: string;
   /**
    * Call it always, once the database has answered or will not. Without an answer, the next one with this secret asks.
-   * `queue` is that of the workspace, if it is not the `workspaceId` of the caller.
+   * `company` is the ID of the workspace, if that is not the `workspaceId` of the caller.
    */
-  done(heard: Heard | undefined, queue?: string): void;
+  done(heard: Heard | undefined, company?: string): void;
+  /** Absent: nothing was known here, so this request asks. */
+  readonly remembered?: Remembered;
+}
+export interface Remembered {
+  readonly counts: boolean;
+  /** Which workspace it was. Absent: there was none. */
+  readonly company?: string | undefined;
 }
 export interface KnownCallers {
   /** In which queue a request will stand, and how many with the same secret wait before it. It changes nothing. */
@@ -33,6 +40,8 @@ export interface KnownCallers {
    * one hears. `signal` ends the waiting, and after 2 seconds it rejects with `WaitedTooLong`.
    */
   enter(caller: Caller, signal?: AbortSignal): Promise<Turn>;
+  /** Its names mean another workspace by now. Does nothing if somebody has heard something new since. */
+  forget(caller: Caller, before: Remembered): void;
 }
 
 /** It is refused like whoever gets no connection. */
@@ -47,11 +56,7 @@ interface Kept {
   /** Since when it is known that it counts nowhere. */
   endedAt?: number;
   /** What was heard last of each workspace. The one that was quiet longest comes first. */
-  readonly workspaces: Map<string, Known & { readonly at: number }>;
-}
-interface Known {
-  readonly counts: boolean;
-  readonly queue: string;
+  readonly workspaces: Map<string, Remembered & { readonly at: number }>;
 }
 
 const hashOf = (secret: string) => createHash("sha256").update(secret).digest("base64");
@@ -65,20 +70,24 @@ export function knownCallers(most = 100_000, now: () => number = () => performan
 
   const isFresh = (at: number | undefined) => at !== undefined && now() - at < keptMs;
   /** Whether it counts here. Nothing: that is not known. */
-  const knownOf = (hash: string, workspaceId: string): Known | undefined => {
+  const knownOf = (hash: string, workspaceId: string): Remembered | undefined => {
     const found = kept.get(hash);
     if (found === undefined) {
       return undefined;
     }
     toEnd(kept, hash, found);
     if (isFresh(found.endedAt)) {
-      return { counts: false, queue: strangers };
+      return { counts: false };
     }
     const here = found.workspaces.get(workspaceId);
-    return here !== undefined && isFresh(here.at) ? here : undefined;
+    if (here === undefined || !isFresh(here.at)) {
+      return undefined;
+    }
+    toEnd(found.workspaces, workspaceId, here);
+    return here;
   };
 
-  const keep = (hash: string, { workspaceId, seal }: Caller, heard: Heard, queue: string) => {
+  const keep = (hash: string, { workspaceId, seal }: Caller, heard: Heard, company: string | undefined) => {
     if (seal === "none" && heard !== "counts") {
       kept.delete(hash); // Anybody can invent such secrets, and they would push out the others.
       return;
@@ -91,7 +100,7 @@ export function knownCallers(most = 100_000, now: () => number = () => performan
       delete found.endedAt;
       toEnd(found.workspaces, workspaceId, {
         counts: heard === "counts",
-        queue: heard === "counts" ? queue : strangers,
+        company,
         at: now(),
       });
       dropFirst(found.workspaces, mostWorkspaces);
@@ -109,17 +118,18 @@ export function knownCallers(most = 100_000, now: () => number = () => performan
       asking.delete(hash);
     }
   };
-  const turnOf = (hash: string, caller: Caller, known: Known | undefined, asks: boolean): Turn => {
+  const turnOf = (hash: string, caller: Caller, known: Remembered | undefined, asks: boolean): Turn => {
     let isDone = false;
     return {
       queue: queueOf(caller, known),
-      done(heard, queue = caller.workspaceId) {
+      ...(known && { remembered: known }),
+      done(heard, company = heard === "counts" ? caller.workspaceId : undefined) {
         if (isDone) {
           return;
         }
         isDone = true;
         if (heard !== undefined) {
-          keep(hash, caller, heard, queue);
+          keep(hash, caller, heard, company);
         }
         if (asks) {
           goOn(hash, caller.workspaceId, heard);
@@ -149,6 +159,12 @@ export function knownCallers(most = 100_000, now: () => number = () => performan
       }
       const asks = (await waitIn(waiting, workspaceId, signal)) === "asks";
       return turnOf(hash, caller, asks ? undefined : knownOf(hash, workspaceId), asks);
+    },
+    forget({ secret, workspaceId }, before) {
+      const workspaces = kept.get(hashOf(secret))?.workspaces;
+      if (workspaces?.get(workspaceId)?.company === before.company) {
+        workspaces?.delete(workspaceId);
+      }
     },
   };
 }
@@ -217,8 +233,11 @@ function takeFirst(waiting: Waiting): Wake | undefined {
   return undefined;
 }
 
-function queueOf({ workspaceId, seal }: Caller, known: Known | undefined): string {
-  return known?.queue ?? { token: workspaceId, "sign-in": newSignIns, none: strangers }[seal];
+function queueOf({ workspaceId, seal }: Caller, known: Remembered | undefined): string {
+  if (known !== undefined) {
+    return known.counts ? (known.company ?? workspaceId) : strangers;
+  }
+  return { token: workspaceId, "sign-in": newSignIns, none: strangers }[seal];
 }
 
 function toEnd<Value>(map: Map<string, Value>, key: string, value: Value): void {

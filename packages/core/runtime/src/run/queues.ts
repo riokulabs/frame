@@ -30,22 +30,21 @@ export async function asCompany(find: () => Promise<string>): Promise<string> {
 }
 
 const turnOfRequest = perRequest((signal) => {
-  let entered: { readonly workspaceId: string; readonly done: Turn["done"] } | undefined;
+  let entered: { readonly known: KnownCallers; readonly caller: Caller; readonly turn: Turn } | undefined;
   let isOver = false;
   const heard = (answer: Heard | undefined, company?: string): void => {
     if (entered === undefined) {
       return; // It has no sign-in, or the answer was there already.
     }
-    const { workspaceId, done } = entered;
+    const { caller, turn } = entered;
     entered = undefined;
-    const queue = company ?? workspaceId;
-    done(answer, queue);
+    turn.done(answer, company);
     if (answer !== undefined) {
-      waitIn(answer === "counts" ? queue : strangers);
+      waitIn(answer === "counts" ? (company ?? caller.workspaceId) : strangers);
     }
   };
-  return {
-    async enter(known: KnownCallers, caller: Caller) {
+  const own = {
+    async enter(known: KnownCallers, caller: Caller): Promise<boolean> {
       if (entered !== undefined) {
         return true; // Its checks can ask twice who is there. It would wait for itself.
       }
@@ -60,15 +59,27 @@ const turnOfRequest = perRequest((signal) => {
         refuseNow({ isShort: false, takesTooMuch: false });
         return false;
       }
-      const { queue, done } = turn;
       if (isOver) {
-        done(undefined); // It ended while it waited, and nobody else would give its turn back.
+        turn.done(undefined); // It ended while it waited, and nobody else would give its turn back.
         signal.throwIfAborted();
         return false;
       }
-      entered = { workspaceId: caller.workspaceId, done };
-      waitIn(queue, performance.now() - began);
+      entered = { known, caller, turn };
+      waitIn(turn.queue, performance.now() - began);
       return true;
+    },
+    /** Its names can mean another company than the one that is remembered. Then nothing is known of them. */
+    async arriveAt(company: string): Promise<boolean> {
+      const remembered = entered?.turn.remembered;
+      if (entered === undefined || remembered === undefined || remembered.company === company) {
+        return true;
+      }
+      const { known, caller, turn } = entered;
+      entered = undefined;
+      turn.done(undefined);
+      known.forget(caller, remembered);
+      waitIn(lineFor(known, caller));
+      return (await own.enter(known, caller)) && own.arriveAt(company);
     },
     heard,
     // Its caller left, or it needed no workspace: the next one with this secret asks.
@@ -77,6 +88,7 @@ const turnOfRequest = perRequest((signal) => {
       heard(undefined);
     },
   };
+  return own;
 });
 
 /** What one server knows and counts, for all its requests. */
@@ -87,14 +99,26 @@ export interface Entrance {
 /** So many that wait for one secret count for the line of the one that asks, and any more for the strangers. */
 const mostWaiting = 20;
 
+/** Until it is known who this is. */
+function lineFor(known: KnownCallers, caller: Caller): string {
+  const { queue, waiting } = known.lineOf(caller);
+  return waiting < mostWaiting ? queue : strangers;
+}
+
 /**
  * Before the database is asked who this is. It can wait for another request with the same secret. If that takes too long, it
  * gives `false`, and whoever asks has to hear that the server is busy. It gives that too if the server has no place for one more.
  */
 export async function enterQueue({ known, counts }: Entrance, caller: Caller): Promise<boolean> {
-  const { queue, waiting } = known.lineOf(caller);
-  return beginInLine(counts, waiting < mostWaiting ? queue : strangers) && turnOfRequest().enter(known, caller);
+  return beginInLine(counts, lineFor(known, caller)) && turnOfRequest().enter(known, caller);
 }
+
+/**
+ * Before the database is asked whether they are a member of this company, which the names of the request mean now. Like
+ * `enterQueue`, it can wait, and gives `false` if that takes too long.
+ */
+export const arriveAt = async (company: string): Promise<boolean> =>
+  !isInRequest() || turnOfRequest().arriveAt(company);
 
 /**
  * What the database said of whoever asks. Nothing: it gave no answer. Outside of a request nobody waits for it. `company` is

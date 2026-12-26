@@ -7,7 +7,7 @@ import { roleStore } from "@unpublished/data";
 import { DatabaseError, newSignIns, strangers } from "@unpublished/database";
 import { sealed } from "../../src/run/accounts.ts";
 import { type Counts, countRequests } from "../../src/run/in-progress.ts";
-import { asCompany, asStranger, enterQueue, heardOfCaller } from "../../src/run/queues.ts";
+import { arriveAt, asCompany, asStranger, enterQueue, heardOfCaller } from "../../src/run/queues.ts";
 import { inRequest } from "../../src/run/request-context.ts";
 import { databaseForRequest } from "../../src/run/request-database.ts";
 import { beginInLine } from "../../src/run/request-place.ts";
@@ -36,6 +36,7 @@ async function heardOf(bearer: string, answer: () => Promise<unknown>) {
   const seen: unknown[] = [];
   const known: KnownCallers = {
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
+    forget() {},
     enter: async ({ workspaceId: at, seal: by }) => ({ queue: at, done: (heard) => seen.push([at, by, heard]) }),
   };
   const whoAsks = byToken({ tokens: { whoAsks: answer } as never, tokenKeys }, { known, counts: countRequests(1000) });
@@ -97,6 +98,7 @@ async function heardOfSignIn(t: TestContext, whoAsks: () => Promise<{ user: stri
   const seen: unknown[] = [];
   const known: KnownCallers = {
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
+    forget() {},
     enter: async ({ secret, seal: by }) => ({ queue: "new sign-ins", done: (heard) => seen.push([secret, by, heard]) }),
   };
   const accounts = sealed({ whoAsks } as never, { tokenKeys }, { known, counts: countRequests(1000) });
@@ -211,6 +213,7 @@ test("(S) all names that no company can have are one for what a server remembers
   const asked: string[] = [];
   const known: KnownCallers = {
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
+    forget() {},
     enter: async ({ workspaceId: at }) => {
       asked.push(at);
       return { queue: strangers, done() {} };
@@ -232,18 +235,18 @@ test("(S) a sign-in that counts waits in the line of its company, which the serv
   const { places, counts } = linesOf();
   const entrance = { known: knownCallers(), counts };
   const caller = { secret: "one", workspaceId: "acme by its name", seal: "sign-in" } as const;
-  // The third time, its name belongs to another company.
-  for (const [line, company] of [
-    [newSignIns, workspaceId],
+  // The third time, its name belongs to another company. So nothing is known of it, and its line is that of the new ones.
+  for (const [company, ...lines] of [
+    [workspaceId, newSignIns, workspaceId],
     [workspaceId, workspaceId],
-    [workspaceId, "another company"],
+    ["another company", workspaceId, newSignIns, "another company"],
     ["another company", "another company"],
   ] as const) {
     await asRequest(async () => {
       await enterQueue(entrance, caller);
-      assert.equal(places.at(-1)?.[0], line);
+      assert.equal(await arriveAt(company), true);
       heardOfCaller("counts", company);
-      assert.equal(places.at(-1)?.at(-1), company);
+      assert.deepEqual([...new Set(places.at(-1))], lines);
     });
   }
 });
