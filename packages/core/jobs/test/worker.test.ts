@@ -1,6 +1,7 @@
 // The worker without a database: who gets a place, how a try ends, and what happens at a stop.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { JobLost } from "@unpublished/actions";
 import { DatabaseError, type TakenJob } from "@unpublished/database";
 import { JobEnded } from "@unpublished/jobs";
 import { MemoryJobs, working } from "./support/memory-jobs.ts";
@@ -415,4 +416,17 @@ test("after an error that nobody caught, jobs have 3 seconds, and each that stil
     );
     t.mock.timers.reset();
   }
+});
+
+test("(S) of a job that went to another process while it began to save, nothing is written and nothing is said", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme);
+  const { failed, troubles, pass } = await working(t, store, {
+    async run() {
+      Object.assign(store.rows[0] ?? {}, { token: "of another process" });
+      throw new JobLost();
+    },
+  });
+  await pass(1_000);
+  assert.deepEqual([states(store), failed, troubles], [[["running", 1, undefined]], [], []]);
 });

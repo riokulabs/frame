@@ -33,6 +33,7 @@ import {
   type Call,
   Ended,
   failed,
+  JobLost,
   outputOf,
   perform,
   type RouteFunction,
@@ -318,6 +319,7 @@ function tries(
   const caller = callerOf(request);
   const member = "member" in asker ? { member: asker.member } : {};
   const oneTry = async (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => {
+    await endJobOf(request, attempt);
     let next = 0;
     const newId = (): string => {
       const own = ids[next] ?? makeId();
@@ -392,9 +394,16 @@ function tries(
   };
 }
 
+/** Before any record is locked, so that two processes with the same job never wait for each other in a circle. */
+async function endJobOf({ job }: ActionRequest, attempt: Attempt): Promise<void> {
+  if (job !== undefined && !(await attempt.endJob(job))) {
+    throw new JobLost("This job went to another process, or it is over.");
+  }
+}
+
 /** Something around the action failed. The report has the code of the database. */
 function outside(world: World, action: CatalogAction, error: unknown): ActionFailure {
-  if (error instanceof CallerLeft) {
+  if (error instanceof CallerLeft || error instanceof JobLost) {
     throw error;
   }
   const known = failureOfDatabase(error);

@@ -4,6 +4,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareApp } from "@unpublished/runtime";
+import { jobsWithoutRight } from "../../src/prepare/check-jobs.ts";
 import { appWith, example } from "../support/example-app.ts";
 
 const contracts = join(import.meta.dirname, "../../../contracts");
@@ -181,4 +182,86 @@ test("a job that no file exports is reported, and so is a file that exports noth
   assert.match(JSON.stringify(lost), /defines the job \\"ticket.remind\\", and no file exports it/);
   const empty = await prepare({ "jobs/a.ts": "export {};" });
   assert.match(JSON.stringify(empty), /export a job, or move the file out of jobs\./);
+});
+
+const changing = (name: string, more = "") => `job("${name}", { writes: ["ticket"], ${more} async run() {} })`;
+const role = (name: string, ...rights: string[]) =>
+  `export const ${name} = defineRole("${name}", { grants: [${rights.map((one) => `allow("${one}")`).join(", ")}] });`;
+
+test("(S) a job with writes is an action that nobody can call, and the start names one that no role allows", async () => {
+  const outcome = await prepare(
+    {
+      "access/roles.ts": `import { allow } from "@unpublished/contracts"; ${role("agent", "ticket.count")} ${role("robot", "ticket.tidy")}`,
+      "jobs/a.ts": `export const a = ${changing("ticket.count")}; export const b = ${changing("ticket.tidy", 'runsAs: "robot",')};
+        export const c = ${changing("ticket.lonely")}; export const d = ${job("ticket.read")};`,
+    },
+    {
+      manifest: { jobs: ["mail.note.sort"], runsAs: { role: "mail.system", grants: ["mail.note.sort"] } },
+      code: `contributes: [job("mail.note.sort", { writes: ["mail.note"], async run() {} })]`,
+    },
+  );
+  assert.ok(outcome.ok, JSON.stringify(outcome));
+  const { actions, byRoute, run, notes, jobs } = outcome.value;
+  const all = ["mail.note.sort", "ticket.count", "ticket.lonely", "ticket.tidy"];
+  assert.deepEqual([...byRoute].toSorted(), all);
+  assert.deepEqual([[...run.keys()], jobs.size], [[], 5]);
+  const found = actions.catalog.filter(({ name }) => byRoute.has(name));
+  assert.deepEqual(found.map(({ name, writes, runsAs }) => [name, writes, runsAs]).toSorted(), [
+    ["mail.note.sort", ["mail.note"], undefined],
+    ["ticket.count", ["ticket"], undefined],
+    ["ticket.lonely", ["ticket"], undefined],
+    ["ticket.tidy", ["ticket"], "robot"],
+  ]);
+  assert.deepEqual(
+    notes.map(({ code, where }) => [code, ...where]),
+    [["job.for_nobody", "jobs/a.ts: ticket.lonely: writes"]],
+  );
+});
+
+test("(S) a job with writes needs a role that may do it, a name of its own, and collections that there are", async () => {
+  const allow = 'import { allow } from "@unpublished/contracts";';
+  const robot = `${allow} ${role("robot")}`;
+  const ofRole = await prepare(
+    { "access/roles.ts": robot, "jobs/a.ts": `export const a = ${changing("ticket.tidy", 'runsAs: "robot",')};` },
+    {
+      manifest: { jobs: ["mail.note.sort"] },
+      code: `contributes: [job("mail.note.sort", { writes: ["mail.note"], async run() {} })]`,
+    },
+  );
+  assert.deepEqual(problemsOf(ofRole), [
+    ["job.invalid_definition", "jobs/a.ts: ticket.tidy: writes"],
+    ["job.invalid_definition", "mail (mail): mail.note.sort: writes"],
+  ]);
+  const twice = await prepare({
+    "jobs/a.ts": `export const a = ${changing("ticket.finish")};`,
+    "actions/a.ts": `export const a = ${action("ticket.finish")};`,
+  });
+  assert.deepEqual(problemsOf(twice), [
+    ["job.duplicate_name", "actions/a.ts: ticket.finish: name", "jobs/a.ts: ticket.finish: name"],
+  ]);
+  const called = await prepare({
+    "jobs/a.ts": `export const a = ${changing("ticket.count")};`,
+    "actions/a.ts": `export const a = ${action("ticket.finish", 'calls: ["ticket.count"],')};`,
+  });
+  assert.deepEqual(problemsOf(called), [["action.forbidden_call", "actions/a.ts"]]);
+  const unknown = await prepare({
+    "jobs/a.ts": `export const a = job("ticket.count", { writes: ["tickets"], async run() {} });`,
+  });
+  assert.deepEqual(problemsOf(unknown), [["action.unknown_write", "jobs/a.ts: ticket.count: writes[0]"]]);
+});
+
+test("(S) no text about a missing right shows a name with a secret in it", () => {
+  const job = { owner: "app", input: {}, until: { tries: 1 }, rounds: {}, writes: ["ticket"], run() {} };
+  const jobs = [
+    { ...job, name: "ticket.hunter2", runsAs: "robot" },
+    { ...job, name: "ticket.tidy", runsAs: "hunter2" },
+    { ...job, name: "ticket.hunter2x" },
+  ];
+  const { problems, notes } = jobsWithoutRight(
+    new Map(jobs.map((one) => [one.name, one])),
+    { entries: [], others: [], defined: [] },
+    { loaded: { plugins: [], holdsSecret: (text) => text.includes("hunter2") }, isAllowed: () => false },
+  );
+  assert.deepEqual([problems.length, notes.length], [2, 1]);
+  assert.doesNotMatch(JSON.stringify([problems, notes]), /hunter2/u);
 });

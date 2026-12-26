@@ -8,8 +8,8 @@ import type { KnownJob } from "./catalog.ts";
 export class JobEnded extends Error {
   readonly code: string;
 
-  constructor(code: string, message: string) {
-    super(message);
+  constructor(code: string, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.code = code;
   }
 }
