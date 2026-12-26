@@ -79,8 +79,10 @@ export function restPlugin(): Readonly<Record<string, string>> {
   );
 }
 
-/** A line on its input stops it like a signal, or lets an action go on. */
-const listener = `process.stdin.setEncoding("utf8").on("data", (line) => process.emit(line.trim()));`;
+/** A line on its input stops it like a signal, or lets an action go on. Two lines can arrive as one piece. */
+const listener = `process.stdin.setEncoding("utf8").on("data", (lines) => {
+  for (const line of lines.trim().split("\\n")) process.emit(line);
+});`;
 export const known = `import { runFor } from ${JSON.stringify(join(packages, "core/runtime/src/run/run.ts"))}; ${listener}
   await runFor(process.argv[1], async ({ bearer }) =>
     bearer ? { kind: "user", user: bearer } : { kind: "nobody", code: "auth.required" });`;

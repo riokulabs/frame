@@ -11,6 +11,7 @@ import type { ShownError } from "../observe/observe.ts";
 import { contextsOf } from "../open/open.ts";
 import type { AppJob, PreparedApp } from "../prepare/prepare.ts";
 import { runChangeOfJob } from "./change-of-job.ts";
+import { namingWrites } from "./only-reads.ts";
 import type { ServedDatabase } from "./open.ts";
 import { inRequest, type NotAwaited, nameRequest } from "./request-context.ts";
 import { type RequestRecords, readingAs, recordsOn } from "./routes.ts";
@@ -138,8 +139,11 @@ function readingJobs(app: PreparedApp, services: AppServices) {
       };
       // Nobody waits for an answer here, so the code and the row get the code of the database.
       const reading = readingAs(reader, records, (work) => work);
+      const own = owner === "app" ? services : services.of(owner);
+      const { data, use } = readingWith(reading, { collections, life, services: own });
       const all = {
-        ...readingWith(reading, { collections, life, services: owner === "app" ? services : services.of(owner) }),
+        data: namingWrites(name, data),
+        use,
         ...roundingBy(name, rounds as Rounds),
         settings: contextOf(owner).settings,
         ...given,
