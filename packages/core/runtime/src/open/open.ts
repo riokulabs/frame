@@ -42,6 +42,8 @@ export interface OpenOptions {
   readonly fakes?: readonly Fake[];
   /** For the marks of pages. Without them, no page says where the next one begins. */
   readonly markKeys?: Parameters<typeof makeFinder>[0]["markKeys"];
+  /** For the test of an app: a member who calls an address has always just signed in. Absent: nobody has. */
+  readonly membersJustSignedIn?: boolean;
 }
 /** Without `tokens`, nobody can make or stop a token: `action.unknown`. */
 export type PartOptions = Omit<OpenOptions, "database" | "fakes"> &

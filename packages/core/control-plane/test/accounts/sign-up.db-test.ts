@@ -32,7 +32,7 @@ test(`${engine}: S-033: an address, a link and a password make a user, who is si
   const done = await finish(link, ofEve);
   assert.ok(done.ok);
   assert.equal(await userOf(eve), done.user);
-  assert.deepEqual(await whoAsks(done.secret), { user: done.user });
+  assert.deepEqual(await whoAsks(done.secret), { user: done.user, proven: true });
   const again = await signIn(eve, ofEve);
   assert.equal(again.ok && again.user, done.user);
 });

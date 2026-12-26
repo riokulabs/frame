@@ -213,7 +213,7 @@ test("a job with an unknown name waits for a release that has it, takes no place
 
 test("a release wakes all jobs that it knows at once, also if the whole app was off for two days", async (t) => {
   const store = new MemoryJobs();
-  store.add(acme, 100);
+  store.add(acme, 1_001); // More than two steps.
   store.add(acme, 1, "ticket.old");
   for (const row of store.rows) {
     row.state = "parked";
@@ -224,7 +224,7 @@ test("a release wakes all jobs that it knows at once, also if the whole app was 
   const { pass, failed } = await working(t, store, { places: 100, run: ({ id }) => ran.push(id) });
   store.trouble = undefined;
   await pass(12_000);
-  assert.equal(new Set(ran).size, 100);
+  assert.equal(new Set(ran).size, 1_001);
   assert.deepEqual(
     failed.map(({ name, code, isLast }) => [name, code, isLast]),
     [["ticket.old", "job.handler_missing", true]],
@@ -279,7 +279,7 @@ test("without a connection before its code begins, a job loses no try, and its t
   );
 });
 
-test("failed jobs go after 30 days, all in one round, and nothing else does", async (t) => {
+test("failed jobs and old counts go after 30 days, all in one round, and nothing else does", async (t) => {
   const store = new MemoryJobs();
   store.add(acme, 2_001, "ticket.old");
   store.add(birch, 2, "ticket.old");
@@ -290,9 +290,11 @@ test("failed jobs go after 30 days, all in one round, and nothing else does", as
   Object.assign(parked ?? {}, { state: "parked", at: 30 * 86_400_000 });
   Object.assign(failed ?? {}, { at: 50_000 });
   store.now = 30 * 86_400_000;
+  store.oldCounts = [1_000, 1_000, 3];
   const { pass } = await working(t, store, { run: () => {} });
   await pass(100);
   assert.deepEqual(store.rows, [parked, failed]);
+  assert.deepEqual(store.oldCounts, []);
   await pass(60_000);
   assert.deepEqual(store.rows, [parked]);
 });
@@ -483,4 +485,28 @@ test("(S) of a job that went to another process while it began to save, nothing 
   });
   await pass(1_000);
   assert.deepEqual([states(store), failed, troubles], [[["running", 1, undefined]], [], []]);
+});
+
+test("a try is reported once its end is written, and not at all if the row is gone: then the change of the job was saved", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme, 2);
+  const jobs = new Map([["ticket.confirm", { until: { tries: 1 } }]]);
+  const ended: unknown[] = [];
+  const { failed, pass } = await working(t, store, {
+    jobs,
+    onEndedTry: ({ result }) => ended.push(result),
+    async run({ id }) {
+      if (id.endsWith("-1")) {
+        store.rows = store.rows.filter((row) => row.id !== id);
+      }
+      throw new Error("Nobody heard the answer.");
+    },
+  });
+  await pass(1_000);
+  assert.deepEqual(
+    failed.map(({ id, isLast }) => [id, isLast]),
+    [[`${acme}-2`, true]],
+  );
+  assert.deepEqual(ended, ["failed"], "the window hears of the same one alone");
+  assert.deepEqual(states(store), [["failed", 1, "job.failed"]]);
 });

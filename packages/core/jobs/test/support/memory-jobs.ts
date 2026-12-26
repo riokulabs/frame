@@ -19,6 +19,7 @@ export interface Row {
 
 const heldMs = 60_000;
 const dayMs = 86_400_000;
+const mostInOneStep = 500;
 
 export class MemoryJobs implements JobStore {
   now = 0;
@@ -122,7 +123,8 @@ export class MemoryJobs implements JobStore {
   }
   async wakeParked(names: readonly string[]) {
     this.#answer();
-    const known = this.rows.filter(({ state, name }) => state === "parked" && names.includes(name));
+    const isKnown = ({ state, name }: Row) => state === "parked" && names.includes(name);
+    const known = this.rows.filter(isKnown).slice(0, mostInOneStep);
     for (const row of known) {
       row.state = "waiting";
     }
@@ -146,6 +148,12 @@ export class MemoryJobs implements JobStore {
       const { workspaceId, id, name, try: count } = row;
       return { workspaceId, id, name, try: count, state: "failed" };
     });
+  }
+  /** How many old counts each call removes. */
+  oldCounts: number[] = [];
+  async removeCounts() {
+    this.#answer();
+    return this.oldCounts.shift() ?? 0;
   }
   async removeFailed() {
     this.#answer();

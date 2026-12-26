@@ -426,3 +426,48 @@ test("works", () => {});`,
   assert.equal(failed.lines.at(-1), `test:db FAILED: ${red}, ${endless}`);
   assert.deepEqual(readdirSync(place), []);
 });
+
+test("a file that compares the servers runs once, and its list has both, each with an empty database", async () => {
+  const { program, calls } = standIn("comparing");
+  const told = join(folder, "compared");
+  writeFileSync(
+    join(folder, "shop.both.db-test.ts"),
+    `import { appendFileSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+appendFileSync(${JSON.stringify(told)}, readFileSync(process.env.APP_TEST_SETUPS_FILE, "utf8") + "\\n");
+test("works", () => {});`,
+  );
+  const { passed, lines } = await run(program, ["shop.both.db-test.ts"]);
+  assert.deepEqual(
+    { passed, lines },
+    { passed: true, lines: ["ok     shop.both.db-test.ts (both: 1 passed, 0 skipped)", "test:db passed"] },
+  );
+  const [heard = "[]", ...more] = readFileSync(told, "utf8").trim().split("\n");
+  assert.deepEqual(more, []);
+  const servers: { engine: string; database: string }[] = JSON.parse(heard);
+  assert.deepEqual(
+    servers.map(({ engine }) => engine),
+    ["postgres", "mariadb"],
+  );
+  const own = servers.map(({ database }) => database).sort();
+  assert.deepEqual(named(calls(), "CREATE DATABASE").sort(), own);
+  assert.deepEqual(named(calls(), "DROP DATABASE").sort(), own);
+});
+
+for (const [word, problem, removed] of [
+  ["CREATE", /its database could not be made$/u, 1],
+  ["DROP", /its database test_\w+ is left$/u, 2],
+] as const) {
+  test(`a file that compares the servers fails if ${word} DATABASE fails on one of them`, async () => {
+    const { program, calls } = standIn(
+      `comparing-${word}`,
+      `if (args.includes("psql") && args.join(" ").includes("${word}")) { console.error("disk full"); process.exit(1); }`,
+    );
+    writeFileSync(join(folder, "one.both.db-test.ts"), 'import { test } from "node:test";\ntest("works", () => {});');
+    const { passed, lines } = await run(program, ["one.both.db-test.ts"]);
+    assert.equal(passed, false);
+    assert.match(lines[0] ?? "", problem);
+    assert.match(lines.join("\n"), /^ {7}disk full$/mu);
+    assert.equal(named(calls(), "DROP DATABASE").length, removed);
+  });
+}

@@ -70,7 +70,7 @@ export async function signingIn(
     finish: async () => ({ ok: true, user: "user-ana", secret, known }),
     signIn: async () => ({ ok: true, user: "user-ana", secret, known }),
     signOut: async () => {},
-    whoAsks: async (given) => (given === secret ? { user: "ana" } : undefined),
+    whoAsks: async (given) => (given === secret ? { user: "ana", proven: true } : undefined),
     ...accounts,
   };
   const app = await running(

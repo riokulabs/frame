@@ -36,11 +36,11 @@ test(`${engine}: S-033.2: a link gives a new password, and ends every other sign
   const { secret, known, ...told } = done;
   assert.match(known, /^[A-Za-z0-9_-]{75}$/);
   assert.deepEqual(told, { ok: true, user: anaId, mail: { mail: "password-changed", to: ana } });
-  assert.deepEqual(await whoAsks(secret), { user: anaId });
+  assert.deepEqual(await whoAsks(secret), { user: anaId, proven: true });
   assert.deepEqual(await Promise.all(olds.map(whoAsks)), [undefined, undefined]);
   assert.deepEqual(await signIn(ana, ofAna), failed);
   await signedIn(accounts, ana, next);
-  assert.deepEqual(await whoAsks(ofBens), { user: benId });
+  assert.deepEqual(await whoAsks(ofBens), { user: benId, proven: true });
   assert.deepEqual(await tables.userByAddress(ben), { id: benId, passwordHash: hashOf(ofBen) });
 });
 
@@ -113,7 +113,7 @@ test(`${engine}: (S) rule 17: cut off after any statement, the old password and 
         }),
     });
     await assert.rejects(finish(link, next, older), cut, last);
-    assert.deepEqual(await accounts.whoAsks(older), { user: accounts.anaId }, last);
+    assert.deepEqual(await accounts.whoAsks(older), { user: accounts.anaId, proven: true }, last);
     assert.deepEqual(await accounts.signIn(ana, next), failed, last);
     await signedIn(accounts, ana, ofAna);
   }
@@ -140,7 +140,7 @@ test(`${engine}: (S) rule 18: a sign-in that tested the old password does not ou
   assert.ok(changed?.ok);
   assert.deepEqual(
     [await accounts.whoAsks(old), await accounts.whoAsks(changed.secret)],
-    [undefined, { user: accounts.anaId }],
+    [undefined, { user: accounts.anaId, proven: true }],
   );
 });
 
@@ -187,7 +187,7 @@ test(`${engine}: (S) rule 18: at the same moment on two servers, only the new si
     } else {
       assert.deepEqual(old, failed);
     }
-    assert.deepEqual(await accounts.whoAsks(changed.secret), { user: accounts.anaId });
+    assert.deepEqual(await accounts.whoAsks(changed.secret), { user: accounts.anaId, proven: true });
     password = following;
   }
 });

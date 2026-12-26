@@ -29,6 +29,11 @@ export interface ActionRequest {
   readonly asker: Asker;
   /** Only the runner writes it: the ID of the secret with which a token asks. */
   readonly secret?: string;
+  /**
+   * Whoever asks has just signed in. Absent: no. It belongs to this request alone: it is in no job, history or repeat key,
+   * and no code of an app or a plugin gets it.
+   */
+  readonly proven?: boolean;
   readonly action: string;
   readonly input: unknown;
   readonly key?: string;
@@ -39,7 +44,14 @@ export interface ActionRequest {
   readonly once?: "30 days" | "always";
   readonly cause: "request" | "job" | "import" | "command";
   /** The job whose changes these are. It ends with them: both are saved, or neither. */
-  readonly job?: JobInTry;
+  readonly job?: RunningJob;
+}
+
+export interface RunningJob extends JobInTry {
+  /** The number of the request from which it follows. Those that it starts get the same. */
+  readonly request: string;
+  /** What stands in its row. */
+  readonly chain?: unknown;
 }
 
 /** The job went to another process, or is over already. Nothing was saved, and nobody waits for an answer. */
