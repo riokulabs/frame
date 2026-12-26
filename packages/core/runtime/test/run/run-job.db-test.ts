@@ -474,9 +474,55 @@ test("(S) a job that a token started runs for its member, and not any more once 
   assert.equal((await heardFrom(ask, 1)).length, 1, "none of its code ran");
 });
 
+test("a job that only a newer release has waits beside the old one, and runs once as soon as the newer one is there", async (t) => {
+  const { ask, signIn, companies, change, another, output } = await twoCompanies(t);
+  const cookie = await signIn("ana");
+  for (const links of [0, 1]) {
+    assert.equal((await ask("/w/acme/enqueue", { cookie, body: { links, after: long } })).status, 204);
+  }
+  const at = stored("datetime", "2026-01-01T00:00:00Z");
+  await change("acme", async ({ build, run, workspaceId }) => {
+    const all = build.updateTable("sys_job").set({ name: "project.fresh", at, state: "waiting" });
+    await run(all.where("workspace_id", "=", workspaceId));
+  });
+  const left = () =>
+    change("acme", ({ build, rows, workspaceId }) =>
+      rows(build.selectFrom("sys_job").select(["id", "state", "try", "code"]).where("workspace_id", "=", workspaceId), {
+        ...{ id: "id", state: "text", try: "integer", code: "text" },
+      }),
+    );
+  const untilStates = async (states: readonly string[]) => {
+    for (const end = Date.now() + 40_000; ; await pause(50)) {
+      const found = await left();
+      if (JSON.stringify(found.map(({ state }) => state)) === JSON.stringify(states)) {
+        return found;
+      }
+      assert.ok(Date.now() < end, JSON.stringify(found));
+    }
+  };
+  const [one] = await untilStates(["parked", "parked"]);
+  assert.deepEqual([one?.try, one?.code], [0, null]);
+  assert.equal(output.stderr.split("project.fresh waits in the database").length, 2, "it says so once");
+
+  // The input of one of them does not fit any more.
+  await change("acme", async ({ build, run, workspaceId }) => {
+    const odd = build
+      .updateTable("sys_job")
+      .set({ input: stored("json", {}) })
+      .where("workspace_id", "=", workspaceId);
+    await run(odd.where("id", "=", String(one?.id)));
+  });
+  const newer = await another({ RELEASE: "new" });
+  // The old one can be faster and park it again. Then the newer one comes back to it after 15 seconds.
+  const told = await heardFrom(newer.ask, 1, 40_000);
+  const [failed] = await untilStates(["failed"]);
+  assert.deepEqual([failed?.id, failed?.code], [one?.id, "input.invalid"]);
+  assert.deepEqual([told, await heardFrom(ask, 0)], [[{ workspace: companies.acme, isFresh: true }], []]);
+});
+
 /** What so many jobs of the two companies have told at their end. */
-async function heardFrom(ask: Awaited<ReturnType<typeof twoCompanies>>["ask"], count: number) {
-  for (const end = Date.now() + 15_000; ; ) {
+async function heardFrom(ask: Awaited<ReturnType<typeof twoCompanies>>["ask"], count: number, withinMs = 15_000) {
+  for (const end = Date.now() + withinMs; ; ) {
     // Right after an outage, the app can still answer that it cannot be reached.
     const { json: all } = await ask("/told");
     const ended = Array.isArray(all) ? all.filter((one) => "workspace" in one) : [];

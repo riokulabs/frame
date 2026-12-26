@@ -220,6 +220,14 @@ function runsOnInWords({ route, plugin }: RunsOn): string {
 type FailedJobTry = Parameters<JobReporter["failedTry"]>[0];
 
 function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJobTry): string {
+  if (code === "job.handler_missing") {
+    return inWords({
+      code,
+      message: `The job ${safeText(name)} (${safeText(id)}) has waited too long for a release that has it, and has failed.`,
+      where: [],
+      fix: "bring the plugin or the release with this job back, and start the work again.",
+    });
+  }
   const next = isLast ? "It has failed, and nobody tries it again." : "It is tried again later.";
   const message = `The job ${safeText(name)} (${safeText(id)}) did not succeed in try ${count}: ${code}. ${next}`;
   const where = error === undefined || typeof error.at === "string" ? [] : error.at;
@@ -235,8 +243,8 @@ const unknownJobInWords = (name: string): string =>
   warningInWords({
     code: "job.unknown",
     where: [],
-    message: `The job ${safeText(name)} waits in the database, and this release has no job of that name. It stays there.`,
-    fix: "nothing, if a newer release runs beside this one. Otherwise bring the job back.",
+    message: `The job ${safeText(name)} waits in the database, and this release has no job of that name. It waits for one that has.`,
+    fix: "nothing, if a newer release runs beside this one. Otherwise bring the job back within 24 hours, or it has failed.",
   });
 const jobsBrokenOffInWords = (name: string, count: number): string =>
   warningInWords({

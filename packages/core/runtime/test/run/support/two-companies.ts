@@ -89,6 +89,11 @@ const files = {
       body: { links: integer({ required: true }), after: integer({ required: true }), note: string() },
       handle: async ({ body: { links, after }, later }) => later(tally, { links }, after ? { after: \`\${after} seconds\` } : {}),
     });
+    // Only a newer release has the job "project.fresh".
+    export const fresh = job(process.env.RELEASE === "new" ? "project.fresh" : "project.stale", {
+      input: { links: integer({ required: true }) },
+      run: ({ workspace }) => { told.push({ workspace, isFresh: true }); },
+    });
     // It reads every payment, and not everybody who starts it may.
     export const show = job("payment.show", {
       runsAs: "sender", input: { payment: id("payment", { required: true }) },
@@ -201,9 +206,9 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
   const askable = async (changed?: Readonly<Record<string, string>>) => {
     const { port, output } = await start(changed);
     const [link = assert.fail(output.stderr)] = /\/\.try\/\S+/.exec(output.stderr) ?? [];
-    return { port, ask: askAt(port, cookieIn(await get(port, link))) };
+    return { port, output, ask: askAt(port, cookieIn(await get(port, link))) };
   };
-  const { port, ask } = await askable(more);
+  const { port, output, ask } = await askable(more);
   const signIn = async (person: Person) =>
     cookieIn(await ask("/.auth/sign-in", { body: { address: `${person}@example.com`, password } }));
 
@@ -234,9 +239,9 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
   const change = <T>(company: Name, what: (session: Session) => Promise<T>) =>
     database.transaction(companies[company], what);
   return {
-    ...{ ask, signIn, tokenFor, projects, companies, create, directory, inProduction, change, port },
+    ...{ ask, output, signIn, tokenFor, projects, companies, create, directory, inProduction, change, port },
     /** One more process of the same app. */
-    another: () => askable(),
+    another: (changed?: Readonly<Record<string, string>>) => askable(changed),
     /** Cuts every connection of the app to the control database, until it is told that it is back. */
     cutControl: (isAway: boolean) => way.awayFrom(isAway ? controlName : undefined),
     /** A message with the right signature. */

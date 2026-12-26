@@ -20,6 +20,7 @@ export interface JobRow {
   readonly try?: number;
   readonly lost?: number;
   readonly form?: number;
+  readonly name?: string;
 }
 
 /** `store` and `other` are two servers of one app, each with connections of its own. */
@@ -51,7 +52,7 @@ export async function prepareJobs(t: TestContext, engine: Engine) {
       const at = inSeconds(row.at ?? 0);
       const token = row.token === undefined ? "NULL" : `'${row.token}'`;
       return (
-        `('${row.workspace ?? acme}', '${idOf(row.number)}', 'ticket.confirm', '${row.state ?? "waiting"}', ${at}, ${at}, ` +
+        `('${row.workspace ?? acme}', '${idOf(row.number)}', '${row.name ?? "ticket.confirm"}', '${row.state ?? "waiting"}', ${at}, ${at}, ` +
         `'{"ticket": ${row.number}}', '{"kind": "member"}', 'request-1', ${token}, ${row.try ?? 0}, ${row.lost ?? 0}, ${row.form ?? 1})`
       );
     });
@@ -87,5 +88,8 @@ export async function prepareJobs(t: TestContext, engine: Engine) {
     return stdout.split("\n").filter((line) => line !== "");
   };
   const move = (seconds: number, where: string) => ask(`UPDATE sys_job SET at = ${inSeconds(seconds)} WHERE ${where}`);
-  return { ask, pool, add, rows, run, move, store: await open(), other: await open() };
+  /** A process said so many seconds ago that it knows this name. */
+  const noted = (name: string, ago: number) =>
+    ask(`INSERT INTO sys_job_name (name, known) VALUES ('${name}', ${inSeconds(-ago)})`);
+  return { ask, pool, add, rows, run, move, noted, store: await open(), other: await open() };
 }
