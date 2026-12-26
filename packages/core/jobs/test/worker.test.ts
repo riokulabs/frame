@@ -243,7 +243,7 @@ test("without a connection before its code begins, a job loses no try, and its t
   );
 });
 
-test("failed jobs go after 30 days, all in one round, and nothing else does", async (t) => {
+test("failed jobs and old counts go after 30 days, all in one round, and nothing else does", async (t) => {
   const store = new MemoryJobs();
   store.add(acme, 2_001, "ticket.old");
   store.add(birch, 2, "ticket.old");
@@ -254,9 +254,11 @@ test("failed jobs go after 30 days, all in one round, and nothing else does", as
   Object.assign(parked ?? {}, { state: "parked", at: 30 * 86_400_000 });
   Object.assign(failed ?? {}, { at: 50_000 });
   store.now = 30 * 86_400_000;
+  store.oldCounts = [1_000, 1_000, 3];
   const { pass } = await working(t, store, { run: () => {} });
   await pass(100);
   assert.deepEqual(store.rows, [parked, failed]);
+  assert.deepEqual(store.oldCounts, []);
   await pass(60_000);
   assert.deepEqual(store.rows, [parked]);
 });

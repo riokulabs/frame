@@ -44,23 +44,29 @@ const mostOfOneRequest = 100_000;
 async function raiseCount(session: Session, request: string, added: number, now: string): Promise<void> {
   const { build, rows, run, workspaceId } = session;
   const at = stored("datetime", now);
-  const raised = await run(
-    build
-      .updateTable("sys_job_count")
-      .set((row) => ({ count: row("count", "+", added), at }))
-      .where("workspace_id", "=", workspaceId)
-      .where("request", "=", request)
-      .where("count", "<=", mostOfOneRequest - added),
-  );
-  if (raised === 1) {
+  const raise = async () =>
+    1 ===
+    (await run(
+      build
+        .updateTable("sys_job_count")
+        .set((row) => ({ count: row("count", "+", added), at }))
+        .where("workspace_id", "=", workspaceId)
+        .where("request", "=", request)
+        .where("count", "<=", mostOfOneRequest - added),
+    ));
+  if (await raise()) {
     return;
   }
   const own = build.selectFrom("sys_job_count").select("count").where("workspace_id", "=", workspaceId);
-  if ((await rows(own.where("request", "=", request), { count: "integer" })).length > 0) {
+  if ((await rows(own.where("request", "=", request), { count: "integer" })).length === 0) {
+    // If somebody else adds it at the same moment, the change begins again and finds their row.
+    await take(session, "sys_job_count", { workspace_id: workspaceId, request, count: added, at });
+    return;
+  }
+  // Somebody else can have added it since the first raise found none. So only this one says that there is no room.
+  if (!(await raise())) {
     throw new DataError("job.too_many", "More jobs would follow from one request than may follow.");
   }
-  // If somebody else adds it at the same moment, the change begins again and finds their row.
-  await take(session, "sys_job_count", { workspace_id: workspaceId, request, count: added, at });
 }
 
 /**

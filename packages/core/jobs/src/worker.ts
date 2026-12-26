@@ -97,7 +97,7 @@ export class Worker {
       this.#follow(this.#every(dueEveryMs, () => this.#lookAtTimes()));
       this.#follow(this.#every(wakeEveryMs, () => this.#wakeParked()));
       this.#follow(this.#every(noteEveryMs, () => this.#noteNames()));
-      this.#follow(this.#every(removeEveryMs, () => this.#removeFailed()));
+      this.#follow(this.#every(removeEveryMs, () => this.#removeOld()));
       // Also during a stop: otherwise another process could take what still comes to its end here.
       this.#follow(
         this.#every(
@@ -261,9 +261,12 @@ export class Worker {
     }
   }
 
-  async #removeFailed(): Promise<void> {
-    while (!this.#isStopping && (await this.#options.store.removeFailed()) >= mostRemoved) {
-      // There may be more.
+  async #removeOld(): Promise<void> {
+    const { store } = this.#options;
+    for (const remove of [() => store.removeFailed(), () => store.removeCounts()]) {
+      while (!this.#isStopping && (await remove()) >= mostRemoved) {
+        // There may be more.
+      }
     }
   }
 
