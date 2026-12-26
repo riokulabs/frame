@@ -16,7 +16,9 @@
   ],
   "dependencies": {
     "@unpublished/actions": "workspace:*",
-    "@unpublished/contracts": "workspace:*"
+    "@unpublished/contracts": "workspace:*",
+    "@unpublished/data": "workspace:*",
+    "@unpublished/database": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "26.6.12"

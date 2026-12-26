@@ -1,0 +1,151 @@
+// A table of jobs in memory, and a worker on it whose clock only the test moves.
+import type { TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import type { HeldJob, JobStore, TakenJob } from "@unpublished/database";
+import { type FailedTry, Worker, type WorkerOptions } from "@unpublished/jobs";
+
+export interface Row {
+  readonly workspaceId: string;
+  readonly id: string;
+  readonly name: string;
+  state: "later" | "waiting" | "running" | "failed";
+  at: number;
+  try: number;
+  lost: number;
+  token?: string;
+  code?: string;
+}
+
+const heldMs = 60_000;
+
+export class MemoryJobs implements JobStore {
+  now = 0;
+  rows: Row[] = [];
+  /** What each question ends with, as long as it is set. */
+  trouble: Error | undefined;
+  readonly inactive = new Set<string>();
+  /** For which companies jobs were asked for. */
+  readonly asked: string[] = [];
+  #tokens = 0;
+
+  add(workspaceId: string, count = 1, name = "ticket.confirm"): void {
+    for (let left = count; left > 0; left -= 1) {
+      const id = `${workspaceId}-${this.rows.length + 1}`;
+      this.rows.push({ workspaceId, id, name, state: "waiting", at: this.now, try: 0, lost: 0 });
+    }
+  }
+
+  async nextWorkspace(after: string) {
+    this.#answer();
+    const waiting = this.rows.filter(({ state }) => state === "waiting").map(({ workspaceId }) => workspaceId);
+    const inOrder = [...new Set(waiting)].sort();
+    return inOrder.find((id) => id > after) ?? inOrder[0];
+  }
+
+  async take(workspaceId: string, most: number): Promise<TakenJob[]> {
+    this.#answer();
+    this.asked.push(workspaceId);
+    if (this.inactive.has(workspaceId)) {
+      throw Object.assign(new Error("It is not active."), { code: "workspace.unavailable" });
+    }
+    const ours = this.rows.filter((row) => row.state === "waiting" && row.workspaceId === workspaceId);
+    this.#tokens += 1;
+    return ours.slice(0, Math.min(most, 4)).map((row) => {
+      const token = `token-${this.#tokens}`;
+      Object.assign(row, { state: "running", token, try: row.try + 1, at: this.now + heldMs });
+      const { id, name, try: count } = row;
+      return { workspaceId, id, name, token, try: count, input: {}, asker: {}, request: "r", sinceDueMs: this.now };
+    });
+  }
+
+  async keep(jobs: readonly HeldJob[]) {
+    this.#answer();
+    return jobs.filter((job) => !this.#change(job, { state: "running", at: this.now + heldMs, token: job.token }));
+  }
+  async done(job: HeldJob) {
+    this.#answer();
+    const count = this.rows.length;
+    this.rows = this.rows.filter((row) => !this.#isHeld(row, job));
+    return this.rows.length < count;
+  }
+  async again(job: HeldJob, code: string, afterMs: number) {
+    this.#answer();
+    return this.#change(job, { state: "later", at: this.now + afterMs, code, lost: 0 });
+  }
+  async putBack(job: HeldJob, afterMs: number) {
+    this.#answer();
+    const row = this.rows.find((one) => this.#isHeld(one, job));
+    const state = afterMs === 0 ? "waiting" : "later";
+    return this.#change(job, { state, at: this.now + afterMs, try: (row?.try ?? 0) - 1 });
+  }
+  async fail(job: HeldJob, code: string) {
+    this.#answer();
+    return this.#change(job, { state: "failed", at: this.now, code });
+  }
+  async wakeDue() {
+    this.#answer();
+    const due = this.rows.filter(({ state, at }) => state === "later" && at <= this.now);
+    for (const row of due) {
+      row.state = "waiting";
+    }
+    return due.length;
+  }
+  async takeBack() {
+    this.#answer();
+    return [];
+  }
+
+  #answer(): void {
+    if (this.trouble !== undefined) {
+      throw this.trouble;
+    }
+  }
+  #isHeld = (row: Row, job: HeldJob) => row.id === job.id && row.state === "running" && row.token === job.token;
+  #change(job: HeldJob, change: Partial<Row>): boolean {
+    const row = this.rows.find((one) => this.#isHeld(one, job));
+    if (row === undefined) {
+      return false;
+    }
+    delete row.token;
+    Object.assign(row, change);
+    return true;
+  }
+}
+
+const step = 100;
+
+/** A worker that runs. `pass` moves the time, and all that is due by then happens. */
+export async function working(
+  t: TestContext,
+  store: MemoryJobs,
+  options: Pick<WorkerOptions, "run"> & Partial<WorkerOptions>,
+) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const failed: FailedTry[] = [];
+  const troubles: unknown[] = [];
+  const worker = new Worker({
+    store,
+    places: 5,
+    jobs: new Map([["ticket.confirm", { until: { tries: 10 } }]]),
+    onFailedTry: (one) => failed.push(one),
+    onTrouble: (error) => troubles.push(error),
+    random: () => 0,
+    now: () => store.now,
+    ...options,
+  });
+  const settle = async () => {
+    for (let turns = 0; turns < 3; turns += 1) {
+      await setImmediate();
+    }
+  };
+  const pass = async (ms: number) => {
+    for (let left = ms; left > 0; left -= step) {
+      store.now += step;
+      t.mock.timers.tick(step);
+      await settle();
+    }
+  };
+  worker.start();
+  await settle();
+  return { worker, failed, troubles, pass };
+}
