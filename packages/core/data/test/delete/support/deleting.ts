@@ -56,7 +56,15 @@ const deletes = (collection: string): CatalogAction => ({
   ...{ name: `${collection}.delete`, owner: "app", source: "collection", version: 1, summary: "Deletes one" },
   ...{ input: { id: { type: "id", settings: { collection }, required: true, nullable: false, notEmpty: false } } },
   ...{ target: "id", output: {}, takesVersion: true, systemWorkspaceOnly: false, writes: [], creates: [], changes: [] },
-  ...{ deletes: [collection], restores: [], calls: [], emits: [], permissions: [`${collection}.delete`], risk: "low" },
+  ...{
+    deletes: [collection],
+    restores: [],
+    calls: [],
+    emits: [],
+    rounds: {},
+    permissions: [`${collection}.delete`],
+    risk: "low",
+  },
 });
 
 export interface Given {

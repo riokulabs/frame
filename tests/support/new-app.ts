@@ -97,7 +97,7 @@ const asAdministrator = {
  * What compose.yaml has the image do, on the server that is there already, and at the port that `.env` names. The test of
  * the package `cli` compares compose.yaml itself.
  */
-export async function startDatabase(t: TestContext, app: string): Promise<void> {
+export async function startDatabase(t: TestContext, app: string): Promise<{ readonly remove: () => Promise<unknown> }> {
   const settings = await settingsOf(app);
   const { APP__CORE__DATABASE_NAME: name = "", APP__CORE__DATABASE_PORT: port } = settings;
   const { DATABASE_APP_PASSWORD = "", DATABASE_MIGRATION_PASSWORD = "" } = settings;
@@ -108,7 +108,13 @@ DROP ROLE IF EXISTS app;\nDROP ROLE IF EXISTS migrations;\nDROP ROLE IF EXISTS t
     mariadb: `DROP DATABASE IF EXISTS ${name};\nDROP DATABASE IF EXISTS ${DATABASE_TESTS_NAME};
 DROP USER IF EXISTS app@'%', migrations@'%', tests@'%';`,
   }[engine];
-  t.after(() => inServer(asAdministrator(drop)));
+  let removal: Promise<unknown> | undefined;
+  /** Once: the accounts of the next app have the same names. */
+  const removed = () => {
+    removal ??= inServer(asAdministrator(drop));
+    return removal;
+  };
+  t.after(removed);
   await inServer(await readFile(join(app, "database-accounts.sh"), "utf8"), {
     ...{ DATABASE_NAME: name, DATABASE_APP_PASSWORD, DATABASE_MIGRATION_PASSWORD },
     ...{ DATABASE_TESTS_NAME, DATABASE_TESTS_PASSWORD },
@@ -124,6 +130,7 @@ DROP USER IF EXISTS app@'%', migrations@'%', tests@'%';`,
   await once(line.listen(Number(port), "127.0.0.1"), "listening");
   assert.equal((line.address() as AddressInfo).port, Number(port));
   t.after(() => line.close());
+  return { remove: removed };
 }
 
 /** What the account of the app may do without `migrate expand`. */
