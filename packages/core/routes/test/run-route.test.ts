@@ -245,7 +245,7 @@ test("(S) the code of a route gets only what reads, and cannot lock a record", a
   const caller = member({ data: (() => whole) as unknown as RouteCaller["data"] });
   assert.equal(
     (await run(reading, ["GET", "/reading"], caller)).body,
-    '["count","exists","find","findOne","get","sum"]',
+    '["count","each","exists","find","findOne","get","sum"]',
   );
   assert.deepEqual(asked, [{ select: ["name"] }]);
 });

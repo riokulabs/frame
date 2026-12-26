@@ -283,7 +283,7 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
   const numbersFrom = async (records: AsyncIterable<FoundRecord>) => numbersOf(await Array.fromAsync(records));
   const whole = rows.map(([number]) => number);
 
-  assert.deepEqual(await numbersFrom(tickets.each({ sort: ["title"] })), whole);
+  assert.deepEqual(await numbersFrom(tickets.each({ sort: ["createdAt"] })), whole);
   assert.equal(questions, 3);
   for await (const { id } of tickets.each({})) {
     assert.equal(id, idOf(1));
@@ -297,13 +297,15 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
   await assert.rejects(numbersFrom(part), denied);
 
   // Page by page, while others add records before and behind the mark.
-  const [seen, question] = [[] as number[], { select: ["title"], sort: ["title"], limit: 150 }];
+  const [seen, question] = [[] as number[], { select: ["title"], sort: ["createdAt"], limit: 150 }];
   for (let after: string | undefined, page = 1; page === 1 || after !== undefined; page += 1) {
     const found = await tickets.find({ ...question, ...(after !== undefined && { after }) });
     assert.equal(found.next !== undefined, found.more);
     seen.push(...numbersOf(found.records));
     after = found.next;
-    await saveIn(acme, [[1000 + page, { title: page === 1 ? "first" : "same", team: "blue" }]]);
+    // The first one is older than all that are there, so it stands before the mark. The others stand behind it.
+    const older = page === 1 && { created_at: stored("datetime", "2026-12-22T10:00:00Z") };
+    await saveIn(acme, [[1000 + page, { title: "new", team: "blue", ...older }]]);
   }
   assert.deepEqual(seen, [...whole, 1002]);
 
