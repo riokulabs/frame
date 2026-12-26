@@ -56,14 +56,15 @@ This ran the action `ticket.create`. The new ticket has an ID, and yours is anot
 
 The address follows from the name of the action and from the `plural` in the schema file:
 
-| Action                                                     | Request                    |
-| ---------------------------------------------------------- | -------------------------- |
-| `ticket.create`                                            | `POST /tickets`            |
-| `ticket.update`                                            | `PATCH /tickets/<ID>`      |
-| `ticket.delete`                                            | `DELETE /tickets/<ID>`     |
-| `ticket.close`, or any other on one ticket                 | `POST /tickets/<ID>/close` |
-| `customer.register`, which takes no customer that is there | `POST /customers/register` |
-| `csat.answer.create`, of a plugin with the key `csat`      | `POST /csat/answers`       |
+| Action                                                     | Request                      |
+| ---------------------------------------------------------- | ---------------------------- |
+| `ticket.create`                                            | `POST /tickets`              |
+| `ticket.update`                                            | `PATCH /tickets/<ID>`        |
+| `ticket.delete`                                            | `DELETE /tickets/<ID>`       |
+| `ticket.restore`                                           | `POST /tickets/<ID>/restore` |
+| `ticket.close`, or any other on one ticket                 | `POST /tickets/<ID>/close`   |
+| `customer.register`, which takes no customer that is there | `POST /customers/register`   |
+| `csat.answer.create`, of a plugin with the key `csat`      | `POST /csat/answers`         |
 
 An action of your own is no different. This one is from [Write and run an action](./write-an-action.md):
 

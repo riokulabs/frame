@@ -16,7 +16,17 @@ import {
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
 import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
 import { enqueuedBy } from "./later.ts";
-import { bearersOf, Hidden, loadNamed, missingFrom, type Name, namesIn, readBy, withTarget } from "./names.ts";
+import {
+  bearersOf,
+  fromTrash,
+  Hidden,
+  loadNamed,
+  missingFrom,
+  type Name,
+  namesIn,
+  readBy,
+  withTarget,
+} from "./names.ts";
 import { callerIn } from "./nested.ts";
 import {
   type ActionRequest,
@@ -153,7 +163,8 @@ async function prepare(
 ): Promise<Pick<Ready, "values" | "names" | "brought">> {
   const { workspaceId } = request;
   const sent = namesIn(action, checked.values);
-  const missing = () => missingFrom(early, workspaceId, sent, readBy(sent, action, asking)).finally(() => early.end());
+  const asked = fromTrash(readBy(sent, action, asking), sent, action, now);
+  const missing = () => missingFrom(early, workspaceId, sent, asked).finally(() => early.end());
   const refusal = notBuilt(action, checked.values) ?? (await within(signal, missing));
   if (refusal !== undefined) {
     throw new Ended(refusal);
@@ -312,7 +323,7 @@ function tries(
       throw new Ended(failure("access.denied"));
     }
     const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, ...member });
-    const sent = withTarget(readBy(names, action, asking), names, action, asking);
+    const sent = withTarget(fromTrash(readBy(names, action, asking), names, action, now), names, action, asking);
     // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
     // Code never compares the version, so its target is always locked.
     const isSeen = (index: number) => action.source !== "code" && names[index]?.field === action.target;

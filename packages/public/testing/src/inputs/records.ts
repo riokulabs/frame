@@ -136,6 +136,16 @@ export function recordsOf(catalog: readonly CatalogAction[], workspace: TestWork
     return id;
   }
 
+  /** Only a record that is deleted can be restored. */
+  async function putAway(id: string, collection: string): Promise<void> {
+    const name = `${collection}.delete`;
+    const answer = await workspace.system.tryRun(name, { id });
+    if (!answer.ok) {
+      throw new NoInput(`no input: ${name} gives ${answer.code}`);
+    }
+    made.clear();
+  }
+
   /** Takes a record that is there already, so that collections which point to each other need only a few. */
   async function linkTo(relation: string, target: string, { required }: CatalogField, way: readonly string[]) {
     const isFree = (one: string) => !linked.has(`${relation} ${one}`);
@@ -155,11 +165,15 @@ export function recordsOf(catalog: readonly CatalogAction[], workspace: TestWork
         made.clear(); // Nobody says which records went along.
       }
     },
-    async inputFor({ input, target: record, takesVersion }, needed) {
+    async inputFor({ input, target: record, takesVersion, source, restores }, needed) {
       const fields = Object.entries(input).filter(([, { required }]) => needed === undefined || required);
       const values = await valuesFor(Object.fromEntries(fields), nextTurn(), async (_, target, { required }) =>
         required || canMake(target) ? make(target, []) : undefined,
       );
+      const target = record === undefined ? undefined : input[record];
+      if (source === "collection" && restores.length > 0 && record !== undefined && target !== undefined) {
+        await putAway(String(values[record]), String(targetOf(target)));
+      }
       const version = takesVersion && record !== undefined ? versions.get(String(values[record])) : undefined;
       return version === undefined ? values : { ...values, version };
     },

@@ -5,7 +5,8 @@ import { makeAccess, type Principal } from "@unpublished/access";
 import type { DataAccess } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import { remove } from "../../../src/delete/delete.ts";
-import { savesOf } from "../../../src/save/save.ts";
+import { restore } from "../../../src/restore/restore.ts";
+import { type PartAccess, savesOf } from "../../../src/save/save.ts";
 import { acme, ana, anaId, idOf } from "../../save/support/desk.ts";
 import { deletes, deletingFor, later } from "./deleting.ts";
 
@@ -21,6 +22,10 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
   const { database, others, tables, ...desk } = await deletingFor(t, model);
   const catalog = [
     ...model.collections.map(({ name }) => ({ ...deletes(name), writes: [name] })),
+    ...model.collections.map(({ name }) => ({
+      ...{ ...deletes(name), name: `${name}.restore`, permissions: [`${name}.restore`] },
+      ...{ deletes: [], restores: [name], writes: [name] },
+    })),
     ...model.collections
       .filter(({ mode }) => mode === "normal")
       .map(({ name }) => ({ ...deletes(name), name: `${name}.update`, permissions: [`${name}.update`], deletes: [] })),
@@ -33,30 +38,39 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
     own: Object.entries(own).map(([name, value]) => ({ file: `access/${name}.ts`, name, value })),
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  const save = savesOf({ model, tables, access: outcome.access, catalog }, remove);
+  const save = savesOf({ model, tables, access: outcome.access, catalog }, { remove, restore });
   let commits = 0;
-  /** `inner` gives what an action has that this one calls. */
-  const act = <T>(
+  const run = <T>(
     bearers: readonly Principal[],
     action: string,
-    work: (data: DataAccess, inner: DataAccess) => Promise<T>,
+    work: (part: PartAccess, inner: PartAccess) => Promise<T>,
+    clock = later,
   ): Promise<T> => {
     commits += 1;
     const id = idOf(700_000 + commits);
-    return database.transaction(acme, async (session) => {
-      const { part, end } = save(session, {
-        ...{ id, now: later, newId: () => assert.fail("No ID is needed."), action, cause: "request" },
+    return database.transaction(acme, async (given) => {
+      const { part, end } = save(given, {
+        ...{ id, now: clock, newId: () => assert.fail("No ID is needed."), action, cause: "request" },
         ...{ caller: "member:1", member: anaId },
       });
-      const asked = action.endsWith(".delete") && ({ asked: true } as const);
+      const asked = /\.(?:delete|restore)$/.test(action) && ({ asked: true } as const);
       const answer = await work(
-        part({ name: action, by: ana, ...asked }, bearers).data,
-        part({ name: "ticket.inner", by: ana }, bearers).data,
+        part({ name: action, by: ana, ...asked }, bearers),
+        part({ name: "ticket.inner", by: ana }, bearers),
       );
       await end([]);
       return answer;
     });
   };
+  /** `inner` gives what an action has that this one calls. */
+  const act = <T>(
+    bearers: readonly Principal[],
+    action: string,
+    work: (data: DataAccess, inner: DataAccess) => Promise<T>,
+  ): Promise<T> => run(bearers, action, (part, inner) => work(part.data, inner.data));
+  /** Gives the version. `clock` is that of the app. */
+  const bringBack = async (bearers: readonly Principal[], collection: string, id: string, clock?: string) =>
+    (await run(bearers, `${collection}.restore`, (part) => part.restore(collection, id), clock)).version;
   /** Somebody else changes a record, over a connection of their own. */
   const theirs = (id: string) =>
     others.transaction(acme, ({ build, run }) =>
@@ -68,5 +82,5 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
           .where("id", "=", id),
       ),
     );
-  return { ...desk, act, theirs };
+  return { ...desk, others, act, theirs, restore: bringBack };
 }

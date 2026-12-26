@@ -5,7 +5,7 @@ import { withAmounts } from "./amounts.ts";
 import { type ActionFailure, cutFor, failure, failureOfDatabase, refused, sightOf } from "./answer.ts";
 import { CallFailed } from "./context.ts";
 import { type Before, runBefore } from "./hooks.ts";
-import { bearersOf, Hidden, loadNamed, type Name, namesIn, readBy, withTarget } from "./names.ts";
+import { bearersOf, fromTrash, Hidden, loadNamed, type Name, namesIn, readBy, withTarget } from "./names.ts";
 import { type ActionRequest, type Caller, Ended, failed, outputOf, perform, type Run, type World } from "./perform.ts";
 import { endIf, find, mayAsk, notBuilt, refusedIn, tooRisky } from "./steps.ts";
 
@@ -106,7 +106,9 @@ async function ready(
     throw new Ended(failed(world, action, wrongInput(from.action.name, name, checked))); // The code sent it (rule 34).
   }
   const asking = from.bearers;
-  endIf(notBuilt(action, checked.values) ?? (await notThere(save, asking, action, namesIn(action, checked.values))));
+  endIf(
+    notBuilt(action, checked.values) ?? (await notThere(save, asking, action, namesIn(action, checked.values), now)),
+  );
   const { values } = await runBefore(
     {
       ...{ world, request, action, asking, now, once, watch, signal: from.signal },
@@ -128,8 +130,9 @@ async function notThere(
   bearers: Caller["bearers"],
   action: CatalogAction,
   names: readonly Name[],
+  now: string,
 ): Promise<ActionFailure | undefined> {
-  const records = withTarget(readBy(names, action, bearers), names, action, bearers);
+  const records = withTarget(fromTrash(readBy(names, action, bearers), names, action, now), names, action, bearers);
   return (await isHidden(save, records))
     ? failure("data.not_found", { fields: await hiddenIn(save, names, records) })
     : undefined;
