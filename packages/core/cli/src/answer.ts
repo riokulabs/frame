@@ -15,6 +15,8 @@ export type CliCode =
   | "cli.busy"
   | "cli.table_in_use"
   | "cli.folder_not_empty"
+  | "cli.file_exists"
+  | "cli.not_ignored"
   | "cli.no_app"
   | "cli.foreign_folder"
   | "cli.internal_error";

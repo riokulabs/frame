@@ -20,8 +20,8 @@ function databaseName(name: string): string {
   return /^check(?:_|$)/.test(plain) ? `app_${plain}` : plain;
 }
 
-/** `name` is what `plainName` leaves of the folder. */
-export function environmentFiles(engine: Engine, name: string): NewFile[] {
+/** `name` is what `plainName` leaves of the folder. `needed` are the variables that still have no value. */
+export function environmentFiles(engine: Engine, name: string, needed: readonly string[] = []): NewFile[] {
   // Below those that a system gives away by itself, and mostly free: 5432 often belongs to another database.
   const port = randomInt(20_000, 30_000);
   const database = databaseName(name);
@@ -51,7 +51,7 @@ DATABASE_ADMIN_PASSWORD=${password()}
 # For "npm test". These two and the port stand in .env.tests.json too, so change them in both.
 DATABASE_TESTS_NAME=${ofTests.database}
 DATABASE_TESTS_PASSWORD=${ofTests.password}
-`;
+${needed.length === 0 ? "" : `# The app needs these too. Take the "#" away and write the value.\n${needed.map((one) => `# ${one}=\n`).join("")}`}`;
   return [
     { path: ".env", text: settings, mode: 0o600 },
     { path: ".env.tests.json", text: json([ofTests]), mode: 0o600 },

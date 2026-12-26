@@ -46,6 +46,7 @@ export {
   type Followed,
   isSecretReference,
   type Network,
+  neededVariables,
   plainAddress,
   readCore,
   readNetwork,
