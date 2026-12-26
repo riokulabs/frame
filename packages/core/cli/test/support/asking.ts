@@ -17,4 +17,11 @@ const watch: Command<null> = {
   run: async () => ({ ok: true, result: null, problems: [] }),
   inWords: () => [],
 };
-process.exitCode = await main(process.argv.slice(2), [greet, watch]);
+const finish: Command<{ typed: string }> = {
+  name: "finish",
+  about: ["Ask for a name that somebody has to write themselves"],
+  options: {},
+  run: async ({ typed }) => ({ ok: true, result: { typed: await typed("The database: ") }, problems: [] }),
+  inWords: ({ typed }) => [`Typed "${typed}".`],
+};
+process.exitCode = await main(process.argv.slice(2), [greet, watch, finish]);

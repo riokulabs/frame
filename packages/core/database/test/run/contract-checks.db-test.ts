@@ -1,75 +1,33 @@
 // RFC 19 rules 42 to 46 and 50: contracting begins only when nobody needs any more what was there before.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Field } from "@unpublished/schema";
-import { type Database, type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
-import type { History } from "../../src/plan/plan.ts";
+import type { DatabaseOptions } from "../../src/connect/connect.ts";
 import { usualWaits } from "../../src/run/carry-out.ts";
-import { announce, contract, contractWithin, expand, fits, withdraw } from "../../src/run/run.ts";
-import { app } from "../fixtures/helpdesk-model.ts";
-import { realCollection } from "../fixtures/real-model.ts";
+import { announce, contract, contractWithin, withdraw } from "../../src/run/run.ts";
+import {
+  adding,
+  age,
+  ago,
+  answer,
+  as,
+  columns,
+  day,
+  everything,
+  expanded,
+  first,
+  plan,
+  release,
+  removing,
+  stricter,
+  text,
+} from "../support/contracting.ts";
 import { engines } from "../support/empty-database.ts";
 import { fillingIn } from "../support/filling.ts";
-import { forged, journalOn, letLeaseEnd, namesOf, outcomeOf, type Plan, start } from "../support/history.ts";
-import { recordsOf } from "../support/records.ts";
+import { forged, journalOn, letLeaseEnd, namesOf, outcomeOf, start } from "../support/history.ts";
 import { secret } from "../support/stopped-runs.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
-import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
+import { askServer } from "../support/tables-on-server.ts";
 
-const text = (name: string, unique = false): Field => ({
-  ...{ ...app(`fld_${name}`), name, type: "string", max: 100, required: false, unique },
-});
-const plan = (...fields: Field[]): Plan => [[realCollection(app("col_ticket"), "ticket", fields)], {}];
-const first = plan(text("code"));
-/** The code becomes unique, and each ticket gets a place. A column has no default for a text, so the older release leaves it empty. */
-const stricter: Plan = [
-  ...[plan(text("code", true), { ...text("place"), required: true } as Field)[0], {}],
-  { fill: [{ collection: app("col_ticket"), field: app("fld_place"), value: "north" }] },
-] as const;
-/** Two that only add, so that nothing is left to do. */
-const adding = [plan(text("code"), text("memo")), plan(text("code"), text("memo"), text("place"))] as const;
-const removing: Plan = [
-  ...[plan()[0], {}],
-  { confirm: [{ collection: app("col_ticket"), field: app("fld_code"), change: "remove" }] },
-] as const;
-const columns = { fld_place: "place" };
-
-const ago = {
-  postgres: (seconds: number) => `clock_timestamp() - interval '${seconds} seconds'`,
-  mariadb: (seconds: number) => `UTC_TIMESTAMP(3) - INTERVAL ${seconds} SECOND`,
-};
-const day = 24 * 3600;
-/** As if the newest migration, or the one of this name, was expanded to the end so long ago. It began long before. */
-const age = (database: DatabaseOptions, seconds: number, name: string) =>
-  askServer(
-    database,
-    `UPDATE sys_migration SET started_at = ${ago[database.engine](9 * day)},
-      finished_at = ${ago[database.engine](9 * day)} WHERE part = 'expand' AND name = '${name}'`,
-    `UPDATE sys_migration SET finished_at = ${ago[database.engine](seconds)}
-      WHERE part = 'expand' AND step = 'end' AND name = '${name}'`,
-  );
-
-/** Of a release that has only the first files. */
-const release = ({ finished }: History, count: number): History => ({ finished: finished.slice(0, count) });
-async function as<T>(options: DatabaseOptions, work: (database: Database) => Promise<T>): Promise<T> {
-  const database = await openDatabase(options);
-  return work(database).finally(() => database.close());
-}
-const answer = (options: DatabaseOptions, history: History) =>
-  as(options, async (database) => (await fits(database, history))?.code ?? "fits");
-const everything = async (database: DatabaseOptions) => ({
-  ...{ tables: await tablesOnServer(database), journal: await journalOn(database) },
-  tickets: await recordsOf(database).all("ticket"),
-});
-async function expanded(t: Parameters<typeof start>[0], engine: Engine, ...plans: readonly Plan[]) {
-  const [one = first, ...later] = plans;
-  const begun = await start(t, engine, one, ...later);
-  const { database, history } = begun;
-  const filling = fillingIn(database, columns);
-  assert.deepEqual(await outcomeOf(expand({ database, history, work: filling.work })), namesOf(history).slice(1));
-  const names = namesOf(history);
-  return { ...begun, filling, names, last: names.at(-1) ?? "" };
-}
 /** What the run says, whole. */
 async function refused(options: Parameters<typeof contract>[0]) {
   const outcome = await contract(options);

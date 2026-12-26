@@ -54,6 +54,18 @@ for (const [key, keys] of [
   });
 }
 
+test("(S) RFC 26 rule 29: only what somebody typed counts as the name, and Ctrl+C or Ctrl+D is none", async () => {
+  for (const [keys, typed] of [
+    ["desk@localhost:5432\r", "desk@localhost:5432"],
+    ["\r", ""],
+    ["\u0003", ""],
+    ["\u0004", ""],
+  ] as const) {
+    const { stdout, wasAsked } = await atTerminal("test/support/asking.ts finish", keys, appFolder(), "The database: ");
+    assert.deepEqual([stdout, wasAsked], [`Typed "${typed}".\n`, true], JSON.stringify(keys));
+  }
+});
+
 test("RFC 26 rule 12: with --json nobody is asked, also at a terminal", async () => {
   const { code, stdout, wasAsked } = await atTerminal("test/support/asking.ts greet --json", "");
   assert.deepEqual([code, wasAsked, JSON.parse(stdout).problems[0].code], [3, false, "cli.missing_value"]);

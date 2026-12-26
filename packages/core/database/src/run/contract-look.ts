@@ -1,0 +1,170 @@
+// What `contract` would do and what stands in its way, for somebody who has not said yes. It only reads: it takes no lease, writes
+// nothing into the journal and fills no record, and the server refuses every change on its connections.
+import { type Engine, openPool, type Pool } from "../connect/connect.ts";
+import { checkGiven, type MigrationProblem, type Outcome } from "../plan/plan.ts";
+import { quoted } from "../tables/tables.ts";
+import { listOf, refuseNotMoved, refuseOther } from "./before-run.ts";
+import { type Finished, hashOf } from "./carry-out.ts";
+import { allStepsOf } from "./change-tables.ts";
+import { type Find, findRecords, openIn, refuseInUse, refuseTooEarly, unsupportedIn } from "./contract.ts";
+import { isOnlyChecking, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
+import { isLeased, RunStopped } from "./lease.ts";
+import type { RunOptions } from "./run.ts";
+import type { Step } from "./steps.ts";
+
+/** One that was expanded and not contracted. Tables and columns by their names, as `ticket.code`. */
+export interface OpenMigration {
+  readonly name: string;
+  /** A run was stopped after the older releases were shut out, and the next one goes on there. */
+  readonly isBegun: boolean;
+  /** What each record has to have from then on. */
+  readonly binds: readonly { readonly column: string; readonly rule: "required" | "unique" | "linked" }[];
+  /** Tables and columns that are gone for good afterwards. */
+  readonly removes: readonly string[];
+  /** Records that are empty there still get their value. */
+  readonly fills: readonly { readonly column: string; readonly records: number }[];
+  /** The first reason why it cannot be contracted now. */
+  readonly stopped?: MigrationProblem;
+}
+export interface ContractLook {
+  /** The oldest first. Each has to wait for the one before it. */
+  readonly open: readonly OpenMigration[];
+  /** Another run is changing the database at this moment. */
+  readonly isRunning: boolean;
+}
+
+const closeMs = 5000;
+const readOnly = {
+  postgres: "SET default_transaction_read_only = on",
+  mariadb: "SET SESSION TRANSACTION READ ONLY",
+};
+
+/** On these connections, the server itself refuses to change anything. */
+function onlyReading(pool: Pool, engine: Engine): Pool {
+  return {
+    use: (run, signal) =>
+      pool.use(async (connection) => {
+        await connection.query(readOnly[engine], []);
+        return run(connection);
+      }, signal),
+    close: (signal) => pool.close(signal),
+  };
+}
+
+/** Throws as `contract` does if the server cannot be used. */
+export async function lookAtContract({
+  database,
+  controlName,
+  history,
+}: Pick<RunOptions, "database" | "controlName" | "history">): Promise<Outcome<ContractLook>> {
+  const { engine } = database;
+  const given = checkGiven(history);
+  if (!given.ok) {
+    return given;
+  }
+  const { finished } = given.history;
+  const pools: Pool[] = [];
+  const open = async (name = database.name) => {
+    const pool = onlyReading(await openPool({ ...database, name, max: 1, triesAgain: false }), engine);
+    pools.push(pool);
+    return pool;
+  };
+  try {
+    const pool = await open();
+    const control = controlName === undefined ? undefined : await open(controlName);
+    await refuseOther(pool, engine, finished);
+    refuseNotMoved(await listOf(pool, control, engine));
+    return { ok: true, ...(await onServer(pool, engine, (query) => look(query, engine, finished))) };
+  } catch (error) {
+    if (error instanceof RunStopped) {
+      return { ok: false, problems: [error.problem] };
+    }
+    throw error;
+  } finally {
+    await Promise.all(pools.map((pool) => pool.close(AbortSignal.timeout(closeMs))));
+  }
+}
+
+async function look(query: Query, engine: Engine, finished: Finished): Promise<ContractLook> {
+  const names = await namesOnServer(query, engine);
+  if (!names.has("sys_migration")) {
+    throw new RunStopped({
+      code: "migration.not_applied",
+      message: "No migration of this app was brought to this database yet.",
+      where: [],
+      fix: "Expand the database with the files of this release.",
+    });
+  }
+  const lines = await readJournal(query);
+  const open: OpenMigration[] = [];
+  for (const one of openIn(finished, lines)) {
+    const { contract: steps } = allStepsOf(engine, finished, one);
+    const own = lines.filter(({ part, migration }) => part === "contract" && migration === hashOf(one.migration));
+    const isBegun = !own.every(isOnlyChecking);
+    const fills = await countToFill(query, engine, steps);
+    const stopped = await reasonOf(async () => {
+      if (!isBegun) {
+        await refuseInUse(query, engine, finished, one);
+        await refuseTooEarly(query, engine, one);
+      }
+      await findRecords(one, notFilled(steps)).walk((work) => work(query), undefined);
+      const unsupported = unsupportedIn(one, steps);
+      if (unsupported !== undefined) {
+        throw new RunStopped(unsupported);
+      }
+    });
+    open.push({ name: one.name, isBegun, ...changesIn(steps), fills, ...(stopped && { stopped }) });
+  }
+  return { open, isRunning: names.has("sys_migration_lease") && (await isLeased(query, engine)) };
+}
+
+async function reasonOf(check: () => Promise<void>): Promise<MigrationProblem | undefined> {
+  try {
+    await check();
+    return undefined;
+  } catch (error) {
+    if (error instanceof RunStopped) {
+      return error.problem;
+    }
+    throw error;
+  }
+}
+
+const fillsIn = (steps: readonly Step[]) => steps.filter((step) => step.kind === "fill");
+
+/** An empty record that filling still repairs breaks no rule. */
+function notFilled(steps: readonly Step[]): readonly Find[] {
+  const filled = new Set(fillsIn(steps).map(({ table, column }) => `find-empty ${table}.${column}`));
+  return steps.filter((step) => step.kind === "find").filter(({ name }) => !filled.has(name));
+}
+
+async function countToFill(query: Query, engine: Engine, steps: readonly Step[]): Promise<OpenMigration["fills"]> {
+  const found: { column: string; records: number }[] = [];
+  for (const { table, column } of fillsIn(steps)) {
+    const text = `SELECT count(*) AS number FROM ${quoted(engine, table)} WHERE ${quoted(engine, column)} IS NULL`;
+    found.push({ column: `${table}.${column}`, records: Number((await query(text, [])).rows[0]?.["number"]) });
+  }
+  return found.filter(({ records }) => records > 0);
+}
+
+/** The tables that the framework keeps beside those of the app follow them, so nobody has to hear of them. */
+const isOwn = (name: string) => name.startsWith("sys_");
+
+/** What they do to the tables of the app. The names of the steps never change, because the journal has them. */
+function changesIn(steps: readonly Step[]): Pick<OpenMigration, "binds" | "removes"> {
+  const binds: OpenMigration["binds"][number][] = [];
+  const removes: string[] = [];
+  for (const step of steps) {
+    const [does = "", place = ""] = step.name.split(" ");
+    if (step.kind === "sql" && does === "require") {
+      binds.push({ column: place, rule: "required" });
+    } else if (step.kind === "sql" && step.about?.does === "add-index" && step.about.key.kind === "uq") {
+      binds.push({ column: `${step.about.table.name}.${step.about.key.columns[1]}`, rule: "unique" });
+    } else if (step.kind === "sql" && step.about?.does === "add-foreign-key") {
+      binds.push({ column: `${step.about.table.name}.${step.about.key.columns[1]}`, rule: "linked" });
+    } else if (step.kind === "sql" && step.removal !== undefined) {
+      removes.push(place);
+    }
+  }
+  return { binds: binds.filter(({ column }) => !isOwn(column)), removes: removes.filter((name) => !isOwn(name)) };
+}

@@ -1,0 +1,71 @@
+# Finish a migration
+
+This page says how the second part of a migration works, and what it cannot do yet. You need an app whose migrations are in a
+database already ([Your first route](./your-first-route.md) shows how).
+
+## Why there are two parts
+
+While you bring out a new release, servers of the old one still run. So a change of your data comes in two parts:
+
+1. `migrate expand` adds what is new. Both releases work with the database.
+2. `migrate contract` finishes the migration, once no server of the old release runs any more. New rules become binding, and what
+   you took out of the app is removed.
+
+After the second part, **no older release can use this database.** If you may want to go back to the old release, wait with it.
+
+## See what is open
+
+```sh
+npx fw-dev migrate contract --try
+```
+
+This only looks, and changes nothing. For each migration that is not finished, it shows:
+
+- which fields become required or unique
+- how many records are still empty and will be filled
+- what is removed for good
+- what stands in its way at this moment
+
+## Finish it
+
+```sh
+npx fw-dev migrate contract
+```
+
+The command shows the same, and then asks for the name of the database, such as `desk@db.example.com:5432`. Type it as it stands
+there. `yes` is not enough, so that nobody finishes a migration in the wrong database.
+
+In a script nobody can type. There, give the name with `--target`:
+
+```sh
+npx fw-dev migrate contract --target=desk@db.example.com:5432
+```
+
+A variable, a file or text through a pipe never counts as a yes.
+
+If several migrations are open, the oldest goes first. The command stops at the first one that has to wait, and says why.
+
+## If it says no
+
+Nothing was changed then, and the old release can go on.
+
+| Code                           | What it means                                    | What to do                                                                       |
+| ------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `migration.still_in_use`       | A server of an older release still runs          | Stop it. One that was killed counts for a minute more                            |
+| `migration.too_early`          | The first part is less than 24 hours old         | Wait until the time that it names                                                |
+| `migration.records_left`       | Some records break a new rule                    | Correct the records that it names, and start again                               |
+| `migration.unsupported_change` | This version of the framework cannot do it yet   | Leave the migration as it is. The app works, but the new rule is not binding yet |
+| `cli.wrong_target`             | The name is not that of the database of this app | Look which database the settings of the app name                                 |
+| `cli.missing_value`            | Nobody typed the name, and `--target` is missing | Run it in a terminal, or add `--target`                                          |
+| `cli.busy`                     | Another run is changing the database             | Wait until it has ended                                                          |
+
+If the command was killed, start it again.
+
+If an old server crashed, the command first watches for a minute whether it comes back. It says nothing during that time.
+
+## What does not work yet
+
+- **Making a rule binding,** such as a field that becomes required.
+- **Removing** a field or a collection from the database.
+
+Both give `migration.unsupported_change`. A migration that contains one of them stays open, and every later one waits behind it.

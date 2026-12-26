@@ -19,6 +19,11 @@ export interface TestDatabase {
   renewStatistics(table: string): Promise<void>;
   /** How the server would run a statement that a session of this workspace may send. As text, and different on each. */
   planOf(workspaceId: string, statement: Compilable<unknown>): Promise<string>;
+  /**
+   * Sends a statement as it is, past every check of a session, and gives its rows. For what no code may do, such as making a
+   * migration older.
+   */
+  send(statement: string): Promise<Answer["rows"]>;
 }
 
 const statements = {
@@ -171,6 +176,7 @@ export async function makeTestDatabase(
       const rows = await run(own, [{ sql: `EXPLAIN ${sql}`, parameters }]);
       return rows.map((row) => Object.values(row).join(" ")).join("\n");
     },
+    send: (statement) => run(own, [statement]),
   };
 }
 
