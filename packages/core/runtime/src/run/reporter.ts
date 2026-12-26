@@ -167,7 +167,11 @@ function signFailureInWords(code: string): string {
   return inWords({ code: "database.sign_failed", message, where: ['settings["core"]'], fix });
 }
 
-const nightEvents = { months: "database.few_months", old_keys: "database.old_keys_kept" } as const;
+const nightEvents = {
+  months: "database.few_months",
+  old_keys: "database.old_keys_kept",
+  old_trash: "database.old_trash_kept",
+} as const;
 const nightFixes: Readonly<Record<NightProblem["reason"], string>> = {
   held: "look which program holds a table for so long, such as a backup, and let it run at another time or in pieces.",
   not_allowed: 'the account of the app lacks a right. Run "migrate expand": it gives the rights that are missing.',
@@ -175,10 +179,11 @@ const nightFixes: Readonly<Record<NightProblem["reason"], string>> = {
 };
 function nightProblemInWords({ work, reason, code, months }: NightProblem): string {
   const ahead = months === undefined ? "" : ` It has ${months} months ahead.`;
-  const message =
-    work === "months"
-      ? `No more months could be made for the history of the app: ${code}.${ahead}`
-      : `Old repeat keys, with the answers saved for them, could not be deleted: ${code}.`;
+  const message = {
+    months: `No more months could be made for the history of the app: ${code}.${ahead}`,
+    old_keys: `Old repeat keys, with the answers saved for them, could not be deleted: ${code}.`,
+    old_trash: `What was deleted more than 30 days ago could not be removed from the trash: ${code}.`,
+  }[work];
   const fix = `${nightFixes[reason]} The app goes on, and tries again each hour.`;
   return inWords({ code: nightEvents[work], message, where: ['settings["core"]'], fix });
 }

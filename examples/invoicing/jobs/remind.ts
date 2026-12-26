@@ -19,7 +19,7 @@ export const sendReminder = job("invoice.sendReminder", {
  * The invoice remembers its reminder, and that is saved together with the job of the letter. So each has one, whatever crashes.
  * A job that writes calls no other server, so the letter is a job of its own.
  */
-export const remind = job("invoice.remind", {
+export const markReminded = job("invoice.markReminded", {
   input,
   runsAs: "mailer",
   writes: ["invoice.remindedAt"],
@@ -38,7 +38,7 @@ export const remindOfLate = every("day at 08:00", "invoice.remindOfLate", {
   async run({ data, later }) {
     const isLate = { status: "open", due: lte(today(-7)), remindedAt: empty() };
     for await (const { id } of data.invoice.each({ where: isLate })) {
-      later(remind, { invoice: id });
+      later(markReminded, { invoice: id });
     }
   },
 });

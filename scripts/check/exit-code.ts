@@ -26,11 +26,14 @@ import { isCode } from "./source.ts";
 const root = join(import.meta.dirname, "../..");
 const person = ["-c", "user.name=Ada", "-c", "user.email=ada@example.invalid", "-c", "commit.gpgsign=false"];
 
-/** Leaves out the test files, except the smallest of each package, of scripts/ and of tests/: `layout` wants one in each. */
+/** Leaves out the test files, except the smallest of each package, of each example, of scripts/ and of tests/: `check` wants one in each. */
 function withFewTests(files: string[]): string[] {
   const isTest = (file: string) => file.endsWith(".test.ts");
   const size = (file: string) => statSync(join(root, file)).size;
-  const places = Object.groupBy(files.filter(isTest), (file) => /^(?:packages\/[^/]+\/)?[^/]+/u.exec(file)?.[0] ?? "");
+  const places = Object.groupBy(
+    files.filter(isTest),
+    (file) => /^(?:packages\/[^/]+\/|examples\/)?[^/]+/u.exec(file)?.[0] ?? "",
+  );
   const kept = Object.values(places).map((tests = []) => tests.toSorted((a, b) => size(a) - size(b))[0]);
   return files.filter((file) => !isTest(file) || kept.includes(file));
 }

@@ -1,7 +1,7 @@
 // Gives the account of the app the rights that it needs, table by table (RFC 19 rules 52 to 55, 62 and 63).
 import type { Engine } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
-import { isFoldTableName, literal, quoted } from "../tables/tables.ts";
+import { isFoldTableName, isLinkTableName, literal, quoted } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import type { Query } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
@@ -19,8 +19,10 @@ const [read, add, change, remove] = ["SELECT", "INSERT", "UPDATE", "DELETE"] as 
 type Right = typeof read | typeof add | typeof change | typeof remove;
 
 const all = [read, add, change, remove];
+/** A link is there or not. Nothing in it can change. */
+const ofLinks = [read, add, remove];
 
-/** Every table of the framework stands here, but for those of folded forms, so that a new one gets no right that nobody thought of. */
+/** Every table of the framework stands here, but for those of folded forms and of links, so that a new one gets no right that nobody thought of. */
 const own: ReadonlyMap<string, readonly Right[]> = new Map([
   // Rule 52
   ...[
@@ -50,9 +52,16 @@ const own: ReadonlyMap<string, readonly Right[]> = new Map([
   ["sys_workspace", [read, add, change]],
 ]);
 
+const rightsByForm = (table: string) => {
+  if (isLinkTableName(table)) {
+    return ofLinks;
+  }
+  return table.startsWith("sys_") && !isFoldTableName(table) ? undefined : all;
+};
+
 /** A collection gives all four, and so does the table with its folded forms. No collection has a name with this beginning. */
 export function rightsIn(table: string): readonly Right[] {
-  const rights = own.get(table) ?? (table.startsWith("sys_") && !isFoldTableName(table) ? undefined : all);
+  const rights = own.get(table) ?? rightsByForm(table);
   if (rights === undefined) {
     throw new TypeError(`Say in rights.ts what the account of the app may do in the table ${table}.`);
   }

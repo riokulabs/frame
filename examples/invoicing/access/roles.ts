@@ -3,6 +3,8 @@ import { allow, defineRole, except } from "@unpublished/sdk";
 /** Does the invoices, and sees everything. */
 export const accountant = defineRole("accountant", {
   grants: [
+    // Whoever changed an invoice has a name in its history.
+    allow("core.member.read", { fields: ["name"] }),
     allow("customer.read"),
     allow("customer.create"),
     allow("customer.update"),
@@ -49,7 +51,7 @@ export const mailer = defineRole("mailer", {
     allow("invoice.read", { fields: ["project", "total", "due", "status", "remindedAt"] }),
     allow("project.read", { fields: ["name", "customer"] }),
     allow("customer.read", { fields: ["email"] }),
-    allow("invoice.remind"),
+    allow("invoice.markReminded"),
     allow("invoice.update", { fields: ["remindedAt"] }),
   ],
 });

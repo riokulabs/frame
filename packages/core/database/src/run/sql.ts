@@ -115,8 +115,12 @@ const columnsAs = (engine: Engine, alias: string, names: readonly string[]) =>
   names.map((name) => `${alias}.${quoted(engine, name)}`);
 const equal = (engine: Engine, [a, b]: readonly [string, string], pairs: readonly (readonly [string, string])[]) =>
   pairs.map(([one, other]) => `${a}.${quoted(engine, one)} = ${b}.${quoted(engine, other)}`).join(" AND ");
-const recordsOf = (engine: Engine, { name }: Table) =>
-  `SELECT ${columnsAs(engine, "r", both).join(", ")} FROM ${quoted(engine, name)} AS r`;
+/** A link has no ID, so there it is the record that has the link. */
+const recordsOf = (engine: Engine, { name, links }: Table) => {
+  const asId = `${columnsAs(engine, "r", ["record"]).join("")} AS ${quoted(engine, "id")}`;
+  const [workspace, id] = columnsAs(engine, "r", both);
+  return `SELECT ${workspace}, ${links === undefined ? id : asId} FROM ${quoted(engine, name)} AS r`;
+};
 
 /** The workspace and ID of each record that has nothing there. */
 export const findEmpty = (engine: Engine, table: Table, { name }: Column): string =>

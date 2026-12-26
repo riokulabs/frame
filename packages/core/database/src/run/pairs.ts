@@ -12,10 +12,12 @@ export interface Pair {
   readonly next?: Table;
   readonly during: readonly Column[];
   readonly passing: readonly Key[]; // indexes that only stand until contracting
-  /** The columns from before whose plugin was disabled, so that they had no foreign key. */
+  /** The columns from before that had no foreign key, because a plugin was disabled. */
   readonly wasHidden: ReadonlySet<string>;
   /** Whether it holds the folded forms of another one, and nothing that a person wrote (RFC 28). */
   readonly isFolded: boolean;
+  /** Only of a table with links: their field. */
+  readonly links?: Ref;
 }
 /** A new relation needs an index for its foreign key, and its unique one comes only while contracting. */
 export function notYetUnique(before: Stored): (collection: Collection) => Collection {
@@ -41,6 +43,8 @@ export function pairsOf(
     const from = old.find((one) => one.name === name);
     const to = next.find((one) => one.name === name);
     const hidden = from?.columns.filter((column) => isColumnHidden(before, from, column)) ?? [];
+    const links = (from ?? to)?.links;
+    const wasHidden = links === undefined || hidden.length === 0 ? hidden : (from?.columns ?? []);
     const left = from && to ? from.columns.filter((column) => !has(to, column)).map((one) => leftOver(from, one)) : [];
     return {
       collection,
@@ -52,8 +56,9 @@ export function pairsOf(
         middle.find((one) => one.name === name),
         to,
       ),
-      wasHidden: new Set(hidden.map((column) => column.name)),
+      wasHidden: new Set(wasHidden.map((column) => column.name)),
       isFolded: (from ?? to)?.folds !== undefined,
+      ...(links && { links }),
     };
   });
 }

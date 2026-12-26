@@ -29,6 +29,7 @@ function entriesIn(mode: string) {
   reporter.signFailure("database.unavailable");
   reporter.nightProblem({ work: "months", reason: "held", code: "database.failed", months: 2 });
   reporter.nightProblem({ work: "old_keys", reason: "not_allowed", code: "database.failed" });
+  reporter.nightProblem({ work: "old_trash", reason: "other", code: "database.failed" });
   reporter.slowClock(700.4);
   reporter.manyConnections({ together: 110, allowed: 97 });
   reporter.damagedKey("019b0000-0000-7000-8000-0000000000aa");
@@ -59,6 +60,10 @@ const all = [
   {
     ...{ level: "warn", event: "database.old_keys_kept", release: "1" },
     ...{ values: { reason: "not_allowed" }, error: { code: "database.failed", at: "not known" } },
+  },
+  {
+    ...{ level: "warn", event: "database.old_trash_kept", release: "1" },
+    ...{ values: { reason: "other" }, error: { code: "database.failed", at: "not known" } },
   },
   { level: "warn", event: "database.slow_clock", release: "1", values: { duration_ms: 700 } },
   {

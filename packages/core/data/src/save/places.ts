@@ -24,7 +24,7 @@ export function collectionIn({ collections, core }: Model, name: string): Collec
     return found;
   }
   if (core.some((one) => one.name === name)) {
-    throw new TypeError(`Only the actions of the core change ${name}, and reading it comes later.`);
+    throw new TypeError(`Only the actions of the core change ${name}.`);
   }
   const names = collections.map((one) => one.name).join(", ");
   throw new TypeError(`There is no such collection. These are the collections: ${names}.`);
@@ -34,10 +34,8 @@ export function collectionIn({ collections, core }: Model, name: string): Collec
  * For a part of an action. A member is open only to `core.member.update`, and only when the request itself named it: no
  * hook, no `calls` and no code gets here (RFC 50 rule 13).
  */
-export function changeableIn(model: Model, name: string, part: { readonly name: string; readonly asked: boolean }) {
-  const isOwn = part.asked && part.name === `${name}.update`;
-  return (isOwn ? model.core.find((one) => one.name === name) : undefined) ?? collectionIn(model, name);
-}
+export const isChangeableIn = (model: Model, name: string, part: { readonly name: string; readonly asked: boolean }) =>
+  !model.core.some((one) => one.name === name) || (part.asked && part.name === `${name}.update`);
 
 export function tableIn(tables: readonly Table[], { owner, id }: Pick<Collection, "owner" | "id">): Table {
   const table = tables.find(({ collection }) => collection.owner === owner && collection.id === id);

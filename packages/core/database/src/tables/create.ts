@@ -61,11 +61,13 @@ export function columnText(engine: Engine, { name, type, required, default: valu
 /**
  * PostgreSQL sorts empty values last, and uses an index for a sorted list only if both say the same. So each field says
  * it, also a required one: the index still fits when the field may be empty one day (rule 16). Of the columns of the
- * framework, those that may be empty say it.
+ * framework, those that may be empty say it. A link is never empty.
  */
-export function createIndex(engine: Engine, { name, columns }: Table, key: Key, kind = "INDEX"): string {
+export function createIndex(engine: Engine, { name, columns, links }: Table, key: Key, kind = "INDEX"): string {
   const emptyFirst = new Set(
-    columns.filter(({ field, required }) => field !== undefined || !required).map((column) => column.name),
+    columns
+      .filter(({ field, required }) => (field !== undefined && links === undefined) || !required)
+      .map((column) => column.name),
   );
   const parts = key.columns.map(
     (column) => quoted(engine, column) + (engine === "postgres" && emptyFirst.has(column) ? " NULLS FIRST" : ""),

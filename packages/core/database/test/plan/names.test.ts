@@ -10,6 +10,10 @@ const relation = (id: string, name: string): Field => ({
   ...{ ...app(id), name, type: "relation", target: { owner: "core", id: "col_member" }, global: false },
   ...{ onDelete: "restrict", required: false, unique: false },
 });
+const several = (id: string, name: string): Field => ({
+  ...{ ...app(id), name, type: "relation", many: true, target: { owner: "core", id: "col_member" }, global: false },
+  onDelete: "restrict",
+});
 const ticketOf = (...fields: Field[]) => collection(app("col_ticket"), "ticket", fields);
 const past = (...migrations: Collection[][]) => ({
   finished: migrations.map((collections, index) => ({
@@ -45,6 +49,12 @@ const entryProblem = (name: string) => ({
 
 /** [what happens, the finished migrations, the new model, what is wrong] */
 const cases: [string, Collection[][], Collection[], object[]][] = [
+  [
+    "a field with several links takes the name of a removed one, whose links are in the table of this name",
+    [[ticketOf(several("fld_old", "devices"))]],
+    [ticketOf(several("fld_new", "devices"))],
+    [problem("ticket: fields: devices", "The name devices belonged to the field fld_old of ticket before.")],
+  ],
   ["the first migration", [], [ticketOf(subject)], []],
   ["a new field with a new name", [[ticketOf(subject)]], [ticketOf(subject, text("fld_b", "body"))], []],
   [
