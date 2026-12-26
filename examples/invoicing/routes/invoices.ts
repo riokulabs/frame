@@ -1,6 +1,5 @@
 import { date, extend, id, reply, route } from "@unpublished/sdk";
 import { billLater } from "../jobs/bill-later.ts";
-import { remind } from "../jobs/remind.ts";
 import { paymentPages } from "../services/payment-pages.ts";
 import { pricing } from "../services/pricing.ts";
 
@@ -38,10 +37,8 @@ export const send = route("POST /invoices/:invoice/send", {
   writes: ["invoice"],
   calls: ["invoice.send"],
   runsAs: "billing",
-  async handle({ params, data, later }) {
+  async handle({ params, data }) {
     await data.invoice.send(params.invoice);
-    // Saved with the change, or not at all.
-    later(remind, { invoice: params.invoice }, { after: "30 days" });
   },
 });
 

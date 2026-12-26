@@ -60,10 +60,17 @@
         },
         {
           "action": "pay",
+          "event": "paid",
           "from": ["open"],
           "to": "paid"
         }
       ]
+    },
+    {
+      "id": "fld_invoice_reminded_at",
+      "name": "remindedAt",
+      "type": "datetime",
+      "personal": false
     }
   ]
 }

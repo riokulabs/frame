@@ -1,61 +1,63 @@
-// The reminder for an invoice that nobody has paid, thirty days after it was sent.
+// The letter that asks for the money of an invoice, seven days after it was due.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fake } from "@unpublished/testing";
-import { mailing } from "../services/mailing.ts";
-import { harborIn, openInvoicing } from "./invoicing-app.ts";
+import { codeOf, harborIn, mailbox, openInvoicing, tellPaid } from "./invoicing-app.ts";
 
-const sent: { readonly to: string; readonly text: string }[] = [];
-let isDown = false;
-const app = await openInvoicing({
-  fakes: [
-    fake(mailing, {
-      async send({ to, text }) {
-        if (isDown) {
-          throw new Error("Nobody answers.");
-        }
-        sent.push({ to, text });
-      },
-    }),
-  ],
-});
-const letter = { to: "port@example.com", text: "The invoice for Harbor is still open: 120.0000 EUR." };
-
-test("only an open invoice gets one, not a moment too early, and only once", async () => {
-  const company = await app.workspace();
-  const { accountant, draft } = await harborIn(company);
-  const [open, paid] = [await draft(), await draft("50.00")];
-  for (const invoice of [open, paid]) {
-    assert.equal((await accountant.post(`/invoices/${invoice}/send`)).status, 204);
-  }
-  const { version } = await accountant.get("invoice", paid);
-  await company.system.run("invoice.pay", { id: paid, version });
-  assert.deepEqual([await app.settle(), sent], [[], []]);
-  app.clock.set("2026-02-04T08:59:59.999Z");
-  assert.deepEqual([await app.settle(), sent], [[], []]);
-  app.clock.set("2026-02-04T09:00:00.000Z");
+const { fake, box, opened } = mailbox();
+const app = await openInvoicing({ fakes: [fake] });
+/** What was sent once it is this time. The clock is that of the whole app, so each test goes on where the last one ended. */
+async function at(time: string) {
+  app.clock.set(time);
   assert.deepEqual(await app.settle(), []);
-  assert.deepEqual([sent.splice(0), app.clock.now], [[letter], "2026-02-04T09:00:00.000Z"]);
-  assert.deepEqual([await app.settle({ after: "300 days" }), sent], [[], []]);
+  return opened()
+    .map(({ to, text }) => `${to}: ${text}`)
+    .toSorted();
+}
+const letter = (amount: string, to = "port@example.com") => `${to}: Please pay the invoice for Harbor: ${amount} EUR.`;
+
+test("each invoice that is open seven days after it was due has one letter, in its own company, also if it is late by more", async () => {
+  const [acme, birch] = [await app.workspace(), await app.workspace()];
+  const [harbor, bridge] = [await harborIn(acme), await harborIn(birch, "bridge@example.com")];
+  const paid = await harbor.sent("10.00", "2026-01-01");
+  await harbor.sent("20.00", "2026-01-01");
+  await harbor.draft("30.00", "EUR", "2026-01-01");
+  await harbor.sent("40.00", "2026-01-02");
+  await bridge.sent("50.00", "2026-01-01");
+  await tellPaid(acme, "evt_1", paid);
+  await at("2026-01-05T10:00:00Z"); // The receipt.
+
+  assert.deepEqual(await at("2026-01-07T08:00:00Z"), []);
+  assert.deepEqual(await at("2026-01-08T07:59:59Z"), []);
+  assert.deepEqual(await at("2026-01-08T08:00:00Z"), [letter("50.0000", "bridge@example.com"), letter("20.0000")]);
+  assert.deepEqual(await at("2026-01-08T23:00:00Z"), []);
+  await harbor.sent("60.00", "2025-12-01");
+  // No server ran for three mornings.
+  assert.deepEqual(await at("2026-01-12T12:00:00Z"), [letter("40.0000"), letter("60.0000")]);
+  assert.deepEqual(await at("2026-02-12T08:00:00Z"), []);
 });
 
-test("while the other side is down it waits, and then the letter goes", async () => {
+test("whoever pays while nobody takes our mail is not reminded any more", async () => {
   const company = await app.workspace();
-  const { accountant, draft } = await harborIn(company);
-  await accountant.post(`/invoices/${await draft()}/send`);
-  isDown = true;
-  const [waiting, ...others] = await app.settle({ after: "30 days" });
-  assert.deepEqual(others, []);
-  const { id, error, ...told } = waiting ?? assert.fail("The letter went.");
-  assert.deepEqual(told, {
-    job: "invoice.remind",
-    workspace: company.id,
-    state: "waiting",
-    tries: 1,
-    code: "job.failed",
-  });
-  assert.ok(id && error instanceof Error && error.message === "Nobody answers.");
-  isDown = false;
-  assert.deepEqual([await app.settle(), sent], [[], []]);
-  assert.deepEqual([await app.settle({ after: "5 seconds" }), sent.splice(0)], [[], [letter]]);
+  const { sent } = await harborIn(company);
+  const invoice = await sent("20.00", "2025-12-01");
+  box.isDown = true;
+  const waiting = await app.settle({ after: "1 day" });
+  assert.deepEqual(
+    waiting.map(({ job, state }) => [job, state]),
+    [["invoice.sendReminder", "waiting"]],
+  );
+  await tellPaid(company, "evt_1", invoice);
+  box.isDown = false;
+  const thanks = "port@example.com: Thank you for paying the invoice for Harbor: 20.0000 EUR.";
+  assert.deepEqual(await at("2026-02-14T12:00:00Z"), [thanks]);
+});
+
+test("nobody can say by hand that there was a reminder", async () => {
+  const { accountant, project, draft } = await harborIn(await app.workspace());
+  const remindedAt = "2026-01-05T09:00:00Z";
+  const change = { headers: { "if-match": '"1"' }, body: { remindedAt } };
+  const changed = await accountant.patch(`/api/v1/invoices/${await draft()}`, change);
+  assert.deepEqual(await codeOf(changed), [403, "access.field_denied"]);
+  const body = { project, total: { amount: "1.00", currency: "EUR" }, due: "2026-02-01", remindedAt };
+  assert.deepEqual(await codeOf(await accountant.post("/api/v1/invoices", { body })), [403, "access.field_denied"]);
 });

@@ -15,7 +15,6 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **A field cannot point to several records.** Until it can, a book with two authors needs a third collection, `authorship`, with a relation to `book` and one to `author`: one record for each author of a book.
 - **A field that you add or make `unique` later.** `migrate plan` refuses it with "not possible yet" ([issue 269](https://github.com/riokulabs/frame/issues/269)). In a new collection it works.
 - **`takes`,** for a collection whose records each take something, such as a room. The check refuses it with "not possible yet".
-- **A transition with an `event`.** The check accepts it, but in an app that runs, the action fails and nothing is saved. Leave `event` out for now.
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
 **Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples: that is `@unpublished/sdk`. The code of
@@ -209,6 +208,7 @@ Three kinds of field are new:
 - **`enum`** is one of a few values.
 - **`relation`** points to a record of another collection. `restrict` means that a customer with tickets cannot be deleted.
 - **`state`** is a status. It has the states, and the **transitions**: the only ways from one to another. A closed ticket is `locked`, so nobody edits it by accident. To close one, there has to be a `resolution`.
+  A transition can also name an `event`, such as `"event": "closed"`. Then `on("ticket.closed", …)` in your code starts a job each time.
   The `category` tells what a state means, whatever its name is: `new`, `active`, `waiting`, `done` or `canceled`.
 
 These are the types that you need most often:
