@@ -90,11 +90,11 @@ for (const engine of engines) {
   test(`${engine}: RFC 43 rule 23: no function touches a job that is over or parked`, async (t) => {
     const { add, rows, store } = await prepareJobs(t, engine);
     // With a token, which none of them has: so it is the state that keeps them.
-    await add(["done", "failed", "parked"].map((state, index) => ({ number: index + 1, state, token, at: -500 })));
+    await add(["failed", "parked"].map((state, index) => ({ number: index + 1, state, token, at: -500 })));
     const before = await rows();
     assert.equal(await store.nextWorkspace(start), undefined);
     assert.deepEqual([await store.take(acme, 4), await store.wakeDue(), await store.takeBack()], [[], 0, []]);
-    for (const id of [1, 2, 3].map(idOf)) {
+    for (const id of [1, 2].map(idOf)) {
       const job = { workspaceId: acme, id, token };
       assert.deepEqual(await store.keep([job]), [job]);
       const ends = [
@@ -113,7 +113,7 @@ for (const engine of engines) {
   test(`${engine}: RFC 43: each statement uses the index that it names`, { skip: engine !== "mariadb" }, async (t) => {
     const { ask, add, pool } = await prepareJobs(t, engine);
     await add(
-      ["waiting", "later", "running", "waiting", "done"].flatMap((state, kind) =>
+      ["waiting", "later", "running", "waiting", "failed"].flatMap((state, kind) =>
         Array.from({ length: 200 }, (_, index) => {
           const number = index * 5 + kind;
           return { number, state, token, at: -5, workspace: idOf(900_000 + (number % 50)), lost: number % 3 };
@@ -143,6 +143,7 @@ for (const engine of engines) {
       used.filter(([text]) => text?.startsWith(kind)).map(([, key, all]) => `${key} ${all}`);
     const [byWorkspace, byTime] = ["sys_ix_sys_job_a83f449941 some", "sys_ix_sys_job_10bc115a05 some"];
     assert.deepEqual(names("SELECT"), [byWorkspace, byWorkspace, byTime, byTime, "PRIMARY some"]);
-    assert.deepEqual(names("UPDATE"), Array(6).fill("PRIMARY some"));
+    assert.deepEqual(names("UPDATE"), Array(5).fill("PRIMARY some"));
+    assert.deepEqual(names("DELETE"), ["PRIMARY some"]);
   });
 }

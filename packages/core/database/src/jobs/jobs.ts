@@ -21,10 +21,12 @@ export interface JobStore {
   take(workspaceId: string, most: number): Promise<readonly TakenJob[]>;
   /** From now on they are ours for 60 seconds again. Gives those that are ours no longer: stop them. */
   keep(jobs: readonly HeldJob[]): Promise<readonly HeldJob[]>;
-  /** Its code came to the end. This and the next two give `false` if the job is ours no longer: nothing was written. */
+  /** Its code came to the end, so the row goes. This and the next three give `false` if the job is ours no longer: nothing was written. */
   done(job: HeldJob): Promise<boolean>;
   /** The try failed, and the next one is due after this time. */
   again(job: HeldJob, code: string, afterMs: number): Promise<boolean>;
+  /** Due again after this time, and this was no try. */
+  putBack(job: HeldJob, afterMs: number): Promise<boolean>;
   /** Nobody tries it again. */
   fail(job: HeldJob, code: string): Promise<boolean>;
   /** Jobs whose time has come are waiting now, at most 500. Call it again until it gives fewer. */
@@ -52,6 +54,10 @@ export function jobStoreOf(database: Database): JobStore {
     async again(job, code, afterMs) {
       checkCount(afterMs, 0);
       return end(job, { state: "later", code, afterMs });
+    },
+    async putBack(job, afterMs) {
+      checkCount(afterMs, 0);
+      return end(job, { state: "back", afterMs });
     },
     fail: (job, code) => end(job, { state: "failed", code }),
     wakeDue: () => inAll("transaction", wakeDue),
