@@ -168,6 +168,10 @@ function contextFor(given: GivenContext, { state, running, failed, linkTo }: Own
       refuseLate(state, running);
       return given.find(question);
     },
+    async history(collection, id, options) {
+      refuseLate(state, running);
+      return given.history(collection, id, options);
+    },
     linkTo,
     failureOf: (error) => failureIn(given, error),
     failed,

@@ -105,6 +105,13 @@ export async function read(at: string, sent: Sent = {}) {
       checkRelations(question, String(question.from));
       return sent.page ?? page;
     },
+    history: async (collection: string, one: string, options: Record<string, unknown>) => {
+      asked.push({ collection, id: one, ...options });
+      if (sent.throws !== undefined) {
+        throw sent.throws;
+      }
+      return sent.page;
+    },
     linkTo: (parts: readonly string[], query: string) => `/w/acme/api/v1/${parts.join("/")}?${query}`,
     failureOf: (error: unknown) => (error instanceof Refused ? error.failure : undefined),
     failed: (failure: Failure) => ({ status: 499, headers: { "X-Failed": "yes" }, body: JSON.stringify(failure) }),

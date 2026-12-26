@@ -60,6 +60,7 @@ const table = (name: string, at: string): [address: string, methods: Record<stri
     { GET: `one of ${name} for ${id}`, PATCH: `${name}.update for ${id}`, DELETE: `${name}.delete for ${id}` },
     "PATCH, DELETE, GET, HEAD",
   ],
+  [`${at}/${id}/.history`, { GET: `history of ${name} for ${id}` }, "GET, HEAD"],
   [`${at}/${id}/close`, { POST: `${name}.close for ${id}` }, "POST"],
   [`${at}/import`, { POST: `${name}.import` }, "POST"],
   [`${at}/.try`, { POST: `${name}.create, dry run` }, "POST"],
@@ -166,6 +167,7 @@ test("RFC 50 rule 14: the members can be read at /core/members, and nothing else
     }
   }
   assert.ok(offers.includes("core.member.read"));
+  assert.deepEqual(find("GET", parts(`/core/members/${id}/.history`)), refused.unknown);
 
   const closed = openWith(["core.member.read"]);
   assert.equal(closed.offers.includes("core.member.read"), false);
@@ -207,6 +209,7 @@ test("RFC 37 rule 6: what is off has no address, also not for a dry run, and All
     assert.deepEqual(at(method, "/csat/answers/.query"), refused.noRecord);
     assert.deepEqual(at(method, "/csat/answers/.totals"), refused.noRecord);
   }
+  assert.deepEqual(at("GET", `/csat/answers/${id}/.history`), refused.unknown);
   assert.deepEqual(offers, [
     ...["ticket.delete", "ticket.close"],
     ...["csat.answer.create", "csat.answer.update", "csat.answer.delete", "csat.answer.close", "csat.answer.import"],
@@ -261,7 +264,13 @@ test("RFC 37 rule 2: the parts of a collection's address begin with the key of i
 
 test("the plugin names each address that it answers, with what stands behind it", () => {
   const described = { actions: [action("ticket.delete", "id")], collections: [collection("ticket", "tickets")] };
-  const read = ["GET /tickets", "QUERY /tickets", "POST /tickets/.query", "GET /tickets/{id}"];
+  const read = [
+    "GET /tickets",
+    "QUERY /tickets",
+    "POST /tickets/.query",
+    "GET /tickets/{id}",
+    "GET /tickets/{id}/.history",
+  ];
   const named = (address: string, offers: string) => ({ address: address.replace(" ", " /api/v1"), offers });
   const all = [named("DELETE /tickets/{id}", "ticket.delete"), ...read.map((address) => named(address, "ticket.read"))];
   const about = describe({ ...described, settings: { off: [] } });

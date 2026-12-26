@@ -16,8 +16,8 @@ type Method = "GET" | "QUERY" | "POST" | "PATCH" | "DELETE";
 
 export type Leads =
   | { readonly to: "action"; readonly action: CatalogAction; readonly dryRun: boolean }
-  /** `list` is a simple question, `query` is any, and `one` is one record. */
-  | { readonly to: "list" | "query" | "totals" | "one"; readonly collection: DescribedCollection }
+  /** `list` is a simple question, `query` is any, `one` is one record, and `history` what happened to it. */
+  | { readonly to: "list" | "query" | "totals" | "one" | "history"; readonly collection: DescribedCollection }
   | { readonly to: "document"; readonly name: string };
 
 export interface Address {
@@ -95,12 +95,16 @@ function readAddresses(collection: DescribedCollection): Placed[] {
     placed("QUERY", [...parts, ".totals"], { to: "totals", collection }),
     placed("POST", [...parts, ".totals"], { to: "totals", collection }),
     placed("GET", [...parts, null], { to: "one", collection }),
+    // What happened to a member is for those who may see their roles and tokens, and nobody can say yet who that is.
+    ...(collection.owner === "core"
+      ? []
+      : [placed("GET", [...parts, null, ".history"], { to: "history", collection })]),
   ];
 }
 
 /** The others are not built yet. A dry run must never become a real one. */
 export const isAnswered = ({ leads }: Address): boolean =>
-  leads.to === "action" ? !leads.dryRun : ["list", "query", "one"].includes(leads.to);
+  leads.to === "action" ? !leads.dryRun : ["list", "query", "one", "history"].includes(leads.to);
 
 const keyOf = (parts: readonly Part[]) => JSON.stringify(parts);
 const withoutId = (path: readonly string[], place: number) =>

@@ -14,6 +14,8 @@ This page is for whoever writes that other program. It uses `curl`, which sends 
 - **Deleting a record.** Only this help desk cannot do it. An app of your own answers `DELETE /tickets/<ID>` with 200 and `{ "id": "…" }`.
 - **Counting, sorting, the next page, and related records.** This help desk answers 500. An app of your own can do all four, and it also sorts by a text, such as `subject`.
 
+- **What happened to a record.** This help desk keeps no history. An app of your own answers `GET /tickets/<ID>/.history`: `entries` has the changes with the newest first, each with `at`, `action`, `by` and the old and new value of each field. It takes `limit`, up to 100, and `before`. If there is more, the header `Link` has the address of the next page. [The page about roles](who-may-do-what.md#what-a-record-was-before) says who may read it.
+
 ## Before you begin
 
 You need a clone of the framework, installed and built, as in [Describe your data](./describe-your-data.md#before-you-begin). The commands are for the shell of Linux and macOS. In the folder `frame`:

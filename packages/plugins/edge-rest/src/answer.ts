@@ -3,6 +3,7 @@ import type { CatalogAction, Described, EdgeAnswer, EdgeContext, EdgeRequest } f
 import { type Addresses, addressesOf, isAnswered, partsOf } from "./address.ts";
 import { invalid, type Read, readBody } from "./body.ts";
 import { answerHeaders, readKey, readVersion } from "./headers.ts";
+import { readHistory } from "./history.ts";
 import { readDocument, readList, readOne } from "./read.ts";
 
 type Values = Readonly<Record<string, unknown>>;
@@ -49,6 +50,9 @@ export async function answer(ctx: EdgeContext, request: EdgeRequest): Promise<Ed
   }
   if (leads.to === "one" && id !== undefined) {
     return { ...(await readOne(ctx, request, leads.collection, id)), route };
+  }
+  if (leads.to === "history" && id !== undefined) {
+    return { ...(await readHistory(ctx, request, leads.collection, id, isClosed)), route };
   }
   return ctx.failed({ code: "request.unknown_address" });
 }
