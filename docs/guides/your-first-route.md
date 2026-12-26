@@ -146,7 +146,7 @@ The second route belongs to a product that sends invoices. `create` makes an app
 cd ..
 npx fw-dev create invoices --engine=postgres
 cd invoices
-rm schema/ticket.json actions/report.ts migrations/*.json
+rm schema/ticket.json actions/report.ts tests/report.test.ts migrations/*.json
 ```
 
 `create` prints the commands that come next. This page has them too, in the order in which you need them here. With `--engine=mariadb`, all of it works the same.

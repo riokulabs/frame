@@ -1,6 +1,7 @@
 // Finds the database server for a test (RFC 33 rules 1, 6 and 9). The file holds passwords, so an error names only the
 // file, the setup and the setting.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { readJson, safeText, safeValue } from "@unpublished/contracts";
 import type { DatabaseOptions } from "@unpublished/database";
 import { isObject } from "../promises/promises.ts";
@@ -17,7 +18,7 @@ export interface TestSetup {
   /** The certificate as text. Without it nothing is encrypted, so the server has to be on this computer. */
   readonly ca?: string;
 }
-/** The file that `APP_TEST_SETUPS_FILE` names. */
+/** The file that `APP_TEST_SETUPS_FILE` names, or `.env.tests.json` in the folder of the app. */
 export type TestSetups = readonly TestSetup[];
 
 const maximumDepth = 5;
@@ -81,6 +82,14 @@ function readSetups(file: string): readonly TestSetup[] {
 const optionsOf = ({ database: name, password, ca, ...server }: TestSetup): DatabaseOptions => ({
   ...{ ...server, name, password: { reveal: () => password }, tls: ca === undefined ? false : { ca } },
 });
+
+/** With the list of the app itself, which `create` made, unless the variable names one. For the processes of the kit too. */
+export function withOwnSetups(folder: string, environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const own = join(folder, ".env.tests.json");
+  return (environment["APP_TEST_SETUPS_FILE"] ?? "") === "" && existsSync(own)
+    ? { ...environment, APP_TEST_SETUPS_FILE: own }
+    : environment;
+}
 
 /** In the order of the list. Without a file there is none. */
 export const allSetups = ({ APP_TEST_SETUPS_FILE: file = "" }: NodeJS.ProcessEnv): readonly DatabaseOptions[] =>

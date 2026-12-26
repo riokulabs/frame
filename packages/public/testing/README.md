@@ -115,7 +115,10 @@ console.log(showTestReport(report));
 
 ## Name a database server
 
-Write a file with a list of servers, outside the repository, because it holds passwords:
+An app that `create` made has this already: `.env.tests.json` in its folder names the server of `compose.yaml`, and Git ignores it. So
+`npm test` works as soon as the database runs.
+
+For any other server, write a file with a list, outside the repository, because it holds passwords:
 
 ```json
 [{ "engine": "postgres", "host": "127.0.0.1", "port": 5432, "database": "tests", "user": "tests", "password": "..." }]
@@ -123,7 +126,7 @@ Write a file with a list of servers, outside the repository, because it holds pa
 
 | Variable               | What it says                                                 |
 | ---------------------- | ------------------------------------------------------------ |
-| `APP_TEST_SETUPS_FILE` | The path of this file                                        |
+| `APP_TEST_SETUPS_FILE` | The path of this file. It wins over `.env.tests.json`        |
 | `APP_TEST_SETUP`       | The place in the list, counted from 1. Without it, the first |
 
 The database that it names has to be empty, and the user may create databases. A server on another computer needs a `ca`, its
