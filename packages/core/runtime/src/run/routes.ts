@@ -444,8 +444,10 @@ interface ReadingFor {
   /** Nobody on an open route. */
   readonly asker: Asker | undefined;
 }
-/** What these may read, in one workspace. */
-/** `through` decides what the code hears if the database does not answer. Whoever sent a request hears that of `reached`. */
+/**
+ * What these may read, in one workspace. `through` decides what the code hears if the database does not answer. Whoever
+ * sent a request hears that of `reached`.
+ */
 export function readingAs(
   { workspaceId, bearers, asker }: ReadingFor,
   records: RequestRecords,

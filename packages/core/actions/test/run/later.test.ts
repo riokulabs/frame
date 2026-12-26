@@ -180,7 +180,7 @@ test("(S) for whom a record is looked up: whoever asks, never the role of the co
     knownJob("csat.survey.tell", ofNote(), { owner: "csat" }),
   ];
   const enqueue = (one: typeof robot) => (ctx: ActionContext) => ctx.later(one.definition, { note: id });
-  const calling = actionOf("note.outer", (ctx) => ctx.run("note.odd", {}), { calls: ["note.odd"], runsAs: "robot" });
+  const calling = actionOf("note.outer", (ctx) => ctx.run("note.odd", {}), { calls: ["note.odd"], runsAs: "writer" });
   const guest = { kind: "system", role: "guest" } as const;
   const nobody = { more: { principalsOf: async () => [{ kind: "system", roles: ["guest", "writer"] }] as const } };
   const [person, role, plugin] = [["ana"], ["robot"], ["csat.system"]];

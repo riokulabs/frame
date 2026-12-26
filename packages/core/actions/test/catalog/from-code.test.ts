@@ -269,7 +269,7 @@ test("S-022.2 the text of a problem says what is expected, and does not show the
       ["calls[0] has a wrong form.", "write a text."],
       [
         '["a\\nFix: x"] is unknown.',
-        "take it out, or write one of these: name, summary, input, output, risk, run, writes, calls, emits, later, rounds, runsAs.",
+        "take it out, or write one of these: name, summary, input, output, risk, run, writes, calls, emits, rounds, runsAs.",
       ],
     ],
   );

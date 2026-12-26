@@ -174,6 +174,25 @@ interface Definition {
   readonly at: (entry: keyof ReturnType<typeof formsFor>) => ReturnType<typeof inside>;
 }
 
+/** What an ID can say in an action, and not in every job. */
+function refuseSettings(
+  report: Report,
+  input: ReturnType<typeof readFields>,
+  isOfApp: boolean,
+  hasRole: boolean,
+): void {
+  for (const { place, field } of input.values()) {
+    if (field.settings["asRole"] === true && !(isOfApp && hasRole)) {
+      const what = "is only for a job of the app with runsAs, because only there the app chose the role";
+      const at = inside(place, "asRole", ["collection", "target", "asRole"]);
+      report.refuse(at, what, `take asRole out${isOfApp ? ", or write runsAs" : ""}`);
+    }
+    if (field.settings["target"] === true) {
+      report.refuse(place, "is a target, and a job has none", "write id(…) in place of target(…)");
+    }
+  }
+}
+
 /** Gives the job if none of its entries has a mistake. Otherwise the report has them all. */
 function readEntries(model: Model, author: Author, { definition, name, report, at, place }: Definition) {
   const good = readObject(report, place, definition, formsFor(author.owner));
@@ -185,15 +204,7 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
   if (typeof runsAs === "string") {
     checkRole({ author, input, report, runsAs }, at("runsAs"));
   }
-  if (runsAs === undefined || author.owner !== "app") {
-    for (const { place: field } of [...input.values()].filter((one) => one.field.settings["asRole"] === true)) {
-      const what = "has asRole, and only a job of the app with runsAs has a role that the app chose for it";
-      report.refuse(field, what, `take asRole out${author.owner === "app" ? ", or write runsAs" : ""}`);
-    }
-  }
-  for (const { place: field } of [...input.values()].filter((one) => one.field.settings["target"] === true)) {
-    report.refuse(field, "is a target, and a job has none", "write id(…) in place of target(…)");
-  }
+  refuseSettings(report, input, author.owner === "app", runsAs !== undefined);
   if (tries !== undefined && seconds !== undefined) {
     report.refuse(at("tryFor"), 'stands beside "tries"', "keep one of them");
   }

@@ -107,8 +107,8 @@ test("(S) a job with a role of its own takes an ID, and asRole only if the app c
     },
   );
   assert.deepEqual(problemsOf(outcome), [
-    ["job.invalid_definition", "jobs/a.ts: ticket.c: input.ticket"],
-    ["job.invalid_definition", "mail (mail): mail.note.sort: input.ticket"],
+    ["job.invalid_definition", "jobs/a.ts: ticket.c: input.ticket.asRole"],
+    ["job.invalid_definition", "mail (mail): mail.note.sort: input.ticket.asRole"],
   ]);
 
   const taken = await prepare(

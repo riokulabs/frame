@@ -5,6 +5,7 @@ import {
   type Actions,
   type CatalogAction,
   type CatalogField,
+  type Checked,
   type Json,
   safeText,
   safeValue,
@@ -13,8 +14,10 @@ import {
 import type { NamedRecord, NewJob, Save } from "@unpublished/data";
 import { inputChecker } from "../input/input.ts";
 import { withAmounts } from "./amounts.ts";
+import { failure } from "./answer.ts";
 import type { ActionReport } from "./make-runner.ts";
 import { bearersOf, namesIn, readBy } from "./names.ts";
+import { Ended, type World } from "./perform.ts";
 
 /** What the runner has to know of each job, by its name. */
 export type JobInputs = ReadonlyMap<string, EnqueuedJob>;
@@ -54,11 +57,10 @@ const mostBytes = 16_384;
 const mostSeconds = 31_622_400; // 366 days
 
 /** Finds a job by the object that code hands over. Its name says nothing: anybody can write an object with any name. */
-export type FindJob = (definition: unknown) => (EnqueuedJob & { readonly name: string }) | undefined;
+type KnownJob = EnqueuedJob & { readonly name: string };
+export type FindJob = (definition: unknown) => KnownJob | undefined;
 export function jobFinder(jobs: JobInputs): FindJob {
-  const known = new Map<unknown, ReturnType<FindJob>>(
-    [...jobs].map(([name, job]) => [job.definition, { ...job, name }]),
-  );
+  const known = new Map<unknown, KnownJob>([...jobs].map(([name, job]) => [job.definition, { ...job, name }]));
   return (definition) => known.get(definition);
 }
 
@@ -110,34 +112,45 @@ export function enqueuedBy(
         throw new NotEnqueued("job.needs_role", text);
       }
       const after = secondsIn(options, job);
-      const checked = checkJob(known.name, given);
-      if (!checked.ok) {
-        const faults = checked.code === "input.invalid" ? checked.faults : [];
-        const texts = faults.map(({ field, message }) => (field === undefined ? message : `${field}: ${message}`));
-        throw new TypeError(`The job ${job} gets a wrong input. ${texts.join(" ")}`);
-      }
-      const input = JSON.stringify(checked.values);
-      if (Buffer.byteLength(input) > mostBytes) {
-        throw new RangeError(`The input of the job ${job} has more than ${mostBytes} bytes as JSON. Give it an ID.`);
-      }
+      const { values, input } = checkedInput(checkJob, known, given);
       if (jobs.length === mostJobs) {
         throw new RangeError(`One action enqueues ${mostJobs} jobs at most, together with the actions that it calls.`);
       }
-      jobs.push({ name: known.name, input: JSON.parse(input) as Json, after, asker, request });
+      jobs.push({ name: known.name, input, after, asker, request });
       if (jobHasRole(known)) {
-        const names = namesIn(known, checked.values);
-        // Never with the `runsAs` of the code: it could hand on what is hidden from whoever asks. A plugin gets only
-        // records that the app has opened to it as well.
-        const readers = by.owner === "app" ? asking : bearersOf({ heldTo: `${by.owner}.system` }, asking);
-        for (const [index, record] of readBy(names, known, readers).entries()) {
-          named.push({ record, job: known.name, place: names[index]?.place ?? "", by });
-        }
+        named.push(...recordsIn(by, known, values, asking));
       }
     },
   };
 }
 
-function knownFor(by: Author, findJob: FindJob, definition: unknown): NonNullable<ReturnType<FindJob>> {
+function checkedInput(checkJob: Actions["checkInput"], { name }: KnownJob, given: unknown) {
+  const job = safeValue(name);
+  const checked = checkJob(name, given);
+  if (!checked.ok) {
+    const faults = checked.code === "input.invalid" ? checked.faults : [];
+    const texts = faults.map(({ field, message }) => (field === undefined ? message : `${field}: ${message}`));
+    throw new TypeError(`The job ${job} gets a wrong input. ${texts.join(" ")}`);
+  }
+  const input = JSON.stringify(checked.values);
+  if (Buffer.byteLength(input) > mostBytes) {
+    throw new RangeError(`The input of the job ${job} has more than ${mostBytes} bytes as JSON. Give it an ID.`);
+  }
+  return { values: checked.values, input: JSON.parse(input) as Json };
+}
+
+/** Of a job that has a role of its own. */
+function recordsIn(by: Author, job: KnownJob, values: Checked["values"], asking: readonly Principal[]): ToLookUp[] {
+  const names = namesIn(job, values);
+  // Never with the `runsAs` of the code: it could hand on what is hidden from whoever asks. A plugin gets only records
+  // that the app has opened to it as well.
+  const readers = by.owner === "app" ? asking : bearersOf({ heldTo: `${by.owner}.system` }, asking);
+  return readBy(names, job, readers).map((record, index) => ({
+    ...{ record, job: job.name, place: names[index]?.place ?? "", by },
+  }));
+}
+
+function knownFor(by: Author, findJob: FindJob, definition: unknown): KnownJob {
   const known = findJob(definition);
   if (known === undefined) {
     const what =
@@ -156,26 +169,28 @@ function knownFor(by: Author, findJob: FindJob, definition: unknown): NonNullabl
 const keyOf = ({ collection, id, readers }: NamedRecord) => JSON.stringify([collection, id, readers]);
 
 /**
- * What is hidden from those who have to be allowed to read it. `found` are the records that the request itself named, and
- * that were there for their readers when the action began. They are not looked up again: whoever closes something can lose
- * sight of it by that, and the job that tells others of it still has to run.
+ * Ends the action if one of these records is hidden from those who have to be allowed to read it. `found` are the records
+ * that the request itself named, and that were there for their readers when the action began. They are not looked up again:
+ * whoever closes something can lose sight of it by that, and the job that tells others of it still has to run.
  */
-export async function hiddenFromJobs(
+export async function refuseHidden(
+  { report }: Pick<World, "report">,
   save: Pick<Save, "missing">,
   named: readonly ToLookUp[],
   found: readonly NamedRecord[],
-): Promise<readonly ToLookUp[]> {
+): Promise<void> {
   const known = new Set(found.map(keyOf));
   const others = named.filter(({ record }) => !known.has(keyOf(record)));
-  if (others.length === 0) {
-    return [];
+  const [first] = others.length === 0 ? [] : await save.missing(others.map(({ record }) => record));
+  const hidden = first === undefined ? undefined : others[first];
+  if (hidden !== undefined) {
+    report({ action: hidden.by.name, error: new Error("data.not_found"), known: causeOfHidden(hidden) });
+    throw new Ended(failure("data.not_found"));
   }
-  const places = new Set(await save.missing(others.map(({ record }) => record)));
-  return others.filter((_, index) => places.has(index));
 }
 
 /** For the report. The caller hears nothing of it, because they did not send the input of the job. */
-export function causeOfHidden({ by, job, place }: ToLookUp): NonNullable<ActionReport["known"]> {
+function causeOfHidden({ by, job, place }: ToLookUp): NonNullable<ActionReport["known"]> {
   const asRole = "or write asRole: true at this field, if the job may have the record all the same";
   return {
     what: `gave the job ${safeText(job)} a record in ${safeText(place)} that whoever asked may not read, or that is not there`,
