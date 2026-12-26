@@ -103,16 +103,27 @@ export async function runNamedAgain(
   );
   let [started, others] = [0, 0];
   for (const row of rows) {
-    const [latest] = (found.get(row.workspaceId) ?? [])
-      .flatMap(({ due, ...run }) => (due === undefined ? [] : [{ ...run, due }]))
-      .toSorted((one, other) => other.due.dueLast - one.due.dueLast);
-    if (latest !== undefined) {
-      const answer = await startOne(table, row, latest, start);
-      started += answer === "started" ? 1 : 0;
-      others += answer === "other" ? 1 : 0;
-    }
+    const some = await startIn(table, row, found.get(row.workspaceId) ?? [], start);
+    started += some.started;
+    others += some.others;
   }
   return { started, others, last };
+}
+
+/**
+ * In one company. A plain job can have the name of work that was at fixed times before, and each of them starts. Of the runs, only
+ * the one for the latest times does.
+ */
+async function startIn(table: Table, row: ScheduleRow, jobs: readonly Found[], start: Start) {
+  let started = 0;
+  for (const { due, ...job } of jobs) {
+    started += due === undefined && (await start(job)) ? 1 : 0;
+  }
+  const [latest] = jobs
+    .flatMap(({ due, ...run }) => (due === undefined ? [] : [{ ...run, due }]))
+    .toSorted((one, other) => other.due.dueLast - one.due.dueLast);
+  const answer = latest && (await startOne(table, row, latest, start));
+  return { started: started + (answer === "started" ? 1 : 0), others: answer === "other" ? 1 : 0 };
 }
 
 /** Whether this is the name of work at fixed times, now or until lately. */

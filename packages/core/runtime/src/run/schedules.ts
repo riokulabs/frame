@@ -42,8 +42,8 @@ export function scheduleWork(
     plan,
     signs,
   }: { readonly database: Database; readonly plan: Plan; readonly signs: { readonly steadyMs: number } },
+  store: ScheduleStore = scheduleStoreOf(database),
 ): ScheduleWork {
-  const store: ScheduleStore = scheduleStoreOf(database);
   const runs = runsOf(app, plan);
   return {
     hasAny: plan.schedules.length > 0,
