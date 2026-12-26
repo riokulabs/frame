@@ -94,6 +94,19 @@ for (const engine of engines) {
     }
   });
 
+  test(`${engine}: a question that another process asks meanwhile is no transaction left open`, async (t) => {
+    const setup = await emptyDatabase(t, engine);
+    const { name, remove } = await makeTestDatabase(setup);
+    const other = await openPool({ ...setup, name });
+    const wait = { postgres: "pg_sleep(0.5)", mariadb: "sleep(0.5)" };
+    await work(other, ["SELECT 1"]); // So it is connected, and asks at once.
+    const asked = other.use(({ query }) => query(`SELECT made_at, ${wait[engine]} AS waited FROM sys_test`, []));
+    const [{ count }] = await Promise.all([asked, remove()]);
+    assert.equal(count, 1);
+    assert.equal(await exists(setup, name), false);
+    await other.close(AbortSignal.timeout(2000));
+  });
+
   test(`${engine}: an account that may not end the connections of others gets an error in time`, async (t) => {
     const setup = await emptyDatabase(t, engine);
     const admin = await openPool(setup);
