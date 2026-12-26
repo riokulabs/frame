@@ -101,16 +101,22 @@ export async function startDatabase(t: TestContext, app: string): Promise<void> 
   const settings = await settingsOf(app);
   const { APP__CORE__DATABASE_NAME: name = "", APP__CORE__DATABASE_PORT: port } = settings;
   const { DATABASE_APP_PASSWORD = "", DATABASE_MIGRATION_PASSWORD = "" } = settings;
+  const { DATABASE_TESTS_NAME = "", DATABASE_TESTS_PASSWORD = "" } = settings;
   const drop = {
-    postgres: `DROP DATABASE IF EXISTS ${name} WITH (FORCE);\nDROP ROLE IF EXISTS app;\nDROP ROLE IF EXISTS migrations;`,
-    mariadb: `DROP DATABASE IF EXISTS ${name};\nDROP USER IF EXISTS app@'%', migrations@'%';`,
+    postgres: `DROP DATABASE IF EXISTS ${name} WITH (FORCE);\nDROP DATABASE IF EXISTS ${DATABASE_TESTS_NAME} WITH (FORCE);
+DROP ROLE IF EXISTS app;\nDROP ROLE IF EXISTS migrations;\nDROP ROLE IF EXISTS tests;`,
+    mariadb: `DROP DATABASE IF EXISTS ${name};\nDROP DATABASE IF EXISTS ${DATABASE_TESTS_NAME};
+DROP USER IF EXISTS app@'%', migrations@'%', tests@'%';`,
   }[engine];
   t.after(() => inServer(asAdministrator(drop)));
-  const passwords = { DATABASE_APP_PASSWORD, DATABASE_MIGRATION_PASSWORD };
-  await inServer(await readFile(join(app, "database-accounts.sh"), "utf8"), { DATABASE_NAME: name, ...passwords });
+  await inServer(await readFile(join(app, "database-accounts.sh"), "utf8"), {
+    ...{ DATABASE_NAME: name, DATABASE_APP_PASSWORD, DATABASE_MIGRATION_PASSWORD },
+    ...{ DATABASE_TESTS_NAME, DATABASE_TESTS_PASSWORD },
+  });
 
-  const line = createServer((client) => {
-    const real = connect(testSetup.port, "127.0.0.1");
+  // Without `noDelay`, a call to MariaDB waits 40 milliseconds for TCP, and the kit makes thousands.
+  const line = createServer({ noDelay: true }, (client) => {
+    const real = connect({ port: testSetup.port, host: "127.0.0.1", noDelay: true });
     client.on("error", () => {}).on("close", () => real.destroy());
     real.on("error", () => {}).on("close", () => client.destroy());
     client.pipe(real).pipe(client);
@@ -131,3 +137,13 @@ SELECT rolsuper, rolcreatedb, rolcreaterole, has_schema_privilege('app', 'public
       }[engine],
     ),
   );
+
+/** What the server says to the account for tests when it wants to read a ticket of the app. */
+export async function ticketsForTests(app: string): Promise<string> {
+  const { DATABASE_TESTS_PASSWORD = "", APP__CORE__DATABASE_NAME: name = "" } = await settingsOf(app);
+  const ask = {
+    postgres: `PGPASSWORD="$DATABASE_TESTS_PASSWORD" psql --host=127.0.0.1 --username=tests --dbname=${name} --command='SELECT * FROM ticket'`,
+    mariadb: `MYSQL_PWD="$DATABASE_TESTS_PASSWORD" mariadb --host=127.0.0.1 --user=tests --execute='SELECT * FROM ${name}.ticket'`,
+  }[engine];
+  return inServer(`${ask} 2>&1 || true`, { DATABASE_TESTS_PASSWORD });
+}

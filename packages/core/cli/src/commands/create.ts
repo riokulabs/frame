@@ -60,6 +60,7 @@ const nextSteps = (folder: string): Step[] => [
       request("/api/v1/tickets", '{ "subject": "The door does not close" }', '--header "Origin: $APP" '),
     ],
   },
+  { say: "Test the action of the example, in a database of its own:", commands: ["npm test"] },
 ];
 
 const invalid = (where: string, message: string, fix: string): CliProblem => ({

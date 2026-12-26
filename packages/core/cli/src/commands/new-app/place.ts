@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { shownPath } from "@unpublished/kernel";
 import type { CliProblem } from "../../answer.ts";
 import { ownerOf, upwards } from "../../nearest.ts";
-import type { NewFile } from "./files.ts";
+import type { NewFile } from "./environment.ts";
 
 /** While it is there, `create` has not ended. */
 const mark = ".creating";

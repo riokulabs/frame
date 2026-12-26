@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { inspect } from "node:util";
-import { chosenSetup } from "../../src/app/setups.ts";
+import { chosenSetup, withOwnSetups } from "../../src/app/setups.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "setups-"));
 after(() => rmSync(folder, { recursive: true }));
@@ -53,6 +53,17 @@ test("RFC 33 rule 6: without a setup the code is test.no_setup", () => {
     assert.equal(refusalOf(() => chosenSetup(environment)).code, "test.no_setup");
   }
   assert.equal(refusalOf(() => choose([])).code, "test.no_setup");
+});
+
+test("RFC 33 rule 1: the list of the app itself counts if the variable names none, and the variable wins", () => {
+  const app = mkdtempSync(join(folder, "app-"));
+  assert.deepEqual(withOwnSetups(app, { A: "a" }), { A: "a" });
+  const own = join(app, ".env.tests.json");
+  writeFileSync(own, JSON.stringify([postgres]));
+  assert.equal(chosenSetup(withOwnSetups(app, {})).port, 5433);
+  // What a process of the kit gets.
+  assert.deepEqual(withOwnSetups(app, { A: "a", APP_TEST_SETUPS_FILE: "" }), { A: "a", APP_TEST_SETUPS_FILE: own });
+  assert.deepEqual(withOwnSetups(app, { APP_TEST_SETUPS_FILE: file }), { APP_TEST_SETUPS_FILE: file });
 });
 
 test("RFC 33 rule 9: a place that is none is named, and the first setup is not taken in silence", () => {

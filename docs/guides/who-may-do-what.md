@@ -124,11 +124,13 @@ export const customer = defineRole("customer", {
 
 | Part     | Meaning                                                                                                                                                          |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `allow`  | One right: `<collection>.read`, or the name of an action. There is no sign for "all"                                                                             |
+| `allow`  | One right, or a list of them: `<collection>.read`, or the name of an action. There is no sign for "all"                                                          |
 | `where`  | For which records: here, those that were created (`createdBy`) by whoever asks (`principal.member`). `eq` means "is equal to". Without `where`, for every record |
 | `fields` | Which fields: a list of names, or all `except` some. Without it, all that you wrote for this collection                                                          |
 
 You did not describe `createdBy`: the framework adds it to every record.
+
+**Several rights with the same rule can stand in one list,** such as `allow(["ticket.read", "ticket.update"], { where: … })`. It means the same as one `allow` for each of them. So what stands beside the list has to fit every right in it: `fields` says nothing about deleting, and beside a list with `ticket.delete` the check refuses it. Give such a right an `allow` of its own.
 
 ```sh
 node who-may.ts

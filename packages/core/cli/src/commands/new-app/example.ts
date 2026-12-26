@@ -1,4 +1,4 @@
-// The small example of a new app: tickets, a role for them, and an action (RFC 26 rule 44).
+// The small example of a new app: tickets, a role for them, an action, and its test (RFC 26 rule 44).
 const schema = `{
   "format": 1,
   "id": "col_ticket",
@@ -44,8 +44,25 @@ export const report = defineAction("ticket.report", {
 });
 `;
 
+const actionTest = `import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+import { testApp } from "@unpublished/testing";
+
+const app = await testApp(join(import.meta.dirname, ".."));
+
+test("a ticket that cannot wait has a high priority", async () => {
+  const desk = await app.workspace();
+  const agent = await desk.member({ roles: ["${exampleRole}"] });
+  await agent.run("ticket.report", { subject: "The door does not close" });
+  const { records } = await agent.find({ from: "ticket" });
+  assert.deepEqual(records.map(({ priority }) => priority), ["high"]);
+});
+`;
+
 export const example = {
   "schema/ticket.json": schema,
   "access/roles.ts": access,
   "actions/report.ts": action,
+  "tests/report.test.ts": actionTest,
 };

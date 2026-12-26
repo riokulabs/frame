@@ -56,7 +56,7 @@ export function addToAnswers(
     }
     return async (given, { failed, signal }) => {
       const records = reading();
-      const read = readingAs(workspaceId, records.bearersOf(asker), records);
+      const read = readingAs({ workspaceId, bearers: records.bearersOf(asker), asker }, records);
       let answer = given;
       for (const extension of extensions) {
         // A refusal comes out as it was. And for whoever has left, the place of the request may be gone already.

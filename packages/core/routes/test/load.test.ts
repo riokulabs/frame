@@ -48,6 +48,7 @@ function run(definition: RouteDefinition, address: string, notes: readonly strin
   const steps: string[] = [];
   const collection = (note: string): ReadCollection => ({
     find: none,
+    each: () => assert.fail(),
     findOne: none,
     exists: none,
     count: none,
