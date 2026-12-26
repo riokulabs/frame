@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   ana,
+  askedAtOnce,
   codeOf,
   fromOutside,
   joined,
@@ -119,12 +120,8 @@ test("200 requests of two people at once: each gets only their own tickets, over
   ] as const) {
     assert.equal((await send("POST", "/api/v1/tickets", { as, body: { name } })).status, 201);
   }
-  const answers = await Promise.all(
-    Array.from({ length: 200 }, async (_, index) => {
-      const { status, json } = await send("GET", "/api/v1/tickets", { as: index % 2 === 0 ? tom : kim });
-      return [status, json.records?.map(({ name }: { name: string }) => name)];
-    }),
-  );
+  const asked = await askedAtOnce(200, (index) => send("GET", "/api/v1/tickets", { as: index % 2 === 0 ? tom : kim }));
+  const answers = asked.map(({ status, json }) => [status, json.records?.map(({ name }: { name: string }) => name)]);
   const expected = Array.from({ length: 100 }, () => [
     [200, ["of Tom", "of Tom"]],
     [200, ["of Kim"]],
