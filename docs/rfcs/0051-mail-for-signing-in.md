@@ -96,8 +96,8 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
    | `invitation`       | Whoever was invited (RFC 66 rule 22)                                              | Yes, 7 days |
    | `test`             | Whoever the command names                                                         | No          |
 
-9. A link is `core.publicUrl`, then `linkPage`, then `#` and the 43 characters, or the longer text of an invitation. What stands behind `#` is sent to no server by a browser. In development, without a `publicUrl`, it begins with `http://localhost:<port>`. Without `linkPage`, the mail has only the 43 characters and says that they are the code.
-10. Nothing from a request stands in a mail, except the address, which RFC 45 rule 6 has tested.
+9. A link is `core.publicUrl`, then `linkPage`, then `#` and the 43 characters, or the longer text of an invitation. What stands behind `#` is sent to no server by a browser. In development, without a `publicUrl`, it begins with `http://localhost:<port>`. Without `linkPage`, the mail has only what would stand behind `#`, and says that they are the code.
+10. Nothing from a request stands in a mail, except the address, which RFC 45 rule 6 has tested. That of an invitation also has the name of a member, as RFC 66 rule 23 makes it harmless.
 11. Each mail has `Auto-Submitted: auto-generated`, so that no program answers it.
 
 ### Sending

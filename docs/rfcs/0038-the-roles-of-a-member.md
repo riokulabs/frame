@@ -69,7 +69,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### The owner
 
-9. `owner` has `core.member.read`, `core.member.update` (RFC 50), `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It also has the three rights of RFC 39 rule 30, for tokens. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it.
+9. `owner` has `core.member.read`, `core.member.update` (RFC 50), `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It also has the three rights of RFC 39 rule 30, for tokens, and those of RFC 66 rule 10, for invitations. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it.
 10. A role in `access/` can have each of these rights as well.
 
 ### Giving and taking
@@ -107,7 +107,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 27. **In production, `member add` takes only a person: `--address` has to be there.** Without it, nobody could sign in as this member, so the answer is `cli.sign_in_required`, before the name, the roles or the workspace is looked at. With it, somebody who has an account becomes a member as in rule 25, also the first one and also with `owner`. The operator may do this without signing in: whoever has the password of the database could write the row anyway. All commands with `--as` stay closed there (RFC 26 rule 38).
 28. **In production, somebody without an account gets the mail for signing up.** The command writes a link of the kind `sign-up` for the address (RFC 45 rules 7 to 9) and sends the mail `sign-up` (RFC 51 rule 8), also with `core.signUp` `false`. It waits until the mail is handed over, 30 seconds at most (RFC 51 rule 14). Nobody is a member yet, and neither the roles nor the workspace are kept. The answer is `cli.sign_up_first` with exit code 3: once this person has chosen a password, the same command makes them a member.
     - **It is the ordinary link:** it counts once, for 7 days. A closed sign-up closes only the address `/.auth/sign-up` (RFC 45 rule 4). `/.auth/finish` asks whether the link counts, and not how it was made. So whoever has none still cannot sign up.
-    - **With `core.signUpRole`,** RFC 45 rule 44 holds for this link too, also if sign-up is closed: whoever opens it is a member with that role as soon as they have a password. The second run then adds the others. The words of the answer name this role, so the operator knows what the mail gives.
+    - **With `core.signUpRole`,** RFC 45 rule 44 holds for this link too: while sign-up is open, whoever opens it is a member with that role as soon as they have a password, as everybody is who signs up. The second run then adds the others. The words of the answer then name this role, so the operator knows what the mail gives. With a closed sign-up, the link gives an account and no role.
     - **The answer tells whether somebody has an account with this address,** which rule 25 hides. Here it is no secret: whoever runs this has the password of the database.
     - **The roles and the workspace are looked at before that,** so a wrong name sends no mail.
     - **The link stands in the mail alone,** and never in an answer, an error or a log. So whoever gets in has shown that the mailbox is theirs. With a link on the screen, a typing mistake would leave an account whose password somebody else could renew.
@@ -211,7 +211,7 @@ If several apply, the first counts: `access.person_only`, `access.denied`, `auth
 - **Two at the same time:** rule 4. Without it, two owners who leave at the same moment would each still see the other one.
 - **A change while a request runs:** what was checked in the transaction before the role was taken away counts as made before (S-042.4).
 - **A repeat** changes nothing (rule 17).
-- **The first person in production** is named by the operator, with a command on the server. A stranger who opens a new app first finds no way to become its owner. A wrong address gives a stranger an account, and with `core.signUpRole` that role, which may do only what everybody may. All other roles come with the second command, so the operator looks at the address once more before that. The mail names no company and no role.
+- **The first person in production** is named by the operator, with a command on the server. A stranger who opens a new app first finds no way to become its owner. A wrong address gives a stranger an account, and only while sign-up is open also the role of `core.signUpRole`, which they could have taken themselves. All other roles come with the second command, so the operator looks at the address once more before that. The mail names no company and no role.
 - **It takes away** a role, with `core.role.take`. S-074.4 wants a note of that outside the database: the IDs of the workspace and the member, the name of the role, and the time. The design of S-074 says how. Until then, a backup that is put back gives the role again, and the page for operators says so.
 - **The same grant can open other records.** "Tickets of my teams", given to somebody in Blue, opens tickets of Blue, also if the giver cannot read them. The guide says so.
 - **The error of rule 21** names rights and fields of the app. Whoever may give roles sees these names anyway. Together with `changed` of rule 17 it also tells them something about the roles of this member. That is accepted: without it, nobody would know why they were refused.
@@ -272,3 +272,4 @@ They come with a small change of their own, after this one is accepted.
 - 2026-12-24, rule 25: an active member gets the roles that they lack. With `core.signUpRole`, everybody is a member after signing up, and the command that a new app prints would have done nothing.
 - 2026-12-26, rules 25 and 27 to 29: the first person of a company in production. Until now `member add` was closed there, so nobody could have become an owner.
 - 2026-12-26, by RFC 66, rule 13: what the fresh proof is. Inviting is no longer left out.
+- 2026-12-26, by RFC 66, rules 9 and 28: three rights for invitations. With a closed sign-up, the link of the operator gives no role.
