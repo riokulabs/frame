@@ -70,6 +70,8 @@ export interface MemoryOptions {
    * what the action made can be read.
    */
   readonly there?: readonly Kept[];
+  /** Those that are deleted. */
+  readonly trash?: readonly Kept[];
   /** What each transition sets, such as `{ "task.close": { status: "closed" } }`. */
   readonly moves?: Readonly<Record<string, RecordValues>>;
   /** Whether each of these may read this record, and it is there. Without it, `there` and `shows` say so. */
@@ -215,7 +217,13 @@ function saveIn(
       const data = (name: string) => (names.includes(name) ? collectionOf(name) : notHere());
       const move: PartAccess["move"] = (collection, id, transition, values, seen) =>
         change({ collection, id, transition, values, seen });
-      return { place: 0, data, repeated: false, move };
+      const restore: PartAccess["restore"] = async (collection, id) => {
+        const [record] = (options.trash ?? []).filter((one) => one.collection === collection && one.id === id);
+        const version = (record?.version ?? 1) + 1;
+        records.push({ ...(record ?? notHere()), version });
+        return { version };
+      };
+      return { place: 0, data, repeated: false, move, restore };
     },
     load: async (named) => {
       loaded.push(...named.map(({ seen }) => seen));
@@ -293,8 +301,10 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
         kind: there?.some(({ id }) => id === record.id) ? "update" : "create",
         ...{ id: record.id, version: record.version ?? 1, after: fieldsFor(readers, record) },
       }));
-  const isThere = ({ collection, id, readers }: NamedRecord) =>
-    (there ?? []).some((one) => one.collection === collection && one.id === id && shows(readers, one));
+  const isThere = ({ collection, id, readers, deleted }: NamedRecord) =>
+    ((deleted ? options.trash : there) ?? []).some(
+      (one) => one.collection === collection && one.id === id && shows(readers, one),
+    );
   /** The names of the fields that got another value in a later version than this one (RFC 24 rule 13). */
   const changedSince = (
     readers: readonly Principal[],

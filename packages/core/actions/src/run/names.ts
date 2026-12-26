@@ -56,12 +56,21 @@ export function bearersOf(
 /** `asking` has to be allowed to read each record, or the role of the action where the definition says `asRole`. */
 export function readBy(
   names: readonly Name[],
-  action: Pick<CatalogAction, "runsAs">,
+  action: Pick<CatalogAction, "runsAs"> & Partial<Pick<CatalogAction, "source" | "restores" | "target">>,
   asking: readonly Principal[],
 ): readonly NamedRecord[] {
   const role = bearersOf(action, asking);
-  return names.map(({ collection, id, asRole }) => ({ collection, id, readers: asRole ? role : asking }));
+  const isRestoring = isRestore(action);
+  return names.map(({ field, collection, id, asRole }) => ({
+    ...{ collection, id, readers: asRole ? role : asking },
+    // It stands in the trash, so looking for it anywhere else would always say that it is not there.
+    ...(isRestoring && field === action.target && { deleted: true as const }),
+  }));
 }
+
+/** The action of the model that brings a record back. */
+export const isRestore = ({ source, restores = [] }: Partial<Pick<CatalogAction, "source" | "restores">>): boolean =>
+  source === "collection" && restores.length > 0;
 
 /** Step 5. The answer is the same for a hidden record, a deleted one, and an ID that nobody has. */
 export async function missingFrom(
