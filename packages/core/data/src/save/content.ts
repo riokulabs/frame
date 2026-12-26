@@ -1,7 +1,7 @@
 /// <reference lib="esnext.temporal" />
 // What a new record is made from, or what a change gives: the values, checked, and for a new record what stands in the
 // fields that were left out (RFC 24 rules 20, 22, 23, 26 and 57).
-import { type RecordValues, safeText } from "@unpublished/contracts";
+import { AmountError, amountFor, type RecordValues, safeText } from "@unpublished/contracts";
 import { type Collection, checkValue, entriesOf, type Field, nameIn } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 
@@ -22,8 +22,20 @@ export interface Content {
   readonly filled: readonly Filled[];
 }
 
+/** Who gives the values. */
+interface Source {
+  /** Only from code whose action declares what it writes. */
+  readonly isFromCode?: boolean;
+  /** Whether they may read this field, so that a refusal may name it. */
+  readonly isReadable?: (field: Field) => boolean;
+}
+
 /** Only the fields that were given. A value that is the default of its field is given like any other. */
-export function changeOf(collection: Collection, given: RecordValues, isFromCode = false): readonly Filled[] {
+export function changeOf(
+  collection: Collection,
+  given: RecordValues,
+  { isFromCode = false, isReadable }: Source = {},
+): readonly Filled[] {
   const entries = entriesOf(given);
   if (entries === undefined) {
     throw new DataError("input.invalid", "Expected: an object with the fields that change.");
@@ -39,7 +51,7 @@ export function changeOf(collection: Collection, given: RecordValues, isFromCode
     if (field === undefined) {
       faults.set(name, "no field with this name");
     } else if (value !== undefined && !(field.type === "relation" && isUnavailable(value))) {
-      const read = readField(field, value);
+      const read = readField(field, calculated(name, field, value, isReadable));
       if ("fault" in read) {
         faults.set(name, read.fault);
       } else {
@@ -74,7 +86,11 @@ export function refuseFaults(faults: ReadonlyMap<string, string>): void {
 }
 
 /** Names all faults at once, and shows no value. */
-export function contentOf(collection: Collection, given: RecordValues, isFromCode = false): Content {
+export function contentOf(
+  collection: Collection,
+  given: RecordValues,
+  { isFromCode = false, isReadable }: Source = {},
+): Content {
   const entries = entriesOf(given);
   if (entries === undefined) {
     throw new DataError("input.invalid", "Expected: an object with the fields of the record.");
@@ -96,7 +112,7 @@ export function contentOf(collection: Collection, given: RecordValues, isFromCod
   }
   const filled = collection.fields.map((field): Filled => {
     const name = nameIn(collection, field);
-    const read = readField(field, entries.get(name));
+    const read = readField(field, calculated(name, field, entries.get(name), isReadable));
     if ("fault" in read) {
       faults.set(name, read.fault);
     }
@@ -105,6 +121,19 @@ export function contentOf(collection: Collection, given: RecordValues, isFromCod
   refuseFaults(faults);
   refuseLater(filled, entries);
   return { filled, ...(id === undefined ? {} : { id: String(id) }) };
+}
+
+/** An amount that code has calculated, as it will stand there. The message is for the report, and the names are for whoever asked. */
+function calculated(name: string, field: Field, value: unknown, isReadable: Source["isReadable"]): unknown {
+  try {
+    return amountFor(field, value);
+  } catch (error) {
+    if (!(error instanceof AmountError)) {
+      throw error;
+    }
+    const fields = isReadable?.(field) === true ? [name] : [];
+    throw new AmountError(error.code, `${safeText(name)}: ${error.message}`, { places: error.places, fields });
+  }
 }
 
 type Read = { readonly value: unknown; readonly isGiven: boolean } | { readonly fault: string };

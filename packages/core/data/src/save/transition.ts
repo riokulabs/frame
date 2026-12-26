@@ -30,8 +30,13 @@ export function moveOf(collection: Collection, action: string): Move {
 const isIn = (refs: readonly Ref[], { owner, id }: Field) => refs.some((ref) => ref.owner === owner && ref.id === id);
 
 /** The state stands with the fields that are given, so it is compared, written and kept in the history like them. */
-export function givenBy(collection: Collection, { field, transition, needed }: Move, values: RecordValues): Filled[] {
-  const given = changeOf({ ...collection, fields: needed }, values);
+export function givenBy(
+  collection: Collection,
+  { field, transition, needed }: Move,
+  values: RecordValues,
+  isReadable: (field: Field) => boolean,
+): Filled[] {
+  const given = changeOf({ ...collection, fields: needed }, values, { isReadable });
   return [...given, { name: nameIn(collection, field), field, value: transition.to.id, isGiven: true }];
 }
 

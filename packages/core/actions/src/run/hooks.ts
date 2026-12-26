@@ -12,6 +12,7 @@ import {
 } from "@unpublished/contracts";
 import type { NamedRecord } from "@unpublished/data";
 import { isPlain } from "../plain-object.ts";
+import { withAmounts } from "./amounts.ts";
 import { refused } from "./answer.ts";
 import { readingContextFor } from "./context.ts";
 import type { Hook } from "./hook-order.ts";
@@ -256,7 +257,7 @@ function newInput(
   if (property === undefined || !("value" in property) || Reflect.ownKeys(Object(given)).length !== 1) {
     throw new TypeError(`${id} gave something else than { input }. A hook that refuses has to call refuse.`);
   }
-  const checked = actions.checkInput(name, property.value);
+  const checked = actions.checkInput(name, withAmounts(input, property.value));
   if (!checked.ok) {
     const faults = checked.code === "input.invalid" ? checked.faults : [];
     const list = faults.map(({ field, message }) => (field === undefined ? message : `${field}: ${message}`));

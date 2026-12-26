@@ -4,6 +4,7 @@ import type { Asker, Principal } from "@unpublished/access";
 import {
   type ActionContext,
   type Actions,
+  AmountError,
   type CatalogAction,
   type Checked,
   noServices,
@@ -14,6 +15,7 @@ import { DataError, type Emitted, type PartAccess } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
 import { withNames } from "../input/input.ts";
+import { saysOfAmount } from "./amounts.ts";
 import { type ActionFailure, failure, failureOfData, type OutputCheck, refused } from "./answer.ts";
 import { CallFailed, type Context, type ContextError, contextFor, Undeclared } from "./context.ts";
 import type { Hook } from "./hook-order.ts";
@@ -241,6 +243,14 @@ function failureOfContext(world: World, action: CatalogAction, { error, failure:
     }
     return new Ended(told);
   }
+  if (error instanceof AmountError) {
+    const { fields } = error;
+    // With `runsAs`, the role may read more than whoever asked.
+    return new Ended({
+      ...failed(world, action, error),
+      ...(action.runsAs === undefined && fields.length > 0 && { fields }),
+    });
+  }
   return error instanceof Undeclared ? new Ended(failed(world, action, error, "action.undeclared")) : error;
 }
 
@@ -265,5 +275,9 @@ export function failed(
   const request = String(randomInt(10 ** 11, 10 ** 12));
   const ofHook = hook === undefined ? {} : { hook };
   report({ action: name, ...ofHook, request, error });
+  if (error instanceof AmountError) {
+    const message = `${hook ?? name} ${saysOfAmount(error)}. Nothing was saved. Tell the operator the number.`;
+    return refused(error.code, message, { action: name, ...ofHook, request });
+  }
   return failure(code, code === "action.failed" ? { request } : { action: name, ...ofHook, request });
 }

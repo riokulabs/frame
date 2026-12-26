@@ -154,6 +154,10 @@ export function partsOf(value: unknown): Parts {
   return parts;
 }
 
+/** What only looks like one is none, and nothing of it runs. */
+export const isDecimal = (value: unknown): value is Decimal =>
+  typeof value === "object" && value !== null && DecimalValue.partsIn(value) !== undefined;
+
 const from = (value: DecimalInput): Decimal => fromParts(partsOf(value));
 
 /** Each value of a list. A text is refused: it would give its digits one by one. */

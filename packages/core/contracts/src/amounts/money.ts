@@ -17,10 +17,20 @@ export interface Money {
 
 export class AmountError extends Error {
   readonly code: "decimal.rounding_needed" | "money.currency_mismatch";
+  /** With `decimal.rounding_needed`: how many decimal places the field has. */
+  readonly places: number | undefined;
+  /** The field, if whoever asked may read it. */
+  readonly fields: readonly string[];
 
-  constructor(code: AmountError["code"], message: string) {
+  constructor(
+    code: AmountError["code"],
+    message: string,
+    { places, fields = [] }: { readonly places?: number | undefined; readonly fields?: readonly string[] } = {},
+  ) {
     super(message);
     this.code = code;
+    this.places = places;
+    this.fields = fields;
   }
 }
 
@@ -85,6 +95,10 @@ class MoneyValue implements Money {
 }
 Object.freeze(MoneyValue.prototype);
 Object.freeze(MoneyValue);
+
+/** What only looks like one is none, and nothing of it runs. */
+export const isMoney = (value: unknown): value is Money =>
+  typeof value === "object" && value !== null && MoneyValue.isOne(value);
 
 function checkedCurrency(currency: unknown): string {
   if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) {

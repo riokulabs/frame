@@ -11,6 +11,7 @@ import { type Change, type ChangePart, DataError, type Save } from "@unpublished
 import { splitName } from "../catalog/catalog.ts";
 import { inputChecker } from "../input/input.ts";
 import { isPlain } from "../plain-object.ts";
+import { withAmounts } from "./amounts.ts";
 
 export type { ActionAnswer, ActionFailure } from "@unpublished/contracts";
 
@@ -103,16 +104,17 @@ export function outputChecker(
 ): (action: CatalogAction, given: unknown) => OutputCheck {
   const check = inputChecker(catalog.map(({ target: _, ...action }) => ({ ...action, ...asInput(action.output) })));
   return ({ name, output }, given = {}) => {
-    if (!isPlain(given)) {
+    const values = withAmounts(output, given);
+    if (!isPlain(values)) {
       return { ok: false, wrong: ["The output is no plain object."] };
     }
-    const named = Object.keys(output).map((field) => [field, Object.getOwnPropertyDescriptor(given, field)?.value]);
+    const named = Object.keys(output).map((field) => [field, Object.getOwnPropertyDescriptor(values, field)?.value]);
     const checked = check(name, Object.fromEntries(named));
     if (checked.ok) {
       return {
         ok: true,
         values: checked.values,
-        extra: Object.keys(given).filter((key) => !Object.hasOwn(output, key)),
+        extra: Object.keys(values).filter((key) => !Object.hasOwn(output, key)),
       };
     }
     const faults = checked.code === "input.invalid" ? checked.faults : [];

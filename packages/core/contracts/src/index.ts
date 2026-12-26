@@ -53,11 +53,13 @@ export {
 } from "./actions/actions.ts";
 export {
   AmountError,
+  amountFor,
   Decimal,
   type DecimalInput,
   divideExactly,
   Money,
   type MoneyInput,
+  plainAmount,
   type Rounding,
   type RoundingRule,
   roundExactly,
