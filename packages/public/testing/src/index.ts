@@ -13,6 +13,7 @@ export {
   type TestSetups,
   type TestWorkspace,
   testApp,
+  type UnfinishedJob,
 } from "./app/app.ts";
 export { checkConformance } from "./conformance/conformance.ts";
 export { defineSamples, type Sample } from "./inputs/inputs.ts";

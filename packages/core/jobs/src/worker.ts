@@ -43,7 +43,8 @@ export interface WorkerOptions {
 const [lookEveryMs, idleEveryMs, looksUntilIdle] = [200, 1_000, 300]; // Idle after a minute.
 const [dueEveryMs, keepEveryMs] = [1_000, 15_000];
 const mostOfOneTryMs = 15 * 60_000;
-const unknownAfterMs = 60_000;
+/** A job that this release does not have waits so long before it is looked at again. */
+export const unknownAfterMs = 60_000;
 const [writeEveryMs, mostWrites] = [1_000, 60]; // After that another process has the job.
 const mostInOneStep = 500;
 

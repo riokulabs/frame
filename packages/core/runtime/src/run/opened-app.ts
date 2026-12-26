@@ -5,7 +5,16 @@ import type { Runner } from "@unpublished/actions";
 import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
 import { makeTokenStore, TokenKeyRing } from "@unpublished/data";
-import { type Database, keyOf, newIdAt, openDatabase, tokenKeysOf } from "@unpublished/database";
+import {
+  type Database,
+  jobStoreOf,
+  keyOf,
+  newIdAt,
+  openDatabase,
+  type Session,
+  tokenKeysOf,
+} from "@unpublished/database";
+import { runDueJobs, type UnfinishedJob } from "@unpublished/jobs";
 import { routeKind, signedHeaders } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { type AppParts, type OpenOptions, partsOn, type RunningServices, servicesOf, tablesFor } from "../open/open.ts";
@@ -44,6 +53,11 @@ export interface OpenApp {
       readonly isSigned?: boolean;
     },
   ): Promise<Response>;
+  /**
+   * Runs every job that is due, in all workspaces, one after another. In a running app the worker does it. Here none runs by
+   * itself, and what is due goes by `now` of the options.
+   */
+  settle(limitMs: number): Promise<readonly UnfinishedJob[]>;
   /** Lets every request that runs end, and then closes the database. A later request throws at once. */
   close(): Promise<void>;
 }
@@ -59,23 +73,41 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
   try {
     const failed = (name: string, error: ShownError) => options.report({ action: `The singleton ${name}`, error });
     const services = servicesOf(app, { outsideRequests, failed }, options.fakes);
-    const parts = partsOn(database, app, tables, { ...options, services });
-    return closing({ ...parts, services }, database, app, options);
+    const timed = options.now === undefined ? database : atTime(database, options.now);
+    const parts = partsOn(timed, app, tables, { ...options, services });
+    return closing({ ...parts, services }, { database, timed }, app, options);
   } catch (error) {
     await database.close();
     throw error;
   }
 }
 
+/** Jobs are due by the time of a session. So in a test it is that of its clock, which stands still. */
+function atTime(database: Database, now: () => Date): Database {
+  const inTime = (session: Session): Session => ({ ...session, now: async () => now().toISOString() });
+  return {
+    ...database,
+    read: (workspaceId, run, options) => database.read(workspaceId, (session) => run(inTime(session)), options),
+    transaction: (workspaceId, run, options) =>
+      database.transaction(workspaceId, (session) => run(inTime(session)), options),
+  };
+}
+
+interface Databases {
+  readonly database: Database;
+  /** The same, whose sessions go by the clock of the options. */
+  readonly timed: Database;
+}
+
 /** A request asks the database several times, so the database has to stay open until the request ends. */
 function closing(
   { runner, data, finder, services }: AppParts & { readonly services: RunningServices },
-  database: Database,
+  { database, timed }: Databases,
   app: PreparedApp,
   options: OpenOptions,
 ): OpenApp {
   const { now, newIds, principalsOf } = options;
-  const addresses = addressesOf(app, database, services, options);
+  const addresses = addressesOf(app, { database, timed }, services, options);
   const running = new Set<Promise<unknown>>();
   let closed: Promise<void> | undefined;
   async function run<T>(begin: () => Promise<T>): Promise<T> {
@@ -122,6 +154,7 @@ function closing(
         return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC" });
       }),
     fetch: (request, by) => run(() => addresses.fetch(request, by)),
+    settle: (limitMs) => run(() => addresses.settle(limitMs)),
     close() {
       closed ??= closeAll();
       return closed;
@@ -136,7 +169,7 @@ interface SignedIn {
   readonly member: string;
   readonly workspaceId: string;
 }
-interface Addresses extends Pick<OpenApp, "fetch"> {
+interface Addresses extends Pick<OpenApp, "fetch" | "settle"> {
   signIn(who: SignedIn): void;
   close(): Promise<void>;
 }
@@ -148,7 +181,12 @@ interface Addresses extends Pick<OpenApp, "fetch"> {
  * Who asks stands only in the memory of this function. A running app never comes here, so there the same request is one
  * with a token that nobody knows.
  */
-function addressesOf(app: PreparedApp, database: Database, services: RunningServices, options: OpenOptions): Addresses {
+function addressesOf(
+  app: PreparedApp,
+  { database, timed }: Databases,
+  services: RunningServices,
+  options: OpenOptions,
+): Addresses {
   const { now = () => new Date(), newIds, markKeys = [] } = options;
   const signIns = new Map<string, SignedIn>();
   const secrets = new Map<string, string>(); // By the ID of the member.
@@ -174,7 +212,7 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
     if (known !== undefined) {
       return known;
     }
-    const open = { ...onlyCompany(workspaceId), database, clock, markKeys, tokenKeys, tokens };
+    const open = { ...onlyCompany(workspaceId), database: timed, clock, markKeys, tokenKeys, tokens };
     const made = serve(app, open, reporterFor(options), {
       ...{ services, countedAt, inDevelopment: false },
       ...(newIds && { newIds }),
@@ -208,6 +246,14 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
       const { server } = await serverFor(workspaceId);
       return server.fetch(new Request(request, { headers }), { address: from });
     },
+    settle: (limitMs) =>
+      runDueJobs({
+        ...{ store: jobStoreOf(database, now), jobs: app.jobs, limitMs },
+        async run(job, signal, begins) {
+          const { runJob } = await serverFor(job.workspaceId);
+          await runJob?.(job, signal, begins);
+        },
+      }),
     async close() {
       for (const { server, end } of servers.values()) {
         await server.stop("now");

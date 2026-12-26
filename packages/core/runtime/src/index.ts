@@ -39,5 +39,6 @@ export {
   type RunOptions,
   runApp,
   runningInWords,
+  type UnfinishedJob,
 } from "./run/run.ts";
 export { writeTypes } from "./write-types.ts";

@@ -30,10 +30,12 @@ export class MemoryJobs implements JobStore {
   /** How often anybody looked for a job. */
   looks = 0;
   #tokens = 0;
+  #made = 0;
 
   add(workspaceId: string, count = 1, name = "ticket.confirm"): void {
     for (let left = count; left > 0; left -= 1) {
-      const id = `${workspaceId}-${this.rows.length + 1}`;
+      this.#made += 1;
+      const id = `${workspaceId}-${this.#made}`;
       this.rows.push({ workspaceId, id, name, firstDue: this.now, state: "waiting", at: this.now, try: 0, lost: 0 });
     }
   }

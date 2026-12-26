@@ -7,12 +7,15 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after } from "node:test";
 import {
+  type Duration,
   type Fake,
   isSingleton,
   type ServiceDefinition,
   type ServiceFake,
   type SingletonDefinition,
   type SingletonFake,
+  safeValue,
+  secondsOf,
 } from "@unpublished/contracts";
 import { roleStore } from "@unpublished/data";
 import {
@@ -25,7 +28,14 @@ import {
   removeOldTestDatabases,
 } from "@unpublished/database";
 import { inWords, warningInWords } from "@unpublished/kernel";
-import { type AppReport, openApp, type PreparedApp, prepareApp, readModel } from "@unpublished/runtime";
+import {
+  type AppReport,
+  openApp,
+  type PreparedApp,
+  prepareApp,
+  readModel,
+  type UnfinishedJob,
+} from "@unpublished/runtime";
 import { closeNetwork } from "../guard/guard.ts";
 import { type TestWorkspace, workspaceIn } from "./client.ts";
 import { type TestClock, testClock } from "./clock.ts";
@@ -38,6 +48,12 @@ export interface TestApp {
   readonly clock: TestClock;
   /** A new one. Each test takes its own. */
   workspace(): Promise<TestWorkspace>;
+  /**
+   * Runs every job that is due, in all workspaces, one after another. In a test none runs by itself. `after`, such as "2 hours",
+   * moves the clock first. Gives those that were tried and did not come to their end, so nothing went wrong if the list is
+   * empty.
+   */
+  settle(options?: { readonly after?: Duration }): Promise<readonly UnfinishedJob[]>;
   /** Removes the database. It also happens when the tests of the file are over. */
   close(): Promise<void>;
 }
@@ -196,6 +212,17 @@ export interface World extends TestApp {
   numbered(number: number): TestWorkspace;
 }
 
+/** As long as a request of a test may take. */
+const longestJobMs = 10_000;
+
+function milliseconds(time: Duration): number {
+  const seconds = secondsOf(time);
+  if (seconds === undefined) {
+    throw new TypeError(`settle cannot move the clock by ${safeValue(time)}. Expected: a time such as "2 hours".`);
+  }
+  return seconds * 1_000;
+}
+
 async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly Fake[]): Promise<World> {
   const made = await makeTestDatabase(setup, [], process.env["APP_TEST_RUN"]);
   try {
@@ -223,6 +250,12 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
         return workspaceIn(ids.workspace(), reached); // Until `create` of `control-plane` is there (rule 13).
       },
       numbered: (number) => workspaceIn(ids.workspace(number), reached),
+      async settle({ after: time } = {}) {
+        if (time !== undefined) {
+          clock.set(new Date(Date.parse(clock.now) + milliseconds(time)).toISOString());
+        }
+        return open.settle(longestJobMs);
+      },
       close() {
         closed ??= seen
           .keep()
@@ -256,8 +289,8 @@ const afterAll = AsyncResource.bind(after);
  * programs and workers stay possible.
  */
 export async function testApp(folder: string, options: TestAppOptions = {}): Promise<TestApp> {
-  const { clock, workspace, close } = await openWorld(folder, options);
-  const app: TestApp = { clock, workspace, close };
+  const { clock, workspace, settle, close } = await openWorld(folder, options);
+  const app: TestApp = { clock, workspace, settle, close };
   if (opened.push(app) === 1) {
     afterAll(async () => {
       await Promise.all(opened.map((one) => one.close()));

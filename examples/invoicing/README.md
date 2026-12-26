@@ -7,7 +7,7 @@ A small service that somebody sells to many companies. Each company has customer
 - **You cannot install the framework.** Its packages are not published, so this runs only inside a clone of this repository. The names `@unpublished/…` and `fw-dev` will change.
 - **This example runs with one company.** An app can serve many, and the [guide for many companies](../../docs/guides/many-companies.md#what-changes-in-an-app-that-you-have) says what you change here for that. In the tests there are several already, and no address shows one of them anything of another.
 - **Work can be billed twice.** An invoice is always for all the times of a project, also for those that an earlier one had. A time that names its invoice comes next.
-- **No mail and no reminders.** Work that happens later comes as a part of its own.
+- **The letters go nowhere.** `services/mailing.ts` names a company that does not exist. Put the one that sends your mail in its place.
 
 ## What is in which file
 
@@ -21,6 +21,8 @@ A small service that somebody sells to many companies. Each company has customer
 | `routes/exports.ts`                    | A file, and one rule for everything below `/exports/`                                                                                                         | A controller with `StreamableFile`, a guard and a throttler                                 |
 | `services/pricing.ts`                  | Code that several routes use                                                                                                                                  | A provider                                                                                  |
 | `services/payment-pages.ts`            | A client that is made once for the whole app, with its secret                                                                                                 | A provider with `useFactory` and the config module                                          |
+| `services/mailing.ts`                  | A program of somebody else that the app calls                                                                                                                 | A provider with `HttpService`                                                               |
+| `jobs/remind.ts`                       | Work that happens later, and again after an error                                                                                                             | A processor of BullMQ, with Redis                                                           |
 | `migrations/`                          | How the tables change. A command writes them                                                                                                                  | Migrations of the ORM                                                                       |
 | `tests/*.test.ts`                      | Tests on a real database. A member of a test calls an address, with `ana.get("/…")`                                                                           | The testing module, with Supertest                                                          |
 | `app.config.json`, `plugins.lock.json` | The plugins of the app, and exactly which ones were found                                                                                                     | The imports of `AppModule`                                                                  |
