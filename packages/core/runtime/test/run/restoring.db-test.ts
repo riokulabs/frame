@@ -4,8 +4,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
+import { readHistory } from "@unpublished/database";
+import { expandApp } from "@unpublished/runtime";
 import { ana, kim, started, tom } from "../support/app-with-rest.ts";
 import { migrated } from "../support/example-app.ts";
+import { setup } from "../support/watched-server.ts";
 
 const name = { name: "name", type: "string", required: true, personal: false };
 const collection = (one: string, more: readonly object[] = []) => ({
@@ -122,6 +125,11 @@ test("(S) S-049.3: a project that was deleted before a migration comes back with
     confirm: [{ ...at("note"), change: "remove" }],
     fill: [{ ...at("code"), value: "C1" }],
   });
+  const past = await readHistory(app.folder);
+  assert.ok(past.ok);
+  // No app does this by itself: it waits until somebody has.
+  const expanded = await expandApp({ database: { ...setup, name: app.name }, history: past.history });
+  assert.ok(expanded.ok, JSON.stringify(expanded));
   await app.start();
   const answer = await app.send("POST", `/api/v1/projects/${id}/restore`, { as: ana });
   assert.deepEqual([answer.status, answer.json], [200, { id, version: 3 }]);
