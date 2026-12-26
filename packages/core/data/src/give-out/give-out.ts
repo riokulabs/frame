@@ -75,8 +75,10 @@ export async function giveOut(
     // Only one action at a time comes past this, until it is saved or undone.
     waits?.(true);
     await raise(place.session, things);
+    const [others, numbers] = [await othersOf(place, wanted), await numbersOf(place, wanted)];
+    // Not before: the raise can come to its end when the time of the action is over, and then only the next statement is refused.
     waits?.(false);
-    checkFree(wanted, await othersOf(place, wanted), await numbersOf(place, wanted));
+    checkFree(wanted, others, numbers);
   }
   await writeTaken(place.session, looked);
 }
