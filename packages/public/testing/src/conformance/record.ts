@@ -10,6 +10,8 @@ export interface WrittenCall extends AskedCall {
 export interface Written {
   readonly calls: readonly WrittenCall[];
   readonly stored: readonly StoredTable[];
+  /** Why something of it is missing. `mixed`: two calls ran at once, so there is nothing. `failed`: there are no rows. */
+  readonly lacks?: "mixed" | "failed";
 }
 
 /** Names the variable that says that somebody compares. */
@@ -73,7 +75,7 @@ export class Recorder {
     this.#running.set(heard.call, { test: record, entry });
   }
 
-  /** Nothing for a test without a call, with two at once, or with one that is not over. */
+  /** Nothing for a test without a call. One with two at once, or with one that is not over, is only named. */
   async end(test: string): Promise<Written | undefined> {
     const record = this.#tests.get(test);
     this.#tests.delete(test);
@@ -84,7 +86,7 @@ export class Recorder {
       for (const workspace of record.looks.keys()) {
         this.#mixed.add(workspace);
       }
-      return undefined;
+      return { calls: [], stored: [], lacks: "mixed" };
     }
     const stored: StoredTable[] = [];
     for (const look of record.looks.values()) {

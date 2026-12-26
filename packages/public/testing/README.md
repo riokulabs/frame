@@ -76,7 +76,8 @@ console.log(showTestReport(report));
 - What differs runs twice more. An answer that is another one each time, such as a random number, counts as `untested`. An ID that
   your code makes by chance is no difference, and neither is the mark of a next page or the secret of a new token.
 - Nothing is compared for a test that has two calls under way at the same moment, because who wins may differ, nor for a later test with the same workspace. Of an answer in
-  pieces, only that it came in pieces. A call outside a test, such as in `before`, is not compared either.
+  pieces, only that it came in pieces. A call outside a test, such as in `before`, is not compared either. The report says how many tests were not compared, or only in part, and why. That does not change the
+  result.
 - A call that has no answer after 10 seconds, and a file that is not over after 60, have failed. The file then runs again without
   the test that hung or ended the process, so you also hear of the others. It runs ten times at most.
 - This finds mistakes. Code that wants to look as if it passed can do that.

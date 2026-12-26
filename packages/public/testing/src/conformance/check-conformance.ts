@@ -17,7 +17,7 @@ export const missing = (setups: readonly Tested[]): readonly Tested[] =>
       name === "galera" ? { name, tried: false, counts: false } : { name, tried: false, why: "no setup", counts: true },
     );
 
-const nothing: AuthorTests = { found: [], untested: [], requests: 0, left: new Map() };
+const nothing: AuthorTests = { found: [], untested: [], testsNotCompared: [], requests: 0, left: new Map() };
 /** Exported for our own test: a server only rarely refuses to remove one. */
 export const whatIsLeft = (starts: readonly string[]) =>
   `a process was stopped, and its database may be left. Its name begins with ${starts.join(" or ")}`;
@@ -30,7 +30,7 @@ export async function checkWithin(app: string, tests: string, limits: Limits): P
   );
   const isUsed = looked.some((one) => one.isUsed);
   const places = isUsed ? [] : looked.flatMap(({ place }) => (place === undefined ? [] : [place]));
-  const { found, untested, requests, left } =
+  const { found, untested, testsNotCompared, requests, left } =
     places.length === 0 ? nothing : await runAuthorTests(tests, places, limits);
   const setups = looked.map(({ setup, place }) => {
     const starts = place && left.get(place);
@@ -39,7 +39,7 @@ export async function checkWithin(app: string, tests: string, limits: Limits): P
   return makeTestReport({
     test: "conformance",
     tried: { collections: 0, relations: 0, actions: 0, requests },
-    untested,
+    ...{ untested, testsNotCompared },
     setups: [...setups, ...missing(setups)],
     found: [...found, ...(isUsed ? [notEmpty] : []), ...(options.length === 0 ? [noSetup] : [])],
     secrets: [...options.flatMap(({ password }) => password?.reveal() ?? []), ...secretsOf(app, process.env)],

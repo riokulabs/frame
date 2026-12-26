@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { callerFor, type Reached } from "../../src/app/caller.ts";
 import type { AskedCall } from "../../src/app/heard.ts";
 import { comparable } from "../../src/conformance/comparable.ts";
-import { compareFile } from "../../src/conformance/compare.ts";
+import { compareFile, notComparedIn } from "../../src/conformance/compare.ts";
 import type { Written, WrittenCall } from "../../src/conformance/record.ts";
 import { makeTestReport, showTestReport } from "../../src/run-report/run-report.ts";
 
@@ -237,4 +237,33 @@ test("S-053.1: a mark that the app makes itself is an answer like every other on
       ],
     ],
   );
+});
+
+test("S-053.1: a test of which only one database told something is not compared, and the result stays", () => {
+  const written = writes(called("overdue.list", {}));
+  const testsNotCompared = notComparedIn([
+    new Map([
+      [
+        postgres,
+        new Map([
+          ["1:both", written],
+          ["1:one", written],
+        ]),
+      ],
+      [mariadb, new Map([["1:both", written]])],
+    ]),
+    new Map([[postgres, new Map([["1:alone", written]])]]),
+  ]);
+  assert.deepEqual(testsNotCompared, [{ tests: 1, why: "only one database has answers of it" }]);
+  const { result } = makeTestReport({
+    ...{
+      test: "conformance",
+      tried: { collections: 0, relations: 0, actions: 0, requests: 3 },
+      untested: [],
+      found: [],
+    },
+    ...{ setups: [postgres, mariadb].map((one) => ({ ...one, tried: true, counts: true })), secrets: [] },
+    testsNotCompared,
+  });
+  assert.equal(result, "passed");
 });
