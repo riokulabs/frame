@@ -237,7 +237,7 @@ test("RFC 16 rule 23: a driver gets the next statement when the one before it is
   const connection = {
     async query(text: string) {
       // settings.db-test.ts looks at what stands in it.
-      const name = text.replace(/^SELECT pg_catalog\.set_config.*/, "settings");
+      const name = text.replace(/; SELECT pg_catalog\.set_config.*/, "; settings");
       seen.push(`${name} starts`);
       await pause(1);
       seen.push(`${name} ends`);
@@ -251,14 +251,12 @@ test("RFC 16 rule 23: a driver gets the next statement when the one before it is
       void session.run(session.build.deleteFrom(table).where("workspace_id", "=", acme));
     }
   });
-  const begin = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
+  // The beginning and the settings go in one message.
+  const begin = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; settings";
   const deleted = (table: string) => `delete from "${table}" where "workspace_id" = $1`;
   assert.deepEqual(
     seen,
-    [begin, "settings", deleted("ticket"), deleted("team"), "COMMIT"].flatMap((text) => [
-      `${text} starts`,
-      `${text} ends`,
-    ]),
+    [begin, deleted("ticket"), deleted("team"), "COMMIT"].flatMap((text) => [`${text} starts`, `${text} ends`]),
   );
 });
 
