@@ -32,6 +32,27 @@ export function whereOf({ collections, core }: Model, from: string, values: unkn
   return { and: given.flatMap(([field, value]) => conditionsOf(field, value, types.get(field))) };
 }
 
+/**
+ * The `where` of a question in code, always in the long form. Whoever makes the mark of a page writes the question as JSON,
+ * where each comparison is an empty object. So nothing may see the short form.
+ */
+export function longWhereOf(model: Model, from: string, where: unknown): unknown {
+  const given = entriesOf(where);
+  // What is no object, and an empty one, is refused by whoever reads the long form.
+  return given === undefined || given.size === 0 || isLong(given) ? where : whereOf(model, from, where);
+}
+
+/** A value of the short form is never a plain object or a list, so a field that is called like one of these words is no problem. */
+function isLong(given: ReadonlyMap<string, unknown>): boolean {
+  const holds = (name: string) => isPlain(given.get(name));
+  return (
+    ["and", "or", "not"].some(holds) ||
+    (given.has("field") && given.has("op")) ||
+    (given.has("relation") && ["some", "every", "none"].some(holds))
+  );
+}
+const isPlain = (value: unknown) => Array.isArray(value) || entriesOf(value) !== undefined;
+
 function conditionsOf(field: string, value: unknown, type: Type | undefined): object[] {
   if (value === undefined) {
     throw new TypeError(`${field} is undefined. Leave it out, or give it a value.`);

@@ -108,6 +108,49 @@ test("(S) rule 49: each collection that a question brings along or sorts by coun
   await assert.rejects(find({ sort: ["customer.name"] }, certain), denied);
 });
 
+test("(S) a short condition is refused as its long form is, whoever asks, and with `certain` too", async () => {
+  const codeOf = (asked: Promise<unknown>): Promise<string> =>
+    asked.then(
+      () => assert.fail("There is no server here."),
+      ({ code }) => code ?? "asks the server",
+    );
+  const cases = [
+    ["may not read the field", member("without-secret"), "secret", "a", "access.field_not_readable"],
+    ["sees some tickets", member("reader-of-support"), "title", "a", "asks the server"],
+    ["may read no ticket", member("tasker"), "title", "a", "access.denied"],
+    ["may read everything", member("writer"), "title", "a", "asks the server"],
+    ["no such field", member("writer"), "titel", "a", "input.invalid"],
+    ["no such option", member("writer"), "priority", "urgent", "input.invalid"],
+  ] as const;
+  for (const [name, bearer, field, value, expected] of cases) {
+    const { find } = dataFor(bearer)("ticket");
+    for (const options of [{}, certain]) {
+      const short = await codeOf(find({ where: { [field]: value } }, options));
+      assert.equal(short, await codeOf(find({ where: is(field, value) }, options)), name);
+      assert.ok(options === certain || short === expected, `${name}: ${short}`);
+    }
+  }
+});
+
+test("(S) no condition that was forgotten or came in as JSON finds everything, and none is a comparison", async () => {
+  const { find, each } = all("ticket");
+  const byEach = (where: unknown) => Array.fromAsync(each({ where }));
+  const noObject = { code: "input.invalid", message: /^where: Expected: an object/ };
+  for (const where of [{}, [], null, "open", 5, lt("m"), today(), everything(), new Map([["title", "a"]])]) {
+    await assert.rejects(find({ where }), noObject, String(where));
+    await assert.rejects(byEach(where), noObject, String(where));
+  }
+  const says = (message: string) => ({ name: "TypeError", message: new RegExp(`^${message}`) });
+  for (const ask of [(where: unknown) => find({ where }), byEach]) {
+    await assert.rejects(ask({ title: undefined }), says("where.title is undefined"));
+    await assert.rejects(ask({ title: null }), says("title: null is no value"));
+    // As a request can send it in place of a text.
+    for (const title of [{ op: "isNotEmpty" }, is("title", "x"), { and: [] }, { not: {} }, ["a"], []]) {
+      await assert.rejects(ask({ title }), says("title: an object or a list is no value here"), JSON.stringify(title));
+    }
+  }
+});
+
 test("rule 49: with `certain`, a condition through a relation is a mistake of the code", async () => {
   const { find } = dataFor(member("task-editor"))("task");
   const through = { relation: "customer", some: is("name", "Kim") };
