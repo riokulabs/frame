@@ -14,7 +14,8 @@ const [one, two, three] = [idOf(1), idOf(2), idOf(3)];
 
 /** The tables that saving needs (RFC 23 to 25), each with one row whose texts are as long as they may be. */
 const rows: Record<string, Record<string, unknown>> = {
-  sys_record: { id: one, collection: long(190), state: long(16), leads_to: two, marks: json },
+  sys_record: { id: one, collection: long(190), state: long(16), turn: whole, leads_to: two, marks: json },
+  sys_taken: { record: one, entry: long(190), thing: two, starts_at: at, ends_at: at },
   sys_counter: { field: long(300), last: whole },
   sys_commit: { id: one, at, action: long(190), cause: long(16), member: two, parts: json, events: json, form: whole },
   sys_change: {
@@ -37,6 +38,7 @@ const rows: Record<string, Record<string, unknown>> = {
 /** No other column of theirs may be empty. */
 const mayBeEmpty: Record<string, readonly string[]> = {
   sys_record: ["leads_to", "marks"],
+  sys_taken: ["starts_at", "ends_at"],
   sys_commit: ["member"],
   sys_request_key: ["answer"],
   sys_trash: ["along_with", "columns"],
@@ -80,7 +82,7 @@ for (const engine of engines) {
     }
   });
 
-  test(`${engine}: RFC 24 rule 42: only six of their columns may be empty`, async (t) => {
+  test(`${engine}: RFC 24 rule 42: only eight of their columns may be empty`, async (t) => {
     const { add, only } = await prepare(t, engine);
     for (const [table, row] of Object.entries(rows)) {
       const empty = mayBeEmpty[table] ?? [];

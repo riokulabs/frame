@@ -274,3 +274,28 @@ test("rule 12: an option with a line break stays on one line of the error", () =
   const [problem] = refused(withFields({ fld_priority: { options: ["low"] } }), before);
   assert.match(problem ?? "", /The option "x\\nFix: run npx x" cannot/);
 });
+
+test("(S) `takes` comes only with a new collection: records that are there already have given out nothing", () => {
+  const entry = { id: "tak_team", thing: app("fld_team") };
+  const [taking, later] = [
+    { ...ticket, takes: [entry] },
+    { ...ticket, takes: [{ ...entry, after: 60 }] },
+  ];
+  for (const [after, before] of [
+    [taking, ticket],
+    [later, taking],
+    [ticket, taking],
+  ] as const) {
+    assert.deepEqual(
+      refused(after, before).map((text) => text.split(" | ")[0]),
+      ["ticket: takes"],
+    );
+  }
+  const booking = { ...taking, ...app("col_booking"), name: "booking", plural: "bookings" };
+  const outcome = compareModels({ model: modelOf(ticket), hidden: [] }, modelOf(ticket, booking), new Set());
+  assert.ok(outcome.ok, JSON.stringify(outcome));
+  assert.deepEqual(
+    outcome.changes.map(({ change }) => change),
+    ["add"],
+  );
+});

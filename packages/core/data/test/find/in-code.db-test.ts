@@ -24,6 +24,7 @@ import {
 import { stored } from "@unpublished/database";
 // Both from the source: a mark is made with a key of the module, and the built package would be another one.
 import { remove } from "../../src/delete/delete.ts";
+import { giveOut } from "../../src/give-out/give-out.ts";
 import { restore } from "../../src/restore/restore.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
 import { savesOf } from "../../src/save/save.ts";
@@ -63,7 +64,9 @@ async function coding(t: TestContext, roles: Parameters<typeof desk>[1], own = m
   const asCode = <T>(bearers: readonly Principal[], work: (data: DataAccess) => Promise<T>) =>
     database.transaction(acme, (session) => {
       const by = { kind: "member", member: ana } as const;
-      return work(savesOf(options, { remove, restore })(session, head).part({ name: "ticket.look", by }, bearers).data);
+      return work(
+        savesOf(options, { remove, restore, giveOut })(session, head).part({ name: "ticket.look", by }, bearers).data,
+      );
     });
   return { database, options, saveIn, asCode, read: makeRecordStore(database, options).read };
 }
@@ -331,8 +334,9 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
         ...({ cause: "request", caller: "member:1" } as const),
       };
       return work(
-        savesOf(options, { remove, restore })(session, head).part({ name: "ticket.look", by: kim }, [member("all")])
-          .data,
+        savesOf(options, { remove, restore, giveOut })(session, head).part({ name: "ticket.look", by: kim }, [
+          member("all"),
+        ]).data,
       );
     });
   assert.equal((await inAction((data) => data("ticket").find({ ...question, after }))).records.length, 150);

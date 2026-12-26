@@ -29,7 +29,7 @@ const lines: readonly (readonly [status: number, ...names: string[]])[] = [
   [428, "data.version_required"],
   [429, "limit."],
   [409, "migration.unknown_state", "migration.release_too_old"], // The others are for operators.
-  [409, "action.", "state.", "data.", "settings.not_set_up"],
+  [409, "action.", "state.", "data.", "allocation.", "settings.not_set_up"],
 ];
 
 /** For each code that `http` gives itself, and for one that an edge gives without a text. */
