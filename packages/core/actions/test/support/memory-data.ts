@@ -63,7 +63,7 @@ export interface MemoryOptions {
   /** Gives the error for the target of an action from code, whose right does not hold for this record. */
   readonly refuseOn?: (id: string, action: NonNullable<NamedRecord["action"]>) => DataError | undefined;
   /** Gives the error for how the records are at the end. */
-  readonly refuseEnd?: () => DataError | undefined;
+  readonly refuseEnd?: (head: CommitHead) => Error | undefined;
   /** What the change tells of its records at the end. Without it: nothing. */
   readonly happened?: readonly Happened[];
   /** Whether these may read the record, as it is now. */
@@ -258,7 +258,7 @@ function saveIn(
     missing: async (named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
     changed,
     async end(_, jobs = [], follow) {
-      const refusal = options.refuseEnd?.();
+      const refusal = options.refuseEnd?.(head);
       if (refusal !== undefined) {
         throw refusal;
       }

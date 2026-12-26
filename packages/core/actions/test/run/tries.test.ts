@@ -321,3 +321,58 @@ test("the time can also end outside the code: before a try, and while `data` sav
   assert.deepEqual(await saving.answer, tooSlow);
   assert.deepEqual([saving.app.reports, data.saved], [[], []]);
 });
+
+test("whoever still waits for a thing when the time is over hears that trying again helps, and nobody else", async () => {
+  const late = () => Object.assign(new Error("It took too long."), { code: "database.too_slow" });
+  const never = new Promise<never>(() => {});
+  /** What happens at the end of each try. The time is over in the last one, in its code or right after it. */
+  type Ends = readonly ((waits: (isWaiting: boolean) => void) => Error | undefined)[];
+  const waiting: Ends[number] = (waits) => {
+    waits(true);
+    return undefined;
+  };
+  const had: Ends[number] = (waits) => {
+    waits(true);
+    waits(false);
+    return undefined;
+  };
+  const cases: [string, Ends, object][] = [
+    ["while it waits", [waiting], busy],
+    ["once it has it", [had], tooSlow],
+    [
+      "in the code of the next try, because the wait ended without it",
+      [(waits) => waiting(waits) ?? collision()],
+      busy,
+    ],
+    ["in the code of the next try, after it had it", [(waits) => had(waits) ?? collision()], tooSlow],
+    ["the server ended the wait", [(waits) => waiting(waits) ?? late()], busy],
+    ["the server ended another statement", [late], tooSlow],
+  ];
+  for (const [what, ends, expected] of cases) {
+    let tried = 0;
+    const left = [...ends];
+    const { app, answer, end } = timed(
+      async (ctx) => {
+        tried += 1;
+        await ctx.data.note.create({ title: "a" });
+        if (tried <= ends.length) {
+          return {};
+        }
+        end();
+        return never;
+      },
+      {
+        refuseEnd: ({ waits }) => {
+          const refusal = left.shift()?.(waits ?? assert.fail());
+          if (refusal === undefined) {
+            end();
+          }
+          return refusal;
+        },
+      },
+    );
+    assert.deepEqual(await answer, expected, what);
+    assert.deepEqual(app.data.saved, [], what);
+    mock.restoreAll();
+  }
+});

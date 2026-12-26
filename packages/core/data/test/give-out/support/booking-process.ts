@@ -24,9 +24,9 @@ export interface Kept {
 }
 const kept: Record<string, Kept> = {};
 const heard: Record<string, number> = {};
-/** How many chairs each loan has, and of which pool. */
 /** Which seat of which event each place is, however it was written. */
 const seated: Record<string, { readonly event: string; readonly seat: string }> = {};
+/** How many chairs each loan has, and of which pool. */
 const lent: Record<string, { readonly pool: string; readonly chairs: number }> = {};
 
 /** The same seed gives the same numbers. */

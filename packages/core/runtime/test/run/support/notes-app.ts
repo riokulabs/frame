@@ -31,9 +31,21 @@ const collectionNamed = (name: string): Model["collections"][number] => ({
   ...{ extendable: true, indexes: [], pointedAtBy: [] },
   fields: [{ owner: "app", id: "fld_code", name: "code", type: "string", max: 20, required: true, unique: true }],
 });
+const ref = (id: string) => ({ owner: "app", id });
+/** Each stay takes a note as if it were a room, for ever. */
+const room = {
+  ...{ ...ref("fld_room"), name: "room", type: "relation", target: ref("col_note"), global: false },
+  ...{ onDelete: "restrict", required: true, unique: false },
+} as unknown as Model["collections"][number]["fields"][number];
 const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}`, core: [] },
-  collections: [collectionNamed("note"), collectionNamed("task")],
+  collections: [
+    collectionNamed("note"),
+    collectionNamed("task"),
+    {
+      ...{ ...collectionNamed("stay"), fields: [room], takes: [{ id: "tak_room", thing: ref("fld_room") }] },
+    },
+  ],
 };
 export const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
 export const workspaceId = uuid("aa");
@@ -47,6 +59,8 @@ export type Code = (ctx: ActionContext, id: string) => Promise<unknown>;
 export interface More {
   /** As often, a try is undone when all its work is done, as if others had blocked it. */
   readonly collisions?: number;
+  /** Waited for in each try when all its work is done, and before it is saved. `count`: which try of all actions it is. */
+  readonly beforeSaving?: (count: number) => Promise<unknown> | undefined;
   /** Whoever asks loses their role after the first try. */
   readonly isLeaving?: boolean;
   /** Whoever has it may create all, and read nothing. */
@@ -85,7 +99,7 @@ const { tables } = built;
 function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly Try[][]) {
   const definitions = Object.entries(code).map(([name, run], index) =>
     defineAction(name, {
-      ...{ summary: "Test", input: {}, output: {}, risk: "low", writes: ["note"] },
+      ...{ summary: "Test", input: {}, output: {}, risk: "low", writes: ["note", "stay"] },
       calls: Object.keys(code).filter((other) => other !== name),
       run: async (ctx: ActionContext) => {
         const one = { now: ctx.now, id: ctx.newId() };
@@ -98,7 +112,7 @@ function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly 
   const made = makeCatalog(model, [{ owner: "app", definitions }]);
   assert.ok(made.ok, JSON.stringify(made));
   const { catalog } = made.actions;
-  const makes = ["note.create", "task.create"].map((name) => allow(name));
+  const makes = ["note.create", "task.create", "stay.create"].map((name) => allow(name));
   const grants = [...makes, ...["note.read", "task.read", ...Object.keys(code)].map((name) => allow(name))];
   const outcome = makeAccess({
     ...{ model, catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
@@ -113,7 +127,7 @@ function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly 
 
 type Attempts = ReturnType<typeof makeRecordStore>["attempt"];
 /** Counts the tries, and undoes the first ones when all their work is done, as if others had blocked them. */
-function counted(inner: Attempts, collisions: number) {
+function counted(inner: Attempts, { collisions = 0, beforeSaving }: Pick<More, "collisions" | "beforeSaving">) {
   const ended = Promise.withResolvers<void>();
   let count = 0;
   const attempt: Attempts = (workspace, work, signal) =>
@@ -121,7 +135,9 @@ function counted(inner: Attempts, collisions: number) {
       workspace,
       async (given) => {
         count += 1;
+        const own = count;
         const answer = await work(given);
+        await beforeSaving?.(own);
         if (count <= collisions) {
           throw tryAgain(); // The server has all rows of this try, and undoes them.
         }
@@ -136,14 +152,14 @@ function counted(inner: Attempts, collisions: number) {
 export async function appWith(
   t: TestContext,
   code: Readonly<Record<string, Code>>,
-  { collisions = 0, isLeaving, isMaker = () => false, hooks = [], jobs = new Map(), now }: More = {},
+  { collisions = 0, beforeSaving, isLeaving, isMaker = () => false, hooks = [], jobs = new Map(), now }: More = {},
 ) {
   const database = await openFor(t);
   const names = Object.keys(code);
   const tries = names.map((): Try[] => []);
   const { definitions, actions, access } = rightsAndActions(code, tries);
   const store = makeRecordStore(database, { model, tables, access, catalog: actions.catalog });
-  const { attempt, ended, attempts } = counted(store.attempt, collisions);
+  const { attempt, ended, attempts } = counted(store.attempt, { collisions, ...(beforeSaving && { beforeSaving }) });
   const reports: ActionReport[] = [];
   const memberOf = (index: number) => uuid(`c${index}`);
   const started = makeRunner({

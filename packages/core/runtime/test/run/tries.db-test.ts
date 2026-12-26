@@ -157,3 +157,63 @@ test(`${engine}: (S) a write that still runs when the time is over is undone (ru
   assert.equal(tries[0]?.length, 2);
   assert.deepEqual(await saved(), nothing);
 });
+
+/** One action has the room and is not saved yet, and another one waits for it. Gives a way to let the first one end. */
+async function booking(t: TestContext, second: Code) {
+  const [has, goesOn, over] = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), new AbortController()];
+  const book: Code = ({ data }) => data.stay.create({ room: first });
+  const beforeSaving = (count: number) => {
+    if (count !== 2) {
+      return undefined;
+    }
+    has.resolve();
+    return goesOn.promise;
+  };
+  const prepare: Code = ({ data }) => data.note.create({ id: first, code: "room" });
+  const { run, saved, database, reports } = await appWith(
+    t,
+    { "note.prepare": prepare, "note.book": book, "note.also": second },
+    { beforeSaving },
+  );
+  assert.equal(codeOf(await run("note.prepare")), "ok");
+  const one = run("note.book");
+  await has.promise;
+  mock.method(AbortSignal, "timeout", () => over.signal, { times: 1 });
+  const other = run("note.also");
+  const taken = () =>
+    database.read(workspaceId, async ({ build, rows }) => {
+      const all = build.selectFrom("sys_taken").select("record").where("workspace_id", "=", workspaceId);
+      return (await rows(all, { record: "id" })).length;
+    });
+  const end = () => over.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+  return { one, other, end, goOn: goesOn.resolve, saved, taken, reports };
+}
+
+test(`${engine}: (S) whoever waits for a room that somebody else is just taking hears system.busy, and nothing is saved`, async (t) => {
+  const came = Promise.withResolvers<void>();
+  const { one, other, end, goOn, saved, taken, reports } = await booking(t, async ({ data }) => {
+    await data.note.create({ code: "with it" });
+    await data.stay.create({ room: first });
+    came.resolve();
+  });
+  await came.promise;
+  await pause(250); // Until it waits for the room.
+  end();
+  assert.equal(codeOf(await other), "system.busy");
+  goOn();
+  assert.equal(codeOf(await one), "ok");
+  assert.deepEqual([(await saved()).notes.map(({ code }) => code), await taken(), reports], [["room"], 1, []]);
+});
+
+test(`${engine}: whoever is slow by itself, beside a room that is just being taken, hears action.too_slow`, async (t) => {
+  const came = Promise.withResolvers<void>();
+  const { one, other, end, goOn } = await booking(t, async () => {
+    came.resolve();
+    await new Promise(() => {});
+  });
+  await came.promise;
+  end();
+  assert.equal(codeOf(await other), "action.too_slow");
+  goOn();
+  assert.equal(codeOf(await one), "ok");
+});

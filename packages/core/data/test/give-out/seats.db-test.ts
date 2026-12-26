@@ -37,6 +37,14 @@ test(`${engine}: (S) a seat is given out once, in whatever spelling, and apart f
   await make("box", { id: idOf(25), event: opera, side: "right" });
   assert.deepEqual(await refusalOf(change(idOf(25), { side: "left" }, "box")), { [idOf(25)]: ["event", "side"] });
 
+  // A seat for some hours, and one more to clean it.
+  const sit = (id: string, seat: string, from: number, to: number) =>
+    make("desk", { id, event: opera, seat, period: hours(from, to) });
+  await sit(idOf(51), "D1", 8, 10);
+  assert.deepEqual(await refusalOf(sit(idOf(52), "d1", 10, 12)), { [idOf(52)]: ["event", "period", "seat"] });
+  await sit(idOf(52), "d1", 11, 12);
+  await sit(idOf(53), "D2", 8, 10);
+
   // Two without a seat have none in common. One of them wants that of somebody else.
   await place(four, null);
   await place(five, null);
