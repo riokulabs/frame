@@ -94,7 +94,12 @@ import { allow, defineRole, except } from "@unpublished/sdk";
 export const agent = defineRole("agent", {
   grants: [
     allow("customer.read"),
-    allow(["ticket.read", "ticket.create", "ticket.update", "ticket.close", "ticket.reopen", "ticket.delete"]),
+    allow("ticket.read"),
+    allow("ticket.create"),
+    allow("ticket.update"),
+    allow("ticket.close"),
+    allow("ticket.reopen"),
+    allow("ticket.delete"),
   ],
 });
 
@@ -119,7 +124,7 @@ export const customer = defineRole("customer", {
 
 You did not describe `createdBy`: the framework adds it to every record.
 
-**Several rights with the same rule stand in one list.** It means the same as one `allow` for each of them. So what stands beside the list has to fit every right in it: `fields` says nothing about deleting, and beside a list with `ticket.delete` the check refuses it. Give such a right an `allow` of its own.
+**Several rights with the same rule can stand in one list,** such as `allow(["ticket.read", "ticket.update"], { where: … })`. It means the same as one `allow` for each of them. So what stands beside the list has to fit every right in it: `fields` says nothing about deleting, and beside a list with `ticket.delete` the check refuses it. Give such a right an `allow` of its own.
 
 ```sh
 node who-may.ts
