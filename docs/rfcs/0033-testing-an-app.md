@@ -116,7 +116,7 @@ error conformance.different: the author's tests
 30. Before comparing, each ID that did not come from rule 12 gets the number of its first appearance, as `<id 1>`. A value of a field of the type `number` counts by its order in the workspace, because a repeated transaction leaves gaps. The salt of a value in the history is left out, because it is random. The hash beside it counts as right when it fits the salt and the values of its own row (RFC 24 rule 37), and otherwise as wrong. The same is left out in the comparison of rule 33 and in the leak test. The versions of the servers, and the time that something took, are never written down.
 
     **Two texts that the framework makes at random** count by their first appearance too, in what came and in what was sent, also inside an address:
-    - **The mark of a page,** as `<mark 1>`. It is known by its place and its form: the text under `next` in the answer to a question or in a JSON body, if it is written as RFC 27 writes a mark. From then on it is known wherever it stands. A text under `next` of any other form is compared as it is, because it belongs to the author.
+    - **The mark of a page,** as `<mark 1>`. The key for marks that the kit makes has a name of its own, and that name stands before each mark (RFC 27). So a mark is known wherever it stands, and no text of the author is taken for one, also not under `next`.
     - **The secret of a token,** as `<secret 1>`. It is known by its form alone (RFC 39 rule 1), which nothing else has.
 
     Nothing else is taken out by a guess. What an app makes at random by itself is "untested" by rule 31.
