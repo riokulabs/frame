@@ -91,7 +91,7 @@ test(`${engine}: RFC 39 rules 6 and 10: each step has its answer, and the first 
   // (S) Once the database is away, nobody can say more than that. What was found before counts no more.
   const line = await breakable(t, options);
   const far = makeTokenStore(line.database, fixedKeys(key));
-  assert.deepEqual(await far.whoAsks(shop.text), known(token, ana));
+  assert.deepEqual(await withoutSecret(far.whoAsks)(shop.text), known(token, ana));
   line.cut();
   for (const [index, [text]] of table.entries()) {
     assert.deepEqual(await far.whoAsks(text), { code: "system.busy" }, `line ${index}`);
