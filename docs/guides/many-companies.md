@@ -19,6 +19,8 @@ An app has one company from its first start, and you never have to think about i
 
 If step 4 is stopped, start it again. Until it has ended, the old state counts, and the app still works with one company.
 
+Stay with the control database with which you began. If you finish with another one, empty the first: it can have a copy of the accounts, with passwords and keys that do not count any more. The app takes only the one with which the switch was finished, and the error names it.
+
 ## Make a company
 
 ```sh

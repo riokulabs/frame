@@ -33,7 +33,8 @@ function entriesIn(mode: string) {
   reporter.manyConnections({ together: 110, allowed: 97 });
   reporter.damagedKey("019b0000-0000-7000-8000-0000000000aa");
   reporter.keysFailure("database.failed");
-  reporter.releaseTooOld({ ...waiting, code: "migration.release_too_old" } as never);
+  reporter.mustStop({ ...waiting, code: "migration.release_too_old" } as never);
+  reporter.mustStop({ ...waiting, code: "workspace.list_elsewhere" } as never);
   reporter.unknownSender();
   return entries;
 }
@@ -73,6 +74,7 @@ const all = [
     error: { code: "database.failed", at: "not known" },
   },
   { level: "error", event: "app.release_too_old", release: "1" },
+  { level: "error", event: "app.list_elsewhere", release: "1" },
   { level: "error", event: "server.sender_unknown", release: "1" },
 ];
 

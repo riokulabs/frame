@@ -26,11 +26,11 @@ for (const engine of engines) {
 
   test(`${engine}: RFC 35 rule 36: a control database holds its own name and that of the shared one, once`, async (t) => {
     const { ask, write } = await makeDesk(t, engine);
-    for (const statement of createStatements(engine, directoryTables(engine, "many"))) {
+    for (const statement of createStatements(engine, directoryTables(engine))) {
       await ask(statement);
     }
     // The longest name that one of the servers can have.
-    const row = { one: 1, directory: "d".repeat(64), shared: "s".repeat(64), move: "moving" };
+    const row = { one: 1, directory: "d".repeat(64), shared: "s".repeat(64), move: "moving", mark: "f".repeat(32) };
     await write("sys_directory_home", row);
     assert.deepEqual(await ask("SELECT * FROM sys_directory_home"), [row]);
     await assert.rejects(write("sys_directory_home", row), { code: "database.unique" });
