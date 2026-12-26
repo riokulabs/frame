@@ -145,16 +145,16 @@ Problem: 1 of 4 parts
 ### The state
 
 32. The state has parts: `database`, `jobs`, `log`, `numbers`, and `mail` (RFC 51 rule 21). Each is `ok`, `problem` or `unknown`, with `since` and, for a problem, `fix`. The whole is `problem` if one part is, otherwise `unknown` if one is, otherwise `ok`. The release stands beside them.
-33. The running app looks at each part every 15 seconds and keeps since when it is as it is. `since` is absent if that was before the process started, and the state then says "before the start".
-34. Each question looks again, at all parts at the same time. What has no answer after 5 seconds is `unknown`, with the old `since` left out. Questions that come meanwhile get the same answer, so many of them do not load a database.
-35. `database` is a problem if it cannot be reached, with the code of RFC 16, or if `fits` (RFC 19) says that it is not ready for this release.
-36. `jobs` has the age of the oldest job that is due, and how many failed in the last 24 hours. It is a problem above 60 seconds. A job that waits because its plugin is off is not due. Schedules count too (RFC 43 rules 95 and 96).
+33. The running app looks at each part every 15 seconds and keeps since when it is as it is. `since` is absent if that was before the process started, and the state then says "before the start". Another code is another problem. After `unknown`, `since` is the moment when it was seen again.
+34. Each question looks again, at all parts at the same time. What has no answer after 5 seconds is `unknown`, with the old `since` left out. No other look at this part begins until that one has ended, and a look uses no connection that a request could have. Questions that come meanwhile get the same answer, so many of them do not load a database.
+35. `database` is a problem if it cannot be reached, with the code of RFC 16, also if that is the one with the list of companies. A server that answers that it is full is `unknown`. It is a problem too if `fits` (RFC 19) says that it is not ready for this release.
+36. `jobs` has the age of the oldest job that is due and that nobody has taken, and how many failed in the last 24 hours. It is a problem above 60 seconds. A job that waits because its plugin is off is not due, and neither is one of a company that is not active. Failed ones of such a company do not count. All of it goes by the clock of the database. Schedules count too (RFC 43 rules 95 and 96).
 37. `log` is a problem while entries are dropped, or if standard output is closed. `numbers` is one if sending failed for 5 minutes. If it is off, it is `ok`, and says "off".
 38. No part names a workspace, a person or a record, with one exception: where a person has to do something for just that one, a later design may show its ID, and nothing more (S-040, S-074, S-078).
 
 ### What a saved change survives
 
-39. `database` also has `survives`: `server` (the loss of one server), `crash`, `nothing` or `unknown`, and `because`, the name of the setting that stands in the way of the next better one. It is read anew for each question, from the connection of the app itself. The first row that fits counts:
+39. Not built yet: until then the field is missing, and the command says that nobody looked at it. `database` also has `survives`: `server` (the loss of one server), `crash`, `nothing` or `unknown`, and `because`, the name of the setting that stands in the way of the next better one. It is read anew for each question, from the connection of the app itself. The first row that fits counts:
 
     | Engine     | What is found                                                                                                            | `survives` | `because`                      |
     | ---------- | ------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------ |
@@ -212,7 +212,11 @@ export interface AppState {
     readonly survives: "server" | "crash" | "nothing" | "unknown";
     readonly because?: string;
   };
-  readonly jobs?: StatePart & { readonly oldestSeconds?: number; readonly failed?: number };
+  readonly jobs?: StatePart & {
+    readonly oldestSeconds?: number;
+    readonly failed?: number;
+    readonly schedules?: readonly { name: string; code: string; since: string; workspaces: number }[];
+  };
   readonly mail?: StatePart & { readonly reason?: string };
   readonly log: StatePart & { readonly dropped: number };
   readonly numbers: StatePart & { readonly sending: boolean };
@@ -227,7 +231,7 @@ export function whatSurvives(
 ```
 packages/core/database/src/connect/   survives.ts
 packages/core/runtime/src/observe/    log.ts  events.ts  shown-error.ts  numbers.ts  current.ts
-packages/core/runtime/src/state/      state.ts  parts.ts  socket.ts
+packages/core/runtime/src/state/      state.ts  watched.ts  parts.ts  socket.ts
 docs/operations/                      alerts.yaml  jobs-wait.md  requests-fail.md
 ```
 
@@ -309,3 +313,4 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-24, rules 50 to 52: standard error while the app runs. An app stopped for up to 1 second at each error if nobody read it.
 - 2026-12-26, by RFC 31, rule 7: an entry can name a role of the app.
 - 2026-12-26, rule 7: `actions`, which RFC 36 rule 41 asks for. Rule 36: schedules, by RFC 43.
+- 2026-12-26, rules 33 to 36 and 39, from building the state: when `since` begins anew, a full server, companies that are not active, and that nobody looks at `survives` yet.
