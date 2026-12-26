@@ -272,3 +272,6 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
       }),
   };
 }
+
+type Answer = { readonly status?: number | undefined; readonly json?: { readonly code?: string } };
+export const codeOf = ({ status, json }: Answer) => [status, json?.code];
