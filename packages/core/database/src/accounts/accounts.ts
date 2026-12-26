@@ -1,6 +1,6 @@
 // The door of this folder: what `control-plane` gets for users, links and sign-ins (RFC 45 rule 38), and for tries.
 import { type Database, poolOf } from "../connect/connect.ts";
-import { type Calls, inTransaction } from "../transaction/transaction.ts";
+import { type Calls, inTransaction, type Session, sessionsOn } from "../transaction/transaction.ts";
 import { type FoundLink, findLink, putLink, useLink } from "./links.ts";
 import { type Send, sendTo } from "./send.ts";
 import { addSignIn, removeSignIn, removeSignInsOf, userOfSignIn } from "./sign-ins.ts";
@@ -32,17 +32,22 @@ export interface AccountRows {
   removeSignInsOf(user: string): Promise<void>;
   /** The hash as it is now. Nobody else changes it before the transaction ends (RFC 51 rule 18). */
   lockPassword(user: string): Promise<string | undefined>;
+  /**
+   * What the same transaction writes in one workspace. Only in an app with one: then its records stand in this database.
+   * The rows of accounts come first, so that two transactions never wait for each other.
+   */
+  inWorkspace<T>(workspaceId: string, work: (session: Session) => Promise<T>): Promise<T>;
 }
 
 /** Called here, each one takes a connection for itself and gives it back. A lock would be gone at once, so it is not here. */
-export interface Accounts extends Omit<AccountRows, "lockPassword" | "removeSignIn"> {
+export interface Accounts extends Omit<AccountRows, "lockPassword" | "removeSignIn" | "inWorkspace"> {
   /** Succeeds also if there was none, and only if this process still has the right tables. */
   removeSignIn(secret: string): Promise<void>;
   /** All of it or nothing. After a conflict, `run` is called again (RFC 16 rule 18). */
   transaction<T>(run: (rows: AccountRows) => Promise<T>): Promise<T>;
 }
 
-const rowsOn = (send: Send): AccountRows => ({
+const rowsOn = (send: Send, sessionOf: (workspaceId: string) => Session): AccountRows => ({
   userByAddress: (address) => userByAddress(send, address),
   addUser: (address) => addUser(send, address),
   setPassword: (user, hash) => setPassword(send, user, hash),
@@ -54,14 +59,18 @@ const rowsOn = (send: Send): AccountRows => ({
   removeSignIn: (secret) => removeSignIn(send, secret),
   removeSignInsOf: (user) => removeSignInsOf(send, user),
   lockPassword: (user) => lockPassword(send, user),
+  inWorkspace: (workspaceId, work) => work(sessionOf(workspaceId)),
 });
 
 /** `database` is that of the directory (RFC 35 rule 2). */
 export function accountsOf(database: Database): Accounts {
   const pool = poolOf(database);
   const { engine } = database;
+  const sessionOf = sessionsOn(engine);
   const within = <T>(kind: keyof Calls, run: (rows: AccountRows) => Promise<T>) =>
-    inTransaction(engine, pool, kind, (query, work) => run(rowsOn(sendTo(engine, query, work))));
+    inTransaction(engine, pool, kind, (query, work) =>
+      run(rowsOn(sendTo(engine, query, work), (workspaceId) => sessionOf(workspaceId, query, work))),
+    );
   return {
     transaction: (run) => within("transaction", run),
     userByAddress: (address) => within("read", (rows) => rows.userByAddress(address)),

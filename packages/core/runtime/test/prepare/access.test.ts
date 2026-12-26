@@ -266,3 +266,18 @@ test("RFC 20 rule 9: a warning about a rule arrives with those of the model, and
     ),
   ]);
 });
+
+test("(S) RFC 45 rule 43: only a role of the app itself can be the one for whoever signs up, and none with many companies", async () => {
+  const own = await app({ "access/roles.ts": `${imports} export const agent = ${role("agent", "ticket.read")};` });
+  const codesFor = async (folder: string, environment: Readonly<Record<string, string>>) =>
+    (await failed(folder, environment)).problems.map(({ code, where }) => [code, ...where]);
+  const wrong = [["settings.invalid_value", 'settings["core"]["signUpRole"]']];
+  for (const name of ["owner", "public", "csat.system", "agents", "Agent"]) {
+    assert.deepEqual(await codesFor(own, { APP__CORE__SIGN_UP_ROLE: name }), wrong, name);
+  }
+  assert.deepEqual(await codesFor(await app({}), { APP__CORE__SIGN_UP_ROLE: "agent" }), wrong, "without access/");
+  const many = { APP__CORE__WORKSPACES: "many", APP__CORE__CONTROL_DATABASE_NAME: "companies" };
+  assert.deepEqual(await codesFor(own, { ...many, APP__CORE__SIGN_UP_ROLE: "agent" }), wrong, "with many companies");
+  const good = await prepareApp(await migrated(own), { ...address, APP__CORE__SIGN_UP_ROLE: "agent" });
+  assert.ok(good.ok, JSON.stringify(good));
+});
