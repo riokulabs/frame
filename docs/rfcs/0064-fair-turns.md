@@ -108,7 +108,7 @@ A request that waits for something else, such as another server, holds no connec
 
 ### Jobs, and the switch
 
-22. A job stands in the line of its company, behind the requests. While jobs wait there, every tenth turn of the line is for one of them. So they are slow and never stand still. If it gets no connection within 2 seconds, it is put back, and this does not count as a failed try.
+22. A job stands in the line of its company, behind the requests. While jobs wait there, every tenth turn of the line is for one of them. So they are slow and never stand still. If it gets no connection within 2 seconds before its code begins, it is put back, and this does not count as a failed try. Later it does ([RFC 43](./0043-jobs.md) rule 57).
 23. A company that is slowed down has one connection and 20 requests in progress on each server at most, and never one of those of rule 8. The switch is a row of `sys_switch` (RFC 63), so it works on every server within 5 seconds.
 
 ## What it costs
@@ -186,3 +186,4 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 - 2026-12-25, rules 24 to 26: one answer at a time on a connection. Rule 6: a message with a right signature.
 - 2026-12-25, rule 6: in which line the company of a sign-in is looked for.
 - 2026-12-25, rules 3 and 6: with many companies too, the line of a sign-in comes from what the server remembers of it.
+- 2026-12-26, by RFC 43, rule 22: once the code of a job has begun, no connection is a failed try. Otherwise a job that has sent a mail would send it again without an end.
