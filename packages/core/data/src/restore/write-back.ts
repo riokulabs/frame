@@ -173,7 +173,8 @@ const isConflict = (error: unknown): error is DataError => error instanceof Data
 
 /**
  * Nobody could repair a hidden value, so one that has to be unique and is taken by now is left out. As long as none is, each
- * field is asked for once, however many records there are.
+ * field is asked for once, however many records there are. Two of these records can have the same value too, if it did not
+ * have to be unique when they were deleted: then the first one keeps it.
  */
 async function withoutTaken(
   session: Session,
@@ -182,7 +183,14 @@ async function withoutTaken(
 ): Promise<readonly NextRecord["filled"][]> {
   const unique = all.flat().filter(({ field, value }) => "unique" in field && field.unique === true && value !== null);
   const taken = new Set<Filled>();
-  for (const alike of Map.groupBy(unique, ({ field }) => field).values()) {
+  for (const own of Map.groupBy(unique, ({ field }) => field).values()) {
+    const byValue = [...Map.groupBy(own, ({ value }) => JSON.stringify(value)).values()];
+    byValue.forEach(([, ...later]) => {
+      later.forEach((one) => {
+        taken.add(one);
+      });
+    });
+    const alike = byValue.flatMap((same) => same.slice(0, 1));
     if (await isAnyTaken(session, table, alike)) {
       for (const one of alike) {
         if (alike.length === 1 || (await isAnyTaken(session, table, [one]))) {

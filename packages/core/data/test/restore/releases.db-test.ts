@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allow, defineRole } from "@unpublished/contracts";
+import { stored } from "@unpublished/database";
 import type { Field, HiddenField } from "@unpublished/schema";
 import { DataError } from "../../src/error.ts";
 import type { StoredPast } from "../../src/save/save.ts";
@@ -96,11 +97,11 @@ test(`${engine}: (S) S-049.3: a value of a disabled plugin goes back into its co
   );
   // Of two that come back together, only the one whose value is taken loses it.
   const [top, free, taken, other] = [4, 5, 6, 7].map(idOf) as [string, string, string, string];
-  const below = (id: string, value: string) => {
+  const below = (parent: string, id: string, value: string) => {
     const { values, ...rest } = ticket(id, value);
-    return { ...rest, values: { ...values, parent: top } };
+    return { ...rest, values: { ...values, parent } };
   };
-  await add(acme, [ticket(top, "T4"), below(free, "T5"), below(taken, "T6")]);
+  await add(acme, [ticket(top, "T4"), below(top, free, "T5"), below(top, taken, "T6")]);
   await act(all, "ticket.delete", (data) => data("ticket").delete(top));
   await add(acme, [ticket(other, "T6")]);
   await now.restore(all, "ticket", top);
@@ -113,11 +114,31 @@ test(`${engine}: (S) S-049.3: a value of a disabled plugin goes back into its co
       [other, null, "T6"],
     ],
   );
+  // Two that were deleted with the same value, before it had to be unique: the first one keeps it, and both come back.
+  const [root, one, two] = [8, 9, 10].map(idOf) as [string, string, string];
+  await add(acme, [ticket(root, "T8"), below(root, one, "T9"), below(root, two, "T10")]);
+  await act(all, "ticket.delete", (data) => data("ticket").delete(root));
+  await others.transaction(acme, async ({ build, rows: read, run, workspaceId }) => {
+    const query = build.selectFrom("sys_trash").select("columns").where("workspace_id", "=", workspaceId);
+    const [kept] = await read(query.where("record", "=", two), { columns: "json" });
+    const columns = JSON.parse(JSON.stringify(kept?.columns).replace('"T10"', '"T9"'));
+    const change = build.updateTable("sys_trash").set({ columns: stored("json", columns) });
+    assert.equal(await run(change.where("workspace_id", "=", workspaceId).where("record", "=", two)), 1);
+  });
+  await now.restore(all, "ticket", root);
+  assert.deepEqual(
+    (await rows(acme))["ticket"]?.slice(7).map((row) => [row["id"], row["parent_id"], row["code"]]),
+    [
+      [root, null, "T8"],
+      [one, root, "T9"],
+      [two, root, null],
+    ],
+  );
   // Nobody hears of these fields, also not in the history.
   const entries = ((await rows(acme))["sys_change"] ?? []).filter(({ kind }) => kind === "restore");
   assert.deepEqual(
     entries.map(({ fields: named }) => Object.keys(Object(named))),
-    [[], [], [], [], []],
+    Array(8).fill([]),
   );
 });
 
