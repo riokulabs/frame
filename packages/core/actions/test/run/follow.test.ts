@@ -130,9 +130,9 @@ test("(S) if what follows throws, waits or catches a refusal, nothing is saved, 
     assert.equal(codeOf(answer), "action.failed", name);
     assert.doesNotMatch(JSON.stringify(answer), /s3cret|follow\.ts/u, name);
     assert.deepEqual([app.data.jobs, app.data.saved], [[], []], name);
-    const [report] = app.reports;
-    assert.match(String((report?.error as Error).message), message, name);
-    assert.match(report?.known?.what ?? "", /jobs\/follow\.ts that follows note\.updated/u, name);
+    const [{ error, known } = assert.fail(name)] = app.reports;
+    assert.match((error as Error).message, message, name);
+    assert.match(known?.what ?? "", /jobs\/follow\.ts that follows note\.updated/u, name);
   }
   const keeps: Follow = ({ later }) => late.push(() => later(tell.definition, {}));
   await followedBy({ "note.updated": keeps }, { happened: [happenedTo(first)] }).run("note.odd", {});

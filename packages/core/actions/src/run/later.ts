@@ -166,23 +166,25 @@ export function enqueuedBy(
     });
     return { known, values: checked.values };
   };
-  const own = listing(() => {
+  const own = listing();
+  const countOwn = () => {
     if (jobs.length - followed === most) {
       throw new RangeError(
         `One ${most === mostJobs ? "action" : "job"} enqueues ${most} jobs at most, with all that it calls.`,
       );
     }
-  });
+  };
   return {
     jobs,
     named: own.named,
     later(by, ...given) {
-      const { known, values } = enqueue(by, by.name === from?.name, own.count, given);
+      const { known, values } = enqueue(by, by.name === from?.name, countOwn, given);
       own.add(known, () => recordsIn(by, known, values, asking()));
     },
     after({ action, event, record, isOfChange, owner }) {
       let started = 0;
-      const { named, count, add } = listing(() => {
+      const { named, add } = listing();
+      const count = () => {
         if (started === mostOfEvent) {
           throw new RangeError(`${event} is followed by ${mostOfEvent} jobs at most, with all that follows it.`);
         }
@@ -191,7 +193,7 @@ export function enqueuedBy(
         }
         started += 1;
         followed += 1;
-      });
+      };
       return {
         named,
         later(...given) {
@@ -208,10 +210,9 @@ export function enqueuedBy(
 }
 
 /** The records that some jobs name. Those without a role of their own run for whoever asked, so nobody has to look. */
-function listing(count: () => void) {
+function listing() {
   const named: (() => readonly ToLookUp[])[] = [];
   return {
-    count,
     named: () => named.flatMap((records) => records()),
     add(known: KnownJob, records: () => readonly ToLookUp[]) {
       if (jobHasRole(known)) {

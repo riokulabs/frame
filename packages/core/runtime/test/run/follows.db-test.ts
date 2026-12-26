@@ -137,7 +137,12 @@ test("(S) a record that changes along with another one starts its job, also if w
   const gone = await ask("DELETE", `customers/${customer}`, { ...seen(1), as: kim });
   assert.equal(gone.status, 200);
   assert.doesNotMatch(JSON.stringify(gone.json), new RegExp(invoice, "u"));
-  assert.deepEqual(await heard(2), ["N1 invoice.created 1 customer number status", "N1 invoice.updated 2 customer"]);
+  assert.equal((await ask("POST", `customers/${customer}/restore`, { body: {} })).status, 200);
+  assert.deepEqual(await heard(3), [
+    "N1 invoice.created 1 customer number status",
+    "N1 invoice.updated 2 customer",
+    "N1 invoice.updated 3 customer",
+  ]);
 });
 
 test("a job that changes the record which starts it ends after 32 of them", async (t) => {
