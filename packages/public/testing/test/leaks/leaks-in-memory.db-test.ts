@@ -16,8 +16,8 @@ test("(S) S-024.2: a title, a count, a sum, an order and the names of all worksp
   assert.equal(report.result, "failed");
   assert.deepEqual(report.untested, []);
   const { collections, relations, actions } = report.tried;
-  // Those of the collection are asked too: to create a ticket, to change one and to delete one.
-  assert.deepEqual([collections, relations, actions], [1, 0, inMemory.size + 3]);
+  // Those of the collection are asked too: to create a ticket, to change, to delete and to restore one.
+  assert.deepEqual([collections, relations, actions], [1, 0, inMemory.size + 4]);
   // Whose value it is stands in place of each value.
   assert.ok(linesOf(report).includes('  Sent: { "word": [of Acme] }'), linesOf(report).join("\n"));
   assert.deepEqual(await databasesOfTheKit(), []);

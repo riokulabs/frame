@@ -22,7 +22,7 @@ import { CallFailed, type Context, type ContextError, contextFor } from "./conte
 import type { Hook } from "./hook-order.ts";
 import type { Enqueued, FindJob } from "./later.ts";
 import type { ActionReport, RunnerOptions } from "./make-runner.ts";
-import type { Name } from "./names.ts";
+import { isRestore, type Name } from "./names.ts";
 
 export interface ActionRequest {
   readonly workspaceId: string;
@@ -149,8 +149,8 @@ export async function perform(
   if ("error" in ran && ran.error instanceof RefusedByCode) {
     throw new Ended(refused("action.refused", ran.error.message, { action: action.name }));
   }
-  if ("error" in ran && action.source === "transition") {
-    const { error } = ran; // `move` is no part of `ctx`, so nothing has noted it.
+  if ("error" in ran && isOutsideOfContext(action)) {
+    const { error } = ran;
     throw error instanceof DataError ? new Ended(failureOfData(error, action)) : error;
   }
   if ("error" in ran) {
@@ -174,7 +174,10 @@ export async function perform(
   }
 }
 
-/** What an action of the model does (rule 49). Restoring never gets here. */
+/** What it does is no method of `ctx`, so nothing has noted its error. */
+const isOutsideOfContext = (action: CatalogAction) => action.source === "transition" || isRestore(action);
+
+/** What an action of the model does. */
 async function ofModel(
   { model }: World,
   { action, values, seen }: Pick<Call, "action" | "values" | "seen">,
@@ -187,6 +190,10 @@ async function ofModel(
   const { [action.target]: target, ...given } = values;
   const id = String(target);
   const collection = String(action.input[action.target]?.settings.collection);
+  if (isRestore(action)) {
+    const { version } = await part.restore(collection, id);
+    return { id, version };
+  }
   if (action.source === "collection" && action.deletes.length > 0) {
     await collectionOf(collection).delete(id, seen);
     return { id };

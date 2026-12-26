@@ -6,7 +6,7 @@ import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { findingIn, type MarkKey } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
-import { type About, mostRecords, type Remove, type Updating, update } from "./apply.ts";
+import { type About, mostRecords, type Remove, type Removed, type Restore, type Updating, update } from "./apply.ts";
 import { create } from "./create.ts";
 import { eventsOf, mostEvents } from "./events.ts";
 import { finalsOf } from "./finals.ts";
@@ -33,7 +33,7 @@ interface Options {
 }
 
 interface WrittenRecord {
-  readonly kind: "create" | "update" | "delete";
+  readonly kind: "create" | "update" | "delete" | "restore";
   readonly record: NextRecord;
 }
 
@@ -41,6 +41,7 @@ interface WrittenRecord {
 interface Try extends Updating {
   readonly access: Options["access"];
   readonly remove: Remove;
+  readonly restore: Restore;
   readonly markKeys?: Options["markKeys"];
   /** By ID, each new and each changed record as it is now. */
   readonly written: Map<string, WrittenRecord>;
@@ -53,10 +54,13 @@ interface Try extends Updating {
 }
 
 /**
- * Begins each try with nothing in memory. `session` has to be that of a transaction. `remove` comes from outside, because
- * deleting needs much of what stands in this folder.
+ * Begins each try with nothing in memory. `session` has to be that of a transaction. `trash` comes from outside, because
+ * deleting and restoring need much of what stands in this folder.
  */
-export function savesOf(options: Options, remove: Remove): (session: Session, head: CommitHead) => Save {
+export function savesOf(
+  options: Options,
+  trash: { readonly remove: Remove; readonly restore: Restore },
+): (session: Session, head: CommitHead) => Save {
   const { model, access } = options;
   return (session, head) => {
     const place = { ...options, session };
@@ -74,7 +78,20 @@ export function savesOf(options: Options, remove: Remove): (session: Session, he
     const { during, end } = untilEnd();
     const late = new Set<string>();
     const locks = seen.noting(locksOf(place));
-    const own: Try = { ...place, head, history, locks, seen, finals, written, known, during, ...turns(), late, remove };
+    const own: Try = {
+      ...place,
+      head,
+      history,
+      locks,
+      seen,
+      finals,
+      written,
+      known,
+      during,
+      ...turns(),
+      late,
+      ...trash,
+    };
     const save: Save = {
       part(part, bearers): PartAccess {
         let repeated = false;
@@ -99,6 +116,7 @@ export function savesOf(options: Options, remove: Remove): (session: Session, he
             moved.push(...eventsIn(collection, move, { record: id, part: about.place }));
             return answer;
           },
+          restore: (name, id) => restored(own, { collection: collectionIn(model, name), part: about, bearers, id }),
         };
       },
       async load(named) {
@@ -258,16 +276,35 @@ function deleted(own: Try, about: Omit<About, "move">, seen: Seen): Promise<void
         known.forget(record);
         written.set(record.id, { kind: "delete", record });
       }
-      for (const one of unlinked) {
-        known.forget(one);
-        const before = written.get(one.id);
-        const current = before && (await known.read(one));
-        if (before !== undefined && current !== undefined) {
-          written.set(one.id, { ...before, record: recordOf(one.collection, current) });
-        }
-      }
+      await readAgain(own, unlinked);
     }),
   );
+}
+
+function restored(own: Try, about: Omit<About, "move">): Promise<{ readonly version: number }> {
+  return own.during(() =>
+    own.alone(async () => {
+      const { version, back, linked } = await own.restore(own, about);
+      for (const record of back) {
+        own.known.forget(record);
+        own.written.set(record.id, { kind: "restore", record });
+      }
+      await readAgain(own, linked);
+      return { version };
+    }),
+  );
+}
+
+/** They were changed by a statement for many. */
+async function readAgain({ known, written }: Try, changed: Removed["unlinked"]): Promise<void> {
+  for (const one of changed) {
+    known.forget(one);
+    const before = written.get(one.id);
+    const current = before && (await known.read(one));
+    if (before !== undefined && current !== undefined) {
+      written.set(one.id, { ...before, record: recordOf(one.collection, current) });
+    }
+  }
 }
 
 function turns(): Pick<Try, "inTurn" | "alone"> {

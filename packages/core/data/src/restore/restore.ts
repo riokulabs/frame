@@ -1,0 +1,97 @@
+// Brings a deleted record back, with what the same deletion took along and the links that are still free.
+import { decide } from "@unpublished/access";
+import { checkReach, checkRestrictions } from "../delete/delete.ts";
+import { DataError, notFound } from "../error.ts";
+import {
+  type About,
+  isId,
+  loadedFor,
+  loadedWithLinks,
+  type NextRecord,
+  type Restored,
+  type Restoring,
+  refusalOf,
+  restrictedIn,
+  rightBy,
+  tableIn,
+} from "../save/save.ts";
+import { collectionOf, lastRecord, refuseUnknown, shownInTrash, treeOf } from "./from-trash.ts";
+import { linkAgain } from "./link-again.ts";
+import { checkEmptied, clearTrash, fitted, writeBack } from "./write-back.ts";
+
+export { shownInTrash } from "./from-trash.ts";
+
+/**
+ * Whoever may not read the record hears the same as for an ID that nobody has, and whoever may not restore it learns nothing
+ * more. Only then comes what this release does not know, and after that what depends on other records.
+ */
+export async function restore(restoring: Restoring, about: Omit<About, "move">): Promise<Restored> {
+  const { access, session, tables, history, finals } = restoring;
+  const { collection, part, bearers, id } = about;
+  const { rule, declared } = rightBy(access, bearers, `${collection.name}.restore`, part.name);
+  if (!isId(id)) {
+    throw notFound();
+  }
+  // Two that restore the same record come one after the other, and the second one finds nothing in the trash.
+  await session.lock("sys_record", [id]);
+  const row = await shownInTrash(restoring, { ...about, now: restoring.head.now }, bearers);
+  if (row === undefined) {
+    throw notFound();
+  }
+  const question = { rule, declared, reading: "new record", after: "no change", fields: [] } as const;
+  const last = await loadedWithLinks(restoring, bearers, lastRecord(collection, row), rule);
+  const before = decide({ ...question, record: last });
+  if (!before.ok) {
+    throw refusalOf(before, []);
+  }
+  checkReach(restoring, about, "restore");
+  const tree = await treeOf(session, row);
+  const records = tree.map((one) => {
+    const own = one.id === id ? collection : collectionOf(restoring, one);
+    refuseUnknown(own, one);
+    return { row: one, record: lastRecord(own, one) };
+  });
+  await session.lock(
+    "sys_record",
+    tree.map((one) => one.id),
+  );
+  const back = await fitted(restoring, records);
+  await checkEmptied(
+    restoring,
+    about,
+    back.map((one, index) => ({ ...one, last: records[index]?.record ?? one.record })),
+  );
+  await writeBack(restoring, back);
+  await checkRestrictions(
+    restoring,
+    bearers,
+    back.flatMap(({ record }) => (record.id === id ? [] : [record])),
+    "restore",
+  );
+  const linked = await linkAgain(restoring, part, row.deletion, back);
+  await clearTrash(restoring, row.deletion, back);
+  // With the values that it has now. A link that is gone can have changed who may see it.
+  const table = tableIn(tables, collection);
+  const now = (await restrictedIn(restoring, about)) && (await loadedFor(session, tables, { table, id, rule }));
+  const after = now && decide({ ...question, record: now });
+  if (after?.ok !== true) {
+    throw after === undefined ? new DataError("access.denied", "You may not do this.") : refusalOf(after, []);
+  }
+  finals.changed({ collection, id, rule });
+  for (const { record, emptied } of back) {
+    history.add({
+      ...{ collection: record.collection, id: record.id, kind: "restore", part: part.place },
+      version: versionOf(record),
+      fields: emptied.map(({ field, value }) => ({ field, old: value, now: null })),
+    });
+  }
+  linked.forEach(({ change }) => {
+    history.add(change);
+  });
+  return {
+    ...{ version: row.version + 1, back: back.map(({ record }) => record) },
+    linked: linked.map(({ collection: from, change }) => ({ collection: from, id: change.id })),
+  };
+}
+
+const versionOf = ({ system }: NextRecord) => Number(system["version"]);

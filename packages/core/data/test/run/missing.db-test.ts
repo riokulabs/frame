@@ -1,7 +1,7 @@
 // RFC 24 rules 53 and 54 on a server: what `data` says of records before a transaction.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import type { Database } from "@unpublished/database";
+import { type Database, stored } from "@unpublished/database";
 import { makeRecordStore } from "../../src/run/run.ts";
 import { DataError } from "../../src/save/save.ts";
 import { access, acme, begun, birch, catalog, idOf, member, model } from "../save/support/desk.ts";
@@ -31,6 +31,10 @@ async function desk(t: TestContext) {
     await run(build.deleteFrom("ticket").where("workspace_id", "=", acme).where("id", "=", deleted));
     const gone = build.updateTable("sys_record").set({ state: "deleted" });
     await run(gone.where("workspace_id", "=", acme).where("id", "=", deleted));
+    const at = stored("datetime", new Date().toISOString());
+    const row = { workspace_id: acme, record: deleted, collection: "app.col_ticket", deletion: unknown, at, form: 1 };
+    const values = stored("json", { "app.fld_title": "Help", "app.fld_team": "support" });
+    await run(build.insertInto("sys_trash").values({ ...row, version: 2, values }));
   });
   const counted = { sent: 0, begun: 0 };
   const read: Database["read"] = (workspace, run) => {
@@ -87,7 +91,11 @@ test(`${engine}: rule 53: a record that is named twice has two places, and for n
   assert.deepEqual(await missing(acme, []), []);
   assert.deepEqual(counted, { sent: 0, begun: 0 });
   assert.deepEqual(await missing(acme, [ticket(hidden), ticket(open), ticket(hidden), ticket(open)]), [0, 2]);
-  await assert.rejects(missing(acme, [ticket(open), { ...ticket(deleted), deleted: true }]), /cannot do this yet/);
+  // For an action that restores, only the deleted one is there, and only for whoever may read it.
+  const at = new Date().toISOString();
+  const inTrash = (id: string, readers = ofSupport) => ({ ...ticket(id, readers), restoredAt: at }) as const;
+  const named = [ticket(open), inTrash(deleted), inTrash(open), inTrash(unknown), inTrash(deleted, [])];
+  assert.deepEqual(await missing(acme, named), [2, 3, 4]);
 });
 
 test(`${engine}: (S) rule 54: a hook reads what each reader may read, and a hidden field throws by its name`, async (t) => {

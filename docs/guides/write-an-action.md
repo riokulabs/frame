@@ -390,7 +390,7 @@ Write `await` before each of them.
 
 ## 8. Delete a record
 
-`await ctx.data.ticket.delete(id)` moves a ticket into the trash. `writes` has to name the whole collection: `writes: ["ticket"]`. No action brings a record back yet.
+`await ctx.data.ticket.delete(id)` moves a ticket into the trash. `writes` has to name the whole collection: `writes: ["ticket"]`. `await ctx.run("ticket.restore", { id })` brings it back within 30 days, with what went along and with the links that are still free. `calls` has to name it.
 
 What happens to the records that point to it stands in the schema, as `onDelete` of each relation:
 
