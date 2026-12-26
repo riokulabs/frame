@@ -1,4 +1,4 @@
-// How much is given out at a moment that somebody asks for (RFC 40 rules 16, 19 and 20). It counts moments and not sums: until
+// How much is given out at a moment that somebody asks for. It counts moments and not sums: until
 // ten o'clock and from ten o'clock on are never at once.
 import type { TakenTime } from "./taken-by.ts";
 

@@ -1,4 +1,4 @@
-// What a record takes: a room for a period, and some minutes for cleaning it (RFC 40 rules 9 and 10).
+// What a record takes: a room for a period, and some minutes for cleaning it.
 import type { Collection, Field, Take } from "@unpublished/schema";
 
 /** From its start to its end, which is not part of it. Nothing there: it has no start, or no end. */
