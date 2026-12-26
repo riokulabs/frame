@@ -25,7 +25,9 @@ export function makeSigningIn(options: Omit<AnswerOptions, "cookie" | "known"> &
         }
         try {
           const found = await options.accounts.whoAsks(secret, credentials.workspaceNames);
-          return found === undefined ? { kind: "nobody", code: "auth.required" } : { kind: "user", user: found.user };
+          return found === undefined
+            ? { kind: "nobody", code: "auth.required" }
+            : { kind: "user", user: found.user, proven: found.proven };
         } catch (error) {
           if (isAway(error)) {
             return { kind: "nobody", code: "system.busy" };

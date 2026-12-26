@@ -27,7 +27,11 @@ test(`${engine}: S-033: the right password signs in, each time with a new secret
   const secrets = [first, second, other].map(secretIn);
   assert.equal(new Set(secrets).size, 3);
   const asked = await Promise.all(secrets.map(whoAsks));
-  assert.deepEqual(asked, [{ user: anaId }, { user: anaId }, { user: benId }]);
+  assert.deepEqual(asked, [
+    { user: anaId, proven: true },
+    { user: anaId, proven: true },
+    { user: benId, proven: true },
+  ]);
 });
 
 test(`${engine}: (S) rule 19: a wrong password, that of somebody else and an unknown address get the same answer`, async (t) => {
@@ -96,8 +100,8 @@ test(`${engine}: rule 20: signing in ends the older sign-in of this browser, and
   const next = secretIn(await signIn(ana, ofAna, here));
   assert.deepEqual(await Promise.all([here, elsewhere, next].map(whoAsks)), [
     undefined,
-    { user: anaId },
-    { user: anaId },
+    { user: anaId, proven: true },
+    { user: anaId, proven: true },
   ]);
 });
 
@@ -105,13 +109,13 @@ test(`${engine}: (S) rules 20 and 28: signed out on one server, refused by anoth
   const { signIn, signOut, whoAsks, open, anaId } = await people(t);
   const other = await open();
   const [secret, second] = [secretIn(await signIn(ana, ofAna)), secretIn(await signIn(ana, ofAna))];
-  assert.deepEqual(await other.whoAsks(secret), { user: anaId });
+  assert.deepEqual(await other.whoAsks(secret), { user: anaId, proven: true });
   await signOut(secret);
   await signOut(secret); // It succeeds also without a sign-in.
   // Closed, unknown and empty: the same. That one ends by the time of the database is tested in `database`.
   const asked = await Promise.all([secret, newSecret(), ""].map((one) => other.whoAsks(one)));
   assert.deepEqual(asked, [undefined, undefined, undefined]);
-  assert.deepEqual(await whoAsks(second), { user: anaId });
+  assert.deepEqual(await whoAsks(second), { user: anaId, proven: true });
 });
 
 test(`${engine}: rule 41: userOf gives the ID of a user`, async (t) => {
@@ -232,6 +236,6 @@ test(`${engine}: rule 32: while the provider computes, others get the only conne
     new Promise((resolve) => setTimeout(resolve, 2000, "It waits.")),
   ]);
   goesOn.resolve();
-  assert.deepEqual(asked, { user: anaId });
+  assert.deepEqual(asked, { user: anaId, proven: true });
   assert.ok((await running).ok);
 });

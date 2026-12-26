@@ -158,8 +158,10 @@ async function withVisitor<Asker>(checks: RouteChecks<Asker>, call: RouteCall<As
   }
 }
 
+/** Without the proof: the code of a route does nothing that needs one, so it does not hear of it. */
 const memberIn = <Asker>({
   ok: _,
+  proven: __,
   ...member
 }: Extract<MeantWorkspace<Asker>, { readonly ok: true }>): RouteMember<Asker> => member;
 

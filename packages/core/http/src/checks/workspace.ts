@@ -3,7 +3,12 @@ import type { ReadRequest } from "../request/request.ts";
 
 /** Whoever asks. Of `Asker`, nothing is read here. */
 export type KnownAsker<Asker> =
-  | { readonly kind: "user"; readonly user: string }
+  | {
+      readonly kind: "user";
+      readonly user: string;
+      /** They signed in within the last 10 minutes. Absent: no. It belongs to this request, and never to the asker. */
+      readonly proven?: boolean;
+    }
   | { readonly kind: "token"; readonly asker: Asker; readonly workspaceId: string };
 
 type KnownToken<Asker> = Extract<KnownAsker<Asker>, { readonly kind: "token" }>;
@@ -40,7 +45,13 @@ export interface WorkspaceMismatch {
 }
 
 export type MeantWorkspace<Asker> =
-  | { readonly ok: true; readonly workspaceId: string; readonly name?: string; readonly asker: Asker }
+  | {
+      readonly ok: true;
+      readonly workspaceId: string;
+      readonly name?: string;
+      readonly asker: Asker;
+      readonly proven?: true;
+    }
   | { readonly ok: false; readonly code: "workspace.not_found" | "workspace.unavailable" };
 
 /** For a request without anybody who asks. */
@@ -151,7 +162,9 @@ export function makeMeantWorkspace<Asker>(ways: WorkspaceWays<Asker>): FindMeant
       return notFound;
     }
     const asker = await memberOf(who.user, found.id);
-    return asker === undefined ? notFound : { ok: true, ...meaning(found), asker };
+    return asker === undefined
+      ? notFound
+      : { ok: true, ...meaning(found), asker, ...(who.proven === true && { proven: true }) };
   }
 
   return (request, who, memberOf = ways.memberOf) => unlessAway(() => look(request, who, memberOf));

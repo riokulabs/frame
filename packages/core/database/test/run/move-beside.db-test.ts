@@ -95,9 +95,9 @@ for (const engine of engines) {
     assert.deepEqual(problems, ["workspace.list_elsewhere"]);
     // It goes on there, and the same secret ends it.
     const moved = tablesOfAccounts(await open(control));
-    assert.equal(await moved.userOfSignIn(secret), idOf(1));
+    assert.equal((await moved.findSignIn(secret))?.user, idOf(1));
     await moved.removeSignIn(secret);
-    assert.equal(await moved.userOfSignIn(secret), undefined);
+    assert.equal(await moved.findSignIn(secret), undefined);
   });
 
   test(`${engine}: (S) somebody who signs up while the move begins is there afterwards, in the control database`, async (t) => {

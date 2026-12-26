@@ -70,7 +70,7 @@ test("S-033.2: the built package has the list, and a refusal reaches neither the
     ...{ keys: { tries: key, known: key }, failuresPerNetwork: 100, signUpsPerNetwork: 5 },
     tables: {
       ...{ userByAddress: unused, addUser: unused, setPassword: unused, lockPassword: unused, putLink: unused },
-      ...{ useLink: unused, addSignIn: unused, userOfSignIn: unused, removeSignIn: unused, removeSignInsOf: unused },
+      ...{ useLink: unused, addSignIn: unused, findSignIn: unused, removeSignIn: unused, removeSignInsOf: unused },
       transaction: unused,
       findLink: async () => ({ kind: "sign-up", address: "eve@example.com" }),
     },
