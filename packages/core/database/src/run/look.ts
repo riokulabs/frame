@@ -14,24 +14,32 @@ export interface LookedAt {
 
 /**
  * Gives what keeps this release from using the database, or nothing. It throws `database.unavailable` if a server cannot be
- * reached, and `database.busy` if one answers but has no connection left. It looks beside the pool, so a busy app is no reason,
- * and aborted, it leaves no connection behind.
+ * reached, and `database.busy` if one answers but has no connection left. It looks beside the pool, so a busy app is no reason.
+ * Aborted, or when one of the two has failed, it breaks off what still goes on, and it ends only when nothing of it is left.
  */
 export async function lookAtDatabases(
   { database, control, history }: LookedAt,
   signal: AbortSignal,
 ): Promise<MigrationProblem | undefined> {
+  const failed = new AbortController();
+  const ends = AbortSignal.any([signal, failed.signal]);
   const beside = (one: Database) => {
     const pool = poolOf(one);
-    return { use: <T>(run: Parameters<typeof pool.useBeside<T>>[0]) => pool.useBeside(run, signal) };
+    return { use: <T>(run: Parameters<typeof pool.useBeside<T>>[0]) => pool.useBeside(run, ends) };
   };
-  try {
-    const looks = [
-      fitsOver({ pool: beside(database), engine: database.engine }, history),
-      control && onServer(beside(control), control.engine, (query) => query("SELECT 1 AS one", [])),
-    ] as const;
-    return (await Promise.all(looks))[0];
-  } catch (error) {
+  const errors: unknown[] = [];
+  const orFail = (error: unknown) => {
+    errors.push(error); // The first one says why. The other one was perhaps only broken off.
+    failed.abort();
+    return undefined;
+  };
+  const [problem] = await Promise.all([
+    fitsOver({ pool: beside(database), engine: database.engine }, history).catch(orFail),
+    control && onServer(beside(control), control.engine, (query) => query("SELECT 1 AS one", [])).catch(orFail),
+  ]);
+  if (errors.length > 0) {
+    const [error] = errors;
     throw error instanceof DatabaseError && isFull(error.cause) ? busy() : error;
   }
+  return problem;
 }
