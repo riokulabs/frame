@@ -1,9 +1,11 @@
 // A desk where Ana reads only the tickets of one team, and Eva makes them.
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { TestContext } from "node:test";
 import { type Asker, makeAccess, type Principal } from "@unpublished/access";
 import { makeCatalog, makeRunner, type RunnerOptions } from "@unpublished/actions";
 import { makeRecordStore } from "@unpublished/data";
+import type { Session } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
 import { allow, defineAction, defineRole, id, type RuleFunction, state, target, text as words } from "@unpublished/sdk";
 import { openFor } from "./database.ts";
@@ -68,7 +70,7 @@ const tell = defineAction("ticket.tell", {
 /** Its code changes the ticket, and tells its ID and its state. */
 const give = defineAction("ticket.give", {
   ...{ ...least, output: { ticket, status }, writes: ["ticket.team"] },
-  input: { ticket: target("ticket"), team: words({ required: true }) },
+  input: { ticket: target("ticket"), other: ticket, team: words({ required: true }) },
   async run(ctx, { ticket: record, team }) {
     const { status: state } = await ctx.data.ticket.get(record);
     await ctx.data.ticket.update(record, { team });
@@ -96,7 +98,13 @@ export const member = (...names: Role[]): Principal => ({ kind: "member", member
 
 /** Eva makes the records. She may read all, and Ana only the tickets of the team support. */
 type Actions = RunnerOptions["actions"];
-export async function deskOf(t: TestContext, changed: (actions: Actions) => Actions = (actions) => actions) {
+/** A before hook that does nothing. An action that has one looks for its records once more before its transaction begins. */
+export const idle = { owner: "app", hook: { id: "app.idle", on: "ticket.link", at: "before", run() {} } } as const;
+export async function deskOf(
+  t: TestContext,
+  changed: (actions: Actions) => Actions = (actions) => actions,
+  hooks: RunnerOptions["hooks"] = [],
+) {
   const { database, tables, rowsIn } = await openFor(t, model);
   const made = makeCatalog(model, [{ owner: "app", definitions }]);
   assert.ok(made.ok, JSON.stringify(made));
@@ -109,34 +117,41 @@ export async function deskOf(t: TestContext, changed: (actions: Actions) => Acti
   });
   assert.ok(read.ok, JSON.stringify(read));
   const { access } = read;
-  /** What is sent outside a transaction. */
+  /** How often the server was asked for rows. */
   const counted = { sent: 0 };
+  const countingIn = <S extends Pick<Session, "rows">>(session: S): S => ({
+    ...session,
+    rows: (query, shape) => {
+      counted.sent += 1;
+      return session.rows(query, shape);
+    },
+  });
   const counting: typeof database = {
     ...database,
-    read: (workspace, work) =>
-      database.read(workspace, (session) =>
-        work({
-          ...session,
-          rows: (query, shape) => {
-            counted.sent += 1;
-            return session.rows(query, shape);
-          },
-        }),
-      ),
+    read: (workspace, work) => database.read(workspace, (session) => work(countingIn(session))),
+    transaction: (workspace, work, limits) =>
+      database.transaction(workspace, (session) => work(countingIn(session)), limits),
   };
   const data = makeRecordStore(counting, { model, tables, access, catalog: actions.catalog });
-  /** What Ana is at each look, the last one for all others, and what happens between the first look and the transaction. */
-  const turn: { bearers: Principal[][]; between: () => Promise<unknown> } = {
-    ...{ bearers: [[member("agent")]], between: async () => undefined },
+  /**
+   * What Ana is at each look, the last one for all others, and what happens between the first look and the transaction, or
+   * right after a look inside of it.
+   */
+  const turn: { bearers: Principal[][]; between: () => Promise<unknown>; looked: () => Promise<unknown> } = {
+    ...{ bearers: [[member("agent")]], between: async () => undefined, looked: async () => undefined },
   };
+  /** As somebody else does it, while a request of Ana has its transaction open. */
+  const outside = AsyncLocalStorage.snapshot();
   const outcome = makeRunner({
-    ...{ actions, model, access, plugins: [], hooks: [] },
+    ...{ actions, model, access, plugins: [], hooks },
     run: new Map(definitions.map((one) => [one.name, one.run])),
     data: {
       ...data,
       attempt: async (workspaceId, work, signal) => {
         await turn.between();
-        return data.attempt(workspaceId, work, signal);
+        const looking = (attempt: Parameters<typeof work>[0]) =>
+          work({ ...attempt, missing: (named) => attempt.missing(named).finally(() => outside(turn.looked)) });
+        return data.attempt(workspaceId, looking, signal);
       },
     },
     principalsOf: async (_, asker) => {

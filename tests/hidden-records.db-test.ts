@@ -2,7 +2,7 @@
 // to 13, 15 and 43).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acme, birch, type Desk, deskOf, member, nobodys, runs } from "./support/hidden-desk.ts";
+import { acme, birch, type Desk, deskOf, idle, member, nobodys, runs } from "./support/hidden-desk.ts";
 
 /** One for each reason why Ana hears nothing of a record. */
 async function outOfReach({ make, add, change }: Desk): Promise<Readonly<Record<string, string>>> {
@@ -67,7 +67,7 @@ test("(S) rule 11: each entry of a list is a name, and the answer says its place
 });
 
 test("(S) rule 15: what is hidden, deleted or forbidden after the first look gives the same answer", async (t) => {
-  const { ask, add, change, turn } = await deskOf(t);
+  const { ask, add, change, turn } = await deskOf(t, undefined, [idle]);
   const seen = await add("support");
   const later: Readonly<Record<string, (record: string) => void>> = {
     hidden: (record) => {
@@ -88,6 +88,26 @@ test("(S) rule 15: what is hidden, deleted or forbidden after the first look giv
   turn.bearers = [[member("agent")], [member("blind")]];
   assert.deepEqual(await ask("ticket.link", { ticket: seen }), notFound(["ticket"]), "another role");
   assert.equal(runs, 0);
+});
+
+test("(S) what is hidden or deleted between the look and the lock of the same transaction is not found", async (t) => {
+  const { ask, add, change, turn, rowsIn } = await deskOf(t);
+  for (const team of ["sales", undefined]) {
+    for (const field of ["ticket", "other"]) {
+      const [seen, record] = [await add("support"), await add("support")];
+      let before: unknown;
+      turn.looked = async () => {
+        turn.looked = async () => undefined;
+        await change(record, team);
+        before = await rowsIn(acme);
+      };
+      const input = { ticket: seen, other: seen, [field]: record, team: "support" };
+      const answer = await ask("ticket.give", input);
+      assert.deepEqual([answer.ok, "code" in answer && answer.code], [false, "data.not_found"], `${field}, ${team}`);
+      assert.ok(before !== undefined, "nobody looked");
+      assert.deepEqual(await rowsIn(acme), before);
+    }
+  }
 });
 
 test("(S) rule 12: each of several readers has to be allowed", async (t) => {

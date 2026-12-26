@@ -50,7 +50,7 @@ export interface Memory extends Store {
   readonly jobs: NewJob[];
   /** The jobs that somebody runs, as `id token`. */
   readonly running: Set<string>;
-  /** How often a transaction began. */
+  /** How often a try came as far as saving. Before that, nothing is locked and nothing is written. */
   begun: number;
   /** What was saved with a repeat key, by the key. */
   readonly answers: Map<string, { readonly inputHash: string; readonly answer: Json }>;
@@ -129,9 +129,9 @@ export function memoryData(options: MemoryOptions): Memory {
     attempt: async (workspaceId, work, signal) => {
       for (let tried = 1; ; tried += 1) {
         signal.throwIfAborted();
-        memory.begun += 1;
         const written: Saved[] = [];
         const enqueued: NewJob[] = [];
+        const looked = new Set<string>();
         let kept: (() => void) | undefined;
         let ended = "";
         let hash = "";
@@ -149,12 +149,20 @@ export function memoryData(options: MemoryOptions): Memory {
               ended = `${id} ${token}`;
               return memory.running.has(ended);
             },
-            missing: async (named) => named.flatMap((record, index) => (holds(record) ? [] : [index])),
+            missing: async (named) => {
+              for (const { collection, id } of named) {
+                looked.add(`${collection} ${id}`);
+              }
+              return named.flatMap((record, index) => (holds(record) ? [] : [index]));
+            },
             secretCounts: async (_, secret) => !options.ended?.has(secret),
             startJobs: async (started) => {
               enqueued.push(...started);
             },
-            begin: (head) => saveIn(options, memory, { workspaceId, head, written, enqueued }),
+            begin: (head) => {
+              memory.begun += 1;
+              return saveIn(options, memory, { workspaceId, head, written, enqueued, looked });
+            },
           } satisfies Attempt);
           signal.throwIfAborted();
           if (tried <= collisions) {
@@ -187,7 +195,8 @@ function saveIn(
     head,
     written,
     enqueued,
-  }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[]; enqueued: NewJob[] },
+    looked,
+  }: Pick<Saved, "workspaceId" | "head"> & { written: Saved[]; enqueued: NewJob[]; looked: ReadonlySet<string> },
 ): Save {
   const { names, refuse = () => undefined, refuseOn = () => undefined, moves = {} } = options;
   const records: Kept[] = [];
@@ -245,7 +254,11 @@ function saveIn(
       };
       return { place: 0, data, repeated: false, move, restore };
     },
-    load: async (named) => {
+    load: async (named, { areFound = false } = {}) => {
+      // `data` does not look again then, so somebody else has to have done it in this same try.
+      if (areFound && !named.every(({ collection, id }) => looked.has(`${collection} ${id}`))) {
+        throw new Error("Nobody has looked for these records in this try.");
+      }
       loaded.push(...named.map(({ seen }) => seen));
       if (!named.every(holds)) {
         throw new DataError("data.not_found", "secret-text");

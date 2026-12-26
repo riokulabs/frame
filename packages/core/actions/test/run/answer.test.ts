@@ -106,14 +106,14 @@ test("the rights of the try that is saved count", async () => {
     ...{ collisions: 1, there, definitions: [action({ task: id("task") }, async () => ({ task: open }) as never)] },
     shows: (readers) => readers.some((one) => one.kind === "member" && one.roles.includes("reader")),
     more: {
-      // The first is before the transaction, the second is the try that ends in a collision.
+      // The first try ends in a collision.
       principalsOf: async () => {
         tries += 1;
-        return [{ kind: "member", member: "ana", roles: tries < 3 ? ["writer", "reader"] : ["writer"] }];
+        return [{ kind: "member", member: "ana", roles: tries < 2 ? ["writer", "reader"] : ["writer"] }];
       },
     },
   });
-  assert.deepEqual([await app.run("task.tell", {}), tries], [nothing, 3]);
+  assert.deepEqual([await app.run("task.tell", {}), tries], [nothing, 2]);
 });
 
 test("an error of the database while the answer is cut ends the action, and nothing is saved", async () => {
