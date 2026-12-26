@@ -1,6 +1,6 @@
 // Runs the tests of an app on each kind of database (RFC 33 rules 26, 27, 34 and 35).
 import { join, resolve } from "node:path";
-import { allSetups } from "../app/app.ts";
+import { allSetups, withOwnSetups } from "../app/app.ts";
 import { makeTestReport, type TestReport } from "../run-report/run-report.ts";
 import { lookAt, noSetup, notEmpty, type Tested } from "./look.ts";
 import type { Limits } from "./run-file.ts";
@@ -24,9 +24,10 @@ export const whatIsLeft = (starts: readonly string[]) =>
 
 /** With other limits only in our own tests. */
 export async function checkWithin(app: string, tests: string, limits: Limits): Promise<TestReport> {
-  const options = allSetups(process.env);
+  const environment = withOwnSetups(app, process.env);
+  const options = allSetups(environment);
   const looked = await Promise.all(
-    options.map((one, index) => lookAt(one, { ...process.env, APP_TEST_SETUP: String(index + 1) })),
+    options.map((one, index) => lookAt(one, { ...environment, APP_TEST_SETUP: String(index + 1) })),
   );
   const isUsed = looked.some((one) => one.isUsed);
   const places = isUsed ? [] : looked.flatMap(({ place }) => (place === undefined ? [] : [place]));
@@ -47,7 +48,8 @@ export async function checkWithin(app: string, tests: string, limits: Limits): P
 }
 
 /**
- * Runs each file in `tests` that ends in `.test.ts` or `.test.js`, on each server that `APP_TEST_SETUPS_FILE` lists.
+ * Runs each file in `tests` that ends in `.test.ts` or `.test.js`, on each server of the list: that in
+ * `APP_TEST_SETUPS_FILE`, or `.env.tests.json` of the app.
  * `tests` is the folder `tests/` of the app, unless you name another one.
  */
 export function checkConformance(folder: string, options: { readonly tests?: string } = {}): Promise<TestReport> {
