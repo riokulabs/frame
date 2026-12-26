@@ -1,0 +1,607 @@
+{
+  "format": 1,
+  "after": null,
+  "changes": [
+    {
+      "change": "add",
+      "collection": {
+        "id": "col_booking",
+        "owner": "app"
+      },
+      "cost": {
+        "mariadb": "instant",
+        "postgres": "instant"
+      },
+      "loss": false,
+      "runs": ["expand"],
+      "to": {
+        "value": {
+          "extendable": true,
+          "fields": [
+            {
+              "global": false,
+              "id": "fld_booking_tent",
+              "name": "tent",
+              "onDelete": "restrict",
+              "owner": "app",
+              "personal": false,
+              "required": true,
+              "target": {
+                "id": "col_tent",
+                "owner": "app"
+              },
+              "type": "relation",
+              "unique": false
+            },
+            {
+              "id": "fld_booking_period",
+              "name": "period",
+              "owner": "app",
+              "personal": false,
+              "required": true,
+              "type": "period"
+            },
+            {
+              "id": "fld_booking_status",
+              "initial": {
+                "id": "st_booked",
+                "owner": "app"
+              },
+              "name": "status",
+              "owner": "app",
+              "personal": false,
+              "states": [
+                {
+                  "category": "active",
+                  "effects": [],
+                  "id": "st_booked",
+                  "name": "booked"
+                },
+                {
+                  "category": "done",
+                  "effects": [],
+                  "id": "st_returned",
+                  "name": "returned"
+                },
+                {
+                  "category": "canceled",
+                  "effects": [],
+                  "id": "st_canceled",
+                  "name": "canceled"
+                }
+              ],
+              "transitions": [
+                {
+                  "action": "finish",
+                  "from": [
+                    {
+                      "id": "st_booked",
+                      "owner": "app"
+                    }
+                  ],
+                  "require": [],
+                  "to": {
+                    "id": "st_returned",
+                    "owner": "app"
+                  }
+                },
+                {
+                  "action": "cancel",
+                  "from": [
+                    {
+                      "id": "st_booked",
+                      "owner": "app"
+                    }
+                  ],
+                  "require": [],
+                  "to": {
+                    "id": "st_canceled",
+                    "owner": "app"
+                  }
+                }
+              ],
+              "type": "state"
+            }
+          ],
+          "id": "col_booking",
+          "indexes": [],
+          "mode": "normal",
+          "name": "booking",
+          "owner": "app",
+          "plural": "bookings",
+          "scope": "workspace",
+          "takes": [
+            {
+              "after": 120,
+              "during": {
+                "id": "fld_booking_period",
+                "owner": "app"
+              },
+              "id": "tak_booking_tent",
+              "thing": {
+                "id": "fld_booking_tent",
+                "owner": "app"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "change": "add",
+      "collection": {
+        "id": "col_loan",
+        "owner": "app"
+      },
+      "cost": {
+        "mariadb": "instant",
+        "postgres": "instant"
+      },
+      "loss": false,
+      "runs": ["expand"],
+      "to": {
+        "value": {
+          "extendable": true,
+          "fields": [
+            {
+              "global": false,
+              "id": "fld_loan_stock",
+              "name": "stock",
+              "onDelete": "restrict",
+              "owner": "app",
+              "personal": false,
+              "required": true,
+              "target": {
+                "id": "col_stock",
+                "owner": "app"
+              },
+              "type": "relation",
+              "unique": false
+            },
+            {
+              "id": "fld_loan_chairs",
+              "min": 1,
+              "name": "chairs",
+              "owner": "app",
+              "personal": false,
+              "required": true,
+              "type": "integer",
+              "unique": false
+            },
+            {
+              "id": "fld_loan_period",
+              "name": "period",
+              "owner": "app",
+              "personal": false,
+              "required": true,
+              "type": "period"
+            }
+          ],
+          "id": "col_loan",
+          "indexes": [],
+          "mode": "normal",
+          "name": "loan",
+          "owner": "app",
+          "plural": "loans",
+          "scope": "workspace",
+          "takes": [
+            {
+              "amount": {
+                "id": "fld_loan_chairs",
+                "owner": "app"
+              },
+              "during": {
+                "id": "fld_loan_period",
+                "owner": "app"
+              },
+              "id": "tak_loan_chairs",
+              "of": {
+                "id": "fld_stock_chairs",
+                "owner": "app"
+              },
+              "thing": {
+                "id": "fld_loan_stock",
+                "owner": "app"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "change": "add",
+      "collection": {
+        "id": "col_stock",
+        "owner": "app"
+      },
+      "cost": {
+        "mariadb": "instant",
+        "postgres": "instant"
+      },
+      "loss": false,
+      "runs": ["expand"],
+      "to": {
+        "value": {
+          "extendable": true,
+          "fields": [
+            {
+              "id": "fld_stock_name",
+              "max": 80,
+              "name": "name",
+              "owner": "app",
+              "personal": false,
+              "required": true,
+              "type": "string",
+              "unique": false
+            },
+            {
+              "id": "fld_stock_chairs",
+              "min": 0,
+              "name": "chairs",
+              "owner": "app",
+              "personal": false,
+              "required": true,
+              "type": "integer",
+              "unique": false
+            }
+          ],
+          "id": "col_stock",
+          "indexes": [],
+          "mode": "normal",
+          "name": "stock",
+          "owner": "app",
+          "plural": "stocks",
+          "scope": "workspace",
+          "title": {
+            "id": "fld_stock_name",
+            "owner": "app"
+          }
+        }
+      }
+    },
+    {
+      "change": "add",
+      "collection": {
+        "id": "col_tent",
+        "owner": "app"
+      },
+      "cost": {
+        "mariadb": "instant",
+        "postgres": "instant"
+      },
+      "loss": false,
+      "runs": ["expand"],
+      "to": {
+        "value": {
+          "extendable": true,
+          "fields": [
+            {
+              "id": "fld_tent_name",
+              "max": 80,
+              "name": "name",
+              "owner": "app",
+              "personal": false,
+              "required": true,
+              "type": "string",
+              "unique": false
+            }
+          ],
+          "id": "col_tent",
+          "indexes": [],
+          "mode": "normal",
+          "name": "tent",
+          "owner": "app",
+          "plural": "tents",
+          "scope": "workspace",
+          "title": {
+            "id": "fld_tent_name",
+            "owner": "app"
+          }
+        }
+      }
+    }
+  ],
+  "adopted": [],
+  "packages": {},
+  "model": {
+    "collections": [
+      {
+        "extendable": true,
+        "fields": [
+          {
+            "global": false,
+            "id": "fld_booking_tent",
+            "name": "tent",
+            "onDelete": "restrict",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "target": {
+              "id": "col_tent",
+              "owner": "app"
+            },
+            "type": "relation",
+            "unique": false
+          },
+          {
+            "id": "fld_booking_period",
+            "name": "period",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "period"
+          },
+          {
+            "id": "fld_booking_status",
+            "initial": {
+              "id": "st_booked",
+              "owner": "app"
+            },
+            "name": "status",
+            "owner": "app",
+            "personal": false,
+            "states": [
+              {
+                "category": "active",
+                "effects": [],
+                "id": "st_booked",
+                "name": "booked"
+              },
+              {
+                "category": "done",
+                "effects": [],
+                "id": "st_returned",
+                "name": "returned"
+              },
+              {
+                "category": "canceled",
+                "effects": [],
+                "id": "st_canceled",
+                "name": "canceled"
+              }
+            ],
+            "transitions": [
+              {
+                "action": "finish",
+                "from": [
+                  {
+                    "id": "st_booked",
+                    "owner": "app"
+                  }
+                ],
+                "require": [],
+                "to": {
+                  "id": "st_returned",
+                  "owner": "app"
+                }
+              },
+              {
+                "action": "cancel",
+                "from": [
+                  {
+                    "id": "st_booked",
+                    "owner": "app"
+                  }
+                ],
+                "require": [],
+                "to": {
+                  "id": "st_canceled",
+                  "owner": "app"
+                }
+              }
+            ],
+            "type": "state"
+          }
+        ],
+        "id": "col_booking",
+        "indexes": [],
+        "mode": "normal",
+        "name": "booking",
+        "owner": "app",
+        "plural": "bookings",
+        "pointedAtBy": [],
+        "scope": "workspace",
+        "takes": [
+          {
+            "after": 120,
+            "during": {
+              "id": "fld_booking_period",
+              "owner": "app"
+            },
+            "id": "tak_booking_tent",
+            "thing": {
+              "id": "fld_booking_tent",
+              "owner": "app"
+            }
+          }
+        ]
+      },
+      {
+        "extendable": true,
+        "fields": [
+          {
+            "global": false,
+            "id": "fld_loan_stock",
+            "name": "stock",
+            "onDelete": "restrict",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "target": {
+              "id": "col_stock",
+              "owner": "app"
+            },
+            "type": "relation",
+            "unique": false
+          },
+          {
+            "id": "fld_loan_chairs",
+            "min": 1,
+            "name": "chairs",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "integer",
+            "unique": false
+          },
+          {
+            "id": "fld_loan_period",
+            "name": "period",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "period"
+          }
+        ],
+        "id": "col_loan",
+        "indexes": [],
+        "mode": "normal",
+        "name": "loan",
+        "owner": "app",
+        "plural": "loans",
+        "pointedAtBy": [],
+        "scope": "workspace",
+        "takes": [
+          {
+            "amount": {
+              "id": "fld_loan_chairs",
+              "owner": "app"
+            },
+            "during": {
+              "id": "fld_loan_period",
+              "owner": "app"
+            },
+            "id": "tak_loan_chairs",
+            "of": {
+              "id": "fld_stock_chairs",
+              "owner": "app"
+            },
+            "thing": {
+              "id": "fld_loan_stock",
+              "owner": "app"
+            }
+          }
+        ]
+      },
+      {
+        "extendable": true,
+        "fields": [
+          {
+            "id": "fld_stock_name",
+            "max": 80,
+            "name": "name",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "string",
+            "unique": false
+          },
+          {
+            "id": "fld_stock_chairs",
+            "min": 0,
+            "name": "chairs",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "integer",
+            "unique": false
+          }
+        ],
+        "id": "col_stock",
+        "indexes": [],
+        "mode": "normal",
+        "name": "stock",
+        "owner": "app",
+        "plural": "stocks",
+        "pointedAtBy": [
+          {
+            "collection": {
+              "id": "col_loan",
+              "owner": "app"
+            },
+            "field": {
+              "id": "fld_loan_stock",
+              "owner": "app"
+            }
+          }
+        ],
+        "scope": "workspace",
+        "title": {
+          "id": "fld_stock_name",
+          "owner": "app"
+        }
+      },
+      {
+        "extendable": true,
+        "fields": [
+          {
+            "id": "fld_tent_name",
+            "max": 80,
+            "name": "name",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "string",
+            "unique": false
+          }
+        ],
+        "id": "col_tent",
+        "indexes": [],
+        "mode": "normal",
+        "name": "tent",
+        "owner": "app",
+        "plural": "tents",
+        "pointedAtBy": [
+          {
+            "collection": {
+              "id": "col_booking",
+              "owner": "app"
+            },
+            "field": {
+              "id": "fld_booking_tent",
+              "owner": "app"
+            }
+          }
+        ],
+        "scope": "workspace",
+        "title": {
+          "id": "fld_tent_name",
+          "owner": "app"
+        }
+      }
+    ],
+    "core": [
+      {
+        "extendable": false,
+        "fields": [
+          {
+            "id": "fld_name",
+            "max": 512,
+            "name": "name",
+            "owner": "core",
+            "personal": true,
+            "required": false,
+            "type": "string",
+            "unique": false
+          }
+        ],
+        "id": "col_member",
+        "indexes": [],
+        "mode": "normal",
+        "name": "core.member",
+        "owner": "core",
+        "plural": "members",
+        "pointedAtBy": [],
+        "scope": "workspace",
+        "title": {
+          "id": "fld_name",
+          "owner": "core"
+        }
+      }
+    ],
+    "format": 1,
+    "hash": "sha256:23ed62affb32d7267c67d6b39024e3d5aae8387dbfa726d9dfddf3d844c2e539"
+  },
+  "hidden": [],
+  "hash": "sha256:e765a052aeca6bb89077af6541039138b1645d455efd74d020ee22ee6420e173"
+}
