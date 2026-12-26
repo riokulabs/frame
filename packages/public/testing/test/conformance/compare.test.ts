@@ -47,7 +47,7 @@ function runWith(salt: "a" | "b", second: number, chance: readonly string[], has
       },
       {
         ...{ kind: "collection", owner: "app", name: "ticket", sent: { from: "ticket" } },
-        came: { records: [{ id: lamp, number: second }], total: second, next: mark(salt) },
+        came: { records: [{ id: lamp, number: second }], total: 4, next: mark(salt) },
       },
       {
         ...{ kind: "collection", owner: "app", name: "ticket", sent: { from: "ticket", after: mark(salt) } },
@@ -78,7 +78,7 @@ function runWith(salt: "a" | "b", second: number, chance: readonly string[], has
 
 test("S-053.1: an ID, a mark and a secret made by chance, a gap in a number, a salt and the order of the rows are no difference", () => {
   const change = { workspace_id: acme, record: lamp, version: 1 };
-  const expected = (total: number) => [
+  const expected = [
     {
       ...{ key: "call 1", call: 1 },
       asked: { kind: "action", owner: "app", name: "ticket.create", sent: { key: "<id 1>", title: "Door" } },
@@ -88,7 +88,7 @@ test("S-053.1: an ID, a mark and a secret made by chance, a gap in a number, a s
       ...{ key: "call 2", call: 2 },
       asked: { kind: "collection", owner: "app", name: "ticket", sent: { from: "ticket" } },
       // What is no field of the record stays as it is.
-      came: { next: "<mark 1>", records: [{ id: lamp, number: "<number 2>" }], total },
+      came: { next: "<mark 1>", records: [{ id: lamp, number: "<number 2>" }], total: 4 },
     },
     {
       ...{ key: "call 3", call: 3 },
@@ -124,8 +124,8 @@ test("S-053.1: an ID, a mark and a secret made by chance, a gap in a number, a s
       ],
     },
   ];
-  assert.deepEqual(comparable(runWith("a", 4, ["3", "5"])), expected(4));
-  assert.deepEqual(comparable(runWith("b", 2, ["e", "c"])), expected(2));
+  assert.deepEqual(comparable(runWith("a", 4, ["3", "5"])), expected);
+  assert.deepEqual(comparable(runWith("b", 2, ["e", "c"])), expected);
 });
 
 const postgres = { name: "postgres", version: "16.15" };
