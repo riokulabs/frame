@@ -43,6 +43,8 @@ export const events = {
   "job.failed_try": { level: "warn", values: { id: "id", try: "integer" } },
   /** A job has failed for good. */
   "job.failed": { level: "error", values: { id: "id", try: "integer" } },
+  /** So many jobs of this name still ran when the time of a stop was over. They run again in another process. */
+  "job.broken_off": { level: "warn", values: { jobs: "integer" } },
   /** A job waits whose name this release does not have. Once for each name, which is no name that the log knows. */
   "job.unknown": { level: "warn" },
   /** The database does not answer the worker, which tries again. Once for each outage. The code is in `error`. */

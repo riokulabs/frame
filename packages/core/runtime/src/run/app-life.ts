@@ -92,7 +92,6 @@ export class AppLife {
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
   #run: AppRun | undefined;
-  #jobsEnded: Promise<void> | undefined;
   #finished: Promise<readonly LifeProblem[]> | undefined;
 
   constructor(folder: string, options: LifeOptions) {
@@ -198,7 +197,10 @@ export class AppLife {
 
   async #startPlugins({ app }: PreparedApp, reporter: Reporter): Promise<StartOutcome> {
     const { server } = this.#started();
-    this.#run = startApp(app, {}, (how) => server.stop(how));
+    // Jobs have the same time as requests, and the plugins stop after both: a job can use every one of them.
+    this.#run = startApp(app, {}, async (how) => {
+      await Promise.all([server.stop(how), this.#server?.worker?.stop(how)]);
+    });
     this.#database?.signs.checkRelease((problem) => this.#stopTooOld(problem, reporter));
     if (await this.#run.running) {
       if (this.#options.follows === undefined) {
@@ -273,7 +275,6 @@ export class AppLife {
         return true;
       }
       this.#run.stop();
-      this.#jobsEnded ??= this.#server?.worker?.stop();
       this.#stopTime.ask();
       return true;
     }
@@ -287,7 +288,6 @@ export class AppLife {
     this.#run?.fail(error);
     if (this.#run !== undefined) {
       this.#isStopping = true;
-      this.#jobsEnded ??= this.#server?.worker?.leave();
       this.#stopTime.fail();
     }
     return this.#run !== undefined;
@@ -302,7 +302,7 @@ export class AppLife {
   finish(): Promise<readonly LifeProblem[]> {
     this.#finished ??= (async () => {
       const ofRun = (await this.#run?.ended) ?? [];
-      await (this.#jobsEnded ?? this.#server?.worker?.leave()); // They use services and the database.
+      await this.#server?.worker?.stop("now"); // Nothing runs any more, unless its time was over. It uses services and the database.
       // After the requests and the plugins, and before the database: an action that uses one may still be saving.
       const ofServices = (await this.#server?.closeServices(this.#stopTime.over)) ?? [];
       const problems = [...ofRun, ...ofServices];

@@ -5,7 +5,7 @@ import { knownCallers } from "@unpublished/control-plane";
 import { isInForm, readSecret } from "@unpublished/data";
 import { refusedOfNow, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
-import type { Worker } from "@unpublished/jobs";
+import type { Worker, WorkerOptions } from "@unpublished/jobs";
 import { routeKind } from "@unpublished/routes";
 import { errorShower, type ShownError } from "../observe/observe.ts";
 import { type OpenOptions, type RunningServices, servicesOf } from "../open/open.ts";
@@ -20,7 +20,7 @@ import type { Reporter } from "./reporter.ts";
 import { inRequest, type NotAwaited, outsideRequests } from "./request-context.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
-import { type JobReporter, workerOf } from "./run-job.ts";
+import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
@@ -81,6 +81,8 @@ export interface AppServer {
   readonly closeServices: RunningServices["close"];
   /** Runs jobs once it is started. Absent for an app without a database. */
   readonly worker?: Worker;
+  /** Runs one job that somebody else took, such as the test of an app. Absent without a database. */
+  readonly runJob?: WorkerOptions["run"];
 }
 
 /** What a server says while it answers. */
@@ -96,6 +98,8 @@ export interface ServeOptions {
   readonly services?: RunningServices;
   readonly newIds?: NonNullable<OpenOptions["newIds"]>;
   readonly countedAt?: () => number;
+  /** By which clock jobs are due, in the test of an app. Absent: by that of the database. */
+  readonly jobsNow?: () => Date;
   /** Absent: as the settings of the app say. */
   readonly inDevelopment?: boolean;
   readonly link?: ServerOptions<unknown>["link"];
@@ -113,6 +117,7 @@ export function serve(
     services: given,
     newIds,
     countedAt,
+    jobsNow,
     link,
     onClosed,
     jobs,
@@ -134,15 +139,15 @@ export function serve(
     services,
     ({ action, error, known }) => reporter.failure({ action }, error, known),
     runsOn,
-    { newIds, onJobDue: () => worker?.look() },
+    { newIds, onJobDue: () => worker?.look(), ...(jobsNow && { jobsNow }) },
   );
   const notAwaited = ({ error, ...entry }: NotAwaited) =>
     reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) });
   const settings = settingsOf(app, open?.workspaces ?? "one");
+  const runJob = open && jobRunnerOf(prepared, open, { services, notAwaited, links: settings });
   // Without a job there is nothing to run, so such an app does not ask its database for any.
   const runsJobs = prepared.jobs.size > 0 ? jobs : undefined;
-  const worker =
-    open && runsJobs && workerOf(prepared, open, { services, show, reporter: runsJobs, notAwaited, links: settings });
+  const worker = open && runJob && runsJobs && workerOf(prepared, open, runJob, { show, reporter: runsJobs });
   const report = ({ route, rule, error, known }: RouteFailure) =>
     reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known);
   const server = makeServer<Asker>({
@@ -182,7 +187,13 @@ export function serve(
     ...(reading && { addTo: addToAnswers(prepared, { services, reading, show, report, runsOn }) }),
     ...(signingIn && { signingIn }),
   });
-  return { server, end: () => signingIn?.end(), closeServices: services.close, ...(worker && { worker }) };
+  return {
+    server,
+    end: () => signingIn?.end(),
+    closeServices: services.close,
+    ...(runJob && { runJob }),
+    ...(worker && { worker }),
+  };
 }
 
 function settingsOf({ core }: LoadedApp, workspaces: ServerSettings["workspaces"]): ServerSettings {

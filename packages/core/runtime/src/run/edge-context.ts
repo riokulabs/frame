@@ -8,7 +8,15 @@ import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
 import { DatabaseError, newIdAt } from "@unpublished/database";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedFor, forEdges } from "../api/api.ts";
-import { type AppParts, type AppReport, type OpenOptions, partsOn, pastFor, tablesFor } from "../open/open.ts";
+import {
+  type AppParts,
+  type AppReport,
+  type OpenOptions,
+  type PartOptions,
+  partsOn,
+  pastFor,
+  tablesFor,
+} from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { AppClock, ServedDatabase } from "./open.ts";
 import { inOwnContext, nameRequest, perRequest } from "./request-context.ts";
@@ -46,7 +54,10 @@ export function edgesOf(
   services: AppServices,
   report: (entry: AppReport) => void,
   runsOn: (whose: RunsOn) => void,
-  { newIds, onJobDue }: { readonly newIds?: OpenOptions["newIds"] | undefined; readonly onJobDue?: () => void } = {},
+  {
+    newIds,
+    ...ofJobs
+  }: { readonly newIds?: OpenOptions["newIds"] | undefined } & Pick<PartOptions, "onJobDue" | "jobsNow"> = {},
 ): Edges {
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
@@ -71,7 +82,7 @@ export function edgesOf(
   const parts = partsOn(database, app, tables, {
     ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now, past },
     newIds: newIds ?? (() => () => newIdAt(now())),
-    ...(onJobDue && { onJobDue }),
+    ...ofJobs,
   });
   const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now, markKeys, past };
   const reading = perRequest((signal) => {

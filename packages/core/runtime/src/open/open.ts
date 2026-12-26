@@ -44,11 +44,13 @@ export interface OpenOptions {
   readonly markKeys?: Parameters<typeof makeFinder>[0]["markKeys"];
 }
 /** Without `tokens`, nobody can make or stop a token: `action.unknown`. */
-type PartOptions = Omit<OpenOptions, "database" | "fakes"> &
+export type PartOptions = Omit<OpenOptions, "database" | "fakes"> &
   Pick<RunnerOptions, "inOwnContext" | "onJobDue"> & {
     readonly tokens?: TokenStore;
     /** What `use` finds. Whoever runs routes too gives them the same. */
     readonly services?: AppServices;
+    /** By which clock jobs are due, in the test of an app. Absent: by that of the database, as in every running app. */
+    readonly jobsNow?: () => Date;
     /** Without it, a record that was deleted with other fields cannot be restored. */
     readonly past?: Past;
   };
@@ -84,9 +86,9 @@ export function partsOn(
   options: PartOptions,
 ): AppParts {
   const { model, actions } = app;
-  const { markKeys = [], now, past } = options;
+  const { markKeys = [], now, jobsNow, past } = options;
   const places = { model, tables, access: app, catalog: actions.catalog, past };
-  const data = makeRecordStore(database, { ...places, now, markKeys });
+  const data = makeRecordStore(database, { ...places, now, jobsNow, markKeys });
   const finder = makeFinder({ model, tables, access: app, markKeys });
   return { runner: runnerOf(app, options, data), data, finder };
 }

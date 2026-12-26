@@ -4,6 +4,13 @@ import { type RecordChange, writeHistory } from "../history/history.ts";
 import { changeMember, lockMember } from "../save/save.ts";
 import { foundIn } from "./change.ts";
 
+export interface GivenRoles {
+  /** Those that they lacked. */
+  readonly given: readonly string[];
+  /** All that they have now. */
+  readonly held: readonly string[];
+}
+
 export interface MissingRoles {
   readonly member: string;
   /** Each once, and roles of this app: the caller has looked. */
@@ -20,13 +27,13 @@ export interface MissingRoles {
 export async function giveMissingRoles(
   session: Session,
   { member, roles, now, commit }: MissingRoles,
-): Promise<readonly string[] | "inactive"> {
+): Promise<GivenRoles | "inactive"> {
   const before = await foundIn(session, member);
   if (!before.isActive) {
     return "inactive";
   }
   if (roles.every((role) => before.roles.includes(role))) {
-    return [];
+    return { given: [], held: before.roles };
   }
   // Every change of roles, and of who is active, waits for this. So only what is read from here on counts.
   await raiseAccess(session);
@@ -37,7 +44,7 @@ export async function giveMissingRoles(
   const { roles: held } = await foundIn(session, member);
   const missing = roles.filter((role) => !held.includes(role));
   if (missing.length === 0) {
-    return [];
+    return { given: [], held };
   }
   const own = {
     workspace_id: session.workspaceId,
@@ -53,5 +60,5 @@ export async function giveMissingRoles(
   };
   await changeMember({ session, head: { now }, add }, locked, { field: "roles", added: missing });
   await writeHistory(session, { id: commit, now, action, cause: "command" }, [{ name: action }], changes);
-  return missing;
+  return { given: missing, held: [...held, ...missing] };
 }

@@ -2,7 +2,7 @@
 import { type Database, poolOf } from "../connect/connect.ts";
 import { type Calls, inTransaction, inWorkspace } from "../transaction/transaction.ts";
 import { type TakenBack, takeBack, wakeDue } from "./due.ts";
-import { type End, endTry, keepJobs } from "./end.ts";
+import { type End, endTry, keepJobs, loseJob } from "./end.ts";
 import { type Table, tableOf } from "./send.ts";
 import { type HeldJob, nextWorkspace, type TakenJob, takeJobs } from "./take.ts";
 
@@ -10,7 +10,7 @@ export type { TakenBack } from "./due.ts";
 export { type Table, tableOf } from "./send.ts";
 export type { HeldJob, TakenJob } from "./take.ts";
 
-/** Each function is a transaction of its own. All times are those of the database. */
+/** Each function is a transaction of its own. All times are those of the database, unless a test gave a clock of its own. */
 export interface JobStore {
   /**
    * The next workspace that has a waiting job, after this one, and behind the last one the first again. So it can be
@@ -27,6 +27,11 @@ export interface JobStore {
   again(job: HeldJob, code: string, afterMs: number): Promise<boolean>;
   /** Due again after this time, and this was no try. */
   putBack(job: HeldJob, afterMs: number): Promise<boolean>;
+  /**
+   * Its process ends after an error that nobody caught, and this job may have caused it. It is due again at once, or has failed
+   * if this was the third time in a row. `undefined`: it is ours no longer.
+   */
+  lose(job: HeldJob): Promise<TakenBack["state"] | undefined>;
   /** Nobody tries it again. */
   fail(job: HeldJob, code: string): Promise<boolean>;
   /** Jobs whose time has come are waiting now, at most 500. Call it again until it gives fewer. */
@@ -35,13 +40,14 @@ export interface JobStore {
   takeBack(): Promise<readonly TakenBack[]>;
 }
 
-export function jobStoreOf(database: Database): JobStore {
+/** `now` is only for the test of an app, whose clock stands still. Several servers would each have another time. */
+export function jobStoreOf(database: Database, now?: () => Date): JobStore {
   const pool = poolOf(database);
   const { engine } = database;
   const inAll = <T>(kind: keyof Calls, run: (table: Table) => Promise<T>) =>
-    inTransaction(engine, pool, kind, (query, work) => run(tableOf(engine, query, work)));
+    inTransaction(engine, pool, kind, (query, work) => run(tableOf(engine, query, work, now)));
   const inOne = <T>(workspaceId: string, run: (table: Table) => Promise<T>) =>
-    inWorkspace(engine, pool, "transaction", workspaceId, (query, work) => run(tableOf(engine, query, work)));
+    inWorkspace(engine, pool, "transaction", workspaceId, (query, work) => run(tableOf(engine, query, work, now)));
   const end = (job: HeldJob, how: End) => inOne(job.workspaceId, (table) => endTry(table, job, how));
   return {
     nextWorkspace: (after) => inAll("read", (table) => nextWorkspace(table, after)),
@@ -59,6 +65,7 @@ export function jobStoreOf(database: Database): JobStore {
       checkCount(afterMs, 0);
       return end(job, { state: "back", afterMs });
     },
+    lose: (job) => inOne(job.workspaceId, (table) => loseJob(table, job)),
     fail: (job, code) => end(job, { state: "failed", code }),
     wakeDue: () => inAll("transaction", wakeDue),
     takeBack: () => inAll("transaction", takeBack),

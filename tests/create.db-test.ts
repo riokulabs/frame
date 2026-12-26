@@ -2,8 +2,6 @@
 // 46). Then what comes later: another start, another field, and somebody who clones the app (rules 53 to 56). Two steps need
 // the network, and are done in its place.
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn } from "node:child_process";
-import { once } from "node:events";
 import { globSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,10 +10,8 @@ import { type TestContext, test } from "node:test";
 import { freePort } from "./shared/free-port.ts";
 import { runIn } from "./support/guide.ts";
 import { engine, install, packages, rightsOfApp, startDatabase, ticketsForTests } from "./support/new-app.ts";
+import { Running } from "./support/running.ts";
 import { visitor } from "./support/started-desk.ts";
-
-/** The end of its input is Ctrl+C for the app. So nothing here sends a signal. */
-const listener = `if (/fw-dev$/.test(process.argv[1])) process.stdin.resume().once("end", () => process.emit("SIGINT"));`;
 
 /** A route that takes its price from another file of the app. */
 const twoFiles = {
@@ -38,48 +34,6 @@ for (const check of [checkConformance, checkLeaks]) {
   console.log(isGood ? "nothing wrong" : showTestReport(report));
 }
 `;
-
-/** The terminal where the app runs. */
-class Running {
-  window = "";
-  readonly #child: ChildProcess;
-
-  constructor(above: string, command: string, port: number) {
-    const env = {
-      ...process.env,
-      APP__CORE__PORT: String(port), // 3000 can be taken on the computer of a developer.
-      NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(listener)}`,
-      ...{ npm_config_offline: "true", npm_config_cache: join(above, "npm-cache") },
-    };
-    this.#child = spawn("sh", ["-c", `{ ${command}\n} 2>&1`], { cwd: above, env, timeout: 50_000 });
-    this.#child.stdout?.setEncoding("utf8").on("data", (text: string) => {
-      this.window += text;
-    });
-  }
-
-  /** What `what` finds, once it is there. */
-  async shown(what: RegExp): Promise<string> {
-    for (;;) {
-      const found = what.exec(this.window)?.[1];
-      if (found !== undefined) {
-        return found;
-      }
-      assert.equal(this.#child.exitCode, null, this.window);
-      assert.ok(this.#child.stdout);
-      await once(this.#child.stdout, "data", { signal: AbortSignal.timeout(20_000) }).catch(() =>
-        assert.fail(`Nothing came for 20 seconds, and ${what} is not there yet:\n${this.window}`),
-      );
-    }
-  }
-
-  async stop(): Promise<void> {
-    if (this.#child.exitCode === null) {
-      this.#child.stdin?.end();
-      await once(this.#child, "close");
-    }
-    assert.equal(this.#child.exitCode, 0, this.window);
-  }
-}
 
 /** Does what is printed, line by line. What a person fills in comes from the window of the app. */
 class Newcomer {

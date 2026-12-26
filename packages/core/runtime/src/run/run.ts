@@ -11,6 +11,7 @@ import type { WhoAsks } from "./serve.ts";
 import { codesIn } from "./system-codes.ts";
 
 export type { AppListener, RequestFrom } from "@unpublished/http";
+export type { UnfinishedJob } from "@unpublished/jobs";
 export {
   type App,
   AppError,

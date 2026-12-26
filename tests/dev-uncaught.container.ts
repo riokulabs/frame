@@ -58,7 +58,7 @@ test("RFC 55 rule 57: once the new app has said that it is ready, it says itself
     "node_modules/own-port/plugin.manifest.json": '{ "format": 1, "key": "own-port", "module": "./index.js" }',
     "node_modules/own-port/index.js": late,
   });
-  const child = spawn(process.execPath, [join(dirname(main), "dev/app-in-child.js"), folder], {
+  const child = spawn(process.execPath, [join(dirname(main), "dev/dev-in-child.js"), folder], {
     ...{ cwd: folder, env: { PATH: process.env["PATH"] }, stdio: ["ignore", "pipe", "pipe", "pipe"] },
   });
   t.after(() => child.kill("SIGKILL"));

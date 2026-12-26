@@ -56,7 +56,7 @@ test(
     assert.ok(secrets.length === 2 && secrets.every((one) => /^[\w-]{43}$/u.test(one)));
     for (const id of dev.living()) {
       const known = ["cmdline", "environ"].map((name) => readFileSync(`/proc/${id}/${name}`, "utf8")).join("");
-      assert.match(known, /app-in-child/u);
+      assert.match(known, /dev-in-child/u);
       assert.ok(!secrets.some((one) => known.includes(one)), "a secret stands there");
     }
 

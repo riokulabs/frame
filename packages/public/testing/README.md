@@ -25,6 +25,15 @@ test("a new ticket is open", async () => {
 - `workspace()` gives a new workspace. Take one for each test: nothing in it is seen by another one.
 - Time stands still, from `2026-01-05T09:00:00.000Z` on. `app.clock.set("2027-01-06T09:00:00Z")` sets it, also back, and
   `app.clock.now` says it. `ctx.now` and each time that the framework saves come from this clock.
+- **No job runs by itself.** `app.settle()` runs all that are due, in every workspace, one after another, and
+  `app.settle({ after: "30 days" })` moves the clock first, in one step. So a whole test that nothing went wrong is
+  `assert.deepEqual(await app.settle(), [])`.
+- The list has each job that was tried and did not come to its end, with its `code` and the `error` as it was thrown. `waiting`
+  means that it is tried again: 5 seconds later, then 10, then 20, up to an hour, counted from the new time. So
+  `settle({ after: "5 seconds" })` runs the second try. `failed` means that nobody tries it again. Nothing is told twice.
+- `settle` throws if a job needs more than 10 seconds, or if 1,000 jobs have run and there are still more.
+- No test can make a token yet: over an address that needs a fresh proof of who asks. One that is there already ends by the clock
+  of the database, and not by that of the test.
 - Two runs of the same test get the same IDs. What your own code takes from the computer, such as `Date.now()`, stays different.
 - `system` may do everything that a role can allow. A restriction stops it too.
 - `member({ roles: ["agent"] })` makes a member with these roles of the app and gives a client that asks as this one. `name` is

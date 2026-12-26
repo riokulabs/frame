@@ -5,7 +5,8 @@ import type { Runner } from "@unpublished/actions";
 import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
 import { makeTokenStore, TokenKeyRing } from "@unpublished/data";
-import { type Database, keyOf, newIdAt, openDatabase, tokenKeysOf } from "@unpublished/database";
+import { type Database, jobStoreOf, keyOf, newIdAt, openDatabase, tokenKeysOf } from "@unpublished/database";
+import { runDueJobs, type UnfinishedJob } from "@unpublished/jobs";
 import { routeKind, signedHeaders } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import {
@@ -53,6 +54,11 @@ export interface OpenApp {
       readonly isSigned?: boolean;
     },
   ): Promise<Response>;
+  /**
+   * Runs every job that is due, in all workspaces, one after another. In a running app the worker does it. Here none runs by
+   * itself, and what is due goes by `now` of the options.
+   */
+  settle(limitMs: number): Promise<readonly UnfinishedJob[]>;
   /** Lets every request that runs end, and then closes the database. A later request throws at once. */
   close(): Promise<void>;
 }
@@ -69,7 +75,10 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
   try {
     const failed = (name: string, error: ShownError) => options.report({ action: `The singleton ${name}`, error });
     const services = servicesOf(app, { outsideRequests, failed }, options.fakes);
-    const parts = partsOn(database, app, tables, { ...options, services, past });
+    const parts = partsOn(database, app, tables, {
+      ...{ ...options, services, past },
+      ...(options.now && { jobsNow: options.now }),
+    });
     return closing({ ...parts, services }, database, app, options);
   } catch (error) {
     await database.close();
@@ -132,6 +141,7 @@ function closing(
         return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC" });
       }),
     fetch: (request, by) => run(() => addresses.fetch(request, by)),
+    settle: (limitMs) => run(() => addresses.settle(limitMs)),
     close() {
       closed ??= closeAll();
       return closed;
@@ -146,7 +156,7 @@ interface SignedIn {
   readonly member: string;
   readonly workspaceId: string;
 }
-interface Addresses extends Pick<OpenApp, "fetch"> {
+interface Addresses extends Pick<OpenApp, "fetch" | "settle"> {
   signIn(who: SignedIn): void;
   close(): Promise<void>;
 }
@@ -187,6 +197,7 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
     const open = { ...onlyCompany(workspaceId), database, clock, markKeys, tokenKeys, tokens };
     const made = serve(app, open, reporterFor(options), {
       ...{ services, countedAt, inDevelopment: false },
+      ...(options.now && { jobsNow: options.now }),
       ...(newIds && { newIds }),
       whoAsks: (others) => async (credentials) => {
         const found = credentials.bearer === undefined ? undefined : signIns.get(credentials.bearer);
@@ -218,6 +229,14 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
       const { server } = await serverFor(workspaceId);
       return server.fetch(new Request(request, { headers }), { address: from });
     },
+    settle: (limitMs) =>
+      runDueJobs({
+        ...{ store: jobStoreOf(database, options.now), jobs: app.jobs, limitMs },
+        async run(job, signal, begins) {
+          const { runJob } = await serverFor(job.workspaceId);
+          await runJob?.(job, signal, begins);
+        },
+      }),
     async close() {
       for (const { server, end } of servers.values()) {
         await server.stop("now");
