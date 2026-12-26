@@ -1,7 +1,7 @@
 // Finds what a deletion takes along, what keeps it back, and what only loses its link (RFC 25 rules 1 to 5).
-import type { Collection, Field, Model } from "@unpublished/schema";
+import { type Collection, type Field, type Model, pointsToSeveral } from "@unpublished/schema";
 import { DataError } from "../error.ts";
-import { columnsOf } from "../find/find.ts";
+import { columnsOf, linkTableIn } from "../find/find.ts";
 import { type Changing, mostRecords, tableIn } from "../save/save.ts";
 
 type Relation = Extract<Field, { readonly type: "relation"; readonly onDelete: string }>;
@@ -87,28 +87,39 @@ async function lookFor(place: Place, round: readonly Taken[]): Promise<readonly 
   const found: Pointing[] = [];
   for (const [collection, records] of Map.groupBy(round, (one) => one.collection)) {
     for (const { from, field } of relationsTo(model, collection)) {
-      const table = tableIn(tables, from);
-      const [column] = columnsOf(table, field);
-      if (column === undefined) {
-        continue; // It points to several records, and there is no place for that yet.
-      }
+      const { table, record, target: to } = placeOf(tables, from, field);
       const query = session.build
-        .selectFrom(table.name)
-        .select(["id", `${column.name} as target`])
+        .selectFrom(table)
+        .select([`${record} as id`, `${to} as target`])
         .where("workspace_id", "=", session.workspaceId)
         .where(
-          column.name,
+          to,
           "in",
           records.map(({ id }) => id),
         );
-      // One more than can be changed is enough to know that it is too many, or that one of them stays.
-      const rows = await session.rows(query.limit(mostRecords + 1), { id: "id", target: "id" });
+      // One more than can be changed is enough to know that it is too many, or that one of them stays. Through a field with
+      // several links, a record can point to each of these.
+      const most = (mostRecords + 1) * (pointsToSeveral(field) ? records.length : 1);
+      const rows = await session.rows(query.limit(most), { id: "id", target: "id" });
       found.push(
         ...rows.map(({ id, target }) => ({ collection: from, field, id: String(id), target: String(target) })),
       );
     }
   }
   return found;
+}
+
+/** Where the links of this field stand. */
+function placeOf(tables: Place["tables"], from: Collection, field: Relation) {
+  if (pointsToSeveral(field)) {
+    return { table: linkTableIn(tables, { holder: from, field }).name, record: "record", target: "target" };
+  }
+  const table = tableIn(tables, from);
+  const [column] = columnsOf(table, field);
+  if (column === undefined) {
+    throw new TypeError("The model and the tables are not of the same app.");
+  }
+  return { table: table.name, record: "id", target: column.name };
 }
 
 /** With the collections that they stand in. */

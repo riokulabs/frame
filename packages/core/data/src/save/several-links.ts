@@ -147,24 +147,76 @@ export function checkCount(now: readonly string[], old: readonly string[] | unde
   }
 }
 
-/** All of a record that is locked, also those that whoever changes it may not see. */
-export async function linksIn(
+interface Holders {
+  readonly collection: Collection;
+  readonly field: Field;
+  readonly ids: readonly string[];
+}
+
+/** All links of these records, also those that whoever asks may not see, by the ID of the record and in the order of theirs. */
+export async function linksOfAll(
   { build, rows, workspaceId }: Session,
+  tables: readonly Table[],
+  { collection, field, ids }: Holders,
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const query = build
+    .selectFrom(linkTableIn(tables, { holder: collection, field }).name)
+    .select(["record", "target"])
+    .where("workspace_id", "=", workspaceId)
+    .where("record", "in", ids);
+  const all = new Map<string, string[]>(ids.map((id) => [id, []]));
+  for (const { record, target } of await rows(query, { record: "id", target: "id" })) {
+    all.get(String(record))?.push(String(target));
+  }
+  for (const links of all.values()) {
+    links.sort();
+  }
+  return all;
+}
+
+export async function linksIn(
+  session: Session,
   tables: readonly Table[],
   { collection, id }: { readonly collection: Collection; readonly id: string },
   field: Field,
 ): Promise<readonly string[]> {
-  const query = build
-    .selectFrom(linkTableIn(tables, { holder: collection, field }).name)
-    .select("target")
-    .where("workspace_id", "=", workspaceId)
-    .where("record", "=", id);
-  const found = await rows(query, { target: "id" });
-  return found.map(({ target }) => String(target)).sort();
+  return (await linksOfAll(session, tables, { collection, field, ids: [id] })).get(id) ?? [];
 }
 
 /** A server takes 65,535 values in one statement, and each link has three. */
 const mostRows = 20_000;
+
+/** From each of these records those to `targets`, or without them all that it has. */
+export async function removeLinks(
+  { build, run, workspaceId }: Session,
+  tables: readonly Table[],
+  { collection, field, ids }: Holders,
+  targets?: readonly string[],
+): Promise<void> {
+  const table = linkTableIn(tables, { holder: collection, field }).name;
+  const all = build.deleteFrom(table).where("workspace_id", "=", workspaceId).where("record", "in", ids);
+  if (targets === undefined) {
+    await run(all);
+    return;
+  }
+  for (let from = 0; from < targets.length; from += mostRows) {
+    await run(all.where("target", "in", targets.slice(from, from + mostRows)));
+  }
+}
+
+/** An error of the database stays as it is: what it means depends on who adds the links. */
+export async function addLinks(
+  { build, run, workspaceId }: Session,
+  tables: readonly Table[],
+  { collection, field }: Omit<Holders, "ids">,
+  links: readonly { readonly id: string; readonly target: string }[],
+): Promise<void> {
+  const table = linkTableIn(tables, { holder: collection, field }).name;
+  const rows = links.map(({ id, target }) => ({ workspace_id: workspaceId, record: id, target }));
+  for (let from = 0; from < rows.length; from += mostRows) {
+    await run(build.insertInto(table).values(rows.slice(from, from + mostRows)));
+  }
+}
 
 export async function writeLinks(
   session: Session,
@@ -173,17 +225,20 @@ export async function writeLinks(
   { field, name }: Pick<Filled, "field" | "name">,
   { gone, come }: { readonly gone: readonly string[]; readonly come: readonly string[] },
 ): Promise<void> {
-  const { build, workspaceId } = session;
-  const table = linkTableIn(tables, { holder: collection, field }).name;
-  for (let from = 0; from < gone.length; from += mostRows) {
-    const some = build.deleteFrom(table).where("workspace_id", "=", workspaceId).where("record", "=", id);
-    await session.run(some.where("target", "in", gone.slice(from, from + mostRows)));
-  }
-  if (come.length > 0) {
-    const rows = come.map((target) => ({ workspace_id: workspaceId, record: id, target }));
-    await session.run(build.insertInto(table).values(rows)).catch((error: unknown) => {
-      // It was deleted after this action had looked for it.
-      throw error instanceof DatabaseError && error.code === "database.reference" ? notFound([name]) : error;
-    });
-  }
+  await removeLinks(session, tables, { collection, field, ids: [id] }, gone);
+  const links = come.map((target) => ({ id, target }));
+  await addLinks(session, tables, { collection, field }, links).catch((error: unknown) => {
+    // It was deleted after this action had looked for it.
+    throw error instanceof DatabaseError && error.code === "database.reference" ? notFound([name]) : error;
+  });
+}
+
+/** A whole list says what somebody wants, so no link that this action took away before comes back later. */
+export async function forgetLost(
+  { build, run, workspaceId }: Session,
+  deletion: string,
+  { id, field }: { readonly id: string; readonly field: Field },
+): Promise<void> {
+  const lost = build.deleteFrom("sys_trash_link").where("workspace_id", "=", workspaceId).where("record", "=", id);
+  await run(lost.where("deletion", "=", deletion).where("field", "=", `${field.owner}.${field.id}`));
 }

@@ -36,7 +36,7 @@ export { collectionIn, isId, readableIn, type StoredPast, tableIn } from "./plac
 export { inReach, outOfReach } from "./reach.ts";
 export { answersIn, claimKey, saveAnswer } from "./request-key.ts";
 export { hasCondition, type NextRecord, refusalOf, rightBy } from "./rights.ts";
-export { checkSeveral } from "./several-links.ts";
+export { addLinks, checkSeveral, linksOfAll, removeLinks } from "./several-links.ts";
 export { secretCounts } from "./still-counts.ts";
 export { refuseFixed, refuseLocked } from "./transition.ts";
 export { checkSeen, hasVersion, openNames } from "./versions.ts";
