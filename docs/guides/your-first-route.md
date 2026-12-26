@@ -304,6 +304,8 @@ This app runs in development. It answers only this computer, and only through th
 invoices is running at http://localhost:3000, after 0.9 seconds
 ```
 
+**Somebody else clones your app?** Git leaves out `.env` and `.env.tests.json`, because they hold passwords. After `npm install`, `npx fw-dev env create --engine=postgres` writes both for their computer, with passwords of its own, and names each setting that still needs a value. Then the same commands as here start the app, with a new, empty database.
+
 ## 6. Ask as Ana
 
 Ana does the invoices. In the second terminal, go to the folder `invoices` and sign her up. The link is another one now:
