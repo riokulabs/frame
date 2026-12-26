@@ -14,6 +14,7 @@ import type { Session } from "@unpublished/database";
 import { comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { longIncludeOf } from "./include-in-code.ts";
+import { most } from "./limits.ts";
 import { type Place, prepare } from "./make-finder.ts";
 import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
@@ -141,6 +142,23 @@ export async function oneWith(
   const { asked: read, list } = prepare(place, question, { bearers, now, zone: "UTC" });
   const [record] = (await list(session, undefined, [id])).records;
   return record && forCode(record, read.include, saw);
+}
+
+/**
+ * Reads the question at once, and refuses what `find` refuses. What it gives finds those among some records that fit, each
+ * with what may be read of `select` and the names of the rest under `restricted`.
+ */
+export function amongThese(
+  { from, bearers, now, ...place }: Omit<InCode, "asker" | "workspaceId" | "markKeys" | "saw" | "inSession">,
+  { where, select }: { readonly where?: unknown; readonly select: readonly string[] },
+): (session: Session, ids: readonly string[]) => Promise<readonly FoundRecord[]> {
+  noneUndefined({ where: where ?? {} });
+  const question = {
+    ...{ from, select, limit: most.limit },
+    ...(where !== undefined && { where: longWhereOf(place.model, from, where) }),
+  };
+  const { list } = prepare(place, question, { bearers, now, zone: "UTC" });
+  return async (session, ids) => (await list(session, undefined, ids)).records;
 }
 
 /**

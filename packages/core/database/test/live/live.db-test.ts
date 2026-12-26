@@ -28,6 +28,8 @@ interface Written {
   /** When the ID of its commit was made, and when its action began. */
   readonly saved?: number;
   readonly began?: number;
+  /** Those with the same number have one commit. Without it, each has its own. */
+  readonly commit?: number;
   readonly kind?: string;
   readonly fields?: string;
 }
@@ -51,8 +53,8 @@ async function prepare(t: TestContext, engine: Engine) {
     database,
     async write(...all: readonly Written[]) {
       const rows = all.map(({ company: one, record, version = 1, saved = now.getTime(), ...more }) => {
-        const { began = saved, kind = "update", fields = '{"app.fld_a": "sha256:0"}' } = more;
-        const ids = [company(one), idOf(record), commitAt(saved, record)].map((id) => `'${id}'`);
+        const { began = saved, commit = record, kind = "update", fields = '{"app.fld_a": "sha256:0"}' } = more;
+        const ids = [company(one), idOf(record), commitAt(saved, commit)].map((id) => `'${id}'`);
         return `(${ids.join(", ")}, ${version}, ${text(began)}, 0, 'app.col_ticket', '${kind}', '${fields}')`;
       });
       for (let from = 0; from < rows.length; from += 500) {
@@ -109,6 +111,14 @@ for (const engine of engines) {
     const month = Date.UTC(now.getUTCFullYear(), now.getUTCMonth());
     await write({ company: 1, record: 1, saved: month + 3000, began: month - 1000 });
     assert.deepEqual((await since(month + 2000, 1)).map(placeOf), [`${company(1)} ${idOf(1)} 1`]);
+  });
+
+  test(`${engine}: one save with more changes than one statement gives comes as a whole`, async (t) => {
+    const { write, since } = await prepare(t, engine);
+    const all = Array.from({ length: 2500 }, (_, at) => ({ company: 1, record: 1 + at, commit: 1 }));
+    await write(...all);
+    const found = await since(now.getTime(), 1, 2);
+    assert.deepEqual(found.map(({ record }) => record).toSorted(), all.map(({ record }) => idOf(record)).toSorted());
   });
 
   test(`${engine}: 2,500 changes come once each, whichever company has them`, async (t) => {
