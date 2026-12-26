@@ -26,8 +26,12 @@ const listener = `
   } else {
     process.stdin.once("data", () => process.emit("SIGTERM")).unref();
   }`;
-/** Once the app runs, `whileRunning` is called. Then, or once it waits, the program gets what a server sends to stop it. */
-export async function start(app: string, variables: Readonly<Record<string, string>>, whileRunning = () => {}) {
+/** Once the app runs, `whileRunning` is called. After that, or once it waits, the program gets what a server sends to stop it. */
+export async function start(
+  app: string,
+  variables: Readonly<Record<string, string>>,
+  whileRunning: () => void | Promise<void> = () => {},
+) {
   const hook = `data:text/javascript,${encodeURIComponent(listener)}`;
   const child = spawn(process.execPath, ["--import", hook, main, "start"], {
     cwd: app,
@@ -44,12 +48,13 @@ export async function start(app: string, variables: Readonly<Record<string, stri
     }
   };
   const output = { stdout: "", stderr: "" };
+  let own: Promise<void> | undefined;
   for (const name of ["stdout", "stderr"] as const) {
     child[name].setEncoding("utf8").on("data", (text: string) => {
       output[name] += text;
-      if (/is running(?: at .*)?\n$/u.test(output.stdout) && !child.stdin.writableEnded) {
-        whileRunning();
-        stop();
+      if (/is running(?: at .*)?\n$/u.test(output.stdout) && own === undefined) {
+        own = (async () => whileRunning())().finally(stop);
+        own.catch(() => {}); // Heard below, once the program has ended.
       } else if (/^waiting .*\n {2}Fix: .*\n$/su.test(output.stderr) && !child.stdin.writableEnded) {
         stop();
       }
@@ -57,6 +62,7 @@ export async function start(app: string, variables: Readonly<Record<string, stri
   }
   child.stdin.on("error", () => {}); // It may have ended.
   const [code] = await once(child, "close");
+  await own;
   rmSync(file, { force: true });
   return { code, ...output };
 }
@@ -64,7 +70,7 @@ export async function start(app: string, variables: Readonly<Record<string, stri
 export async function startAnywhere(
   app: string,
   variables: Readonly<Record<string, string>>,
-  whileRunning?: () => void,
+  whileRunning?: () => void | Promise<void>,
   choose = async () => String(await freePort()),
 ) {
   for (let attempt = 1; ; attempt += 1) {
@@ -83,7 +89,7 @@ export const running = { code: 0, stdout: "survey started\nhelpdesk is running\n
 export async function startOnServer(
   app: string,
   variables: Readonly<Record<string, string>>,
-  whileRunning?: () => void,
+  whileRunning?: () => void | Promise<void>,
 ) {
   const { port, stdout, ...rest } = await startAnywhere(app, { ...production, ...variables }, whileRunning);
   const [entry = "", ...lines] = stdout.split("\n");
