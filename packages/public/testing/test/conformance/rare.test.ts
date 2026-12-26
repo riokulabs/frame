@@ -161,14 +161,14 @@ test("S-053.2: a field that hangs or ends its process on one server is named and
   const { found, untested, left } = await tryRareValues(
     folder,
     [placeOf(postgres, "1"), placeOf(mariadb, "2")],
-    1500,
+    5000,
     file,
   );
   assert.deepEqual(
     found.map((one) => ("problem" in one ? [] : [one.code, one.says, ...one.where])),
     [
       [
-        ...["conformance.no_answer", "After 1.5 seconds, ticket.slow was not over on mariadb 11.8.10."],
+        ...["conformance.no_answer", "After 5 seconds, ticket.slow was not over on mariadb 11.8.10."],
         'app: collections["ticket"].fields["slow"]',
       ],
       [

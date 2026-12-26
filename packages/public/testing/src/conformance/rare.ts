@@ -283,7 +283,10 @@ export async function tryRareValues(
     },
   );
   const untested = new Map(all.flatMap((run) => run.untested).map((one) => [`${one.name} ${one.why}`, one]));
-  const triedIn = ({ over }: Run) => new Set([...over].map((name) => fields.get(name)?.collection)).size;
+  const triedIn = (run: Run) => {
+    const names = [...run.over].filter((name) => !run.untested.some((one) => one.name === name));
+    return new Set(names.map((name) => fields.get(name)?.collection)).size;
+  };
   return {
     found: [
       ...[...runs].flatMap(([place, { lost }]) => lost.map((one) => lostProblem(place, one, limitMs))),

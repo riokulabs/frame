@@ -19,10 +19,10 @@ const field = (name: string, type: string, more: object = {}) => ({
 const schema = (name: string, fields: readonly object[]) => ({
   ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace", fields },
 });
-const appWith = (schemas: Readonly<Record<string, object>>) =>
-  folderWith({ "package.json": { type: "module" }, "app.config.json": { app: "helpdesk", plugins: [] }, ...schemas });
+const appWith = (files: Readonly<Record<string, object | string>>) =>
+  folderWith({ "package.json": { type: "module" }, "app.config.json": { app: "helpdesk", plugins: [] }, ...files });
 
-test("S-053.2: the rare values of every type are the same twice on one server, and nothing is left there", async () => {
+test("S-053.2: the rare values of every type are the same twice on one server, and a field that saves none is untested", async () => {
   const folder = await appWith({
     "schema/shop.json": schema("shop", [field("code", "string", { max: 20, required: true, unique: true })]),
     "schema/ticket.json": schema("ticket", [
@@ -42,14 +42,17 @@ test("S-053.2: the rare values of every type are the same twice on one server, a
       field("fee", "money"),
       { id: "fld_number", name: "number", type: "number", unique: true },
     ]),
+    "schema/draft.json": schema("draft", [field("title", "boolean")]),
+    "hooks/draft.ts": `import { defineHook, refuse } from "@unpublished/sdk";
+      export const closed = defineHook("app.closed", { on: "draft.create", at: "before", run: () => refuse("No drafts.") });`,
   });
   const { problems, untested, tried } = await checkConformance(folder);
   assert.deepEqual(problems, []);
-  // The app has no tests of its own.
-  assert.deepEqual(
-    untested.map(({ name }) => name),
-    ["the author's tests"],
-  );
+  // Both servers refuse every draft in the same way, which is no difference. And the app has no tests of its own.
+  assert.deepEqual(untested, [
+    { owner: "app", name: "draft.title", why: "rare values: no record could be saved: action.refused" },
+    { owner: "app", name: "the author's tests", why: "there is no file that ends in .test.ts or .test.js" },
+  ]);
   assert.equal(tried.collections, 2);
   assert.deepEqual(await databasesOfTheKit(), []);
 });
