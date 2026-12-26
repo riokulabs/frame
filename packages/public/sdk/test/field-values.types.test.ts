@@ -131,3 +131,46 @@ export const send = job("ticket.send", {
   assert.deepEqual([...new Set(errors.map((line) => line.split("(")[0]))], ["bad.ts"], errors.join("\n"));
   assert.equal(new Set(errors.map((line) => /\((\d+),/.exec(line)?.[1])).size, 2, errors.join("\n"));
 });
+
+test("a misspelled field of what was found is refused in a route, a job and a service, by each method that gives records", async (t) => {
+  const uses = (field: string) => [
+    `(await data.ticket.get("1")).${field};`,
+    `(await data.ticket.findOne({ title: "a" }))?.${field};`,
+    `(await data.ticket.find({})).records[0]?.${field};`,
+    `for await (const one of data.ticket.each({})) one.${field};`,
+  ];
+  const fileOf = (field: string) =>
+    [
+      'import { job, route, service } from "@unpublished/sdk";',
+      'export const look = route("GET /look", { async handle({ data }) {',
+      ...uses(field),
+      '} });\nexport const check = job("ticket.check", { async run({ data }) {',
+      ...uses(field),
+      '} });\nexport const tickets = service("tickets", ({ data }) => ({ async look() {',
+      ...uses(field),
+      "} }));",
+    ].join("\n");
+  const author = await makeAuthor({ "registry.d.ts": registry, "good.ts": fileOf("title"), "bad.ts": fileOf("titel") });
+  t.after(() => author.remove());
+  const errors = await author.compile(["registry.d.ts", "good.ts", "bad.ts"]);
+  const places = errors.flatMap(
+    (line) => /^(\w+\.ts)\((\d+),.*'titel' does not exist/u.exec(line)?.slice(1).join(" ") ?? [],
+  );
+  const lines = [3, 4, 5, 6, 9, 10, 11, 12, 15, 16, 17, 18];
+  assert.deepEqual(
+    places,
+    lines.map((line) => `bad.ts ${line}`),
+    errors.join("\n"),
+  );
+  // As long as the app has listed no fields, any name will do, as before.
+  assert.deepEqual(await author.compile(["good.ts", "bad.ts"]), []);
+});
+
+test("a wrong field in a condition is marked there, and not at the fields that were selected beside it", async (t) => {
+  const line = 'void data.ticket.find({ select: ["title"], where: { titel: "a" } });';
+  const author = await makeAuthor({ "registry.d.ts": registry, "bad.ts": `${head}${line}\n` });
+  t.after(() => author.remove());
+  const errors = await author.compile(["registry.d.ts", "bad.ts"]);
+  const columns = errors.flatMap((error) => /^bad\.ts\(\d+,(\d+)\)/u.exec(error)?.[1] ?? []);
+  assert.deepEqual(columns, [String(line.indexOf("titel") + 1)], errors.join("\n"));
+});

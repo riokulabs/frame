@@ -105,10 +105,12 @@ function entriesInUse({ finished }: Past, model: Model): NameInUse[] {
     (collection.takes ?? []).flatMap(({ id }) => {
       const before = last.get(refText({ owner: collection.owner, id }));
       const isSame = before && before.migration === newest && before.collection.id === collection.id;
-      const what = `an entry of \`takes\` in ${before?.collection.name}`;
-      return before === undefined || isSame
-        ? []
-        : [usedId(`${collection.name}: takes: ${id}`, { id }, what, "Give it a new ID.")];
+      if (before === undefined || isSame) {
+        return [];
+      }
+      const { name } = before.collection;
+      const message = `The ID ${id} belongs to an entry of \`takes\` in ${name}, or did before.`;
+      return [inUse(`${collection.name}: takes: ${id}`, message, "Give it a new ID.")];
     }),
   );
 }
@@ -152,9 +154,9 @@ const inUse = (place: string, message: string, fix: string): NameInUse => ({
 });
 const usedName = (place: string, name: string, whose: string) =>
   inUse(place, `The name ${name} belonged to ${whose} before.`, otherName);
-const usedId = (
-  place: string,
-  { id }: Pick<Ref, "id">,
-  what: string,
-  fix = "Give it a new ID, and a name that nothing had before.",
-) => inUse(place, `The ID ${id} belonged to ${what} that was removed before.`, fix);
+const usedId = (place: string, { id }: Ref, what: string) =>
+  inUse(
+    place,
+    `The ID ${id} belonged to ${what} that was removed before.`,
+    "Give it a new ID, and a name that nothing had before.",
+  );

@@ -30,6 +30,11 @@ const model: Model = {
     collection("ticket", [
       ...[text("title"), text("team")],
       {
+        ...own("parent"),
+        ...{ type: "relation", target: { owner: "app", id: "col_ticket" }, global: false, onDelete: "restrict" },
+        ...{ required: false, unique: false },
+      },
+      {
         ...own("status"),
         type: "state",
         states: [open, closed],
