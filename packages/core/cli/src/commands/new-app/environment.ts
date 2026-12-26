@@ -48,7 +48,7 @@ COMPOSE_PROJECT_NAME=${name}-${randomBytes(4).toString("hex")}
 DATABASE_APP_PASSWORD=${password()}
 DATABASE_MIGRATION_PASSWORD=${password()}
 DATABASE_ADMIN_PASSWORD=${password()}
-# For "npm test". The same two stand in .env.tests.json.
+# For "npm test". These two and the port stand in .env.tests.json too, so change them in both.
 DATABASE_TESTS_NAME=${ofTests.database}
 DATABASE_TESTS_PASSWORD=${ofTests.password}
 `;

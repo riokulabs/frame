@@ -114,8 +114,9 @@ DROP USER IF EXISTS app@'%', migrations@'%', tests@'%';`,
     ...{ DATABASE_TESTS_NAME, DATABASE_TESTS_PASSWORD },
   });
 
-  const line = createServer((client) => {
-    const real = connect(testSetup.port, "127.0.0.1");
+  // Without `noDelay`, a call to MariaDB waits 40 milliseconds for TCP, and the kit makes thousands.
+  const line = createServer({ noDelay: true }, (client) => {
+    const real = connect({ port: testSetup.port, host: "127.0.0.1", noDelay: true });
     client.on("error", () => {}).on("close", () => real.destroy());
     real.on("error", () => {}).on("close", () => client.destroy());
     client.pipe(real).pipe(client);

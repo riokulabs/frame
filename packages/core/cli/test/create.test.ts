@@ -207,15 +207,21 @@ test("RFC 26 rule 46: (S) the script gives the account for tests only its own da
   /** What the server is asked. Nothing, if the script has refused. */
   const askedBy = (engine: "postgres" | "mariadb", names: Readonly<Record<string, string>>) => {
     const script = newApp("/apps/desk", engine).find(({ path }) => path === "database-accounts.sh")?.text ?? "";
-    const server = "#!/bin/sh\ncat > asked.sql\n";
-    const place = folderWith(t, { "accounts.sh": script, "bin/psql": server, "bin/mariadb": server });
+    const place = folderWith(t, {});
+    writeFileSync(join(place, "accounts.sh"), script);
+    for (const server of ["psql", "mariadb"]) {
+      writeFileSync(join(place, server), "#!/bin/sh\ncat > asked.sql\n", { mode: 0o755 });
+    }
     const passwords = { DATABASE_APP_PASSWORD: "a", DATABASE_MIGRATION_PASSWORD: "m", DATABASE_TESTS_PASSWORD: "t" };
-    const { status } = spawnSync("sh", ["-c", 'chmod +x bin/*; PATH="$PWD/bin:$PATH"; . ./accounts.sh'], {
+    const { status, stderr } = spawnSync("sh", ["-c", ". ./accounts.sh"], {
+      encoding: "utf8",
       cwd: place,
-      env: { PATH: process.env["PATH"], MARIADB_ROOT_PASSWORD: "r", ...passwords, ...names },
+      env: { PATH: `${place}:${process.env["PATH"]}`, MARIADB_ROOT_PASSWORD: "r", ...passwords, ...names },
     });
     const asked = join(place, "asked.sql");
-    return { isRefused: status !== 0, asked: existsSync(asked) ? readFileSync(asked, "utf8") : "" };
+    // A script that is broken would end with an error too.
+    const isRefused = status === 1 && stderr.includes("belong to the tests");
+    return { isRefused, asked: existsSync(asked) ? readFileSync(asked, "utf8") : "" };
   };
   const good = { DATABASE_NAME: "help_desk_dev", DATABASE_TESTS_NAME: "help_desk_test" };
   const grants = askedBy("mariadb", good).asked.match(/^GRANT .*$/gmu);
