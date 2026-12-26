@@ -1,8 +1,10 @@
 // What `ctx.data` finds, counts and adds up, with the rights of the code (RFC 27 rules 46 to 50).
-import type { Principal } from "@unpublished/access";
+import type { Asker, Principal } from "@unpublished/access";
 import {
   Everything,
+  eachOf,
   type FoundRecord,
+  type Json,
   type Page,
   type ReadCollection,
   type RecordValues,
@@ -10,8 +12,10 @@ import {
 } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import { comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
-import { DataError, notYet } from "../error.ts";
+import { DataError } from "../error.ts";
 import { type Place, prepare } from "./make-finder.ts";
+import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
+import { orderMark } from "./order.ts";
 import type { ReadQuestion } from "./read-question.ts";
 import { whereOf } from "./where-of-values.ts";
 
@@ -19,45 +23,64 @@ export interface InCode extends Place {
   /** The name of the collection. */
   readonly from: string;
   readonly bearers: readonly Principal[];
+  /** Whoever the code works for. The mark of a page is for them alone. */
+  readonly asker: Asker | undefined;
+  readonly workspaceId: string;
+  /** Those of the app, so that a mark is good on each server and after a new start. */
+  readonly markKeys?: readonly MarkKey[] | undefined;
   readonly now: string;
   /** Runs one question in the transaction of the code, or in one of its own. */
   readonly inSession: <T>(work: (session: Session) => Promise<T>) => Promise<T>;
 }
-type Finding = Pick<ReadCollection, "find" | "findOne" | "exists" | "count" | "sum">;
+type Finding = Pick<ReadCollection, "find" | "each" | "findOne" | "exists" | "count" | "sum">;
 
-export function findingIn({ from, bearers, now, inSession, ...place }: InCode): Finding {
+export function findingIn({
+  from,
+  bearers,
+  asker,
+  workspaceId,
+  markKeys = [],
+  now,
+  inSession,
+  ...place
+}: InCode): Finding {
   // A workspace has no setting for its zone yet.
   const prepared = (question: object, certain: boolean, sum?: string) =>
     prepare(place, { ...question, from }, { bearers, now, zone: "UTC", certain, ...(sum !== undefined && { sum }) });
   /** Only without an argument, or with one that says so: a filter that was forgotten must not mean everything. */
   const whereIn = (which: readonly unknown[]): object | undefined =>
     which.length === 0 || Everything.is(which[0]) ? undefined : whereOf(place.model, from, which[0]);
-  const ask = async (question: object, certain: boolean) => {
+  const pageOf = async (question: object, certain: boolean) => {
     const { asked, list } = prepared(question, certain);
-    if (asked.after !== undefined) {
-      notYet('"after" in a question of code');
-    }
-    const { last: _, ...page } = await inSession(list);
+    const about = {
+      ...{ workspaceId, asker, order: orderMark(place.model, asked), after: asked.after },
+      roles: bearers.flatMap((one) => (one.kind === "system" ? one.roles : [])),
+      // As JSON, because a calculated amount in it is an object that has no properties.
+      question: JSON.parse(JSON.stringify({ ...question, from })) as Readonly<Record<string, Json>>,
+    };
+    const keys = markKeys.length > 0 ? markKeys : await keysOfProcess();
+    const page = await markedPage(keys, about, (mark) => inSession((session) => list(session, mark)));
     return { ...page, records: page.records.map((record) => forCode(record, asked.include)) };
   };
   const first = async (values: RecordValues, certain: boolean, more: object = {}) => {
-    const { records } = await ask(
-      { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, ...more },
-      certain,
-    );
-    return records[0];
+    const question = { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, ...more };
+    const { asked, list } = prepared(question, certain);
+    const [record] = (await inSession(list)).records;
+    return record && forCode(record, asked.include);
+  };
+  const find: Finding["find"] = async (question, options) => {
+    if (entriesOf(question) === undefined) {
+      throw new TypeError("Expected: an object with what to find. An empty one finds everything.");
+    }
+    noneUndefined(question);
+    if (Object.hasOwn(question, "from")) {
+      throw new TypeError(`from: leave it out. ctx.data has named the collection already, which is ${from}.`);
+    }
+    return pageOf(question, isCertain(options));
   };
   return {
-    async find(question, options) {
-      if (entriesOf(question) === undefined) {
-        throw new TypeError("Expected: an object with what to find. An empty one finds everything.");
-      }
-      noneUndefined(question);
-      if (Object.hasOwn(question, "from")) {
-        throw new TypeError(`from: leave it out. ctx.data has named the collection already, which is ${from}.`);
-      }
-      return ask(question, isCertain(options));
-    },
+    find,
+    each: eachOf(find),
     findOne: async (values, options) => first(values, isCertain(options)),
     exists: async (values) => (await first(values, true, { select: [] })) !== undefined,
     async count(...which) {

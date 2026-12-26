@@ -66,6 +66,13 @@ test("RFC 27 rule 24: a mark with any character changed, left out or added is re
   }
 });
 
+test("(S) the length of a mark does not tell how long the last value is, only in steps of 64 bytes", async () => {
+  const lengthFor = async (letters: number) =>
+    (await writeMark([older], about, { ...last, values: ["a".repeat(letters)] })).length;
+  assert.equal(await lengthFor(3), await lengthFor(19));
+  assert.ok((await lengthFor(20)) > (await lengthFor(19)));
+});
+
 test("RFC 27 rule 24: a mark of another person, agent, workspace, question or order is refused", async () => {
   const { question } = about;
   const others: Partial<MarkFor>[] = [
@@ -78,6 +85,8 @@ test("RFC 27 rule 24: a mark of another person, agent, workspace, question or or
     { question: { ...question, where: { dueAt: { before: "2026-12-24T09:00:00.000Z" } } } },
     { question: { ...question, strong: true } },
     { order: "order-2" },
+    { roles: ["billing"] },
+    { asker: undefined },
   ];
   for (const other of others) {
     await refused(fromPython, other);
@@ -86,6 +95,11 @@ test("RFC 27 rule 24: a mark of another person, agent, workspace, question or or
   const mark = await writeMark([older], ofAgent, last);
   await refused(mark, { asker: { kind: "agent", agents: ["helper"], member: "ben" } });
   await refused(mark, { asker: { kind: "agent", agents: ["helper", "second"], member: "anna" } });
+  // What code finds with a role in place of the asker.
+  const ofRole = await writeMark([older], { ...about, roles: ["billing"] }, last);
+  await refused(ofRole);
+  await refused(ofRole, { roles: ["audit"] });
+  assert.deepEqual(await readMark([older], { ...about, roles: ["billing"] }, ofRole), last);
 });
 
 test("RFC 27 rule 23: how much of the list is asked for does not count, nor the order of the names", async () => {

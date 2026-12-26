@@ -84,6 +84,7 @@ export interface MemoryOptions {
 export const onlyFails = {
   get: notHere,
   find: notHere,
+  each: notHere,
   findOne: notHere,
   exists: notHere,
   count: notHere,
@@ -275,6 +276,7 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
         return { records: found === undefined ? [] : [found], more: false };
       },
       exists: async (values: RecordValues) => (await findOne(values)) !== undefined,
+      each: notHere,
       count: notHere,
       sum: notHere,
     };

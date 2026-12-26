@@ -1,5 +1,5 @@
 // The mark after which the next page begins (RFC 27 rules 23 to 25). It tells nothing to whoever has it.
-import type { webcrypto } from "node:crypto";
+import { randomBytes, type webcrypto } from "node:crypto";
 import type { Asker } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
 import { plainForm } from "@unpublished/schema";
@@ -15,7 +15,10 @@ export interface MarkKey {
 /** What a mark is bound to. With anything else here it is not good. */
 export interface MarkFor {
   readonly workspaceId: string;
-  readonly asker: Asker;
+  /** Nobody on an open route, whose code reads with a role alone. */
+  readonly asker: Asker | undefined;
+  /** Those with which code reads in place of the asker. It may see more, so its place in a list is for this code alone. */
+  readonly roles?: readonly string[];
   /** As it was sent. What only says how much of the list to give does not count. */
   readonly question: { readonly [name: string]: Json };
   /** Another one when the order of IDs or of the options of a sorted field changed. */
@@ -29,6 +32,22 @@ export interface LastRecord {
 }
 
 const longest = 65_536; // characters
+const step = 64; // bytes
+
+/** Otherwise the length of a mark would tell how long a hidden value is. JSON allows spaces at the end. */
+const filled = (text: string) => text + " ".repeat(-Buffer.byteLength(text) & (step - 1));
+
+/** For a process without `core.appKey`, such as a command. Its marks end with it. */
+let ofProcess: Promise<readonly MarkKey[]> | undefined;
+export const keysOfProcess = (): Promise<readonly MarkKey[]> => {
+  ofProcess ??= newKeys();
+  return ofProcess;
+};
+async function newKeys(): Promise<readonly MarkKey[]> {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
+  const key = await globalThis.crypto.subtle.importKey("raw", bytes, "HKDF", false, ["deriveKey"]);
+  return [{ mark: randomBytes(4).toString("hex"), key }];
+}
 
 /** The first of `keys` writes. */
 export async function writeMark(keys: readonly MarkKey[], about: MarkFor, last: LastRecord): Promise<string> {
@@ -36,7 +55,7 @@ export async function writeMark(keys: readonly MarkKey[], about: MarkFor, last: 
   if (newest === undefined) {
     throw new Error("A mark needs a key.");
   }
-  const text = JSON.stringify([last.values, last.id]);
+  const text = filled(JSON.stringify([last.values, last.id]));
   return `${newest.mark}.${await seal(await sealKey(newest.key, about.workspaceId), text, boundTo(about))}`;
 }
 
@@ -55,8 +74,20 @@ export async function readMark(keys: readonly MarkKey[], about: MarkFor, mark: s
   return { values, id };
 }
 
-function boundTo({ workspaceId, asker, question, order }: MarkFor): string {
+function boundTo({ workspaceId, asker, roles = [], question, order }: MarkFor): string {
   const { after, offset, limit, count, ...asked } = question;
-  const who = "agents" in asker ? { ...asker, agents: [...asker.agents] } : { ...asker };
-  return plainForm({ workspaceId, asker: who, question: asked, order });
+  const who = asker && "agents" in asker ? { ...asker, agents: [...asker.agents] } : asker && { ...asker };
+  const by = { asker: who ?? null, ...(roles.length > 0 && { roles: [...roles].sort() }) };
+  return plainForm({ workspaceId, ...by, question: asked, order });
+}
+
+/** One page. Its mark, and the one after which it begins, are for `about` alone. */
+export async function markedPage<Found extends { readonly last?: LastRecord }>(
+  keys: readonly MarkKey[],
+  { after, ...about }: MarkFor & { readonly after: string | undefined },
+  list: (mark: LastRecord | undefined) => Promise<Found>,
+): Promise<Omit<Found, "last"> & { readonly next?: string }> {
+  const mark = after === undefined ? undefined : await readMark(keys, about, after);
+  const { last, ...page } = await list(mark);
+  return last === undefined || keys.length === 0 ? page : { ...page, next: await writeMark(keys, about, last) };
 }

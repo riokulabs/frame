@@ -1,7 +1,7 @@
 // The methods of a collection in `ctx.data`: which there are, and those that only find (RFC 27 rules 46 to 50).
-import { type Collection, type ReadCollection, safeValue } from "@unpublished/contracts";
+import { type Collection, eachOf, type ReadCollection, safeValue } from "@unpublished/contracts";
 
-const methods = ["get", "find", "findOne", "exists", "count", "sum", "create", "update", "add"];
+const methods = ["get", "find", "each", "findOne", "exists", "count", "sum", "create", "update", "add"];
 
 /** Code in JavaScript hears of a method that is not there only when it calls it. */
 export function onlyKnown(collection: Collection): Collection {
@@ -22,8 +22,9 @@ export function onlyKnown(collection: Collection): Collection {
 export const findingOf = (
   own: () => ReadCollection,
   call: <T>(method: string, work: () => Promise<T>) => Promise<T>,
-): Pick<ReadCollection, "find" | "findOne" | "exists" | "count" | "sum"> => ({
+): Pick<ReadCollection, "find" | "each" | "findOne" | "exists" | "count" | "sum"> => ({
   find: (question, options) => call("find", async () => own().find(question, options)),
+  each: eachOf((question, options) => call("each", async () => own().find(question, options))),
   findOne: (values, options) => call("findOne", async () => own().findOne(values, options)),
   exists: (values) => call("exists", async () => own().exists(values)),
   count: (...which) => call("count", async () => own().count(...which)),
