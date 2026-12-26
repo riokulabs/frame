@@ -140,11 +140,11 @@ test("RFC 14 rule 44: a later change of the caller's lists changes nothing", () 
   ]);
 });
 
-test("RFC 14 rule 74: many links pass without a version, in a time that grows with their number", () => {
-  const ids = Array.from({ length: 100_000 }, (_, index) => idOf(index));
-  const start = performance.now();
-  assert.ok(update(ids).ok);
-  assert.ok(update({ add: ids }).ok);
-  // Comparing each with each takes far longer, and a busy computer does not take this long.
-  assert.ok(performance.now() - start < 10_000);
+test("RFC 14 rule 74: 10,000 IDs pass without a version, and one more is refused before any is looked up", () => {
+  const ids = Array.from({ length: 10_001 }, (_, index) => idOf(index));
+  for (const given of [ids.slice(1), { add: ids.slice(1) }]) {
+    assert.ok(update(given).ok);
+  }
+  assert.deepEqual(update(ids), refused("devices", "Expected: at most 10000 IDs."));
+  assert.deepEqual(update({ remove: ids }), refused("devices", "Expected: remove: at most 10000 IDs."));
 });

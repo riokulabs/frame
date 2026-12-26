@@ -9,9 +9,9 @@ import {
   safeText,
   safeValue,
 } from "@unpublished/contracts";
+import { checkSeveral } from "@unpublished/data";
 import { checkValue, type ValueShape } from "@unpublished/schema";
 import { isPlain } from "../plain-object.ts";
-import { checkSeveral, holdsSeveral } from "./several.ts";
 
 export { UnknownName, withNames } from "./names.ts";
 
@@ -89,6 +89,8 @@ function entriesOf(input: unknown): Map<string, unknown> | undefined {
   }
   return entries;
 }
+
+const holdsSeveral = ({ settings }: CatalogField): boolean => settings.many === true;
 
 /** Whether this field of an action of the model holds one relation. The target and the ID of a new record are none. */
 const isLink = ({ source, target, input }: Checkable, name: string): boolean =>

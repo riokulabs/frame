@@ -28,7 +28,7 @@ export async function checkLinks(
   record: NextRecord,
   isKnown: (one: NamedRecord) => boolean,
 ): Promise<void> {
-  const links = linksOf(record).filter(({ isGiven }) => isGiven);
+  const links = [...linksOf(record).filter(({ isGiven }) => isGiven), ...namedIn(record)];
   // A record that is there is looked up like any other, also if it points to itself.
   const others = links.filter((link) => record.wasThere === true || !isItself(record, link));
   const open = others.flatMap(({ name, target, id }) => {
@@ -41,9 +41,15 @@ export async function checkLinks(
     missing.push(...links.filter((link) => isItself(record, link)).map(({ name }) => name));
   }
   if (missing.length > 0) {
-    throw notFound(missing);
+    throw notFound([...new Set(missing)]);
   }
 }
+
+/** Also one to remove: whether it is linked is no secret only to those who may see it. */
+const namedIn = ({ filled }: NextRecord): Link[] =>
+  filled.flatMap(({ name, field, named = [] }) =>
+    field.type === "relation" ? named.map((id) => ({ name, field, target: field.target, id, isGiven: true })) : [],
+  );
 
 /** Whether each of them may read a record that is in memory and not in its table. */
 export async function isReadable(place: Place, readers: readonly Principal[], record: NextRecord): Promise<boolean> {

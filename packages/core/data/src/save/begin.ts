@@ -37,6 +37,7 @@ import { collectionIn, isChangeableIn, readableIn, type StoredPast } from "./pla
 import { outOfReach } from "./reach.ts";
 import { type NewRecord, type NextRecord, readableOf, restrictedOf } from "./rights.ts";
 import type { Change, ChangePart, CommitHead, Emitted, PartAccess, Save } from "./save.ts";
+import { pointsToSeveral } from "./several-links.ts";
 import { type Move, moveOf } from "./transition.ts";
 import { type PartOf, sightings } from "./versions.ts";
 
@@ -410,7 +411,11 @@ function turns(): Pick<Try, "inTurn" | "alone"> {
 
 const entryOf = ({ collection, id, filled }: NewRecord, part: number): RecordChange => ({
   ...{ collection, id, kind: "create", version: 1, part },
-  fields: filled.map(({ field, value }) => ({ field, old: null, now: value as Json })),
+  fields: filled.map(({ field, value }) =>
+    pointsToSeveral(field)
+      ? { field, old: [], now: value as Json, links: true }
+      : { field, old: null, now: value as Json },
+  ),
 });
 
 function changeFor(

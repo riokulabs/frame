@@ -9,6 +9,10 @@ export interface FieldChange {
   readonly now: Json;
   /** It counts as changed also with the same value, because somebody may not read it (rule 16). */
   readonly counts?: boolean;
+  /** Of a field with several links: `old` has those that went, and `now` those that came. */
+  readonly links?: true;
+  /** A whole list was given, so what was linked before is no longer what somebody wants. */
+  readonly whole?: true;
 }
 
 export interface RecordChange {
@@ -61,11 +65,31 @@ function joined(before: RecordChange, change: RecordChange): RecordChange {
   const fields = new Map(before.fields.map((one) => [keyOf(one), one]));
   for (const one of change.fields) {
     const first = fields.get(keyOf(one)) ?? one;
-    fields.set(keyOf(one), { ...one, old: first.old, counts: first.counts === true || one.counts === true });
+    fields.set(keyOf(one), {
+      ...(one.links ? joinedLinks(first, one) : { ...one, old: first.old }),
+      counts: first.counts === true || one.counts === true,
+    });
   }
   const { isLinkedAgain, ...rest } = before;
   const isOnlyLink = isLinkedAgain === true && change.isLinkedAgain === true;
   return { ...rest, version: change.version, fields: [...fields.values()], ...(isOnlyLink && { isLinkedAgain }) };
+}
+
+/** One that came and went again is in neither list. */
+function joinedLinks(first: FieldChange, last: FieldChange): FieldChange {
+  if (first === last) {
+    return last;
+  }
+  const without = (list: Json, other: Json) => {
+    const others = new Set(other as readonly string[]);
+    return (list as readonly string[]).filter((id) => !others.has(id));
+  };
+  return {
+    ...last,
+    old: [...without(first.old, last.now), ...without(last.old, first.now)].sort(),
+    now: [...without(first.now, last.old), ...without(last.now, first.old)].sort(),
+    ...((first.whole ?? last.whole) && { whole: true }),
+  };
 }
 
 const isChanged = ({ old, now, counts }: FieldChange) => counts === true || plainForm(old) !== plainForm(now);

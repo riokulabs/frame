@@ -109,7 +109,7 @@ async run(ctx, input) {
 34. `parts` holds who made the changes: the action itself, each action that it called, and each hook that changed something. Each has the name, its place in the list of the one that caused it, and who it ran as. The first one is the action itself. It ran as the asker, for a service or a member with the ID of the token that was used (S-061.5). If nobody asked, this is absent: a member whom the operator adds (RFC 38 rule 25) or who signed up (RFC 45 rule 47).
 35. Each run of changes to one record by one part, with no other part in between, gives one row in `sys_change`, with the version that came out. It goes from the values before the first change to those after the last.
 36. If nothing differs in the end, and no field counts as changed by rule 16, there is no row, although the version rose. Readers have to accept gaps in the versions anyway.
-37. `fields` names each changed field by owner and ID, with a hash of its values. `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits, written as 32 hexadecimal digits in small letters. Each of the two stands there as `{ "value": … }`, and a large one as `{ "large": "sha256:…" }` (rule 49). So a value that looks like the name of a large one is still told apart from it. The hash is the SHA-256 of the plain form of the list `[salt, old, new]`, with the salt as that text and the two in the form in which they stand there. So the hash can still be worked out when the large value is gone.
+37. `fields` names each changed field by owner and ID, with a hash of its values. Only a field with several links can stand there as `{ "hash": …, "whole": true }` ([RFC 67](./0067-fields-with-several-links.md) rule 23). `sys_change_values` holds for each the old and the new value, and a random salt of 128 bits, written as 32 hexadecimal digits in small letters. Each of the two stands there as `{ "value": … }`, and a large one as `{ "large": "sha256:…" }` (rule 49). So a value that looks like the name of a large one is still told apart from it. The hash is the SHA-256 of the plain form of the list `[salt, old, new]`, with the salt as that text and the two in the form in which they stand there. So the hash can still be worked out when the large value is gone.
 
     With the salt `00112233445566778899aabbccddeeff`, `low` as old and `high` as new value, the text is `["00112233445566778899aabbccddeeff",{"value":"low"},{"value":"high"}]`, and its SHA-256 `c7c5a000a26128c090f24f175b4505f29b899ac7ae6b798eb1a4c8e0f45b6a8b`.
 38. So the values of one field can be removed later, and the entry still proves the others. The salt goes together with them. Without it, nobody can guess what the removed hash was made from.
@@ -210,7 +210,7 @@ CREATE TABLE "sys_change" (
   "part"         bigint                    NOT NULL, -- the place in "parts"
   "collection"   varchar(190) COLLATE "C"  NOT NULL,
   "kind"         varchar(16)  COLLATE "C"  NOT NULL, -- 'create', 'update', 'delete', 'restore' or 'merge'
-  "fields"       jsonb                     NOT NULL, -- { "<owner and ID>": "sha256:..." }
+  "fields"       jsonb                     NOT NULL, -- { "<owner and ID>": "sha256:..." }, or { "hash": "sha256:...", "whole": true } (RFC 67)
   PRIMARY KEY ("workspace_id", "record", "version", "at")
 );
 CREATE INDEX ON "sys_change" ("workspace_id", "commit", "record");
@@ -403,7 +403,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 - **RFC 19:** `fill` is built by rule 45.
 - **RFC 3:** `ctx.emit` in its example takes the ID of the ticket, and no data.
 - **RFC 23:** `emit` is `emit(event: string, record: string): void` (rule 55). Step 9 locks by rule 1. `sys_request_key` has `form` (rule 58). By its rule 49, `actions` says for an action of the model whether the request itself named it (rules 14 and 28 here). Rule 51 there compares values. A field that counts as changed by rule 16 here sets off its change hooks in that round as well, although the value is the same.
-- 2026-12-26, by RFC 67, rule 39: which of the two lists is old and which is new.
+- 2026-12-26, by RFC 67, rule 39: which of the two lists is old and which is new. Rule 37: a whole list of links has a mark beside its hash.
 
 ## What we did not choose, and why
 

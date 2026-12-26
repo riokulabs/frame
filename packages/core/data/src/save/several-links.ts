@@ -1,0 +1,202 @@
+// A field that points to several records: what somebody may give for it, what the record then points to, and its rows
+// (RFC 14 rules 71 to 73, RFC 67 rules 11 to 19).
+import type { Principal } from "@unpublished/access";
+import { DatabaseError, type Session, type Table } from "@unpublished/database";
+import { type Collection, checkValue, collectionIn, type Field } from "@unpublished/schema";
+import { DataError, notFound } from "../error.ts";
+import type { Filled } from "./content.ts";
+import type { Place } from "./lock.ts";
+import { inReach } from "./reach.ts";
+
+/** A list takes the place of all links that somebody may see. The two parts change single ones. */
+export type GivenLinks = readonly string[] | { readonly add?: readonly string[]; readonly remove?: readonly string[] };
+type Outcome = { readonly value: GivenLinks } | { readonly faults: readonly [string] };
+
+type SeveralLinks = Extract<Field, { readonly type: "relation"; readonly many: true }>;
+export const pointsToSeveral = (field: Field): field is SeveralLinks => field.type === "relation" && "many" in field;
+
+const parts = ["add", "remove"] as const;
+/** For one record, with those that whoever changes it may not see. */
+export const mostLinks = 1000;
+/** For one request, so that nobody has any number of records looked up. */
+const mostGiven = 10_000;
+
+const fault = (message: string): Outcome => ({ faults: [message] });
+
+/**
+ * The one check for a request and for code. `given` is a list, or the entries of an object, and undefined for anything else. A
+ * new record has nothing to change, so there `hasRecord` is false. The IDs come back in order, and each fault is a sentence.
+ */
+export function checkSeveral(
+  { notEmpty }: { readonly notEmpty: boolean },
+  given: readonly unknown[] | ReadonlyMap<string, unknown> | undefined,
+  hasRecord: boolean,
+): Outcome {
+  const seen = new Set<unknown>();
+  if (Array.isArray(given)) {
+    if (given.length === 0 && notEmpty) {
+      return fault("Expected: a list that is not empty.");
+    }
+    const list = checkList(given, "", seen);
+    return "fault" in list ? fault(list.fault) : { value: list.ids };
+  }
+  if (!hasRecord) {
+    return fault("Expected: a list of IDs.");
+  }
+  const entries = given instanceof Map ? given : new Map<string, unknown>();
+  const named = parts.filter((part) => entries.has(part));
+  if (named.length === 0 || named.length < entries.size) {
+    return fault('Expected: a list of IDs, or an object with "add", "remove" or both.');
+  }
+  const value: { add?: readonly string[]; remove?: readonly string[] } = {};
+  for (const part of named) {
+    const list = checkList(entries.get(part), part, seen);
+    if ("fault" in list) {
+      return fault(list.fault);
+    }
+    value[part] = list.ids;
+  }
+  return { value };
+}
+
+/** Gives a copy, or the first fault. `seen` holds the IDs so far, also those of the other list. */
+function checkList(
+  list: unknown,
+  part: string,
+  seen: Set<unknown>,
+): { readonly ids: readonly string[] } | { readonly fault: string } {
+  if (!Array.isArray(list)) {
+    return { fault: `Expected: ${part}: a list of IDs.` };
+  }
+  const ids: string[] = [];
+  for (let index = 0; index < list.length; index += 1) {
+    if (index === mostGiven) {
+      return { fault: `Expected: ${part === "" ? "" : `${part}: `}at most ${mostGiven} IDs.` };
+    }
+    // Neither a gap nor a getter has a value here.
+    const id: unknown = Object.getOwnPropertyDescriptor(list, index)?.value;
+    const outcome = checkValue({ type: "id" }, id);
+    if (!outcome.ok) {
+      return { fault: `Expected: ${part}[${index}]: ${outcome.faults.join(", ")}.` };
+    }
+    if (seen.has(id)) {
+      return { fault: `The ID at ${part}[${index}] stands twice.` };
+    }
+    seen.add(id);
+    ids.push(String(id));
+  }
+  return { ids };
+}
+
+/** Whether single links are named, so that nothing is replaced that somebody has not seen. */
+export const isSingle = ({ field, value }: Pick<Filled, "field" | "value">): boolean =>
+  pointsToSeveral(field) && !Array.isArray(value);
+
+/**
+ * What the record points to after the change, in the order of the IDs. A list leaves the links to targets that one of the
+ * readers may not see, and nothing tells them so.
+ */
+export async function withLinks(
+  place: Omit<Place, "catalog">,
+  readers: readonly Principal[],
+  given: readonly Filled[],
+  oldOf: (field: Field) => readonly string[],
+): Promise<readonly Filled[]> {
+  const all: Filled[] = [];
+  for (const one of given) {
+    const { field } = one;
+    if (!pointsToSeveral(field)) {
+      all.push(one);
+      continue;
+    }
+    const links = one.value as GivenLinks;
+    const old = oldOf(field);
+    const { add = [], remove = [] } = "length" in links ? { add: links } : links;
+    const gone = new Set("length" in links ? await seenBy(place, readers, field, old) : remove);
+    const next = new Set([...old.filter((id) => !gone.has(id)), ...add]);
+    all.push({ ...one, value: [...next].sort(), named: [...add, ...remove] });
+  }
+  return all;
+}
+
+async function seenBy(
+  { session, ...place }: Omit<Place, "catalog">,
+  readers: readonly Principal[],
+  { target }: SeveralLinks,
+  ids: readonly string[],
+): Promise<readonly string[]> {
+  const collection = collectionIn(place.model, target).name;
+  const there = await inReach(
+    session,
+    place,
+    ids.map((id) => ({ collection, id, readers })),
+  );
+  return ids.filter((_, index) => there.has(index));
+}
+
+/** What went and what came. Both lists have the order of the IDs. */
+export function differenceOf(old: readonly string[], now: readonly string[]) {
+  const [before, after] = [new Set(old), new Set(now)];
+  return { gone: old.filter((id) => !after.has(id)), come: now.filter((id) => !before.has(id)) };
+}
+
+/** Comes after every other refusal. It says neither how many there are nor that some of them are hidden. */
+export function checkCount(now: readonly string[], old: readonly string[] | undefined): void {
+  const isNoMore = old !== undefined && now.length <= old.length;
+  if (now.length > mostLinks && !isNoMore) {
+    throw new DataError("data.too_many_links", `A field points to ${mostLinks} records at most.`);
+  }
+}
+
+/** The tables that hold the links of this collection. */
+const linkTable = (tables: readonly Table[], { owner, id }: Pick<Collection, "owner" | "id">, field: Field): Table => {
+  const found = tables.find(
+    ({ collection, links }) =>
+      links?.owner === field.owner && links.id === field.id && collection.owner === owner && collection.id === id,
+  );
+  if (found === undefined) {
+    throw new TypeError("The model and the tables are not of the same app.");
+  }
+  return found;
+};
+
+/** All of a record that is locked, also those that whoever changes it may not see. */
+export async function linksIn(
+  { build, rows, workspaceId }: Session,
+  tables: readonly Table[],
+  { collection, id }: { readonly collection: Collection; readonly id: string },
+  field: Field,
+): Promise<readonly string[]> {
+  const query = build
+    .selectFrom(linkTable(tables, collection, field).name)
+    .select("target")
+    .where("workspace_id", "=", workspaceId)
+    .where("record", "=", id);
+  const found = await rows(query, { target: "id" });
+  return found.map(({ target }) => String(target)).sort();
+}
+
+/** A server takes 65,535 values in one statement, and each link has three. */
+const mostRows = 20_000;
+
+export async function writeLinks(
+  session: Session,
+  tables: readonly Table[],
+  { collection, id }: { readonly collection: Collection; readonly id: string },
+  { field, name }: Pick<Filled, "field" | "name">,
+  { gone, come }: { readonly gone: readonly string[]; readonly come: readonly string[] },
+): Promise<void> {
+  const { build, workspaceId } = session;
+  const table = linkTable(tables, collection, field).name;
+  for (let from = 0; from < gone.length; from += mostRows) {
+    const some = build.deleteFrom(table).where("workspace_id", "=", workspaceId).where("record", "=", id);
+    await session.run(some.where("target", "in", gone.slice(from, from + mostRows)));
+  }
+  if (come.length > 0) {
+    const rows = come.map((target) => ({ workspace_id: workspaceId, record: id, target }));
+    await session.run(build.insertInto(table).values(rows)).catch((error: unknown) => {
+      // It was deleted after this action had looked for it.
+      throw error instanceof DatabaseError && error.code === "database.reference" ? notFound([name]) : error;
+    });
+  }
+}
