@@ -8,6 +8,8 @@ import { connectionsOn } from "../../src/run/connections.ts";
 import { announce, announceOver, withdraw } from "../../src/run/fits.ts";
 import { makeJournal, onServer } from "../../src/run/journal.ts";
 import { type SignLimits, startSigns, usualSignLimits } from "../../src/run/signs.ts";
+import { workspaceTable } from "../../src/tables/system.ts";
+import { createStatements, directoryTables } from "../../src/tables/tables.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { proxyTo } from "../support/proxy.ts";
 import { acme, idOf } from "../support/tables.ts";
@@ -130,6 +132,34 @@ for (const engine of engines) {
     sleep();
     await assert.rejects(ask(database), refused);
     assert.deepEqual(problems, ["migration.release_too_old"]);
+    await signs.stop();
+  });
+
+  test(`${engine}: (S) a process that slept while its list of companies went away writes nothing any more, and says so once`, async (t) => {
+    const { direct, database, options } = await running(t, engine);
+    const tables = [...directoryTables(engine, "one"), workspaceTable(engine)];
+    await askServer(
+      direct,
+      ...createStatements(engine, tables),
+      `INSERT INTO sys_directory (id, name, state, epoch, created_at) VALUES ('${acme}', 'default', 'active', 1, '${long}')`,
+      `INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES ('${acme}', 'active', 1)`,
+    );
+    const signs = startSigns(database, options, { ...usualSignLimits, silentMs: 300 });
+    const problems: string[] = [];
+    signs.checkRelease(({ code }) => problems.push(code));
+    const sleep = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+    let written = 0;
+    const write = () =>
+      database.transaction(acme, async () => {
+        written += 1;
+      });
+    sleep();
+    await write();
+    await askServer(direct, "DELETE FROM sys_directory");
+    sleep();
+    await assert.rejects(write(), refused);
+    await assert.rejects(write(), refused);
+    assert.deepEqual([written, problems], [1, ["workspace.list_elsewhere"]]);
     await signs.stop();
   });
 

@@ -77,10 +77,12 @@ export async function elsewhereIn(query: Query, engine: Engine): Promise<Migrati
   if (!names.has("sys_directory")) {
     return undefined;
   }
+  // In this order: another process can make the one company in between, and saves both rows at once. Asked the other way
+  // round, its row beside the records would be there without a list.
+  const hasOne = await hasCompanies(query, engine, names);
   const { rows } = await query("SELECT name FROM sys_directory LIMIT 2", []);
   const [only] = rows;
-  const isElsewhere =
-    only === undefined ? await hasCompanies(query, engine, names) : rows.length > 1 || only["name"] !== "default";
+  const isElsewhere = only === undefined ? hasOne : rows.length > 1 || only["name"] !== "default";
   return isElsewhere ? listElsewhere : undefined;
 }
 
@@ -92,15 +94,23 @@ export interface ControlFound {
 }
 type Looked = { readonly found: ControlFound } | { readonly problem: MigrationProblem };
 
-/** Changes nothing. `records` is the database with the records. */
+/**
+ * Changes nothing. `records` is the database with the records. It asks two servers one after the other, and a run can end
+ * the move in between. So what looks wrong is looked at once more.
+ */
 export async function lookAtControl(records: ServerAccess, control: ServerAccess): Promise<Looked> {
+  const looked = await lookOnce(records, control);
+  return "problem" in looked ? lookOnce(records, control) : looked;
+}
+
+async function lookOnce(records: ServerAccess, control: ServerAccess): Promise<Looked> {
   const { engine } = records;
   const here = await onServer(records.pool, engine, async (query) => {
     const names = await namesOnServer(query, engine);
     return {
       name: await nameIn(query, engine),
+      hasCompanies: await hasCompanies(query, engine, names), // Before the list, as above.
       hasOld: await hasOldRows(query, engine, names),
-      hasCompanies: await hasCompanies(query, engine, names),
     };
   });
   return onServer(control.pool, engine, async (query): Promise<Looked> => {
