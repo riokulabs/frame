@@ -8,6 +8,7 @@ import type { ScheduleTimes } from "./table.ts";
 
 export { type Due, dueIn, type MadeRuns, type Runs } from "./due.ts";
 export { type FailedJob, type FailedJobs, failedJobsOf, type OpenState } from "./failed.ts";
+export { type RunState, type ScheduleShown, type SchedulesShown, schedulesIn } from "./overview.ts";
 export { addRowsOf, type Plan } from "./plans.ts";
 export type { PlannedSchedule, ScheduleTimes } from "./table.ts";
 
