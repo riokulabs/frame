@@ -126,6 +126,8 @@ export interface ControlFound {
   readonly next: "new" | "move" | "finish" | "none";
   readonly control: string;
   readonly records: string;
+  /** Another name than now, which the control database had when the list went there. It was renamed, or this is a copy. */
+  readonly before?: string;
 }
 type Looked = { readonly found: ControlFound } | { readonly problem: MigrationProblem };
 
@@ -153,9 +155,9 @@ async function lookOnce(records: ServerAccess, control: ServerAccess): Promise<L
   const { engine } = records;
   const here = await onServer(records.pool, engine, (query) => lookBeside(query, engine));
   return onServer(control.pool, engine, async (query): Promise<Looked> => {
-    const before = await madeBefore(query, engine);
-    if (before !== undefined) {
-      return { problem: before };
+    const old = await madeBefore(query, engine);
+    if (old !== undefined) {
+      return { problem: old };
     }
     const names = await namesOnServer(query, engine);
     const [name, home] = [await nameIn(query, engine), names.has(homeTable) ? await homeIn(query) : undefined];
@@ -163,7 +165,9 @@ async function lookOnce(records: ServerAccess, control: ServerAccess): Promise<L
     if (problem !== undefined) {
       return { problem };
     }
-    return { found: { next: nextOf(home, here), control: name, records: here.name } };
+    const before = here.gone?.directory;
+    const renamed = before === undefined || before === name ? {} : { before };
+    return { found: { next: nextOf(home, here), control: name, records: here.name, ...renamed } };
   });
 }
 function nextOf(home: Home | undefined, { hasOld, gone }: Here): ControlFound["next"] {

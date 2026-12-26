@@ -53,6 +53,8 @@ export interface RunOptions {
 }
 export interface RunResult {
   readonly done: readonly string[]; // the names of the files
+  /** The control database has another name than the one to which the list went: it was renamed, or this is a copy. */
+  readonly renamed?: { readonly before: string; readonly now: string };
   /** Why `contract` left the next one as it was. */
   readonly stopped?: MigrationProblem;
 }
@@ -180,13 +182,15 @@ async function besideList(
   { records, control, found }: ControlList & { readonly records: Pool },
   work: () => Promise<Outcome<RunResult>>,
 ): Promise<Outcome<RunResult>> {
-  const watched = found.next === "move" ? await untilGone(means) : new Set<string>();
+  const moves = found.next === "move" || found.next === "new";
+  const watched = moves ? await untilGone(means) : new Set<string>();
   await claimControl(means, control, found);
   const outcome = await work();
   if (outcome.ok) {
     await bringControl(means, { records, control }, found, watched);
   }
-  return outcome;
+  const { before, control: now } = found;
+  return outcome.ok && before !== undefined ? { ...outcome, renamed: { before, now } } : outcome;
 }
 
 /**

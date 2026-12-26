@@ -11,7 +11,6 @@ import {
   type ControlFound,
   controlTables,
   type Home,
-  hasOldRows,
   homeIn,
   homeTable,
   lateTables,
@@ -21,7 +20,7 @@ import {
   triesTable,
 } from "./control.ts";
 import { processesIn } from "./fits.ts";
-import { hasKey, namesOnServer, onServer, type Query } from "./journal.ts";
+import { hasKey, onServer, type Query } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 
 type Means = Pick<Run, "lease" | "engine" | "give" | "signal" | "waits">;
@@ -121,7 +120,7 @@ export async function bringControl(
       controlTables(engine).map(({ name }) => name),
     ),
   );
-  if (next === "move") {
+  if (next === "move" || next === "new") {
     const attempt = () => moveRows({ records, control }, engine, names, watched);
     await untilFree(attempt, { name: "move-list" }, waits, signal);
   }
@@ -133,12 +132,8 @@ export async function bringControl(
       waits,
       signal,
     );
-  const mark = await inControl(async (_, home) => home.mark);
+  // From a server that was frozen during the move.
   await lease.hold(async (query) => {
-    // An app that had many companies from its first day gave nothing away. Before the word that all is done, so that no
-    // company is made while the records do not know where their list stands.
-    await addHome(query, engine, { ...names, move: "done", mark });
-    // From a server that was frozen during the move.
     for (const name of lateTables) {
       await query(`DELETE FROM ${name}`, []);
     }
@@ -150,6 +145,18 @@ export async function bringControl(
     // Only now: before the move, it would stand beside the real ones.
     await makeTokenKey(query, engine);
   });
+}
+
+/** What points to others goes first. */
+async function empty(query: Query, engine: Engine): Promise<void> {
+  for (const name of [
+    triesTable,
+    ...movedTables(engine)
+      .map((table) => table.name)
+      .toReversed(),
+  ]) {
+    await query(`DELETE FROM ${name}`, []);
+  }
 }
 
 async function makeControl(query: Query, engine: Engine, give: Run["give"]): Promise<void> {
@@ -200,7 +207,12 @@ function closing(engine: Engine): readonly string[] {
       ];
 }
 
-/** The old rows are deleted only once the copy is saved. After a stop in between they still count, and are copied anew. */
+/**
+ * The old rows are deleted only once the copy is saved. After a stop in between they still count, and are copied anew. A new
+ * app has none, and goes the same way: a try that was interrupted can have left a whole copy in the control database, and
+ * its accounts and passwords must not become those of the new app. Every run that moves waits at the same locks, and the
+ * first one leaves the row that says where the list went.
+ */
 const moveRows = (
   { records, control }: Both,
   engine: Engine,
@@ -212,28 +224,24 @@ const moveRows = (
     if (living.length > 0) {
       throw inUse(living.map(({ name }) => name));
     }
-    if (!(await hasOldRows(query, engine, await namesOnServer(query, engine)))) {
-      return; // A run that lost its lease has done it.
+    if ((await homeIn(query)) !== undefined) {
+      // Another run has done it while this one stood still. What is left here came late, and the copy there is the only one.
+      return;
     }
     const tables = movedTables(engine);
-    const fromLast = tables.toReversed().map(({ name }) => name);
     const mark = await within(control, engine, beginControl[engine], async (add) => {
       const home = await claim(add, engine, names);
       if (home.move === "done") {
         throw new RunStopped(movedBefore);
       }
-      for (const name of fromLast) {
-        await add(`DELETE FROM ${name}`, []);
-      }
+      await empty(add, engine);
       for (const table of tables) {
         await copy(query, add, engine, table);
       }
       await writeHome(add, engine, names, "moving");
       return home.mark;
     });
-    for (const name of [triesTable, ...fromLast]) {
-      await query(`DELETE FROM ${name}`, []);
-    }
+    await empty(query, engine);
     await addHome(query, engine, { ...names, move: "done", mark });
   });
 

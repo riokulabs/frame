@@ -11,7 +11,7 @@ import {
   planMigration,
   readHistory,
 } from "@unpublished/database";
-import { warningInWords } from "@unpublished/kernel";
+import { quoted, warningInWords } from "@unpublished/kernel";
 import { addressOf, expandApp, readModel } from "@unpublished/runtime";
 import { asProblem, failed, type Shown, shown } from "../answer.ts";
 import { changeInWords, withoutFill } from "../changes.ts";
@@ -138,6 +138,8 @@ type Expanded = {
   done: string[];
   /** Whether the database counts as one for production. `null` if none was asked. */
   production: boolean | null;
+  /** Only if the control database has another name than the one to which the list of workspaces went. */
+  renamed?: { before: string; now: string };
 };
 
 /** The finished migrations, or why there is something to do before this. */
@@ -209,7 +211,9 @@ export const migrateExpand: Command<Expanded> = {
       return failed(outcome.problems);
     }
     const done = outcome.done.map((name) => `migrations/${name}.json`);
-    return { ok: true, result: { done, production: read.target.mode.mode === "production" }, problems: [] };
+    const renamed = outcome.renamed && { renamed: { ...outcome.renamed } };
+    const production = read.target.mode.mode === "production";
+    return { ok: true, result: { done, production, ...renamed }, problems: [] };
   },
   inWords: ({ done, production }) => [
     ...(production === null
@@ -219,4 +223,8 @@ export const migrateExpand: Command<Expanded> = {
         : ["Brought to the database:", ...done.map((file) => `  ${file}`)]),
     ...(production ? ["This database counts as production."] : []),
   ],
+  note: ({ renamed }) =>
+    renamed &&
+    `The list of workspaces went to the control database ${quoted(renamed.before)}, and this one is called ${quoted(renamed.now)}. ` +
+      "If it was renamed, all is well. If it is a copy, it has the accounts and passwords of the day on which it was made.",
 };

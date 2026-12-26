@@ -95,6 +95,15 @@ for (const engine of engines) {
     const home = { directory: control.name, shared: records.name, move: "done" };
     assert.deepEqual(await homeOf(control), home);
     assert.deepEqual(await many(), [], "a second time");
+    // As after a new name for the control database, which only one of the servers can give it.
+    for (const options of [records, control]) {
+      await askServer(options, "UPDATE sys_directory_home SET directory = 'earlier'");
+    }
+    const renamed = await expandWithin({ database: records, controlName: control.name, history }, waits);
+    assert.deepEqual(renamed, { ok: true, done: [], renamed: { before: "earlier", now: control.name } });
+    for (const options of [records, control]) {
+      await askServer(options, `UPDATE sys_directory_home SET directory = '${control.name}'`);
+    }
     const stray = `INSERT INTO sys_user (id, realm, address, made_at) VALUES ('${idOf(9)}', 'app', 'by hand', ${at})`;
     await askServer(records, stray);
     assert.deepEqual(await many(), ["workspace.moved_before"], "no late server can have saved this");
@@ -227,6 +236,19 @@ for (const engine of engines) {
       assert.deepEqual([await rowsOf(begun), await rowsOf(right)], [left, now]);
       assert.deepEqual(await rowsOf(records), nothing(engine));
     }
+    // And a new app beside a copy that was left there gets nothing of it, also no key.
+    const { records, control, many } = await appWithOne(t, engine);
+    const proxy = await proxyTo(t, records);
+    proxy.plan({ at: /DELETE FROM sys_try/, does: "cut" });
+    await assert.rejects(many(proxy.options), { code: "database.unavailable" });
+    proxy.plan(undefined);
+    const { sys_token_key: old } = await rowsOf(control);
+    const all = movedTables(engine).map(({ name }) => `DELETE FROM ${name}`);
+    await askServer(records, letLeaseEnd, ...all.toReversed(), "DELETE FROM sys_try", "DELETE FROM sys_workspace");
+    assert.deepEqual(await many(), []);
+    const { sys_token_key: keys, ...others } = await rowsOf(control);
+    assert.deepEqual({ ...others, sys_token_key: [] }, nothing(engine));
+    assert.ok(Array.isArray(keys) && keys.length === 1 && !JSON.stringify(old).includes(keys[0].id));
   });
 
   test(`${engine}: (S) of the same move started twice, the later one finds it done and asks for no backup`, async (t) => {
@@ -235,15 +257,42 @@ for (const engine of engines) {
     const proxy = await proxyTo(t, records);
     // It has seen the old rows, and is held up before it has the lease.
     proxy.plan({ at: /INSERT INTO sys_migration_lease/, does: "hold" });
-    const later = many(proxy.options);
+    const second = many(proxy.options);
     while (proxy.kept() === 0) {
       await pause(20);
     }
     assert.deepEqual(await many(), []);
     proxy.plan(undefined);
     const letting = setInterval(proxy.letGo, 20);
-    assert.deepEqual(await later.finally(() => clearInterval(letting)), []);
+    assert.deepEqual(await second.finally(() => clearInterval(letting)), []);
     assert.deepEqual([await rowsOf(control), await rowsOf(records)], [before, nothing(engine)]);
+
+    // One that has lost its lease, right before it locks the old rows. Meanwhile another run moves them and stops before
+    // its last word, and a link comes late. The copy is the only one now.
+    const two = await appWithOne(t, engine);
+    const [whole, slow, stopped] = [
+      await rowsOf(two.records),
+      await proxyTo(t, two.records),
+      await proxyTo(t, two.records),
+    ];
+    slow.plan({ at: engine === "postgres" ? /LOCK TABLE sys_process/ : /FROM sys_process FORCE INDEX/, does: "delay" });
+    const old = Promise.allSettled([two.many(slow.options)]);
+    while (slow.kept() === 0) {
+      await pause(20);
+    }
+    await askServer(two.records, letLeaseEnd);
+    stopped.plan({ at: /WHERE NOT EXISTS \(SELECT 1 FROM sys_token_key/, does: "cut" });
+    await assert.rejects(two.many(stopped.options), { code: "database.unavailable" });
+    await askServer(
+      two.records,
+      `INSERT INTO sys_link (realm, kind, address, hash, ends_at) VALUES ('app', 'sign-up', 'late', '${hash("e")}', ${later})`,
+    );
+    slow.plan(undefined);
+    const going = setInterval(slow.letGo, 20);
+    await old.finally(() => clearInterval(going));
+    assert.deepEqual(await rowsOf(two.control), whole);
+    await askServer(two.records, letLeaseEnd);
+    assert.deepEqual([await two.many(), await rowsOf(two.control)], [[], whole]);
   });
 
   test(`${engine}: (S) what a server that was frozen during the move sends afterwards means nothing, and stops no later run`, async (t) => {
