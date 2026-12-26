@@ -68,6 +68,7 @@ const codes: readonly ActionCodeName[] = [
   ...(["action.duplicate_name", "action.reserved_name", "action.unknown_write", "action.forbidden_write"] as const),
   ...(["action.write_not_allowed", "action.unknown_call", "action.forbidden_call", "action.invalid_event"] as const),
   "job.unknown",
+  "job.invalid_schedule",
 ];
 
 function compare(a: Place["order"], b: Place["order"]): number {

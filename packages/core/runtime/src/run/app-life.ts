@@ -13,6 +13,7 @@ import { releaseOf } from "./release.ts";
 import type { LifeProblem, Warning } from "./report.ts";
 import type { Reporter } from "./reporter.ts";
 import { outsideRequests } from "./request-context.ts";
+import { planOf } from "./schedules.ts";
 import { type AppServer, type ServeOptions, serve, type WhoAsks } from "./serve.ts";
 import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
@@ -149,7 +150,8 @@ export class AppLife {
   }
 
   /** Waits until the database is ready. Gives nothing for an app that has none, and after a stop. */
-  async #openDatabase({ app, database, history }: PreparedApp, reporter: Reporter): Promise<Opened | undefined> {
+  async #openDatabase(prepared: PreparedApp, reporter: Reporter): Promise<Opened | undefined> {
+    const { app, database, history } = prepared;
     if (database === undefined) {
       return undefined;
     }
@@ -161,6 +163,7 @@ export class AppLife {
     let renamed: RenamedControl | undefined;
     const attempts = attemptsToOpen(database, history, keys, {
       about: { release, role: "web", name: hostname() },
+      ...(app.core.get<number>("jobPlaces") > 0 && { plan: planOf(prepared, release) }),
       onSignFailure: (code) => reporter.signFailure(code),
       onNightProblem: (problem) => reporter.nightProblem(problem),
       onSlowClock: (tookMs) => reporter.slowClock(tookMs),

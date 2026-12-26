@@ -280,5 +280,5 @@ export async function working(
   await settle();
   /** Another process of the same app. */
   const beside = (runs: WorkerOptions["run"]) => made({ run: runs }).start();
-  return { worker, failed, troubles, unknown, brokenOff, pass, beside };
+  return { worker, failed, troubles, unknown, brokenOff, pass, beside, made };
 }

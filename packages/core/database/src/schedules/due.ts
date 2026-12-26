@@ -19,6 +19,14 @@ export interface Due {
   readonly last: string;
 }
 
+/** The input of a run says it. Nothing for any other input: a job from before can have the name of work at fixed times. */
+export function dueIn(input: unknown): Due | undefined {
+  const { first, last } = (input ?? {}) as { readonly first?: unknown; readonly last?: unknown };
+  return typeof first === "string" && typeof last === "string" && Date.parse(first) <= Date.parse(last)
+    ? { first, last }
+    : undefined;
+}
+
 const mostAtOnce = 500;
 /** So many times are counted at once: an app that was off for long has missed many. */
 const mostTimes = 1_000;

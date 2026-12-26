@@ -5,6 +5,7 @@ import { type DirectoryRow, openDirectory } from "@unpublished/database";
 import { createWorkspace } from "../src/create.ts";
 import { makeFinder } from "../src/find.ts";
 import { engine, openDesk } from "./support/database.ts";
+import { noTimes } from "./support/no-schedules.ts";
 
 /** Two databases: one with the list, one with the records. */
 async function openBoth(t: TestContext) {
@@ -25,7 +26,7 @@ const lost = new Error("The process has ended here.");
 
 test(`${engine}: (S) stopped after each step and begun again, it is the same company, and nobody opens it before the end`, async (t) => {
   const { directory, database, localRow } = await openBoth(t);
-  const beside = await createWorkspace(directory, database, "birch");
+  const beside = await createWorkspace(directory, database, "birch", noTimes);
   assert.ok(beside.ok);
   const { add, activate, find } = directory;
   const stops = {
@@ -39,12 +40,12 @@ test(`${engine}: (S) stopped after each step and begun again, it is the same com
     ["local", "provisioning", [row]],
     ["active", "active", [row]],
   ] as const) {
-    await assert.rejects(createWorkspace(stops[name], database, name), lost);
+    await assert.rejects(createWorkspace(stops[name], database, name, noTimes), lost);
     const begun = (await find({ name })) ?? assert.fail("no row");
     assert.deepEqual([begun.state, await localRow(begun.id)], [state, local]);
     const finder = finderOf(directory);
     const seen = [await finder.find({ name }), await finder.find({ id: begun.id })].map((found) => found?.id);
-    const again = await createWorkspace(directory, database, name);
+    const again = await createWorkspace(directory, database, name, noTimes);
     const made = { id: begun.id, name, isolated: false, state: "active" };
     assert.deepEqual(
       [seen, again.ok ? again.workspace : again.code],
@@ -65,7 +66,9 @@ test(`${engine}: (S) stopped after each step and begun again, it is the same com
 
 test(`${engine}: (S) ten that make one name at the same moment make one company`, async (t) => {
   const { directory, database } = await openBoth(t);
-  const said = await Promise.all(Array.from({ length: 10 }, () => createWorkspace(directory, database, "acme")));
+  const said = await Promise.all(
+    Array.from({ length: 10 }, () => createWorkspace(directory, database, "acme", noTimes)),
+  );
   const [row, ...others] = await directory.list();
   assert.deepEqual([row?.name, row?.state, others], ["acme", "active", []]);
   assert.ok(said.some(({ ok }) => ok));
@@ -77,7 +80,7 @@ test(`${engine}: (S) ten that make one name at the same moment make one company`
 test(`${engine}: a wrong name and one that is taken are refused, and nothing is added`, async (t) => {
   const { directory, database } = await openBoth(t);
   const codeOf = async (name: string) => {
-    const outcome = await createWorkspace(directory, database, name);
+    const outcome = await createWorkspace(directory, database, name, noTimes);
     return outcome.ok ? "made" : outcome.code;
   };
   for (const name of ["", "Acme", "1acme", "-acme", "ac me", "acme\n", "a".repeat(64)]) {

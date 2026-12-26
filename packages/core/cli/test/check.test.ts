@@ -14,7 +14,13 @@ export const writer = defineRole("writer", { grants: [allow("note.add")] });\n`;
     status: 0,
     answer: {
       ok: true,
-      result: { notRun: [], notChecked: ["outside", "database", "migrations"], notFollowed: [], warnings: [] },
+      result: {
+        notRun: [],
+        notChecked: ["outside", "database", "migrations"],
+        notFollowed: [],
+        schedules: [],
+        warnings: [],
+      },
       problems: [],
     },
   });
@@ -79,7 +85,7 @@ test("S-032.1 finds a mistake in an action", async () => {
     status: 1,
     answer: {
       ok: false,
-      result: { notRun: ["access"], notChecked: ["outside", "database"], notFollowed: [], warnings: [] },
+      result: { notRun: ["access"], notChecked: ["outside", "database"], notFollowed: [], schedules: [], warnings: [] },
       problems: [
         {
           code: "action.unknown_write",
@@ -110,6 +116,24 @@ test("a secret that comes from outside is no problem, and the answer says that n
     (await runBeside(app, ["check"])).stdout,
     /^Secrets that nobody looked for: settings\["core"\]\["databasePassword"\]$/mu,
   );
+});
+
+test("work at fixed times is shown with its next three times, in its zone", async () => {
+  const work = `import { allow, defineRole, every } from "@unpublished/sdk";
+export const robot = defineRole("robot", { grants: [allow("note.add")] });
+export const sweep = every("day at 08:30", "note.sweep", { runsAs: "robot", zone: "Asia/Tokyo", run() {} });\n`;
+  const app = await appWith({}, { "features/sweep.ts": work });
+  const { answer } = await checked(app);
+  const [sweep] = answer.result.schedules;
+  assert.deepEqual(
+    [sweep.name, sweep.zone, sweep.next.length],
+    ["note.sweep", "Asia/Tokyo", 3],
+    JSON.stringify(answer),
+  );
+  const days = sweep.next.map((text: string) => Date.parse(`${text.replace(" ", "T")}:00+09:00`));
+  assert.deepEqual([days[1] - days[0], days[2] - days[1]], [86_400_000, 86_400_000]);
+  assert.ok(sweep.next.every((text: string) => text.endsWith(" 08:30")) && days[2] > Date.now());
+  assert.match((await runBeside(app, ["check"])).stdout, /^note\.sweep runs next at .* 08:30 \(Asia\/Tokyo\)$/mu);
 });
 
 test("RFC 26 rule 49: the help says that it runs code", async () => {

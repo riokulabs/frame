@@ -1,4 +1,4 @@
-/// <reference lib="esnext.temporal" />
+/// <reference lib="esnext.temporal" preserve="true" />
 // Reads the times of work at fixed times as an author writes them, and says of each mistake what is possible in its place.
 import { safeValue } from "@unpublished/contracts";
 
@@ -122,7 +122,8 @@ function readList(times: unknown): readonly ReadText[] {
   if (times.length === 0 || times.length > mostTimes) {
     return [{ at: "times", mistake: { message: `has ${times.length} texts.`, fix: list } }];
   }
-  return times.map((_, index) => ({ at: `times[${index}]`, ...readOne(times, index) }));
+  // Also the gaps of a list, which `map` would pass over.
+  return Array.from(times, (_, index) => ({ at: `times[${index}]`, ...readOne(times, index) }));
 }
 
 function readOne(texts: readonly unknown[], index: number) {

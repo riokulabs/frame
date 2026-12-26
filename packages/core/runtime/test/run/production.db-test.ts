@@ -12,6 +12,8 @@ import { addressFor, connected, freePort, get, run, variablesFor } from "../supp
 import { first, server, setup, watched } from "../support/watched-server.ts";
 
 const versioned = { "package.json": { type: "module", version: "2027.1.3" } };
+/** What the worker asks has tests of its own, and would come at any time here. */
+const noJobs = { APP__CORE__JOB_PLACES: "0" };
 const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
 
 /** Its plugin starts to the end when a line comes. */
@@ -39,7 +41,7 @@ test("RFC 47 rules 1 and 2: it is not ready, then ready, the log has the port, a
   const app = await patientApp();
   const { variables, changes, seen } = await addressFor(t, app);
   const port = await freePort();
-  const { ended, said, tell, output } = run(t, app, port, { ...inProduction, ...variables }, known);
+  const { ended, said, tell, output } = run(t, app, port, { ...inProduction, ...variables, ...noJobs }, known);
   await said("starting\n");
   assert.deepEqual(await readiness(port), [503, "not ready"]);
   tell("goOn");
@@ -55,7 +57,13 @@ test("RFC 47 rules 1 and 2: it is not ready, then ready, the log has the port, a
   assert.equal(output.stderr, "");
   // Rows of the framework alone, and no CREATE, ALTER or DROP.
   assert.deepEqual(changes(), [
-    ...["INSERT INTO sys_process", "DELETE FROM sys_process", "INSERT INTO sys_directory", "INSERT INTO sys_workspace"],
+    ...[
+      "INSERT INTO sys_process",
+      "DELETE FROM sys_process",
+      "INSERT INTO sys_directory",
+      "INSERT INTO sys_workspace",
+      "INSERT INTO sys_plan_now",
+    ],
     "DELETE FROM sys_process",
   ]);
   assert.equal(seen.open, 0);

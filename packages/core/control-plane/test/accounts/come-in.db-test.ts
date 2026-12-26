@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addLocalRow, type Session } from "@unpublished/database";
 import { addMember } from "../../src/members.ts";
+import { noTimes } from "../support/no-schedules.ts";
 import { ana, ben, type Desk, engine, ofAna, people } from "./support/people.ts";
 
 const acme = "019b0000-0000-7000-8000-0000000000aa";
@@ -15,7 +16,7 @@ const known = ["customer", "lead"];
 /** `server` names a role for whoever signs in, and `before` is the same app from before that. */
 async function desk(t: TestContext) {
   const before = await people(t);
-  await addLocalRow(before.database, acme);
+  await addLocalRow(before.database, acme, noTimes);
   const server = await before.open(undefined, { comingIn });
   const set = (table: string, values: object) =>
     before.database.transaction(acme, ({ build, run }) =>

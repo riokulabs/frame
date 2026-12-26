@@ -1,7 +1,7 @@
 // `workspace create`: a new company in an app that serves many (RFC 35).
 import { createWorkspace } from "@unpublished/control-plane";
 import { fits, listFits, openDatabase, openDirectory, readHistory } from "@unpublished/database";
-import { addressOf } from "@unpublished/runtime";
+import { addressOf, scheduleTimes } from "@unpublished/runtime";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
 import { databaseProblem } from "../database-problem.ts";
 import type { Command } from "../options.ts";
@@ -55,7 +55,7 @@ async function createAt(target: Target, folder: string, name: string): Promise<C
       return failed([unfit]);
     }
     const directory = await openDirectory(list);
-    const outcome = await createWorkspace(directory, database, name).finally(directory.close);
+    const outcome = await createWorkspace(directory, database, name, scheduleTimes).finally(directory.close);
     if (!outcome.ok) {
       const { code, message } = outcome;
       return failed([{ code, where: ["command line"], message, fix: fixes[code] }]);

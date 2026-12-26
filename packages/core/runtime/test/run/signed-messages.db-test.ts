@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { codeOf, started } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
+import { untilQuiet } from "../support/until-quiet.ts";
 
 const [ofStripe, ofShop] = ["secret-that-stripe-has", "secret-that-the-shop-has"];
 const placeOfRequest = new URL("connect/place.js", import.meta.resolve("@unpublished/database")).href;
@@ -204,10 +205,10 @@ test("(S) a message without a usable ID or for another company saves nothing, an
 
   const taken: number[] = [];
   for (let time = 0; time < 5; time += 1) {
-    const sent = statements();
+    const before = await untilQuiet(statements);
     const { status, body } = await message(JSON.stringify({ type: "ping" }));
     assert.deepEqual([status, body], [204, ""]);
-    taken.push(statements() - sent);
+    taken.push((await untilQuiet(statements)) - before);
   }
   assert.equal(Math.min(...taken), 0); // The app has something of its own to ask now and then.
   assert.equal((await event({ id: "m1" })).status, 200);

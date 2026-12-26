@@ -19,7 +19,7 @@ export { checkFields, checkRole, oneOf } from "./check-names.ts";
 export { readFields } from "./fields.ts";
 export { type Author, splitName } from "./from-code.ts";
 export { recordFields } from "./from-schema.ts";
-export { definitionPlace, type Found, inside, type Place, toProblems } from "./place.ts";
+export { definitionPlace, entryAt, type Found, inside, type Place, toProblems } from "./place.ts";
 export {
   entriesOf,
   type Form,

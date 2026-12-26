@@ -44,9 +44,11 @@ const appOf = async (start: string, files: Readonly<Record<string, unknown>> = e
 const withoutCollections = { "app.config.json": {} };
 
 /** It says that it uses this release, takes old rows away, and makes its workspace. At the end it withdraws its own. */
+/** What the worker asks has tests of its own, and would come at any time here. */
+const noJobs = { APP__CORE__JOB_PLACES: "0" };
 const announced = [
   ...["INSERT INTO sys_process", "DELETE FROM sys_process"],
-  ...["INSERT INTO sys_directory", "INSERT INTO sys_workspace"],
+  ...["INSERT INTO sys_directory", "INSERT INTO sys_workspace", "INSERT INTO sys_plan_now"],
 ];
 const withdrawn = [...announced, "DELETE FROM sys_process"];
 
@@ -66,7 +68,11 @@ test("in development an app listens before its plugins start, is ready once they
     const app = await appOf(patient, hasDatabase ? example : withoutCollections);
     const { variables, seen, changes, workspaces } = await addressFor(t, app);
     const port = await freePort();
-    const { output, ended, said, tell } = run(t, app, port, { ...development, ...(hasDatabase ? variables : {}) });
+    const { output, ended, said, tell } = run(t, app, port, {
+      ...development,
+      ...noJobs,
+      ...(hasDatabase ? variables : {}),
+    });
     await said("starting");
     assert.deepEqual(changes(), hasDatabase ? announced : []); // The database fits by then.
     const listed = (hasDatabase ? await workspaces() : []).map(({ name, state }) => [name, state]);

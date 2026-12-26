@@ -1,6 +1,7 @@
 // One process of an app that starts: it makes sure of the workspace of the app when the test says so.
 import { type DatabaseOptions, openDirectory } from "@unpublished/database";
 import { makeDefaultWorkspace } from "../../src/default-workspace.ts";
+import { noTimes } from "./no-schedules.ts";
 
 const { engine, host, port, user, password } = JSON.parse(process.env.TEST_DATABASE ?? "{}");
 
@@ -16,7 +17,7 @@ process.on("message", async (message: { readonly open: string } | "start") => {
       max: 1,
     };
     const directory = await openDirectory(options);
-    start = () => makeDefaultWorkspace(directory, "one").finally(directory.close);
+    start = () => makeDefaultWorkspace(directory, "one", noTimes).finally(directory.close);
     process.send?.("open");
   } catch (error) {
     process.send?.({ error: String(error) });
