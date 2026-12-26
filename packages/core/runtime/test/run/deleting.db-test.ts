@@ -23,7 +23,7 @@ const files = {
   // Kim sees and deletes only what is hers, and Tom only reads. Only Ana sees invoices.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
-    const codes = ["project.wipe", "project.tidy", "project.outer", "project.forget", "project.drop", "project.wait"];
+    const codes = ["project.wipe", "project.tidy", "project.note", "project.outer", "project.forget", "project.drop", "project.wait"];
     export const lead = defineRole("lead", { grants: [
       ...["project", "task", "invoice"].map((one) => allow([one + ".create", one + ".read", one + ".update", one + ".delete"])),
       ...codes.map((right) => allow(right)) ] });
@@ -35,8 +35,7 @@ const files = {
       const { name } = await ctx.data.project.get(input.id);
       if (name === "Kept") refuse("This project is kept.");
     } });
-    export const look = defineHook("app.look", { on: "task.create", at: "before", async run(ctx, { input }: any) {
-      if (input.name !== "Slow") return;
+    export const look = defineHook("app.look", { on: "project.note", at: "before", async run(ctx, { input }: any) {
       await ctx.data.project.get(input.project);
       console.log("hook is waiting");
       await new Promise((goOn) => process.once("goOn" as never, goOn));
@@ -50,10 +49,12 @@ const files = {
         await ctx.data.project.delete(project);
         return { project };
       } });
-    export const tidy = defineAction("project.tidy", { ...about, output: {}, writes: ["project"], calls: ["task.create"],
+    export const note = defineAction("project.note", { ...about, output: {}, writes: [],
+      input: { project: text({ required: true }) }, run: async () => ({}) });
+    export const tidy = defineAction("project.tidy", { ...about, output: {}, writes: ["project"], calls: ["project.note"],
       input: { project: text({ required: true }) }, // A text, so nobody locks the project before.
       async run(ctx, { project }) {
-        await ctx.run("task.create", { name: "Slow", project });
+        await ctx.run("project.note", { project });
         await ctx.data.project.delete(project);
         return {};
       } });
@@ -71,7 +72,7 @@ const files = {
     import { projects } from "../services/projects.ts";
     const params = { project: id("project") };
     export const drop = route("POST /projects/:project/drop", { writes: ["project"], action: "project.drop", params,
-      async handle({ params, use }) { await use(projects).drop(params.project); return "dropped"; } });
+      async handle({ params, use }) { await use(projects).drop(params.project); return { dropped: true }; } });
     export const wait = route("POST /projects/:project/wait", { writes: ["project"], action: "project.wait", // Its ID is a text, so nobody locks the project before.
       load: [load("found", { params: ["project"], get: async ({ params, data }) => {
         const found = await data.project.get(params.project);
@@ -79,7 +80,7 @@ const files = {
         await new Promise((goOn) => process.once("goOn" as never, goOn));
         return found;
       } })],
-      async handle({ data, found }: any) { await data.project.delete(found.id); return "dropped"; } });`,
+      async handle({ data, found }: any) { await data.project.delete(found.id); return { dropped: true }; } });`,
 };
 const codeOf = ({ json }: { readonly json: { readonly code?: string } }) => json.code;
 const roles = { [ana]: "lead", [tom]: "reader", [kim]: "guest" };
@@ -177,7 +178,7 @@ test("(S) S-049.3: a route, its service and an action from code delete a project
     assert.deepEqual((await call(wiped, "wipe", { "Idempotency-Key": '"wipe"' })).json, { project: wiped });
   }
   assert.equal((await call(called, "outer")).status, 204);
-  assert.equal((await visit(dropped, "drop")).json, "dropped");
+  assert.deepEqual((await visit(dropped, "drop")).json, { dropped: true });
   const { projects, commits } = await left();
   assert.deepEqual([projects, commits], [[], ["drop", "outer", "wipe"].map((one) => `project.${one} request ${ana}`)]);
   assert.deepEqual((await send("GET", "/api/v1/tasks", { as: ana })).json.records, []);
