@@ -36,6 +36,7 @@ export {
   type EndWithStarts,
   HiddenFromJob,
   type HookProblem,
+  JobForNobody,
   type JobInputs,
   JobLost,
   type JobStarts,

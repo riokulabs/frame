@@ -10,7 +10,6 @@ import { type TokenAnswer, whoAsks } from "./who-asks.ts";
 export type { MadeToken, NewToken } from "./create.ts";
 export { TokenKeyRing, type TokenKeys } from "./key-ring.ts";
 export { isInForm, type MadeSecret, makeSecret, readSecret, type Secret } from "./secret.ts";
-export { secretCounts } from "./still-counts.ts";
 export { type StopToken, stopTokenWith } from "./stop.ts";
 export type { TokenAnswer } from "./who-asks.ts";
 

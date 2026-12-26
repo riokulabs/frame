@@ -37,6 +37,7 @@ export {
   type RecordStore,
   type RequestKey,
   type Save,
+  secretCounts,
 } from "./save/save.ts";
 export {
   isInForm,
@@ -45,7 +46,6 @@ export {
   type NewToken,
   readSecret,
   type StopToken,
-  secretCounts,
   stopTokenWith,
   type TokenAnswer,
   TokenKeyRing,

@@ -50,7 +50,14 @@ const files = {
       await data.ticket.create({ name: "saved" });
       await gives(data, later, job.try);
     } });
-    const all = { fan, change, narrow, wide, reads, saves };
+    // Without a role of its own. Its person can be suspended before it ends.
+    export const sweep = job("ticket.sweep", { runsAs: "robot", run() { calls.push("swept"); } });
+    export const waits = job("ticket.waits", { async run({ later }) {
+      later(sweep, {});
+      console.log("It waits.");
+      await new Promise((goOn) => process.once("goOn" as never, goOn as never));
+    } });
+    const all = { fan, change, narrow, wide, reads, saves, waits };
     export const begin = route("POST /begin", {
       action: "ticket.begin", writes: [], body: { name: string({ required: true }) },
       handle({ body: { name }, later }) {
@@ -97,8 +104,13 @@ export async function fanDesk(t: TestContext, more: Readonly<Record<string, stri
         build.updateTable("sys_job").set({ at }).where("workspace_id", "=", workspace).where("state", "=", state),
       );
     });
+  const setState = (state: string) =>
+    database.transaction(workspace, async ({ build, run }) => {
+      const one = build.updateTable("sys_member").set({ state }).where("workspace_id", "=", workspace);
+      assert.equal(await run(one.where("id", "=", member)), 1);
+    });
   const calls = async () => (await send("GET", "/seen", { as: ana })).json as string[];
-  return { ...app, member, begin, left, until, makeDue, calls };
+  return { ...app, setState, member, begin, left, until, makeDue, calls };
 }
 /** What is left of a fan that has come to its end. */
 export const three = { jobs: Array(3).fill(["ticket.part", "later", null]), requests: 1, counts: [3] };

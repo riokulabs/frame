@@ -1,10 +1,11 @@
 // What a job starts that changes no record. It is saved in one transaction with the end of the job, once its code is done.
 import { randomUUIDv7 } from "node:crypto";
-import type { Asker } from "@unpublished/access";
+import type { Asker, Principal } from "@unpublished/access";
 import type { ActionContext } from "@unpublished/contracts";
+import type { Attempt } from "@unpublished/data";
 import { chainOf, reportTooMany } from "./chain.ts";
 import { type Author, areHidden, enqueuedBy, hiddenFromJob } from "./later.ts";
-import type { RunningJob, World } from "./perform.ts";
+import { JobForNobody, type RunningJob, type World } from "./perform.ts";
 
 const mostStarted = 10_000;
 
@@ -27,6 +28,24 @@ export interface JobStarts {
   close(): void;
 }
 
+/**
+ * Once more at the end: whoever was suspended while the code ran, or whose token was stopped or has ended, starts nothing. A job
+ * with a role would not notice it, because it looks at nobody. The role of a job always counts.
+ */
+async function refuseIfEnded(
+  attempt: Pick<Attempt, "secretCounts">,
+  asking: readonly Principal[],
+  asker: Asker,
+  secret: string | undefined,
+): Promise<void> {
+  if (asking.length === 0) {
+    throw new JobForNobody("auth.principal_inactive", "Whoever caused this job is not active any more.");
+  }
+  if (asker.kind === "token" && !(secret !== undefined && (await attempt.secretCounts(asker.token, secret)))) {
+    throw new JobForNobody("auth.token_ended", "The token that caused this job was stopped, or it has ended.");
+  }
+}
+
 export function startsOf(world: World, { workspaceId, name, owner, asker, ...job }: StartingJob): JobStarts {
   const by: Author = { name, owner };
   let asking: Awaited<ReturnType<World["principalsOf"]>> = [];
@@ -47,6 +66,7 @@ export function startsOf(world: World, { workspaceId, name, owner, asker, ...job
             return false;
           }
           asking = await world.principalsOf(attempt.at, asker);
+          await refuseIfEnded(attempt, asking, asker, job.startedBy.secret);
           if (await areHidden(world, attempt, named())) {
             throw hiddenFromJob();
           }

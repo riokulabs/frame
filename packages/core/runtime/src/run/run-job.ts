@@ -1,7 +1,14 @@
 // Runs the jobs of a started app: for whom, with which records, and what the code of a job gets.
 import { randomBytes } from "node:crypto";
 import type { Asker } from "@unpublished/access";
-import { HiddenFromJob, type JobStarts, jobHasRole, jobInputChecker, type Runner } from "@unpublished/actions";
+import {
+  HiddenFromJob,
+  JobForNobody,
+  type JobStarts,
+  jobHasRole,
+  jobInputChecker,
+  type Runner,
+} from "@unpublished/actions";
 import { type AppServices, type Rounds, roundingBy } from "@unpublished/contracts";
 import { type BearersIn, DataError, secretCounts } from "@unpublished/data";
 import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
@@ -173,7 +180,8 @@ const savingWith = (end: SaveEnd | undefined): SaveEnd | undefined =>
   (() =>
     triedAgainIfHidden(end()).catch((error: unknown) => {
       const isTooMany = error instanceof DataError && error.code === "job.too_many";
-      throw isTooMany ? new JobEnded(error.code, error.message, { cause: error }) : error;
+      const isOver = isTooMany || error instanceof JobForNobody;
+      throw isOver ? new JobEnded(error.code, error.message, { cause: error }) : error;
     }));
 
 const triedAgainIfHidden = <T>(ended: Promise<T>): Promise<T> =>
