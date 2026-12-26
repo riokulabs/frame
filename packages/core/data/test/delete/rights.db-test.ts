@@ -20,6 +20,8 @@ const model = modelOf(
     note: [link("ticket", "ticket", "restrict")],
     contract: [text("title")],
     case: [text("title")],
+    employee: [text("name"), link("manager", "employee", "unlink")],
+    folder: [text("name"), link("within", "folder", "cascade")],
     hold: [text("title"), link("case", "case", "cascade", true), link("contract", "contract", "restrict")],
   },
   ["message"],
@@ -54,6 +56,23 @@ const own = {
     allow("ticket.update", { fields: ["title"], where: ({ record }) => record.team.name.eq("Blue") }),
     allow("task.update", { fields: ["title"], where: ({ record }) => record.ticket.title.eq("a") }),
   ]),
+  ...role("staff", [
+    ...["employee.delete", "employee.read", "folder.delete", "folder.read"].map((right) =>
+      allow(right, { where: ({ record }) => record.name.ne("other") }),
+    ),
+  ]),
+  ...role("all-staff", [
+    ...["employee.delete", "employee.read", "employee.update", "folder.delete", "folder.read"].map((right) =>
+      allow(right),
+    ),
+  ]),
+  // Who works for nobody can be changed by anybody, and so can a folder with nothing in it.
+  ...role("visitor", [
+    allow("employee.update", { fields: ["name"], where: ({ record }) => record.manager.name.eq("Eva") }),
+    allow("folder.update", {
+      where: ({ record }) => related(record, "folder.within").none((one) => one.name.eq("full")),
+    }),
+  ]),
   closed: defineRestriction("contract.update", {
     must: ({ record }) => related(record, "hold.contract").none((hold) => hold.title.eq("active")),
     message: "A contract with an active hold stays as it is.",
@@ -64,6 +83,7 @@ const own = {
 };
 const actions = {
   ...{ "ticket.drop": ["ticket"], "ticket.purge": ["ticket", "task"], "team.close": ["team"] },
+  ...{ "employee.leave": ["employee"], "folder.burn": ["folder"] },
   ...{ "team.empty": ["team", "ticket.team"], "case.close": ["case"], "case.purge": ["case", "hold"] },
 };
 
@@ -173,6 +193,55 @@ test(`${engine}: (S) S-049.3: where rights depend on a link or on what goes alon
   }
   const after = await rows();
   assert.deepEqual([after["team"]?.length, after["case"]?.length, after["hold"]?.length], [2, 2, 1]);
+});
+
+test(`${engine}: (S) S-049.3: the same holds in a collection that points to itself, also for the action of the model`, async (t) => {
+  const ids = [1, 2, 3, 4, 5, 6, 7, 8].map(idOf);
+  const [boss, single, chief, last, full, empty, box, spare] = ids as [
+    ...[string, string, string, string, string, string, string, string],
+  ];
+  const { deletes, rows } = await deskFor(t, [
+    ...[boss, single, chief, last].map((id) => ({ collection: "employee", id, values: { name: "a" } })),
+    ...[boss, chief, last].map((manager, index) => ({
+      ...{ collection: "employee", id: idOf(20 + index), values: { name: "b", manager } },
+    })),
+    ...[full, empty, box, spare].map((id) => ({ collection: "folder", id, values: { name: "a" } })),
+    ...[full, box, spare].map((within, index) => ({
+      ...{ collection: "folder", id: idOf(30 + index), values: { name: "b", within } },
+    })),
+  ]);
+  const ofManager: Refusal = [
+    "access.denied",
+    "Rights depend on employee.manager. This needs the right to read all of employee and to change this field.",
+  ];
+  const ofFolder: Refusal = [
+    "access.denied",
+    "Rights depend on the records of folder. This needs the right to read and to delete all of them.",
+  ];
+  const before = await rows();
+  for (const [action, id, refusal] of [
+    ["employee.delete", boss, ofManager],
+    ["employee.delete", single, ofManager],
+    ["folder.delete", full, ofFolder],
+    ["folder.delete", empty, ofFolder],
+  ] as const) {
+    assert.deepEqual(await deletes([member("staff")], action, id), refusal, `${action} ${id}`);
+  }
+  assert.deepEqual(await rows(), before);
+  // With the right to all of them, or if the author of an action wrote the collection there.
+  for (const [action, name, id] of [
+    ["employee.delete", "all-staff", chief],
+    ["employee.leave", "staff", last],
+    ["folder.delete", "all-staff", box],
+    ["folder.burn", "staff", spare],
+  ] as const) {
+    assert.equal(await deletes([member(name)], action, id), undefined, action);
+  }
+  const { employee = [], folder = [] } = await rows();
+  assert.deepEqual(
+    [employee.length, employee.filter((row) => row["manager_id"] !== null).length, folder.length],
+    [5, 1, 3],
+  );
 });
 
 test(`${engine}: (S) S-049.3: a person and their agent both need the right, and a role of its own counts alone`, async (t) => {

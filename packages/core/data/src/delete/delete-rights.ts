@@ -12,7 +12,7 @@ type Verb = "delete" | "restore";
 interface Rights extends Pick<Removing, "model" | "access"> {
   readonly verb: Verb;
   readonly bearers: readonly Principal[];
-  /** The running action names this collection or this field under `writes`. */
+  /** The author of the running action wrote this collection or this field under `writes`. */
   readonly isNamed: (name: string) => boolean;
 }
 
@@ -34,9 +34,11 @@ export function checkReach(
   }
 }
 
-/** Whether the running action names a collection or a field under `writes`. */
+/** Whether the author of the running action wrote a collection or a field under `writes`. */
 export const namedIn = (catalog: Removing["catalog"], part: About["part"]) => {
-  const writes = catalog.find(({ name }) => name === part.name)?.writes ?? [];
+  const running = catalog.find(({ name }) => name === part.name);
+  // The action of the model has its own collection there, and nobody wrote that: it says nothing about the other records.
+  const writes = running?.source === "code" ? running.writes : [];
   return (name: string) => writes.includes(name);
 };
 
