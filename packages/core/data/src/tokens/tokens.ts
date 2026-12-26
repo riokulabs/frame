@@ -16,12 +16,15 @@ export type { TokenAnswer } from "./who-asks.ts";
 export interface TokenStore {
   /** Takes the text after `Bearer` (rules 6 to 9). */
   whoAsks(secret: string): Promise<TokenAnswer>;
+  /** The key for `create`, before the transaction. Nothing if the keys stand beside the tokens. */
+  keyBefore(): Promise<Uint8Array | undefined>;
   /** In the action that `save` began, for the member who asks (rules 12 to 15 and 35). */
-  create(save: Save, by: Asker, token: NewToken): Promise<MadeToken>;
+  create(save: Save, by: Asker, token: NewToken, key?: Uint8Array): Promise<MadeToken>;
 }
 
 /** `database` holds the workspaces. */
 export const makeTokenStore = (database: Database, keys: TokenKeys): TokenStore => ({
   whoAsks: (secret) => whoAsks(database, keys, secret),
-  create: (save, by, token) => createToken(save, keys, by, token),
+  keyBefore: () => keys.beforeNewToken(),
+  create: (save, by, token, key) => createToken(save, { keys, key }, by, token),
 });

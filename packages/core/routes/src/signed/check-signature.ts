@@ -17,6 +17,10 @@ export interface KnownScheme {
   readonly keyFrom: (secret: string) => Uint8Array | undefined;
   /** Nothing, if a header is missing or has another form. */
   readonly read: (header: (name: string) => string | undefined) => Stated | undefined;
+  /** The headers that say this, by their names in small letters. The other way round than `read`. */
+  readonly write: (signed: { readonly signature: string; readonly time: string; readonly id: string }) => {
+    readonly [name: string]: string;
+  };
 }
 
 export interface CheckedMessage {
@@ -56,7 +60,13 @@ export function checkSignature(
 
 const fits = (text: string | undefined, form: RegExp): boolean => text === undefined || form.test(text);
 
-function isSigned({ encoding, signs }: KnownScheme, key: Uint8Array, stated: Stated, body: Uint8Array): boolean {
+/** What the right signature is, as bytes. */
+export function signatureOf(
+  { signs }: KnownScheme,
+  key: Uint8Array,
+  stated: Pick<Stated, "time" | "id">,
+  body: Uint8Array,
+): Buffer {
   const parts: Readonly<Record<string, string | Uint8Array | undefined>> = {
     "{body}": body,
     "{time}": stated.time,
@@ -66,7 +76,12 @@ function isSigned({ encoding, signs }: KnownScheme, key: Uint8Array, stated: Sta
   for (const part of signs) {
     made.update(parts[part] ?? part);
   }
-  const expected = made.digest();
+  return made.digest();
+}
+
+function isSigned(scheme: KnownScheme, key: Uint8Array, stated: Stated, body: Uint8Array): boolean {
+  const { encoding } = scheme;
+  const expected = signatureOf(scheme, key, stated, body);
   // Each is compared, so nobody learns from the time which one was nearly right.
   return stated.signatures
     .filter((given) => forms[encoding].test(given))

@@ -1,4 +1,7 @@
 // Runs each test file twice: against PostgreSQL and against MariaDB.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { call, fetchImage, indent } from "../containers/containers.ts";
 import { image as proxyImage } from "../proxy/proxy.ts";
 import { checkTestRun } from "../test-files/test-files.ts";
@@ -54,15 +57,33 @@ interface FileRun {
   output: string;
 }
 
+/** Tells a file of ours its server in a variable. */
+const asOurs = (server: object) => ({ variables: { TEST_DATABASE: JSON.stringify(server) }, remove: () => {} });
+
+/**
+ * Tells it to a test of an example as whoever copies the example has to: in a list that a variable names. It hears of no other
+ * way, or it could come to depend on one that nobody else has.
+ */
+function asAuthor(server: object) {
+  const folder = mkdtempSync(join(tmpdir(), "example-setups-"));
+  const list = join(folder, "setups.json");
+  writeFileSync(list, JSON.stringify([server]), { mode: 0o600 }); // It has the password.
+  return {
+    variables: { APP_TEST_SETUPS_FILE: list, TEST_DATABASE: undefined },
+    remove: () => rmSync(folder, { recursive: true, force: true }),
+  };
+}
+
 /** Runs the file by itself, without the test runner, so that nothing of it goes on when it is stopped. */
 async function runProcess(server: object, root: string, file: string, seconds: number): Promise<FileRun> {
+  const { variables, remove } = file.startsWith("examples/") ? asAuthor(server) : asOurs(server);
   const { code, output } = await call(process.execPath, ["--test-reporter=spec", file], {
     cwd: root,
     // The other variable would tell the file that a test runner reads its report.
-    env: { ...process.env, TEST_DATABASE: JSON.stringify(server), NODE_TEST_CONTEXT: undefined },
+    env: { ...process.env, ...variables, NODE_TEST_CONTEXT: undefined },
     timeout: seconds * 1000,
     killSignal: "SIGKILL",
-  });
+  }).finally(remove);
   const { problems, note } = checkTestRun(output);
   if (code === null) {
     return { problem: `stopped after ${seconds} seconds`, note, output };

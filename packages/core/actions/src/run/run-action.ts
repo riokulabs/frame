@@ -38,6 +38,7 @@ import {
   isOfToken,
   mayReachToken,
   missingScope,
+  tokenKeyBefore,
   withoutVersion,
 } from "./token-actions.ts";
 import { makeWatch, type Watch } from "./watch.ts";
@@ -96,14 +97,17 @@ export async function runAction(
 
 /** Steps 5 to 11. */
 async function runOnce(
-  call: Omit<Ready, "values" | "names" | "brought">,
+  call: Omit<Ready, "values" | "names" | "brought" | "tokenKey">,
   asking: readonly Principal[],
   checked: Input,
 ): Promise<ActionAnswer | Taken> {
   const { world, request, action } = call;
   const signal = AbortSignal.timeout(mostMs);
   try {
-    const ready = { ...call, ...(await prepare(call, asking, checked, signal)) };
+    const prepared = await prepare(call, asking, checked, signal);
+    // Here the request holds no connection: its reading has ended, and no transaction has begun.
+    const tokenKey = await within(signal, () => tokenKeyBefore(world, action));
+    const ready = { ...call, ...prepared, tokenKey };
     const oneTry = tries(ready, signal);
     const watched = (attempt: Attempt) => call.watch.attempt(action, (look) => oneTry(attempt, look));
     const answer = world.data.attempt(request.workspaceId, watched, signal);
@@ -127,6 +131,7 @@ type Ready = Call & {
   readonly now: string;
   readonly watch: Watch;
   readonly early: Beforehand;
+  readonly tokenKey: Uint8Array | undefined;
   /** Only for a request with a repeat key. */
   readonly repeat?: Repeat;
 };
@@ -285,7 +290,7 @@ function tries(
   call: Ready,
   signal: AbortSignal,
 ): (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => Promise<ActionAnswer | Taken> {
-  const { world, request, action, names, brought, values, seen, makeId, now, watch, ofRoute, repeat } = call;
+  const { world, request, action, names, brought, values, seen, makeId, now, watch, ofRoute, repeat, tokenKey } = call;
   const { asker, cause } = request;
   const id = makeId();
   const number = randomBytes(16).toString("hex");
@@ -326,7 +331,7 @@ function tries(
     const { later, jobs } = enqueuedBy(world.checkJob, asker, number);
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
-      ? await change(world, request, { action, values, seen, save, signal })
+      ? await change(world, request, { action, values, seen, save, signal, tokenKey })
       : await perform(
           { world, request, action, seen, values: structuredClone(values), ...(ofRoute && { ofRoute }) },
           part,
