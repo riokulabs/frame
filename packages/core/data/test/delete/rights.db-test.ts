@@ -1,4 +1,4 @@
-// Who may delete a record and what belongs to it (RFC 25 rules 9 to 15). The answer never tells whether something points to it.
+// Who may delete a record and what belongs to it. The answer never tells whether something points to it.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Principal } from "@unpublished/access";

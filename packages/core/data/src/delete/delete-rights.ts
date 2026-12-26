@@ -1,12 +1,11 @@
-// What whoever deletes a record needs besides the right to delete it (RFC 25 rules 10 to 14). None of this depends on
+// What whoever deletes a record needs besides the right to delete it. None of this depends on
 // whether something points to the record, so the answer tells nobody that there is something.
 import type { Principal } from "@unpublished/access";
 import { whereOf } from "@unpublished/database";
 import { type Collection, type Model, nameIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { type About, type Removing, tableIn } from "../save/save.ts";
-import type { Unlinked } from "./reach.ts";
-import { relationsTo } from "./reach.ts";
+import { relationsTo, type Taken } from "./reach.ts";
 
 interface Rights extends Pick<Removing, "model" | "access"> {
   readonly bearers: readonly Principal[];
@@ -86,7 +85,7 @@ function cascadeFrom(model: Model, collection: Collection): ReadonlySet<Collecti
 export async function checkRestrictions(
   { access, tables, session }: Removing,
   bearers: readonly Principal[],
-  along: readonly Pick<Unlinked, "collection" | "id">[],
+  along: readonly Taken[],
 ): Promise<void> {
   for (const [collection, records] of Map.groupBy(along, (one) => one.collection)) {
     const { must, params } = access.ruleOf(bearers, `${collection.name}.delete`);

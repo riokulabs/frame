@@ -1,4 +1,4 @@
-// What code hears that deletes a record: it is gone at once, and nobody deletes what changed after they read it (RFC 25 rule 7).
+// What code hears that deletes a record: it is gone at once, and nobody deletes what changed after they read it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allow, type DataAccess, defineRole } from "@unpublished/contracts";
