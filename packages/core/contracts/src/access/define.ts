@@ -61,14 +61,22 @@ const deepest = 6;
  * and repairs nothing: whatever is wrong is in the copy too, and is refused when the app is checked.
  */
 function copyOf<T>(value: T, depth = 0): T {
-  const isPlain =
-    typeof value === "object" &&
-    value !== null &&
-    (Array.isArray(value) || [Object.prototype, null].includes(Object.getPrototypeOf(value)));
-  if (!isPlain || depth > deepest) {
+  if (typeof value !== "object" || value === null || depth > deepest) {
     return value;
   }
-  const copy = Array.isArray(value) ? [] : Object.create(Object.getPrototypeOf(value));
+  try {
+    return copyOfObject(value, depth);
+  } catch {
+    return value; // Such as a proxy that is gone. The check says what is wrong with it.
+  }
+}
+
+function copyOfObject<T extends object>(value: T, depth: number): T {
+  const prototype = Object.getPrototypeOf(value);
+  if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) {
+    return value;
+  }
+  const copy = Array.isArray(value) ? [] : Object.create(prototype);
   for (const key of Reflect.ownKeys(value)) {
     const entry = Object.getOwnPropertyDescriptor(value, key);
     if (entry !== undefined) {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Access } from "@unpublished/access";
 import { allow, defineRole, type GrantRule } from "@unpublished/contracts";
+import type { Field, Model } from "@unpublished/schema";
 import { ana, check, modelWith, problemsOf, text } from "./support/desk.ts";
 
 const titled: GrantRule = { where: ({ record }) => record.title.eq("a") };
@@ -10,6 +11,14 @@ const fields = { fields: ["title", "team"] };
 const roleWith = (...grants: ReturnType<typeof allow>[]) => ({ "a.ts agent": defineRole("agent", { grants }) });
 
 const rights = ["ticket.read", "ticket.update", "ticket.delete", "ticket.create", "task.read", "ticket.close"];
+/** The app of these tests, with other fields for its tasks. */
+function modelWithTask(change: (fields: readonly Field[]) => readonly Field[]): Model {
+  const model = modelWith();
+  const collections = model.collections.map((one) =>
+    one.name === "task" ? { ...one, fields: change(one.fields) } : one,
+  );
+  return { ...model, collections };
+}
 /** Everything that somebody can ask about the role, and the warnings without the place. */
 function answersOf(role: ReturnType<typeof roleWith>, model = modelWith()) {
   const outcome = check(role, { model });
@@ -22,12 +31,17 @@ function answersOf(role: ReturnType<typeof roleWith>, model = modelWith()) {
 }
 
 test("(S) a list gives the same rule for each right as one grant for each, and a right that it does not name stays closed", () => {
+  // So the check warns: a task shows a ticket that the role may not read.
+  const model = modelWithTask((all) =>
+    all.map((one) => (one.name === "ticket" ? { ...one, required: true } : one) as Field),
+  );
   const short = answersOf(
     roleWith(
       allow(["ticket.read", "ticket.update"], { ...titled, ...fields }),
       allow(["ticket.delete"], titled),
       allow(["ticket.create", "task.read"]),
     ),
+    model,
   );
   const long = answersOf(
     roleWith(
@@ -37,9 +51,13 @@ test("(S) a list gives the same rule for each right as one grant for each, and a
       allow("ticket.create"),
       allow("task.read"),
     ),
+    model,
   );
   assert.deepEqual(short, long);
-  assert.ok(short.warnings.length > 0, "there is a warning to compare");
+  assert.deepEqual(
+    short.warnings.map(([code]) => code),
+    ["access.wide_child"],
+  );
   // Written out, so that a fault in both forms is seen as well.
   const isA = { field: { owner: "app", id: "fld_title" }, op: "eq", form: "text", value: "a" };
   const covered = new Set(["app.fld_title", "app.fld_team"]);
@@ -56,13 +74,9 @@ test("(S) a list gives the same rule for each right as one grant for each, and a
 });
 
 test("(S) each right of a list gets the condition on the records of its own collection", () => {
-  const model = modelWith();
   // A field of the same name as that of a ticket, and still another one.
-  const ofTask = { ...text("title"), id: "fld_task_title" };
-  const collections = model.collections.map((one) =>
-    one.name === "task" ? { ...one, fields: [...one.fields, ofTask] } : one,
-  );
-  const { rules } = answersOf(roleWith(allow(["ticket.read", "task.read"], titled)), { ...model, collections });
+  const model = modelWithTask((all) => [...all, { ...text("title"), id: "fld_task_title" }]);
+  const { rules } = answersOf(roleWith(allow(["ticket.read", "task.read"], titled)), model);
   const [ticket, , , , task] = rules.map(({ sides }) => sides[0]?.parts.map(({ before }) => before));
   const isA = (id: string) => [{ field: { owner: "app", id }, op: "eq", form: "text", value: "a" }];
   assert.deepEqual([ticket, task], [isA("fld_title"), isA("fld_task_title")]);
