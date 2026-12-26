@@ -27,15 +27,17 @@ const count = defineAction("note.count", {
   ...{ summary: "Count", input: {}, output: {}, risk: "low", writes: ["note"] },
   run: () => assert.fail("The function of the job runs in its place."),
 });
-const running = { id: "j1", token: "t1", request: "r1" };
+const running = { id: "j1", token: "t1", request: "r1", startedBy: { asker: ana } };
 const request = {
   ...{ workspaceId: "A", asker: ana, action: "note.count", input: {} },
 };
+/** Twice, because a job that starts itself once hands on the rest, which is no step. */
 const starting =
   (catches = false): RouteFunction =>
   async (ctx: ActionContext) => {
     await ctx.data["note"]?.create({ title: "made" });
     try {
+      ctx.later(next.definition, {});
       ctx.later(next.definition, {});
     } catch (error) {
       if (!catches) {
@@ -58,7 +60,7 @@ test("(S) a job that is started by a job has the number of its request and the c
   const own = desk();
   await own.runner.runRoute({ ...request, cause: "job", job: running }, starting());
   await own.runner.runRoute({ ...request, cause: "request" }, starting());
-  const [byJob, byRequest] = own.data.jobs;
+  const [byJob, , byRequest] = own.data.jobs;
   assert.deepEqual([byJob?.request, byJob?.chain], ["r1", { "note.count": 2 }]);
   assert.deepEqual([byRequest?.request.length, byRequest && "chain" in byRequest], [32, false]);
 });

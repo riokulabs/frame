@@ -16,6 +16,7 @@ import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { type Beforehand, reasonOf } from "./beforehand.ts";
 import { checkHooks, type HookProblem, type HookRounds, type RestingHook } from "./hook-order.ts";
+import { type JobStarts, type StartingJob, startsOf } from "./job-starts.ts";
 import { type JobInputs, jobFinder, jobInputChecker } from "./later.ts";
 import type { ActionRequest, RouteFunction } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
@@ -55,6 +56,8 @@ export interface Runner {
   /** The answer that an earlier request for this route saved with the same key, without running anything. */
   savedFor(request: ActionRequest, before?: Beforehand): Promise<ActionAnswer | undefined>;
   dryRun(request: Omit<ActionRequest, "key">): Promise<ActionFailure>;
+  /** For one try of a job that changes no record: what it starts is saved together with its end. */
+  startsOf(job: StartingJob): JobStarts;
   /** How each hook rounds, by its ID. How an action does it stands in the catalog. */
   readonly hookRounds: readonly HookRounds[];
   /** The same for each service, and for each route that is no action. */
@@ -160,6 +163,7 @@ export function makeRunner(
       refusalFor: (request, before) => refusalFor(world, withSecretApart(request), before).catch(reasonOf),
       savedFor: (request, before) => savedFor(world, withSecretApart(request), before).catch(reasonOf),
       dryRun: (request) => dryRun(world, withSecretApart(request)),
+      startsOf: (job) => startsOf(world, job),
       hookRounds: checked.hooks.rounds,
       rounds: options.rounds ?? [],
     }),

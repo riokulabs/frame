@@ -15,10 +15,10 @@ import type { NamedRecord, NewJob, Save } from "@unpublished/data";
 import { inputChecker } from "../input/input.ts";
 import { withAmounts } from "./amounts.ts";
 import { failure } from "./answer.ts";
-import { type Chain, chainWith, refuseChain } from "./chain.ts";
+import { type Chain, linksAfter, refuseChain } from "./chain.ts";
 import type { ActionReport } from "./make-runner.ts";
 import { bearersOf, namesIn, readBy } from "./names.ts";
-import { Ended, type World } from "./perform.ts";
+import { Ended, HiddenFromJob, type RunningJob, type World } from "./perform.ts";
 
 /** What the runner has to know of each job, by its name. */
 export type JobInputs = ReadonlyMap<string, EnqueuedJob>;
@@ -53,7 +53,10 @@ export function jobInputChecker(jobs: ReadonlyMap<string, Pick<EnqueuedJob, "inp
   return (name, given) => check(name, withAmounts(jobs.get(name)?.input ?? {}, given));
 }
 
-const mostJobs = 100;
+/** Of one action, and of one job that changes records, together with the actions that it runs. */
+export const mostJobs = 100;
+/** Of all inputs together, as JSON. They are in memory until the end. */
+const mostText = 8_000_000;
 const mostBytes = 16_384;
 const mostSeconds = 31_622_400; // 366 days
 
@@ -66,7 +69,7 @@ export function jobFinder(jobs: JobInputs): FindJob {
 }
 
 /** A record that the input of a job names, and that somebody has to be allowed to read before the job is saved. */
-interface ToLookUp {
+export interface ToLookUp {
   readonly record: NamedRecord;
   readonly job: string;
   /** The field, and where in it, such as "devices[1]". */
@@ -75,65 +78,95 @@ interface ToLookUp {
   readonly by: Author;
 }
 /** Whose code it is that calls `later`. */
-type Author = Pick<CatalogAction, "name" | "owner">;
+export type Author = Pick<CatalogAction, "name" | "owner">;
 
 export interface Enqueued {
   /** For the action itself and for each one that it calls. */
   readonly later: (by: Author, ...given: Parameters<ActionContext["later"]>) => void;
   readonly jobs: readonly NewJob[];
-  readonly named: readonly ToLookUp[];
+  readonly named: () => readonly ToLookUp[];
 }
 
 interface Enqueuing {
   readonly asker: Asker;
   /** The ID of the secret with which a token asks. The job ends with it. */
   readonly secret: string | undefined;
-  /** The person who asks, with the roles of now, or the role of a route in which nobody is signed in. */
-  readonly asking: readonly Principal[];
+  /**
+   * The person who asks, with the roles of now, or the role of a route in which nobody is signed in, or that of a job. It is asked
+   * for when the records are looked up.
+   */
+  readonly asking: () => readonly Principal[];
   /** The number of the request. */
   readonly request: string;
-  /** Of the job that runs this action. */
-  readonly chain: Chain | undefined;
+  /** The job whose code this is, or that runs this action, and its chain. */
+  readonly from?: { readonly name: string; readonly chain: Chain; readonly job: RunningJob } | undefined;
+  readonly most: number;
 }
 
 /** For one try. The next one begins with an empty list, so a job is never there twice. */
 export function enqueuedBy(
   world: Pick<World, "checkJob" | "findJob" | "report">,
-  { asker, asking, secret, request, chain: before }: Enqueuing,
+  { asking, request, from, most, ...own }: Enqueuing,
 ): Enqueued {
   const { checkJob, findJob } = world;
+  // A job hands on who caused it, and never its role: nobody has given that to the next one.
+  const { asker, secret } = { secret: undefined, ...(from?.job.startedBy ?? own) };
   const jobs: NewJob[] = [];
-  const named: ToLookUp[] = [];
+  const named: (() => readonly ToLookUp[])[] = [];
+  const links = from && linksAfter(from.chain, from.name);
+  /** What a job gets because another one starts it. A second one of the same name can change the first. */
+  const linked = (by: string, name: string): Pick<NewJob, "chain" | "upTo"> => {
+    if (from === undefined || links === undefined) {
+      return {};
+    }
+    const chain = links.next(name, by === from.name, jobs.length) ?? refuseChain(world, by, from.chain, name);
+    const corrected = links.corrected();
+    const before = corrected && jobs[corrected.place];
+    if (corrected && before) {
+      jobs[corrected.place] = { ...before, chain: corrected.chain };
+    }
+    const { upTo } = from.job;
+    return { chain, ...(upTo !== undefined && { upTo }) };
+  };
+  let text = 0;
   return {
     jobs,
-    named,
+    named: () => named.flatMap((records) => records()),
     later(by, definition, given, options) {
       const known = knownFor(by, findJob, definition);
-      const job = safeValue(known.name);
-      if (asker.kind === "token" && secret === undefined) {
-        throw new TypeError("Nobody said which secret of the token asks, so the job could not end with it.");
-      }
-      // The role of a route is no person, and it is not handed on.
-      if (asker.kind !== "member" && asker.kind !== "token" && !jobHasRole(known)) {
-        const text = `Nobody is signed in here, so the job ${job} runs for nobody. Give it runsAs.`;
-        throw new NotEnqueued("job.needs_role", text);
-      }
-      const after = secondsIn(options, job);
+      refuseForNobody(known, asker, secret);
+      const after = secondsIn(options, safeValue(known.name));
       const { values, input } = checkedInput(checkJob, known, given);
-      if (jobs.length === mostJobs) {
-        throw new RangeError(`One action enqueues ${mostJobs} jobs at most, together with the actions that it calls.`);
+      if (jobs.length === most) {
+        throw new RangeError(
+          `One ${most === mostJobs ? "action" : "job"} enqueues ${most} jobs at most, with all that it calls.`,
+        );
       }
-      const chain = before && (chainWith(before, known.name) ?? refuseChain(world, by.name, before, known.name));
+      text += JSON.stringify(input).length;
+      if (text > mostText) {
+        throw new RangeError(`The inputs of all jobs together have more than ${mostText} characters as JSON.`);
+      }
       jobs.push({
         ...{ name: known.name, input, after, asker, request },
         ...(secret !== undefined && { secret }),
-        ...(chain && { chain }),
+        ...linked(by.name, known.name),
       });
       if (jobHasRole(known)) {
-        named.push(...recordsIn(by, known, values, asking));
+        named.push(() => recordsIn(by, known, values, asking()));
       }
     },
   };
+}
+
+function refuseForNobody(known: KnownJob, { kind }: Asker, secret: string | undefined): void {
+  if (kind === "token" && secret === undefined) {
+    throw new TypeError("Nobody said which secret of the token asks, so the job could not end with it.");
+  }
+  // The role of a route is no person, and it is not handed on.
+  if (kind !== "member" && kind !== "token" && !jobHasRole(known)) {
+    const text = `Nobody is signed in here, so the job ${safeValue(known.name)} runs for nobody. Give it runsAs.`;
+    throw new NotEnqueued("job.needs_role", text);
+  }
 }
 
 function checkedInput(checkJob: Actions["checkInput"], { name }: KnownJob, given: unknown) {
@@ -186,19 +219,33 @@ const keyOf = ({ collection, id, readers }: NamedRecord) => JSON.stringify([coll
  * whoever closes something can lose sight of it by that, and the job that tells others of it still has to run.
  */
 export async function refuseHidden(
+  world: Pick<World, "report">,
+  save: Pick<Save, "missing">,
+  named: readonly ToLookUp[],
+  { found, isJob }: { readonly found: readonly NamedRecord[]; readonly isJob: boolean },
+): Promise<void> {
+  if (await areHidden(world, save, named, found)) {
+    throw isJob ? hiddenFromJob() : new Ended(failure("data.not_found"));
+  }
+}
+
+export const hiddenFromJob = () => new HiddenFromJob("A record that this job gave to another one is not there.");
+
+/** Whether one of them is. The report has the first. */
+export async function areHidden(
   { report }: Pick<World, "report">,
   save: Pick<Save, "missing">,
   named: readonly ToLookUp[],
-  found: readonly NamedRecord[],
-): Promise<void> {
+  found: readonly NamedRecord[] = [],
+): Promise<boolean> {
   const known = new Set(found.map(keyOf));
   const others = named.filter(({ record }) => !known.has(keyOf(record)));
   const [first] = others.length === 0 ? [] : await save.missing(others.map(({ record }) => record));
   const hidden = first === undefined ? undefined : others[first];
   if (hidden !== undefined) {
     report({ action: hidden.by.name, error: new Error("data.not_found"), known: causeOfHidden(hidden) });
-    throw new Ended(failure("data.not_found"));
   }
+  return hidden !== undefined;
 }
 
 /** For the report. The caller hears nothing of it, because they did not send the input of the job. */

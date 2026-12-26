@@ -236,6 +236,7 @@ CREATE TABLE "sys_job" (
   "secret" uuid,
   "request" varchar(32) COLLATE "C" NOT NULL,
   "chain" jsonb,
+  "up_to" bigint,
   "token" uuid,
   "try" bigint NOT NULL,
   "lost" bigint NOT NULL,

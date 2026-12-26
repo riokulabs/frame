@@ -7,8 +7,8 @@ import { reportTooMany } from "./chain.ts";
 import { type ActionRequest, Ended, failed, type World } from "./perform.ts";
 import { refusedAtEnd } from "./steps.ts";
 
-export function endOfSave(world: World, action: CatalogAction, { input }: ActionRequest, error: unknown): never {
-  if (reportTooMany(world, action, error)) {
+export function endOfSave(world: World, action: CatalogAction, { input, job }: ActionRequest, error: unknown): never {
+  if (reportTooMany(world, action, error, job?.upTo)) {
     throw new Ended(refused(error.code, error.message));
   }
   if (error instanceof TakenError) {
