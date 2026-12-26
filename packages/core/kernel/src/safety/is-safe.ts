@@ -1,5 +1,5 @@
 // What stops the start of an app because it would be open to others (RFC 31 rules 4 to 9 and 11).
-import type { CoreValues, Mode } from "./mode.ts";
+import type { CoreValues, Mode, Place } from "./mode.ts";
 
 export interface SafetyProblem {
   readonly code: "security.unsafe_start";
@@ -11,7 +11,12 @@ export interface SafetyProblem {
 export interface Judged extends CoreValues {
   readonly appKey?: string;
   readonly publicUrl?: string;
+  readonly signUp?: boolean;
+  readonly signUpRole?: string;
 }
+
+/** What lets strangers in, by the name of its setting. */
+type Doors = ReadonlyMap<string, Place>;
 
 /** The names of this computer, which no other one can reach. */
 const ownHosts: readonly string[] = ["127.0.0.1", "::1", "localhost"];
@@ -24,9 +29,15 @@ const isBlank = (text: string) => text.trim() === "";
 
 /**
  * At most one problem for each setting, for its first fault. It gives no value of a setting, also not a length (rule 9).
- * `unknown` names those that are set and have no value because of another problem.
+ * `unknown` names those that are set and have no value because of another problem. `ofDeveloper` has the settings that come
+ * from a file which says "development" itself, so it was written for another computer and came along by mistake.
  */
-export function isSafe(core: Judged, mode: Mode, unknown: ReadonlySet<string> = new Set()): readonly SafetyProblem[] {
+export function isSafe(
+  core: Judged,
+  mode: Mode,
+  unknown: ReadonlySet<string> = new Set(),
+  ofDeveloper: Doors = new Map(),
+): readonly SafetyProblem[] {
   if (mode.mode === "development") {
     return core.host === undefined || ownHosts.includes(core.host)
       ? []
@@ -39,7 +50,12 @@ export function isSafe(core: Judged, mode: Mode, unknown: ReadonlySet<string> = 
           },
         ];
   }
-  const faults = { appKey: faultOfKey(core.appKey), publicUrl: faultOfAddress(core.publicUrl) };
+  const faults = {
+    appKey: faultOfKey(core.appKey),
+    publicUrl: faultOfAddress(core.publicUrl),
+    signUp: core.signUp === true ? faultOfDoor("signUp", ofDeveloper) : undefined,
+    signUpRole: core.signUpRole === undefined ? undefined : faultOfDoor("signUpRole", ofDeveloper),
+  };
   return Object.entries(faults).flatMap(([setting, fault]) =>
     fault === undefined || unknown.has(setting)
       ? []
@@ -78,6 +94,24 @@ function faultOfKey(key: string | undefined): Fault | undefined {
     return { message: "is too short to be safe", fix };
   }
   return key.includes(ofExample) ? { message: "is a key from an example, which everybody can read", fix } : undefined;
+}
+
+const doors = {
+  signUp: { opens: "lets strangers sign up", variable: "APP__CORE__SIGN_UP" },
+  signUpRole: { opens: "gives a role to whoever signs in", variable: "APP__CORE__SIGN_UP_ROLE" },
+};
+
+function faultOfDoor(setting: keyof typeof doors, ofDeveloper: Doors): Fault | undefined {
+  const place = ofDeveloper.get(setting);
+  if (place === undefined) {
+    return undefined;
+  }
+  const { opens, variable } = doors[setting];
+  const file = place === ".env" ? 'the file ".env"' : "the file of APP_SETTINGS_FILE";
+  return {
+    message: `${opens} only because of ${file}, which is for the computer of a developer: it says "development"`,
+    fix: `take this file away from here, also out of the image. If you want it here, set the variable ${variable} outside of the file.`,
+  };
 }
 
 function faultOfAddress(address: string | undefined): Fault | undefined {

@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { newApp } from "../src/commands/new-app/new-app.ts";
 import { placeFor, writeApp } from "../src/commands/new-app/place.ts";
-import { checked, folderWith, run } from "./support/program.ts";
+import { checked, folderWith, run, runBeside } from "./support/program.ts";
 
 const repository = join(import.meta.dirname, "../../../..");
 const contentOf = (folder: string) => {
@@ -25,6 +25,7 @@ const contentOf = (folder: string) => {
 };
 const names = [
   ...[
+    ".dockerignore",
     ".env",
     ".env.tests.json",
     ".gitignore",
@@ -143,6 +144,9 @@ test("RFC 26 rule 45: (S) only its owner reads the two files with passwords, git
   const secrets = Object.values(settings).filter((value) => String(value).length === 43);
   const others = Object.entries(files).flatMap(([name, text]) => (closed.includes(name) ? [] : [text]));
   assert.ok(secrets.length === 5 && !secrets.some((secret) => others.join("").includes(String(secret))));
+  // An image leaves out what Git leaves out, and what Git keeps itself.
+  const linesOf = (name: string) => files[name]?.trimEnd().split("\n") ?? [];
+  assert.deepEqual(linesOf(".dockerignore"), [...linesOf(".gitignore"), ".git/"]);
   // It would let strangers in where the app runs in production.
   assert.doesNotMatch(others.join(""), /SIGN_UP|signUp/u);
   // The server of compose.yaml, with the account for tests and nothing else.
@@ -152,6 +156,22 @@ test("RFC 26 rule 45: (S) only its owner reads the two files with passwords, git
       ...{ database: "desk_test", user: "tests", password: settings["DATABASE_TESTS_PASSWORD"] },
     },
   ]);
+});
+
+test("(S) with the .env of a new app, no server starts in production, and it says what to do", async (t) => {
+  const { app } = made(t);
+  mkdirSync(join(app, "node_modules"));
+  symlinkSync(join(repository, "node_modules/@unpublished"), join(app, "node_modules/@unpublished"));
+  assert.equal(run(app, "resolve").status, 0);
+  const onServer = {
+    ...{ APP__CORE__HOST: "127.0.0.1", APP__CORE__PUBLIC_URL: "https://desk.example.com" },
+    APP__CORE__DATABASE_HOST: "db.invalid",
+  };
+  const { status, stdout, stderr } = await runBeside(app, ["start"], onServer);
+  assert.equal(status, 1, stdout);
+  const refused = `${stdout}${stderr}`;
+  assert.equal(refused.match(/security\.unsafe_start/gu)?.length, 2, refused);
+  assert.match(refused, /APP__CORE__SIGN_UP outside[\s\S]*APP__CORE__SIGN_UP_ROLE outside/u);
 });
 
 for (const [engine, port, image, version, data, password] of [
