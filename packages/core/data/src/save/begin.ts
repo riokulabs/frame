@@ -6,13 +6,21 @@ import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { findingIn, type MarkKey } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
-import { type About, mostRecords, type Remove, type Removed, type Restore, type Updating, update } from "./apply.ts";
+import {
+  type About,
+  mostRecords,
+  type ReadPast,
+  type Remove,
+  type Removed,
+  type Restore,
+  type Updating,
+  update,
+} from "./apply.ts";
 import { create } from "./create.ts";
 import { eventsOf, mostEvents } from "./events.ts";
 import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { happenedIn } from "./happened.ts";
-import { historyOf } from "./history-of.ts";
 import { writeJobs } from "./jobs.ts";
 import { knownIn, recordOf } from "./known.ts";
 import { loadNamed, locksOf, type Place } from "./lock.ts";
@@ -54,6 +62,7 @@ interface Try extends Updating {
   readonly access: Options["access"];
   readonly remove: Remove;
   readonly restore: Restore;
+  readonly historyOf: ReadPast;
   readonly markKeys?: Options["markKeys"];
   /** By ID, each new and each changed record as it is now. */
   readonly written: Map<string, WrittenRecord>;
@@ -71,7 +80,12 @@ interface Try extends Updating {
  */
 export function savesOf(
   options: Options,
-  others: { readonly remove: Remove; readonly restore: Restore; readonly giveOut: GiveOut },
+  others: {
+    readonly remove: Remove;
+    readonly restore: Restore;
+    readonly giveOut: GiveOut;
+    readonly historyOf: ReadPast;
+  },
 ): (session: Session, head: CommitHead) => Save {
   const { model, access } = options;
   return (session, head) => {
@@ -102,7 +116,7 @@ export function savesOf(
       during,
       ...turns(),
       late,
-      ...{ remove: others.remove, restore: others.restore },
+      ...{ remove: others.remove, restore: others.restore, historyOf: others.historyOf },
     };
     const save: Save = {
       part(part, bearers): PartAccess {
@@ -251,7 +265,7 @@ function recordsOf(
       seen.saw(part, id, record.version);
       return record;
     },
-    history: (id, options) => historyOf(own, { collection, bearers, id, now: head.now }, options),
+    history: (id, options) => own.historyOf(own, { collection, bearers, id, now: head.now }, options),
     update: (id, values, given = {}) => changed(own, { collection, part, bearers, id }, values, given),
     delete: (id, given = {}) => deleted(own, { collection, part, bearers, id }, given),
     add: async () => notYet("add"),

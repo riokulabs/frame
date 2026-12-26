@@ -6,8 +6,11 @@ import type { Happened } from "./happened.ts";
 export { DataError, notYet } from "../error.ts";
 export {
   type About,
+  type AskingPast,
   type Changing,
   mostRecords,
+  type PastPlace,
+  type ReadPast,
   type Remove,
   type Removed,
   type Removing,
@@ -23,7 +26,6 @@ export { mostEvents } from "./events.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
 export type { Happened } from "./happened.ts";
-export { historyOf } from "./history-of.ts";
 export { endJob, mostOfOneRequest, writeJobs } from "./jobs.ts";
 export { isReadable, loadedWithLinks } from "./links.ts";
 export { loadedFor } from "./loaded.ts";
@@ -31,7 +33,7 @@ export type { Place } from "./lock.ts";
 export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
 export { collectionIn, isId, type StoredPast, tableIn } from "./places.ts";
-export { outOfReach } from "./reach.ts";
+export { inReach, outOfReach } from "./reach.ts";
 export { answersIn, claimKey, saveAnswer } from "./request-key.ts";
 export { hasCondition, type NextRecord, refusalOf, rightBy } from "./rights.ts";
 export { secretCounts } from "./still-counts.ts";

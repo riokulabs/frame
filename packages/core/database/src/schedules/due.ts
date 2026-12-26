@@ -3,7 +3,7 @@
 import { randomBytes, randomUUIDv7 } from "node:crypto";
 import { changeRows, type Table } from "../jobs/jobs.ts";
 import { type Plan, stillDecides } from "./plans.ts";
-import { lockedRows, momentText, nowOf, type ScheduleRow, type ScheduleTimes, writeRows } from "./table.ts";
+import { lockedRows, momentIn, momentText, nowOf, type ScheduleRow, type ScheduleTimes, writeRows } from "./table.ts";
 
 export interface Runs {
   readonly plan: Plan;
@@ -75,9 +75,17 @@ function sorted(due: readonly ScheduleRow[], { times, newId }: Runs, lastRun: La
     const run = lastRun(row);
     const { first, last, count, next } = passed(row);
     const moved = { ...row, latest: last, next };
-    if (run === "over") {
+    if (typeof run === "object") {
       const id = newId?.(row.workspaceId) ?? randomUUIDv7();
-      fresh.push({ ...moved, run: id, dueFirst: first, dueLast: last, began: undefined, leftOut: 0 });
+      fresh.push({
+        ...moved,
+        run: id,
+        dueFirst: first,
+        dueLast: last,
+        began: undefined,
+        leftOut: 0,
+        ...failureOf(row, run),
+      });
     } else if (run === "going on" && row.began === undefined) {
       waiting.push({ ...moved, dueLast: last });
     } else if (run === "going on") {
@@ -87,35 +95,43 @@ function sorted(due: readonly ScheduleRow[], { times, newId }: Runs, lastRun: La
   return { fresh, waiting, others };
 }
 
-type LastRun = (row: ScheduleRow) => "over" | "going on" | "busy";
+/** A run that is over: it has failed, or it is done or was never there. */
+export type Over = { readonly failedAt: number; readonly code: string } | { readonly failedAt?: undefined };
+type LastRun = (row: ScheduleRow) => Over | "going on" | "busy";
+
+/** What a schedule keeps of the run that is over, when a new one takes its place. The first failure in a row says since when. */
+export const failureOf = (row: ScheduleRow, run: Over): Pick<ScheduleRow, "failedSince" | "failedCode"> =>
+  run.failedAt === undefined
+    ? { failedSince: undefined, failedCode: undefined }
+    : { failedSince: row.failedSince ?? run.failedAt, failedCode: run.code };
 
 /**
  * A run is over when its row is gone or has failed. `busy`: somebody has the row of the job at this moment, perhaps to end it.
  * Its schedule is looked at again a second later, so that nobody waits here and no time is lost.
  */
-async function runsOf({ send, words }: Table, due: readonly ScheduleRow[]): Promise<LastRun> {
+async function runsOf({ engine, send, words }: Table, due: readonly ScheduleRow[]): Promise<LastRun> {
   const last = due.flatMap(({ workspaceId, run }) => (run === undefined ? [] : [[workspaceId, run] as const]));
   if (last.length === 0) {
-    return () => "over";
+    return () => ({});
   }
   const these = last.map(() => "(workspace_id = ? AND id = ?)").join(" OR ");
   const look = async (lock: string) => {
     const { rows } = await send(
-      `SELECT workspace_id, id, state FROM sys_job ${words.byId} WHERE ${these}${lock}`,
+      `SELECT workspace_id, id, state, code, ${momentIn(engine, "at")} AS since FROM sys_job ${words.byId} WHERE ${these}${lock}`,
       last.flat(),
     );
-    return new Map(rows.map((row) => [`${row["workspace_id"]} ${row["id"]}`, String(row["state"])]));
+    return new Map(rows.map((row) => [`${row["workspace_id"]} ${row["id"]}`, row]));
   };
   const locked = await look(" FOR UPDATE SKIP LOCKED");
   // After the first look: one that has ended in between is gone here, and so it is over.
   const there = await look("");
   return ({ workspaceId, run }) => {
     const own = `${workspaceId} ${run}`;
-    const state = locked.get(own);
-    if (state === undefined) {
-      return there.has(own) ? "busy" : "over";
+    const job = locked.get(own);
+    if (job === undefined) {
+      return there.has(own) ? "busy" : {};
     }
-    return state === "failed" ? "over" : "going on";
+    return job["state"] === "failed" ? { failedAt: Number(job["since"]), code: String(job["code"]) } : "going on";
   };
 }
 
