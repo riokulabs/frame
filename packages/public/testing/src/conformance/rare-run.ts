@@ -43,10 +43,18 @@ interface Trying {
 const idOf = (answer: ActionAnswer): readonly string[] =>
   answer.ok && typeof answer.output["id"] === "string" ? [answer.output["id"]] : [];
 
-async function tryField({ client, collection: { name: from }, collection, field, create, inputs, values }: Trying) {
+/** Gives the code of a refusal if not one record could be saved. Then nothing was tried, also if each server says the same. */
+async function tryField({ client, collection, field, create, inputs, values }: Trying): Promise<string | undefined> {
+  const { name: from } = collection;
   const ids: string[] = [];
+  let refused: string | undefined;
   for (const input of inputs) {
-    ids.push(...idOf(await client.tryRun(create.name, input)));
+    const answer = await client.tryRun(create.name, input);
+    ids.push(...idOf(answer));
+    refused ??= answer.ok ? undefined : answer.code;
+  }
+  if (ids.length === 0) {
+    return refused ?? "no ID in the answer";
   }
   for (const id of ids) {
     const where = { field: "id", op: "eq", value: id };
@@ -64,6 +72,7 @@ async function tryField({ client, collection: { name: from }, collection, field,
       page = await pageOf(client, { ...question, limit: 2, after: page.next });
     }
   }
+  return undefined;
 }
 
 /** Each value once, and one of them in three records. */
@@ -111,11 +120,14 @@ async function tryAndTell(world: World, number: number, collection: Collection, 
     const trying = await prepared(world, number, collection, field);
     recorder.begin(name);
     running = name;
-    await tryField(trying);
+    const refused = await tryField(trying);
     running = undefined;
     const written = await recorder.end(name);
     if (written !== undefined) {
       tell({ written });
+    }
+    if (refused !== undefined) {
+      tell({ untested: `rare values: no record could be saved: ${refused}` });
     }
   } catch (error) {
     if (!(error instanceof NoInput)) {
