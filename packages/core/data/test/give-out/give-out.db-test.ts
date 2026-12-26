@@ -49,7 +49,9 @@ test(`${engine}: (S) each way of saving a booking gives the tent out or takes it
   await others.transaction(acme, ({ build, run }) => {
     const at = { starts_at: stored("datetime", hours(9).start), ends_at: null };
     return run(
-      build.insertInto("sys_taken").values({ workspace_id: acme, record: four, entry: "x", thing: lodge, ...at }),
+      build
+        .insertInto("sys_taken")
+        .values({ workspace_id: acme, record: four, entry: "x", thing: lodge, counts_with: "thing", amount: 1, ...at }),
     );
   });
   await change(three, { note: "with a dog" });

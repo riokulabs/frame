@@ -1,11 +1,11 @@
 // How much is given out at a moment that somebody asks for. It counts moments and not sums: until
 // ten o'clock and from ten o'clock on are never at once.
-import type { TakenTime } from "./taken-by.ts";
+import type { TakenPart } from "./taken-by.ts";
 
 /** A record that the action changes, with what it took before and what it takes now. All of it is counted together. */
 export interface Asking {
-  readonly before: readonly TakenTime[];
-  readonly now: readonly TakenTime[];
+  readonly before: readonly TakenPart[];
+  readonly now: readonly TakenPart[];
   /** Of a restored record: it does not ask for what is over by then. */
   readonly restoredAt?: string;
 }
@@ -23,12 +23,12 @@ interface Edge {
  * The most that is given out at a moment at which one of `changed` takes more than before. 0 if none does: whoever takes no more
  * than before is never refused, also while too much is given out. `others` is what all other records take.
  */
-export function mostAtOnce(others: readonly TakenTime[], changed: readonly Asking[]): number {
+export function mostAtOnce(others: readonly TakenPart[], changed: readonly Asking[]): number {
   const edges = [
-    ...others.flatMap((time) => edgesOf(time, { given: 1, more: 0 })),
+    ...others.flatMap((part) => edgesOf(part, { given: part.amount, more: 0 })),
     ...changed.flatMap((by) => [
-      ...by.before.flatMap((time) => edgesOf(time, { by, given: 0, more: -1 })),
-      ...by.now.flatMap((time) => edgesOf(time, { by, given: 1, more: 1 })),
+      ...by.before.flatMap((part) => edgesOf(part, { by, given: 0, more: -part.amount })),
+      ...by.now.flatMap((part) => edgesOf(part, { by, given: part.amount, more: part.amount })),
       // Nothing begins or ends here, but from here on it asks.
       ...(by.restoredAt === undefined ? [] : [{ by, at: Date.parse(by.restoredAt), given: 0, more: 0 }]),
     ]),
@@ -50,7 +50,7 @@ export function mostAtOnce(others: readonly TakenTime[], changed: readonly Askin
   return most;
 }
 
-function edgesOf({ startsAt, endsAt }: TakenTime, about: Omit<Edge, "at">): readonly Edge[] {
+function edgesOf({ startsAt, endsAt }: TakenPart, about: Omit<Edge, "at">): readonly Edge[] {
   const at = startsAt === undefined ? Number.NEGATIVE_INFINITY : Date.parse(startsAt);
   const end = { ...about, given: -about.given, more: -about.more };
   return [{ ...about, at }, ...(endsAt === undefined ? [] : [{ ...end, at: Date.parse(endsAt) }])];
