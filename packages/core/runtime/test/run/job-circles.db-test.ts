@@ -116,7 +116,10 @@ test("(S) a circle ends with the 33rd job of a name, whoever catches that: the 3
     // The 32nd began, and what it had changed went with it.
     assert.deepEqual([await begun(name), made.find(([number]) => number === name)?.[1]], [32, 31], name);
     assert.equal(history, (index + 1) * 32); // With one of the job beside it.
-    const said = new RegExp(`start the job invoice\\.${name} once more, in a chain that has had invoice\\.${name} 32 times`, "u");
+    const said = new RegExp(
+      `start the job invoice\\.${name} once more, in a chain that has had invoice\\.${name} 32 times`,
+      "u",
+    );
     assert.match(output.stderr, said);
   }
 });

@@ -282,6 +282,7 @@ CREATE INDEX "IX sys_try by about" ON "sys_try" ("about", "ends_at")
 CREATE INDEX "IX sys_try by ends_at" ON "sys_try" ("ends_at")
 CREATE INDEX "IX sys_job by workspace" ON "sys_job" ("state", "workspace_id", "at", "id")
 CREATE INDEX "IX sys_job by at" ON "sys_job" ("state", "at")
+CREATE INDEX "IX sys_job_count by at" ON "sys_job_count" ("at")
 ALTER TABLE "sys_member_role" ADD CONSTRAINT "FK sys_member_role" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_token" ADD CONSTRAINT "FK sys_token" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_token_secret" ADD CONSTRAINT "FK sys_token_secret" FOREIGN KEY ("workspace_id", "token_id") REFERENCES "sys_token" ("workspace_id", "id") ON DELETE RESTRICT
@@ -361,11 +362,11 @@ const asInMariadb = (sql: string) =>
 /** All of an app without collections, but for `sys_member` and its folded forms. */
 const ofFramework = (engine: Engine) => tablesIn(engine, modelOf()).filter(({ name }) => !ofMembers.includes(name));
 
-test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 24 tables on PostgreSQL, with the names of their keys and indexes", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: all tables on PostgreSQL, with the names of their keys and indexes", () => {
   assert.equal(createStatements("postgres", ofFramework("postgres")).join("\n"), expected);
 });
 
-test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 25 tables on MariaDB", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: all tables on MariaDB", () => {
   assert.equal(createStatements("mariadb", ofFramework("mariadb")).join("\n"), asInMariadb(expected));
 });
 

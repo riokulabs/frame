@@ -158,6 +158,7 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
     "sys_try",
     "sys_job",
     "sys_job",
+    "sys_job_count",
   ];
   const ofFramework = [
     ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],

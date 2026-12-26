@@ -40,7 +40,14 @@ export async function runChangeOfJob(
       return failure;
     }
   };
-  const request = { workspaceId, asker, action: name, input, cause: "job", job: { id, token, request: number, chain } } as const;
+  const request = {
+    workspaceId,
+    asker,
+    action: name,
+    input,
+    cause: "job",
+    job: { id, token, request: number, chain },
+  } as const;
   const ended = await runner.runRoute(request, change, before);
   if (ended.ok) {
     return;

@@ -29,8 +29,8 @@ const count = defineAction("note.count", {
 });
 const running = { id: "j1", token: "t1", request: "r1" };
 const request = {
-  ...{ workspaceId: "A", asker: ana, cause: "job", action: "note.count", input: {} },
-} as const;
+  ...{ workspaceId: "A", asker: ana, action: "note.count", input: {} },
+};
 const starting =
   (catches = false): RouteFunction =>
   async (ctx: ActionContext) => {
@@ -56,7 +56,7 @@ function desk() {
 
 test("(S) a job that is started by a job has the number of its request and the chain, and one of a request has none", async () => {
   const own = desk();
-  await own.runner.runRoute({ ...request, job: running }, starting());
+  await own.runner.runRoute({ ...request, cause: "job", job: running }, starting());
   await own.runner.runRoute({ ...request, cause: "request" }, starting());
   const [byJob, byRequest] = own.data.jobs;
   assert.deepEqual([byJob?.request, byJob?.chain], ["r1", { "note.count": 2 }]);
@@ -67,7 +67,7 @@ test("(S) the 33rd of a name is refused, also if the code catches that: nothing 
   for (const catches of [false, true]) {
     const { runner, data, reports } = desk();
     const job = { ...running, chain: { "note.tidy": 2, "note.count": 32 } };
-    assert.equal(codeOf(await runner.runRoute({ ...request, job }, starting(catches))), "job.too_many");
+    assert.equal(codeOf(await runner.runRoute({ ...request, cause: "job", job }, starting(catches))), "job.too_many");
     assert.deepEqual([data.saved, data.jobs, [...data.running]], [[], [], ["j1 t1"]]);
     assert.equal(reports.length, 1);
     assert.match(reports[0]?.known?.what ?? "", /note\.count once more.*note\.tidy 2 times, note\.count 32 times/u);

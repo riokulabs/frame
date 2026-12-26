@@ -31,7 +31,7 @@ export async function writeJobs(
   await session.run(session.build.insertInto("sys_job").values(rows));
   const [first, ...others] = jobs.filter(({ chain }) => chain !== undefined);
   if (first !== undefined) {
-    await raiseCount(session, first.request, others.length + 1, stored("datetime", new Date(now).toISOString()));
+    await raiseCount(session, first.request, others.length + 1, new Date(now).toISOString());
   }
 }
 
@@ -41,8 +41,9 @@ const mostOfOneRequest = 100_000;
  * The last statement of a change, so others wait for this row only as long as saving takes, and never while they hold it and
  * want a record. Only what jobs start is counted: a request alone can start no more than 100 with each action.
  */
-async function raiseCount(session: Session, request: string, added: number, at: string): Promise<void> {
+async function raiseCount(session: Session, request: string, added: number, now: string): Promise<void> {
   const { build, rows, run, workspaceId } = session;
+  const at = stored("datetime", now);
   const raised = await run(
     build
       .updateTable("sys_job_count")

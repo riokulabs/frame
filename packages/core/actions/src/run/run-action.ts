@@ -11,12 +11,12 @@ import {
   failure,
   failureOfDatabase,
   notAvailable,
-  sightOf,
   refused,
+  sightOf,
 } from "./answer.ts";
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
-import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
 import { chainOf, reportTooMany } from "./chain.ts";
+import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
 import { enqueuedBy, refuseHidden } from "./later.ts";
 import {
   bearersOf,
