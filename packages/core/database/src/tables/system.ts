@@ -168,11 +168,12 @@ export function jobTables(engine: Engine): Table[] {
 export const tokenKeyTable = "sys_token_key";
 
 /**
- * The list of all workspaces (RFC 35). It has no `workspace_id`, so no session can read it. With `many` it stands in a
- * database of its own, beside the one row with the names of that database and of the shared one (rule 36). The key for
- * the seals of all tokens of the app stands beside it as well (RFC 39 rule 2).
+ * The list of all workspaces (RFC 35). It has no `workspace_id`, so no session can read it. With many it is filled in a
+ * control database, and empty beside the records. The one row with the names of both databases says in the control database
+ * to whom it belongs, and beside the records where their list went. The keys for the seals of all tokens of the app stand
+ * beside the list as well (RFC 39 rule 2).
  */
-export function directoryTables(engine: Engine, workspaces: "one" | "many"): Table[] {
+export function directoryTables(engine: Engine): Table[] {
   const name = text(engine, "varchar(63)");
   const server = text(engine, "varchar(64)");
   const directory = shared("sys_directory", ["id"], [key("uq", "sys_directory", ["name"])], {
@@ -184,13 +185,13 @@ export function directoryTables(engine: Engine, workspaces: "one" | "many"): Tab
   const one: Typed = { form: "integer", type: "smallint" }; // always 1
   const home = shared("sys_directory_home", ["one"], [], {
     one,
-    ...{ directory: server, shared: server, move: text(engine, "varchar(8)") },
+    ...{ directory: server, shared: server, move: text(engine, "varchar(8)"), mark: text(engine, "varchar(32)") },
   });
   const tokenKey = shared(tokenKeyTable, ["id"], [], {
     ...{ id, key: text(engine, "varchar(43)"), made_at: moment(engine) },
     ends_at: optional(moment(engine)), // left out for the newest
   });
-  return [directory, ...(workspaces === "one" ? [] : [home]), tokenKey];
+  return [directory, home, tokenKey];
 }
 
 /** Has one row for each workspace whose records stand in this database (RFC 35 rule 15). */

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { journalTables } from "../../src/run/journal.ts";
 import { rightsIn } from "../../src/run/rights.ts";
-import { directoryTables } from "../../src/tables/system.ts";
 import { tablesOf } from "../../src/tables/tables.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection, realModel } from "../fixtures/real-model.ts";
@@ -16,7 +15,7 @@ test("(S) RFC 19 rule 52: each table of the framework is named with its rights, 
   );
   const built = tablesOf("postgres", realModel(...collections));
   assert.ok(built.ok);
-  const tables = [...built.tables, ...directoryTables("postgres", "many"), ...journalTables("postgres")];
+  const tables = [...built.tables, ...journalTables("postgres")];
   const names = [...new Set(tables.map(({ name }) => name))].sort();
   const expected = { ...ownRights, team: kinds, ticket: kinds };
   assert.deepEqual(names, Object.keys(expected).sort());
