@@ -9,7 +9,7 @@ import { changeRows, type Table } from "./send.ts";
 export const heldMs = 60_000;
 const mostInOneTurn = 4;
 /** Of `input` and `asker`. A higher one comes from a newer release. */
-const knownForm = 1;
+export const knownForm = 1;
 /** Before every other ID. */
 const first = "00000000-0000-0000-0000-000000000000";
 

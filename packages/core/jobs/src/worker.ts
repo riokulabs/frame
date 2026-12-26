@@ -45,8 +45,8 @@ export interface WorkerOptions {
 const [lookEveryMs, idleEveryMs, looksUntilIdle] = [200, 1_000, 300]; // Idle after a minute.
 const [dueEveryMs, keepEveryMs] = [1_000, 15_000];
 const mostOfOneTryMs = 15 * 60_000;
-/** A job that this release does not have waits so long before it is looked at again. */
-export const unknownAfterMs = 60_000;
+/** For jobs that wait for a release that knows their name, and for saying which names this one knows. */
+const [wakeEveryMs, noteEveryMs] = [15_000, 600_000];
 const [writeEveryMs, mostWrites] = [1_000, 60]; // After that another process has the job.
 const mostInOneStep = 500;
 
@@ -92,6 +92,8 @@ export class Worker {
     if (this.#options.places > 0 && !this.#isStopping) {
       this.#follow(this.#takeTurns());
       this.#follow(this.#every(dueEveryMs, () => this.#lookAtTimes()));
+      this.#follow(this.#every(wakeEveryMs, () => this.#wakeParked()));
+      this.#follow(this.#every(noteEveryMs, () => this.#noteNames()));
       // Also during a stop: otherwise another process could take what still comes to its end here.
       this.#follow(
         this.#every(
@@ -206,9 +208,12 @@ export class Worker {
     const bell = new Bell();
     this.#others.push(bell);
     while (!this.#isStopping || goesOn()) {
-      await this.#asked(work);
+      const isDone = await this.#asked(async () => {
+        await work();
+        return true;
+      });
       if (!this.#isStopping || goesOn()) {
-        await bell.wait(pauseMs);
+        await bell.wait(isDone ? pauseMs : Math.min(pauseMs, idleEveryMs));
       }
     }
   }
@@ -225,6 +230,30 @@ export class Worker {
         this.look();
       }
       isMore = due === mostInOneStep || lost.length === mostInOneStep;
+    }
+  }
+
+  async #wakeParked(): Promise<void> {
+    const names = [...this.#options.jobs.keys()];
+    for (let isMore = true; isMore && !this.#isStopping; ) {
+      const woken = await this.#options.store.wakeParked(names);
+      if (woken > 0) {
+        this.look(); // At once: an older server beside this one could take them first, and would park them again.
+      }
+      isMore = woken === mostInOneStep;
+    }
+  }
+
+  /** The names come first: after a time in which the whole app was off, nobody else has said that somebody knows them. */
+  async #noteNames(): Promise<void> {
+    const { store, jobs, onFailedTry } = this.#options;
+    await store.noteNames([...jobs.keys()]);
+    for (let isMore = true; isMore && !this.#isStopping; ) {
+      const over = await store.failParked();
+      for (const { name, id, try: count } of over) {
+        onFailedTry({ name, id, try: count, code: "job.handler_missing", isLast: true });
+      }
+      isMore = over.length === mostInOneStep;
     }
   }
 
@@ -247,7 +276,7 @@ export class Worker {
     if (known === undefined) {
       this.#sayUnknown(job.name);
       // Until that is written it has a place. Otherwise, with very many of them, the next ones would be taken at once.
-      await this.#inPlace({ job, end: () => false }, () => this.#write(job, { how: "back", afterMs: unknownAfterMs }));
+      await this.#inPlace({ job, end: () => false }, () => this.#write(job, { how: "parked" }));
       return;
     }
     const { promise: ended, resolve } = Promise.withResolvers<EndOfRun>();
@@ -312,7 +341,9 @@ export class Worker {
   }
 
   async #finish(job: TakenJob, end: TryEnd, until: KnownJob["until"]): Promise<void> {
-    if (end.how === "done" || (end.how === "back" && (end.afterMs === 0 || timeLeft(job, until) >= end.afterMs))) {
+    // One whose code has never begun gets its one try, however long it was parked or had no connection: that is not its fault.
+    const isBack = end.how === "back" && (end.afterMs === 0 || job.try === 1 || timeLeft(job, until) >= end.afterMs);
+    if (end.how === "done" || isBack) {
       await this.#write(job, end);
       return;
     }
@@ -362,6 +393,8 @@ export class Worker {
         return store.done(job);
       case "back":
         return store.putBack(job, end.afterMs);
+      case "parked":
+        return store.park(job);
       case "failed":
         return store.fail(job, end.code);
       case "again":
@@ -372,5 +405,6 @@ export class Worker {
 
 type Written =
   | Extract<TryEnd, { readonly how: "done" | "back" }>
+  | { readonly how: "parked" }
   | { readonly how: "failed"; readonly code: string }
   | { readonly how: "again"; readonly code: string; readonly afterMs: number };
