@@ -1,4 +1,5 @@
-// `member add`: a member with roles, for trying out an app in development (RFC 38 rule 25, RFC 50 rule 5).
+// `member add`: lets somebody in, and in development also makes members for trying out an app (RFC 38 rules 25, 27 and 29,
+// RFC 50 rule 5).
 import type { Settings } from "@unpublished/contracts";
 import { addOrGiveRoles, MemberError, UnknownPlacementError, userOf, WorkspaceError } from "@unpublished/control-plane";
 import {
@@ -17,7 +18,6 @@ import { quoted } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
 import { checkValue, coreMember } from "@unpublished/schema";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
-import { signInRequired } from "../as.ts";
 import { forAppCode, has, inChild, isTexts } from "../child.ts";
 import { databaseProblem } from "../database-problem.ts";
 import type { Command } from "../options.ts";
@@ -31,6 +31,8 @@ type Added = {
   added?: boolean;
   /** Only for whoever was a member before: the roles that they lacked and have now. */
   given?: string[];
+  /** Only in production: `owner` is the only role that they have now. */
+  isOwnerAlone?: true;
 };
 interface Wanted {
   readonly roles: readonly string[];
@@ -40,6 +42,7 @@ interface Wanted {
   /** The name or the ID. Absent: the only one. */
   readonly workspace?: string;
 }
+type Mode = Extract<Awaited<ReturnType<typeof targetOfApp>>, { ok: true }>["target"]["mode"];
 
 const patience = 60_000;
 const isRoles = (value: unknown): value is { roles: string[] } => has(value, { roles: isTexts });
@@ -53,6 +56,13 @@ const inactive: CliProblem = {
   message: "This person is a member who is suspended or was removed. Nothing was written.",
   fix: "take another address. This command lets nobody back in.",
 };
+
+/** Nobody could sign in as this member. So in production it would only stand in the way of who is really there. */
+const needsAddress = ({ because = "environment" }: Mode): CliProblem => ({
+  ...{ code: "cli.sign_in_required", where: [`settings["core"]["${because}"]`] },
+  message: "This database counts as production. There, a member is always a person who can sign in.",
+  fix: 'add "--address=" with the address of the person. For trying out what a role may do, use a database for development.',
+});
 
 /** What was typed. No answer shows the name or the address: they are personal. */
 function wantedIn({ roles, name, address, workspace }: Readonly<Record<string, unknown>>): Wanted | CliProblem {
@@ -133,6 +143,7 @@ async function addTo(
   folder: string,
   known: readonly string[],
   wanted: Wanted,
+  mode: Mode,
 ) {
   const list = controlName === undefined ? undefined : { ...options, name: controlName };
   const past = await readHistory(folder);
@@ -166,6 +177,7 @@ async function addTo(
     const about = {
       ...(address !== undefined && { added: outcome.added }),
       ...(!outcome.added && { given: [...outcome.given] }),
+      ...(mode.mode === "production" && outcome.held.join() === "owner" && { isOwnerAlone: true as const }),
     };
     return { ok: true, result: { member: `member:${outcome.member}`, ...about }, problems: [] };
   } finally {
@@ -187,7 +199,7 @@ function problemOf(error: unknown, known: readonly string[]): CliProblem {
 }
 
 /** Loads the app only once the password is there, and connects only once its roles are known. */
-async function addWith(core: Settings, folder: string, wanted: Wanted): Promise<CliAnswer<Added>> {
+async function addWith(core: Settings, mode: Mode, folder: string, wanted: Wanted): Promise<CliAnswer<Added>> {
   const address = addressOf(core, false);
   if (address === undefined) {
     throw new TypeError("A setting of the database is missing, and nobody said so.");
@@ -199,20 +211,28 @@ async function addWith(core: Settings, folder: string, wanted: Wanted): Promise<
   }
   const { roles } = loaded.result;
   try {
-    return await addTo({ ...address, max: 1 }, folder, roles, wanted);
+    return await addTo({ ...address, max: 1 }, folder, roles, wanted, mode);
   } catch (error) {
     return failed([problemOf(error, roles)]);
   }
 }
+
+const aboutGiven = (given: readonly string[]) =>
+  given.length === 0
+    ? "This person was a member already, with these roles. Nothing has changed."
+    : `This person was a member already. Now they also have: ${given.map(quoted).join(", ")}. Their name is as before.`;
+const ownerAlone =
+  'An owner decides what the others may do, and opens no record. If this person also works with the app, run this again with a role for that, such as "--roles=owner,agent".';
 
 export const memberAdd: Command<Added> = {
   name: "member add",
   about: [
     "Add a member with roles to a workspace, and print the ID that --as takes",
     "With --address, it lets in the person who signed up with it. If they are a member already, they get those of the roles",
-    "that they lack. Without it, nobody can sign in as this member: it is for trying out what a role may do, and each run",
-    "makes a new one. It works only with a database for development. It runs the code of the app and its plugins, and sends",
-    "the password of the database to the host that the app names, so use it only with an app that you trust.",
+    "that they lack. This works in production too, also for the first owner. Without it, nobody can sign in as this member:",
+    "it is for trying out what a role may do, each run makes a new one, and it works only with a database for development.",
+    "It runs the code of the app and its plugins, and sends the password of the database to the host that the app names, so",
+    "use it only with an app that you trust.",
   ],
   options: {
     roles: {
@@ -232,24 +252,20 @@ export const memberAdd: Command<Added> = {
       return failed(read.problems);
     }
     const { mode, connect } = read.target;
-    if (mode.mode !== "development") {
-      return failed([signInRequired(mode, "add a member")]);
+    // First: without an address, nothing else of what was typed is looked at in production.
+    if (mode.mode !== "development" && options["address"] === undefined) {
+      return failed([needsAddress(mode)]);
     }
-    // Only now: in production, nothing of what was typed is looked at.
     const wanted = wantedIn(options);
     if ("code" in wanted) {
       return failed([wanted]);
     }
     const connection = await connect();
-    return connection.ok ? addWith(connection.core, folder, wanted) : failed(connection.problems);
+    return connection.ok ? addWith(connection.core, mode, folder, wanted) : failed(connection.problems);
   },
   inWords: ({ member }) => [member],
-  note({ given }) {
-    if (given === undefined) {
-      return undefined;
-    }
-    return given.length === 0
-      ? "This person was a member already, with these roles. Nothing has changed."
-      : `This person was a member already. Now they also have: ${given.map(quoted).join(", ")}. Their name is as before.`;
+  note({ given, isOwnerAlone }) {
+    const lines = [...(given === undefined ? [] : [aboutGiven(given)]), ...(isOwnerAlone ? [ownerAlone] : [])];
+    return lines.length === 0 ? undefined : lines.join("\n");
   },
 };

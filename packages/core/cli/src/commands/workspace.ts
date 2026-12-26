@@ -92,6 +92,6 @@ export const workspaceCreate: Command<Created> = {
   },
   inWords: ({ id, name }) => [
     `Made the workspace ${name}. Its ID is ${id}.`,
-    `Nobody is in it yet. For the first member: "${program} member add --workspace=${name} --roles=owner".`,
+    `Nobody is in it yet. For the first member: "${program} member add --workspace=${name} --address=you@example.com --roles=owner".`,
   ],
 };

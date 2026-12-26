@@ -1,6 +1,6 @@
 // Adds a member to a workspace (RFC 35 rules 32 and 33, RFC 50 rule 5). Only the operator's own code and the kit for
 // tests call it.
-import { giveMissingRoles, writeAddedMember } from "@unpublished/data";
+import { type GivenRoles, giveMissingRoles, writeAddedMember } from "@unpublished/data";
 import { type Database, newIdAt, writeMember } from "@unpublished/database";
 import { checkValue, coreMember } from "@unpublished/schema";
 
@@ -41,14 +41,20 @@ const [nameField] = coreMember.fields;
  * and nothing changes: no role is added by this. A new member stands in the history (RFC 38 rule 25).
  */
 export async function addMember(database: Database, workspaceId: string, given: AddMember): Promise<string> {
-  const { member } = await written(database, workspaceId, given, async () => []);
+  const { member } = await written(database, workspaceId, given, async () => ({ given: [], held: [] }));
   return member;
 }
 
+/** `held` are all roles that the member has now. */
 export type AddedOrGiven =
-  | { readonly member: string; readonly added: true }
+  | { readonly member: string; readonly added: true; readonly held: readonly string[] }
   /** They were a member before. `given` are those of the roles that they lacked. */
-  | { readonly member: string; readonly added: false; readonly given: readonly string[] };
+  | {
+      readonly member: string;
+      readonly added: false;
+      readonly given: readonly string[];
+      readonly held: readonly string[];
+    };
 
 /**
  * As `addMember`, but an active member gets the roles that they lack, and keeps what they have, also their name. Nothing
@@ -60,10 +66,10 @@ export async function addOrGiveRoles(
   given: AddMember,
 ): Promise<AddedOrGiven | undefined> {
   const { member, isNew, roles } = await written(database, workspaceId, given, giveMissingRoles);
-  if (isNew) {
-    return { member, added: true };
+  if (roles === "inactive") {
+    return undefined;
   }
-  return roles === "inactive" ? undefined : { member, added: false, given: roles };
+  return isNew ? { member, added: true, held: roles.held } : { member, added: false, ...roles };
 }
 
 /** `forMember` runs in the same transaction, for a user who is a member already. */
@@ -72,7 +78,7 @@ async function written(
   workspaceId: string,
   { roles, known, user, name, id, commit, now }: AddMember,
   forMember: typeof giveMissingRoles,
-): Promise<{ readonly member: string; readonly isNew: boolean; readonly roles: readonly string[] | "inactive" }> {
+): Promise<{ readonly member: string; readonly isNew: boolean; readonly roles: GivenRoles | "inactive" }> {
   // First, and also for somebody who is a member already: a mistyped role never looks like success.
   const wrong = roles.find((role) => !isRole(role, known));
   if (wrong !== undefined) {
@@ -98,7 +104,7 @@ async function written(
     const entry = { roles: member.roles, now: member.now, commit: commit ?? newIdAt(moment) };
     if (isNew) {
       await writeAddedMember(session, { ...member, ...entry, cause: "command" });
-      return { member: found, isNew, roles: member.roles };
+      return { member: found, isNew, roles: { given: member.roles, held: member.roles } };
     }
     return { member: found, isNew, roles: await forMember(session, { ...entry, member: found }) };
   });
