@@ -1,4 +1,4 @@
-import { allow, defineRole } from "@unpublished/sdk";
+import { allow, defineRole, except } from "@unpublished/sdk";
 
 /** Does the invoices, and sees everything. */
 export const accountant = defineRole("accountant", {
@@ -13,9 +13,10 @@ export const accountant = defineRole("accountant", {
     allow("project.delete"),
     allow("time.read"),
     allow("invoice.read"),
-    allow("invoice.create"),
+    // Only the job that sends the reminder may say that there was one.
+    allow("invoice.create", { fields: except("remindedAt") }),
     // The customer has the others already, so their amount stays.
-    allow("invoice.update", { where: ({ record }) => record.status.eq("draft") }),
+    allow("invoice.update", { where: ({ record }) => record.status.eq("draft"), fields: except("remindedAt") }),
     allow("invoice.bill"),
     allow("invoice.planBill"),
     // A job that changes something needs a right with its name, of whoever has started it.
@@ -36,10 +37,19 @@ export const worker = defineRole("worker", {
   ],
 });
 
-/** No person has these two. A route names them in `runsAs`, and has their rights while it runs. */
+/** No person has these three. A route or a job names one in `runsAs`, and has its rights while it runs. */
 export const billing = defineRole("billing", {
   grants: [allow("invoice.read", { fields: ["status"] }), allow("invoice.send")],
 });
 export const payments = defineRole("payments", {
   grants: [allow("invoice.read", { fields: ["status"] }), allow("invoice.pay"), allow("invoice.receivePayment")],
+});
+export const letters = defineRole("letters", {
+  grants: [
+    allow("invoice.read", { fields: ["project", "total", "due", "status", "remindedAt"] }),
+    allow("project.read", { fields: ["name", "customer"] }),
+    allow("customer.read", { fields: ["email"] }),
+    allow("invoice.remind"),
+    allow("invoice.update", { fields: ["remindedAt"] }),
+  ],
 });

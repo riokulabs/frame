@@ -1,0 +1,438 @@
+{
+  "format": 1,
+  "after": "sha256:8447c609405c62a08bba478deb7f9ee866e78accee9f8249dcc4d5d1d0bc5721",
+  "changes": [
+    {
+      "change": "add",
+      "collection": {
+        "id": "col_invoice",
+        "owner": "app"
+      },
+      "cost": {
+        "mariadb": "instant",
+        "postgres": "instant"
+      },
+      "field": {
+        "id": "fld_invoice_reminded_at",
+        "owner": "app"
+      },
+      "loss": false,
+      "runs": ["expand"],
+      "to": {
+        "at": 4,
+        "value": {
+          "id": "fld_invoice_reminded_at",
+          "name": "remindedAt",
+          "owner": "app",
+          "personal": false,
+          "required": false,
+          "type": "datetime",
+          "unique": false
+        }
+      }
+    },
+    {
+      "change": "rule",
+      "collection": {
+        "id": "col_invoice",
+        "owner": "app"
+      },
+      "cost": {
+        "mariadb": "nothing",
+        "postgres": "nothing"
+      },
+      "field": {
+        "id": "fld_invoice_status",
+        "owner": "app"
+      },
+      "from": [
+        {
+          "action": "send",
+          "from": [
+            {
+              "id": "st_draft",
+              "owner": "app"
+            }
+          ],
+          "require": [],
+          "to": {
+            "id": "st_open",
+            "owner": "app"
+          }
+        },
+        {
+          "action": "pay",
+          "from": [
+            {
+              "id": "st_open",
+              "owner": "app"
+            }
+          ],
+          "require": [],
+          "to": {
+            "id": "st_paid",
+            "owner": "app"
+          }
+        }
+      ],
+      "loss": false,
+      "part": "transitions",
+      "runs": [],
+      "to": [
+        {
+          "action": "send",
+          "from": [
+            {
+              "id": "st_draft",
+              "owner": "app"
+            }
+          ],
+          "require": [],
+          "to": {
+            "id": "st_open",
+            "owner": "app"
+          }
+        },
+        {
+          "action": "pay",
+          "event": "paid",
+          "from": [
+            {
+              "id": "st_open",
+              "owner": "app"
+            }
+          ],
+          "require": [],
+          "to": {
+            "id": "st_paid",
+            "owner": "app"
+          }
+        }
+      ]
+    }
+  ],
+  "adopted": [],
+  "packages": {},
+  "model": {
+    "collections": [
+      {
+        "extendable": true,
+        "fields": [
+          {
+            "id": "fld_customer_name",
+            "max": 120,
+            "name": "name",
+            "owner": "app",
+            "personal": true,
+            "required": true,
+            "type": "string",
+            "unique": false
+          },
+          {
+            "id": "fld_customer_email",
+            "max": 200,
+            "name": "email",
+            "owner": "app",
+            "personal": true,
+            "required": true,
+            "type": "string",
+            "unique": false
+          }
+        ],
+        "id": "col_customer",
+        "indexes": [],
+        "mode": "normal",
+        "name": "customer",
+        "owner": "app",
+        "plural": "customers",
+        "pointedAtBy": [
+          {
+            "collection": {
+              "id": "col_project",
+              "owner": "app"
+            },
+            "field": {
+              "id": "fld_project_customer",
+              "owner": "app"
+            }
+          }
+        ],
+        "scope": "workspace",
+        "title": {
+          "id": "fld_customer_name",
+          "owner": "app"
+        }
+      },
+      {
+        "extendable": true,
+        "fields": [
+          {
+            "global": false,
+            "id": "fld_invoice_project",
+            "name": "project",
+            "onDelete": "restrict",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "target": {
+              "id": "col_project",
+              "owner": "app"
+            },
+            "type": "relation",
+            "unique": false
+          },
+          {
+            "id": "fld_invoice_total",
+            "name": "total",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "money"
+          },
+          {
+            "id": "fld_invoice_due",
+            "name": "due",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "date",
+            "unique": false
+          },
+          {
+            "id": "fld_invoice_status",
+            "initial": {
+              "id": "st_draft",
+              "owner": "app"
+            },
+            "name": "status",
+            "owner": "app",
+            "personal": false,
+            "states": [
+              {
+                "category": "new",
+                "effects": [],
+                "id": "st_draft",
+                "name": "draft"
+              },
+              {
+                "category": "waiting",
+                "effects": [],
+                "id": "st_open",
+                "name": "open"
+              },
+              {
+                "category": "done",
+                "effects": ["locked"],
+                "id": "st_paid",
+                "name": "paid"
+              }
+            ],
+            "transitions": [
+              {
+                "action": "send",
+                "from": [
+                  {
+                    "id": "st_draft",
+                    "owner": "app"
+                  }
+                ],
+                "require": [],
+                "to": {
+                  "id": "st_open",
+                  "owner": "app"
+                }
+              },
+              {
+                "action": "pay",
+                "event": "paid",
+                "from": [
+                  {
+                    "id": "st_open",
+                    "owner": "app"
+                  }
+                ],
+                "require": [],
+                "to": {
+                  "id": "st_paid",
+                  "owner": "app"
+                }
+              }
+            ],
+            "type": "state"
+          },
+          {
+            "id": "fld_invoice_reminded_at",
+            "name": "remindedAt",
+            "owner": "app",
+            "personal": false,
+            "required": false,
+            "type": "datetime",
+            "unique": false
+          }
+        ],
+        "id": "col_invoice",
+        "indexes": [],
+        "mode": "normal",
+        "name": "invoice",
+        "owner": "app",
+        "plural": "invoices",
+        "pointedAtBy": [],
+        "scope": "workspace"
+      },
+      {
+        "extendable": true,
+        "fields": [
+          {
+            "id": "fld_project_name",
+            "max": 120,
+            "name": "name",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "string",
+            "unique": false
+          },
+          {
+            "global": false,
+            "id": "fld_project_customer",
+            "name": "customer",
+            "onDelete": "restrict",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "target": {
+              "id": "col_customer",
+              "owner": "app"
+            },
+            "type": "relation",
+            "unique": false
+          }
+        ],
+        "id": "col_project",
+        "indexes": [],
+        "mode": "normal",
+        "name": "project",
+        "owner": "app",
+        "plural": "projects",
+        "pointedAtBy": [
+          {
+            "collection": {
+              "id": "col_invoice",
+              "owner": "app"
+            },
+            "field": {
+              "id": "fld_invoice_project",
+              "owner": "app"
+            }
+          },
+          {
+            "collection": {
+              "id": "col_time",
+              "owner": "app"
+            },
+            "field": {
+              "id": "fld_time_project",
+              "owner": "app"
+            }
+          }
+        ],
+        "scope": "workspace",
+        "title": {
+          "id": "fld_project_name",
+          "owner": "app"
+        }
+      },
+      {
+        "extendable": true,
+        "fields": [
+          {
+            "global": false,
+            "id": "fld_time_project",
+            "name": "project",
+            "onDelete": "restrict",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "target": {
+              "id": "col_project",
+              "owner": "app"
+            },
+            "type": "relation",
+            "unique": false
+          },
+          {
+            "id": "fld_time_day",
+            "name": "day",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "date",
+            "unique": false
+          },
+          {
+            "id": "fld_time_minutes",
+            "max": 1440,
+            "min": 1,
+            "name": "minutes",
+            "owner": "app",
+            "personal": false,
+            "required": true,
+            "type": "integer",
+            "unique": false
+          },
+          {
+            "id": "fld_time_note",
+            "max": 200,
+            "name": "note",
+            "owner": "app",
+            "personal": true,
+            "required": false,
+            "type": "string",
+            "unique": false
+          }
+        ],
+        "id": "col_time",
+        "indexes": [],
+        "mode": "normal",
+        "name": "time",
+        "owner": "app",
+        "plural": "times",
+        "pointedAtBy": [],
+        "scope": "workspace"
+      }
+    ],
+    "core": [
+      {
+        "extendable": false,
+        "fields": [
+          {
+            "id": "fld_name",
+            "max": 512,
+            "name": "name",
+            "owner": "core",
+            "personal": true,
+            "required": false,
+            "type": "string",
+            "unique": false
+          }
+        ],
+        "id": "col_member",
+        "indexes": [],
+        "mode": "normal",
+        "name": "core.member",
+        "owner": "core",
+        "plural": "members",
+        "pointedAtBy": [],
+        "scope": "workspace",
+        "title": {
+          "id": "fld_name",
+          "owner": "core"
+        }
+      }
+    ],
+    "format": 1,
+    "hash": "sha256:07ca3046dd40933aada11631886598f3709f88d107e77f956c1c7708fb0093f8"
+  },
+  "hidden": [],
+  "hash": "sha256:6c284db9d1e77eb423ee2ed55ff0bdd5a336503a426b60f456829c850b5080c4"
+}
