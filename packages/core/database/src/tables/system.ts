@@ -141,6 +141,8 @@ export function accountTables(engine: Engine): Table[] {
 
 const [job, jobName, jobCount] = ["sys_job", "sys_job_name", "sys_job_count"] as const;
 const schedule = "sys_schedule";
+/** For those that no release has any more. */
+export const schedulesByEnd = key("ix", schedule, ["gone_at"]);
 /**
  * They begin with the state and not with the workspace, because what is due is looked for in all workspaces (RFC 43
  * rule 31).
@@ -177,20 +179,15 @@ export function jobTables(engine: Engine): Table[] {
       ...{ workspace_id: id, request: text(engine, "varchar(32)"), count: whole, at },
     }),
     // Work at fixed times: one row for each company and schedule.
-    shared(
-      schedule,
-      ["workspace_id", "name"],
-      [key("ix", schedule, ["name", "next"]), key("ix", schedule, ["gone_at"])],
-      {
-        ...{ workspace_id: id, name, says: text(engine, "varchar(1000)") },
-        next: optional(at), // left out when the release that decides does not have it
-        gone_at: optional(at), // since when
-        latest: optional(at),
-        run: optional(id), // the last one, whether it is over or not
-        ...{ due_first: optional(at), due_last: optional(at), began: optional(at) },
-        left_out: whole, // since this run was made
-      },
-    ),
+    shared(schedule, ["workspace_id", "name"], [key("ix", schedule, ["name", "next"]), schedulesByEnd], {
+      ...{ workspace_id: id, name, says: text(engine, "varchar(1000)") },
+      next: at,
+      gone_at: optional(at), // since when the release that decides does not have it
+      latest: optional(at),
+      run: optional(id), // the last one, whether it is over or not
+      ...{ due_first: optional(at), due_last: optional(at), began: optional(at) },
+      left_out: whole, // since this run was made
+    }),
     // Each release with its schedules that ever ran here, and which of them decides now.
     shared("sys_plan", ["plan"], [], { plan, first: at, list: json }),
     shared("sys_plan_now", ["one"], [], {

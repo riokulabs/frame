@@ -258,7 +258,7 @@ CREATE TABLE "sys_schedule" (
   "workspace_id" uuid NOT NULL,
   "name" varchar(190) COLLATE "C" NOT NULL,
   "says" varchar(1000) COLLATE "C" NOT NULL,
-  "next" timestamptz(3),
+  "next" timestamptz(3) NOT NULL,
   "gone_at" timestamptz(3),
   "latest" timestamptz(3),
   "run" uuid,
@@ -330,7 +330,7 @@ CREATE INDEX "IX sys_try by ends_at" ON "sys_try" ("ends_at")
 CREATE INDEX "IX sys_job by workspace" ON "sys_job" ("state", "workspace_id", "at", "id")
 CREATE INDEX "IX sys_job by at" ON "sys_job" ("state", "at")
 CREATE INDEX "IX sys_job_count by at" ON "sys_job_count" ("at")
-CREATE INDEX "IX sys_schedule by name" ON "sys_schedule" ("name", "next" NULLS FIRST)
+CREATE INDEX "IX sys_schedule by name" ON "sys_schedule" ("name", "next")
 CREATE INDEX "IX sys_schedule by gone_at" ON "sys_schedule" ("gone_at" NULLS FIRST)
 ALTER TABLE "sys_member_role" ADD CONSTRAINT "FK sys_member_role" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_token" ADD CONSTRAINT "FK sys_token" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT

@@ -40,7 +40,7 @@ export async function makeRuns(table: Table, runs: Runs): Promise<MadeRuns> {
   const known = schedules.map(() => "(name = ? AND says = ?)").join(" OR ");
   const due = await lockedRows(
     table,
-    `(${known}) AND ${next} <= ${words.now} AND EXISTS (SELECT 1 FROM sys_workspace w ` +
+    `(${known}) AND ${next} <= ${words.now} AND gone_at IS NULL AND EXISTS (SELECT 1 FROM sys_workspace w ` +
       `WHERE w.workspace_id = sys_schedule.workspace_id AND w.state = 'active') LIMIT ${mostAtOnce} FOR UPDATE SKIP LOCKED`,
     schedules.flatMap(({ name, says }) => [name, says]),
   );
@@ -121,7 +121,7 @@ interface Passed {
 /** Many companies have the same schedule and the same next time, so each is counted once. */
 function countPassed(times: ScheduleTimes, now: number): (row: ScheduleRow) => Passed {
   const known = new Map<string, Passed>();
-  return ({ says, next: first = now }) => {
+  return ({ says, next: first }) => {
     const key = `${first} ${says}`;
     const found = known.get(key) ?? passedSince(times, says, first, now);
     known.set(key, found);

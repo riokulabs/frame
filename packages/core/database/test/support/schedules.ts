@@ -73,16 +73,16 @@ export async function prepareSchedules(t: TestContext, engine: Engine, companies
     engine === "postgres"
       ? `to_char(${q(name)} AT TIME ZONE 'UTC', 'MM-DD HH24:MI') AS ${q(name)}`
       : `DATE_FORMAT(${q(name)}, '%m-%d %H:%i') AS ${q(name)}`;
-  /** One text for each row: name, next, the times of its run, `began` if it has begun, and how many were left out. */
+  /** One text for each row: name, next or that it is gone, the times of its run, `began` if it has begun, and how many were left out. */
   const rows = async (where = "1 = 1") => {
     const found = await ask(
-      `SELECT name, ${["next", "due_first", "due_last"].map(shown).join(", ")}, began, left_out ` +
+      `SELECT name, gone_at, ${["next", "due_first", "due_last"].map(shown).join(", ")}, began, left_out ` +
         `FROM sys_schedule WHERE ${where} ORDER BY workspace_id, name`,
     );
-    return found.map(({ name, next, due_first: first, due_last: last, began, left_out: left }) =>
+    return found.map(({ name, gone_at: gone, next, due_first: first, due_last: last, began, left_out: left }) =>
       [
         name,
-        next ?? "none",
+        gone === null ? next : "gone",
         first === null ? "no run" : `${first} to ${last}`,
         ...(began ? ["began"] : []),
         Number(left),

@@ -10,6 +10,7 @@ import { journalTables, onServer } from "../../src/run/journal.ts";
 import { RunStopped } from "../../src/run/lease.ts";
 import { rightsFor } from "../../src/run/rights.ts";
 import { expand, listFits } from "../../src/run/run.ts";
+import { scheduleStoreOf } from "../../src/schedules/schedules.ts";
 import { type Table, tablesOf } from "../../src/tables/tables.ts";
 import { mayNotWrite, openTokenKeys } from "../../src/tokens/tokens.ts";
 import { DatabaseError } from "../../src/transaction/transaction.ts";
@@ -19,6 +20,7 @@ import { realCollection, realModel } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, journalOn, namesOf, outcomeOf, type Plan } from "../support/history.ts";
 import { type Kind, kinds, ownRights } from "../support/rights.ts";
+import { planOf, times } from "../support/schedules.ts";
 import { acme, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
 
@@ -139,7 +141,25 @@ for (const engine of engines) {
     assert.equal(await listFits(records, own), undefined);
     // What `workspace create` does, and then `member add` with an address.
     assert.equal(await directory.add({ id: acme, name: "acme", state: "provisioning", epoch: 1 }), "added");
-    await addLocalRow(records, acme);
+    // What a server does for work at fixed times. The rights in each table are just enough for it.
+    const schedules = scheduleStoreOf(records);
+    const plan = planOf("p1", { "ticket.sweep": "day at 08:00" });
+    assert.equal(await schedules.decide(plan, 0), "not done");
+    await addLocalRow(records, acme, times);
+    await schedules.fill(plan, times);
+    assert.equal(await schedules.decide(plan, 0), "done");
+    assert.equal(await schedules.decide(planOf("p2", {}), 0), "not done");
+    assert.equal(await schedules.decide(plan, 0), "not done", "Nobody of the newer one is left.");
+    await askServer(
+      database,
+      `UPDATE sys_schedule SET ${engine === "postgres" ? '"next"' : "`next`"} = '2026-01-01 08:00:00'`,
+    );
+    const runs = { plan, times, roles: new Map([["ticket.sweep", "robot"]]) };
+    assert.equal((await schedules.makeRuns(runs)).made, 1);
+    const [made] = await askServer(database, "SELECT run FROM sys_schedule");
+    const due = await schedules.begin({ workspaceId: acme, name: "ticket.sweep", id: String(made?.["run"]) });
+    assert.match(String(due?.first), /^2026-01-01T/u);
+    assert.equal(await schedules.removeOld(), 0);
     await directory.activate(acme);
     assert.equal((await directory.find({ name: "acme" }))?.state, "active");
     const accounts = accountsOf(people);

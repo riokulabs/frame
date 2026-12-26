@@ -84,10 +84,12 @@ export async function decide(table: Table, plan: Plan, steadyMs: number): Promis
 /** The time when it was seen first never changes, so the same two plans always have the same order. */
 async function noteSeen(table: Table, { id, schedules }: Plan): Promise<void> {
   const { engine, send } = table;
-  const kept = engine === "postgres" ? "ON CONFLICT (plan) DO NOTHING" : "ON DUPLICATE KEY UPDATE plan = plan";
-  const first = momentText(engine, await nowOf(table));
-  const list = JSON.stringify(schedules.map(({ name, says }) => ({ name, says })));
-  await send(`INSERT INTO sys_plan (plan, ${firstOf(table)}, list) VALUES (?, ?, ?) ${kept}`, [id, first, list]);
+  // Nobody else is here, because the lock comes first. And the account of the app may change no row of this table.
+  if ((await send("SELECT plan FROM sys_plan WHERE plan = ?", [id])).rows.length === 0) {
+    const first = momentText(engine, await nowOf(table));
+    const list = JSON.stringify(schedules.map(({ name, says }) => ({ name, says })));
+    await send(`INSERT INTO sys_plan (plan, ${firstOf(table)}, list) VALUES (?, ?, ?)`, [id, first, list]);
+  }
 }
 const firstOf = ({ engine }: Table) => (engine === "postgres" ? '"first"' : "`first`");
 
@@ -161,17 +163,17 @@ function changedRow(
   now: number,
 ): readonly ScheduleRow[] {
   if (says === undefined) {
-    return row.next === undefined ? [] : [{ ...row, next: undefined, goneAt: now }];
+    return row.goneAt === undefined ? [{ ...row, goneAt: now }] : [];
   }
-  if (row.says === says && row.next !== undefined) {
+  if (row.says !== says) {
+    // With other words, no date has two runs.
+    return [{ ...row, says, next: times.firstAfter(says, now, row.latest), goneAt: undefined }];
+  }
+  if (row.goneAt === undefined) {
     return [];
   }
-  // With other words, no date has two runs. Those in the row can be new too: the plan before took them, and the last time was due
-  // by the words before that.
-  const { latest } = row;
-  const isOfTheseWords = latest !== undefined && row.says === says && times.after(says, latest - 1, 1)[0] === latest;
-  const next = times.firstAfter(says, now, isOfTheseWords ? undefined : latest);
-  return [{ ...row, says, next, goneAt: undefined }];
+  // The one that it had knew already on which dates there was a run.
+  return [{ ...row, next: Math.max(times.firstAfter(says, now), row.next), goneAt: undefined }];
 }
 
 const newRows = (

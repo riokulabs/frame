@@ -49,7 +49,7 @@ for (const engine of engines) {
     // It is 09:01, and that is 5 March in both zones. In one that is 16 hours ahead, 6 March has begun, and at 08:00 there it ran for the 5th here.
     const zone = await release({ "invoice.find": "day at 03:00 +16" }, "03-05 10:00");
     assert.deepEqual(zone.rows, [`invoice.find | 03-06 11:00 | ${ran}`]);
-    // Gone for an hour: today's run was that of the words before, so it still counts.
+    // Gone for an hour. It still knows that today had its run, by the words before.
     await release({});
     assert.deepEqual((await release({ "invoice.find": "day at 18:00" })).rows, [`invoice.find | 03-06 18:00 | ${ran}`]);
     await release({});
@@ -60,7 +60,7 @@ for (const engine of engines) {
     ]);
     assert.deepEqual((await release({ "invoice.find": "10 minutes" })).rows, [`invoice.find | 03-05 10:10 | ${ran}`]);
     // Gone for a day and back: nothing is made up for, and 31 days later the row is still there.
-    assert.deepEqual((await release({})).rows, [`invoice.find | none | ${ran}`]);
+    assert.deepEqual((await release({})).rows, [`invoice.find | gone | ${ran}`]);
     const back = await release(says, "03-07 12:00");
     assert.deepEqual(back.rows, [`invoice.find | 03-08 08:00 | ${ran}`]);
     clock = new Date("2026-04-08T07:00:00Z");
@@ -86,6 +86,7 @@ for (const engine of engines) {
       return { plan, times, roles: new Map([["invoice.find", "robot"]]) };
     };
     const twice = { "invoice.find": "twice a day from 08:00" };
+    const once = { "invoice.find": "day at 08:00" };
     const runs = await release("03-02 00:00", twice);
     clock = new Date("2026-03-02T08:00:00Z");
     await store.makeRuns(runs);
@@ -98,7 +99,22 @@ for (const engine of engines) {
     await store.begin({ workspaceId: acme, name: "invoice.find", id: job.run });
     clock = new Date("2026-03-03T08:00:00Z");
     await store.makeRuns(again);
-    await release("03-03 08:01", { "invoice.find": "day at 23:00" });
+    // An evening is added on a day that had its run, so that day stays without it. Also if it is gone for an hour after that.
+    await release("03-03 08:01", once);
+    await release("03-03 09:00", twice);
+    await release("03-03 10:00", {});
+    const last = await release("03-03 11:00", twice);
+    assert.deepEqual(await rows(), [`invoice.find | 03-04 08:00 | ${ran} | began | 2`]);
+    // It is gone over its time and comes back. The new plan decides already, and nobody has come to this company yet.
+    await release("03-04 07:00", {});
+    clock = new Date("2026-03-04T09:00:00Z");
+    const back = planOf("p99", twice);
+    await store.decide(back, 0);
+    await ask("DELETE FROM sys_job");
+    assert.equal((await store.makeRuns({ ...last, plan: back })).made, 0);
+    await store.fill(back, times);
+    assert.deepEqual(await rows(), [`invoice.find | 03-04 20:00 | ${ran} | began | 2`]);
+    await release("03-04 20:01", { "invoice.find": "day at 23:00" });
     assert.deepEqual(await rows(), [`invoice.find | 03-04 23:00 | ${ran} | began | 2`]);
   });
 

@@ -18,8 +18,8 @@ export interface ScheduleTimes {
 
 export interface ScheduleRow extends PlannedSchedule {
   readonly workspaceId: string;
-  /** Absent: the release that decides does not have it. */
-  readonly next?: number | undefined;
+  readonly next: number;
+  /** Since when the release that decides does not have it. Nothing is made of it then. */
   readonly goneAt?: number | undefined;
   /** The latest time that was due, whether a run stood for it or it was left out. */
   readonly latest?: number | undefined;
@@ -69,7 +69,7 @@ export async function lockedRows(
     const moment = (name: (typeof moments)[number]) => (row[name] === null ? undefined : Number(row[name]));
     return {
       ...{ workspaceId: String(row["workspace_id"]), name: String(row["name"]), says: String(row["says"]) },
-      ...{ next: moment("next"), goneAt: moment("gone_at"), latest: moment("latest") },
+      ...{ next: Number(row["next"]), goneAt: moment("gone_at"), latest: moment("latest") },
       ...{ dueFirst: moment("due_first"), dueLast: moment("due_last"), began: moment("began") },
       ...{ run: row["run"] === null ? undefined : String(row["run"]), leftOut: Number(row["left_out"]) },
     };

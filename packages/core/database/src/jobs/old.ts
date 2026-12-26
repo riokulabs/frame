@@ -16,7 +16,7 @@ export const removeCounts = (table: Table) =>
 
 /** A schedule that the release which decides does not have any more. One that came back has no such time. */
 export const removeSchedules = (table: Table) =>
-  removeOld(table, { name: "sys_schedule", key: "name", at: "gone_at", byTime: "", where: "" });
+  removeOld(table, { name: "sys_schedule", key: "name", at: "gone_at", byTime: table.words.schedulesByEnd, where: "" });
 
 interface Old {
   readonly name: string;
