@@ -1,6 +1,8 @@
 // What two databases answered to the same test, without a database (RFC 33 rules 28 to 31).
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { callerFor, type Reached } from "../../src/app/caller.ts";
+import type { AskedCall } from "../../src/app/heard.ts";
 import { comparable } from "../../src/conformance/comparable.ts";
 import { compareFile } from "../../src/conformance/compare.ts";
 import type { Written, WrittenCall } from "../../src/conformance/record.ts";
@@ -134,11 +136,24 @@ const called = (name: string, came: unknown, sent: unknown = {}): WrittenCall =>
 });
 const writes = (...calls: readonly WrittenCall[]): Written => ({ calls, stored: [] });
 
+/** What is written down of a message whose body is sent as bytes. */
+async function sentAsBytes(text: string): Promise<AskedCall> {
+  const written: AskedCall[] = [];
+  const reached: Reached = { origin: "http://localhost", fetch: async () => new Response(null, { status: 204 }) };
+  const { post } = callerFor(reached, { workspaceId: String(acme) }, (asked, work) => {
+    written.push(asked);
+    return work();
+  });
+  await post("/rentals/close?now=1", { body: new TextEncoder().encode(text) });
+  return written[0] ?? assert.fail("nothing was written down");
+}
+
 test("S-053.1: the first difference of each test is told with what was sent and each answer, and without a secret", async () => {
+  const asked = await sentAsBytes("key=the-secret");
   const run = (rentals: readonly string[], text: string) =>
     new Map([
       ["1:late", writes(called("rental.create", { id: door }), called("overdue.list", { rentals }), called("a", text))],
-      ["1:wrong", writes(called("rental.close", { code: "input.invalid", message: text }, { key: "the-secret" }))],
+      ["1:wrong", writes({ ...asked, came: { status: 400, type: "text/plain", body: text } })],
     ]);
   const ran = new Map([
     [postgres, run([String(door)], "no")],
@@ -169,13 +184,13 @@ error conformance.different: the author's tests
   Fix: make the answer the same on each database, or name the databases that the plugin supports.
 
 error conformance.different: the author's tests
-  rental.close gives different answers.
+  POST /rentals/close gives different answers.
   Test: overdue.test.ts, "wrong", call 1
-  Sent: { "key": "[secret]" }
-  postgres 16.15: { "code": "input.invalid", "message": "no" }
-  postgres 18.1: { "code": "input.invalid", "message": "no" }
-  mariadb 11.8.10: { "code": "input.invalid", "message": "No" }
-  Where: overdue: actions["rental.close"]
+  Sent: { "address": "/rentals/close?now=1", "body": "key=[secret]", "headers": {} }
+  postgres 16.15: { "body": "no", "status": 400, "type": "text/plain" }
+  postgres 18.1: { "body": "no", "status": 400, "type": "text/plain" }
+  mariadb 11.8.10: { "body": "No", "status": 400, "type": "text/plain" }
+  Where: POST /rentals/close
   Fix: make the answer the same on each database, or name the databases that the plugin supports.
 `,
   );
@@ -201,6 +216,25 @@ test("(S) S-053.1: a wrong hash in one row of the history is a difference, thoug
           { ...mariadb, answer: row("wrong") },
         ],
       },
+    ],
+  );
+});
+
+test("S-053.1: a mark that the app makes itself is an answer like every other one", async () => {
+  const run = (next: string) => new Map([["1:turns", writes(called("overdue.list", { rentals: [], next }))]]);
+  const [one, other] = ["x", "y"].map((letter) => letter.repeat(60));
+  const ran = new Map([
+    [postgres, run(String(one))],
+    [mariadb, run(String(other))],
+  ]);
+  const { found } = await compareFile("a.test.ts", ran, async (place) => ran.get(place) ?? new Map());
+  assert.deepEqual(
+    found.map(({ answers }) => answers?.map(({ answer }) => answer)),
+    [
+      [
+        { next: one, rentals: [] },
+        { next: other, rentals: [] },
+      ],
     ],
   );
 });

@@ -77,17 +77,14 @@ export function callerFor({ fetch, origin }: Reached, asks: Asks, heard: Hear): 
   };
 }
 
-/** Bytes would be one entry for each of them. */
-const shownBody = (body: unknown) =>
-  body instanceof ArrayBuffer || ArrayBuffer.isView(body)
-    ? {
-        bytes: Buffer.from(
-          body instanceof ArrayBuffer
-            ? new Uint8Array(body)
-            : new Uint8Array(body.buffer, body.byteOffset, body.byteLength),
-        ).toString("base64"),
-      }
-    : body;
+/** Bytes as the text that they are, so that a secret in them is found and hidden like every other one. */
+function shownBody(body: unknown): unknown {
+  if (body instanceof ArrayBuffer) {
+    return textOrBytes(Buffer.from(body));
+  }
+  return ArrayBuffer.isView(body) ? textOrBytes(Buffer.from(body.buffer, body.byteOffset, body.byteLength)) : body;
+}
+const textOrBytes = (bytes: Buffer) => (isUtf8(bytes) ? bytes.toString() : { bytes: bytes.toString("base64") });
 
 /** Taken before the test has the answer, so it does not matter whether the test reads it. */
 async function copyOf(answer: Response): Promise<unknown> {
@@ -103,11 +100,8 @@ async function copyOf(answer: Response): Promise<unknown> {
 }
 
 function bodyIn(bytes: Buffer, type: string): unknown {
-  if (!isUtf8(bytes)) {
-    return { bytes: bytes.toString("base64") };
-  }
-  const text = bytes.toString();
-  if (!/^application\/(?:[\w.-]+\+)?json\b/i.test(type)) {
+  const text = textOrBytes(bytes);
+  if (typeof text !== "string" || !/^application\/(?:[\w.-]+\+)?json\b/i.test(type)) {
     return text;
   }
   try {
