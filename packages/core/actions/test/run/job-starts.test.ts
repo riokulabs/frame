@@ -100,6 +100,15 @@ test("(S) a job hands on who caused it, and never its role, and what needs someb
   assert.throws(() => plugin.later(other.definition, {}), { code: "action.write_not_allowed" });
 });
 
+test("work at fixed times starts by itself, so nobody else starts it", () => {
+  const sweep = { ...knownJob("note.nightly", {}, { runsAs: "robot" }), schedule: {} };
+  const app = reading({}, { jobs: [...jobs, sweep] });
+  assert.throws(() => app.later(sweep.definition, {}), {
+    code: "job.unknown",
+    message: /starts by itself at its times/u,
+  });
+});
+
 test("(S) an ID is looked up with the rights of the job at its end, and one that is hidden keeps everything back", async () => {
   const principalsOf = async (_: unknown, asker: { readonly kind: string }) =>
     asker.kind === "system"

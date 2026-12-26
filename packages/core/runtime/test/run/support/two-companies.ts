@@ -14,6 +14,7 @@ import {
   type Session,
   tokenKeysOf,
 } from "@unpublished/database";
+import { scheduleTimes } from "@unpublished/jobs";
 import { partsOn, tablesFor } from "../../../src/open/open.ts";
 import { prepareApp } from "../../../src/prepare/prepare.ts";
 import { restPlugin } from "../../support/app-with-rest.ts";
@@ -169,7 +170,7 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
   const directory = await openDirectory({ ...setup, name: controlName, max: 1 });
   atEnd(t, () => directory.close());
   const create = async (company: string) => {
-    const outcome = await createWorkspace(directory, database, company);
+    const outcome = await createWorkspace(directory, database, company, scheduleTimes);
     assert.ok(outcome.ok, JSON.stringify(outcome));
     return outcome.workspace.id;
   };

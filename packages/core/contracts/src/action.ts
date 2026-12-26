@@ -82,7 +82,8 @@ export type ActionCodeName =
   | "action.write_not_allowed"
   | "action.forbidden_call"
   | "action.invalid_event"
-  | "job.unknown";
+  | "job.unknown"
+  | "job.invalid_schedule";
 
 export interface ActionProblem {
   readonly code: ActionCodeName;

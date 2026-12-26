@@ -36,7 +36,7 @@ export interface Directory {
    * The one workspace of this database with its local row, both or neither. `elsewhere`: there are local rows, but the list
    * does not have this name, so nothing was added (rule 10).
    */
-  addOnly(row: Pick<DirectoryRow, "id" | "name">, times?: ScheduleTimes): Promise<"added" | "there" | "elsewhere">;
+  addOnly(row: Pick<DirectoryRow, "id" | "name">, times: ScheduleTimes): Promise<"added" | "there" | "elsewhere">;
   activate(id: string): Promise<void>;
   close(): Promise<void>;
 }
@@ -160,9 +160,7 @@ export async function openDirectory(options: DatabaseOptions): Promise<Directory
               }
             }
             await send(statements.addLocal, [id, state, epoch]);
-            if (times !== undefined) {
-              await addRowsOf(tableOf(engine, query, work), id, times);
-            }
+            await addRowsOf(tableOf(engine, query, work), id, times);
           });
           return "added";
         } catch (error) {

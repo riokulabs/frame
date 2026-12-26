@@ -9,9 +9,9 @@ import {
   jobInputChecker,
   type Runner,
 } from "@unpublished/actions";
-import { type AppServices, type Rounds, roundingBy } from "@unpublished/contracts";
+import { type AppServices, type Json, type Rounds, roundingBy } from "@unpublished/contracts";
 import { type BearersIn, DataError, secretCounts } from "@unpublished/data";
-import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
+import { type Due, dueIn, jobStoreOf, scheduleStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
 import { type LinkSettings, linksFor } from "@unpublished/http";
 import {
   type EndedTry,
@@ -31,6 +31,7 @@ import { namingWrites } from "./only-reads.ts";
 import type { ServedDatabase } from "./open.ts";
 import { inRequest, type NotAwaited, nameRequest } from "./request-context.ts";
 import { type RequestRecords, readingAs, recordsOn } from "./routes.ts";
+import { scheduleWork } from "./schedules.ts";
 
 /** Who hears what goes wrong with jobs. */
 export interface JobReporter {
@@ -97,6 +98,7 @@ export function workerOf(
     store: jobStoreOf(open.database),
     places: app.app.core.get<number>("jobPlaces"),
     jobs: app.jobs,
+    ...(open.ownPlan && { schedules: scheduleWork(app, { database: open.database, ...open.ownPlan }) }),
     run,
     onFailedTry: ({ error, ...failed }) =>
       reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
@@ -114,6 +116,16 @@ function runJobWith(
 ) {
   const records = recordsOn(app, open);
   const checkInput = jobInputChecker(app.jobs);
+  /** The input of work at fixed times is only for which times it stands. A job from before can have its name, and another input. */
+  const readInput = ({ name, schedule }: AppJob, input: Json) => {
+    const due = schedule && dueIn(input);
+    const saved = schedule === undefined ? input : {};
+    const checked = checkInput(name, saved);
+    if (!checked.ok || (schedule !== undefined && due === undefined)) {
+      throw new JobEnded("input.invalid", "The job was saved with another input than this release has for it.");
+    }
+    return { saved, values: checked.values, due };
+  };
   const runReading = readingJobs(app, services);
   return async (taken: TakenJob, signal: AbortSignal, begins: () => void): Promise<SaveEnd | undefined> => {
     const { name, workspaceId, id } = taken;
@@ -128,33 +140,49 @@ function runJobWith(
     const bearers = asker === undefined ? ofRole(role) : ofAsker(own.bearersOf, asker, taken.secret);
     // Before any code of the job runs. Without a connection, this is no try yet.
     await own.database.read(workspaceId, bearers);
-    const checked = checkInput(name, taken.input);
-    if (!checked.ok) {
-      throw new JobEnded("input.invalid", "The job was saved with another input than this release has for it.");
-    }
+    const { saved, values, due } = readInput(known, taken.input);
     const linkTo = await linksOf(open, links, workspaceId);
     await open.clock.ready();
-    const about = { workspace: workspaceId, linkTo, job: Object.freeze({ id, try: taken.try, signal, giveUp }) };
+    const job = Object.freeze({ id, try: taken.try, signal, giveUp });
     signal.throwIfAborted(); // The try is over already, so none of its code runs.
     const by = asker === undefined ? ofSystem(role) : withSecret(asker, taken.secret);
     const running = runningOf(taken, known);
+    // Last of all: from now on its code has begun, so what comes due is left out.
+    const givenWith = await givenTo(open, taken, due);
+    const about = { workspace: workspaceId, linkTo, job };
     if (known.writes === undefined) {
       const now = open.clock.now().toISOString();
       const code = runReading(known, { workspaceId, bearers, asker }, own);
       const starts = runner.startsOf({ ...running, workspaceId, name, owner: known.owner, asker: asker ?? by });
       begins();
-      return withStarts(starts, () => code({ ...about, input: checked.values, now, later: starts.later }, signal));
+      return withStarts(starts, () => code({ ...about, ...givenWith(values), now, later: starts.later }, signal));
     }
     const before = own.beforehand(own.store, { workspaceId, asker: by });
     await triedAgainIfHidden(
-      runChangeOfJob(runner, { taken, running, asker: by, before, begins }, (ctx, input) => {
-        const { data, use, run, emit, later, newId, settings, now, round, divide } = ctx;
-        const given = { ...about, input, data, use, run, emit, later, newId, settings, now, round, divide };
-        return known.run(Object.freeze(given) as never);
-      }),
+      runChangeOfJob(
+        runner,
+        { taken: { ...taken, input: saved }, running, asker: by, before, begins },
+        (ctx, input) => {
+          const { data, use, run, emit, later, newId, settings, now, round, divide } = ctx;
+          const own = { data, use, run, emit, later, newId, settings, now, round, divide };
+          return known.run(Object.freeze({ ...about, ...givenWith(input), ...own }) as never);
+        },
+      ),
     );
     return undefined; // Its end was part of the change.
   };
+}
+
+/**
+ * The input of a job, or for which times a run of work at fixed times stands. The row of the schedule says that, or the row of
+ * the job, if it is not the last run any more.
+ */
+async function givenTo({ database }: ServedDatabase, { workspaceId, name, id }: TakenJob, own: Due | undefined) {
+  if (own === undefined) {
+    return (input: unknown) => ({ input });
+  }
+  const due = (await scheduleStoreOf(database).begin({ workspaceId, name, id })) ?? own;
+  return () => ({ due: Object.freeze(due) });
 }
 
 /** Gives what it has started, once its code is done. After that, and after an error, it can start nothing more. */

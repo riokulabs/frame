@@ -71,6 +71,7 @@ async function run(app: string, start: Start) {
   const child = spawn(process.execPath, ["--input-type=module", "--eval", script, app], {
     cwd: import.meta.dirname, // From here, the name of the package is found.
     env: {
+      APP__CORE__JOB_PLACES: "0", // What the worker asks has tests of its own, and would come at any time here.
       ...{ ...process.env, ...environment },
       ...{ APP__CORE__DATABASE_ENGINE: engine, APP__CORE__DATABASE_HOST: "127.0.0.1", APP__CORE__DATABASE_NAME: name },
       ...{ APP__CORE__DATABASE_PORT: String(port), APP__CORE__DATABASE_USER: server.user },
@@ -108,7 +109,13 @@ test(`${engine}: RFC 20 rule 45: the database is open until the last plugin has 
   assert.deepEqual(seen, { opened: 2, open: 0, goodbyes: 2 }); // One of them makes the workspace.
   // It says that it uses this release, takes old rows away, makes the workspace, and withdraws its own row at the end.
   assert.deepEqual(changes(), [
-    ...["INSERT INTO sys_process", "DELETE FROM sys_process", "INSERT INTO sys_directory", "INSERT INTO sys_workspace"],
+    ...[
+      "INSERT INTO sys_process",
+      "DELETE FROM sys_process",
+      "INSERT INTO sys_directory",
+      "INSERT INTO sys_workspace",
+      "INSERT INTO sys_plan_now",
+    ],
     "DELETE FROM sys_process",
   ]);
 });

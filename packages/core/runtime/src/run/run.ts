@@ -23,6 +23,7 @@ export {
 export { type OpenApp, openApp } from "./opened-app.ts";
 export { runningInWords } from "./report.ts";
 export type { LogTarget } from "./reporter.ts";
+export { nextRuns } from "./schedules.ts";
 
 export interface RunOptions {
   /** For whoever knows more about the way out of a problem before the start, such as the command that comes next. */

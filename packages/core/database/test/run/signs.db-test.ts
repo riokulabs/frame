@@ -184,6 +184,28 @@ for (const engine of engines) {
     await signs.stop();
   });
 
+  test(`${engine}: (S) how long a process was there counts between its signs, and begins anew after an outage`, async (t) => {
+    const { proxy, database, options } = await running(t, engine);
+    const signs = startSigns(database, options, { ...often, everyMs: 100 });
+    const is = (fits: (ms: number) => boolean) => () => fits(signs.steadyMs);
+    await until(
+      is((ms) => ms > 500),
+      "It did not count.",
+    );
+    proxy.plan({ at: /sys_process/, does: "cut" });
+    await until(
+      is((ms) => ms === 0),
+      "It still says that it was there all the time.",
+    );
+    proxy.plan(undefined);
+    await until(
+      is((ms) => ms > 0),
+      "It does not count again.",
+    );
+    assert.ok(signs.steadyMs < 400, `${signs.steadyMs}`);
+    await signs.stop();
+  });
+
   test(`${engine}: after a long outage, a call waits no longer than for a connection, and then works again`, async (t) => {
     const { proxy, database, options } = await running(t, engine);
     const signs = startSigns(database, options, {

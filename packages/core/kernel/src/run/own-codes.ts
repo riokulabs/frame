@@ -52,6 +52,7 @@ const codes: Record<OwnCode, true> = {
   "app.uncaught_error": true,
   "input.invalid": true,
   "job.needs_role": true,
+  "job.invalid_schedule": true,
   "job.unknown": true,
   "plugin.address_taken": true,
   "plugin.circular_need": true,

@@ -1,9 +1,9 @@
 // `load` gives many routes the same record before their code, with the rights of that code, and it only reads.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, kim, started, tom } from "../support/app-with-rest.ts";
+import { untilQuiet } from "../support/until-quiet.ts";
 
 const files = {
   "schema/project.json": {
@@ -101,14 +101,6 @@ async function company(t: TestContext) {
   return { ...app, make, notes };
 }
 
-/** The end of a transaction goes out after the answer, and would count for the next request. */
-async function untilQuiet(statements: () => number): Promise<void> {
-  for (let seen = -1; seen !== statements(); ) {
-    seen = statements();
-    await pause(50);
-  }
-}
-
 test("(S) a load finds what the code of its route may see, a hidden record is as one that is not there, and it asks once", async (t) => {
   const { send, make, link, statements } = await company(t);
   const harbor = await make("Harbor", { note: "7" });
@@ -128,11 +120,9 @@ test("(S) a load finds what the code of its route may see, a hidden record is as
   const fewest = async (path: string) => {
     const taken: number[] = [];
     for (let time = 0; time < 5; time += 1) {
-      await untilQuiet(statements);
-      const before = statements();
+      const before = await untilQuiet(statements);
       assert.equal((await get(ana, path)).status, 200);
-      await untilQuiet(statements);
-      taken.push(statements() - before);
+      taken.push((await untilQuiet(statements)) - before);
     }
     return Math.min(...taken); // The app has something of its own to ask now and then.
   };

@@ -1,6 +1,6 @@
 // The one workspace of an app that has a single customer: there from the first start (RFC 35 rules 6, 8 and 10).
 import { randomUUIDv7 } from "node:crypto";
-import type { Directory } from "@unpublished/database";
+import type { Directory, ScheduleTimes } from "@unpublished/database";
 import { defaultName, type FinderOptions, UnknownPlacementError } from "./find.ts";
 
 export class ListElsewhereError extends Error {
@@ -22,6 +22,7 @@ export class ListElsewhereError extends Error {
 export async function makeDefaultWorkspace(
   directory: Pick<Directory, "find" | "addOnly">,
   workspaces: FinderOptions["workspaces"],
+  times: ScheduleTimes,
 ): Promise<string | undefined> {
   if (workspaces === "many") {
     return undefined;
@@ -34,10 +35,10 @@ export async function makeDefaultWorkspace(
     return before.id;
   }
   const id = randomUUIDv7();
-  const outcome = await directory.addOnly({ id, name: defaultName });
+  const outcome = await directory.addOnly({ id, name: defaultName }, times);
   if (outcome === "elsewhere") {
     throw new ListElsewhereError();
   }
   // `there`: another process was faster, and this asks for its ID.
-  return outcome === "added" ? id : makeDefaultWorkspace(directory, workspaces);
+  return outcome === "added" ? id : makeDefaultWorkspace(directory, workspaces, times);
 }

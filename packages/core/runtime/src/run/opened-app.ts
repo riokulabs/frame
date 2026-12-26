@@ -5,8 +5,17 @@ import type { Runner } from "@unpublished/actions";
 import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
 import { makeTokenStore, TokenKeyRing, type TokenStore } from "@unpublished/data";
-import { type Database, jobStoreOf, keyOf, newIdAt, openDatabase, tokenKeysOf } from "@unpublished/database";
-import { runDueJobs, type UnfinishedJob } from "@unpublished/jobs";
+import {
+  addLocalRow,
+  type Database,
+  jobStoreOf,
+  keyOf,
+  newIdAt,
+  openDatabase,
+  scheduleStoreOf,
+  tokenKeysOf,
+} from "@unpublished/database";
+import { runDueJobs, scheduleTimes, type UnfinishedJob } from "@unpublished/jobs";
 import { routeKind, signedHeaders } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import {
@@ -25,11 +34,14 @@ import type { AppClock } from "./open.ts";
 import { type FailedCode, whoseCode } from "./reporter.ts";
 import { outsideRequests } from "./request-context.ts";
 import { signingKeyOf } from "./routes.ts";
+import { planOf, runsOf } from "./schedules.ts";
 import { type AppServer, type ServerReporter, serve } from "./serve.ts";
 
 export interface OpenApp {
   /** Routes are not here: `fetch` calls them at their address. */
   readonly runner: Pick<Runner, "runAction" | "dryRun">;
+  /** The company has its work at fixed times from now on. Call it before anything else happens there. */
+  addWorkspace(workspaceId: string): Promise<void>;
   /**
    * Gives the ID of the new member, for a test. A role that the app does not have is a `MemberError` that names it, and
    * then there is no member.
@@ -101,6 +113,7 @@ function closing(
 ): OpenApp {
   const { now, newIds, principalsOf } = options;
   const addresses = addressesOf(app, database, rest, options);
+  const atTimes = workAtTimes(app, database, options);
   const running = new Set<Promise<unknown>>();
   let closed: Promise<void> | undefined;
   async function run<T>(begin: () => Promise<T>): Promise<T> {
@@ -125,6 +138,7 @@ function closing(
       runAction: (request) => run(() => runner.runAction(request)),
       dryRun: (request) => run(() => runner.dryRun(request)),
     }),
+    addWorkspace: (workspaceId) => run(() => atTimes.addWorkspace(workspaceId)),
     // Whoever calls this chooses neither the ID nor the time: only the options of `openApp` do.
     addMember: (workspaceId, { roles, name }) =>
       run(async () => {
@@ -147,12 +161,39 @@ function closing(
         return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC" });
       }),
     fetch: (request, by) => run(() => addresses.fetch(request, by)),
-    settle: (limitMs) => run(() => addresses.settle(limitMs)),
+    settle: (limitMs) =>
+      run(async () => {
+        await atTimes.makeRuns();
+        return addresses.settle(limitMs);
+      }),
     close() {
       closed ??= closeAll();
       return closed;
     },
   });
+}
+
+/** By the clock of the test. Nothing at all happens in an app without work at fixed times. */
+function workAtTimes(app: PreparedApp, database: Database, { now, newIds }: OpenOptions) {
+  const plan = planOf(app, "test");
+  const hasAny = plan.schedules.length > 0;
+  const store = scheduleStoreOf(database, now);
+  const runs = runsOf(app, plan, newIds && ((workspaceId) => newIds(workspaceId)()));
+  let decided: Promise<unknown> | undefined;
+  return {
+    async addWorkspace(workspaceId: string): Promise<void> {
+      if (hasAny) {
+        decided ??= store.decide(plan, 0).then(() => store.fill(plan, scheduleTimes));
+        await decided;
+        await addLocalRow(database, workspaceId, scheduleTimes, now);
+      }
+    },
+    async makeRuns(): Promise<void> {
+      for (let isMore = hasAny; isMore; ) {
+        ({ isMore } = await store.makeRuns(runs));
+      }
+    },
+  };
 }
 
 const randomIds = () => () => newIdAt(new Date());

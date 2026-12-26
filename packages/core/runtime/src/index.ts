@@ -1,5 +1,6 @@
 // Wires the core packages together for each role.
 
+export { scheduleTimes } from "@unpublished/jobs";
 export { describedOf } from "./api/api.ts";
 export {
   type About,
@@ -34,6 +35,7 @@ export {
   createApp,
   type Follows,
   type LogTarget,
+  nextRuns,
   type OpenApp,
   openApp,
   type RequestFrom,

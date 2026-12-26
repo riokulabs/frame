@@ -181,7 +181,12 @@ export type { Described, DescribedCollection, DescribedField, DescribedRoute, De
 export type { EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "./edge.ts";
 export { fixOf } from "./fix-of.ts";
 export {
+  type DueTimes,
   type Duration,
+  type EveryCode,
+  type EveryDefinition,
+  type EveryInput,
+  every,
   type Follow,
   type FollowInput,
   type JobCode,

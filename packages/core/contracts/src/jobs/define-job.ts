@@ -87,6 +87,8 @@ export interface JobCode<I extends Shapes, R extends Rounds = NoRounds, W extend
 export interface JobDefinition<I extends Shapes = Shapes> extends Omit<JobCode<I, Rounds, readonly string[]>, "run"> {
   readonly kind: "job";
   readonly name: string;
+  /** Only work at fixed times has some, and that starts by itself. So `later` does not take it. */
+  readonly times?: never;
   run(given: never): unknown;
 }
 

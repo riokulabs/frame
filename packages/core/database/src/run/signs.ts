@@ -30,6 +30,11 @@ export interface SignsOfLife {
    * that no call reaches the database until `stop`. A process that gave no sign for a minute asks before its next call.
    */
   checkRelease(onTooOld: (problem: MigrationProblem) => void): void;
+  /**
+   * For so long this process gave its signs without a gap, up to the last one. 0 after a gap: then it cannot say of another
+   * process that it is gone, because in an outage of the database nobody gives a sign.
+   */
+  readonly steadyMs: number;
   /** Waits for the sign that is on its way, so that none comes after `withdraw`. */
   stop(): Promise<void>;
 }
@@ -81,6 +86,8 @@ class Signs implements SignsOfLife {
   readonly #limits: SignLimits;
   readonly #timer: NodeJS.Timeout;
   #sinceSign = new Elapsed();
+  /** The first and the last sign without a gap between them, by a counter that nobody can set. */
+  #steady = { from: performance.now(), to: performance.now() };
   #sinceFailure: Elapsed | undefined;
   #running: Promise<void> | undefined;
   #onTooOld: ((problem: MigrationProblem) => void) | undefined;
@@ -110,6 +117,15 @@ class Signs implements SignsOfLife {
     };
     this.#pool.checkBeforeUse(check);
     this.#control?.checkBeforeUse(check);
+  }
+
+  get steadyMs(): number {
+    return this.#hasGap ? 0 : this.#steady.to - this.#steady.from;
+  }
+
+  /** Two signs in a row are missing. */
+  get #hasGap(): boolean {
+    return this.#sinceSign.milliseconds > 2 * this.#limits.everyMs;
   }
 
   async stop(): Promise<void> {
@@ -143,6 +159,8 @@ class Signs implements SignsOfLife {
         this.#isTooOld = true;
         this.#onTooOld?.(problem);
       }
+      const now = performance.now();
+      this.#steady = { from: this.#hasGap ? now : this.#steady.from, to: now };
       this.#sinceSign = began;
       this.#sinceFailure = undefined;
       await clock?.renew().catch(() => {}); // Then the last answer goes on.

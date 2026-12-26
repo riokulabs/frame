@@ -15,6 +15,7 @@ test("RFC 20 rule 50: `sdk` gives these values, each the same as in contracts", 
     ...["signature", "signed", "standardWebhooks", "stripe", "unchecked"],
     ...[
       "around",
+      "every",
       "extend",
       "html",
       "job",
