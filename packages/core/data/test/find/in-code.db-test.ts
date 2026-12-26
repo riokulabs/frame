@@ -1,6 +1,6 @@
 // What the code of an action finds, with its own rights (RFC 27 rules 46 to 50).
 import assert from "node:assert/strict";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import type { Principal } from "@unpublished/access";
 import {
   all,
@@ -22,7 +22,7 @@ import {
   today,
 } from "@unpublished/contracts";
 import { stored } from "@unpublished/database";
-// Both from the source: a mark is made with a key of the module, and the built package would be another one.
+// From the source: a mark is made with a key of the module, and the built package would be another one.
 import { remove } from "../../src/delete/delete.ts";
 import { giveOut } from "../../src/give-out/give-out.ts";
 import { restore } from "../../src/restore/restore.ts";
@@ -31,14 +31,13 @@ import { makeRecordStore } from "../../src/run/run.ts";
 import { savesOf } from "../../src/save/save.ts";
 import { begun, idOf as idIn, model as saved } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
+import { coding } from "./support/coding.ts";
 import {
-  accessFor,
   acme,
   ana,
   app,
   birch,
   collection,
-  desk,
   free,
   idOf,
   member,
@@ -53,27 +52,6 @@ const certain = { certain: true };
 const denied = { code: "access.denied" };
 const fields = ["title", "team", "secret", "customer"];
 const system = (...roles: string[]): Principal => ({ kind: "system", roles });
-
-/** `asCode` runs code with these bearers, each time in a transaction of its own. */
-async function coding(t: TestContext, roles: Parameters<typeof desk>[1], own = model) {
-  const { database, tables, saveIn } = await desk(t, roles, { foreignKeys: false, model: own });
-  const options = { model: own, tables, access: accessFor(roles, own), catalog: [] };
-  const head = {
-    ...{ id: idOf(900), now: "2026-12-23T10:00:00.000Z", newId: () => idOf(901), action: "ticket.look" },
-    ...({ cause: "request", caller: "member:1" } as const),
-  };
-  const asCode = <T>(bearers: readonly Principal[], work: (data: DataAccess) => Promise<T>) =>
-    database.transaction(acme, (session) => {
-      const by = { kind: "member", member: ana } as const;
-      return work(
-        savesOf(options, { remove, restore, giveOut, historyOf })(session, head).part(
-          { name: "ticket.look", by },
-          bearers,
-        ).data,
-      );
-    });
-  return { database, options, saveIn, asCode, read: makeRecordStore(database, options).read };
-}
 
 test(`${engine}: rule 48: an action finds what it has just made and changed`, async (t) => {
   const { database, tables } = await databaseFor(t, saved);

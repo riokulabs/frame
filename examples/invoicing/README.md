@@ -21,8 +21,11 @@ A small service that somebody sells to many companies. Each company has customer
 | `routes/exports.ts`                    | A file, and one rule for everything below `/exports/`                                                                                                         | A controller with `StreamableFile`, a guard and a throttler                                 |
 | `services/pricing.ts`                  | Code that several routes use                                                                                                                                  | A provider                                                                                  |
 | `services/payment-pages.ts`            | A client that is made once for the whole app, with its secret                                                                                                 | A provider with `useFactory` and the config module                                          |
+| `routes/history.ts`                    | Who did what to an invoice. The framework writes it with each change                                                                                          | An audit table, and code in each service that fills it                                      |
+| `services/letters.ts`                  | What two jobs have in common: a letter to the customer of an invoice                                                                                          | A provider                                                                                  |
 | `services/mailing.ts`                  | A program of somebody else that the app calls                                                                                                                 | A provider with `HttpService`                                                               |
-| `jobs/remind.ts`                       | Work that happens later, and again after an error                                                                                                             | A processor of BullMQ, with Redis                                                           |
+| `jobs/receipt.ts`                      | A letter after each payment. The event and the job are saved together                                                                                         | An event emitter, an outbox so that nothing is lost, and a processor of BullMQ, with Redis  |
+| `jobs/remind.ts`                       | Work at a fixed time, in each company. The invoice remembers its reminder, so there is one                                                                    | `@Cron`, a lock so that one server does it, a processor, and a query with the company in it |
 | `jobs/bill-later.ts`                   | Work that happens later and changes records: saved once, with the end of the job                                                                              | A processor of BullMQ, a transaction, and a table that says what was done already           |
 | `migrations/`                          | How the tables change. A command writes them                                                                                                                  | Migrations of the ORM                                                                       |
 | `tests/*.test.ts`                      | Tests on a real database. A member of a test calls an address, with `ana.get("/…")`                                                                           | The testing module, with Supertest                                                          |
@@ -37,6 +40,8 @@ Words that you meet in these files:
 - A **state** is a status that changes only in the steps of its `transitions`. An invoice goes from `draft` to `open` to `paid`, and never back.
 - **`writes`** says what a route changes. With it, nobody may call the route until a role allows its `action`.
 - **`writes` in a job** says the same. What it changes and its own end are saved together, so it happens once. A call to another server is not part of that and can happen again, so a job with `writes` makes none: write two jobs.
+- **`on`** says which job follows an event, such as `invoice.paid`. The step `pay` in `schema/invoice.json` gives the event its name.
+- **`every`** is a job at fixed times, such as each day at 8 in UTC. It runs once for each company, with any number of servers.
 - **`runsAs`** names a role whose rights the code has while it runs, in place of the caller's. No person can send an invoice past the route, because only the role `billing` may take that step.
 - **`once`** gives the ID of a message. A second one with the same ID changes nothing.
 - **`personal`** stands at each field in `schema/`. It says whether the field holds data about a person, such as a name or an address.
@@ -121,6 +126,45 @@ curl --silent --cookie .env.ana "$APP/projects/$PROJECT/summary"
 ```json
 { "name": "Harbor", "minutes": "0", "unpaid": 0, "total": [] }
 ```
+
+## See what it does by itself
+
+Ana writes an invoice that was due long ago, and sends it:
+
+```sh
+INVOICE=$(new invoices "{ \"project\": \"$PROJECT\", \"total\": { \"amount\": \"120.00\", \"currency\": \"EUR\" }, \"due\": \"2026-02-01\" }")
+curl --silent --cookie .env.ana --header "Origin: $APP" --request POST "$APP/invoices/$INVOICE/send"
+```
+
+Tomorrow at 8 in UTC, the customer would get a reminder. This shows when that is, and how the last run went:
+
+```sh
+npx fw-dev jobs --schedules
+```
+
+Now somebody pays. Stripe would tell the app, and signs what it says. Here you do both:
+
+```sh
+SECRET=$(sed -n 's/^STRIPE_SECRET=//p' .env)
+BODY="{ \"id\": \"evt_1\", \"type\": \"invoice.paid\", \"data\": { \"object\": { \"metadata\": { \"invoice\": \"$INVOICE\" } } } }"
+TIME=$(date +%s)
+SIGNATURE=$(printf '%s' "$TIME.$BODY" | openssl dgst -sha256 -hmac "$SECRET" | sed 's/.* //')
+curl --silent --cookie .env.ana --header "Stripe-Signature: t=$TIME,v1=$SIGNATURE" --json "$BODY" "$APP/webhooks/stripe"
+```
+
+The history says who did what. Nobody of the company has paid, so there it is the system:
+
+```sh
+curl --silent --cookie .env.ana "$APP/invoices/$INVOICE/history"
+```
+
+The receipt cannot go out, because the company that sends our mail does not exist. The app says so where it runs, and tries it again, with longer and longer pauses. After ten tries the job has failed for good, and stands in this list:
+
+```sh
+npx fw-dev jobs
+```
+
+Once the cause is repaired, `npx fw-dev jobs retry` and the ID start it again, or `npx fw-dev jobs retry --name=invoice.sendReceipt` all of them.
 
 ## Change it
 

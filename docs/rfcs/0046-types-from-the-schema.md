@@ -67,10 +67,10 @@ await ctx.data.ticket.update(id, { subjekt: "Printer on fire" }, { version });
 
 ### Fields
 
-15. In place of `unknown`, a collection has an `Entry` with four parts: `record`, what `get` gives; `create` and `update`, what these two take; and `numbers`, the names that `add` takes. A collection whose entry is `unknown` works as after the first step.
+15. In place of `unknown`, a collection has an `Entry` with these parts: `record`, what `get` gives; `create` and `update`, what these two take; `numbers`, the names that `add` takes; and `links`, where its relations lead (rule 18). A collection whose entry is `unknown` works as after the first step.
 16. The type of a value is that of `Kinds` for the type of the field. An `enum` has its options and a `state` its states, each as one text. A relation to one record is `string | Unavailable` in all three parts, because `get` gives `{ "unavailable": true }` for one that the code may not see, and `update` takes that back (RFC 24 rule 57). A relation to several is `readonly string[]`: hidden ones are left out there, and `moreHidden` names the field ([RFC 67](./0067-fields-with-several-links.md)). In `update` it can also be an object with `add`, `remove` or both (RFC 14 rule 71). In `create` and `update`, a `decimal` can also be a `Decimal`, and a `money` a `Money` (RFC 24 rule 23). A `file` is `unknown` in `record` and missing in the other parts, until files have a design.
 17. In `record`, each field of the schema is there, and what every record has (RFC 22 rule 9): `id`, `version`, `createdAt`, `createdBy`, `updatedAt` and `updatedBy`. The two with a member can be `null`. A field of the schema can be `null` if it is not `required`, but not if it is a `state`, a `number` or a relation to several records. A field that the code may not read is there too, because reading it throws and never gives nothing (RFC 24). Two cases differ from the type while two releases run side by side, and the guide names both. A record from before a field became `required` can still have `null` there (RFC 24 rule 22). And a `state` can be one that only the newer release knows (RFC 24 rule 56).
-18. With `select`, `get` gives only what was named, with `id` and `version`. Any name in `record` can stand there. Another one does not compile.
+18. With `select`, `get` gives only what was named, with `id` and `version`. Any name in `record` can stand there. Another one does not compile. With `include`, `get` and `findOne` give in place of a relation the record behind it or `Unavailable`, and `null` if the field can be empty. So its fields can be read once the code has asked for `unavailable`. A name that is no relation does not compile. For that, `links` says of each relation of RFC 21 rule 3 where it leads: the name of the collection, or a list with this name if there can be several records. A file that was written before has no `links`. Then any name can stand in `include`, and what comes back for it is `unknown`.
 19. In `create`, a field is needed if it is `required` and has no default. Every other one can be left out, and be `null` if it is not `required`. `id` can be given too (RFC 24 rule 26). In `update`, each can be left out. A `state`, a `number` and the rest of what every record has are in neither.
 20. `numbers` has the fields of the types `integer`, `bigint` and `decimal` (RFC 24 rule 24). If there are none, it is `never`, and then `add` takes no value at all. Its type has to say so: made from `never` alone, it would be an object that allows every name.
 21. For an append-only collection, `update` and `numbers` are `never`. For `core.member`, `create` is `never` as well, and `record` has its `name` (RFC 50).
@@ -91,6 +91,7 @@ export interface Entry {
   readonly create: object;
   readonly update: object;
   readonly numbers: string;
+  readonly links?: object;
 }
 export interface Unavailable {
   readonly unavailable: true;
@@ -172,3 +173,4 @@ Not tried: a collection from a real plugin, reading 500 schema files, and an edi
 
 - 2026-12-23, by RFC 50, rule 21: `core.member` has a field.
 - 2026-12-24, "Not decided here": the commands that write the types are in RFC 26 rules 51 and 52.
+- 2026-12-26, by RFC 27, rules 15 and 18: `links`, and what `include` gives. `findOne` has the types of the fields too.

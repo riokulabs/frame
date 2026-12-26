@@ -32,6 +32,8 @@ test(`${engine}: S-049.3: a deleted record is gone for the same action, and an e
   const deleting = async (data: DataAccess) => {
     await assert.rejects(data("ticket").delete(ticket, { version: 9 }), conflict);
     await data("ticket").update(ticket, { title: "b" }, { version: 1 });
+    const { ticket: changed } = await data("task").get(task, { include: { ticket: { select: ["title"] } } });
+    assert.deepEqual(changed, { id: ticket, version: 2, title: "b" });
     await data("task").update(task, { title: "b" }, { version: 1 });
     // The version after its own change fits.
     await data("ticket").delete(ticket, { version: 2 });
@@ -75,6 +77,7 @@ const readings: Readonly<Record<string, Reading>> = {
   findOne: (data) => data("ticket").findOne({ title: "a" }),
   each: (data) => everyOne(data),
   include: (data) => data("task").find({ include: { ticket: {} } }),
+  "get with include": (data, id) => data("task").get(idOf(1000 + Number(id.slice(-12))), { include: { ticket: true } }),
 };
 
 test(`${engine}: (S) S-049.3: a record that somebody else changed after the action read it stays`, async (t) => {

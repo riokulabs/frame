@@ -1,5 +1,6 @@
 // Every record that fits, one after another: `for await (const invoice of data.invoice.each({ ... }))` (RFC 27).
 import type { FindOptions } from "../data-access.ts";
+import type { InCode } from "../include.ts";
 import type { FoundRecord, Page, Question } from "./question.ts";
 
 /** What `each` decides by itself. */
@@ -7,9 +8,14 @@ const ownNames = ["limit", "after", "offset", "count"] as const;
 /** The most that one question can give. */
 const atOnce = 200;
 
-export type EachQuestion = Omit<Question, "from" | (typeof ownNames)[number]>;
+export type EachQuestion = Omit<Question, "from" | "include" | (typeof ownNames)[number]> & {
+  readonly include?: InCode;
+};
 export type Each = (question: EachQuestion, options?: FindOptions) => AsyncIterable<FoundRecord>;
-type Find = (question: Omit<Question, "from">, options?: FindOptions) => Promise<Page>;
+type Find = (
+  question: Omit<Question, "from" | "include"> & { readonly include?: InCode },
+  options?: FindOptions,
+) => Promise<Page>;
 
 /**
  * Each page is a question of its own to `find`, so it has the same rights, the same time and the same connection as one

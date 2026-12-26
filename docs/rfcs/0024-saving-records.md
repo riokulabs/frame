@@ -261,11 +261,16 @@ export type Got = RecordValues & { readonly id: string; readonly version: number
 export interface ReadCollection {
   // Gives the fields that each bearer may read, or those of `select`. `data.not_found` if the record is not there for them.
   // To name another field throws `access.field_denied`, in `select` and when the code reads it.
-  get(id: string, options?: { readonly select?: readonly string[] }): Promise<Got>;
+  // `include` also gives what its relations lead to (RFC 27 rule 47).
+  get(id: string, options?: { readonly select?: readonly string[]; readonly include?: InCode }): Promise<Got>;
   // `find`, `findOne`, `exists` and `totals`: RFC 27
 }
 export interface Collection extends ReadCollection {
-  get(id: string, options?: { readonly select?: readonly string[]; readonly lock?: boolean }): Promise<Got>;
+  // `lock` is for the record itself, and not for what `include` brings along.
+  get(
+    id: string,
+    options?: { readonly select?: readonly string[]; readonly lock?: boolean; readonly include?: InCode },
+  ): Promise<Got>;
   create(values: RecordValues & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
   update(id: string, values: RecordValues, seen?: Seen): Promise<{ readonly version: number }>;
   add(
@@ -497,3 +502,4 @@ The marks were written before the first run:
 - 2026-12-24, by S-089, rule 34: the cause `sign_up`, and an entry without anybody who asked.
 - 2026-12-26, rule 14: what a transition in code needs, and who hears of a version that the code forgot. A provider heard `data.version_required` for a message, and could do nothing about it.
 - 2026-12-26, rule 61: a link in the input is looked up once. The second look came right after the first one, and could only notice what had changed in between (#1598).
+- 2026-12-26, by RFC 27, rule 47: `include` in `get`. A whole record that came with it is no link: `update` refuses it with `input.invalid` and the name of the field, and takes its `id`.

@@ -106,9 +106,10 @@ export function prepare(
   const place = { model, tables, access, bearers, readable: readableBy({ model, access }, bearers) };
   return {
     asked,
-    async list(whole: Session, mark?: LastRecord) {
+    /** With `ids`, only what fits among these records. */
+    async list(whole: Session, mark?: LastRecord, ids?: readonly string[]) {
       const session = whole.within(ms);
-      const found = await listOf(session, place, { ...asked, ...(mark && { mark }) });
+      const found = await listOf(session, place, { ...asked, ...(mark && { mark }) }, ids);
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
       return { ...found, ...(count && { count }) };
     },

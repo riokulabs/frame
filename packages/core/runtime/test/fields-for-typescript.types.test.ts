@@ -30,7 +30,10 @@ const stateOf = (collection: string, more: object = {}) => ({
 const odd = 'it\'s "odd" */ \n';
 const schema = {
   "app.config.json": { app: "helpdesk", plugins: [] },
-  ...collection("customer", [field("name", "string", { max: 100, required: true })]),
+  ...collection("customer", [
+    field("name", "string", { max: 100, required: true }),
+    { ...field("parent", "relation", { target: "customer" }), id: "fld_customer_parent" },
+  ]),
   ...collection("note", [field("text", "text"), field("size", "integer")], { mode: "append-only" }),
   ...collection("light", [stateOf("light")]),
   ...collection("ticket", [
@@ -65,8 +68,18 @@ const [tickets, customers, notes, lights, members] = [data.ticket, data.customer
 const ticket = await tickets.get("1");
 const some = await tickets.get("1", { select: ["subject", "createdAt"] });
 const good = { subject: "Printer", requester: "2" };
+const whole = await tickets.get("1", { include: { requester: { select: ["name"], include: { parent: true } } } });
+const { requester } = whole;
+const kim = await customers.findOne({ name: "Kim" }, { include: { "ticket.requester": { select: ["subject"], where: { kind: "bug" }, limit: 5 } } });
 `;
 const right = [
+  'if (!("unavailable" in requester)) { const { name, parent } = requester; name.length; if (parent !== null && !("unavailable" in parent)) [parent.name.length, parent.createdAt.length]; }',
+  "export const r4: [string, string | null] = [whole.subject, whole.body];",
+  'export const r5: [string | undefined, boolean | undefined] = [kim?.["ticket.requester"].records[0]?.subject, kim?.["ticket.requester"].more];',
+  'await tickets.get("1", { select: ["subject"], lock: true, include: { requester: {} } }).then(({ subject, requester }) => [subject.length, requester]);',
+  'await read.ticket.find({ where: { kind: "bug" }, include: { requester: true } });',
+  'for await (const { id } of customers.each({ include: { "ticket.requester": { sort: ["subject"] } } })) id.length;',
+  'await members.get("1", { select: [] }).then(({ id }) => id.length);',
   "export const r1: [string, string, string | null, number] = [ticket.id, ticket.createdAt, ticket.createdBy, ticket.version];",
   'export const r2: [string | null, "open" | "done", number, readonly string[]] = [ticket.body, ticket.status, ticket.serial, ticket.related];',
   "export const r3: [string, string, number, string] = [some.id, some.createdAt, some.version, some.subject];",
@@ -94,6 +107,22 @@ const right = [
 ];
 /** One mistake in each line. */
 const wrong = [
+  // What is hidden has to be asked for first, and the parent can be missing too.
+  "requester.name;",
+  'if (!("unavailable" in requester)) requester.parent.name;',
+  'if (!("unavailable" in requester)) requester.createdAt;',
+  'await tickets.get("1", { include: { subject: true } });',
+  'await tickets.get("1", { include: { requester: false } });',
+  'await tickets.get("1", { include: { requester: { select: ["subject"] } } });',
+  'await tickets.get("1", { include: { requester: { where: { name: "Kim" } } } });',
+  'await tickets.get("1", { include: { requester: { include: { requester: true } } } });',
+  'await customers.findOne({ name: "Kim" }, { include: { "ticket.requester": { where: { kind: "bugs" } } } });',
+  'await customers.findOne({ name: "Kim" }, { include: { "ticket.parent": true } });',
+  'await notes.get("1", { include: { text: true } });',
+  'await tickets.count({ kind: "bug" }, { include: { requester: true } });',
+  "await tickets.find({ include: { subject: true } });",
+  'await tickets.update("1", { requester });',
+  'kim?.["ticket.requester"].records[0]?.body;',
   "ticket.subjekt;",
   "some.body;",
   'await tickets.get("1", { select: ["subjekt"] });',

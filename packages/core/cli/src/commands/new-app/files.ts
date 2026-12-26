@@ -51,7 +51,7 @@ const typescriptFile = {
 };
 
 /** What stays on the computer of the developer. */
-const ignored = "node_modules/\n.env\n.env.*\n.types/\n";
+const ignored = "node_modules/\n.env\n.env.*\n.types/\n.run/\n";
 
 export function newApp(folder: string, engine: Engine): NewFile[] {
   const name = plainName(folder);
@@ -61,7 +61,7 @@ export function newApp(folder: string, engine: Engine): NewFile[] {
     "tsconfig.json": json(typescriptFile),
     ".gitignore": ignored,
     // An image gets its settings from outside. With .env in it, it would have those of a developer, and with .run their key.
-    ".dockerignore": `${ignored}.git/\n.run/\n`,
+    ".dockerignore": `${ignored}.git/\n`,
     "compose.yaml": composeFile(engine),
     ...example,
     "migrations/20261224000000-first.json": firstMigration,

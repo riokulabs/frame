@@ -109,6 +109,19 @@ test(`${engine}: (S) RFC 24 rule 57: what somebody got for a hidden customer cha
   );
 });
 
+test(`${engine}: a record that came with \`include\` is no link: it is refused by its name, and the link stays`, async (t) => {
+  const { change, everything } = await desk(t);
+  const before = await everything();
+  const whole = { id: kim, version: 1, name: "Kim" };
+  for (const acting of [editor("task-editor"), editor("task-editor", "ticket.raise")]) {
+    await assert.rejects(
+      change({ customer: whole, title: "b" }, acting),
+      refusedWith("input.invalid", undefined, ["customer"]),
+    );
+  }
+  assert.deepEqual(await everything(), before);
+});
+
 test(`${engine}: (S) RFC 24 rule 6: a right that goes by the customer holds for the old one and for the new one`, async (t) => {
   const { change, everything, move, row } = await desk(t);
   const acting = editor("task-editor-for-north");
