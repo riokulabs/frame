@@ -50,6 +50,19 @@ A `seat` says which member is in which team. Ana lists messages. The rule that `
 
 With `allow("message.read")` instead, checking the app warns: `agent` can read a `message` whose `ticket` it may not read.
 
+Several rights with the same rule stand in one grant. A worker sees, changes and deletes their own times:
+
+```ts
+export const worker = defineRole("worker", {
+  grants: [
+    allow(["project.read", "time.create"]),
+    allow(["time.read", "time.update", "time.delete"], {
+      where: ({ record, principal }) => record.createdBy.eq(principal.member),
+    }),
+  ],
+});
+```
+
 ## Rules
 
 ### What an app writes
@@ -80,7 +93,7 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 
 ### A condition as a function
 
-10. `where`, `check` and `must` are functions. Each is called once, when the app is checked, and gives a condition of the kind `access` (RFC 21). It is not called for a request.
+10. `where`, `check` and `must` are functions. Each is called when the app is checked, once for each right of its grant (rule 42), and gives a condition of the kind `access` (RFC 21). It is not called for a request.
 11. `record.team` stands for a field, `record.customer.region` for one behind a relation, `record.csat_skip` for one that a plugin added, `field(record, "my-key_skip")` for a name that cannot stand behind a dot, and `related(record, "task.ticket")` for the records that point to this one, with `some`, `every` and `none`.
 12. A field has `eq`, `ne`, `in`, `notIn`, `lt`, `lte`, `gt`, `gte`, `contains`, `startsWith`, `isEmpty` and `isSet`, and a relation also `isReadable`. A `money` is compared with `{ amount, currency }`, and only with `lt`, `lte`, `gt`, `gte`, `isEmpty` and `isSet`. `record.fee.currency` has `eq`, `ne`, `in` and `notIn` (RFC 21 rules 32 to 36). The function of `contracts` that writes the condition knows no model, so `currency` looks to it like a field behind a relation. `access` has the model, and makes the one name `fee.currency` of it where `fee` is a `money`, also behind a relation. A condition has `and`, `or` and `not`. A field with one of these names is reached with `field`.
 13. `principal.member` is the ID of the member. `principal.teams` is an attribute, and stands only in `in` and `notIn`, for `id` or a relation to the collection of the attribute.
@@ -142,6 +155,16 @@ With `allow("message.read")` instead, checking the app warns: `agent` can read a
 
 39. The conditions for one right in one collection, those of all roles and restrictions together and with each `isReadable` written out, have at most 500 values. Each value of a list counts. They look at other records in at most 50 places, each `isReadable`, attribute and relation counted wherever it is written out. More of either gives `access.invalid_rule`. Both count for one side. One statement can hold such a rule many times: for each agent of a chain, and for each related collection. If a question would still pass the 60,000 of RFC 16 rule 69, it gives `data.query_too_large` before it reaches the server, and never a `TypeError`. The error names how many comparisons and list values the question itself has, and that it is too large together with the access rules. It gives no number for the rules, and names none of them.
 40. The warning `access.unused_field` names for each plugin, in one list, the fields that it adds and that no role in `access/` names. The role of a plugin does not count: no person has it. Without a role of the app that names the field, no person can read or change it (RFC 49 rule 16).
+
+### Several rights in one grant
+
+41. `allow` takes the name of one right or a list of names. A list means exactly what one `allow` for each of its rights would mean, all with the same rule. So every other rule here, every warning and every answer of `ruleOf` speaks of each right by itself. The order says nothing.
+42. `where` and `check` are called once for each right, with the records of the collection of that right. So the rights may belong to different collections, and each gets a condition of its own.
+43. **What stands beside a list has to count for every right in it.** By rule 6, `fields` beside `time.delete`, or `check` beside `time.read`, gives `access.invalid_rule`. So does a field that the collection of one of the rights does not have. The text names the right, or the collection that has no such field. Nothing is left out for one of them without a word: whoever writes `fields` there would believe that it narrows the deleting too. The fix says to give that right a grant of its own.
+44. An empty list gives `access.invalid_rule`, and so does a right that stands twice in one list. An entry that is no right is named by its place, such as `grants[1].right[2]`. The same text at the same place is told once, however many rights it is about. So `&&` in a function is one mistake, and so is a misspelled field for three rights of one collection.
+45. A list says each right by its name. There is no sign for "all" or for "all of a collection" in it either (rule 3): a right that a later release or a plugin brings would come to a role without anybody having decided it.
+46. The grants of a manifest name one right each, as before (rule 18). They are plain data for whoever decides about a plugin, who compares them one by one with `mayUse`.
+47. **What `allow` and `defineRole` are given counts as it is at the moment of the call.** They copy the list of rights, the object with `where`, `check` and `fields`, the lists under `fields` and `except`, and the list `grants`. Whoever changes one of these afterwards changes nothing in a grant or a role that is there already. Otherwise a right that is added to a shared list for a later grant would also come to an earlier one, perhaps without its condition, and no check could see it. What is no list and no plain object is kept as it is, and refused as before. The copy runs no getter, and does not repair or hide a mistake.
 
 ## Tables and types
 
@@ -241,15 +264,15 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 
 ## Errors
 
-| Code                   | When                                  | What to do                                                      |
-| ---------------------- | ------------------------------------- | --------------------------------------------------------------- |
-| `access.invalid_rule`  | Rules 1 to 8, 11 to 16, 18, 21 and 39 | Correct the rule. The message says what is expected             |
-| `access.needs_yes`     | Rule 19                               | If you want this, add the right to `mayUse["<package>"]`        |
-| `access.wide_child`    | Rule 24, a warning                    | Add `record.<relation>.isReadable()`                            |
-| `access.cannot_create` | Rule 25, a warning                    | Name the field, or give it a default                            |
-| `access.unused_action` | Rule 38, a warning                    | Give a role a grant for it, or remove the action                |
-| `access.unused_field`  | Rule 40, a warning                    | Name the field under `fields` of a grant                        |
-| The four of rule 36    | For a request                         | Ask for the right. `data.not_found` says nothing about a record |
+| Code                   | When                                          | What to do                                                      |
+| ---------------------- | --------------------------------------------- | --------------------------------------------------------------- |
+| `access.invalid_rule`  | Rules 1 to 8, 11 to 16, 18, 21, 39, 43 and 44 | Correct the rule. The message says what is expected             |
+| `access.needs_yes`     | Rule 19                                       | If you want this, add the right to `mayUse["<package>"]`        |
+| `access.wide_child`    | Rule 24, a warning                            | Add `record.<relation>.isReadable()`                            |
+| `access.cannot_create` | Rule 25, a warning                            | Name the field, or give it a default                            |
+| `access.unused_action` | Rule 38, a warning                            | Give a role a grant for it, or remove the action                |
+| `access.unused_field`  | Rule 40, a warning                            | Name the field under `fields` of a grant                        |
+| The four of rule 36    | For a request                                 | Ask for the right. `data.not_found` says nothing about a record |
 
 ## Security and tenancy
 
@@ -263,14 +286,17 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 
 ## What we did not choose, and why
 
-| Alternative                                           | Why not                                                                                                                                              |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rules as objects of JSON                              | The editor could not complete the names, and `except` or an attribute would be more words. Plugins have it in the manifest, because nobody runs that |
-| Loading "my teams" once for each request              | A team that was taken away would still count in a long request, and more than 500 would need a rule of their own                                     |
-| `except` covering the fields of plugins too           | A plugin could open its field to everybody, or somebody else's to a role that nobody thought of                                                      |
-| Only the last agent of a chain counts, as in RFC 8693 | An agent that may only read could call one that may write, and so get more than it was given                                                         |
-| One joined list of grants for an agent and its person | The condition of one could go with the fields of the other                                                                                           |
-| Asking the compiler of TypeScript about `&&`          | An app may be written in JavaScript, and the check has to hold there too                                                                             |
+| Alternative                                                    | Why not                                                                                                                                              |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules as objects of JSON                                       | The editor could not complete the names, and `except` or an attribute would be more words. Plugins have it in the manifest, because nobody runs that |
+| Loading "my teams" once for each request                       | A team that was taken away would still count in a long request, and more than 500 would need a rule of their own                                     |
+| `except` covering the fields of plugins too                    | A plugin could open its field to everybody, or somebody else's to a role that nobody thought of                                                      |
+| Only the last agent of a chain counts, as in RFC 8693          | An agent that may only read could call one that may write, and so get more than it was given                                                         |
+| One joined list of grants for an agent and its person          | The condition of one could go with the fields of the other                                                                                           |
+| Asking the compiler of TypeScript about `&&`                   | An app may be written in JavaScript, and the check has to hold there too                                                                             |
+| `allow("time", ["read", "update"], …)`                         | A search for `time.update` in the code would no longer find who may do it, and rights of two collections would need two grants                       |
+| A part of the rule counts only for the rights that can have it | `fields` beside `time.delete` would look like a limit and be none                                                                                    |
+| One function in a variable, used in three grants               | It works, and stays allowed. But it is three lines more, and the next right is easily added without it                                               |
 
 ## How to test it
 
@@ -289,11 +315,14 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | 35       | A field covered by all parts, by one without a condition, by one of two                                                                                                                                                                                                                                                                                                                                                                       |
 | 36       | Whoever may close and read nothing gets `data.not_found`, also where a restriction stands in the way. Each line, and each pair of lines at once: the upper one is the answer                                                                                                                                                                                                                                                                  |
 | 39       | 50 places that look at other records, and 51: a message that follows its ticket, that its project, and that its client. 500 values for one right in one collection, and 501, also when `isReadable` brings some of them. A filter with 100 comparisons of a relation itself, asked by the third agent of a chain, with 500 values in the rule: `data.query_too_large`, with the numbers of the question alone, and nothing reached the server |
+| 41 to 46 | The role of the example, written with lists and one by one: `ruleOf` gives the same for each right, and the warnings are the same. Two collections in one list, of which one lacks a field. `fields` beside a `delete`, `check` beside a `read`, an empty list, a right twice, a wrong name in the middle, `&&` in the function: each refused, with its place, all in one run                                                                 |
+| 47       | `time.read` for everybody from a list, then `time.delete` is added to that list for a grant with a condition: a worker may not delete the time of somebody else. The same with a name that is added under `fields`, a `where` that is taken out of the object, and a grant that is added to a list which two roles share                                                                                                                      |
 
 **Tried so far:** rules 10 to 15 with a small version of the functions and 15 cases, without a model. The conditions themselves were tried with RFC 21. **Not tried:** rules 27 to 36, and how fast a rule behind two relations is on many records.
 
 ## Left out
 
+- A list in `defineRestriction`. It would be read in the same way, and comes when somebody needs it.
 - Roles that a workspace makes, handing them out, comparing two grants, agents and tokens as they sign in, asking why (S-042). Such a rule can name a field that was removed later. Then its grant allows nothing, and its restriction refuses everything (S-025.4).
 - The rights to settings and secrets (S-046, S-048). They get names of their own, and no grant of a record covers them.
 - That a person may read each record that they name to an action with a system role, unless the action says openly that this is not needed (S-025.3). It comes with running actions.
@@ -318,3 +347,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-23, rules 8 and 11: a field that a plugin added is called `csat_skip` here too, as everywhere (RFC 49). With a dot, it could be taken for a field behind a relation.
 - 2026-12-24, rule 40: a warning for the field of a plugin that nobody can see (S-073.1).
 - 2026-12-24, by RFC 59, rule 1: every folder with code takes every kind. A plugin that makes a role, a restriction or an attribute stops the start, because only the app says who may do what.
+- 2026-12-26, rules 10 and 41 to 47: one grant for several rights, and what is given counts as it is at the call. The first example product had to write the same condition three times.
