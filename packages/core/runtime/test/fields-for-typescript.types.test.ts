@@ -73,6 +73,12 @@ const { requester } = whole;
 const kim = await customers.findOne({ name: "Kim" }, { include: { "ticket.requester": { select: ["subject"], where: { kind: "bug" }, limit: 5 } } });
 `;
 const right = [
+  'await tickets.find({ where: { kind: "bug" }, sort: ["createdAt"] }).then(({ records: [one], next }) => [one?.subject.length, one?.body?.length, one?.restricted, next?.length]);',
+  'await tickets.find({ select: ["subject"] }).then(({ records: [one] }) => [one?.subject.length, one?.id.length, one?.version]);',
+  'await tickets.find({ select: ["body"], include: { requester: { select: ["name"] } } }).then(({ records: [one] }) => one && !("unavailable" in one.requester) && one.requester.name.length);',
+  'for await (const { subject, status } of tickets.each({})) [subject.length, status === "done"];',
+  'for await (const { subject } of read.ticket.each({ select: ["subject"], where: { field: "kind", op: "eq", value: "bug" } })) subject.length;',
+  'for await (const one of customers.each({ include: { "ticket.requester": { select: ["subject"] } } })) one["ticket.requester"].records[0]?.subject.length;',
   'if (!("unavailable" in requester)) { const { name, parent } = requester; name.length; if (parent !== null && !("unavailable" in parent)) [parent.name.length, parent.createdAt.length]; }',
   "export const r4: [string, string | null] = [whole.subject, whole.body];",
   'export const r5: [string | undefined, boolean | undefined] = [kim?.["ticket.requester"].records[0]?.subject, kim?.["ticket.requester"].more];',
@@ -108,6 +114,16 @@ const right = [
 ];
 /** One mistake in each line. */
 const wrong = [
+  "await tickets.find({}).then(({ records }) => records[0]?.subjekt);",
+  "for await (const { subjekt } of tickets.each({})) subjekt;",
+  // What `select` leaves out is not there.
+  'await tickets.find({ select: ["subject"] }).then(({ records }) => records[0]?.body);',
+  'for await (const { body } of tickets.each({ select: ["subject"] })) body;',
+  'await tickets.find({ select: ["subjekt"] });',
+  'for await (const { id } of tickets.each({ select: ["subjekt"] })) id;',
+  "await tickets.find({ include: { requester: true } }).then(({ records }) => records[0]?.requester.name);",
+  'for await (const { requester } of tickets.each({ include: { requester: { select: ["name"] } } })) if (!("unavailable" in requester)) requester.parent;',
+  'await customers.find({ include: { "ticket.requester": { where: { kind: "bugs" } } } });',
   // What is hidden has to be asked for first, and the parent can be missing too.
   "requester.name;",
   'if (!("unavailable" in requester)) requester.parent.name;',
