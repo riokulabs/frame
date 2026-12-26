@@ -131,7 +131,7 @@ test("(S) S-049.3: DELETE answers with the ID alone, and whoever may not do it h
   assert.equal(codeOf(await remove(first, ana, { "If-Match": '"7"' })), "data.version_conflict");
   assert.equal(codeOf(await remove(kept)), "action.refused");
   const inUse = await remove(billed);
-  assert.deepEqual([codeOf(inUse), inUse.json.message], ["data.in_use", "A record of invoice points to this one."]);
+  assert.deepEqual([codeOf(inUse), inUse.json.title], ["data.in_use", "A record of invoice points to this one."]);
   assert.deepEqual(await left(), before);
 
   const key = { "Idempotency-Key": '"once"' };
@@ -157,7 +157,7 @@ test("(S) S-049.3: a route, its service and an action from code delete a project
   assert.equal(codeOf(await call(wiped, "forget")), "action.undeclared");
   assert.deepEqual((await left()).projects, ids.toSorted());
   assert.deepEqual((await call(wiped, "wipe")).json, { project: wiped });
-  assert.equal((await call(called, "outer")).status, 200);
+  assert.equal((await call(called, "outer")).status, 204);
   assert.equal((await call(dropped, "drop")).json, "dropped");
   const { projects, commits } = await left();
   assert.deepEqual([projects, commits], [[], ["drop", "outer", "wipe"].map((one) => `project.${one} request ${ana}`)]);

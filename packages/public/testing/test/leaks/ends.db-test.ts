@@ -17,7 +17,8 @@ test("(S) S-024.2: an action that ends the process of one world, and one without
     { owner: "app", name: "ticket.end", why: "its process ended" },
     { owner: "app", name: "ticket.wait", why: "no answer" },
   ]);
-  assert.equal(report.tried.actions, 2);
+  // Those of the collection: to create a ticket, to change one and to delete one.
+  assert.equal(report.tried.actions, 3);
   assert.deepEqual(await databasesOfTheKit(), []);
 });
 

@@ -19,7 +19,7 @@ interface World {
 }
 
 export async function actingFor(t: TestContext, { model, own, actions = {} }: World) {
-  const { database, tables, ...desk } = await deletingFor(t, model);
+  const { database, others, tables, ...desk } = await deletingFor(t, model);
   const catalog = [
     ...model.collections.map(({ name }) => ({ ...deletes(name), writes: [name] })),
     ...model.collections
@@ -60,7 +60,7 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
   };
   /** Somebody else changes a record, over a connection of their own. */
   const theirs = (id: string) =>
-    database.transaction(acme, ({ build, run }) =>
+    others.transaction(acme, ({ build, run }) =>
       run(
         build
           .updateTable("ticket")
