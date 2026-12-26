@@ -193,15 +193,12 @@ test("without a connection before its code begins, a job loses no try, but the t
   const ran: string[] = [];
   const { pass, failed } = await working(t, store, {
     jobs,
-    run: () => {},
-    async prepare({ name }) {
+    before() {
       if (isBusy) {
         throw new DatabaseError("database.busy", "");
       }
-      return async () => {
-        ran.push(name);
-      };
     },
+    run: ({ name }) => ran.push(name),
   });
   await pass(12_000);
   assert.deepEqual(states(store), [

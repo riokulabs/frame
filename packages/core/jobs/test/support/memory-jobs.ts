@@ -131,8 +131,11 @@ export async function working(
   store: MemoryJobs,
   {
     run,
+    before,
     ...options
-  }: Partial<WorkerOptions> & {
+  }: Omit<Partial<WorkerOptions>, "run"> & {
+    /** What happens before the code of a job begins. */
+    readonly before?: () => void;
     /** The code of each job. */
     readonly run: (job: TakenJob, signal: AbortSignal) => unknown;
   },
@@ -146,7 +149,9 @@ export async function working(
     places: 5,
     jobs: new Map([["ticket.confirm", { until: { tries: 10 } }]]),
     onFailedTry: (one) => failed.push(one),
-    prepare: async (job, signal) => async () => {
+    async run(job, signal, begins) {
+      before?.();
+      begins();
       await run(job, signal);
     },
     onUnknown: (name) => unknown.push(name),
