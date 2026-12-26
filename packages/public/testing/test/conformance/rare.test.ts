@@ -1,9 +1,12 @@
 // Which questions the rare values are asked with, and how a difference is named (RFC 33 rules 32 and 50). Without a database.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import type { Collection, Field } from "@unpublished/schema";
 import type { Entry } from "../../src/conformance/comparable.ts";
-import { rareProblem } from "../../src/conformance/rare.ts";
+import { rareProblem, tryRareValues } from "../../src/conformance/rare.ts";
 import { comparisonsFor } from "../../src/conformance/rare-questions.ts";
 import { makeTestReport, showTestReport } from "../../src/run-report/run-report.ts";
 
@@ -118,4 +121,66 @@ error conformance.different: unique values
   Fix: make the answer the same on each database, or name the databases that the plugin supports.
 `,
   );
+});
+
+test("S-053.2: a field that hangs or ends its process on one server is named and not compared, and the next ones are", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "rare-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  // In place of the real process: it tells of four fields, and answers in the same way on both servers.
+  const file = join(folder, "run.js");
+  writeFileSync(
+    file,
+    `const { writeSync } = require("node:fs");
+    const tell = (told) => writeSync(3, JSON.stringify(told) + "\\n");
+    const { skip, only } = JSON.parse(process.env.APP_TEST_RARE);
+    const isSecond = process.env.APP_TEST_SETUP === "2";
+    tell({ open: true });
+    for (const field of ["slow", "ends", "same", "differs"]) {
+      const name = "ticket." + field;
+      if (skip.includes(name) || only?.includes(name) === false) continue;
+      tell({ begins: { owner: "app", name, collection: "ticket", isUnique: false } });
+      if (isSecond && field === "slow") for (;;) {}
+      if (isSecond && field === "ends") process.exit(3);
+      const came = { version: isSecond && field === "differs" ? 2 : 1 };
+      const asked = { kind: "action", name: "ticket.create", owner: "app", sent: { [field]: 1 } };
+      tell({ written: { calls: [{ ...asked, came }], stored: [] } });
+      tell({ ends: true });
+    }
+    tell({ over: true });`,
+  );
+  const setups = join(folder, "setups.json");
+  const login = { host: "127.0.0.1", port: 1, user: "tests", password: "its password", database: "tests" };
+  writeFileSync(setups, JSON.stringify(["postgres", "mariadb"].map((engine) => ({ engine, ...login }))));
+  const cleaned: string[] = [];
+  const placeOf = (one: typeof postgres, setup: string) => ({
+    ...{ ...one, environment: { ...process.env, APP_TEST_SETUPS_FILE: setups, APP_TEST_SETUP: setup } },
+    clean: async () => {
+      cleaned.push(one.name);
+    },
+  });
+  const { found, untested, left } = await tryRareValues(
+    folder,
+    [placeOf(postgres, "1"), placeOf(mariadb, "2")],
+    1500,
+    file,
+  );
+  assert.deepEqual(
+    found.map((one) => ("problem" in one ? [] : [one.code, one.says, ...one.where])),
+    [
+      [
+        ...["conformance.no_answer", "After 1.5 seconds, ticket.slow was not over on mariadb 11.8.10."],
+        'app: collections["ticket"].fields["slow"]',
+      ],
+      [
+        ...["conformance.no_answer", "The process ended before ticket.ends was over on mariadb 11.8.10."],
+        'app: collections["ticket"].fields["ends"]',
+      ],
+      [
+        ...["conformance.different", "ticket.differs gives back another value."],
+        'app: collections["ticket"].fields["differs"]',
+      ],
+    ],
+  );
+  // Each process that was lost, and none of those that ended well.
+  assert.deepEqual([untested, [...left], cleaned], [[], [], ["mariadb", "mariadb"]]);
 });

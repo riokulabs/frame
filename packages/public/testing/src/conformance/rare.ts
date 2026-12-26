@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { endOf, errorIn, type OutsideCall, startGuarded } from "../guard/guard.ts";
 import type { Difference, OfApp, TestReport } from "../run-report/run-report.ts";
 import type { Entry } from "./comparable.ts";
-import { answersOf, compareRuns, differentFix, type Having, type WrittenTests } from "./compare.ts";
+import { answersOf, compareRuns, differentFix, type Having } from "./compare.ts";
 import { type RareJob, type RareTold, rareVariable, type TriedField } from "./rare-told.ts";
 import type { Written } from "./record.ts";
 import { outsideSays, type Place, placeOf } from "./run-files.ts";
@@ -21,104 +21,152 @@ export interface RareTests {
   readonly left: ReadonlyMap<Place, readonly string[]>;
 }
 interface Lost {
-  /** Absent: it ended before the first collection. */
-  readonly collection?: string;
+  /** Absent: it was at no field. */
+  readonly field?: TriedField;
+  readonly isOpen: boolean;
   readonly isLate: boolean;
   readonly error: string;
 }
 class Run {
-  readonly written = new Map<string, Map<string, Written>>();
+  readonly written = new Map<string, Written>();
   readonly fields = new Map<string, TriedField>();
   readonly untested: TestReport["untested"][number][] = [];
+  /** The fields that are over. */
   readonly over = new Set<string>();
   readonly lost: Lost[] = [];
   readonly outside: OutsideCall[] = [];
   readonly left: string[] = [];
   refused: Extract<RareTold, { readonly refused: unknown }>["refused"] = [];
   isOver = false;
-  collection: string | undefined;
+  #isOpen = false;
+  #field: TriedField | undefined;
+  /** Those that no later process tries. */
+  readonly #skip = new Set<string>();
+
+  /** What a new process gets. */
+  next(): readonly string[] {
+    this.#isOpen = false;
+    this.#field = undefined;
+    return [...this.#skip];
+  }
+
+  /** The process ended too early. Says whether another one can go on: if nothing is over, it would end in the same way. */
+  lose(ended: Pick<Lost, "isLate" | "error">): boolean {
+    const field = this.#field;
+    const before = this.#skip.size;
+    if (field !== undefined) {
+      this.written.delete(field.name); // It had no end, so it is not compared.
+    }
+    for (const name of [...this.over, ...(field === undefined ? [] : [field.name])]) {
+      this.#skip.add(name);
+    }
+    if (field !== undefined || this.lost.every((one) => one.field !== undefined)) {
+      this.lost.push({ ...(field && { field }), isOpen: this.#isOpen, ...ended });
+    }
+    return this.#skip.size > before;
+  }
 
   hear(told: RareTold): void {
     if ("begins" in told) {
-      this.collection = told.begins;
-    } else if ("ends" in told) {
-      this.over.add(told.ends);
-      this.collection = undefined;
-    } else if ("field" in told) {
-      const { name, collection } = told.field;
-      this.fields.set(name, told.field);
-      this.written.set(collection, (this.written.get(collection) ?? new Map()).set(name, told.written));
-    } else if ("untested" in told) {
-      this.untested.push(told.untested);
+      this.#field = told.begins;
+      this.fields.set(told.begins.name, told.begins);
     } else if ("refused" in told) {
       this.refused = told.refused;
+    } else if ("open" in told) {
+      this.#isOpen = true;
     } else if ("over" in told) {
       this.isOver = true;
+    } else if (this.#field !== undefined) {
+      this.#ofField(this.#field, told);
+    }
+  }
+
+  #ofField(
+    { owner, name }: TriedField,
+    told: Extract<RareTold, { written: unknown } | { untested: unknown } | { ends: unknown }>,
+  ) {
+    if ("written" in told) {
+      this.written.set(name, told.written);
+    } else if ("untested" in told) {
+      this.untested.push({ owner, name, why: told.untested });
+    } else {
+      this.over.add(name);
+      this.#field = undefined;
     }
   }
 }
 
+const isHolder = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null;
+
+/** The code under test can write there too, so a line can be anything. */
 function toldIn(line: string): RareTold | undefined {
   try {
     const told: unknown = JSON.parse(line);
-    if (typeof told !== "object" || told === null) {
+    if (!isHolder(told)) {
       return undefined;
     }
-    const { begins = "", ends = "", field = { name: "" }, written = {} } = told as Readonly<Record<string, unknown>>;
+    const { begins = { name: "", collection: "" }, written = { calls: [], stored: [] }, refused = [] } = told;
     const isWhole =
-      [begins, ends, (field as { readonly name?: unknown } | null)?.name].every((one) => typeof one === "string") &&
-      typeof written === "object" &&
-      written !== null;
-    return isWhole ? (told as RareTold) : undefined;
+      isHolder(begins) &&
+      [begins["name"], begins["collection"]].every((one) => typeof one === "string") &&
+      isHolder(written) &&
+      [written["calls"], written["stored"], refused].every((one) => Array.isArray(one));
+    return isWhole ? (told as unknown as RareTold) : undefined;
   } catch {
-    return undefined; // The code under test can write there too.
+    return undefined;
   }
 }
 
-/** A collection that ends its process or takes too long is told, and the next process goes on behind it. */
-async function runOn(place: Place, folder: string, limitMs: number, only?: readonly string[]): Promise<Run> {
+interface Trying {
+  readonly folder: string;
+  /** For one field, for opening the app, and for closing it. */
+  readonly limitMs: number;
+  /** The file that runs in the process. */
+  readonly file: string;
+}
+
+/** One process, until it ends. `isLate`: it was ended. */
+async function runOnce(run: Run, place: Place, { limitMs, file }: Trying, job: RareJob, mark: string) {
+  let isLate = false;
+  let timer: NodeJS.Timeout | undefined;
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      isLate = true;
+      started.child.kill("SIGKILL");
+    }, limitMs);
+  };
+  const environment = { ...place.environment, APP_TEST_RUN: mark, [rareVariable]: JSON.stringify(job) };
+  const started = startGuarded(file, environment, {
+    hear(line) {
+      const told = toldIn(line);
+      if (told !== undefined) {
+        run.hear(told);
+        wait();
+      }
+    },
+  });
+  wait();
+  const { outside, errors } = await endOf(started);
+  clearTimeout(timer);
+  run.outside.push(...outside);
+  return { isLate, error: errorIn(errors) };
+}
+
+/** A field that ends its process or takes too long is told, and a new process goes on with the next one. */
+async function runOn(place: Place, trying: Trying, only?: readonly string[]): Promise<Run> {
   const run = new Run();
-  const skip = new Set<string>();
   for (;;) {
     const mark = randomBytes(4).toString("hex");
-    const job: RareJob = { folder, skip: [...skip], ...(only && { only }) };
-    let isLate = false;
-    let timer: NodeJS.Timeout | undefined;
-    const wait = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        isLate = true;
-        started.child.kill("SIGKILL");
-      }, limitMs);
-    };
-    run.collection = undefined;
-    const environment = { ...place.environment, APP_TEST_RUN: mark, [rareVariable]: JSON.stringify(job) };
-    const started = startGuarded(runsIn, environment, {
-      hear(line) {
-        const told = toldIn(line);
-        if (told !== undefined) {
-          run.hear(told);
-          if ("begins" in told) {
-            wait();
-          }
-        }
-      },
-    });
-    wait();
-    const { outside, errors } = await endOf(started);
-    clearTimeout(timer);
-    run.outside.push(...outside);
+    const job = { folder: trying.folder, skip: run.next(), ...(only && { only }) };
+    const ended = await runOnce(run, place, trying, job, mark);
     if (run.isOver || run.refused.length > 0) {
       return run;
     }
     await place.clean(mark).catch(() => run.left.push(`check_${mark}`));
-    const { collection } = run;
-    run.lost.push({ ...(collection !== undefined && { collection }), isLate, error: errorIn(errors) });
-    if (collection === undefined) {
-      return run; // Nobody knows what to leave out.
-    }
-    for (const one of [...run.over, collection]) {
-      skip.add(one);
+    if (!run.lose(ended)) {
+      return run;
     }
   }
 }
@@ -162,13 +210,16 @@ const says: Readonly<Record<string, string>> = {
   "What is stored": "is stored in another way",
 };
 
+const whereOf = ({ owner, name, collection }: TriedField) =>
+  `${owner}: collections["${collection}"].fields["${name.slice(collection.length + 1)}"]`;
+
 export function rareProblem(field: TriedField, all: readonly Having<Place>[]): readonly Difference[] {
   const [first] = all;
   if (first === undefined) {
     return [];
   }
   const { entry } = first;
-  const { owner, name, collection } = field;
+  const { owner, name } = field;
   const thing = comparedThing(
     all.map((one) => one.entry),
     field.isUnique,
@@ -177,7 +228,7 @@ export function rareProblem(field: TriedField, all: readonly Having<Place>[]): r
     {
       ...{ code: "conformance.different", thing, owner, name, says: `${name} ${says[thing]}.` },
       ...("asked" in entry && { sent: entry.asked.sent }),
-      where: [`${owner}: collections["${collection}"].fields["${name.slice(collection.length + 1)}"]`],
+      where: [whereOf(field)],
       ...{ answers: answersOf(all), fix: differentFix },
     },
   ];
@@ -185,26 +236,33 @@ export function rareProblem(field: TriedField, all: readonly Having<Place>[]): r
 
 const nameOf = ({ name, version }: Place) => `${name} ${version}`;
 
-function lostProblem(place: Place, { collection, isLate, error }: Lost, limitMs: number): Difference {
-  const what = collection === undefined ? "the app was open" : `the rare values of ${collection} were over`;
-  const when = isLate ? `After ${limitMs / 1000} seconds, not even ${what}` : `The process ended before ${what}`;
+function lostProblem(place: Place, { field, isOpen, isLate, error }: Lost, limitMs: number): Difference {
+  const at = isOpen ? "between two fields, or while the app closed" : "before the app was open";
+  const says = isLate
+    ? `After ${limitMs / 1000} seconds, ${field === undefined ? "the process had not gone on" : `${field.name} was not over`}`
+    : `The process ended ${field === undefined ? at : `before ${field.name} was over`}`;
   return {
-    ...{ code: "conformance.no_answer", thing: "The rare values", says: `${when} on ${nameOf(place)}.` },
-    ...(collection !== undefined && { name: collection }),
-    where: [collection === undefined ? "app.config.json" : `collections["${collection}"]`],
+    ...{ code: "conformance.no_answer", thing: "The rare values", says: `${says} on ${nameOf(place)}.` },
+    ...(field !== undefined && { owner: field.owner, name: field.name }),
+    where: [field === undefined ? "app.config.json" : whereOf(field)],
     ...(error !== "" && { answers: [{ name: place.name, version: place.version, answer: error }] }),
     fix: "find out what the app waits for when it saves or reads a record, or what ends the process.",
   };
 }
 
-/** Setups at the same time. With one there is nothing to compare. `limitMs` is for one collection. */
-export async function tryRareValues(folder: string, places: readonly Place[], limitMs: number): Promise<RareTests> {
+/** Setups at the same time. With one there is nothing to compare. Another `file` only in our own tests. */
+export async function tryRareValues(
+  folder: string,
+  places: readonly Place[],
+  limitMs: number,
+  file = runsIn,
+): Promise<RareTests> {
   const left = new Map<Place, readonly string[]>();
   if (places.length < 2) {
     return { found: [], untested: [], collections: 0, left };
   }
   const tried = async (place: Place, only?: readonly string[]) => {
-    const run = await runOn(place, folder, limitMs, only);
+    const run = await runOn(place, { folder, limitMs, file }, only);
     if (run.left.length > 0) {
       left.set(place, [...(left.get(place) ?? []), ...run.left]);
     }
@@ -213,36 +271,38 @@ export async function tryRareValues(folder: string, places: readonly Place[], li
   const runs = new Map(await Promise.all(places.map(async (place) => [place, await tried(place)] as const)));
   const all = [...runs.values()];
   const fields = new Map(all.flatMap((run) => [...run.fields]));
-  const found: (Difference | OfApp)[] = [...runs].flatMap(([place, { lost }]) =>
-    lost.map((one) => lostProblem(place, one, limitMs)),
-  );
-  // Each setup hears the same of an app that cannot be opened.
-  found.push(...(all.find(({ refused }) => refused.length > 0)?.refused ?? []).map((problem) => ({ problem })));
-  const outside = new Map(all.flatMap((run) => run.outside).map((call) => [placeOf(call, folder), call]));
-  for (const [where, call] of outside) {
-    const text = {
-      says: `${outsideSays[call.what]}.`,
-      fix: "put a plugin in its place that gives the answer without a network.",
-    };
-    found.push({ code: "test.outside_call", thing: "The rare values", ...text, where: [where] });
-  }
-  const untested = new Map(all.flatMap((run) => run.untested).map((one) => [`${one.name} ${one.why}`, one]));
-  for (const collection of new Set(all.flatMap(({ written }) => [...written.keys()]))) {
-    const written = new Map([...runs].map(([place, run]) => [place, run.written.get(collection) ?? new Map()]));
-    const again = async (place: Place): Promise<WrittenTests> =>
-      (await tried(place, [collection])).written.get(collection) ?? new Map();
-    const compared = await compareRuns(written, again, {
-      problemOf: (name, having) => {
+  const compared = await compareRuns(
+    new Map([...runs].map(([place, { written }]) => [place, written])),
+    async (place, names) => (await tried(place, names)).written,
+    {
+      problemOf(name, having) {
         const field = fields.get(name);
         return field === undefined ? [] : rareProblem(field, having);
       },
       untestedOf: (name) => ({ owner: fields.get(name)?.owner ?? "app", name }),
-    });
-    found.push(...compared.found);
-    for (const one of compared.untested) {
-      untested.set(one.name, one);
-    }
-  }
-  const collections = Math.min(...all.map(({ over }) => over.size));
-  return { found, untested: [...untested.values()], collections, left };
+    },
+  );
+  const untested = new Map(all.flatMap((run) => run.untested).map((one) => [`${one.name} ${one.why}`, one]));
+  const triedIn = ({ over }: Run) => new Set([...over].map((name) => fields.get(name)?.collection)).size;
+  return {
+    found: [
+      ...[...runs].flatMap(([place, { lost }]) => lost.map((one) => lostProblem(place, one, limitMs))),
+      // Each setup hears the same of an app that cannot be opened.
+      ...(all.find(({ refused }) => refused.length > 0)?.refused ?? []).map((problem) => ({ problem })),
+      ...outsideIn(all, folder),
+      ...compared.found,
+    ],
+    untested: [...untested.values(), ...compared.untested],
+    collections: Math.min(...all.map(triedIn)),
+    left,
+  };
+}
+
+/** Each place once. */
+function outsideIn(all: readonly Run[], folder: string): readonly Difference[] {
+  const calls = new Map(all.flatMap(({ outside }) => outside).map((call) => [placeOf(call, folder), call]));
+  return [...calls].map(([where, { what }]) => ({
+    ...{ code: "test.outside_call", thing: "The rare values", says: `${outsideSays[what]}.`, where: [where] },
+    fix: "put a plugin in its place that gives the answer without a network.",
+  }));
 }

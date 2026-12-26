@@ -109,10 +109,10 @@ interface Told<Place> {
   readonly untestedOf: (id: string) => Omit<TestReport["untested"][number], "why">;
 }
 
-/** `again` makes the same once more, in new databases. What differs only by chance is no difference of the databases. */
+/** `again` makes the same once more, in new databases, at least for those that differ. What differs only by chance is no difference of the databases. */
 export async function compareRuns<Place extends Named>(
   ran: ReadonlyMap<Place, WrittenTests>,
-  again: (place: Place) => Promise<WrittenTests>,
+  again: (place: Place, differing: readonly string[]) => Promise<WrittenTests>,
   { problemOf, untestedOf }: Told<Place>,
 ): Promise<Compared> {
   const ids = new Set([...ran.values()].flatMap((tests) => [...tests.keys()]));
@@ -132,7 +132,12 @@ export async function compareRuns<Place extends Named>(
       [...ran.keys()].map(async (place) => {
         const runs: WrittenTests[] = [];
         for (let run = 0; run < timesAgain; run += 1) {
-          runs.push(await again(place));
+          runs.push(
+            await again(
+              place,
+              differing.map(({ id }) => id),
+            ),
+          );
         }
         return [place, runs] as const;
       }),

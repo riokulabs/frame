@@ -105,7 +105,8 @@ async function prepared(world: World, number: number, collection: Collection, fi
 /** The records that are only needed are made before anything is written down. */
 async function tryAndTell(world: World, number: number, collection: Collection, field: Field): Promise<void> {
   const { owner } = collection;
-  const name = `${collection.name}.${field.name}`;
+  const name = nameOf(collection, field);
+  tell({ begins: { owner, name, collection: collection.name, isUnique: "unique" in field && field.unique === true } });
   try {
     const trying = await prepared(world, number, collection, field);
     recorder.begin(name);
@@ -114,37 +115,35 @@ async function tryAndTell(world: World, number: number, collection: Collection, 
     running = undefined;
     const written = await recorder.end(name);
     if (written !== undefined) {
-      const isUnique = "unique" in field && field.unique === true;
-      tell({ field: { owner, name, collection: collection.name, isUnique }, written });
+      tell({ written });
     }
   } catch (error) {
     if (!(error instanceof NoInput)) {
       throw error;
     }
-    tell({ untested: { owner, name, why: `rare values: ${error.why}` } });
+    tell({ untested: `rare values: ${error.why}` });
   }
+  tell({ ends: true });
 }
 
+const nameOf = (collection: Collection, field: Field) => `${collection.name}.${field.name}`;
+
 async function run(world: World): Promise<void> {
-  // It is a part of every ID, so a field has the same one also when only some of the collections run.
-  let number = 0;
-  for (const collection of world.prepared.model.collections) {
-    const fields = collection.fields.filter(({ type }) => type !== "file");
-    const first = number + 1;
-    number += fields.length;
-    if (job.skip.includes(collection.name) || job.only?.includes(collection.name) === false) {
-      continue;
+  const all = world.prepared.model.collections.flatMap((collection) =>
+    collection.fields.filter(({ type }) => type !== "file").map((field) => ({ collection, field })),
+  );
+  // The number of the workspace is a part of every ID. So a field keeps its own one, whichever others run.
+  for (const [index, { collection, field }] of all.entries()) {
+    const name = nameOf(collection, field);
+    if (!job.skip.includes(name) && job.only?.includes(name) !== false) {
+      await tryAndTell(world, index + 1, collection, field);
     }
-    tell({ begins: collection.name });
-    for (const [index, field] of fields.entries()) {
-      await tryAndTell(world, first + index, collection, field);
-    }
-    tell({ ends: collection.name });
   }
 }
 
 try {
   const world = await openWorld(job.folder);
+  tell({ open: true });
   try {
     await run(world);
   } finally {

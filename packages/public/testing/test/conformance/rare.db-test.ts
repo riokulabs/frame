@@ -64,6 +64,7 @@ const withMistakes = (database: string) => {
     join(database, "transaction/to-sql.js"),
     statement,
     `const { sql: right, parameters } = new compilers[engine]().compileQuery(tree, queryId);
+     if (process.env.APP_TEST_SETUP === "2" && /["\`]ends["\`] = /.test(right)) process.exit(3);
      const column = (name) => "((?:[\\"\`]\\\\w+[\\"\`]\\\\.)?[\\"\`]" + name + "[\\"\`])";
      const value = "(\\\\$\\\\d+|\\\\?)";
      const sql = process.env.APP_TEST_SETUP !== "2" ? right : right
@@ -78,16 +79,19 @@ const withMistakes = (database: string) => {
 test("S-053.2: capitals, a space at the end, another order of texts and equal values without a second order are found", async () => {
   const folder = await appWith({
     "schema/ticket.json": schema("ticket", [
+      field("ends", "integer"),
       ...["capital", "space", "language"].map((name) => field(name, "string", { max: 10 })),
       field("second", "integer"),
     ]),
   });
   const { result, problems } = await reportOfCopy("checkConformance", folder, withMistakes);
   assert.equal(result, "failed");
+  // The first field ends the process on one server. The others go on there with the same IDs, so nothing else differs.
   assert.deepEqual(
     problems.map((problem) => ["thing" in problem && problem.thing, ...problem.where]),
     [
       ["Comparisons", 'app: collections["ticket"].fields["capital"]'],
+      ["The rare values", 'app: collections["ticket"].fields["ends"]'],
       ["Sorting", 'app: collections["ticket"].fields["language"]'],
       ["Pages", 'app: collections["ticket"].fields["second"]'],
       ["Comparisons", 'app: collections["ticket"].fields["space"]'],

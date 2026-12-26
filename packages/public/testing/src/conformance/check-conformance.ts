@@ -8,8 +8,8 @@ import type { Limits } from "./run-file.ts";
 import { type AuthorTests, runAuthorTests } from "./run-files.ts";
 import { secretsOf } from "./secrets.ts";
 
-/** For the rare values of one collection. Each of its fields asks some hundred questions. */
-const usualRareMs = 300_000;
+/** For the rare values of one field. */
+const usualRareMs = 60_000;
 const usualLimits: Limits = { fileMs: 60_000, callMs: 10_000, runs: 10 };
 
 /** Those that nobody named. That there is no cluster is only said. */
