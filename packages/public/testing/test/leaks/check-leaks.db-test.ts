@@ -28,6 +28,8 @@ test("S-024.2: an app without a leak passes, with a sample, with a member who ha
       "ticket.mine": async (workspace) => ({ input: { word: "same" }, as: await workspace.member({ roles: ["agent"] }) }),
     };`,
     files: {
+      "routes/hello.ts": `import { route } from "@unpublished/sdk";
+        export const hello = route("GET /hello", { handle: () => "hello" });`,
       "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
         export const agent = defineRole("agent", { grants: [allow("ticket.mine"), allow("ticket.read")] });`,
     },
@@ -35,6 +37,7 @@ test("S-024.2: an app without a leak passes, with a sample, with a member who ha
   // Two at once: the same app gives the same report.
   const [report, again] = await Promise.all([check(folder), check(folder)]);
   assert.deepEqual([report.problems, report.untested, report.result], [[], [], "passed"]);
+  assert.equal(report.routesNotTried, 1);
   // For each of both sides, by the system and by a member. The last one also by the member of its sample.
   const [create, update, rename, burn, mine] = [4, 4, 4, 2, 3];
   assert.deepEqual(report.tried, {

@@ -19,6 +19,7 @@ const stripe: KnownScheme = {
     const signatures = all("v1");
     return time === undefined || others.length > 0 || signatures.length === 0 ? undefined : { time, signatures };
   },
+  write: ({ signature, time }) => ({ "stripe-signature": `t=${time},v1=${signature}` }),
 };
 
 const standardWebhooks: KnownScheme = {
@@ -37,6 +38,11 @@ const standardWebhooks: KnownScheme = {
     });
     return id === undefined || time === undefined || signatures.length === 0 ? undefined : { id, time, signatures };
   },
+  write: ({ signature, time, id }) => ({
+    "webhook-id": id,
+    "webhook-timestamp": time,
+    "webhook-signature": `v1,${signature}`,
+  }),
 };
 
 export const schemes: Readonly<Record<string, KnownScheme>> = { stripe, standardWebhooks };
@@ -80,6 +86,11 @@ export function schemeFrom(form: unknown): { readonly scheme: KnownScheme } | Fo
           ...(id !== undefined && { id }),
         };
       },
+      write: ({ signature, time, id }) => ({
+        [name.toLowerCase()]: `${prefix}${signature}`,
+        ...(timeIn !== undefined && { [timeIn.toLowerCase()]: time }),
+        ...(idIn !== undefined && { [idIn.toLowerCase()]: id }),
+      }),
     },
   };
 }

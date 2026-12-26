@@ -6,12 +6,14 @@ import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
 import { makeTokenStore, TokenKeyRing } from "@unpublished/data";
 import { type Database, keyOf, newIdAt, openDatabase, tokenKeysOf } from "@unpublished/database";
+import { routeKind, signedHeaders } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { type AppParts, type OpenOptions, partsOn, type RunningServices, servicesOf, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { AppClock } from "./open.ts";
 import { type FailedCode, whoseCode } from "./reporter.ts";
 import { outsideRequests } from "./request-context.ts";
+import { signingKeyOf } from "./routes.ts";
 import { type AppServer, type ServerReporter, serve } from "./serve.ts";
 
 export interface OpenApp {
@@ -29,11 +31,17 @@ export interface OpenApp {
   find(request: { readonly workspaceId: string; readonly asker: Asker; readonly question: unknown }): Promise<Page>;
   /**
    * Answers a request for an address, as `fetch` of a running app does. Without `member`, nobody is signed in. Only here can
-   * a program say who asks: `createApp` and `runApp` have no such way.
+   * a program say who asks: `createApp` and `runApp` have no such way. With `isSigned`, the
+   * request is signed first, for the signed route at its address.
    */
   fetch(
     request: Request,
-    by: { readonly workspaceId: string; readonly member?: string; readonly from: string },
+    by: {
+      readonly workspaceId: string;
+      readonly member?: string;
+      readonly from: string;
+      readonly isSigned?: boolean;
+    },
   ): Promise<Response>;
   /** Lets every request that runs end, and then closes the database. A later request throws at once. */
   close(): Promise<void>;
@@ -94,7 +102,7 @@ function closing(
     // Whoever calls this chooses neither the ID nor the time: only the options of `openApp` do.
     addMember: (workspaceId, { roles, name }) =>
       run(async () => {
-        const newId = newIds?.(workspaceId) ?? randomUserIds();
+        const newId = newIds?.(workspaceId) ?? randomIds();
         const [id, commit, user] = [newId(), newId(), newId()];
         const member = await addMember(database, workspaceId, {
           ...{ roles, known: app.roles, user },
@@ -120,7 +128,7 @@ function closing(
   });
 }
 
-const randomUserIds = () => () => newIdAt(new Date());
+const randomIds = () => () => newIdAt(new Date());
 
 interface SignedIn {
   readonly user: string;
@@ -184,7 +192,10 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
       signIns.set(secret, who);
       secrets.set(who.member, secret);
     },
-    async fetch(request, { workspaceId, member, from }) {
+    async fetch(given, { workspaceId, member, from, isSigned = false }) {
+      const request = isSigned
+        ? await signed(app, given, { now: now(), newId: newIds?.(workspaceId) ?? randomIds() })
+        : given;
       const headers = new Headers(request.headers);
       if (member !== undefined) {
         const secret = secrets.get(member);
@@ -203,6 +214,25 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
       }
     },
   };
+}
+
+/** With the secret that the app has for this route. The kit makes it, so nobody needs the real one. */
+async function signed(
+  app: PreparedApp,
+  request: Request,
+  { now, newId }: { readonly now: Date; readonly newId: () => string },
+): Promise<Request> {
+  const { method, url, headers } = request;
+  const { pathname } = new URL(url);
+  const found = app.entries.of(routeKind).find(method, pathname.split("/").slice(1).map(decodeURIComponent));
+  const route = found !== undefined && "route" in found ? found.route : undefined;
+  const key = route && signingKeyOf(route, app.secrets);
+  if (route?.signed === undefined || key === undefined) {
+    throw new TypeError(`No signed route of the app stands at ${method} ${pathname}.`);
+  }
+  const body = new Uint8Array(await request.arrayBuffer());
+  const message = { headers, body, now: now.getTime(), newId };
+  return new Request(url, { method, body, headers: signedHeaders(route.signed.scheme, key, message) });
 }
 
 /** Everything goes the way of a failed action, so whoever opens the app hears of it in one place. */

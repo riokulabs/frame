@@ -4,13 +4,17 @@ import { setupText } from "./make.ts";
 import type { TestedSetup, TestReport } from "./test-report.ts";
 
 /** Each part ends with a line break, and an empty line stands between two parts. */
-export function showTestReport({ test, result, setups, tried, untested, problems }: TestReport): string {
+export function showTestReport(report: TestReport): string {
+  const { test, result, setups, tried, untested, problems, routesNotTried = 0 } = report;
   const isOfLeaks = test === "leaks";
   const width = Math.max(...setups.map((setup) => setupText(setup).length)) + 3;
   const head = [
     `${test}: ${result}`,
     ...setups.map((setup) => `  ${setupText(setup).padEnd(width)}${stateOf(setup)}`),
     ...(isOfLeaks ? [`  ${countsOf(tried)} tried`] : []),
+    ...(routesNotTried > 0
+      ? [`  ${counted(routesNotTried, "route")} not tried: only a test of yours can call them`]
+      : []),
   ];
   // In the test for leaks, each of them is a problem.
   const lines = isOfLeaks ? [] : untested.map(({ owner, name, why }) => `untested ${name} of ${owner}: ${why}`);
