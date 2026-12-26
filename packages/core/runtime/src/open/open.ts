@@ -72,7 +72,7 @@ export function partsOn(
 ): AppParts {
   const { model, actions } = app;
   const { markKeys = [], now } = options;
-  const data = makeRecordStore(database, { model, tables, access: app, catalog: actions.catalog, now });
+  const data = makeRecordStore(database, { model, tables, access: app, catalog: actions.catalog, now, markKeys });
   const finder = makeFinder({ model, tables, access: app, markKeys });
   return { runner: runnerOf(app, options, data), data, finder };
 }

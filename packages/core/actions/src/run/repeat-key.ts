@@ -97,7 +97,7 @@ export const savedAnswer =
 
 async function shownAgain(
   data: Pick<Beforehand, "missing" | "read">,
-  { request: { workspaceId }, action, asking, values, isOfRoute }: AskedAgain,
+  { request: { workspaceId, asker }, action, asking, values, isOfRoute }: AskedAgain,
   { output, hidden, isShownOnce }: Kept,
 ): Promise<ActionAnswer> {
   // Nobody knows what in the answer of a route is of which record. So it is shown as a whole, or not at all.
@@ -105,7 +105,7 @@ async function shownAgain(
   if (isShownOnce || (named.length > 0 && (await data.missing(workspaceId, named)).length > 0)) {
     return failure("request.replay_unavailable");
   }
-  const sight = { changes: [], read: data.read(workspaceId, asking), isSaved: true };
+  const sight = { changes: [], read: data.read(workspaceId, asking, asker), isSaved: true };
   const cut = await cutFor(action, { given: values, output }, sight);
   return { ok: true, output: cut.output, hidden: hidden || cut.hidden, repeated: true };
 }

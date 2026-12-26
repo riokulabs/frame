@@ -23,6 +23,7 @@ const none = async () => assert.fail();
 const records: ReadCollection = {
   get: none,
   find: none,
+  each: () => assert.fail(),
   findOne: none,
   exists: async () => true,
   count: none,

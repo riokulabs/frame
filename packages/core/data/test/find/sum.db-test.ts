@@ -98,7 +98,7 @@ async function shop(t: TestContext) {
   const options = { model: own, tables, access: accessFor(roles, own), catalog: [] };
   await saveIn(acme, rowsOf(saved), "sale");
   const { read } = makeRecordStore(database, options);
-  const as = (role: string, company = acme) => read(company, [member(...role.split(" "))])("sale");
+  const as = (role: string, company = acme) => read(company, [member(...role.split(" "))], undefined)("sale");
   return { database, options, save, saveIn, read, as };
 }
 
@@ -229,7 +229,7 @@ test(`${engine}: (S) a record counts once, however many ways lead to it`, async 
       role,
     );
   }
-  const { sum } = read(acme, [member("everything")])("line");
+  const { sum } = read(acme, [member("everything")], undefined)("line");
   // Here `currency` is a field, so this is a filter.
   assert.deepEqual([await sum("hours", { currency: "EUR" }), await sum("hours", { currency: "USD" })], ["9", "0"]);
   for (const name of ["day", "kind", "sale"]) {
