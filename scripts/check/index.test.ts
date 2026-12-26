@@ -35,6 +35,12 @@ interface Settings {
   linted?: string;
 }
 
+const copied = ["scripts", "README.md", ".npmrc", "pnpm-workspace.yaml", "identity.json", ".jscpd.json"];
+/** The check of the examples reads the settings of a new app from these, so without them no check loads. */
+const filesOfCreate = ["package.json", "src/program.ts", "src/commands/new-app"].map(
+  (file) => `packages/core/cli/${file}`,
+);
+
 /** The real registry is not asked. */
 function runCheck(context: TestContext, settings: Settings) {
   const {
@@ -52,7 +58,7 @@ function runCheck(context: TestContext, settings: Settings) {
   };
   const folder = mkdtempSync(join(tmpdir(), "whole-check-"));
   context.after(() => rmSync(folder, { recursive: true }));
-  for (const file of ["scripts", "README.md", ".npmrc", "pnpm-workspace.yaml", "identity.json", ".jscpd.json"]) {
+  for (const file of [...copied, ...filesOfCreate]) {
     cpSync(join(root, file), join(folder, file), { recursive: true });
   }
   const ran = join(folder, "node_modules/ran");
