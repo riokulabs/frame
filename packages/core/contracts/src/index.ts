@@ -177,11 +177,16 @@ export type { EdgeAnswer, EdgeContext, EdgeRequest, Failure } from "./edge.ts";
 export { fixOf } from "./fix-of.ts";
 export {
   type Duration,
+  type Follow,
+  type FollowInput,
   type JobCode,
   type JobDefinition,
   type JobInput,
   type JobTry,
   job,
+  type OnDefinition,
+  on,
+  type RecordEvent,
   secondsOf,
 } from "./jobs/jobs.ts";
 export type { JsonMistake } from "./json-text.ts";
