@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { Model } from "@unpublished/schema";
-import { checkHistory, finishMigration, planMigration } from "../../src/plan/plan.ts";
+import { checkHistory, finishMigration, lateUniqueIn, planMigration } from "../../src/plan/plan.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection as collection, realModel as modelOf } from "../fixtures/real-model.ts";
 
@@ -77,6 +77,22 @@ test("S-023.2: two branches each finished a migration from the same model", asyn
       [
         "migration.wrong_start",
         [{ file: "migrations/20261222103000-survey.json" }, { file: "migrations/20261222103000-team.json" }],
+      ],
+    ],
+  );
+});
+
+test("a unique field that a plugin adds to a collection that is there: the advice names the plugin", async (t) => {
+  const folder = await emptyApp(t);
+  await finished(folder, modelOf(note), "note");
+  const score = { ...csat("fld_score"), name: "csat_score", type: "integer", required: false, unique: true } as const;
+  const problems = await lateUniqueIn(folder, modelOf({ ...note, fields: [score] }), byExample);
+  assert.deepEqual(
+    problems.map(({ where, fix }) => [where, fix]),
+    [
+      [
+        [{ place: "note: fields: csat_score: unique" }],
+        "The plugin @example/csat adds this field. Tell its author, or take the plugin out.",
       ],
     ],
   );

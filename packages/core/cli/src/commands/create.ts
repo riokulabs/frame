@@ -3,14 +3,14 @@ import { shownPath } from "@unpublished/kernel";
 import { type CliProblem, failed } from "../answer.ts";
 import type { Command } from "../options.ts";
 import { program } from "../program.ts";
-import { type Engine, engines, exampleRole, newApp, placeFor, writeApp } from "./new-app/new-app.ts";
+import { engineOption, isEngine, noEngine } from "./engine-option.ts";
+import { exampleRole, newApp, placeFor, writeApp } from "./new-app/new-app.ts";
 
 type Step = { say: string; commands: string[] };
 type Created = { folder: string; next: Step[] };
 
 /** It never takes the program from the registry of npm: a package of somebody else could have its name. */
 const call = `npx --no ${program}`;
-const isEngine = (value: unknown): value is Engine => engines.some((engine) => engine === value);
 /** Control characters, and those that change the direction of a text or break its line. */
 const unseen = /[\p{C}\p{Zl}\p{Zp}]/u;
 /** As one word for the shell, whatever stands in it. */
@@ -74,13 +74,10 @@ export const create: Command<Created> = {
     "It writes files, runs no other program and connects to nothing.",
   ],
   makesApp: "The folder of the new app",
-  options: {
-    engine: { type: "string", needed: true, help: `Its database: ${engines.join(" or ")}` },
-  },
+  options: { engine: engineOption },
   async run({ folder, options: { engine } }) {
     if (!isEngine(engine)) {
-      const fix = `write ${engines.map((one) => `"--engine=${one}"`).join(" or ")}.`;
-      return failed([invalid("--engine", '"--engine" names no database that an app can use.', fix)]);
+      return failed([noEngine]);
     }
     const files = newApp(folder, engine);
     const place = await placeFor(folder, files);

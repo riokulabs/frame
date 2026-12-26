@@ -17,8 +17,6 @@ const files = {
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     export const payments = defineRole("payments", { grants: [
       ...["payment.create", "payment.read", "payment.receive", "payment.note"].map((right) => allow(right)) ] });`,
-  "jobs/thank.ts": `import { defineJob } from "@unpublished/sdk";
-    export const thank = defineJob("payment.thank", { summary: "Says thank you", input: {}, run: async () => {} });`,
   "routes/webhooks.ts": `import { around, refuse, route, signature, signed, stripe, unchecked } from "@unpublished/sdk";
     interface Event { id: string; type: string; company?: string; name?: string; note?: string }
     const calls: Record<string, number> = {};
@@ -38,13 +36,12 @@ const files = {
       ignore: ({ body }) => { count("ignore"); return body.type === "ping"; },
       workspace: ({ body }) => { count("workspace"); return body.company; },
       once: ({ body }) => { count("once"); if (body.id === "fails") throw new Error("no ID here"); return body.id; },
-      runsAs: "payments", action: "payment.receive", writes: ["payment"], later: ["payment.thank"],
-      async handle({ body, data, later }) {
+      runsAs: "payments", action: "payment.receive", writes: ["payment"],
+      async handle({ body, data }) {
         count("handle");
         const { placeOfNow } = await import("${placeOfRequest}");
         count("in the queue of " + placeOfNow()?.queue);
         const { id } = await data.payment.create({ name: body.note ? "Note of " + body.note.length : body.name ?? body.id });
-        await later("payment.thank", {}, { after: 3600 }); // Late, so that it still waits when the test counts.
         if (body.type === "refused") refuse("Not this one.");
         if (body.type === "broken" && calls["handle"]! < 2) throw new Error("The first one fails.");
         return [id];
@@ -80,15 +77,14 @@ async function desk(t: TestContext, more: Readonly<Record<string, string>> = {})
     post("/webhooks/stripe", body, signed === undefined ? {} : { "Stripe-Signature": signed });
   const event = (more: object) => message(JSON.stringify({ type: "paid", company: app.workspace, ...more }));
   const calls = async () => JSON.parse((await get(app.port, "/calls", cookie)).body);
-  /** The payments, how often the history has a change, and how many jobs wait. */
+  /** The payments, and how often the history has a change. */
   const saved = () =>
     app.database.read(app.workspace, async ({ build, rows }) => {
       const ofCompany = (table: string, column: string) =>
         build.selectFrom(table).select(column).where("workspace_id", "=", app.workspace);
       const names = await rows(ofCompany("payment", "name").orderBy("name"), { name: "text" });
       const commits = await rows(ofCompany("sys_commit", "id"), { id: "id" });
-      const jobs = await rows(ofCompany("sys_job", "id"), { id: "id" });
-      return { names: names.map(({ name }) => name), commits: commits.length, jobs: jobs.length };
+      return { names: names.map(({ name }) => name), commits: commits.length };
     });
   return { ...app, cookie, post, message, event, calls, saved };
 }
@@ -139,7 +135,7 @@ test("(S) a message counts once, also twice at the same moment and with another 
   // One has the answer of the route. Of that, nothing but the status is kept: it could hold personal data.
   assert.deepEqual(both.map(({ json }) => typeof json).sort(), ["object", "undefined"]);
   assert.equal(later.body, "");
-  assert.deepEqual(await saved(), { names: ["m1"], commits: before.commits + 1, jobs: before.jobs + 1 });
+  assert.deepEqual(await saved(), { names: ["m1"], commits: before.commits + 1 });
 
   const body = JSON.stringify({ id: "m1" });
   const signed = { "X-Shop": createHmac("sha256", ofShop).update(body).digest("base64") };

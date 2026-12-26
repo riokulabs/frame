@@ -4,8 +4,8 @@ import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { inspect } from "node:util";
-import { planMigration } from "@unpublished/database";
-import { type PreparedApp, prepareApp } from "@unpublished/runtime";
+import { finishMigration, planMigration } from "@unpublished/database";
+import { type PreparedApp, prepareApp, readModel } from "@unpublished/runtime";
 import { address, appWith, example, migrated, production } from "../support/example-app.ts";
 
 const { "app.config.json": config } = example;
@@ -179,4 +179,28 @@ test("RFC 26 rule 19: without an engine the tables are made for both, and a prob
   assert.deepEqual(await problemsOf(await appWith(files), {}, { outside: false }), refused);
   const app = await withSettings({ databaseEngine: "mariadb" }, files);
   assert.deepEqual(await problemsOf(app, {}, { outside: false }), refused);
+});
+
+test("a migration from before that made a field unique later stops the app, until the field is not unique any more", async () => {
+  const withCode = (unique: boolean) => {
+    const code = { id: "fld_code", name: "code", type: "string", unique, personal: false };
+    const team = { ...example["schema/sales/team.json"] };
+    return { ...example, "schema/sales/team.json": { ...team, fields: [...team.fields, code] } };
+  };
+  const folder = await migrated(await appWith(example));
+  /** Without the command, which refuses it. */
+  const finished = async (unique: boolean, slug: string) => {
+    const file = join(folder, "schema/sales/team.json");
+    writeFileSync(file, JSON.stringify(withCode(unique)["schema/sales/team.json"]));
+    const read = await readModel(folder);
+    assert.ok(read.ok, JSON.stringify(read));
+    assert.ok((await planMigration(folder, read.value.model, read.value.packages)).ok);
+    const done = await finishMigration(folder, { slug });
+    assert.ok(done.ok, JSON.stringify(done));
+    return done.file;
+  };
+  const file = await finished(true, "unique");
+  assert.deepEqual(await problemsOf(folder, address), [["migration.unsupported_change", file]]);
+  await finished(false, "loose");
+  assert.deepEqual(await problemsOf(folder, address), []);
 });

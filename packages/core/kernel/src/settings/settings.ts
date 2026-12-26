@@ -112,6 +112,40 @@ const missingProblem = ({ name, key, properties }: KnownPlugin, setting: string)
     : `write it there, or in the variable ${variableOf(key, setting)}.`,
 });
 
+export interface NeededVariable {
+  readonly name: string;
+  readonly isSecret: boolean;
+}
+
+/**
+ * The variables without which this app does not start, because `app.config.json` does not give the setting and it has no
+ * default. Only their names, and whether each is for a secret, which takes a reference and never the secret itself. It
+ * reads nothing from outside, and no code of the app or a plugin runs.
+ */
+export function neededVariables(
+  settings: Readonly<Record<string, unknown>>,
+  manifests: ReadonlyMap<string, PluginManifest>,
+):
+  | { readonly ok: true; readonly needed: readonly NeededVariable[] }
+  | { readonly ok: false; problems: SettingsProblem[] } {
+  const { plugins, unchecked, problems } = checkManifests(manifests);
+  if (problems.length > 0) {
+    return { ok: false, problems };
+  }
+  const framework = coreWith();
+  const given = checkPlaces(settings, inConfig, [...plugins, framework], unchecked, false);
+  const needed = [...plugins, framework].flatMap((plugin) => {
+    const { chosen, missing } = choose(plugin, [["app.config.json", given]]);
+    // The database stands in .env already. One with many companies needs another for the list of them.
+    const all = plugin === framework ? neededForMany(chosen).missing : missing;
+    return all.flatMap((name): NeededVariable[] => {
+      const { onlyInConfig, secret } = plugin.properties[name] ?? {};
+      return onlyInConfig ? [] : [{ name: variableOf(plugin.key, name), isSecret: secret === true }];
+    });
+  });
+  return { ok: true, needed: needed.sort((a, b) => (a.name < b.name ? -1 : 1)) };
+}
+
 interface Settled extends Pick<ReturnType<typeof choose>, "plugin" | "missing" | "from"> {
   readonly chosen: ReadonlyMap<string, Chosen>;
   /** Only the framework has one. */

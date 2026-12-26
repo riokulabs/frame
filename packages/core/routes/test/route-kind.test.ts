@@ -51,12 +51,14 @@ test("a definition with several mistakes gives them all at once", () => {
     from: "everybody",
     colour: "red",
     params: { project: id("projekt"), other: text(), price: 5 },
+    rounds: { net: { digits: 2 } },
   });
   assert.deepEqual(messagesOf(wrong), [
     ["route.invalid", "from has a wrong form."],
     ["route.invalid", "params.project.collection names projekt, and no collection has this name."],
     ["route.invalid", "params.other is no part of the address."],
     ["route.invalid", "params.price has a wrong form."],
+    ["route.invalid", "rounds.net.rule is missing."],
     ["route.invalid", "handle is missing."],
     ["route.invalid", "colour is unknown."],
   ]);

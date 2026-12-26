@@ -1,0 +1,37 @@
+# Calculate with amounts
+
+A price comes to your code as a text, such as `"19.99"`. JavaScript would calculate with a number that is a little off. `Decimal` and `Money` keep all digits, and a digit is lost only where you say how.
+
+```ts
+import { Money, service } from "@unpublished/sdk";
+
+export const pricing = service(
+  "pricing",
+  { rounds: { tax: { digits: 2, rule: "half away from zero" } } },
+  ({ round, divide }) => ({
+    taxOn: async (net: Money) => round(net.times("0.19"), "tax"),
+    perPerson: async (total: Money, people: number) => divide(total, people, "tax"),
+  }),
+);
+```
+
+- **`Money.from({ amount: "10", currency: "EUR" })`** is an amount with its currency, and `Decimal.from("0.19")` a number. Both have `plus`, `minus`, `times`, `compare` and `equals`. Two currencies are never added up: that gives `money.currency_mismatch`.
+- **`rounds` names each way in which this code rounds,** with 0 to 38 `digits` after the point and one of three rules: `half away from zero`, `half to even` or `toward zero`. There is no default, so whoever asks how a cent came about finds the answer in the definition.
+- **`round(value, name)` and `divide(value, by, name)`** use it. Dividing rounds once, from the exact result.
+
+## Where you can round
+
+| In            | Where `rounds` stands                          | How you call it                    |
+| ------------- | ---------------------------------------------- | ---------------------------------- |
+| An action     | Beside `writes`                                | `ctx.round`, `ctx.divide`          |
+| A before hook | Beside `on`                                    | `ctx.round`, `ctx.divide`          |
+| A route       | Beside `handle`                                | `round` and `divide` in its object |
+| A service     | In an object between the name and the function | `round` and `divide` in its object |
+
+**Each of them has only its own names.** Whoever uses a service says nothing about how it rounds. A `load` and a rule around a route have none: let them ask a service. A name that is not there gives `action.undeclared` in an action, and nothing is saved.
+
+## What you may meet
+
+- **`decimal.rounding_needed`:** you want to save an amount, or search with one, that has more decimal places than the field. Nothing is rounded without a word, so round it first. A field of the type `money` has four.
+- **What rounds without `rounds` is seen by nobody,** such as `toFixed`. Do not use it for amounts.
+- **`sort()` without a function puts `10` before `9`,** because JavaScript sorts by the text. Write `amounts.sort((a, b) => a.compare(b))`.

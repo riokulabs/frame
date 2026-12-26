@@ -120,7 +120,7 @@ error conformance.different: the author's tests
     - **The secret of a token,** as `<secret 1>`. It is known by its form alone (RFC 39 rule 1), which nothing else has.
 
     Nothing else is taken out by a guess. What an app makes at random by itself is "untested" by rule 31.
-31. What differed is made again twice on each setup, from its beginning and in new databases: the whole file of the test, because the number of a workspace is a part of each ID, the rare values of the collection, or the action of rule 33. If a setup then disagrees with itself, it counts as "untested", with the reason "answers differently each time".
+31. What differed is made again twice on each setup, from its beginning and in new databases: the whole file of the test, because the number of a workspace is a part of each ID, the rare values of the field, or the action of rule 33. If a setup then disagrees with itself, it counts as "untested", with the reason "answers differently each time".
 32. **The rare values:** for each collection, `system` saves one record for each value in the table below for each field, reads it, and asks for it with each comparison that RFC 21 has for the type. It sorts by the field in both directions, in pages of two, and asks for each total of RFC 27. All go through hooks and rules like every other call. A refusal is an answer.
 
     | Type                | Values                                                                                                                                                                                                             |
@@ -137,7 +137,7 @@ error conformance.different: the author's tests
 
 33. **Two at once:** for each action that writes, but those of the author `core`, which the framework tests itself, two requests A and B with the same input start together in a new workspace, 10 times. In other new workspaces, A runs before B, and B before A. A and B keep their number of rule 12 in all of them. The workspaces have different numbers, so before comparing, that number is made the same in each ID, also inside a text. Then the IDs are the same whoever comes first. Each order runs in two workspaces, and a value that differs between those two, such as a hash of an ID, is not compared. The answers and what is stored must be those of one of the two orders. If one of them ends with `system.busy`, they must be those of the other one alone. Which of them it was is not compared between setups.
 34. A call without an answer after 10 seconds gives `conformance.no_answer`, and its process is ended with SIGKILL, as in RFC 12 rule 26. So does a process that ends by itself. All else is still tried: the file of the tests runs again without the tests that this happened in, and what it writes down then is what counts. The other parts go on in a new process: the rare values with the next field, and rule 33 with the next action. What had no answer on one setup is not compared with the others.
-    - **The rare values of one field have 60 seconds.** After them it is as if a call had no answer, also if each single call was fast enough. The report names the collection, the field and the setup, and nothing of this field is compared. A collection has no limit of its own, because one with thirty fields asks thirty times as much as one with a single field.
+    - **The rare values of one field have 60 seconds.** After them it is as if a call had no answer. A single call among them has no limit of its own. The report names the collection, the field and the setup, and nothing of this field is compared. A collection has no limit of its own, because one with thirty fields asks thirty times as much as one with a single field.
     - **Each field has a workspace of its own, and its number in rule 12 does not depend on what ended before it.** Otherwise all IDs after a field that was too slow on one setup would differ from those of the others.
 35. The result is **failed** with any problem of the report, but for those that only say "untested". Otherwise it is **untested** when a database was not tried that all plugins of the app support, or an action was not. Otherwise it is **passed**. That Galera was not tried is only said.
 36. A plugin that cannot run on one of the two says so with `databases` in its manifest, such as `["postgres"]`. Then an app with it that uses the other gets `plugin.unsupported_database` from `prepareApp`. The conformance test passes over the setups that a plugin of the app does not support, the report names them with the plugin, and the result counts for the others alone. If none is left, the result is untested.
@@ -174,7 +174,7 @@ error conformance.different: the author's tests
 ### Each release
 
 49. A release of the framework needs "passed" from `checkConformance` and `checkLeaks` for the example app, on the oldest and newest supported version of both databases and on a cluster of three. "Untested" is not enough, and there the cluster counts.
-50. `comparedThings` is the list of what is compared. The documentation of a release has it, with the setups. A `conformance.different` names its entry. For the rare values that is the entry of the call that differs, for a refusal on one side only "Errors", and in a unique field "Unique values". For rows it is "What is stored". For each entry, a test puts one mistake into one setup, and the run has to fail and name this entry:
+50. `comparedThings` is the list of what is compared. The documentation of a release has it, with the setups. A `conformance.different` names its entry. For the rare values that is the entry of the call that differs, and for a refusal "Errors", also if all setups refuse and only their codes differ. If only some setups refuse to save a value in a unique field, it is "Unique values". A list with the same values in another order of records is "Pages", also if all of it fits on one page, and any other difference in a list is "Sorting". For rows it is "What is stored". For each entry, a test puts one mistake into one setup, and the run has to fail and name this entry:
 
     | Entry              | The mistake                                        |
     | ------------------ | -------------------------------------------------- |
@@ -304,6 +304,9 @@ export interface TestReport {
   readonly setups: readonly { readonly name: string; readonly version?: string; readonly tried: boolean; readonly why?: string }[];
   readonly tried: { readonly collections: number; readonly relations: number; readonly actions: number; readonly requests: number };
   readonly untested: readonly { readonly owner: string; readonly name: string; readonly why: string }[];
+  readonly routesNotTried?: number; // in the test for leaks. Absent: the app has none
+  // How many tests of the author were not compared, or only in part. Absent: all were
+  readonly testsNotCompared?: readonly { readonly tests: number; readonly inPart?: true; readonly why: string }[];
   readonly problems: readonly (TestProblem | AppProblem)[]; // RFC 20
 }
 export function checkConformance(folder: string, options?: { readonly tests?: string }): Promise<TestReport>;
@@ -426,3 +429,4 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 - 2026-12-26, rules 28, 30 and 31: marks of pages and secrets of tokens, what is not compared, and that a whole file runs again.
 - 2026-12-26, rules 1 and 28: the list of a new app is found by itself, and a later test with a workspace of two calls at once does not count.
 - 2026-12-26, rule 34: the time of the rare values counts for each field, and after one without an answer the next field is tried. By counting, a text field asks about 350 times, so one limit for a collection would be too short for a large one or too long for a small one.
+- 2026-12-26, rules 31, 34 and 50, and the type of the report: as building the rare values showed. Only the field is made again, a single call has no limit beside that of the field, and which entry a refusal and another order belong to.

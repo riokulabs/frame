@@ -7,6 +7,7 @@ import {
   type Engine,
   type History,
   keyOf,
+  lateUniqueSince,
   type MigrationProblem,
   readHistory,
   storedNames,
@@ -44,7 +45,8 @@ export async function historyOf(
   }
   const { history } = read;
   const isCompared = outside || !usesDatabase(model) || history.finished.length > 0;
-  const problems = isCompared ? await checkHistory(folder, model, packages) : [];
+  const compared = isCompared ? await checkHistory(folder, model, packages) : [];
+  const problems = compared.length > 0 ? compared : lateUniqueSince(history, model);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, history, isCompared };
 }
 

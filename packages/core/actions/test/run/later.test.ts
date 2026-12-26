@@ -84,7 +84,7 @@ test("(S) a job that the definition does not name is undeclared, and nothing is 
       { later: ["note.tell"] },
     );
     assert.equal(codeOf(await app.run("note.odd", {})), "action.undeclared");
-    assert.match(messages(app).join(), /note\.odd enqueues .*, and its definition does not say so\. Add .* to later\./);
+    assert.match(messages(app).join(), /note\.odd enqueues .*\. Work for later is not possible yet, so take it out\./);
     assert.deepEqual(app.data.jobs, []);
   }
 });

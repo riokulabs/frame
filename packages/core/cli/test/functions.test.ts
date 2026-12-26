@@ -17,7 +17,16 @@ test("RFC 26 rule 6: each code has its exit code, and one of a package below has
   const codes = {
     2: ["cli.unknown_command", "cli.unknown_option", "cli.invalid_value", "cli.wrong_target", "cli.foreign_folder"],
     3: ["cli.missing_value", "cli.sign_in_required"],
-    1: ["cli.production_target", "cli.busy", "cli.table_in_use", "cli.folder_not_empty", "cli.internal_error", "app.x"],
+    1: [
+      "cli.production_target",
+      "cli.busy",
+      "cli.table_in_use",
+      "cli.folder_not_empty",
+      "cli.file_exists",
+      "cli.not_ignored",
+      "cli.internal_error",
+      "app.x",
+    ],
   };
   for (const [exitCode, listed] of Object.entries(codes)) {
     for (const code of listed) {

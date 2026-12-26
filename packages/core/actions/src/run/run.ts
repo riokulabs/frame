@@ -6,6 +6,7 @@ export { CallFailed } from "./context.ts";
 export { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
 export {
   type ActionReport,
+  type CodeRounds,
   makeRunner,
   type PluginRun,
   type Runner,

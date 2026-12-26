@@ -1,5 +1,6 @@
 // The two files with the passwords of an app, for one computer alone (RFC 26 rules 45, 46 and 53). Each clone needs its own.
 import { randomBytes, randomInt } from "node:crypto";
+import type { NeededVariable } from "@unpublished/kernel";
 import { accounts, type Engine } from "./database.ts";
 
 export interface NewFile {
@@ -20,8 +21,24 @@ function databaseName(name: string): string {
   return /^check(?:_|$)/.test(plain) ? `app_${plain}` : plain;
 }
 
-/** `name` is what `plainName` leaves of the folder. */
-export function environmentFiles(engine: Engine, name: string): NewFile[] {
+/** The app refuses a secret that stands there itself. */
+export const howToGiveSecrets =
+  'A secret needs "env:" and the name of a line of its own, as APP__CORE__APP_KEY has it.';
+
+/** Their names alone, as comments. */
+function stillNeeded(needed: readonly NeededVariable[]): string {
+  const linesOf = (all: readonly NeededVariable[], how: string) =>
+    all.length === 0 ? "" : `# ${how}\n${all.map(({ name }) => `# ${name}=\n`).join("")}`;
+  const others = needed.filter(({ isSecret }) => !isSecret);
+  const secrets = needed.filter(({ isSecret }) => isSecret);
+  return `${linesOf(others, 'The app needs these too. Take the "#" away and write the value.')}${linesOf(
+    secrets,
+    `The app needs these secrets too. Take the "#" away. ${howToGiveSecrets}`,
+  )}`;
+}
+
+/** `name` is what `plainName` leaves of the folder. `needed` are the variables that still have no value. */
+export function environmentFiles(engine: Engine, name: string, needed: readonly NeededVariable[] = []): NewFile[] {
   // Below those that a system gives away by itself, and mostly free: 5432 often belongs to another database.
   const port = randomInt(20_000, 30_000);
   const database = databaseName(name);
@@ -51,7 +68,7 @@ DATABASE_ADMIN_PASSWORD=${password()}
 # For "npm test". These two and the port stand in .env.tests.json too, so change them in both.
 DATABASE_TESTS_NAME=${ofTests.database}
 DATABASE_TESTS_PASSWORD=${ofTests.password}
-`;
+${stillNeeded(needed)}`;
   return [
     { path: ".env", text: settings, mode: 0o600 },
     { path: ".env.tests.json", text: json([ofTests]), mode: 0o600 },

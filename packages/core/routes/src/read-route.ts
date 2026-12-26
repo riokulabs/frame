@@ -10,11 +10,14 @@ import {
   Report,
   readFields,
   readObject,
+  readRoundsAt,
+  roundsForm,
   toProblems,
 } from "@unpublished/actions";
 import {
   type EntryProblem,
   type RegistryEntry,
+  type Rounds,
   type RouteDefinition,
   type StandardSchema,
   safeText,
@@ -56,6 +59,8 @@ export interface KnownRoute {
   readonly handle: (input: object) => unknown;
   /** The role that reads in place of the caller. With `writes`, the action has it. */
   readonly runsAs?: string;
+  /** How its code rounds. With `writes`, the action has the same. */
+  readonly rounds: Rounds;
   /** With `writes`: the action that it is. */
   readonly action?: string;
 }
@@ -112,6 +117,7 @@ const forms = {
   calls: { expected: "a list of actions", fits: Array.isArray },
   emits: { expected: "a list of events", fits: Array.isArray },
   later: { expected: "a list of jobs", fits: Array.isArray },
+  rounds: roundsForm,
   load: { expected: "a list of what load gave", fits: Array.isArray },
   handle: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
 } satisfies Record<string, Form>;
@@ -177,6 +183,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     list: (good.get("load") ?? []) as readonly unknown[],
     parts: address === undefined ? undefined : placeholdersOf(address.parts),
   });
+  const rounds = readRoundsAt(report, at("rounds"), good.get("rounds"));
   const roles = good.get("roles") as readonly string[] | undefined;
   if (report.found.length > 0 || address === undefined) {
     return { problems: problemsFrom(report, name, result, file) };
@@ -196,6 +203,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
     query: { form: query, ignoresOthers: good.has("otherQuery") },
     ...(body && { body }),
     ...(loads.length > 0 && { loads }),
+    rounds,
     handle: good.get("handle") as KnownRoute["handle"],
     ...(good.has("writes") && { action: String(good.get("action")) }),
     ...(good.has("runsAs") && { runsAs: String(good.get("runsAs")) }),

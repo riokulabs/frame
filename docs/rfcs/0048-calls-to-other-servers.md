@@ -46,15 +46,14 @@ export const orderExists = defineHook("app.order-exists", {
 A job in `jobs/` tells the shop to give the money back:
 
 ```ts
-export const refund = defineJob("ticket.refund", {
-  summary: "Give the money back",
-  input: { order: { type: "string", required: true } },
+export const refund = job("ticket.refund", {
+  input: { order: string({ required: true }) },
   servers: ["shop"],
-  async run(ctx, job) {
-    const answer = await ctx.call("shop", {
+  async run({ input, call, job }) {
+    const answer = await call("shop", {
       method: "POST",
       path: "/orders/{order}/refund",
-      values: { order: job.input.order },
+      values: { order: input.order },
       headers: { "idempotency-key": job.id },
     });
     if (answer.status >= 500) throw new Error("The shop had a fault."); // the job is tried again
@@ -291,3 +290,4 @@ Only `call.not_here` of rule 10 reaches the caller of an action. The others reac
 
 - 2026-12-23, rule 1: which list the lock file shows. Rule 7: a service can call where its caller can.
 - 2026-12-24, rule 16: which empty parts a path may have.
+- 2026-12-26, by RFC 43: the example has the new form of a job.
