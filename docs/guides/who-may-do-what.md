@@ -247,6 +247,16 @@ export const keepUrgent = defineRestriction("ticket.delete", {
 
 To combine conditions, write `.and(…)`, `.or(…)` and `.not()`. JavaScript's own `&&`, `||` and `!` are refused, because a part of the condition would be lost.
 
+## 5. Give a role in an app that runs
+
+An owner gives and takes roles over the API of your app. The page that you write for it sends `POST /api/v1/core/role/give` with `{ "member": "<ID>", "role": "agent" }`. The IDs of the members are at `GET /api/v1/core/members`. To take a role, it sends the same to `/api/v1/core/role/take`.
+
+**Whoever gives a role has to have signed in within the last 10 minutes.** Somebody else may sit at an open browser by then. Otherwise the answer is 401 `auth.step_up_required`, and nothing was changed. Then your page asks for the password, sends it to `/.auth/sign-in` as at every sign-in, and sends the same request once more. With an `Idempotency-Key`, it can keep the same key.
+
+The same holds for making a token with `/api/v1/core/token/create`. Taking a role and stopping a token never wait for that. A program with a token can do none of these: a person has to ask.
+
+In a test of your app, a member has always just signed in, so `ana.run("core.role.give", { member, role: "agent" })` works at once, if the roles of Ana allow it.
+
 ## Where to read on
 
 [RFC 22](../rfcs/0022-access-rules.md) has every comparison, teams, conditions over related records, and AI agents that act for a person. [Write and run an action](./write-an-action.md) is the next page.

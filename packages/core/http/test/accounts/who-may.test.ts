@@ -128,7 +128,7 @@ function counting(...secrets: readonly string[]) {
     valid.add(secret);
     return { ok: true, user: "user-ana", secret, known: "k" } as const;
   };
-  const whoAsks = async (one: string) => (valid.has(one) ? { user: "ana" } : undefined);
+  const whoAsks = async (one: string) => (valid.has(one) ? { user: "ana", proven: true } : undefined);
   return { valid, accounts: { finish: enter, signIn: enter, signOut: end, whoAsks } };
 }
 const five = ["one", "two", "three", "four", "five"];

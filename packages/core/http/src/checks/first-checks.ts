@@ -58,6 +58,8 @@ export interface Passed<Asker, Edge extends EdgeAddresses = EdgeAddresses> {
   readonly base: LinkBase;
   readonly workspaceId: string;
   readonly asker: Asker;
+  /** Whoever asks has just signed in. Only the actions of the framework hear of it, and no edge. */
+  readonly proven?: true | undefined;
   /** For the answer: what a page of another address needs to read it. */
   readonly headers: Readonly<Record<string, string>>;
 }
@@ -158,10 +160,10 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
     if (!meant.ok) {
       return failed({ code: meant.code });
     }
-    const { workspaceId, asker } = meant;
+    const { workspaceId, asker, proven } = meant;
     const { edge, parts, path } = found;
     const base = { edge: parts, ...(workspace === undefined ? {} : { workspace }) };
-    return { passed: { edge, path, base, request, workspaceId, asker, headers } };
+    return { passed: { edge, path, base, request, workspaceId, asker, proven, headers } };
   };
 }
 

@@ -1,6 +1,6 @@
 // A program that comes with a token over REST, in production (RFC 39 rules 6, 10, 20 and 27). A person stops the token
 // in one process, and the program asks another one, which nobody has told anything. Each token is made as the command line
-// does it: over REST that needs a fresh proof of who asks, which no app can take yet (rule 29).
+// does it. Over REST that needs a sign-in of the last 10 minutes: tests/fresh-sign-in.db-test.ts.
 import assert from "node:assert/strict";
 import { randomUUIDv7 } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -248,7 +248,7 @@ test("(S) somebody whom only openApp knows is nobody for an app that runs on the
   const { principalsOf } = roleStore;
   const own = await openApp(opened.app, { database: opened.database, principalsOf, report: () => {} });
   atEnd(t, () => own.close());
-  const member = await own.addMember(workspace, { roles: ["agent"] });
+  const member = await own.addMember(workspace, { roles: ["agent", "owner"] });
   const address = new URL(tickets, opened.app.app.core.get<string>("publicUrl"));
   const by = { workspaceId: workspace, from: "192.0.2.1" };
 
@@ -271,6 +271,15 @@ test("(S) somebody whom only openApp knows is nobody for an app that runs on the
   assert.equal((await own.fetch(same(), by)).status, 200);
   assert.equal((await own.fetch(same(), { ...by, workspaceId: randomUUIDv7() })).status, 401);
   await assert.rejects(own.fetch(new Request(address), { ...by, member: randomUUIDv7() }), TypeError);
+  // Only the kit for tests says that somebody has just signed in.
+  const making = await own.fetch(
+    new Request(new URL("/api/v1/core/token/create", address), {
+      ...{ method: "POST", headers: { "Content-Type": "application/json" } },
+      body: JSON.stringify({ name: "shop", scope: "read" }),
+    }),
+    { ...by, member },
+  );
+  assert.deepEqual([making.status, ((await making.json()) as { code: string }).code], [401, "auth.step_up_required"]);
 
   // Only the user comes from `openApp`. Whether that is still a member, the app asks its database each time.
   const inactive = ({ build, run: save }: Session) =>
