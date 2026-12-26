@@ -91,5 +91,10 @@ export async function prepareJobs(t: TestContext, engine: Engine) {
   /** A process said so many seconds ago that it knows this name. */
   const noted = (name: string, ago: number) =>
     ask(`INSERT INTO sys_job_name (name, known) VALUES ('${name}', ${inSeconds(-ago)})`);
-  return { ask, pool, add, rows, run, move, noted, store: await open(), other: await open() };
+  /** A job of this request started another one so many seconds ago, and none since. */
+  const counted = (workspace: string, request: string, ago: number) =>
+    ask(
+      `INSERT INTO sys_job_count (workspace_id, request, count, at) VALUES ('${workspace}', '${request}', 7, ${inSeconds(-ago)})`,
+    );
+  return { ask, pool, add, rows, run, move, noted, counted, store: await open(), other: await open() };
 }

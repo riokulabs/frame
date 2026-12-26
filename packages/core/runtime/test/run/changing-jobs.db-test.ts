@@ -139,11 +139,13 @@ test("(S) if nobody hears whether the change was saved, the row says so: nothing
   const { order, until, left, once, output } = await desk(t, { ENDS: "unheard" });
   await order("tells");
   await until(({ jobs, made }) => jobs.length === 0 && made === 1);
-  for (const end = Date.now() + 10_000; !output.stderr.includes("system.outcome_unknown"); await pause(20)) {
+  // The action says that nobody knows. The job must not say that it has failed: somebody could do the work once more by hand.
+  for (const end = Date.now() + 10_000; !output.stderr.includes("The action invoice.tally"); await pause(20)) {
     assert.ok(Date.now() < end, output.stderr);
   }
+  await pause(500);
   assert.deepEqual(await left(), once);
-  assert.doesNotMatch(output.stderr, /lost/u);
+  assert.doesNotMatch(output.stderr, /lost|The job invoice\.tally/u);
 });
 
 test("(S) a process whose job went to another one while it began to save saves nothing, and says nothing", async (t) => {

@@ -149,6 +149,12 @@ export class MemoryJobs implements JobStore {
       return { workspaceId, id, name, try: count, state: "failed" };
     });
   }
+  /** How many old counts each call removes. */
+  oldCounts: number[] = [];
+  async removeCounts() {
+    this.#answer();
+    return this.oldCounts.shift() ?? 0;
+  }
   async removeFailed() {
     this.#answer();
     const isOver = ({ state, at }: Row) => state === "failed" && at <= this.now - 30 * dayMs;

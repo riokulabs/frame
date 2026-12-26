@@ -158,13 +158,15 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
     "sys_try",
     "sys_job",
     "sys_job",
+    "sys_job_count",
   ];
   const ofFramework = [
     ...["sys_record", "sys_counter", "sys_commit", "sys_change", "sys_change_values", "sys_change_large"],
     ...["sys_made", "sys_request_key", "sys_trash", "sys_trash_link"],
     ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
     ...["sys_user", "sys_user_password", "sys_sign_in", "sys_link", "sys_try"],
-    ...["sys_job", "sys_job_name", "sys_directory", "sys_directory_home", "sys_token_key", "sys_workspace"],
+    ...["sys_job", "sys_job_name", "sys_job_count"],
+    ...["sys_directory", "sys_directory_home", "sys_token_key", "sys_workspace"],
   ];
   for (const engine of engines) {
     const made = statements(engine, modelOf(post, thread)).filter((text) => !text.includes(" PARTITION OF "));

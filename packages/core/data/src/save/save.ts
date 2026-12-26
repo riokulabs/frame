@@ -96,8 +96,10 @@ export interface NewJob {
   readonly asker: Asker;
   /** The ID of the secret that began the request, if a token asks. */
   readonly secret?: string;
-  /** The number of the request. */
+  /** The number of the request. A job that another one started has that of the first. */
   readonly request: string;
+  /** Only for a job that another job starts. Such jobs are counted. */
+  readonly chain?: Readonly<Record<string, number>>;
 }
 
 export interface PartAccess {

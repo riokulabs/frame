@@ -15,6 +15,7 @@ import type { NamedRecord, NewJob, Save } from "@unpublished/data";
 import { inputChecker } from "../input/input.ts";
 import { withAmounts } from "./amounts.ts";
 import { failure } from "./answer.ts";
+import { type Chain, chainWith, refuseChain } from "./chain.ts";
 import type { ActionReport } from "./make-runner.ts";
 import { bearersOf, namesIn, readBy } from "./names.ts";
 import { Ended, type World } from "./perform.ts";
@@ -91,13 +92,16 @@ interface Enqueuing {
   readonly asking: readonly Principal[];
   /** The number of the request. */
   readonly request: string;
+  /** Of the job that runs this action. */
+  readonly chain: Chain | undefined;
 }
 
 /** For one try. The next one begins with an empty list, so a job is never there twice. */
 export function enqueuedBy(
-  { checkJob, findJob }: { readonly checkJob: Actions["checkInput"]; readonly findJob: FindJob },
-  { asker, asking, secret, request }: Enqueuing,
+  world: Pick<World, "checkJob" | "findJob" | "report">,
+  { asker, asking, secret, request, chain: before }: Enqueuing,
 ): Enqueued {
+  const { checkJob, findJob } = world;
   const jobs: NewJob[] = [];
   const named: ToLookUp[] = [];
   return {
@@ -119,7 +123,12 @@ export function enqueuedBy(
       if (jobs.length === mostJobs) {
         throw new RangeError(`One action enqueues ${mostJobs} jobs at most, together with the actions that it calls.`);
       }
-      jobs.push({ name: known.name, input, after, asker, ...(secret !== undefined && { secret }), request });
+      const chain = before && (chainWith(before, known.name) ?? refuseChain(world, by.name, before, known.name));
+      jobs.push({
+        ...{ name: known.name, input, after, asker, request },
+        ...(secret !== undefined && { secret }),
+        ...(chain && { chain }),
+      });
       if (jobHasRole(known)) {
         named.push(...recordsIn(by, known, values, asking));
       }

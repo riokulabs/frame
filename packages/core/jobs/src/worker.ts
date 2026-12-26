@@ -97,7 +97,7 @@ export class Worker {
       this.#follow(this.#every(dueEveryMs, () => this.#lookAtTimes()));
       this.#follow(this.#every(wakeEveryMs, () => this.#wakeParked()));
       this.#follow(this.#every(noteEveryMs, () => this.#noteNames()));
-      this.#follow(this.#every(removeEveryMs, () => this.#removeFailed()));
+      this.#follow(this.#every(removeEveryMs, () => this.#removeOld()));
       // Also during a stop: otherwise another process could take what still comes to its end here.
       this.#follow(
         this.#every(
@@ -261,9 +261,12 @@ export class Worker {
     }
   }
 
-  async #removeFailed(): Promise<void> {
-    while (!this.#isStopping && (await this.#options.store.removeFailed()) >= mostRemoved) {
-      // There may be more.
+  async #removeOld(): Promise<void> {
+    const { store } = this.#options;
+    for (const remove of [() => store.removeFailed(), () => store.removeCounts()]) {
+      while (!this.#isStopping && (await remove()) >= mostRemoved) {
+        // There may be more.
+      }
     }
   }
 
@@ -286,7 +289,9 @@ export class Worker {
     if (known === undefined) {
       this.#sayUnknown(job.name);
       // Until that is written it has a place. Otherwise, with very many of them, the next ones would be taken at once.
-      await this.#inPlace({ job, end: () => false }, () => this.#write(job, { how: "parked" }));
+      await this.#inPlace({ job, end: () => false }, async () => {
+        await this.#write(job, { how: "parked" });
+      });
       return;
     }
     const { promise: ended, resolve } = Promise.withResolvers<EndOfRun>();
@@ -365,8 +370,13 @@ export class Worker {
     const random = this.#options.random ?? Math.random;
     const afterMs = end.how === "again" ? nextTryAfter(job, until, random()) : undefined;
     const { name, id, try: count } = job;
-    this.#options.onFailedTry({ name, id, try: count, code, isLast: afterMs === undefined, error });
-    await this.#write(job, afterMs === undefined ? { how: "failed", code } : { how: "again", code, afterMs });
+    const isLast = afterMs === undefined;
+    const isOurs = await this.#write(job, isLast ? { how: "failed", code } : { how: "again", code, afterMs });
+    // If the row is gone, the change of the job was saved and only the answer got lost. Whoever read that it has failed could do
+    // the work once more by hand.
+    if (isOurs !== false) {
+      this.#options.onFailedTry({ name, id, try: count, code, isLast, error });
+    }
   }
 
   async #lose(job: TakenJob): Promise<void> {
@@ -377,8 +387,9 @@ export class Worker {
     }
   }
 
-  async #write(job: TakenJob, end: Written): Promise<void> {
-    await this.#insist(() => this.#send(job, end));
+  /** `false`: the job was not ours any more. Nothing if the database did not answer. */
+  async #write(job: TakenJob, end: Written): Promise<boolean | undefined> {
+    return this.#insist(() => this.#send(job, end));
   }
 
   /**

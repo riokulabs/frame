@@ -20,7 +20,7 @@ const names = [
   ...["sys_request_key", "sys_trash", "sys_trash_link"],
   ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
 ];
-const jobs = ["sys_job", "sys_job_name"];
+const jobs = ["sys_job", "sys_job_name", "sys_job_count"];
 /** The hash is from another program: SHA-256 of `["fold1","sys_member"]`. */
 const ofMembers = ["sys_member", "sys_fold1_sys_member_6609a5c022"];
 const workspaces = ["sys_directory", "sys_directory_home", "sys_token_key", "sys_workspace"];
@@ -214,6 +214,7 @@ CREATE TABLE "sys_job" (
   "asker" jsonb NOT NULL,
   "secret" uuid,
   "request" varchar(32) COLLATE "C" NOT NULL,
+  "chain" jsonb,
   "token" uuid,
   "try" bigint NOT NULL,
   "lost" bigint NOT NULL,
@@ -225,6 +226,13 @@ CREATE TABLE "sys_job_name" (
   "name" varchar(190) COLLATE "C" NOT NULL,
   "known" timestamptz(3) NOT NULL,
   CONSTRAINT "PK sys_job_name" PRIMARY KEY ("name")
+)
+CREATE TABLE "sys_job_count" (
+  "workspace_id" uuid NOT NULL,
+  "request" varchar(32) COLLATE "C" NOT NULL,
+  "count" bigint NOT NULL,
+  "at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_job_count" PRIMARY KEY ("workspace_id", "request")
 )
 CREATE TABLE "sys_directory" (
   "id" uuid NOT NULL,
@@ -274,6 +282,7 @@ CREATE INDEX "IX sys_try by about" ON "sys_try" ("about", "ends_at")
 CREATE INDEX "IX sys_try by ends_at" ON "sys_try" ("ends_at")
 CREATE INDEX "IX sys_job by workspace" ON "sys_job" ("state", "workspace_id", "at", "id")
 CREATE INDEX "IX sys_job by at" ON "sys_job" ("state", "at")
+CREATE INDEX "IX sys_job_count by at" ON "sys_job_count" ("at")
 ALTER TABLE "sys_member_role" ADD CONSTRAINT "FK sys_member_role" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_token" ADD CONSTRAINT "FK sys_token" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_token_secret" ADD CONSTRAINT "FK sys_token_secret" FOREIGN KEY ("workspace_id", "token_id") REFERENCES "sys_token" ("workspace_id", "id") ON DELETE RESTRICT
@@ -328,6 +337,8 @@ const hashes: Record<string, string> = {
   "IX sys_job by workspace": "a83f449941",
   "IX sys_job by at": "10bc115a05",
   "PK sys_job_name": "165f029751",
+  "PK sys_job_count": "ef777ea09b",
+  "IX sys_job_count by at": "c105104b3a",
 };
 const named = (sql: string) =>
   sql.replace(/"([PIFU][KXQ]) (\w+)( by \w+)?"/g, (whole: string, kind: string, table: string) => {
@@ -351,11 +362,11 @@ const asInMariadb = (sql: string) =>
 /** All of an app without collections, but for `sys_member` and its folded forms. */
 const ofFramework = (engine: Engine) => tablesIn(engine, modelOf()).filter(({ name }) => !ofMembers.includes(name));
 
-test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 24 tables on PostgreSQL, with the names of their keys and indexes", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: all tables on PostgreSQL, with the names of their keys and indexes", () => {
   assert.equal(createStatements("postgres", ofFramework("postgres")).join("\n"), expected);
 });
 
-test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 25 tables on MariaDB", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: all tables on MariaDB", () => {
   assert.equal(createStatements("mariadb", ofFramework("mariadb")).join("\n"), asInMariadb(expected));
 });
 
@@ -377,7 +388,11 @@ test("each key and each index begins with the workspace, but in the list of work
     [...accounts, "sys_job_name", "sys_directory", "sys_directory_home", "sys_token_key"],
   );
   // RFC 43 rule 31: what is due is looked for in all workspaces.
-  const acrossAll = (name: string) => (name === "sys_job" ? ["state workspace_id at id", "state at"] : []);
+  const across: Readonly<Record<string, string[]>> = {
+    sys_job: ["state workspace_id at id", "state at"],
+    sys_job_count: ["at"], // Old rows are removed in all of them at once.
+  };
+  const acrossAll = (name: string) => across[name] ?? [];
   for (const { name, columns, keys } of all.filter((table) => !shared.includes(table))) {
     assert.deepEqual([columns[0]?.name, columns[0]?.required], ["workspace_id", true], name);
     assert.deepEqual(
