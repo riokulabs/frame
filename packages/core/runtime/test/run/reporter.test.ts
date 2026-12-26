@@ -121,7 +121,9 @@ test("(S) the log names the job and the field of a hidden record, and only names
   const cause = { what: "gave the job ticket.tell a record", fix: "hand over another one" };
   reporter.failure({ action: "ticket.create" }, failure, { ...cause, job: "ticket.tell", field: "ticket" });
   reporter.failure({ action: "ticket.create" }, failure, { ...cause, job: "ana@example.com", field: "a value" });
-  const [named, unknown] = lines.map((line) => JSON.parse(line));
+  reporter.jobsBrokenOff("ticket.tell", 2);
+  const [named, unknown, broken] = lines.map((line) => JSON.parse(line));
+  assert.deepEqual([broken.event, broken.job, broken.values], ["job.broken_off", "ticket.tell", { jobs: 2 }]);
   assert.deepEqual(
     [named.job, named.field, unknown.job, unknown.field],
     ["ticket.tell", "ticket", undefined, undefined],

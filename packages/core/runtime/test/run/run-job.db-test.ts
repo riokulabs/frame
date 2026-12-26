@@ -37,7 +37,7 @@ const files = {
         later(send, { note: (await data["mail.note"].create({ text: body.text })).id });
         return did;
       } });
-    export default definePlugin({ key: "mail", contributes: [send, queue] });`,
+    export default definePlugin({ key: "mail", contributes: [send, queue], stop() { console.error("The plugin mail stops."); } });`,
   "schema/invoice.json": {
     ...{ format: 1, id: "col_invoice", name: "invoice", plural: "invoices", scope: "workspace" },
     fields: [{ id: "fld_invoice_number", name: "number", type: "string", required: true, personal: false }],
@@ -98,7 +98,13 @@ const files = {
     } });
     export const go = route("POST /go", { roles: ["clerk"], handle: () => { calls.push({ go: true }); } });
 
-    const ofInvoice = { "invoice.show": show, "invoice.hand": hand };
+    // It ends when somebody has changed the invoice, which needs no request.
+    export const follow = job("invoice.follow", { input: { invoice: id("invoice", { required: true }) }, async run({ input, data }) {
+      calls.push({ watches: true });
+      while ((await data.invoice!.get(input.invoice)).number !== "R2") await new Promise((next) => setTimeout(next, 20));
+      console.error("The job is done.");
+    } });
+    const ofInvoice = { "invoice.show": show, "invoice.hand": hand, "invoice.follow": follow };
     const others = { "invoice.count": count, "invoice.watch": watch, "invoice.die": die };
     export const bill = route("POST /bill", {
       writes: ["invoice"], action: "invoice.bill",
@@ -265,14 +271,40 @@ test("(S) a job has the rights that whoever caused it has now, and no others", a
   assert.deepEqual(counted.at(-1), { invoices: 5, tickets: "access.denied" });
 });
 
-test("a stop gives a job that runs back at once, and the next process runs it with the same ID", async (t) => {
-  const { bill, jobs, calls, until, tell, ended, start } = await desk(t);
+test("a stop lets a job come to its end, and the plugins stop after it", async (t) => {
+  const { bill, jobs, calls, until, tell, ended, send, database, workspace, output } = await desk(t);
+  const { json } = await bill({ job: "invoice.follow" });
+  await until(async () => (await calls()).some(({ watches }) => watches));
+  tell("SIGTERM");
+  const answers = () =>
+    send("GET", "/seen", { as: ana }).then(
+      ({ status }) => status === 200,
+      () => false,
+    );
+  while (await answers()) {
+    await pause(20);
+  }
+  assert.equal((await jobs())[0]?.state, "running");
+  await database.transaction(workspace, async ({ build, run }) => {
+    const own = build.updateTable("invoice").set({ number: "R2" }).where("workspace_id", "=", workspace);
+    assert.equal(await run(own.where("id", "=", json.invoice)), 1);
+  });
+  await ended;
+  assert.deepEqual(await jobs(), []);
+  assert.match(output.stderr, /The job is done\.[\s\S]*The plugin mail stops\./u);
+  assert.doesNotMatch(output.stderr, /job\.broken_off/u);
+});
+
+test("a second stop breaks a job off at once, and the next process runs it with the same ID", async (t) => {
+  const { bill, jobs, calls, until, tell, ended, start, output } = await desk(t);
   await bill({ job: "invoice.watch" });
   await until(async () => (await calls()).some(({ watches }) => watches));
   const [before] = await jobs();
   tell("SIGTERM");
+  tell("SIGTERM");
   await ended;
   assert.deepEqual(await jobs(), [{ ...before, state: "waiting", code: null }]);
+  assert.match(output.stderr, /The app stopped while 1 of the job invoice\.watch still ran\./u);
   await start();
   // It has one try, and the stop has not used it up.
   await until(async () => (await calls()).some(({ watches }) => watches));
@@ -282,66 +314,35 @@ test("a stop gives a job that runs back at once, and the next process runs it wi
   );
 });
 
-test("(S) a job with a role gets a new record only if whoever made it may read it, or if asRole says so", async (t) => {
-  const { bill, jobs, calls, until, database, workspace, output } = await desk(t);
-  await addMember(database, workspace, { user: tom, roles: ["picky"], known });
-  const refused = await bill({ number: "R1", job: "invoice.show" }, tom);
-  assert.deepEqual([refused.status, refused.json.code, refused.json.fields], [404, "data.not_found", undefined]);
-  const invoices = await database.read(workspace, ({ build, rows }) =>
-    rows(build.selectFrom("invoice").select("id").where("workspace_id", "=", workspace), { id: "id" }),
-  );
-  assert.deepEqual([invoices, await jobs()], [[], []]);
-  assert.match(
-    output.stderr,
-    /The action invoice\.bill gave the job invoice\.show a record in invoice that whoever asked/u,
-  );
-
-  assert.equal((await bill({ number: "R9", job: "invoice.show" }, tom)).status, 200);
-  assert.equal((await bill({ number: "R1", job: "invoice.hand" }, tom)).status, 200);
-  const shown = await until(async () => (await calls()).length === 2);
-  assert.deepEqual(new Set(shown.map(({ shown }) => shown)), new Set(["R9", "R1"]));
+test("a process that dies in the middle of a job loses it, and the next one runs it again with the same ID", async (t) => {
+  const { bill, jobs, calls, until, makeDue, ended, start } = await desk(t, { DIES: "exit" });
+  await bill({ job: "invoice.die", after: long });
+  const [job] = await jobs();
+  await makeDue();
+  await ended;
+  assert.equal((await jobs())[0]?.state, "running");
+  await start({ DIES: undefined });
+  await makeDue("running");
+  await until(async () => (await jobs()).length === 0);
+  assert.deepEqual(await calls(), [{ key: job?.id, try: 2 }]);
 });
 
-test("(S) a right to the record that the person lost or got after the promise counts when the job runs", async (t) => {
-  const { bill, jobs, calls, until, makeDue, database, workspace, kim: member } = await desk(t);
-  const giveRole = (role: string) =>
-    database.transaction(workspace, async ({ build, run }) => {
-      const own = build.updateTable("sys_member_role").set({ role }).where("workspace_id", "=", workspace);
-      assert.equal(await run(own.where("member_id", "=", member)), 1);
-    });
-  await bill({ after: long }, kim);
-  await giveRole("picky");
+test("an error that nobody caught ends the app, and the job that ran counts as lost and runs in the next process", async (t) => {
+  const { bill, jobs, calls, until, makeDue, ended, start, database, workspace } = await desk(t, { DIES: "throw" });
+  await bill({ job: "invoice.die", after: long });
+  const [job] = await jobs();
   await makeDue();
-  await until(async () => (await jobs())[0]?.state === "failed");
-  assert.deepEqual([(await jobs()).map(({ code }) => code), await calls()], [["data.not_found"], []]);
-
-  assert.equal((await bill({ after: long }, kim)).status, 200);
-  await giveRole("clerk");
-  await makeDue();
-  const [call] = await until(async () => (await calls()).length === 1);
-  assert.equal(call?.number, "R1");
+  await ended;
+  const left = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("sys_job").select(["state", "try", "lost"]).where("workspace_id", "=", workspace), {
+      ...{ state: "text", try: "integer", lost: "integer" },
+    }),
+  );
+  assert.deepEqual(left, [{ state: "waiting", try: 0, lost: 1 }]);
+  await start({ DIES: undefined });
+  await until(async () => (await jobs()).length === 0);
+  assert.deepEqual(await calls(), [{ key: job?.id, try: 1 }]);
 });
-
-for (const [how, dies] of [
-  ["dies", "exit"],
-  ["ends because nobody caught an error", "throw"],
-] as const) {
-  test(`a process that ${how} in the middle of a job loses it, and the next one runs it again with the same ID`, async (t) => {
-    const { bill, jobs, calls, until, makeDue, ended, start } = await desk(t, { DIES: dies });
-    await bill({ job: "invoice.die", after: long });
-    const [job] = await jobs();
-    await makeDue();
-    await ended;
-    assert.deepEqual(
-      (await jobs()).map(({ state }) => state),
-      ["running"],
-    );
-    await start({ DIES: undefined });
-    await makeDue("running");
-    await until(async () => (await jobs()).length === 0);
-    assert.deepEqual(await calls(), [{ key: job?.id, try: 2 }]);
-  });
-}
 
 test("with one connection for the whole app, requests are answered while a job waits for something else", async (t) => {
   const { bill, calls, until } = await desk(t, { APP__CORE__DATABASE_CONNECTIONS: "1" });

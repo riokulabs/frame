@@ -1,5 +1,6 @@
 // What a process says about a job that it has: it still runs, or its try is over (RFC 43 rules 28, 32, 34 and 57). Each
 // statement asks for the token of this try, so whoever comes too late writes nothing.
+import { mostLost, type TakenBack } from "./due.ts";
 import type { Table, Words } from "./send.ts";
 import { type HeldJob, heldMs } from "./take.ts";
 
@@ -53,4 +54,25 @@ function statementFor(words: Words, end: End): readonly [text: string, values: r
     case "failed":
       return [`${change}, state = 'failed', lost = 0, at = ${words.now}, code = ?`, [end.code]];
   }
+}
+
+/** `lost` comes last: MariaDB reads the new value of each column that stands before. */
+export async function loseJob(table: Table, job: HeldJob): Promise<TakenBack["state"] | undefined> {
+  const { send, words } = table;
+  const isLast = `lost + 1 >= ${mostLost}`;
+  const { count } = await send(
+    `UPDATE sys_job ${words.byId} SET token = NULL, at = ${words.now}, ` +
+      `state = CASE WHEN ${isLast} THEN 'failed' ELSE 'waiting' END, ` +
+      `code = CASE WHEN ${isLast} THEN 'job.worker_lost' ELSE code END, ` +
+      `try = CASE WHEN ${isLast} THEN try ELSE try - 1 END, lost = lost + 1 WHERE ${isHeld}`,
+    [job.workspaceId, job.id, job.token],
+  );
+  if (count === 0) {
+    return undefined;
+  }
+  const { rows } = await send(`SELECT state FROM sys_job ${words.byId} WHERE workspace_id = ? AND id = ?`, [
+    job.workspaceId,
+    job.id,
+  ]);
+  return rows[0]?.state === "failed" ? "failed" : "waiting";
 }
