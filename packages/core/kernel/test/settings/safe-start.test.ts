@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { type LoadOptions, loadApp } from "@unpublished/kernel";
+import { readSettings } from "../../src/settings/settings.ts";
 import { development, production } from "../support/environments.ts";
 import { newFolder, writeFiles } from "../support/plugin-folders.ts";
 
@@ -176,4 +177,58 @@ test("RFC 31 rule 9: no value stands in a problem, and no length", async () => {
   const problems = await problemsWith(environment);
   assert.equal(problems.length, 2);
   assert.doesNotMatch(JSON.stringify(problems), /geheim|\b13\b/);
+});
+
+test("(S) in production, a file that was written for development lets no strangers in", async () => {
+  const [word, open] = ["APP__CORE__ENVIRONMENT=development\n", "APP__CORE__SIGN_UP=true\n"];
+  const role = "APP__CORE__SIGN_UP_ROLE=customer\n";
+  const [signUp, signUpRole] = [["core: signUp"], ["core: signUpRole"]];
+  const both = [...signUp, ...signUpRole];
+  const onServer = { ...production, APP__CORE__DATABASE_HOST: "db.internal", APP__CORE__DATABASE_NAME: "desk" };
+  const place = newFolder("server");
+  const problemsOf = async (envText: string, more: Environment, forMigrations = false) => {
+    writeFiles(place, { ".env": envText });
+    const core = { isForCheck: false, forMigrations };
+    const read = await readSettings({ core, envFile: join(place, ".env") }, new Map(), { ...onServer, ...more });
+    return read.ok ? [] : read.problems;
+  };
+  const table: readonly (readonly [envText: string, more: Environment, expected: readonly string[]])[] = [
+    [word + open + role, {}, both],
+    [word + open, {}, signUp],
+    [word + role, { APP__CORE__SIGN_UP: "true" }, signUpRole],
+    // Another word from outside does not make it another file.
+    [word + open + role, { APP__CORE__ENVIRONMENT: "test" }, both],
+    // Whoever wants it says so outside, and whoever does not is not asked.
+    [word + open + role, { APP__CORE__SIGN_UP: "true", APP__CORE__SIGN_UP_ROLE: "customer" }, []],
+    [word + open, { APP__CORE__SIGN_UP: "false" }, []],
+    // Many keep their real settings in this file, on a server of their own.
+    [open + role, {}, []],
+    [`APP__CORE__ENVIRONMENT=production\n${open}${role}`, {}, []],
+    // All of it comes from the file, as on the computer of the developer.
+    [word + open + role, { APP__CORE__DATABASE_HOST: undefined, APP__CORE__DATABASE_NAME: undefined }, []],
+  ];
+  for (const [envText, more, expected] of table) {
+    const problems = await problemsOf(envText, more);
+    const says = JSON.stringify([envText, more]);
+    assert.deepEqual(
+      problems.flatMap(({ where }) => where),
+      expected,
+      says,
+    );
+    assert.ok(
+      problems.every(({ code, message }) => code === "security.unsafe_start" && message.includes('".env"')),
+      says,
+    );
+    assert.doesNotMatch(JSON.stringify(problems), /customer/u);
+  }
+  writeFiles(place, {
+    "settings.json": JSON.stringify({ core: { environment: "development", signUp: true, signUpRole: "customer" } }),
+  });
+  const ofFile = await problemsOf("", { APP_SETTINGS_FILE: join(place, "settings.json") });
+  assert.deepEqual(
+    ofFile.flatMap(({ where }) => where),
+    both,
+  );
+  // The tables can be made all the same, or nobody could set the server up.
+  assert.deepEqual(await problemsOf(word + open + role, {}, true), []);
 });

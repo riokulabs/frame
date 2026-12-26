@@ -214,12 +214,14 @@ async function logOptionsFor({
   actions,
   hooks,
   entries,
+  roles,
 }: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
   const { release, warning } = await releaseOf(app.folder, app.mode.mode);
   const names = {
     action: new Set(actions.catalog.map(({ name }) => name)),
     hook: new Set(hooks.map(({ hook }) => String((hook as { readonly id?: unknown }).id))),
     job: new Set<string>(),
+    role: new Set(roles),
     plugin: new Set(app.plugins.map(({ key }) => key)),
     route: new Set(
       entries.entries.flatMap(({ kind, name, file }) => (kind === "route" ? [loggedRoute({ name, file }, app)] : [])),
@@ -231,6 +233,14 @@ async function logOptionsFor({
 const isDevelopment = ({ mode }: LoadedApp): boolean => mode.mode === "development";
 
 const portEntry = ({ core }: LoadedApp) => ({ values: { port: core.get<number>("port") } });
+
+/** In production, everybody who reads the log sees that strangers can sign up, wherever the setting comes from. */
+function addAllowed(log: Log, app: LoadedApp): void {
+  if (!isDevelopment(app) && app.core.get<boolean>("signUp")) {
+    const role = app.core.get<string | undefined>("signUpRole");
+    log.add("security.allowed", { ...(role !== undefined && { role }), values: { setting: "signUp" } });
+  }
+}
 
 /** The first address in the text for the window of a developer. */
 function linkIn(text: string): string {
@@ -270,6 +280,7 @@ export class TerminalReporter implements Reporter {
     this.warnings(warnings);
     if (!isDevelopment(this.#prepared.app)) {
       this.#log = makeLog(options);
+      addAllowed(this.#log, this.#prepared.app);
     } else if (events !== undefined) {
       this.#window = makeWindowLog({ ...options, output: events });
     }
@@ -469,7 +480,9 @@ export class ProgramReporter implements Reporter {
     this.#writesText = target === undefined || isDevelopment(app);
   }
 
-  async openLog(): Promise<void> {}
+  async openLog(): Promise<void> {
+    addAllowed(this.#log, this.#app);
+  }
 
   warnings(warnings: readonly Warning[]): void {
     if (this.#writesText) {

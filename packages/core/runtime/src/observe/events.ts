@@ -23,6 +23,11 @@ export const events = {
   /** The app listens, in production. An entry holds no text, so it names no host and no address (RFC 47 rule 2). */
   "server.listening": { level: "info", values: { port: "integer" } },
   /**
+   * In production, something is open that is closed by default. At each start, also if the operator wants it. `role` is what
+   * whoever signs in gets.
+   */
+  "security.allowed": { level: "info", values: { setting: ["signUp"] } },
+  /**
    * A request came through a proxy that `core.proxies` does not have, so the app takes everybody behind it for one
    * sender. Once for each start, and it does not say from which address (RFC 47 rule 9).
    */
