@@ -10,7 +10,7 @@ Decisions added or changed: none. It changes RFC 14, 23 and 24, as listed under 
 
 ## Summary
 
-Code reads a price as the text `"19.99"`. To calculate with it, code makes a `decimal` of it, which adds and multiplies with all its digits. Only two things can lose a digit: rounding and dividing. Both need a rule that stands in the definition of the action, so that anybody can look up how a cent came about.
+Code reads a price as the text `"19.99"`. To calculate with it, code makes a `decimal` of it, which adds and multiplies with all its digits. Only two things can lose a digit: rounding and dividing. Both need a rule that stands in the definition of the code that does it, so that anybody can look up how a cent came about.
 
 ## Example
 
@@ -33,6 +33,18 @@ export const discount = defineAction("order.discount", {
 ```
 
 Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothing is saved. The catalog shows `price: 2 digits, half away from zero` for `order.discount`.
+
+A service says it in the same way, and whoever uses it has nothing to say:
+
+```ts
+export const pricing = service(
+  "pricing",
+  { rounds: { tax: { digits: 2, rule: "half away from zero" } } },
+  ({ round }) => ({
+    taxOn: async (net: Money) => round(net.times("0.19"), "tax"),
+  }),
+);
+```
 
 `Money.from({ amount: "10", currency: "EUR" }).plus({ amount: "7", currency: "USD" })` throws `money.currency_mismatch`.
 
@@ -59,12 +71,12 @@ Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothin
 ### Rounding
 
 13. There are three rules: `half away from zero`, `half to even` and `toward zero`. No default exists.
-14. `rounds` in the definition of an action or a hook has a name for each way in which its code rounds, with `digits`, 0 to 38, and `rule`. A name matches `^[a-z][a-zA-Z0-9]*$`. Another value gives `action.invalid_definition`, and for a hook `action.invalid_hook`.
-15. `ctx.round(value, name)` rounds a `Decimal` or the amount of a `Money` to these digits by this rule, and gives the same kind.
-16. `ctx.divide(value, by, name)` divides a `Decimal` or the amount of a `Money` by a `Decimal`, and rounds the exact quotient once. To divide by 0 throws a `RangeError`.
-17. No other function rounds or divides. A name that is not in `rounds` throws `action.undeclared`.
-18. The code of an action that is called with `ctx.run` has the `rounds` of its own definition, and a hook has its own.
-19. The catalog has `rounds` of an action. Those of hooks stand apart, in `hookRounds` of the `Runner`: one entry for each hook with `rounds`, with its owner, its ID and what it is on, sorted by ID. Whoever shows an action also shows the hooks on it, and the change hooks on a field that it may write, each with its ID. So two hooks may use the same name for a way to round.
+14. `rounds` stands in the definition of an action, a hook, a route, a job or a service. It has a name for each way in which this code rounds, with `digits`, 0 to 38, and `rule`. A name matches `^[a-z][a-zA-Z0-9]*$`. Another value stops the start with the code that each other mistake in such a definition has: `action.invalid_definition`, `action.invalid_hook`, `route.invalid`, `job.invalid` or `service.invalid`. In a service, `rounds` stands in an object between the name and the function.
+15. `round(value, name)` rounds a `Decimal` or the amount of a `Money` to these digits by this rule, and gives the same kind. It stands where the code finds `data` and `use`: as `ctx.round` in an action and a hook, also in a before hook, and as `round` in the object of a route, a job and a service.
+16. `divide(value, by, name)`, in the same places, divides a `Decimal` or the amount of a `Money` by a `Decimal`, and rounds the exact quotient once. To divide by 0 throws a `RangeError`.
+17. No other function rounds or divides. A name that is not in `rounds` throws `action.undeclared`, and in a route that only reads this is a mistake of the code like any other. The report names the piece of code and the name.
+18. **Each piece of code has the `rounds` of its own definition, and no others:** an action that is called with `ctx.run`, a hook, and a service, whoever uses it. So an action does not repeat what a service in it says, and a service cannot use a name of the action. `load` and a rule around a route have none: they ask a service.
+19. The catalog has `rounds` of an action. Those of hooks stand apart, in `hookRounds` of the `Runner`: one entry for each hook with `rounds`, with its owner, its ID and what it is on, sorted by ID. Whoever shows an action also shows the hooks on it, and the change hooks on a field that it may write, each with its ID. So two hooks may use the same name for a way to round. For a route with `writes`, its action has them. Those of the other routes, of the jobs and of the services stand in `rounds` of the `Runner`, one entry for each, with its kind, its owner and its name, sorted by these. A list that shows how the app rounds shows all of them. Which services an action uses is not known before it runs, so nobody claims that it is.
 20. What code rounds without these functions, such as with `toFixed`, cannot be seen. The guide says so. It also says that `sort()` without a function puts `10` before `9`, because JavaScript sorts by the text, and shows `sort((a, b) => a.compare(b))`.
 
 ### Saving
@@ -72,7 +84,7 @@ Without `ctx.round`, the action fails with `decimal.rounding_needed`, and nothin
 21. `data` takes a `Decimal` for a field of the type `decimal`, a `Money` for one of the type `money`, and a `Decimal` as an amount of `add`. So does `output` of an action for its values. The same holds for every other place where code of the app or of a plugin hands over a value for a field of these types: the input of `ctx.run`, of a transition and of a job. It becomes its text before anything checks it, so all that follows, such as a stored job, is as if code had written the text. What comes from outside is JSON and never one of these.
 22. A value with more digits after the point than the field has gives `decimal.rounding_needed`. One with zeros in the additional places fits. One with too many digits before the point gives `action.failed` (RFC 24 rule 23), also if it has too many after the point: rounding would not help. In a condition, such as one of `find`, it gives `decimal.rounding_needed` too: a rounded value would find other records.
 23. A text from code with too many digits gives `action.failed` as before: only a value of rule 21 shows that code calculated.
-24. If the code of an action or a hook ends with `decimal.rounding_needed` or `money.currency_mismatch`, or one that it called does, the caller gets this code. Nothing is saved. The message names the action and no amount. For `decimal.rounding_needed` the report also names the field. The caller hears the field only if they may read it, because the action may write one that they do not know of. For `money.currency_mismatch` there is none: the two met in code.
+24. If the code of an action or a hook ends with `decimal.rounding_needed` or `money.currency_mismatch`, or one that it called does, the caller gets this code. Nothing is saved. The message names the action and no amount. For `decimal.rounding_needed` the report also names the field. The caller hears the field only if they may read it, because the action may write one that they do not know of. For `money.currency_mismatch` there is none: the two met in code. **The same holds for every other piece of code in a request:** a route, also one that only reads, `load`, a rule around a route, and a service that one of them uses. So the same line of code gives the same answer, whether the route saves something or not, and also if it stands in a condition.
 
 ### Where it lives
 
@@ -126,20 +138,26 @@ export class AmountError extends Error {
 }
 ```
 
-`ActionContext` of RFC 23 gets:
+`ActionContext` of RFC 23, the context of a before hook, and the objects of a route, a job and a service get:
 
 ```ts
 round<T extends Decimal | Money>(value: T, name: RoundingName): T;
 divide<T extends Decimal | Money>(value: T, by: DecimalInput, name: RoundingName): T;
 ```
 
-`Runner` of RFC 23 gets `readonly hookRounds: readonly HookRounds[]`:
+`Runner` of RFC 23 gets `readonly hookRounds: readonly HookRounds[]` and `readonly rounds: readonly CodeRounds[]`:
 
 ```ts
 export interface HookRounds {
   readonly owner: string;
   readonly hook: string; // its ID
   readonly on: string; // the action, or the field of a change hook
+  readonly rounds: Readonly<Record<string, Rounding>>;
+}
+export interface CodeRounds {
+  readonly kind: "route" | "job" | "service";
+  readonly owner: string;
+  readonly name: string; // of a route its method and address
   readonly rounds: Readonly<Record<string, Rounding>>;
 }
 ```
@@ -181,12 +199,12 @@ A `TypeError` and a `RangeError` of rules 1 to 6 and 16 are mistakes in code: `a
 
 ## How to test it
 
-| Rules    | Cases                                                                                                                                                                                                                                                                        |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 6   | `19.99` as a number, `"1e3"`, `"007"`, `" 1"`, `""`, `NaN`, 2^53: refused. `"-0.00"` is `"0"`. `Decimal.from("2") < Decimal.from("10")` throws. 1,000 digits, and one more. `0.1` times itself until it is refused. A text of 100 MB: refused at once                        |
-| 7 to 12  | Three times `19.99` is `59.97`. 10,000 generated amounts added here and in both databases. 10 EUR and 7 USD, 0 EUR and 7 USD, an empty list                                                                                                                                  |
-| 13 to 20 | `0.125` and `-0.125` with two digits by each rule. The example. 10 divided by 3, by 0. Two hooks of different plugins on one action, both with `rounds.price`: both are shown. Generated cases against whole numbers, a part of them exactly halfway. A name that is missing |
-| 21 to 24 | `53.973`, `53.970` and a text `"53.973"` into a field with two digits. The same in `add`, in an output, in a hook, and in an action that another one calls                                                                                                                   |
+| Rules    | Cases                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1 to 6   | `19.99` as a number, `"1e3"`, `"007"`, `" 1"`, `""`, `NaN`, 2^53: refused. `"-0.00"` is `"0"`. `Decimal.from("2") < Decimal.from("10")` throws. 1,000 digits, and one more. `0.1` times itself until it is refused. A text of 100 MB: refused at once                                                                                                                                                                                                                                                        |
+| 7 to 12  | Three times `19.99` is `59.97`. 10,000 generated amounts added here and in both databases. 10 EUR and 7 USD, 0 EUR and 7 USD, an empty list                                                                                                                                                                                                                                                                                                                                                                  |
+| 13 to 20 | `0.125` and `-0.125` with two digits by each rule. The example. 10 divided by 3, by 0. Two hooks of different plugins on one action, both with `rounds.price`: both are shown. Generated cases against whole numbers, a part of them exactly halfway. A name that is missing. A service with `rounds`, used by a route that only reads, by an action and by a job: the same cent each time, and none of the three has to say anything. A name of the action in the service, and the other way round: refused |
+| 21 to 24 | `53.973`, `53.970` and a text `"53.973"` into a field with two digits. The same in `add`, in an output, in a hook, and in an action that another one calls. A filter with too many digits in a route that only reads, and in one with `writes`: the same 422                                                                                                                                                                                                                                                 |
 
 Tried on Node.js 26.15.1: adding, multiplying, rounding and dividing as above gave the same as fractions in Python in 120,157 generated cases, 2,583 of them exactly halfway.
 
@@ -201,7 +219,7 @@ Tried on Node.js 26.15.1: adding, multiplying, rounding and dividing as above ga
 - Conditions on money, in a filter, a role or a restriction (S-017.3): the second half, with a change to RFC 21.
 - Sharing 10 EUR among three so that no cent is lost. It can be built with `divide` and `minus`.
 - Exchange rates, taxes, and how amounts are written in each country (S-017).
-- `round` in before hooks: they write nothing.
+- `round` in `load` and in rules around a route (rule 18).
 
 ## Changes
 
@@ -209,3 +227,4 @@ Tried on Node.js 26.15.1: adding, multiplying, rounding and dividing as above ga
 - 2026-12-23: `divideExactly` takes a `Money` too, and `roundExactly` stands beside it, as they were built.
 - 2026-12-23, rule 6: the length of a sum is known only after it.
 - 2026-12-26, rules 21 and 22: also the input of actions and jobs that code calls, and conditions.
+- 2026-12-26, rules 14 to 19 and 24: routes, jobs, services and before hooks round in the same way, each by its own definition. Prices are worked out in services, and only actions could round. And a route that only reads gives the same codes.
