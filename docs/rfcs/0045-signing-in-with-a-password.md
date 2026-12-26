@@ -151,7 +151,7 @@ If the operator wants to let in everybody who signs up, one more setting does it
 47. The history of the member has one entry of the kind `create`, with `version` 1 and the role in it (RFC 38 rule 22). It has the action `core.role.give` with the cause `sign_up` and without `by`. So an owner sees when they came in, with which role, and that nobody let them in. The framework makes this change itself, as for `member add` (RFC 38 rule 25): no hook of the app or a plugin runs, and nobody can call it. History and outbox are written in the same transaction, as for every action (RFC 24 rules 33 and 43), so whoever listens for new members hears `created` for this one too.
 48. A request never makes a member, also not with a sign-in from before the role was named. That person signs in once more.
 49. Whoever becomes a member in another way in the same transaction, by an invitation or as the first owner, is one before rule 44 looks. So they get no role in addition.
-50. The setting opens no door by itself: with `core.signUp` `false`, rule 4 holds. Somebody who has an account already still comes in by signing in. To let in nobody new, the operator takes `core.signUpRole` away. This counts once no process with the old value runs. Who came in before stays a member.
+50. The setting opens no door by itself: with `core.signUp` `false`, rule 4 holds, and only whom the operator names gets an account (RFC 38 rule 28). They get this role too. Somebody who has an account already still comes in by signing in. To let in nobody new, the operator takes `core.signUpRole` away. This counts once no process with the old value runs. Who came in before stays a member.
 
 ## Tables and types
 
@@ -354,3 +354,4 @@ On both databases, with a function in place of the mail:
 - 2026-12-25, rule 40: RFC 35 rule 9 says how the tables move.
 - 2026-12-26, rule 20: signing out looks twice if there was nothing to delete.
 - 2026-12-26, rule 20: several cookies end one after the other, as it is built.
+- 2026-12-26, by RFC 38 rule 28, rule 50: whom the operator names while sign-up is closed.

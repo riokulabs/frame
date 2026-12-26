@@ -178,7 +178,7 @@ also if you put it back later. Remove them? [y/N]
 56. If the tables do not have the model of the files, the round ends with `migration.missing`, `migration.unfinished` or `migration.not_applied`, the old app goes on, and the window names the one command that comes next. `migrate expand` changes no file. So as long as the last round ended with `migration.not_applied`, `dev` tries again every 2 seconds. The new process may stay for that and look by itself.
 57. If a plugin cannot start beside the old app, the old one stops, and the round goes on once more with the new one alone. Some plugins have a port or a file that only one process can have, and otherwise such an app would never get its new code. If the plugin fails again, nobody answers, as in rule 23.
 58. The link and the cookie of rule 25 go to each new process through its pipe, never as an argument or a variable: other programs can read those.
-59. **Nothing of the app stays when `dev` is gone.** If `dev` is stopped in the middle of a round, every process gets its stop at once. If `dev` is killed, each app ends by itself, after some seconds also one whose code hangs and hears of nothing.
+59. **Nothing of the app stays when `dev` is gone.** If `dev` is stopped in the middle of a round, every process gets its stop at once. If `dev` is killed, each app ends by itself, after 10 seconds at the latest also one whose code hangs and hears of nothing.
 
 ## Tables and types
 
