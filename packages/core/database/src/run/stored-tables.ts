@@ -3,7 +3,7 @@
 import type { Collection, Model, Ref } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
 import { type Stored, storedCollections } from "../plan/plan.ts";
-import { type Column, type StoredNames, type Table, type TablesOutcome, tablesOf } from "../tables/tables.ts";
+import { type Column, type Key, type StoredNames, type Table, type TablesOutcome, tablesOf } from "../tables/tables.ts";
 
 export const isSame = (a: Ref | undefined, b: Ref | undefined) => a?.owner === b?.owner && a?.id === b?.id;
 
@@ -30,19 +30,19 @@ export function storedTables(
 
 /**
  * Nobody writes a hidden column, so it has no foreign key. A hidden field has no default either: a record from this time
- * would have a value that nobody gave it. Folded forms go on belonging to their record.
+ * would have a value that nobody gave it. Folded forms go on belonging to their record. Links lose both keys: otherwise a
+ * record that has some could not be deleted.
  */
 function whileHidden(table: Table, stored: Stored): Table {
   const away = new Set(table.columns.filter((one) => isColumnHidden(stored, table, one)).map(({ name }) => name));
+  const isLeft = ({ kind, columns: [, name = ""] }: Key) =>
+    kind !== "fk" || (table.links === undefined ? !away.has(name) : away.size === 0);
   return {
     ...table,
     columns: table.columns.map((column) => {
       const { default: _, ...others } = column;
       return isOfHiddenField(stored, table, column) ? others : column;
     }),
-    keys:
-      table.folds === undefined
-        ? table.keys.filter(({ kind, columns: [, name = ""] }) => kind !== "fk" || !away.has(name))
-        : table.keys,
+    keys: table.folds === undefined ? table.keys.filter(isLeft) : table.keys,
   };
 }

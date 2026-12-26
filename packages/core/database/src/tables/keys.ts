@@ -22,6 +22,8 @@ export interface Table {
   readonly splitBy?: string;
   /** Only in a table of folded forms (RFC 28): the number of its table of characters. */
   readonly folds?: typeof foldNumber;
+  /** Only in a table with links: the relation to several records that they belong to. */
+  readonly links?: Ref;
 }
 
 /** The column of each. */

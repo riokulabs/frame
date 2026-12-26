@@ -1,7 +1,6 @@
 // The tables that a model needs (RFC 17). Nothing here runs SQL.
 import {
   type Collection,
-  columnNames,
   coreMember,
   type Field,
   type Model,
@@ -13,6 +12,7 @@ import type { Engine } from "../connect/connect.ts";
 import { columnsOf, memberColumns, type StoredNames } from "./columns.ts";
 import { foldTableOf } from "./folds.ts";
 import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
+import { isSeveralLinks, linkTablesOf } from "./several-links.ts";
 import { accessTables, accountTables, directoryTables, jobTables, savingTables, workspaceTable } from "./system.ts";
 
 export type { Column, StoredNames } from "./columns.ts";
@@ -30,6 +30,7 @@ export {
 export { foldTableName, isFoldTableName } from "./folds.ts";
 export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
+export { isLinkTableName, isSeveralLinks } from "./several-links.ts";
 export {
   accountTables,
   directoryTables,
@@ -86,11 +87,12 @@ const lengths: Partial<Record<Field["type"], number>> = {
 /** Each of the eight columns of rule 4 counts like a field of another type. */
 const systemLength = 8 * otherWeight;
 
-/** What the columns of these fields weigh in one table (rule 27). */
+/** What the columns of these fields weigh in one table (rule 27). Several links have a table of their own. */
 export const columnsWeight = (fields: readonly Field[]): number =>
-  fields.reduce((sum, { type }) => sum + (weights[type] ?? otherWeight), 0);
+  fields.filter(hasColumn).reduce((sum, { type }) => sum + (weights[type] ?? otherWeight), 0);
+const hasColumn = (field: Field) => !isSeveralLinks(field);
 
-/** One table for each collection, behind it that of its folded forms, `sys_member`, and those that saving, access, accounts, jobs and workspaces need. `names` gives the first name of what was renamed. */
+/** One table for each collection, behind it that of its folded forms and those of its relations to several records, `sys_member`, and those that saving, access, accounts, jobs and workspaces need. `names` gives the first name of what was renamed. */
 export function tablesOf(engine: Engine, model: Model, names: StoredNames = () => undefined): TablesOutcome {
   const refText = ({ owner, id }: Ref) => JSON.stringify([owner, id]);
   const tableNames = new Map(model.core.map((core): [string, string] => [refText(core), member]));
@@ -108,7 +110,7 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
     const table: Table = { name, collection: { owner, id }, columns, keys: keysOf(collection, name, columns, tableOf) };
     const folds = foldTableOf(collection, table);
     return {
-      tables: folds === undefined ? [table] : [table, folds],
+      tables: [table, ...(folds === undefined ? [] : [folds]), ...linkTablesOf(collection, name, tableOf, names)],
       problems: [...unsupportedIn(collection), ...tooManyIn(collection, table), ...tooLargeIn(collection)],
     };
   });
@@ -153,7 +155,7 @@ function tooLargeIn({ name, fields }: Collection): DatabaseProblem[] {
   const code = "database.row_too_large";
   const where = [{ place: `${name}: fields` }];
   const weight = columnsWeight(fields);
-  const length = fields.reduce((sum, { type }) => sum + (lengths[type] ?? otherWeight), systemLength);
+  const length = fields.filter(hasColumn).reduce((sum, { type }) => sum + (lengths[type] ?? otherWeight), systemLength);
   const tooHeavy: DatabaseProblem[] = [
     {
       code,
@@ -197,16 +199,15 @@ function unsupportedIn({ name, scope, fields }: Collection): DatabaseProblem[] {
           fix: 'Give the collection it points to the scope "workspace", or remove the field.',
         }) satisfies DatabaseProblem,
     );
-  const withoutColumn = fields
-    .filter((field) => columnNames(field).length === 0)
-    .map(({ name: field, type }): DatabaseProblem => {
-      const isFile = type === "file";
-      return {
+  const files = fields
+    .filter(({ type }) => type === "file")
+    .map(
+      ({ name: field }): DatabaseProblem => ({
         code,
-        message: `The field ${field} of ${name} ${isFile ? "holds files" : "points to several records"}. The framework cannot store that yet.`,
-        where: [{ place: `${name}: fields: ${field}: ${isFile ? "type" : "many"}` }],
+        message: `The field ${field} of ${name} holds files. The framework cannot store that yet.`,
+        where: [{ place: `${name}: fields: ${field}: type` }],
         fix: "Wait with this field, and remove it.",
-      };
-    });
-  return [...(scope === "global" ? [ofScope] : []), ...ofFields, ...withoutColumn];
+      }),
+    );
+  return [...(scope === "global" ? [ofScope] : []), ...ofFields, ...files];
 }

@@ -230,10 +230,16 @@ const isRemoved = ({ next }: Pair) => next === undefined;
 const goneColumns = ({ old, next }: Pair): Column[] =>
   old === undefined || next === undefined ? [] : old.columns.filter((column) => !has(next, column));
 
-const forget: Stage = (_engine, pair, table) => {
-  const { collection, isFolded } = pair;
+const forget: Stage = (_engine, pair, table, migration) => {
+  const { collection, isFolded, links: field } = pair;
   if (isFolded) {
     return [];
+  }
+  if (field !== undefined) {
+    // With the whole collection, its own table says so.
+    return isRemoved(pair) && findRemoval(migration, collection) === undefined
+      ? [{ name: `forget ${table.name}`, kind: "forget", collection, field }]
+      : [];
   }
   const once = goneColumns(pair).filter(
     ({ field }, index, all) => all.findIndex((other) => isSame(other.field, field)) === index,
@@ -279,15 +285,15 @@ const dropColumns: Stage = (engine, pair, table, migration) =>
     removal: removalOf(migration, pair.collection, column.field),
   }));
 
-/** Folded forms go with their collection, and before it, or with its last text. */
+/** Folded forms go with their collection, and before it, or with its last text. Links go with their collection or their field. */
 const dropTables =
-  (isFolded: boolean): Stage =>
+  (isBeside: boolean): Stage =>
   (engine, pair, table, migration) => {
-    if (!isRemoved(pair) || pair.isFolded !== isFolded) {
+    if (!isRemoved(pair) || (pair.isFolded || pair.links !== undefined) !== isBeside) {
       return [];
     }
-    const text = isFolded ? table.columns.find(({ field }) => field !== undefined)?.field : undefined;
-    const removal = findRemoval(migration, pair.collection) ?? removalOf(migration, pair.collection, text);
+    const own = isBeside ? table.columns.find(({ field }) => field !== undefined)?.field : undefined;
+    const removal = findRemoval(migration, pair.collection) ?? removalOf(migration, pair.collection, own);
     return [{ ...step(`drop-table ${table.name}`, sql.dropTable(engine, table)), removal }];
   };
 

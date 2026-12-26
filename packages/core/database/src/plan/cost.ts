@@ -1,6 +1,7 @@
 // When a change runs, and what it costs on each database (RFC 18 rule 13, RFC 19 rules 2 and 9).
 import type { Collection, Field, IndexPart, Ref } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
+import { isSeveralLinks } from "../tables/tables.ts";
 
 export type Cost = "nothing" | "instant" | "every-record" | "removes";
 
@@ -20,8 +21,9 @@ export const newCollection = expandAtOnce;
 export const newIndex = expandAll;
 export const removal: Work = { runs: ["expand", "contract"], cost: both("removes") };
 
-/** A relation brings an index and a foreign key, and both read the whole table. */
-export const newField = ({ type }: Field): Work => (type === "relation" ? expandAll : expandAtOnce);
+/** A relation brings an index and a foreign key, and both read the whole table. That of several links is new and empty. */
+export const newField = (field: Field): Work =>
+  field.type === "relation" && !isSeveralLinks(field) ? expandAll : expandAtOnce;
 
 /** A fill value is written while expanding already, so that the old release goes on. */
 export function required(isRequired: boolean, isFilled: boolean): Work {
