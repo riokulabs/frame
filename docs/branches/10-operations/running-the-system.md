@@ -33,7 +33,7 @@ Startup waits until the shared database can be reached and fits the release. Unt
 On `SIGTERM`:
 
 1. `/.ready` says no. The process keeps serving for 5 seconds while load balancers notice.
-2. It stops accepting connections and ends the live updates. Clients reconnect after a random delay of up to 5 seconds and read again (CON-12).
+2. It closes long streams, then stops accepting connections. Clients reconnect after a random delay of up to 5 seconds and resume from their last position (CON-12).
 3. Running requests get up to 25 seconds.
 4. Workers stop claiming at once. Running jobs get the same 25 seconds, then release their lease for another worker.
 5. Telemetry is sent, pools close and the process exits.

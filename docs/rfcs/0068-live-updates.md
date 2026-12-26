@@ -78,7 +78,7 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 21. A new record, and one that is back from the trash, gives `change` if the question finds it.
 22. Of any other changed record, `change` is sent only if the question finds it and the listener may read at least one of the changed fields on it. Otherwise nothing is sent: a message would tell that something hidden changed, and when. A field that this release does not know counts as one that they may not read.
 23. The question is asked in a transaction that begins after the look. So whoever lost a right before a change was saved never hears of that change.
-24. Nothing is sent to a listener, and nobody else learns, that something was left out: no message, no count, no pause and no other time for rule 13.
+24. Nothing is sent to a listener, and nobody else learns, that something was left out: no message, no count, no pause, no other time for rule 13, and no end of the stream (rule 30).
 25. If one look would give a stream more than 100 messages, it gets `ready` in their place. Only messages for this listener count. What rules 35 and 36 say of the remembered IDs happens all the same.
 26. `ready` by rule 25 comes at most once in 10 seconds. Until then the changes are kept, and one `ready` stands for all of them.
 
@@ -89,29 +89,30 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
     - the company is still found, as for a request. What a server remembers of a company counts here too (RFC 35 rule 12)
     - the member is still active, and has one of the `roles` that the route names, if it names any
 28. It is done after the look of rule 14 and before anything is sent. So whoever signed out, or whose token was stopped or ended, before a change was saved never hears of that change.
-29. It is also done every 60 seconds for each stream, together with the question of rule 20 for no record. So a stream without messages ends too.
-30. If one part says no, or the question is refused, the stream ends at once, without a word. The browser comes back, and hears the refusal as an ordinary answer.
-31. If it cannot be done, because a database does not answer or the check of who asks says `system.busy`, that is no "no". Nothing is sent until it is done, and after 2 minutes the stream ends.
+29. It is also done every 60 seconds after the beginning of each stream, whatever happens in the app, together with the question of rule 20 for no record. So a stream without messages ends too.
+30. If one part says no, or the question is refused, nothing more is sent, and the stream ends at its next time by rule 29, without a word. So its end does not tell when something was saved. The browser comes back, and hears the refusal as an ordinary answer.
+31. If it cannot be done, because a database does not answer or the check of who asks says `system.busy`, that is no "no". Nothing is sent until it is done. If that is so at two times of rule 29 in a row, the stream ends at the second.
 32. Every stream ends after a random time between 10 and 15 minutes. So the rules around the route, its `params` and everything else are tested anew, and what a look missed is read.
 
 ### `gone`
 
 33. When a stream begins, the server remembers the IDs that its question finds, 1,000 at most, with 16 bytes for each. This comes after the stream is among those of rule 14 and before `ready`.
 34. If there are more, nothing is remembered, `ready` says `"gone": false`, and `gone` is never sent.
-35. A record that a later question finds is remembered too, also if rule 22 sends nothing. If they become more than 1,000, the stream ends, and the next one begins by rule 34.
+35. A record that a later question finds is remembered too, also if rule 22 sends nothing. If they become more than 1,000, the stream ends at its next time by rule 29, and the next one begins by rule 34. Until then no more are remembered.
 36. `gone` is sent for a changed record that is remembered and that the question no longer finds: it was deleted, does not fit `where` any more, or is hidden now. It does not say which. The ID is forgotten with it.
 37. For any other record that the question does not find, nothing is sent.
 
 ### Limits
 
-38. A stream has a place of its own by RFC 64 rule 20. If none is free, the answer is `system.busy`. There is no other limit for a session or a company.
-39. The questions of all streams of a company stand in its line behind its requests, as its jobs do (RFC 64 rule 22), and take one connection of a server at most. If they are slower than the changes, messages come later and one message stands for several changes.
-40. While a browser has not taken the last message, nothing is asked for its stream. What changed meanwhile is asked for afterwards, and after 60 seconds the stream ends. How much changed has no part in this: it would tell of hidden records.
+38. The places for streams are those of RFC 64 rule 20, with its rules 18 and 19: ten times as many as for requests, and at most half of them for one company while another one is there. If there is none, the answer is `system.busy` or `limit.exceeded`, as those rules say. There is no limit for a session.
+39. For the streams of a company, a server does one thing at a time: a look at a listener (rule 27) or a question (rule 20). Each stands in the line of the company behind its requests, as its jobs do (RFC 64 rule 22), in every database that it asks. So these streams have one connection of a server at most, and never one of each database at once. What is asked for several listeners may go in one statement, if each hears what they would hear alone.
+40. If this is slower than the changes, messages come later, and one message stands for several changes.
+41. While a browser has not taken the last message, nothing is asked for its stream. What changed meanwhile is asked for afterwards, and after 60 seconds the stream ends. How much changed has no part in this: it would tell of hidden records.
 
 ### When a server stops
 
-41. Its streams end when it takes no new connection any more (RFC 36 rule 37): 5 seconds after a stop is asked for, and at once in development. By then, `/.ready` has sent new requests to the others. So a stream never holds up a stop.
-42. After an error that nobody caught, and with a second `stop()`, they end at once.
+42. Its streams end when it takes no new connection any more (RFC 36 rule 37): 5 seconds after a stop is asked for, and at once in development. By then, `/.ready` has sent new requests to the others. So a stream never holds up a stop.
+43. After an error that nobody caught, and with a second `stop()`, they end at once.
 
 ## Types and files
 
@@ -132,16 +133,17 @@ interface Changes {
 packages/core/
   contracts/src/live/          Changes
   data/src/live/               changed-records.ts (rules 15 to 19)   heard-by.ts (rules 20 to 22)
-  runtime/src/live/            watcher.ts (14, 16, 17)   listener.ts (27 to 37, 40)   messages.ts (7 to 13)
+  runtime/src/live/            watcher.ts (14, 16, 17)   listener.ts (27 to 37, 41)   messages.ts (7 to 13)
 ```
 
 ## Errors
 
-| Code                                                 | When                                                                                              |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| as for `find`                                        | The first question is refused (rule 6)                                                            |
-| `system.busy`                                        | No place is free (rule 38), or the database does not answer (rule 6)                              |
-| `system.unexpected`, and the log says what to change | `changes` where it cannot be (rules 3 and 4), or with a wrong key, or as a part of another answer |
+| Code                                                   | When                                                                                              |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| as for `find`                                          | The first question is refused (rule 6)                                                            |
+| `system.busy`                                          | No place is free (rule 38), or the database does not answer (rule 6)                              |
+| `limit.exceeded`, with the limit `core.requestsAtOnce` | The company has half of the places, and another one is there (rule 38)                            |
+| `system.unexpected`, and the log says what to change   | `changes` where it cannot be (rules 3 and 4), or with a wrong key, or as a part of another answer |
 
 If something fails after the first byte, the stream ends. A fault of the server stands in the log with the name of the route, once a minute at most for each route.
 
@@ -150,21 +152,21 @@ If something fails after the first byte, the stream ends. A fault of the server 
 - **A browser gives up after an answer that is not 200,** such as 503 while a server is full or 502 of a proxy during a release. It comes back by itself only if a stream ends or the connection breaks. That is why `onerror` stands in the example. Whoever is signed out gets 401 there, and the page can ask them to sign in.
 - **Without HTTP/2, a browser has six connections to one address, for all its tabs together.** Each stream takes one of them. So a page opens one stream, and production has a proxy with HTTP/2 in front.
 - **A proxy must wait longer than 15 seconds** before it cuts a quiet connection.
-- **What does not come by itself:** a change of another record that decides who may see this one, such as the team of a project, a new role, a comparison with the time that fits since midnight, and what a migration fills in. The page has it after the next `ready`, 15 minutes later at most.
+- **What does not come by itself:** a change of another record that decides who may see this one, such as the team of a project, a new role, a comparison with the time that fits since midnight, and a record that comes into view because of a field that the listener may not read (rule 22). The page has it after the next `ready`, 15 minutes later at most.
 - **With `runsAs`,** the listener hears of whatever the role may read. `where` narrows it, as with `find`.
 
 ## How to test
 
 Two servers, both databases, two companies.
 
-| Rules      | What the test shows                                                                                                                                                                                                                                                          |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 14 to 19   | Saved through one server, told by the other within 2 seconds. A transaction that ends 5 seconds after its ID was made is told once. With nobody listening, no question is asked                                                                                              |
-| 20 to 26   | **(S)** Ana's change: the streams of Ben, who may read no invoice, of somebody who sees only their own, and of Eve in another company have the same bytes as without it. The same for a field that the listener may not read                                                 |
-| 27 to 32   | **(S)** One case each: signed out, the sign-in ended, the password changed, the token stopped, ended and replaced, the role lost, a role of the route lost, the member removed. Then a change is saved: not one byte of it arrives, and the stream has ended within a minute |
-| 33 to 37   | **(S)** Deleted, moved to another project, hidden: `gone` for who could see it, nothing for all others                                                                                                                                                                       |
-| 38 to 42   | A browser that reads nothing. A stop with an open stream takes no longer than one without                                                                                                                                                                                    |
-| To measure | 1,000 people listen in one company while an invoice changes each second. 100 busy companies, 90 seconds back. Marks: 95 of 100 messages within 2 seconds, less than a tenth more work for the database, and no request waits noticeably longer                               |
+| Rules      | What the test shows                                                                                                                                                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 14 to 19   | Saved through one server, told by the other within 2 seconds. A transaction that ends 5 seconds after its ID was made is told once. With nobody listening, no question is asked                                                                                                                  |
+| 20 to 26   | **(S)** Ana's change: the streams of Ben, who may read no invoice, of somebody who sees only their own, and of Eve in another company have the same bytes as without it. The same for a field that the listener may not read                                                                     |
+| 27 to 32   | **(S)** One case each: signed out, the sign-in ended, the password changed, the token stopped, ended and replaced, the role lost, a role of the route lost, the member removed. Then a change is saved: not one byte of it arrives, and the stream ends at the same second as without the change |
+| 33 to 37   | **(S)** Deleted, moved to another project, hidden: `gone` for who could see it, nothing for all others                                                                                                                                                                                           |
+| 38 to 43   | A browser that reads nothing. A stop with an open stream takes no longer than one without                                                                                                                                                                                                        |
+| To measure | 1,000 people listen in one company while an invoice changes each second. 100 busy companies, 90 seconds back. Marks: 95 of 100 messages within 2 seconds, less than a tenth more work for the database, and no request waits noticeably longer                                                   |
 
 ## What we did not choose
 
