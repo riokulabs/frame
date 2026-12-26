@@ -67,7 +67,7 @@ export const note = job("customer.note", { async run() { says("${version}-job");
 export const version = route("GET /version", { from: "anyone", limit: "1000 per minute", handle: () => "${version}" });
 export const slow = route("GET /slow", { from: "anyone", async handle({ use }) { use(place); await setTimeout(1_500); return "${version}"; } });
 export const queue = route("POST /queue", {
-  action: "customer.queue", writes: [], later: ["customer.note"], body: { soon: flag() }, handle: ({ later }) => { later("customer.note", {}); return {}; },
+  action: "customer.queue", writes: [], body: { soon: flag() }, handle: ({ later }) => { later(note, {}); return {}; },
 });
 `;
   const file = join(app, "features/later.ts");
