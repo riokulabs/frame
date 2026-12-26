@@ -160,8 +160,14 @@ class Signs implements SignsOfLife {
     }
   }
 
-  /** While this process was silent, the list of companies can have gone to a control database. */
-  #elsewhere({ pool }: ServerAccess): Promise<MigrationProblem | undefined> {
+  /**
+   * While this process was silent, the list of companies can have gone to a control database. An app that uses one has it
+   * there anyway.
+   */
+  async #elsewhere({ pool }: ServerAccess): Promise<MigrationProblem | undefined> {
+    if (this.#control !== undefined) {
+      return undefined;
+    }
     return onServer(pool, this.#engine, (query) => elsewhereIn(query, this.#engine));
   }
 

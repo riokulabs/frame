@@ -103,11 +103,17 @@ for (const engine of engines) {
     }
   });
 
-  test(`${engine}: (S) a release that became too old is reported once, and no call reaches the database`, async (t) => {
+  test(`${engine}: (S) a release that became too old is reported once, and no call reaches the database, nor that of the companies`, async (t) => {
     let control: Database | undefined;
     t.after(() => control?.close(AbortSignal.timeout(1000)));
     const { direct, database, options } = await running(t, engine);
     control = await openDatabase({ ...(await emptyDatabase(t, engine)), max: 1 });
+    // As with many companies: they are beside the records, and their list is not. That is no reason to stop.
+    await askServer(
+      direct,
+      ...createStatements(engine, [...directoryTables(engine, "one"), workspaceTable(engine)]),
+      `INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES ('${acme}', 'active', 1)`,
+    );
     const about = { release: "1", role: "web", name: "web-1" } as const;
     const signs = startSigns(database, { ...options, control, about }, often);
     const problems: string[] = [];
@@ -117,6 +123,11 @@ for (const engine of engines) {
     for (const each of [database, control]) {
       assert.equal(await ask(each), "answered");
     }
+    for (const _ of ["one sign", "another one, so the first has ended"]) {
+      await makeOld(direct);
+      await until(async () => (await signsOn(direct)) === 1, "No sign came.");
+    }
+    assert.deepEqual(problems, []);
     await contractNewer(direct);
     await until(() => problems.length > 0, "It was not reported.");
     for (const each of [database, control]) {
