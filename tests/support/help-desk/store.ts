@@ -25,13 +25,14 @@ export function storeInMemory(rules: Rules, kept: Kept[]): RunnerOptions["data"]
       kept.splice(place === -1 ? kept.length : place, 1, record);
     }
   }
+  const missing = (named: readonly NamedRecord[]) =>
+    named.flatMap((one, index) => {
+      const record = kept.find(isAt(one));
+      return record !== undefined && mayRead(rules, one.readers, record) ? [] : [index];
+    });
   const store = {
     at: (workspaceId: string, work: (at: object) => unknown) => work({ workspaceId }),
-    missing: async (_at: string, named: readonly NamedRecord[]) =>
-      named.flatMap((one, index) => {
-        const record = kept.find(isAt(one));
-        return record !== undefined && mayRead(rules, one.readers, record) ? [] : [index];
-      }),
+    missing: async (_at: string, named: readonly NamedRecord[]) => missing(named),
     read: (_: string, readers: readonly Principal[]) => {
       const versionsOf = (place: Place) => [...older, ...kept].filter(isAt(place));
       return beginner(rules, versionsOf, [])({ newId: () => "" }).part({ by: {} }, readers).data;
@@ -47,6 +48,7 @@ export function storeInMemory(rules: Rules, kept: Kept[]): RunnerOptions["data"]
         let sent = "";
         const answer = await work({
           at: { workspaceId },
+          missing: async (named: readonly NamedRecord[]) => missing(named),
           claimKey: async (key: RequestKey, inputHash: string) => {
             sent = inputHash;
             return answers.has(nameOf(key)) ? "there" : "new";

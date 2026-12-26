@@ -70,6 +70,7 @@ export {
   expand,
   type FillTask,
   fits,
+  type GivenOutTask,
   type LookedAt,
   listFits,
   lookAtContract,
@@ -87,6 +88,7 @@ export {
   type SignsOfLife,
   startNightlyWork,
   startSigns,
+  type TakeTask,
   withdraw,
 } from "./run/run.ts";
 export {

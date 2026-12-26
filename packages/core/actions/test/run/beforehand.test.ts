@@ -14,8 +14,18 @@ const look = defineAction("task.look", {
 test("whoever leaves before the action begins ends it with their reason, and nothing of it is a fault of the app", async () => {
   const reason = new Error("The caller left.");
   const left = async () => Promise.reject(new CallerLeft("gone", { cause: reason }));
-  for (const step of ["principals", "missing"] as const) {
-    const { unchecked, data, reports } = appOf({ definitions: [look], there: [{ collection: "task", id: task }] });
+  // With a hook, all three are asked before the transaction. Without one, it is looked at right before something is locked.
+  const hooks = [{ owner: "app", hook: { id: "app.none", on: "task.look", at: "before", run() {} } }] as const;
+  const cases = [
+    ...(["principals", "missing", "end"] as const).map((step) => ({ step, more: { hooks } })),
+    { step: "end", more: {} } as const,
+  ];
+  for (const { step, more } of cases) {
+    const { unchecked, data, reports } = appOf({
+      definitions: [look],
+      there: [{ collection: "task", id: task }],
+      more,
+    });
     const before: Beforehand = {
       principals: async () => [{ kind: "member", member: "ana", roles: ["writer"] }],
       ...{ answerOf: data.answerOf, missing: data.missing, read: data.read, end: async () => {} },
@@ -40,5 +50,6 @@ test("the transaction of the first questions is over before the action begins it
   };
   const request = { workspaceId: "A", asker: ana, cause: "request", action: "task.look", input: { task } } as const;
   assert.equal((await unchecked.runAction(request, before)).ok, true);
-  assert.deepEqual([begunAtEnd, data.begun], [[0], 1]);
+  // The second time is the look whether the caller is still there.
+  assert.deepEqual([begunAtEnd, data.begun], [[0, 0], 1]);
 });

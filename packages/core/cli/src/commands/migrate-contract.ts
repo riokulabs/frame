@@ -62,6 +62,7 @@ const rules: Readonly<Record<string, string>> = {
   required: "becomes required",
   unique: "becomes unique",
   linked: "has to point to a record",
+  "given-out": "never gives out more than there is",
 };
 const recordsIn = (count: number) => `${count} ${count === 1 ? "record" : "records"}`;
 

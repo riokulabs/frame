@@ -1,5 +1,5 @@
 // Runs the migrations of an app, with what `data` does for them (RFC 19 rule 31). It runs no code of the app.
-import { fillRecords } from "@unpublished/data";
+import { fillRecords, givenOutTwice, takeAnew } from "@unpublished/data";
 import {
   contract,
   type Database,
@@ -17,12 +17,12 @@ const closeMs = 5000;
 type AppRun = Omit<RunOptions, "work">;
 
 /** `expand` of `database`, which cannot fill records itself. Its account writes the records too. */
-export const expandApp = (options: AppRun): ReturnType<typeof expand> => withFilling(expand, options);
+export const expandApp = (options: AppRun): ReturnType<typeof expand> => withRecords(expand, options);
 
 /** `contract` of `database`, which fills what an older release has left empty since then. */
-export const contractApp = (options: AppRun): ReturnType<typeof contract> => withFilling(contract, options);
+export const contractApp = (options: AppRun): ReturnType<typeof contract> => withRecords(contract, options);
 
-async function withFilling(run: typeof expand, options: AppRun): ReturnType<typeof expand> {
+async function withRecords(run: typeof expand, options: AppRun): ReturnType<typeof expand> {
   const { database: address, history } = options;
   const names = storedNames(history);
   const tables = new Map<Model, readonly Table[]>();
@@ -33,12 +33,17 @@ async function withFilling(run: typeof expand, options: AppRun): ReturnType<type
   };
   // Most runs fill nothing, and need no more connections.
   let opened: Promise<Database> | undefined;
-  const fill: NonNullable<RunOptions["work"]>["fill"] = async (task, model) => {
+  const place = async (model: Model, now = tablesFor(model)) => {
     opened ??= openDatabase({ ...address, max: 1 });
-    await fillRecords({ database: await opened, model, tables: tablesFor(model) }, task);
+    return { database: await opened, model, tables: now };
+  };
+  const work: NonNullable<RunOptions["work"]> = {
+    fill: async (task, model) => fillRecords(await place(model), task),
+    takeAnew: async (task, model) => takeAnew(await place(model), task),
+    givenOutTwice: async ({ tables: now, ...task }, model) => givenOutTwice(await place(model, now), task),
   };
   try {
-    return await run({ ...options, work: { fill } });
+    return await run({ ...options, work });
   } finally {
     // One that did not open has failed the run already.
     const database = await opened?.catch(() => undefined);

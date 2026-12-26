@@ -10,7 +10,6 @@ import {
   claimKey,
   endJob,
   endOf,
-  outOfReach,
   type RecordStore,
   saveAnswer,
   savesOf,
@@ -18,7 +17,7 @@ import {
   writeJobs,
 } from "../save/save.ts";
 import { historyOf } from "./history-of.ts";
-import { missingFrom } from "./missing.ts";
+import { missingFrom, missingIn } from "./missing.ts";
 import { historyFrom, readFrom } from "./read-access.ts";
 
 /** Kept apart from `At`, so that whoever holds one cannot reach the session. */
@@ -55,7 +54,7 @@ export function makeRecordStore(
     claimKey: (key, inputHash) => claimKey(session, key, inputHash),
     saveAnswer: (key, answer) => saveAnswer(session, key, answer),
     endJob: (job) => endJob(session, job),
-    missing: (named) => outOfReach(session, options, named),
+    missing: (named) => missingIn(session, options, named),
     secretCounts: (token, secret) => secretCounts(session, token, secret),
     startJobs: (jobs, newId) => writeJobs(session, newId, jobs, options.jobsNow),
   });

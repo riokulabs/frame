@@ -3,6 +3,7 @@ import type { Json } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
 import type { Change, Migration, Stored } from "../plan/plan.ts";
+import { entriesAnew, entriesGone, type TakeEntry } from "../plan/plan.ts";
 import {
   type Column,
   createStatements,
@@ -20,6 +21,8 @@ export type Step = { readonly name: string } & (
   | { readonly kind: "sql"; readonly sql: sql.Sql; readonly about?: About; readonly removal?: Change }
   | { readonly kind: "find"; readonly column: string; readonly sql: string } // workspace and ID of who breaks a rule
   | { readonly kind: "fill"; readonly table: string; readonly column: string; readonly task: Fill }
+  | { readonly kind: "take"; readonly table: string; readonly task: TakeEntry }
+  | { readonly kind: "give-back"; readonly task: TakeEntry }
   | { readonly kind: "forget"; readonly collection: Ref; readonly field?: Ref }
 );
 /** What has to be there, or gone, after the step. A step without it can be done twice. */
@@ -167,9 +170,30 @@ const fill: Stage = (_engine, { collection, next, isFolded }, table, { changes }
         ];
   });
 
+/** After the filling, because an entry can name a field that comes with it. */
+const take: Stage = (_engine, { collection, next, isFolded }, _table, migration) =>
+  isFolded || next === undefined
+    ? []
+    : entriesAnew(migration)
+        .filter((one) => isSame(one.collection, collection))
+        .map((task) => ({
+          name: `fill taken ${task.collection.owner}.${task.entry}`,
+          kind: "take",
+          table: next.name,
+          task,
+        }));
+
+/** Last of all: until then, the older release can still be used, and counts with these rows. */
+const giveBack: Stage = (_engine, { collection, isFolded }, _table, migration) =>
+  isFolded
+    ? []
+    : entriesGone(migration)
+        .filter((one) => isSame(one.collection, collection))
+        .map((task) => ({ name: `remove-taken ${task.collection.owner}.${task.entry}`, kind: "give-back", task }));
+
 const expanding: readonly Stage[] = [
   ...[createTable, dropForeignKeys, addColumns, setDefaults, allowEmpty],
-  ...[addIndexes, dropUnique, addForeignKeys, fill],
+  ...[addIndexes, dropUnique, addForeignKeys, fill, take],
 ];
 
 // Contracting. All counting comes before the first step that changes a table, and what removes comes last (rule 47).
@@ -298,6 +322,6 @@ const dropTables =
   };
 
 const contracting: readonly Stage[] = [
-  ...[fill, findAll, requireColumns, addUnique, addKeysBack, addReplacements],
-  ...[forget, dropIndexes, dropColumns, dropTables(true), dropTables(false)],
+  ...[fill, take, findAll, requireColumns, addUnique, addKeysBack, addReplacements],
+  ...[forget, dropIndexes, dropColumns, dropTables(true), dropTables(false), giveBack],
 ];
