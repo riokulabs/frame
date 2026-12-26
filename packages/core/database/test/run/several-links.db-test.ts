@@ -94,7 +94,7 @@ for (const engine of engines) {
   });
 
   test(`${engine}: once the field is removed or its plugin disabled, its links stay and hold nothing back`, async (t) => {
-    const { link, links, tables, migrate, remove } = await start(t, engine, both);
+    const { database, link, links, tables, migrate, remove } = await start(t, engine, both);
     await link(acme, 1, 1);
     await link(acme, 1, 1, ofRooms);
     const withoutField: State = { model: [device, service(rooms)] };
