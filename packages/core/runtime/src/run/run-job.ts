@@ -19,6 +19,8 @@ export interface JobReporter {
   failedTry(failed: Omit<FailedTry, "error"> & { readonly error?: ShownError }): void;
   /** Jobs with this name wait in the table, and this release has none. Called once for each name. */
   unknownJob(name: string): void;
+  /** So many jobs of this name still ran when the time of a stop was over. */
+  jobsBrokenOff(name: string, count: number): void;
   /** The database does not answer the worker. Called once for each outage. */
   jobsNotTaken(error: ShownError): void;
 }
@@ -66,6 +68,7 @@ export function workerOf(
     onFailedTry: ({ error, ...failed }) =>
       reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
     onUnknown: (name) => reporter.unknownJob(name),
+    onBrokenOff: (name, count) => reporter.jobsBrokenOff(name, count),
     onTrouble: (error) => reporter.jobsNotTaken(show(error)),
   });
 }

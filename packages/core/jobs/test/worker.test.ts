@@ -210,14 +210,6 @@ test("without a connection before its code begins, a job loses no try, but the t
   assert.deepEqual([ran, failed.map(({ name }) => name)], [["ticket.confirm"], ["ticket.remind"]]);
 });
 
-test("after an error that nobody caught, jobs stay as they are, and whoever takes them back counts it", async (t) => {
-  const store = new MemoryJobs();
-  store.add(acme, 2);
-  const { worker, failed } = await working(t, store, { run: forever });
-  await worker.leave();
-  assert.deepEqual([states(store), failed], [Array(2).fill(["running", 1, undefined]), []]);
-});
-
 test("a job of two minutes runs once, also beside another process, and stops as soon as somebody else has it", async (t) => {
   const store = new MemoryJobs();
   store.add(acme);
@@ -276,21 +268,119 @@ test("after a minute without a job it looks once a second, and at once if this p
   assert.equal(ran.length, 1);
 });
 
-test("a stop gives back at once what runs, without a lost try, and takes nothing more", async (t) => {
+/** Ends after so many seconds, or never. */
+const lasting = (seconds: number | undefined, end?: () => void) =>
+  new Promise<void>((resolve) => {
+    if (seconds !== undefined) {
+      setTimeout(() => {
+        end?.();
+        resolve();
+      }, seconds * 1_000);
+    }
+  });
+
+test("a stop lets jobs run for 30 seconds more and takes no new one, and what still runs then loses no try", async (t) => {
   const store = new MemoryJobs();
-  store.add(acme, 7);
-  const signals: AbortSignal[] = [];
-  const { worker, pass, failed } = await working(t, store, {
-    run(_, signal) {
-      signals.push(signal);
-      return forever();
+  store.add(acme, 3);
+  store.add(acme, 1, "ticket.remind");
+  const [short, long, bad, other] = store.rows.map(({ id }) => id);
+  const signals = new Map<string, AbortSignal>();
+  const known = { until: { tries: 10 } };
+  const { worker, pass, failed, brokenOff } = await working(t, store, {
+    jobs: new Map([
+      ["ticket.confirm", known],
+      ["ticket.remind", known],
+    ]),
+    async run({ id }, signal) {
+      signals.set(id, signal);
+      await lasting(id === short ? 10 : id === bad ? 5 : undefined);
+      if (id === bad) {
+        throw new Error("The other side is down.");
+      }
     },
   });
+  let isOver = false;
+  const over = worker.stop().then(() => {
+    isOver = true;
+  });
+  store.add(acme, 1);
+  const added = store.rows.at(-1)?.id;
+  const stateOf = (id: string | undefined) => {
+    const row = store.rows.find((one) => one.id === id);
+    return row && [row.state, row.try, row.lost];
+  };
+  await pass(29_000);
+  assert.deepEqual([stateOf(short), stateOf(long), stateOf(added)], [undefined, ["running", 1, 0], ["waiting", 0, 0]]);
+  assert.deepEqual([stateOf(bad)?.[1], failed.map(({ id, code }) => [id, code])], [1, [[bad, "job.failed"]]]);
+  assert.deepEqual([signals.get(String(long))?.aborted, isOver, brokenOff], [false, false, []]);
+
+  await pass(1_100);
+  await over;
+  assert.equal(signals.get(String(long))?.aborted, true);
+  assert.deepEqual([stateOf(long), stateOf(other), stateOf(added)], Array(3).fill(["waiting", 0, 0]));
+  assert.deepEqual(brokenOff, [
+    ["ticket.confirm", 1],
+    ["ticket.remind", 1],
+  ]);
+  assert.equal(signals.size, 4, "the new one never ran");
+});
+
+test("a second stop breaks off at once, and a stop without a job is over at once", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme, 2);
+  const { worker, brokenOff } = await working(t, store, { run: () => lasting(undefined) });
+  const first = worker.stop();
+  await worker.stop("now");
+  await first;
+  assert.deepEqual([states(store), brokenOff], [Array(2).fill(["waiting", 0, undefined]), [["ticket.confirm", 2]]]);
   await worker.stop();
-  assert.deepEqual(
-    signals.map(({ aborted }) => aborted),
-    Array(5).fill(true),
-  );
-  await pass(2_000);
-  assert.deepEqual([states(store), signals.length, failed], [Array(7).fill(["waiting", 0, undefined]), 5, []]);
+});
+
+test("a job that ends during a stop while the database is away for a moment is written as done all the same", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme);
+  const { worker, pass } = await working(t, store, {
+    run: () =>
+      lasting(10, () => {
+        store.trouble = new DatabaseError("database.unavailable", "");
+      }),
+  });
+  const over = worker.stop();
+  await pass(11_500);
+  store.trouble = undefined;
+  await pass(1_500);
+  await over;
+  assert.deepEqual(store.rows, []);
+});
+
+test("after an error that nobody caught, jobs have 3 seconds, and each that still runs is counted as lost", async (t) => {
+  for (const isHurried of [false, true]) {
+    const store = new MemoryJobs();
+    store.add(acme, 3);
+    const [short, once, often] = store.rows;
+    assert.ok(short && once && often);
+    Object.assign(often, { lost: 2, try: 4 });
+    const { worker, pass, failed } = await working(t, store, {
+      run: ({ id }) => lasting(id === short.id ? 2 : undefined),
+    });
+    const over = worker.stop("failed");
+    await pass(2_900);
+    assert.deepEqual([store.rows.length, once.state], [2, "running"]);
+    if (isHurried) {
+      await worker.stop("now"); // The error came first, so it is counted all the same.
+    } else {
+      await pass(200);
+    }
+    await over;
+    assert.deepEqual([once.state, once.try, once.lost], ["waiting", 0, 1]);
+    assert.deepEqual([often.state, often.try, often.lost], ["failed", 5, 3]);
+    assert.deepEqual(
+      failed.map(({ id, code, isLast }) => [id, code, isLast]),
+      [
+        [once.id, "job.worker_lost", false],
+        [often.id, "job.worker_lost", true],
+      ],
+    );
+    t.mock.timers.reset();
+  }
 });

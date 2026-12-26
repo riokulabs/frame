@@ -4,7 +4,8 @@ import { fromDriver } from "../transaction/transaction.ts";
 import { changeRows, type Table } from "./send.ts";
 
 const mostAtOnce = 500;
-const mostLost = 3;
+/** So often in a row a process can lose a job. */
+export const mostLost = 3;
 
 /** One whose process said nothing for too long. */
 export interface TakenBack {
