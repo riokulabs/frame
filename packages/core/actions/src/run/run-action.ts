@@ -16,7 +16,17 @@ import {
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
 import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
 import { enqueuedBy } from "./later.ts";
-import { bearersOf, Hidden, loadNamed, missingFrom, type Name, namesIn, readBy, withTarget } from "./names.ts";
+import {
+  bearersOf,
+  fromTrash,
+  Hidden,
+  loadNamed,
+  missingFrom,
+  type Name,
+  namesIn,
+  readBy,
+  withTarget,
+} from "./names.ts";
 import { callerIn } from "./nested.ts";
 import {
   type ActionRequest,
@@ -98,7 +108,7 @@ export async function runAction(
 
 /** Steps 5 to 11. */
 async function runOnce(
-  call: Omit<Ready, "values" | "names" | "brought" | "tokenKey">,
+  call: Omit<Ready, "values" | "names" | "brought" | "tokenKey" | "dueJobs">,
   asking: readonly Principal[],
   checked: Input,
 ): Promise<ActionAnswer | Taken> {
@@ -108,16 +118,20 @@ async function runOnce(
     const prepared = await prepare(call, asking, checked, signal);
     // Here the request holds no connection: its reading has ended, and no transaction has begun.
     const tokenKey = await within(signal, () => tokenKeyBefore(world, action));
-    const ready = { ...call, ...prepared, tokenKey };
+    const ready = { ...call, ...prepared, tokenKey, dueJobs: { count: 0 } };
     const oneTry = tries(ready, signal);
     const watched = (attempt: Attempt) => call.watch.attempt(action, (look) => oneTry(attempt, look));
     const answer = world.data.attempt(request.workspaceId, watched, signal);
-    return await answer.catch(async (error: unknown) => {
+    const ended = await answer.catch(async (error: unknown) => {
       if (error instanceof Hidden) {
         return within(signal, () => hiddenLater(ready, error));
       }
       throw error;
     });
+    if (ready.dueJobs.count > 0) {
+      world.onJobDue?.(); // If it was not saved after all, the worker only looks in vain.
+    }
+    return ended;
   } catch (error) {
     if (signal.aborted && error === signal.reason) {
       return failure("action.too_slow"); // `data` throws this reason too.
@@ -133,6 +147,8 @@ type Ready = Call & {
   readonly watch: Watch;
   readonly early: Beforehand;
   readonly tokenKey: Uint8Array | undefined;
+  /** Of the last try. */
+  readonly dueJobs: { count: number };
   /** Only for a request with a repeat key. */
   readonly repeat?: Repeat;
 };
@@ -153,7 +169,8 @@ async function prepare(
 ): Promise<Pick<Ready, "values" | "names" | "brought">> {
   const { workspaceId } = request;
   const sent = namesIn(action, checked.values);
-  const missing = () => missingFrom(early, workspaceId, sent, readBy(sent, action, asking)).finally(() => early.end());
+  const asked = fromTrash(readBy(sent, action, asking), sent, action, now);
+  const missing = () => missingFrom(early, workspaceId, sent, asked).finally(() => early.end());
   const refusal = notBuilt(action, checked.values) ?? (await within(signal, missing));
   if (refusal !== undefined) {
     throw new Ended(refusal);
@@ -292,6 +309,7 @@ function tries(
   signal: AbortSignal,
 ): (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => Promise<ActionAnswer | Taken> {
   const { world, request, action, names, brought, values, seen, makeId, now, watch, ofRoute, repeat, tokenKey } = call;
+  const { dueJobs } = call;
   const { asker, cause } = request;
   const id = makeId();
   const number = randomBytes(16).toString("hex");
@@ -312,7 +330,7 @@ function tries(
       throw new Ended(failure("access.denied"));
     }
     const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, ...member });
-    const sent = withTarget(readBy(names, action, asking), names, action, asking);
+    const sent = withTarget(fromTrash(readBy(names, action, asking), names, action, now), names, action, asking);
     // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
     // Code never compares the version, so its target is always locked.
     const isSeen = (index: number) => action.source !== "code" && names[index]?.field === action.target;
@@ -329,7 +347,7 @@ function tries(
       }
       events.push(event);
     };
-    const { later, jobs } = enqueuedBy(world.checkJob, asker, number);
+    const { later, jobs } = enqueuedBy(world, asker, number);
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
@@ -344,6 +362,7 @@ function tries(
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
+      dueJobs.count = jobs.filter(({ after }) => after === 0).length;
       await save.end(events, jobs).catch((error: unknown) => refusedAtEnd(error, action));
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.

@@ -22,6 +22,12 @@ if (first.done) {
   process.exit(0); // `dev` has ended meanwhile.
 }
 const { link, isBesideAnother } = JSON.parse(first.value);
+/** First that it may listen, and then that it may take jobs. */
+async function nextWord(): Promise<void> {
+  if ((await heard.next()).done) {
+    await new Promise(() => {}); // The stop comes.
+  }
+}
 // It ends when `dev` has closed it, or was killed. `runApp` listens for the signal already.
 events.once("close", () => process.emit("SIGTERM", "SIGTERM"));
 await runApp(folder, {
@@ -30,12 +36,11 @@ await runApp(folder, {
     link,
     waits: () => tell("dev.waits"),
     closed: () => tell("dev.closed"),
-    async mayListen() {
+    mayListen() {
       tell("dev.ready");
-      if ((await heard.next()).done) {
-        await new Promise(() => {}); // The stop comes.
-      }
+      return nextWord();
     },
+    mayWork: nextWord,
     failed(codes) {
       const isLackOfPlace = isBesideAnother && codes.some((code) => wantsPlace.has(code));
       if (isLackOfPlace) {

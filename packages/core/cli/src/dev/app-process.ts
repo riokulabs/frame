@@ -78,6 +78,11 @@ export class AppProcess {
     return this.#running.promise;
   }
 
+  /** From now on it takes jobs. */
+  work(): void {
+    this.#tell({ mayWork: true });
+  }
+
   /** Stops it. Fulfilled once its port is free, although it still answers what has begun. */
   async giveWay(times: StopTimes): Promise<void> {
     this.stop(times);

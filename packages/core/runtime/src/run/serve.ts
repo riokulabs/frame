@@ -5,6 +5,7 @@ import { knownCallers } from "@unpublished/control-plane";
 import { isInForm, readSecret } from "@unpublished/data";
 import { refusedOfNow, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
+import type { Worker } from "@unpublished/jobs";
 import { routeKind } from "@unpublished/routes";
 import { errorShower, type ShownError } from "../observe/observe.ts";
 import { type OpenOptions, type RunningServices, servicesOf } from "../open/open.ts";
@@ -16,9 +17,10 @@ import { countRequests } from "./in-progress.ts";
 import type { ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { Reporter } from "./reporter.ts";
-import { inRequest, outsideRequests } from "./request-context.ts";
+import { inRequest, type NotAwaited, outsideRequests } from "./request-context.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
+import { type JobReporter, workerOf } from "./run-job.ts";
 
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
@@ -77,6 +79,8 @@ export interface AppServer {
   readonly end: () => void;
   /** Closes what the app made once, after everything that could use it. */
   readonly closeServices: RunningServices["close"];
+  /** Runs jobs once it is started. Absent for an app without a database. */
+  readonly worker?: Worker;
 }
 
 /** What a server says while it answers. */
@@ -96,13 +100,24 @@ export interface ServeOptions {
   readonly inDevelopment?: boolean;
   readonly link?: ServerOptions<unknown>["link"];
   readonly onClosed?: ServerOptions<unknown>["onClosed"];
+  /** Who hears of jobs. Absent: the app runs none. */
+  readonly jobs?: JobReporter;
 }
 
 export function serve(
   prepared: PreparedApp,
   open: ServedDatabase | undefined,
   reporter: ServerReporter,
-  { whoAsks = (others) => others, services: given, newIds, countedAt, link, onClosed, ...mode }: ServeOptions = {},
+  {
+    whoAsks = (others) => others,
+    services: given,
+    newIds,
+    countedAt,
+    link,
+    onClosed,
+    jobs,
+    ...mode
+  }: ServeOptions = {},
 ): AppServer {
   const { app } = prepared;
   const { inDevelopment = app.mode.mode === "development" } = mode;
@@ -119,12 +134,19 @@ export function serve(
     services,
     ({ action, error }) => reporter.failure({ action }, error),
     runsOn,
-    newIds,
+    { newIds, onJobDue: () => worker?.look() },
   );
+  const notAwaited = ({ error, ...entry }: NotAwaited) =>
+    reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) });
+  const settings = settingsOf(app, open?.workspaces ?? "one");
+  // Without a job there is nothing to run, so such an app does not ask its database for any.
+  const runsJobs = prepared.jobs.size > 0 ? jobs : undefined;
+  const worker =
+    open && runsJobs && workerOf(prepared, open, { services, show, reporter: runsJobs, notAwaited, links: settings });
   const report = ({ route, rule, error, known }: RouteFailure) =>
     reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known);
   const server = makeServer<Asker>({
-    core: settingsOf(app, open?.workspaces ?? "one"),
+    core: settings,
     ...{ inDevelopment, link, onClosed },
     signInCookies: [],
     whoAsks: whoAsks(byToken(open, entrance)),
@@ -144,16 +166,12 @@ export function serve(
       }
     },
     around: (request, run) =>
-      inRequest(
-        request,
-        ({ error, ...entry }) => reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) }),
-        () => {
-          closeWith(request.closed);
-          const ready = open?.clock.ready();
-          // Without an answer, `mayBegin` refuses it.
-          return ready === undefined ? asStranger(run) : ready.catch(() => {}).then(() => asStranger(run));
-        },
-      ),
+      inRequest(request, notAwaited, () => {
+        closeWith(request.closed);
+        const ready = open?.clock.ready();
+        // Without an answer, `mayBegin` refuses it.
+        return ready === undefined ? asStranger(run) : ready.catch(() => {}).then(() => asStranger(run));
+      }),
     ...ways,
     findRoute: findRouteIn(prepared, open, {
       ...{ show, runner, services, report },
@@ -164,7 +182,7 @@ export function serve(
     ...(reading && { addTo: addToAnswers(prepared, { services, reading, show, report, runsOn }) }),
     ...(signingIn && { signingIn }),
   });
-  return { server, end: () => signingIn?.end(), closeServices: services.close };
+  return { server, end: () => signingIn?.end(), closeServices: services.close, ...(worker && { worker }) };
 }
 
 function settingsOf({ core }: LoadedApp, workspaces: ServerSettings["workspaces"]): ServerSettings {

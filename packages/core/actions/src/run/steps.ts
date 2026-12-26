@@ -7,18 +7,12 @@ import { howItFailed } from "../risk.ts";
 import { type ActionFailure, failure, notAvailable, refused } from "./answer.ts";
 import { type ActionRequest, Ended, type World } from "./perform.ts";
 
-/**
- * Restoring and the actions of the framework do not exist yet (rule 49), nor does the workspace that global
- * collections stand in.
- */
+/** The actions of the framework are found elsewhere, and the workspace that global collections stand in does not exist yet. */
 export function find({ byName, byRoute }: World, name: string): CatalogAction | undefined {
   const action = byName.get(name);
   // That of a route runs at its address alone, so for everybody else it is not there.
   const isOfRoute = byRoute?.has(name) === true;
-  const isOfLater = action?.source === "collection" && action.restores.length > 0;
-  return action === undefined || isOfRoute || isOfLater || isOfCore(action) || action.systemWorkspaceOnly
-    ? undefined
-    : action;
+  return action === undefined || isOfRoute || isOfCore(action) || action.systemWorkspaceOnly ? undefined : action;
 }
 
 /** Only for the request itself: no `ctx.run` and no hook gets here (RFC 50 rule 13). */

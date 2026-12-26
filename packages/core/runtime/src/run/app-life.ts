@@ -34,6 +34,8 @@ export interface Follows {
   waits(): void;
   /** Called when only the port is missing. The app listens once this is fulfilled. */
   mayListen(): Promise<void>;
+  /** Called when the app listens. It takes jobs once this is fulfilled, when nothing of the app before is left. */
+  mayWork(): Promise<void>;
   /** Called at a stop, once the port is free for the next app. */
   closed(): void;
   /** Called when the app cannot start, with the codes of its problems. `true`: it says nothing of them. */
@@ -87,6 +89,7 @@ export class AppLife {
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
   #run: AppRun | undefined;
+  #jobsEnded: Promise<void> | undefined;
   #finished: Promise<readonly LifeProblem[]> | undefined;
 
   constructor(folder: string, options: LifeOptions) {
@@ -183,6 +186,7 @@ export class AppLife {
     await reporter.openLog();
     const { whoAsks, follows } = this.#options;
     this.#server = serve(prepared, this.#database, reporter, {
+      jobs: reporter,
       ...(whoAsks && { whoAsks: () => whoAsks }),
       ...(follows && { link: follows.link, onClosed: () => follows.closed() }),
     });
@@ -194,6 +198,9 @@ export class AppLife {
     this.#run = startApp(app, {}, (how) => server.stop(how));
     this.#database?.signs.checkRelease((problem) => this.#stopTooOld(problem, reporter));
     if (await this.#run.running) {
+      if (this.#options.follows === undefined) {
+        this.startJobs(); // Their code may use every plugin.
+      }
       server.running();
       reporter.running(server);
       return { state: "running" };
@@ -244,6 +251,13 @@ export class AppLife {
     return problem;
   }
 
+  /** Call it once, when the plugins have started. */
+  startJobs(): void {
+    if (!this.#isStopping) {
+      this.#server?.worker?.start();
+    }
+  }
+
   /**
    * Asks for a stop. Each further call makes it faster. `false`: nothing was begun that has to be stopped, or somebody asked
    * before while the app waited for its database.
@@ -256,6 +270,7 @@ export class AppLife {
         return true;
       }
       this.#run.stop();
+      this.#jobsEnded ??= this.#server?.worker?.stop();
       this.#stopTime.ask();
       return true;
     }
@@ -269,6 +284,7 @@ export class AppLife {
     this.#run?.fail(error);
     if (this.#run !== undefined) {
       this.#isStopping = true;
+      this.#jobsEnded ??= this.#server?.worker?.leave();
       this.#stopTime.fail();
     }
     return this.#run !== undefined;
@@ -283,6 +299,7 @@ export class AppLife {
   finish(): Promise<readonly LifeProblem[]> {
     this.#finished ??= (async () => {
       const ofRun = (await this.#run?.ended) ?? [];
+      await (this.#jobsEnded ?? this.#server?.worker?.leave()); // They use services and the database.
       // After the requests and the plugins, and before the database: an action that uses one may still be saving.
       const ofServices = (await this.#server?.closeServices(this.#stopTime.over)) ?? [];
       const problems = [...ofRun, ...ofServices];

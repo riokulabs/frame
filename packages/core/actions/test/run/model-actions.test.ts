@@ -32,6 +32,7 @@ const rights = [
   "ticket.create",
   "ticket.update",
   "ticket.delete",
+  "ticket.restore",
   "ticket.close",
   "csat.survey.update",
   "core.member.update",
@@ -246,9 +247,22 @@ test("an agent, a risky command and a dry run are refused as for a new record", 
   nothingAsked(risky);
 });
 
-test("S-049.3: deleting a record gives its ID and nothing else, and restoring one is still unknown", async () => {
+test("S-049.3: restoring a record looks for it among the deleted ones, and gives its ID and version", async () => {
+  const trash = [
+    { collection: "ticket", id: nobodys, subject: "Help", ...ofTicket, version: 5 },
+    { collection: "ticket", id: hidden, subject: "marked", ...ofTicket },
+  ];
+  const app = appOf({ trash });
+  for (const id of [open, hidden, acme]) {
+    assert.equal(codeOf(await app.run("ticket.restore", { id })), "data.not_found");
+  }
+  assert.equal(codeOf(await app.run("ticket.restore", { id: nobodys }, { asker: tom })), "access.denied");
+  assert.deepEqual(app.data.saved, []);
+  assert.deepEqual(await app.run("ticket.restore", { id: nobodys }), done({ id: nobodys, version: 6 }));
+});
+
+test("S-049.3: deleting a record gives its ID and nothing else", async () => {
   const app = appOf();
-  assert.equal(codeOf(await app.run("ticket.restore", { id: open })), "action.unknown");
   const agent = { kind: "agent", agent: "helper", member: "ana" } as unknown as typeof ana;
   const ofAgent = appOf({ more: { principalsOf: async () => [{ kind: "member", member: "ana", roles: ["writer"] }] } });
   assert.equal(codeOf(await ofAgent.run("ticket.delete", { id: open }, { asker: agent })), "approval.not_available");

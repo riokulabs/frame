@@ -14,7 +14,7 @@ export interface FieldChange {
 export interface RecordChange {
   readonly collection: Pick<Collection, "owner" | "id" | "mode">;
   readonly id: string;
-  readonly kind: "create" | "update" | "delete";
+  readonly kind: "create" | "update" | "delete" | "restore";
   /** The version that came out. */
   readonly version: number;
   /** The place of the part that made it. */
@@ -42,8 +42,9 @@ export function collect(): Collected {
     add(change) {
       const place = last.get(change.id);
       const before = runOf(change.id);
-      // A deletion is an entry of its own (RFC 25 rule 19).
-      if (place !== undefined && before?.part === change.part && change.kind !== "delete") {
+      // A deletion is an entry of its own, and so is coming back.
+      const isOwn = change.kind === "delete" || change.kind === "restore";
+      if (place !== undefined && before?.part === change.part && !isOwn) {
         runs[place] = joined(before, change);
       } else {
         last.set(change.id, runs.push(change) - 1);

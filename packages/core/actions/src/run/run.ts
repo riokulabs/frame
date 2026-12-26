@@ -4,6 +4,7 @@ export { type Beforehand, CallerLeft } from "./beforehand.ts";
 export { byName } from "./by-name.ts";
 export { CallFailed } from "./context.ts";
 export { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
+export { type JobInputs, jobHasRole, jobInputChecker } from "./later.ts";
 export {
   type ActionReport,
   type CodeRounds,

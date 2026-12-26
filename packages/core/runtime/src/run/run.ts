@@ -32,9 +32,13 @@ export interface RunOptions {
 export type { Follows };
 
 /** Listens when it may, unless a stop comes first. Gives the problem if it cannot. */
-async function listenInTurn(life: AppLife, { mayListen }: Follows) {
+async function listenInTurn(life: AppLife, { mayListen, mayWork }: Follows) {
   const may = await Promise.race([mayListen().then(() => true), life.finish().then(() => false)]);
-  return may ? life.listen() : undefined;
+  const problem = may ? await life.listen() : undefined;
+  if (may && problem === undefined) {
+    mayWork().then(() => life.startJobs());
+  }
+  return problem;
 }
 
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */

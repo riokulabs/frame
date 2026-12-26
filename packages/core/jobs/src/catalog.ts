@@ -13,10 +13,19 @@ import {
   Report,
   readFields,
   readObject,
+  readRoundsAt,
+  roundsForm,
   toProblems,
   withoutSecret,
 } from "@unpublished/actions";
-import { type CatalogField, type JobDefinition, safeText, safeValue, secondsOf } from "@unpublished/contracts";
+import {
+  type CatalogField,
+  type JobDefinition,
+  type Rounds,
+  safeText,
+  safeValue,
+  secondsOf,
+} from "@unpublished/contracts";
 
 type Model = Parameters<typeof makeCatalog>[0];
 
@@ -29,6 +38,7 @@ export interface KnownJob {
   readonly runsAs?: string;
   /** How often it is tried, or for how many seconds. */
   readonly until: { readonly tries: number } | { readonly seconds: number };
+  readonly rounds: Rounds;
   readonly run: JobDefinition["run"];
 }
 export interface JobProblem {
@@ -77,6 +87,7 @@ function formsFor(owner: string) {
     },
     input: { expected: "an object with fields", fits: isPlain },
     run: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
+    rounds: roundsForm,
     runsAs: { expected: "the name of a role", fits: (value) => typeof value === "string" },
     tries: wholeTo(mostTries),
     tryFor: {
@@ -175,6 +186,7 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
   const input = readFields(report, "input", at("input"), (good.get("input") ?? {}) as object);
   const [tries, seconds, runsAs] = [good.get("tries"), secondsOf(good.get("tryFor")), good.get("runsAs")];
   const role = typeof runsAs === "string" ? { runsAs } : {};
+  const rounds = readRoundsAt(report, at("rounds"), good.get("rounds"));
   checkFields({ input, output: new Map(), report }, model);
   checkRole({ author, input, report, ...role }, at("runsAs"));
   for (const { place: field } of [...input.values()].filter((one) => one.field.settings["target"] === true)) {
@@ -192,6 +204,7 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
     ...role,
     input: Object.fromEntries([...input].map(([field, one]) => [field, one.field])),
     until: seconds === undefined ? { tries: Number(tries ?? mostTries) } : { seconds },
+    rounds,
     run: good.get("run") as JobDefinition["run"],
   };
   return job;

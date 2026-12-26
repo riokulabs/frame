@@ -153,6 +153,8 @@ class Follower {
     }
     this.#running = next;
     this.#hasRun = true;
+    // A job of the old app may still save something, and a new one could begin the same work.
+    Promise.resolve(old?.ended).then(() => next.work());
     next.ended.then((code) => {
       if (this.#running !== next) {
         return;

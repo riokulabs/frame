@@ -63,6 +63,21 @@ export function readBy(
   return names.map(({ collection, id, asRole }) => ({ collection, id, readers: asRole ? role : asking }));
 }
 
+/** What an action restores stands in the trash. Looking for it anywhere else would always say that it is not there. */
+export const fromTrash = (
+  records: readonly NamedRecord[],
+  names: readonly Name[],
+  action: CatalogAction,
+  now: string,
+): readonly NamedRecord[] =>
+  isRestore(action)
+    ? records.map((record, index) => (names[index]?.field === action.target ? { ...record, restoredAt: now } : record))
+    : records;
+
+/** The action of the model that brings a record back. */
+export const isRestore = ({ source, restores = [] }: Partial<Pick<CatalogAction, "source" | "restores">>): boolean =>
+  source === "collection" && restores.length > 0;
+
 /** Step 5. The answer is the same for a hidden record, a deleted one, and an ID that nobody has. */
 export async function missingFrom(
   data: Pick<RecordStore, "missing">,

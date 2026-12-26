@@ -174,7 +174,7 @@ export interface RequestRecords extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
 
-function recordsOn(app: PreparedApp, { database, clock, markKeys }: ServedDatabase): () => RequestRecords {
+export function recordsOn(app: PreparedApp, { database, clock, markKeys }: ServedDatabase): () => RequestRecords {
   const { model, actions } = app;
   const options = {
     model,
@@ -445,9 +445,14 @@ interface ReadingFor {
   readonly asker: Asker | undefined;
 }
 /** What these may read, in one workspace. */
-export function readingAs({ workspaceId, bearers, asker }: ReadingFor, records: RequestRecords): ReadAccess {
+/** `through` decides what the code hears if the database does not answer. Whoever sent a request hears that of `reached`. */
+export function readingAs(
+  { workspaceId, bearers, asker }: ReadingFor,
+  records: RequestRecords,
+  through: <T>(work: Promise<T>) => Promise<T> = reached,
+): ReadAccess {
   const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> =>
-    reached(question(records.store.read(workspaceId, bearers, asker)(name)));
+    through(question(records.store.read(workspaceId, bearers, asker)(name)));
   const collectionOf = (name: string): ReadCollection => {
     const find: ReadCollection["find"] = (question, options) =>
       ask(name, (collection) => collection.find(question, options));

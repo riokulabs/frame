@@ -1,6 +1,6 @@
 // Empties the links of records that stay to those that are deleted (RFC 25 rules 18 and 19).
 import type { Field } from "@unpublished/schema";
-import { type About, type Changing, emptyFields } from "../save/save.ts";
+import { type About, type Changing, setLinks } from "../save/save.ts";
 import type { Unlinked } from "./reach.ts";
 import type { WholeRecord } from "./trash.ts";
 
@@ -41,8 +41,12 @@ export async function unlink(
   for (const { isSameStep, all } of groups.values()) {
     const [first] = all;
     if (first !== undefined) {
-      await emptyFields(session, tables, {
-        ...{ collection: first.collection, ids: all.map(({ id }) => id), fields: fieldsOf(first) },
+      await setLinks(session, tables, {
+        ...{
+          collection: first.collection,
+          ids: all.map(({ id }) => id),
+          values: fieldsOf(first).map((field) => ({ field, value: null })),
+        },
         isSameStep,
         updated: { updatedAt: head.now, updatedBy: head.member ?? null },
       });

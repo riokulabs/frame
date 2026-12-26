@@ -20,10 +20,13 @@ export async function writeNew(
   record: NewRecord,
   isGiven = false,
 ): Promise<void> {
-  const { collection, id, system, filled } = record;
-  const table = tableIn(tables, collection);
-  const workspace = { workspace_id: session.workspaceId };
-  const entry = { ...workspace, id, collection: `${collection.owner}.${collection.id}`, state: "live" };
+  const { collection, id } = record;
+  const entry = {
+    workspace_id: session.workspaceId,
+    id,
+    collection: `${collection.owner}.${collection.id}`,
+    state: "live",
+  };
   if (isGiven) {
     await take(session, "sys_record", entry);
   } else {
@@ -31,9 +34,16 @@ export async function writeNew(
       throw isTaken(error) ? idTaken() : error;
     });
   }
+  await writeRow(session, tables, record);
+}
+
+/** Its row and its folded forms. The entry in `sys_record` is there already. */
+export async function writeRow(session: Session, tables: readonly Table[], record: NewRecord): Promise<void> {
+  const { collection, system, filled } = record;
+  const table = tableIn(tables, collection);
   const row = {
-    ...workspace,
-    edit_version: system.version,
+    workspace_id: session.workspaceId,
+    edit_version: system["version"],
     ...systemColumns(table, system),
     ...columnsOf(table, filled),
   };
@@ -74,27 +84,22 @@ export async function writeChange(session: Session, tables: readonly Table[], ch
   await changeFolds(session, tables, change);
 }
 
-interface Emptied {
+interface Changed {
   readonly collection: Collection;
   /** They are locked. */
   readonly ids: readonly string[];
-  readonly fields: readonly Field[];
+  /** The same for each of them. */
+  readonly values: readonly { readonly field: Field; readonly value: string | null }[];
   /** Another change of the same step has raised the version already. */
   readonly isSameStep: boolean;
   readonly updated: { readonly updatedAt: string; readonly updatedBy: string | null };
 }
 
-/** The same fields of many records, in one statement. */
-export async function emptyFields(session: Session, tables: readonly Table[], change: Emptied): Promise<void> {
-  const { collection, ids, fields, isSameStep, updated } = change;
+/** The same links of many records, in one statement. */
+export async function setLinks(session: Session, tables: readonly Table[], change: Changed): Promise<void> {
+  const { collection, ids, isSameStep, updated } = change;
   const table = tableIn(tables, collection);
-  const values = {
-    ...systemColumns(table, updated),
-    ...columnsOf(
-      table,
-      fields.map((field) => ({ field, value: null })),
-    ),
-  };
+  const values = { ...systemColumns(table, updated), ...columnsOf(table, change.values) };
   const count = await session.run(
     session.build
       .updateTable(table.name)

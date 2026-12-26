@@ -173,6 +173,9 @@ async function ask({ place, readers, params }: Question, link: Link, some: Plain
       .where(whereOf(at, mayRead, reading.params)),
     { id: "id", fits: "boolean" },
   );
+  if (row === undefined && !link.isGiven) {
+    return false; // Of a deleted record, the target can be gone too.
+  }
   if (row === undefined) {
     throw notFound([link.name]);
   }
