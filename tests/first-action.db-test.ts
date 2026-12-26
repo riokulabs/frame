@@ -12,7 +12,14 @@ const ticketRow = {
 };
 /** The folded forms of a title. RFC 28 rule 5 makes the name. */
 const foldTable = "sys_fold1_ticket_9d63f9365f";
-const recordRow = { workspace_id: acme, collection: "app.col_ticket", state: "live", leads_to: null, marks: null };
+const recordRow = {
+  workspace_id: acme,
+  collection: "app.col_ticket",
+  state: "live",
+  turn: 0,
+  leads_to: null,
+  marks: null,
+};
 const commitRow = { workspace_id: acme, at: now, cause: "request", member: anaId, events: [], form: 1 };
 
 type Rows = Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>;

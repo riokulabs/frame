@@ -49,7 +49,10 @@ export async function linkAgain(
       const version = isSameStep ? before : before + 1;
       seen.changed(id, before, version);
       const fields = links.map(({ field, target }) => ({ field, old: null, now: target }));
-      const change = { collection, id, kind: "update", version, part: part.place, fields, updated } as const;
+      const change = {
+        ...{ collection, id, version, part: part.place, fields, updated },
+        ...({ kind: "update", isLinkedAgain: true } as const),
+      };
       linked.push({ collection, links, isSameStep, change });
     }
   }

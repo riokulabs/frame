@@ -17,13 +17,14 @@ export {
 export { savesOf } from "./begin.ts";
 export { columnsOf } from "./columns.ts";
 export { asSaved } from "./content.ts";
-export { restrictedIn } from "./current.ts";
+export { restrictedIn, valuesOf } from "./current.ts";
 export { mostEvents } from "./events.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
 export { endJob, mostOfOneRequest, writeJobs } from "./jobs.ts";
 export { isReadable, loadedWithLinks } from "./links.ts";
 export { loadedFor } from "./loaded.ts";
+export type { Place } from "./lock.ts";
 export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
 export { collectionIn, isId, type StoredPast, tableIn } from "./places.ts";

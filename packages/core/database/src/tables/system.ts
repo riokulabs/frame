@@ -17,8 +17,13 @@ export function savingTables(engine: Engine): Table[] {
   return [
     table("sys_record", ["id"], [["leads_to", "id"]], {
       ...{ id, collection: name, state: short },
+      turn: { ...whole, default: 0 }, // rises whenever somebody asks for this record, as for a room
       leads_to: optional(id),
       marks: optional(json),
+    }),
+    // What each record takes, such as a booking its room, and from when to when. An empty start or end: it has none.
+    table("sys_taken", ["record", "entry"], [["thing", "ends_at"]], {
+      ...{ record: id, entry: name, thing: id, starts_at: optional(at), ends_at: optional(at) },
     }),
     // It names a collection and a field, each by owner and ID, which takes more than 190 characters.
     table("sys_counter", ["field"], [], { field: text(engine, "varchar(300)"), last: whole }),
@@ -207,7 +212,7 @@ export const workspaceTable = (engine: Engine): Table =>
     home: optional(text(engine, "varchar(64)")), // left out in the shared one
   });
 
-type MaybeEmpty = Typed & { readonly required?: false };
+type MaybeEmpty = Typed & { readonly required?: false; readonly default?: number };
 type Columns = Readonly<Record<string, MaybeEmpty>>;
 const optional = (typed: Typed): MaybeEmpty => ({ ...typed, required: false });
 

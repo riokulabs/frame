@@ -13,7 +13,7 @@ import { finalsOf } from "./finals.ts";
 import { get } from "./get.ts";
 import { writeJobs } from "./jobs.ts";
 import { knownIn, recordOf } from "./known.ts";
-import { loadNamed, locksOf } from "./lock.ts";
+import { loadNamed, locksOf, type Place } from "./lock.ts";
 import { openToCore } from "./of-core.ts";
 import { changeableIn, collectionIn, type StoredPast } from "./places.ts";
 import { outOfReach } from "./reach.ts";
@@ -35,6 +35,12 @@ interface Options {
   /** For records in the trash. Without it, one that has other fields than the model is refused. */
   readonly past?: StoredPast | undefined;
 }
+
+type GiveOut = (
+  place: Pick<Place, "model" | "tables" | "session">,
+  at: string,
+  runs: readonly RecordChange[],
+) => Promise<void>;
 
 interface WrittenRecord {
   readonly kind: "create" | "update" | "delete" | "restore";
@@ -58,12 +64,12 @@ interface Try extends Updating {
 }
 
 /**
- * Begins each try with nothing in memory. `session` has to be that of a transaction. `trash` comes from outside, because
- * deleting and restoring need much of what stands in this folder.
+ * Begins each try with nothing in memory. `session` has to be that of a transaction. `others` come from outside, because
+ * deleting, restoring and giving out need much of what stands in this folder.
  */
 export function savesOf(
   options: Options,
-  trash: { readonly remove: Remove; readonly restore: Restore },
+  others: { readonly remove: Remove; readonly restore: Restore; readonly giveOut: GiveOut },
 ): (session: Session, head: CommitHead) => Save {
   const { model, access } = options;
   return (session, head) => {
@@ -94,7 +100,7 @@ export function savesOf(
       during,
       ...turns(),
       late,
-      ...trash,
+      ...{ remove: others.remove, restore: others.restore },
     };
     const save: Save = {
       part(part, bearers): PartAccess {
@@ -150,6 +156,8 @@ export function savesOf(
           throw new RangeError(`One action names ${mostEvents} events at most, with those of its steps.`);
         }
         const told = await eventsOf(place, { bearers: bearersOf, runs }, [...moved, ...events]);
+        // No code of an app or a plugin runs after this: whoever asks for the same thing waits until this is saved.
+        await others.giveOut(place, head.now, runs);
         if (runs.length + told.length > 0) {
           await writeHistory(session, head, parts, runs, told);
         }

@@ -5,6 +5,7 @@ import { type Json, safeValue } from "@unpublished/contracts";
 import type { Collection, Field, HiddenField, IndexPart, Model, Ref, State } from "@unpublished/schema";
 import { compareLists } from "./compare-lists.ts";
 import * as work from "./cost.ts";
+import { refusedRemovalOfTaking, refusedStates } from "./given-out.ts";
 import { type Before, fieldsBefore, inOrder, isFromPlugin, type Stored, withoutAdded } from "./hidden-fields.ts";
 import { refusal, refusedRemoval, refusedSetting, type UnsupportedChange } from "./refusals.ts";
 
@@ -68,9 +69,15 @@ export function compareModels(before: Stored, model: Model, enabled: ReadonlySet
         ];
       }
       const shown = change({ collection: refOf(after) }, "show", work.switched(after, true));
-      return [...(wasHidden.has(refText(after)) ? [shown] : []), ...changesWithin(old, after)];
+      return [
+        ...(wasHidden.has(refText(after)) ? [shown] : []),
+        ...refusedStates(old, after),
+        ...changesWithin(old, after),
+      ];
     }),
-    ...removed.map(removedCollection),
+    ...removed.map((one) =>
+      one.stored.takes === undefined ? removedCollection(one) : refusedRemovalOfTaking(one.stored),
+    ),
     ...left.flatMap(({ one, after, isNew }) => [
       ...(isNew ? [change({ collection: refOf(after) }, "hide", work.switched(after, false))] : []),
       ...changesWithin(one, after),

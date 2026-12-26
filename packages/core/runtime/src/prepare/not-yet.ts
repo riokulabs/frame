@@ -3,13 +3,15 @@
 import { safeText } from "@unpublished/contracts";
 import type { Model, PluginSchema, SchemaProblem, SchemaVersion } from "@unpublished/schema";
 
-/** Two records could take the same thing. */
+type Place = { readonly plugin?: string; readonly file?: string };
+
+/** What of `takes` nothing holds to yet: two records could take the same thing. */
 export function takesNotYet(
   { collections }: Model,
   own: Pick<SchemaVersion, "files">,
   plugins: readonly PluginSchema[],
 ): readonly SchemaProblem[] {
-  const placeOf = (name: string) => {
+  const placeOf = (name: string): Place => {
     const inFiles = [
       { files: own.files, plugin: {} },
       ...plugins.map(({ name: plugin, read }) => ({ files: read.ok ? read.version.files : [], plugin: { plugin } })),
@@ -22,14 +24,31 @@ export function takesNotYet(
     }
     return {};
   };
-  return collections
-    .filter(({ takes = [] }) => takes.length > 0)
-    .map(({ name }) => ({
+  return collections.flatMap(({ name, takes = [] }) => {
+    const place = placeOf(name);
+    const problem = (what: string, at: string, message: string): SchemaProblem => ({
       code: "schema.invalid_value",
-      message: `"takes" is not possible yet: two records of ${safeText(name)} could take the same thing.`,
-      where: [{ ...placeOf(name), place: "takes" }],
+      message: `${what} is not possible yet: ${message}`,
+      where: [{ ...place, place: at }],
       fix: "take it out. Until then, an action can look whether something is free, but two requests at the same moment can both find it free.",
-    }));
+    });
+    if (place.plugin !== undefined && takes.length > 0) {
+      return [
+        problem(
+          '"takes" in a collection of a plugin',
+          "takes",
+          `nobody keeps what ${safeText(name)} takes while the plugin is off.`,
+        ),
+      ];
+    }
+    return takes.flatMap((take, index) =>
+      (["of", "amount", "value"] as const)
+        .filter((key) => take[key] !== undefined)
+        .map((key) =>
+          problem(`"${key}" in "takes"`, `takes[${index}].${key}`, `${safeText(name)} would take all of the thing.`),
+        ),
+    );
+  });
 }
 const nameIn = (content: unknown) =>
   typeof content === "object" && content !== null && "name" in content ? content.name : undefined;

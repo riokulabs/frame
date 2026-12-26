@@ -22,6 +22,8 @@ export interface RecordChange {
   readonly fields: readonly FieldChange[];
   /** When and by whom it was changed last before that. The history does not have it. */
   readonly updated?: { readonly updatedAt: string; readonly updatedBy: string | null };
+  /** Only a link came back, because its target was restored. The history does not have it. */
+  readonly isLinkedAgain?: true;
 }
 
 export interface Collected {
@@ -61,7 +63,9 @@ function joined(before: RecordChange, change: RecordChange): RecordChange {
     const first = fields.get(keyOf(one)) ?? one;
     fields.set(keyOf(one), { ...one, old: first.old, counts: first.counts === true || one.counts === true });
   }
-  return { ...before, version: change.version, fields: [...fields.values()] };
+  const { isLinkedAgain, ...rest } = before;
+  const isOnlyLink = isLinkedAgain === true && change.isLinkedAgain === true;
+  return { ...rest, version: change.version, fields: [...fields.values()], ...(isOnlyLink && { isLinkedAgain }) };
 }
 
 const isChanged = ({ old, now, counts }: FieldChange) => counts === true || plainForm(old) !== plainForm(now);
