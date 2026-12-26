@@ -124,6 +124,26 @@ test("(S) a job with a role of its own takes no ID yet, and `takes` is refused i
   }
 });
 
+test("(S) a job runs only with a role that there is, never as owner, and one of a plugin only with that of the plugin", async () => {
+  const runsAs = (name: string, role: string) => `job("${name}", { runsAs: "${role}", run() {} })`;
+  const outcome = await prepare(
+    {
+      "access/robot.ts": 'export const robot = defineRole("robot", { grants: [] });',
+      "jobs/a.ts": `export const a = ${runsAs("ticket.a", "robot")}; export const b = ${runsAs("ticket.b", "robto")};
+        export const c = ${runsAs("ticket.c", "owner")};`,
+    },
+    {
+      manifest: { jobs: ["mail.note.send", "mail.note.sort"] },
+      code: `contributes: [${runsAs("mail.note.send", "mail.system")}, ${runsAs("mail.note.sort", "mail.boss")}]`,
+    },
+  );
+  assert.deepEqual(problemsOf(outcome), [
+    ["job.invalid_definition", "jobs/a.ts: ticket.b: runsAs"],
+    ["job.invalid_definition", "jobs/a.ts: ticket.c: runsAs"],
+    ["job.invalid_definition", "mail (mail): mail.note.sort: runsAs"],
+  ]);
+});
+
 test("(S) every wrong job and every wrong entry in `later` is reported in one run", async () => {
   const outcome = await prepare(
     {

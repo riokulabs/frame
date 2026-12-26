@@ -5,6 +5,7 @@ import { type LoadedApp, safeText } from "@unpublished/contracts";
 import type { JobProblem } from "@unpublished/jobs";
 import type { Model, PluginSchema, SchemaProblem, SchemaVersion } from "@unpublished/schema";
 import type { Catalog } from "./catalog.ts";
+import { shownJob } from "./check-jobs.ts";
 import type { OwnCode } from "./own-code.ts";
 
 /** Two records could take the same thing. */
@@ -43,25 +44,22 @@ const nameIn = (content: unknown) =>
  * This goes as soon as `later` looks up these IDs with the rights of the code that calls it.
  */
 export function hiddenRecordsNotYet(
-  { jobs }: Pick<Catalog, "jobs">,
+  jobs: Catalog["jobs"],
   own: OwnCode,
-  { plugins, holdsSecret }: Pick<LoadedApp, "plugins" | "holdsSecret">,
+  loaded: Pick<LoadedApp, "plugins" | "holdsSecret">,
 ): readonly JobProblem[] {
-  const shown = (name: string) => (holdsSecret(name) ? "whose name contains a secret" : safeText(name));
-  const placeOf = (owner: string, name: string) => {
-    const file = own.entries.find((entry) => entry.kind === "job" && entry.name === name)?.file;
-    const from = plugins.find(({ key }) => key === owner)?.name;
-    return `${owner === "app" ? safeText(file ?? owner) : `${safeText(owner)} (${safeText(from ?? owner)})`}: ${shown(name)}: input`;
-  };
   return [...jobs.values()]
     .filter(({ name, input }) => jobHasRole(jobs, name) && Object.values(input).some(({ type }) => type === "id"))
-    .map(({ owner, name }) => ({
-      code: "job.invalid_definition",
-      message: `The job ${shown(name)} runs with a role and takes an ID. That is not possible yet: it could read a record that is hidden from whoever caused it.`,
-      where: [placeOf(owner, name)],
-      fix:
-        owner === "app"
-          ? "take runsAs out until it is, or the ID. A plain text in its place is not looked up either, now or later."
-          : "tell the author of the plugin, or take the plugin out. A plain text in place of the ID is not looked up either.",
-    }));
+    .map((job) => {
+      const { shown, at } = shownJob(job, own, loaded);
+      return {
+        code: "job.invalid_definition",
+        message: `The job ${shown} runs with a role and takes an ID. That is not possible yet: it could read a record that is hidden from whoever caused it.`,
+        where: [at("input")],
+        fix:
+          job.owner === "app"
+            ? "take runsAs out until it is, or the ID. A plain text in its place is not looked up either, now or later."
+            : "tell the author of the plugin, or take the plugin out. A plain text in place of the ID is not looked up either.",
+      };
+    });
 }

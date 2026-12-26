@@ -216,6 +216,17 @@ test("(S) a job has the rights that whoever caused it has now, and no others", a
   assert.deepEqual(await ended(), [["invoice.receipt", "auth.principal_inactive"]]);
   assert.deepEqual(await calls(), [], "no code of it ran");
 
+  // It was enqueued where nobody was signed in, and has lost its own role since. That of the route is not meant for it.
+  await bill({ after: long });
+  await database.transaction(workspace, async ({ build, run }) => {
+    const asker = stored("json", { kind: "system", role: "clerk" });
+    const one = build.updateTable("sys_job").set({ asker }).where("workspace_id", "=", workspace);
+    await run(one.where("state", "=", "later"));
+  });
+  await makeDue();
+  await until(async () => (await jobs()).some(({ code }) => code === "job.needs_role"));
+  assert.deepEqual(await calls(), [], "no code of it ran");
+
   // Suspended while it runs: what it asks next is refused.
   await changeMember(member, "active");
   await bill({ job: "invoice.watch" }, kim);
@@ -229,14 +240,14 @@ test("(S) a job has the rights that whoever caused it has now, and no others", a
   await addMember(database, workspace, { user: tom, roles: ["seller"], known });
   const { json } = await bill({ after: long });
   assert.equal((await send("POST", "/raise", { as: tom, body: { invoice: json.invoice } })).status, 204);
-  await until(async () => (await jobs()).filter(({ state }) => state === "failed").length === 3);
+  await until(async () => (await jobs()).filter(({ state }) => state === "failed").length === 4);
   assert.ok((await jobs()).some(({ code }) => code === "data.not_found" || code === "access.denied"));
   assert.ok(!(await calls()).some((call) => "number" in call));
 
   // With runsAs, the role alone: Ana may read tickets, and the counter may not.
   await bill({ job: "invoice.count" });
   const counted = await until(async () => (await calls()).some((call) => "invoices" in call));
-  assert.deepEqual(counted.at(-1), { invoices: 4, tickets: "access.denied" });
+  assert.deepEqual(counted.at(-1), { invoices: 5, tickets: "access.denied" });
 });
 
 test("a stop gives a job that runs back at once, and the next process runs it with the same ID", async (t) => {

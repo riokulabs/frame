@@ -23,6 +23,7 @@ import { type JobProblem, type KnownJob, makeJobs } from "@unpublished/jobs";
 import { copyOf, type ReadApp } from "@unpublished/kernel";
 import { routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
+import { unknownJobRoles } from "./check-jobs.ts";
 import { hiddenRecordsNotYet } from "./not-yet.ts";
 import type { OwnCode } from "./own-code.ts";
 import { withoutEffect } from "./without-effect.ts";
@@ -68,7 +69,9 @@ type Loaded = Pick<LoadedApp, "plugins" | "holdsSecret">;
 /** The step `actions`. */
 export function catalogOf(model: Model, own: OwnCode, app: ReadApp, loaded: Loaded): CatalogResult {
   const read = readCatalog(model, own, app, loaded);
-  const problems = read.ok ? hiddenRecordsNotYet(read.value, own, loaded) : [];
+  const problems = read.ok
+    ? [...unknownJobRoles(read.value.jobs, own, loaded), ...hiddenRecordsNotYet(read.value.jobs, own, loaded)]
+    : [];
   return read.ok && problems.length > 0 ? { ok: false, problems, withEveryYes: read.value.actions.catalog } : read;
 }
 

@@ -72,7 +72,7 @@ function runJobWith(app: PreparedApp, open: ServedDatabase, { services, links }:
     const { owner } = known;
     const role = jobHasRole(app.jobs, name) ? (known.runsAs ?? `${owner}.system`) : undefined;
     const own = records();
-    const asker = role === undefined ? (taken.asker as unknown as Asker) : undefined;
+    const asker = role === undefined ? personIn(taken) : undefined;
     const bearers = asker === undefined ? ofRole(role) : ofActive(own.bearersOf(asker));
     // Before any code of the job runs. Without a connection, this is no try yet.
     await own.database.read(workspaceId, bearers);
@@ -105,6 +105,21 @@ function runJobWith(app: PreparedApp, open: ServedDatabase, { services, links }:
     begins();
     await known.run(Object.freeze(given) as never);
   };
+}
+
+/**
+ * For whom a job without a role of its own runs. Its row can name a role, that of a route in which nobody was signed in, if the
+ * job had one of its own when it was enqueued. That one was never meant for it.
+ */
+function personIn({ asker }: TakenJob): Asker {
+  const from = asker as unknown as Asker;
+  if (from.kind === "system") {
+    throw new JobEnded(
+      "job.needs_role",
+      "Nobody caused this job for whom it could run, and it has no role of its own.",
+    );
+  }
+  return from;
 }
 
 function giveUp(message: string): never {
