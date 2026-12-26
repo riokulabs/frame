@@ -86,7 +86,8 @@ test(`${engine}: two devices of one deletion are one change of a service, which 
   assert.deepEqual(await standing(2001), [[912, 922], 1, 1]);
   await remove("team", 901);
   assert.deepEqual([await standing(1001), await standing(1497)], Array(2).fill([[7], 2, 1]));
-  assert.deepEqual(await entries(1001), [[2, "update", [911, 921], []]]);
+  const both = [[2, "update", [911, 921], []]];
+  assert.deepEqual([await entries(1001), await entries(1497)], [both, both]);
 });
 
 test(`${engine}: a deleted service leaves its devices as they are, and the trash has all of its links in order`, async (t) => {
