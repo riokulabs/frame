@@ -99,7 +99,7 @@ const askAt =
   };
 /** All that an answer sets, as a browser sends them back. */
 const cookieIn = ({ headers }: Awaited<ReturnType<typeof get>>) =>
-  (headers["set-cookie"] ?? assert.fail("no cookie")).map((one) => one.split(";", 1)[0]).join("; ");
+  (headers["set-cookie"] ?? assert.fail("no cookie")).map((one: string) => one.split(";", 1)[0]).join("; ");
 
 async function emptyDatabase(t: TestContext): Promise<string> {
   const { name, remove } = await makeTestDatabase({ ...setup, name: first });

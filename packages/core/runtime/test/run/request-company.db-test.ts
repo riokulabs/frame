@@ -184,7 +184,7 @@ test("(S) what a server remembers for one company counts in no other, and a new 
   assert.match(next, /^\/w\/acme\//u);
   assert.equal((await ask(next, { cookie })).json.records.length, 2);
   const inBirch = await ask(next.replace("/w/acme/", "/w/birch/"), { cookie });
-  assert.equal(inBirch.status, 400, inBirch.body);
+  assert.deepEqual(codeOf(inBirch), [422, "data.page_mark_invalid"]);
 
   const asked = () => ask("/w/dune/shown");
   assert.deepEqual(codeOf(await asked()), [404, "data.not_found"]);
