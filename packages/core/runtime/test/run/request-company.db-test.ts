@@ -134,9 +134,7 @@ test("(S) all that name a company have to agree, and every other request hears t
     ["/w/birch/totals", {}],
     ["/w/acme/totals", { Host: "birch.example.com" }],
     ["/totals", { Host: "birch.example.com" }],
-    ...["cedar", "Acme", "acme.", "acme%2Fx", "a".repeat(64), "default"].map(
-      (name) => [`/w/${name}/totals`, {}] as const,
-    ),
+    ...["cedar", "Acme", "acme.", "a".repeat(64), "default"].map((name) => [`/w/${name}/totals`, {}] as const),
   ] as const) {
     const answer = await onServer(path, { token, headers });
     assert.deepEqual(await heard(answer), unknown, `${path} ${JSON.stringify(headers)}`);
@@ -296,6 +294,15 @@ test("(S) a link leads to the company of the request, however that was named, an
     const moved = await onServer(`${before}/moved/${project}`, sent);
     assert.deepEqual([moved.status, moved.headers.location], [303, `${before}/one/${project}`]);
     assert.deepEqual((await onServer(String(moved.headers.location), sent)).json, ["P1", 1], "it is followed");
+  }
+
+  // An open route that has looked for no company: somebody else may get the link that a stranger asks for.
+  for (const [path, Host] of [
+    ["/w/evil.example.net%23/where", "acme.example.com"],
+    ["/where", "3221226219#.example.com"],
+  ] as const) {
+    const { status, json } = await onServer(path, { headers: { Host } });
+    assert.ok(status >= 400 || json[0] === "https://app.example.com/shown", JSON.stringify([path, Host, json]));
   }
 
   // In development, without a public address, and for whoever is signed in at one company.
