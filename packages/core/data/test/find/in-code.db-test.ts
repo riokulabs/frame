@@ -21,8 +21,9 @@ import {
   startsWith,
   today,
 } from "@unpublished/contracts";
-import { makeRecordStore } from "@unpublished/data";
 import { stored } from "@unpublished/database";
+// Both from the source: a mark is made with a key of the module, and the built package would be another one.
+import { makeRecordStore } from "../../src/run/run.ts";
 import { savesOf } from "../../src/save/save.ts";
 import { begun, idOf as idIn, model as saved } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
