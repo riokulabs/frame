@@ -1,7 +1,7 @@
 // What of an entry somebody may see (RFC 25 rules 31 to 35, 49, 50, 56 and 57). It reads nothing.
 import type { Asker } from "@unpublished/access";
 import type { Author, HistoryEntry, HistoryField, Json, Ref, Unavailable } from "@unpublished/contracts";
-import { type AnyCollection, type Field, nameIn } from "@unpublished/schema";
+import { type AnyCollection, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
 import { stateOf } from "../find/find.ts";
 import type { Kept } from "./hash.ts";
 import { form } from "./write-history.ts";
@@ -98,7 +98,10 @@ export function targetsIn({ fields }: Reader, { keys }: Visible, values: StoredV
     const [old, now] = values?.[key] ?? [];
     return field?.type !== "relation"
       ? []
-      : [old, now].map(keptIn).flatMap((id) => (typeof id === "string" ? [{ collection: field.target, id }] : []));
+      : [old, now]
+          .map(keptIn)
+          .flatMap((kept) => (Array.isArray(kept) ? kept : [kept]))
+          .flatMap((id) => (typeof id === "string" ? [{ collection: field.target, id }] : []));
   });
 }
 
@@ -119,12 +122,20 @@ export function shownEntry(
     }
     // Its entry has no values, because nobody changes it. What a migration did to it later is not kept.
     if (reader.isAppendOnly && entry.kind === "create") {
+      if (field !== undefined && pointsToSeveral(field)) {
+        const more = (reader.record["moreHidden"] as readonly string[] | undefined) ?? [];
+        const added = (reader.record[name] ?? []) as readonly string[];
+        return { field: name, added, removed: [], ...(more.includes(name) && { unavailable: true }) };
+      }
       return { field: name, old: null, new: (reader.record[name] ?? null) as Json };
     }
     const [before, after] = values?.[key] ?? [];
     const [old, now] = [keptIn(before), keptIn(after)];
-    return old === undefined || now === undefined
-      ? { field: name }
+    if (old === undefined || now === undefined) {
+      return { field: name };
+    }
+    return field !== undefined && pointsToSeveral(field)
+      ? { field: name, ...shownLinks(field.target, old, now, isThere) }
       : { field: name, old: shownValue(field, old, isThere), new: shownValue(field, now, isThere) };
   });
   const { at, version, kind, cause, parts, part } = entry;
@@ -137,9 +148,28 @@ export function shownEntry(
     ...{ at, version, kind, ...madeBy(made), cause },
     ...(causedBy !== undefined && { causedBy: { ...madeBy(causedBy), cause } }),
     ...(other && { other }),
-    kept: fields.every((one) => "old" in one),
+    kept: fields.every((one) => "old" in one || "added" in one),
     fields,
   };
+}
+
+/** One mark for both lists, whatever is missing in them. */
+function shownLinks(collection: Ref, old: Json, now: Json, isThere: (target: Target) => boolean) {
+  const [gone, come] = [old, now].map((ids) => (Array.isArray(ids) ? (ids as readonly string[]) : []));
+  const seen = (ids: readonly string[] = []) => ids.filter((id) => isThere({ collection, id }));
+  const [added, removed] = [seen(come), seen(gone)];
+  const isMissing = added.length < (come?.length ?? 0) || removed.length < (gone?.length ?? 0);
+  return { added, removed, ...(isMissing && { unavailable: true as const }) };
+}
+
+/** Those that fit on one page by the IDs in them. Only what the reader gets counts, so nothing tells how much is hidden. */
+export function withinPage(entries: readonly HistoryEntry[], most: number): readonly HistoryEntry[] {
+  let given = 0;
+  const end = entries.findIndex(({ fields }, place) => {
+    given += fields.reduce((sum, { added = [], removed = [] }) => sum + added.length + removed.length, 0);
+    return place > 0 && given > most;
+  });
+  return end === -1 ? entries : entries.slice(0, end);
 }
 
 function shownValue(field: Field | undefined, value: Json, isThere: (target: Target) => boolean): Json | Unavailable {
