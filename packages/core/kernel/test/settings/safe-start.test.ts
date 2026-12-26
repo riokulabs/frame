@@ -229,6 +229,9 @@ test("(S) in production, a file that was written for development lets no strange
     ofFile.flatMap(({ where }) => where),
     both,
   );
+  // Another file opens it, and that one does not say "development".
+  writeFiles(place, { "open.json": JSON.stringify({ core: { signUp: true, signUpRole: "customer" } }) });
+  assert.deepEqual(await problemsOf(word, { APP_SETTINGS_FILE: join(place, "open.json") }), []);
   // The tables can be made all the same, or nobody could set the server up.
   assert.deepEqual(await problemsOf(word + open + role, {}, true), []);
 });
