@@ -38,7 +38,7 @@ test("a job has its owner, its input and how often it is tried", () => {
   const made = makeJobs(model, [
     ofApp(
       job({ input, runsAs: "robot", rounds: { net: cent } }),
-      job({ tries: 1 }, "ticket.remind"),
+      job({ tries: 1, writes: ["ticket"], calls: ["ticket.close"] }, "ticket.remind"),
       jobOf("mail_box.empty", { run, tryFor: "7 days" }), // It takes no input.
     ),
     ofPlugin(job({}, "csat.answer.send")),
@@ -63,7 +63,7 @@ test("a job has its owner, its input and how often it is tried", () => {
           },
         },
       ],
-      ["ticket.remind", { ...complete, owner: "app", name: "ticket.remind", until: { tries: 1 } }],
+      ["ticket.remind", { ...complete, owner: "app", name: "ticket.remind", until: { tries: 1 }, writes: ["ticket"] }],
       ["mail_box.empty", { ...complete, owner: "app", name: "mail_box.empty", until: { seconds: 604_800 } }],
       ["csat.answer.send", { ...complete, owner: "csat", name: "csat.answer.send", until: { tries: 10 } }],
     ],
@@ -81,7 +81,9 @@ test("each entry that is missing, unknown or of another form is named with its p
     [{ runsAs: "csat.robot" }, "runsAs"],
     [{ rounds: { net: { digits: 2 } } }, "rounds.net.rule"],
     [{ output: {} }, "output"],
-    [{ writes: ["ticket"] }, "writes"],
+    [{ writes: "ticket" }, "writes"],
+    [{ calls: ["ticket.close"] }, "calls"],
+    [{ emits: ["ticket.closed"] }, "emits"],
   ] as const) {
     assert.deepEqual(wrong(ofApp(job(more))), invalid(`${place}: ${entry}`), JSON.stringify(more));
   }

@@ -106,6 +106,9 @@ for (const engine of engines) {
     });
     assert.equal(await store.removeFailed(), 1);
     assert.deepEqual(await rows(), left);
-    assert.deepEqual((await ask("SELECT COUNT(*) AS count FROM sys_job")).map(({ count }) => Number(count)), [5]);
+    assert.deepEqual(
+      (await ask("SELECT COUNT(*) AS count FROM sys_job")).map(({ count }) => Number(count)),
+      [5],
+    );
   });
 }

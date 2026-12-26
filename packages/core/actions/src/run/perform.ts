@@ -12,7 +12,7 @@ import {
   safeValue,
   Undeclared,
 } from "@unpublished/contracts";
-import { DataError, type Emitted, type PartAccess } from "@unpublished/data";
+import { DataError, type Emitted, type JobInTry, type PartAccess } from "@unpublished/data";
 import type { Model } from "@unpublished/schema";
 import { splitName } from "../catalog/catalog.ts";
 import { withNames } from "../input/input.ts";
@@ -38,7 +38,12 @@ export interface ActionRequest {
    */
   readonly once?: "30 days" | "always";
   readonly cause: "request" | "job" | "import" | "command";
+  /** The job whose changes these are. It ends with them: both are saved, or neither. */
+  readonly job?: JobInTry;
 }
+
+/** The job went to another process, or is over already. Nothing was saved, and nobody waits for an answer. */
+export class JobLost extends Error {}
 
 /**
  * The function of a route that changes records. It comes with the request, and the catalog has none for this action. So no

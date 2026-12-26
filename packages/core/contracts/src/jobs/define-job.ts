@@ -1,6 +1,8 @@
 // How an author defines a background job: work that a change enqueues, and that runs after the change was committed. Nothing
 // here checks anything, so that `makeJobs` can report every mistake of all definitions at once.
+import type { ActionContext } from "../action-context.ts";
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
+import type { Data } from "../data-access.ts";
 import { copyWith, type Shapes, type Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
 import type { RouteData } from "../routes/routes.ts";
@@ -20,12 +22,20 @@ export interface JobTry {
   giveUp(message: string): never;
 }
 
-/** What the code of a job gets. It reads records and changes none. */
-export interface JobInput<I extends Shapes = Shapes, R extends Rounds = NoRounds>
+/** What `writes` of a job is. `undefined`: it only reads. */
+export type JobWrites = readonly string[] | undefined;
+type IfWrites<W extends JobWrites, Then, Otherwise = undefined> = W extends readonly string[] ? Then : Otherwise;
+
+/** What the code of a job gets. It changes records only with `writes`. */
+export interface JobInput<I extends Shapes = Shapes, R extends Rounds = NoRounds, W extends JobWrites = undefined>
   extends RoundingCode<keyof R & string> {
   readonly input: Values<I>;
   /** What the person may see who caused the job, at this moment. With `runsAs`, and in a plugin: what that role may see. */
-  readonly data: RouteData;
+  readonly data: IfWrites<W, Data, RouteData>;
+  /** With `writes`, as in the `ctx` of an action. */
+  readonly run: IfWrites<W, ActionContext["run"]>;
+  readonly emit: IfWrites<W, ActionContext["emit"]>;
+  readonly newId: IfWrites<W, ActionContext["newId"]>;
   /** Gives a service that has the same `data` as this job. */
   readonly use: UseService;
   /** When this try began, such as "2026-12-25T09:00:00.000Z". */
@@ -39,8 +49,18 @@ export interface JobInput<I extends Shapes = Shapes, R extends Rounds = NoRounds
   readonly job: JobTry;
 }
 
-export interface JobCode<I extends Shapes, R extends Rounds = NoRounds> {
+export interface JobCode<I extends Shapes, R extends Rounds = NoRounds, W extends JobWrites = undefined> {
   readonly input?: I;
+  /**
+   * The collections or fields that it changes. Then its changes and its own end are saved together or not at all, so they
+   * happen once. It needs a right with the name of the job, as in `allow("invoice.remind")`. It has 5 seconds and can run
+   * several times before it is saved, so it calls no other server.
+   */
+  readonly writes?: W;
+  /** The actions that it runs with `run`. */
+  readonly calls?: IfWrites<W, readonly string[], never>;
+  /** The events that it emits with `emit`, such as "invoice.sent". */
+  readonly emits?: IfWrites<W, readonly string[], never>;
   /** A role of the app. Without it, the job runs for whoever caused it. */
   readonly runsAs?: string;
   /** How often it is tried: 1 to 10, and 10 if nothing is said. */
@@ -50,11 +70,11 @@ export interface JobCode<I extends Shapes, R extends Rounds = NoRounds> {
   /** How `round` and `divide` round, by a name for each rule. */
   readonly rounds?: R;
   /** What it returns is not used. */
-  run(given: JobInput<I, R>): unknown;
+  run(given: JobInput<I, R, W>): unknown;
 }
 
 /** What `job` returns, and what `later` takes. `never` lets a list hold different jobs. */
-export interface JobDefinition<I extends Shapes = Shapes> extends Omit<JobCode<I>, "run"> {
+export interface JobDefinition<I extends Shapes = Shapes> extends Omit<JobCode<I, Rounds, readonly string[]>, "run"> {
   readonly kind: "job";
   readonly name: string;
   run(given: never): unknown;
@@ -71,9 +91,10 @@ export interface JobDefinition<I extends Shapes = Shapes> extends Omit<JobCode<I
  *       },
  *     });
  */
-export function job<const I extends Shapes = Record<never, never>, const R extends Rounds = NoRounds>(
-  name: string,
-  code: JobCode<I, R>,
-): JobDefinition<I> {
+export function job<
+  const I extends Shapes = Record<never, never>,
+  const R extends Rounds = NoRounds,
+  const W extends JobWrites = undefined,
+>(name: string, code: JobCode<I, R, W>): JobDefinition<I> {
   return noteDefinition("job", name, copyWith(code, { kind: "job", name }) as unknown as JobDefinition<I>);
 }

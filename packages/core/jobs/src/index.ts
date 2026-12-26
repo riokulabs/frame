@@ -1,4 +1,5 @@
 // Jobs, timers and batches.
+export { actionOfJob } from "./action-of-job.ts";
 export { type JobProblem, type KnownJob, makeJobs } from "./catalog.ts";
 export { runDueJobs, type UnfinishedJob } from "./run-due.ts";
 export { JobEnded } from "./try-end.ts";

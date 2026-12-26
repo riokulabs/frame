@@ -1,7 +1,7 @@
-// Saves the jobs that an action enqueued, in its transaction.
+// Saves the jobs that an action enqueued, and ends the job that runs it, in the transaction of the action.
 import type { Json } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
-import type { NewJob } from "./save.ts";
+import type { JobInTry, NewJob } from "./save.ts";
 
 /** How `input` and `asker` are written. */
 const form = 1;
@@ -27,4 +27,20 @@ export async function writeJobs(
     };
   });
   await session.run(session.build.insertInto("sys_job").values(rows));
+}
+
+/**
+ * One statement locks the row, compares the token and takes the row away. Whoever wants to end or to keep the same job waits for
+ * this transaction. If it is undone, the row is there as before.
+ */
+export async function endJob({ build, run, workspaceId }: Session, { id, token }: JobInTry): Promise<boolean> {
+  const count = await run(
+    build
+      .deleteFrom("sys_job")
+      .where("workspace_id", "=", workspaceId)
+      .where("id", "=", id)
+      .where("state", "=", "running")
+      .where("token", "=", token),
+  );
+  return count === 1;
 }

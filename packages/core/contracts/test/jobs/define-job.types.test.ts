@@ -2,7 +2,7 @@
 // check fails.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ActionContext, Decimal, decimal, id, integer, job } from "@unpublished/contracts";
+import { type ActionContext, type Data, Decimal, decimal, id, integer, job } from "@unpublished/contracts";
 
 test("the compiler knows the input of a job, and that it changes no record", () => {
   const receipt = job("invoice.sendReceipt", {
@@ -48,4 +48,28 @@ test("the compiler knows the input of a job, and that it changes no record", () 
   assert.equal(typeof enqueue, "function");
   // @ts-expect-error: a time has a unit that the framework knows.
   job("invoice.sendReceipt", { tryFor: "2 weeks", run() {} });
+});
+
+test("with writes, a job changes records like a route, and enqueues nothing", () => {
+  const changing = job("invoice.remind", {
+    input: { invoice: id("invoice", { required: true }) },
+    writes: ["invoice.reminders"],
+    calls: ["invoice.close"],
+    async run({ input, data, run, emit, newId, ...others }) {
+      const changes: Data = data;
+      await run("invoice.close", { id: newId(), changes });
+      emit("invoice.reminded", input.invoice);
+      // @ts-expect-error: nothing counts yet how many jobs follow from one beginning.
+      others.later;
+    },
+  });
+  assert.equal(changing.name, "invoice.remind");
+  job("invoice.count", {
+    // @ts-expect-error: only for a job with writes.
+    calls: ["invoice.close"],
+    run({ run }) {
+      const none: undefined = run;
+      return none;
+    },
+  });
 });

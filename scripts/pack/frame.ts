@@ -16,7 +16,7 @@ const more: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "app-in-child": "window/app-in-child.ts",
     "check-in-child": "commands/check-in-child.ts",
     "dev-in-child": "dev/dev-in-child.ts",
-    "orphan-in-thread": "dev/orphan-in-thread.ts",
+    "orphan-in-thread": "orphan-in-thread.ts",
     "roles-in-child": "commands/roles-in-child.ts",
     "routes-in-child": "commands/routes-in-child.ts",
   },

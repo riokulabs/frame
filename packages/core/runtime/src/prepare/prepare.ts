@@ -23,6 +23,7 @@ import { secretsOfPlugins } from "./plugin-secrets.ts";
 import type { AppProblem, Prepared, Step } from "./prepared.ts";
 import { type AppModel, configOf, modelOf, similarOf } from "./read-model.ts";
 
+export type { AppJob } from "./catalog.ts";
 export { type AppDatabase, addressOf } from "./database-options.ts";
 export { expandApp } from "./expand-app.ts";
 export { lockChecked } from "./lock.ts";

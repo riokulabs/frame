@@ -7,6 +7,7 @@ import {
   type Attempt,
   answersIn,
   claimKey,
+  endJob,
   endOf,
   type RecordStore,
   saveAnswer,
@@ -45,6 +46,7 @@ export function makeRecordStore(
     begin: (head) => begin(session, head),
     claimKey: (key, inputHash) => claimKey(session, key, inputHash),
     saveAnswer: (key, answer) => saveAnswer(session, key, answer),
+    endJob: (job) => endJob(session, job),
   });
   return {
     answerOf: answersIn(database),
