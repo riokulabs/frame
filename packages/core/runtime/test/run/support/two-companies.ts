@@ -37,9 +37,9 @@ const files = {
   "schema/project.json": JSON.stringify(collection("project")),
   "schema/payment.json": JSON.stringify(collection("payment")),
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
-    const all = ["project.create", "project.read", "payment.create", "payment.read", "payment.pay", "project.enqueue", "core.token.create"];
+    const all = ["project.create", "project.read", "payment.create", "payment.read", "payment.pay", "payment.show", "project.enqueue", "core.token.create"];
     export const lead = defineRole("lead", { grants: all.map((right) => allow(right)) });
-    export const worker = defineRole("worker", { grants: [allow("project.read")] });
+    export const worker = defineRole("worker", { grants: [allow("project.read"), allow("payment.show")] });
     export const site = defineRole("site", { grants: [allow("project.read")] });
     export const sender = defineRole("sender", { grants: ["payment.create", "payment.read", "payment.receive"].map((right) => allow(right)) });`,
   "routes/all.ts": `import { integer, load, redirect, route, service, signature, signed, singleton, string, unchecked } from "@unpublished/sdk";
@@ -70,7 +70,7 @@ const files = {
         return [linkTo("/shown")];
       },
     });`,
-  "jobs/tally.ts": `import { integer, job, route, string } from "@unpublished/sdk";
+  "jobs/tally.ts": `import { id, integer, job, route, string } from "@unpublished/sdk";
     const told: Record<string, unknown>[] = [];
     export const tally = job("project.tally", {
       input: { links: integer({ required: true }) },
@@ -85,9 +85,20 @@ const files = {
       },
     });
     export const enqueue = route("POST /enqueue", {
-      writes: [], action: "project.enqueue", later: ["project.tally"],
+      writes: [], action: "project.enqueue",
       body: { links: integer({ required: true }), after: integer({ required: true }), note: string() },
-      handle: async ({ body: { links, after }, later }) => later("project.tally", { links }, { after }),
+      handle: async ({ body: { links, after }, later }) => later(tally, { links }, after ? { after: \`\${after} seconds\` } : {}),
+    });
+    // It reads every payment, and not everybody who starts it may.
+    export const show = job("payment.show", {
+      runsAs: "sender", input: { payment: id("payment", { required: true }) },
+      async run({ input, data, workspace }) {
+        told.push({ workspace, name: (await data.payment!.get(input.payment)).name });
+      },
+    });
+    export const showing = route("POST /show", {
+      writes: [], action: "payment.show", body: { payment: string({ required: true }) },
+      handle: async ({ body, later }) => later(show, { payment: body.payment }),
     });
     export const heard = route("GET /told", { from: "anyone", limit: "1000 per minute", handle: () => told });`,
   ...restPlugin(),

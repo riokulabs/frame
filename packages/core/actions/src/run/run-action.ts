@@ -15,7 +15,7 @@ import {
 } from "./answer.ts";
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
 import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
-import { enqueuedBy } from "./later.ts";
+import { enqueuedBy, refuseHidden } from "./later.ts";
 import {
   bearersOf,
   fromTrash,
@@ -347,7 +347,7 @@ function tries(
       }
       events.push(event);
     };
-    const { later, jobs } = enqueuedBy(world, asker, number);
+    const { later, jobs, named: ofJobs } = enqueuedBy(world, { asker, asking, request: number });
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
@@ -362,6 +362,7 @@ function tries(
     const output = outputOf(world, action, checked);
     endIf(await look()); // The log has what was rejected.
     if (!part.repeated) {
+      await refuseHidden(world, save, ofJobs, sent);
       dueJobs.count = jobs.filter(({ after }) => after === 0).length;
       await save.end(events, jobs).catch((error: unknown) => refusedAtEnd(error, action));
     }

@@ -16,7 +16,7 @@ import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { type Beforehand, reasonOf } from "./beforehand.ts";
 import { checkHooks, type HookProblem, type HookRounds, type RestingHook } from "./hook-order.ts";
-import { type JobInputs, jobHasRole, jobInputChecker } from "./later.ts";
+import { type JobInputs, jobFinder, jobInputChecker } from "./later.ts";
 import type { ActionRequest, RouteFunction } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
 import { dryRun, refusalFor, runAction, savedFor } from "./run-action.ts";
@@ -36,6 +36,8 @@ export interface ActionReport {
   /** The one that the caller got. */
   readonly request?: string;
   readonly error: unknown;
+  /** What the framework itself knows of the cause, without any value of the request. `what` follows the name of the action. */
+  readonly known?: { readonly what: string; readonly fix: string };
 }
 
 /** Whose code runs in it: a try of the action, or a hook of it. */
@@ -142,7 +144,7 @@ export function makeRunner(
     run: new Map(run),
     byName: new Map(actions.catalog.map((action) => [action.name, action])),
     checkJob: jobInputChecker(jobs),
-    jobHasRole: (name: string) => jobHasRole(jobs, name),
+    findJob: jobFinder(jobs),
     checkOutput: outputChecker(actions.catalog),
     before: (action: string) => checked.hooks.of("before", action),
     collections: [...model.core, ...model.collections].map(({ name }) => name).sort(),

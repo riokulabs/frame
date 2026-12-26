@@ -12,7 +12,7 @@ import {
   money,
 } from "@unpublished/contracts";
 import { hook } from "../support/before-hooks.ts";
-import { type AppOptions, appOf } from "../support/runner.ts";
+import { type AppOptions, appOf, knownJob } from "../support/runner.ts";
 
 const eur = (amount: string) => Money.from({ amount, currency: "EUR" });
 const price = decimal({ precision: 6, scale: 2 });
@@ -33,6 +33,8 @@ const job: CatalogField = {
   ...{ type: "decimal", settings: { precision: 6, scale: 2 }, required: true, nullable: false, notEmpty: false },
 };
 
+const tell = knownJob("note.tell", { price: job });
+
 /** Runs this as the code of `note.add`, beside `note.take`. */
 async function outcomeOf(run: (ctx: ActionContext) => unknown, more: object = {}, options: AppOptions = {}) {
   heard.length = 0;
@@ -43,7 +45,6 @@ async function outcomeOf(run: (ctx: ActionContext) => unknown, more: object = {}
       output: {},
       writes: ["note"],
       calls: ["note.take"],
-      later: ["note.tell"],
       ...more,
     },
     run: async (ctx: ActionContext) => {
@@ -52,7 +53,7 @@ async function outcomeOf(run: (ctx: ActionContext) => unknown, more: object = {}
       return {};
     },
   });
-  const app = appOf({ definitions: [take, add], jobs: { "note.tell": { price: job } }, ...options });
+  const app = appOf({ definitions: [take, add], jobs: [tell], ...options });
   return { app, answer: await app.run("note.add", { price: "1" }) };
 }
 
@@ -67,7 +68,7 @@ test("a calculated amount is the text of it in an output, a job, a hook and anot
     assert.deepEqual(await ctx.run("note.take", { price: Decimal.from("0.5").plus("0.75"), fee: eur("3") }), {
       ...{ price: "2.5", fee: { amount: "6", currency: "EUR" } },
     });
-    ctx.later("note.tell", { price: Decimal.from("0.1").plus("0.2") });
+    ctx.later(tell.definition, { price: Decimal.from("0.1").plus("0.2") });
   });
   assert.equal(answer.ok, true, JSON.stringify(answer));
   assert.deepEqual(heard, [{ price: "1.25", fee: { amount: "3", currency: "EUR" } }]);
@@ -88,7 +89,12 @@ test("a calculated amount is the text of it in an output, a job, a hook and anot
   const [asCaller, asRole] = [{ refuse: () => field }, { runsAs: "robot" }];
   const cases: readonly (readonly [Awaited<ReturnType<typeof outcomeOf>>, code: string, by: string, more: object])[] = [
     [await outcomeOf((ctx) => ctx.run("note.take", { price: third() })), "decimal.rounding_needed", "note.take", {}],
-    [await outcomeOf((ctx) => ctx.later("note.tell", { price: third() })), "decimal.rounding_needed", "note.add", {}],
+    [
+      await outcomeOf((ctx) => ctx.later(tell.definition, { price: third() })),
+      "decimal.rounding_needed",
+      "note.add",
+      {},
+    ],
     [await outcomeOf(() => eur("1").plus({ amount: "1", currency: "USD" })), "money.currency_mismatch", "note.add", {}],
     // With `runsAs`, the role may read a field that whoever asked may not.
     [await outcomeOf(() => {}, {}, asCaller), "decimal.rounding_needed", "note.add", { fields: ["fee"] }],

@@ -126,11 +126,10 @@ const statedRoutes: Stated = {
     ["runsAs", isText],
     ["action", isText],
     ...effects,
-    ["later", isListOfTexts],
   ]),
   fix:
     '"routes" is a list with an object for each route, none twice. It has the text "name", such as "GET /surveys/:id", ' +
-    'and "from", "who", "runsAs", "action", "writes", "calls", "emits" and "later" if the code has them.',
+    'and "from", "who", "runsAs", "action", "writes", "calls" and "emits" if the code has them.',
 };
 
 /** The form alone. The comparison with the code shows whether it is true, and the start whether it is right. */

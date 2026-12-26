@@ -2,6 +2,8 @@
 import type { RoundingCode } from "./amounts/amounts.ts";
 import type { PluginContext } from "./capabilities.ts";
 import type { Data } from "./data-access.ts";
+import type { Returned, Shapes } from "./define-action.ts";
+import type { Duration, JobDefinition } from "./jobs/jobs.ts";
 import type { UseService } from "./services/services.ts";
 import type { Settings } from "./settings.ts";
 
@@ -20,8 +22,15 @@ export interface ActionContext<Names extends string = never> extends RoundingCod
   /** `record` is the ID of the record that the event is about. */
   emit(event: string, record: string): void;
   /**
-   * Enqueues a job, which runs once this action is saved. Without `after`, a number of seconds, it is due at once. If the
-   * action fails, there is no job.
+   * Enqueues a job, which runs once this action is saved. `after` is a time in words of 366 days at most, such as "2 hours".
+   * Without it, the job is due at once. If the action fails, there is no job.
+   *
+   * A job with a role of its own, and one of a plugin, gets only IDs of records that whoever asks may read. They are looked
+   * up at the end of the action, which otherwise fails with `data.not_found`.
    */
-  later(job: string, input: unknown, options?: { readonly after?: number }): void;
+  later<const I extends Shapes>(
+    job: JobDefinition<I>,
+    input: NoInfer<Returned<I>>,
+    options?: { readonly after?: Duration },
+  ): void;
 }

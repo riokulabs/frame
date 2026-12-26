@@ -6,7 +6,7 @@ import type { OwnCode } from "./own-code.ts";
 type Loaded = Pick<LoadedApp, "plugins" | "holdsSecret">;
 
 /** The name of a job for a message, and the place of one of its entries. */
-export function shownJob({ owner, name }: KnownJob, own: OwnCode, { plugins, holdsSecret }: Loaded) {
+function shownJob({ owner, name }: KnownJob, own: OwnCode, { plugins, holdsSecret }: Loaded) {
   const shown = holdsSecret(name) ? "whose name contains a secret" : safeText(name);
   const file = own.entries.find((entry) => entry.kind === "job" && entry.name === name)?.file;
   const from = plugins.find(({ key }) => key === owner)?.name;
