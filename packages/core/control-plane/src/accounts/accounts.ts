@@ -35,11 +35,7 @@ export function makeAccounts(options: AccountOptions) {
     /** Succeeds also when nobody was signed in with it. */
     signOut: (secret: string) => asking(() => tables.removeSignIn(secret)),
     /** `undefined`: unknown, closed or ended. */
-    whoAsks: (secret: string) =>
-      asking(async () => {
-        const user = await tables.userOfSignIn(secret);
-        return user === undefined ? undefined : { user };
-      }),
+    whoAsks: (secret: string) => asking(() => tables.findSignIn(secret)),
     userOf: (given: string) => userOf(tables, given),
   };
 }

@@ -238,6 +238,7 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
     const open = await openApp(app, {
       ...{ database, principalsOf: roleStore.principalsOf, report, fakes },
       ...{ now: () => new Date(clock.now), newIds: ids.newIds, markKeys: [await markKey()] },
+      membersJustSignedIn: true,
     });
     const origin = new URL(app.app.core.get<string | undefined>("publicUrl") ?? "http://localhost").origin;
     const seen = seenIn(app, database);

@@ -51,7 +51,12 @@ export interface CallOptions<Asker> {
   readonly body: BodyLimits;
   readonly contextOf: (
     edge: string,
-    at: { readonly workspaceId: string; readonly asker: Asker; readonly request: string },
+    at: {
+      readonly workspaceId: string;
+      readonly asker: Asker;
+      readonly proven?: true | undefined;
+      readonly request: string;
+    },
   ) => GivenContext;
   /** What the app adds at this address. For most, nothing. */
   readonly addTo?: (request: ExtendedRequest<Asker>) => AddToAnswer | undefined;
@@ -81,7 +86,7 @@ export function makeCallEdge<Asker>({
   return async (passed: Passed<Asker, Edge>, running: RunningRequest): Promise<void> => {
     const { exchange, number } = running;
     const { signal } = exchange;
-    const { edge, workspaceId, asker, headers: added } = passed;
+    const { edge, workspaceId, asker, proven, headers: added } = passed;
     const rules = { signInCookies, added, routes: edge.routes ?? [] };
     const state = { isOver: false };
     const failed = (failure: Failure) =>
@@ -114,7 +119,7 @@ export function makeCallEdge<Asker>({
         signal,
         ...bodyOf(exchange.incoming, body, () => exchange.goOn()),
       };
-      given = contextOf(edge.key, { workspaceId, asker, request: number });
+      given = contextOf(edge.key, { workspaceId, asker, proven, request: number });
       const context = contextFor(given, { state, running, failed, linkTo: makeLinkTo(passed.base) });
       const answer = await withAdded(await edge.answer(context, request), passed, { failed, signal });
       await send(sendable(answer, running, mayStream) ?? failed({ code: "system.busy" }));

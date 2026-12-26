@@ -123,13 +123,13 @@ function contextFor(
   },
   { name, described, at }: { readonly name: string; readonly described: Described; readonly at: At },
 ): GivenContext {
-  const { workspaceId, asker } = at;
+  const { workspaceId, asker, proven = false } = at;
   const own = app.contextOf(name);
   return {
     ...{ settings: own.settings, actions: forEdges({ actions, byRoute }), described, failureOf },
     use: (capability) => own.use(capability),
     async run(action, input, repeatKey) {
-      const request = { workspaceId, asker, cause: "request", action, input } as const;
+      const request = { workspaceId, asker, proven, cause: "request", action, input } as const;
       // The clock can jump while the body arrives. Without an answer, the action itself says that nothing was saved.
       await clock.ready()?.catch(() => {});
       try {

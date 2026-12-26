@@ -4,6 +4,7 @@ export {
   type Accounts,
   accountsOf,
   type FoundLink,
+  type FoundSignIn,
   type FoundUser,
   type LinkKind,
   type Tries,
