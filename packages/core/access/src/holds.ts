@@ -61,6 +61,8 @@ export function missingIn({ roles, shown, everywhere, readingOf, wholly }: Held)
   function lackingIn(own: ReadGrant, wanted: ReadGrant, reads: Reads): readonly string[] | undefined {
     const isAsWide =
       own.right === wanted.right &&
+      // Otherwise somebody could give away a past that they may not read themselves.
+      (own.opensPast || !wanted.opensPast) &&
       isWider(own.before.condition, wanted.before.condition, wanted.collection, reads) &&
       // Without a `check`, `after` is the condition before.
       (own.after === undefined ||

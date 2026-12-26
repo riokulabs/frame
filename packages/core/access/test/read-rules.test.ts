@@ -74,7 +74,7 @@ test("RFC 22 rules 1 to 3, 8, 9 and 23: every mistake of all files in one run, e
     problem(grant("6].fields[1]"), 'Nobody can give or change "version".', "take it out."),
     problem(grant("7].fields[0]"), 'Nobody can give or change "id".', "take it out."),
     problem(grant("8].fields"), "This is no list of fields.", 'write a list of names, or `except("<name>")`.'),
-    problem(grant("9].were"), '"were" means nothing here.', "write only where, check, fields."),
+    problem(grant("9].were"), '"were" means nothing here.', "write only where, check, fields, history."),
     problem(grant("10].where"), '"where" is there, but undefined.', keyFix),
     problem(grant("10].fields"), '"fields" is there, but undefined.', keyFix),
     problem(grant("11].written"), '"written" is there, but undefined.', keyFix),
@@ -127,7 +127,7 @@ test("RFC 22 rule 2: names that are right", () => {
 
 test("RFC 22 rule 6: each cell of the table that is not allowed, and each other one", () => {
   const rows: [right: string, allowed: string[]][] = [
-    ["ticket.read", ["where", "fields"]],
+    ["ticket.read", ["where", "fields", "history"]],
     ["ticket.create", ["where", "fields"]],
     ["ticket.update", ["where", "check", "fields"]],
     ["ticket.delete", ["where"]],
@@ -138,7 +138,7 @@ test("RFC 22 rule 6: each cell of the table that is not allowed, and each other 
     // Its name says nothing: it is an action from code.
     ["report.create", ["where", "check"]],
   ];
-  const values = { where: isSet, check: isSet, fields: ["title"] };
+  const values = { where: isSet, check: isSet, fields: ["title"], history: true };
   for (const [right, allowed] of rows) {
     const refused = Object.keys(values).filter((key) => !allowed.includes(key));
     assert.deepEqual(

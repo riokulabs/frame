@@ -21,7 +21,7 @@ import {
   rightOf,
 } from "./read-rules.ts";
 import { type Report, reporting, secretText, toAuthor, withoutSecret } from "./report.ts";
-import { type RuleOf, rulesOf } from "./rule-of.ts";
+import { type PastOf, type RuleOf, rulesOf } from "./rule-of.ts";
 import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./uses.ts";
 import { type NamedRole, warningsOf } from "./warnings.ts";
 
@@ -53,6 +53,7 @@ export interface AccessOptions {
 export interface Access {
   /** Always gives a rule. One that fits nothing says `never`. */
   readonly ruleOf: RuleOf;
+  readonly pastOf: PastOf;
   readonly everywhere: Everywhere;
   readonly uses: Uses;
   readonly wholly: Wholly;
@@ -146,7 +147,7 @@ export function makeAccess(options: AccessOptions): AccessRead {
   if (problems.length > 0) {
     return { ok: false, problems };
   }
-  const ruleOf = rulesOf({ roles, pluginRoles, restrictions, shown, readingOf });
+  const { ruleOf, pastOf } = rulesOf({ roles, pluginRoles, restrictions, shown, readingOf });
   const restricted = new Set(restrictions.map(({ right }) => right));
   const warnings = warningsOf({ model, roles: named, restricted }).map((one) => withoutSecret(one, holdsSecret));
   const uses = usesIn([
@@ -157,7 +158,7 @@ export function makeAccess(options: AccessOptions): AccessRead {
   const missingFor = missingIn({ roles, shown, readingOf, ...reads });
   return {
     ...{ ok: true, warnings },
-    access: { ruleOf, uses, ...reads, missingFor },
+    access: { ruleOf, pastOf, uses, ...reads, missingFor },
   };
 }
 

@@ -47,6 +47,11 @@ export interface Rule {
   readonly params: Params;
 }
 export type RuleOf = (principals: readonly Principal[], right: string) => Rule;
+/**
+ * The rule for reading what a record of this collection was before. A grant counts only if it has no condition or says
+ * `history: true`, and nobody gets past a restriction that does not say it.
+ */
+export type PastOf = (principals: readonly Principal[], collection: Ref) => Rule;
 
 type Roles = ReadonlyMap<string, readonly ReadGrant[]>;
 interface Written {
@@ -59,7 +64,10 @@ interface Written {
   readonly readingOf: (collection: Ref) => string;
 }
 
-export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: Written): RuleOf {
+export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: Written): {
+  readonly ruleOf: RuleOf;
+  readonly pastOf: PastOf;
+} {
   const grantsOf = ({ roles: names, isSystem = false }: Asker, right: string) =>
     [...new Set(names)]
       .flatMap((role) => roles.get(role) ?? (isSystem ? pluginRoles.get(role) : undefined) ?? [])
@@ -84,14 +92,16 @@ export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: 
     ready.set(one, plain);
     return plain;
   };
-  return (principals, right) => {
+  const ruleFrom = (principals: readonly Principal[], right: string, counts: (grant: ReadGrant) => boolean): Rule => {
     // `Array.from` also visits a hole in the list, which is then somebody who may do nothing.
     const asking = Array.from(principals, (principal, index) =>
       // Each has a name of its own for its member, so that nobody passes with the ID of another one (rule 28).
       askersOf(principal).map((asker) => ({ ...asker, param: index === 0 ? "member" : `member${index + 1}` })),
     ).flat();
     const sides = asking.map((asker): Side => {
-      const parts = grantsOf(asker, right).map(
+      // Before those with the same condition are joined, so that no field comes from one that does not count.
+      const grants = grantsOf(asker, right).filter(counts);
+      const parts = grants.map(
         ({ before, after, fields }): Part => ({
           before: plainFor(asker, before),
           ...(after === undefined ? {} : { after: plainFor(asker, after) }),
@@ -114,6 +124,14 @@ export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: 
       ...{ never, sides, must, where: never ? { or: [] } : { and: all } },
       params: paramsOf(known, "access", Object.fromEntries(members)).params,
     });
+  };
+  return {
+    ruleOf: (principals, right) => ruleFrom(principals, right, () => true),
+    pastOf(principals, collection) {
+      const right = readingOf(collection);
+      const isOpen = (restricted.get(right) ?? []).every(({ opensPast }) => opensPast);
+      return ruleFrom(principals, right, ({ opensPast }) => isOpen && opensPast);
+    },
   };
 }
 

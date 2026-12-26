@@ -12,6 +12,11 @@ export interface GrantRule {
   /** For a change: what holds afterwards. */
   readonly check?: RuleFunction;
   readonly fields?: readonly string[] | Except;
+  /**
+   * Only for reading, beside `where`. With `true`, whoever may read a record by this grant may read its history too, also from
+   * a time when the condition did not fit. A grant without a condition opens the history anyway.
+   */
+  readonly history?: boolean;
 }
 export interface Grant {
   /** With a list, the same rule for each right in it, about the records of its own collection. */
@@ -32,6 +37,8 @@ export interface Role {
 export interface RestrictionRule {
   readonly must: RuleFunction;
   readonly message: string;
+  /** Only for reading. Unless each restriction on a collection says `true`, nobody reads the history of its records. */
+  readonly history?: boolean;
 }
 export interface Restriction {
   readonly kind: "restriction";
