@@ -1,10 +1,12 @@
-// What a running app does in its database each night: it makes the next months of the history, and deletes old repeat
-// keys (RFC 63).
+// What a running app does in its database each night: it makes the next months of the history, deletes old repeat
+// keys, and empties the trash (RFC 63).
 import type { Database } from "../connect/connect.ts";
 import { DatabaseError, isConflict } from "../transaction/transaction.ts";
 import { usualWaits } from "./carry-out.ts";
+import { isAway } from "./is-away.ts";
 import { makeMissingMonths } from "./missing-months.ts";
 import { deleteOldKeys } from "./old-keys.ts";
+import { emptyOldTrash } from "./old-trash.ts";
 
 const hourMs = 3_600_000;
 const dayMs = 24 * hourMs;
@@ -14,7 +16,7 @@ const enoughMonths = 3;
 /** `held`: another program, such as a backup, has a table for itself. `not_allowed`: the account lacks a right. */
 export const nightReasons = ["held", "not_allowed", "other"] as const;
 export interface NightProblem {
-  readonly work: "months" | "old_keys";
+  readonly work: "months" | "old_keys" | "old_trash";
   readonly reason: (typeof nightReasons)[number];
   readonly code: string;
   /** How many months the history has after the one of now, if that is known. */
@@ -88,6 +90,13 @@ export function startNightlyWork(
         return {};
       },
     },
+    {
+      work: "old_trash",
+      run: async () => {
+        await emptyOldTrash(database, signal);
+        return {};
+      },
+    },
   ];
 
   /** Whether all went well. */
@@ -132,10 +141,6 @@ export function startNightlyWork(
     },
   };
 }
-
-/** The signs of life say that already. */
-const awayCodes: ReadonlySet<string> = new Set(["database.unavailable", "database.busy"]);
-const isAway = (error: unknown) => error instanceof DatabaseError && awayCodes.has(error.code);
 
 /** PostgreSQL has texts, MariaDB has numbers: for a table, a column, a procedure and a whole database. */
 const lacksRight: ReadonlySet<string | number> = new Set(["42501", 1142, 1143, 1370, 1044]);

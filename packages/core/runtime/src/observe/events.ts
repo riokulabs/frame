@@ -74,6 +74,8 @@ export const events = {
   "database.few_months": { level: "warn", values: { months: "integer", reason: nightReasons } },
   /** Old repeat keys could not be deleted for 3 days. Once a day. The code is in `error`. */
   "database.old_keys_kept": { level: "warn", values: { reason: nightReasons } },
+  /** What was deleted more than 30 days ago could not be removed for good, for 3 days. Once a day. The code is in `error`. */
+  "database.old_trash_kept": { level: "warn", values: { reason: nightReasons } },
   /**
    * At the start or after a jump of the clock, the database took more than half a second to say what time it is. So the
    * times of this server can be wrong by half of `duration_ms`.
