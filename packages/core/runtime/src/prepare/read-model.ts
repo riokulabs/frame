@@ -11,6 +11,8 @@ export interface AppModel {
   readonly model: Model;
   /** The package of each enabled plugin, by the key of the plugin. */
   readonly packages: Readonly<Record<string, string>>;
+  /** The schema file of each collection of the app itself, by the name of the collection. */
+  readonly schemaFiles: ReadonlyMap<string, string>;
   /** Those of merging, then one for each folder that nobody reads. They stand here also when nothing is wrong. */
   readonly warnings: readonly (SchemaProblem | LoadProblem)[];
 }
@@ -63,7 +65,13 @@ export async function modelOf(
   }
   const packages = Object.fromEntries(plugins.map(({ key, name }) => [key, name]));
   const warnings = [...merged.warnings, ...similar];
-  return { ok: true, value: { model: merged.model, packages, warnings } };
+  const schemaFiles = new Map(
+    own.version.files.flatMap(({ file, content }) => {
+      const name = typeof content === "object" && content !== null && "name" in content ? content["name"] : undefined;
+      return typeof name === "string" ? [[name, file] as const] : [];
+    }),
+  );
+  return { ok: true, value: { model: merged.model, packages, schemaFiles, warnings } };
 }
 
 /** What is wrong in the files of the plugins, each with its plugin. Nothing is merged: only those with a problem count. */

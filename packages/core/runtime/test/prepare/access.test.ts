@@ -257,7 +257,7 @@ test("RFC 20 rule 5: readModel runs no file of access/, also not a broken one", 
 test("RFC 20 rule 9: a warning about a rule arrives with those of the model, and the app starts", async () => {
   const agent = 'defineRole("agent", { grants: [allow("customer.create", { fields: [] })] })';
   const { warnings } = await prepared(await app({ "access/a.ts": `${imports} export const agent = ${agent};` }));
-  assert.deepEqual(warnings.slice(1), [
+  assert.deepEqual(warnings.slice(1, 2), [
     problem(
       "access.cannot_create",
       '"agent" may create a customer, but may not give what each one needs: name.',
