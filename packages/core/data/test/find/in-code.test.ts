@@ -43,7 +43,17 @@ test("(S) rule 46: `from` is refused, and what is no question finds nothing", as
       says("Expected: an object with what to find"),
     );
   }
-  await assert.rejects(all("ticket").find({ after: "mark" }), /cannot do this yet: "after"/);
+  await assert.rejects(all("ticket").find({ after: "mark" }), { code: "data.page_mark_invalid" });
+  // What `each` decides by itself, and what would otherwise count as an empty question.
+  for (const name of ["limit", "after", "offset", "count"]) {
+    assert.throws(() => all("ticket").each({ [name]: 5 }), says(`${name}: leave it out.`));
+  }
+  for (const question of [undefined, null, "ticket", [], new Map()]) {
+    assert.throws(
+      () => all("ticket").each(question as unknown as object),
+      says("Expected: an object with what to find"),
+    );
+  }
 });
 
 test("rules 47 and 50: `findOne` and `exists` need a value for each field, and at least one", async () => {

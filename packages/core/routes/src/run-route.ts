@@ -3,8 +3,10 @@ import { byName } from "@unpublished/actions";
 import {
   type AppServices,
   type Data,
+  eachOf,
   type Failure,
   makeUse,
+  type Page,
   type ReadAccess,
   type ReadCollection,
   type ReceivedRequest,
@@ -262,7 +264,15 @@ const noRecords = (asked: AskedIn) => (): ReadCollection => {
     const message = "This route is open to anybody, so it reads no records.";
     throw new RouteRefusal({ code: "access.denied", message }, true);
   });
-  return { get: refuse, find: refuse, findOne: refuse, exists: refuse, count: refuse, sum: refuse };
+  return {
+    get: refuse,
+    find: refuse,
+    each: eachOf(refuse),
+    findOne: refuse,
+    exists: refuse,
+    count: refuse,
+    sum: refuse,
+  };
 };
 
 /** `data.invoice`. It has nothing that could change a record. */
@@ -279,8 +289,11 @@ function dataOf(names: readonly string[], collectionOf: (name: string) => ReadCo
   });
 }
 
-const onlyReading = (collection: ReadCollection, asked: AskedIn): ReadCollection =>
-  Object.freeze<ReadCollection>({
+function onlyReading(collection: ReadCollection, asked: AskedIn): ReadCollection {
+  const find = asked<Parameters<ReadCollection["find"]>, Page>(async (question, options) =>
+    collection.find(question, options),
+  );
+  return Object.freeze<ReadCollection>({
     get: asked(async (id, options: Parameters<ReadCollection["get"]>[1] & { readonly lock?: unknown } = {}) => {
       if (options.lock) {
         // Left out without a word, the code would take the record for one that nobody else can change.
@@ -288,9 +301,11 @@ const onlyReading = (collection: ReadCollection, asked: AskedIn): ReadCollection
       }
       return collection.get(id, options.select && { select: options.select });
     }),
-    find: asked(async (question, options) => collection.find(question, options)),
+    find,
+    each: eachOf(find),
     findOne: asked(async (values, options) => collection.findOne(values, options)),
     exists: asked(async (values) => collection.exists(values)),
     count: asked(async (...which) => collection.count(...which)),
     sum: asked(async (...which) => collection.sum(...which)),
   });
+}

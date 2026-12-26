@@ -107,6 +107,7 @@ test(`${engine}: RFC 27 rule 42: all statements of a question share 5 seconds, a
     .read(
       acme,
       bearers,
+      undefined,
     )("ticket")
     .find(question);
   assert.deepEqual(times, [5000, 60_000, 5000]);

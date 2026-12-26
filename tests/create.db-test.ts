@@ -10,26 +10,10 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { freePort } from "./shared/free-port.ts";
 import { runIn } from "./support/guide.ts";
-import { engine, install, packages, rightsOfApp, startDatabase, testSetup } from "./support/new-app.ts";
+import { engine, install, packages, rightsOfApp, startDatabase, ticketsForTests } from "./support/new-app.ts";
 
 /** The end of its input is Ctrl+C for the app. So nothing here sends a signal. */
 const listener = `if (/fw-dev$/.test(process.argv[1])) process.stdin.resume().once("end", () => process.emit("SIGINT"));`;
-
-const appTest = `import assert from "node:assert/strict";
-import { join } from "node:path";
-import { test } from "node:test";
-import { testApp } from "@riokulabs/frame/testing";
-
-const app = await testApp(join(import.meta.dirname, ".."));
-
-test("a ticket that cannot wait has a high priority", async () => {
-  const desk = await app.workspace();
-  const agent = await desk.member({ roles: ["agent"] });
-  await agent.run("ticket.report", { subject: "The door does not close" });
-  const { records } = await agent.find({ from: "ticket" });
-  assert.deepEqual(records.map(({ priority }) => priority), ["high"]);
-});
-`;
 
 /** A route that takes its price from another file of the app. */
 const twoFiles = {
@@ -168,7 +152,7 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
       assert.match(await rightsOfApp("helpdesk_dev"), none, "the account of the app has no right of its own");
     }
   }
-  const { id } = JSON.parse(outputs.at(-1) ?? "");
+  const { id } = JSON.parse(outputs.at(-2) ?? "");
   assert.match(id, /^[0-9a-f-]{36}$/u, outputs.join("\n"));
   // Nobody can install a package by a name of this repository, or a stranger could take that name.
   const written = globSync("**/*.{json,ts,yaml,md}", {
@@ -181,19 +165,24 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   );
   assert.doesNotMatch([made.output, ...outputs, ...texts].join("\n"), /unpublished/u);
 
-  // A test of the app, on the same server.
-  await mkdir(join(newcomer.app, "tests"));
-  await writeFile(join(newcomer.app, "tests/report.test.ts"), appTest);
-  const setups = join(above, "setups.json");
-  await writeFile(setups, JSON.stringify([testSetup]), { mode: 0o600 });
+  // The last printed command has run the test of the example, with the account for tests. It notices a mistake.
+  assert.match(outputs.at(-1) ?? "", /^ℹ pass 1$/mu);
   assert.match(
-    await newcomer.inApp(`APP_TEST_SETUPS_FILE='${setups}' node --test tests/report.test.ts`),
-    /^ℹ pass 1$/mu,
+    await ticketsForTests(newcomer.app),
+    /permission denied for table ticket|SELECT command denied to user 'tests'/u,
   );
+  const report = join(newcomer.app, "actions/report.ts");
+  const right = await readFile(report, "utf8");
+  await writeFile(report, right.replace('priority: "high"', 'priority: "normal"'));
+  const broken = await runIn(newcomer.app, "npm test");
+  assert.notEqual(broken.exitCode, 0);
+  assert.match(broken.output, /✖ a ticket that cannot wait has a high priority/u);
+  await writeFile(report, right);
+  assert.match(await newcomer.inApp("npm test"), /^ℹ pass 1$/mu);
 
   // What both tests of the kit look at, from the packed packages: a part that loads in another order would show here.
   await writeFile(join(newcomer.app, "kit.mjs"), kit);
-  assert.equal(await newcomer.inApp(`APP_TEST_SETUPS_FILE='${setups}' node kit.mjs`), "nothing wrong\nnothing wrong\n");
+  assert.equal(await newcomer.inApp("node kit.mjs"), "nothing wrong\nnothing wrong\n");
 
   for (const [path, text] of Object.entries(twoFiles)) {
     await mkdir(join(newcomer.app, dirname(path)), { recursive: true });

@@ -118,15 +118,17 @@ export {
   startsWith,
   today,
 } from "./comparing.ts";
-export type {
-  FoundRecord,
-  GroupPart,
-  Page,
-  Question,
-  Total,
-  Totals,
-  TotalsQuestion,
-  Unavailable,
+export {
+  type EachQuestion,
+  eachOf,
+  type FoundRecord,
+  type GroupPart,
+  type Page,
+  type Question,
+  type Total,
+  type Totals,
+  type TotalsQuestion,
+  type Unavailable,
 } from "./data/data.ts";
 export type {
   Collection,
