@@ -142,4 +142,18 @@ test(`${engine}: (S) a page ends at 10,000 IDs that it gives, or after 1,000 ent
   assert.deepEqual([versionsIn(hidden), hidden.more, hidden.next], [newest, true, 13]);
   const few = await historyFor(desk, { limit: 5 }, "sees-links");
   assert.deepEqual([versionsIn(few), few.more, few.next], [newest.slice(0, 5), true, 1008]);
+  // Without the entries with a name, all of them are looked at, and the IDs alone end the page.
+  await desk.database.transaction(acme, ({ build, run }) =>
+    run(
+      build
+        .deleteFrom("sys_change")
+        .where("workspace_id", "=", acme)
+        .where("version", ">", 1)
+        .where("version", "<", 1002),
+    ),
+  );
+  const alone = await historyFor(desk, { limit: 100 }, "sees-links");
+  assert.deepEqual([versionsIn(alone), alone.more, alone.next], [newest.slice(0, 10), true, 1003]);
+  const rest = await historyFor(desk, { limit: 100, before: 1003 }, "sees-links");
+  assert.deepEqual([versionsIn(rest), rest.more], [[1002, 1], false]);
 });
