@@ -33,7 +33,7 @@ export function knownIn({ tables, session }: Pick<Place, "tables" | "session">):
     async read(about) {
       const { collection, id } = about;
       const known = records.get(nameOf(about));
-      const current = known ?? (await currentOf({ session }, tableIn(tables, collection), id, collection.fields));
+      const current = known ?? (await currentOf({ session, tables }, collection, id));
       if (current !== undefined) {
         records.set(nameOf(about), current);
       }
