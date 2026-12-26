@@ -167,15 +167,16 @@ test(`${engine}: when one record is refused, none of the batch has anything, nei
   for (const id of ids.slice(1)) {
     await add("ticket", id, { title: "b", priority: "low", status: "st_new" });
   }
-  // The last write of all is sent twice, and the history has a place for one.
-  let entries = 0;
+  // The last write of all has the values of all three. It is sent twice, and the history has a place for each of them once.
+  let writes = 0;
   const refusing: Database["transaction"] = (workspace, work, options) =>
     database.transaction(
       workspace,
       (session) => {
         const run: Session["run"] = async (query) => {
-          entries += query.compile().sql.includes("sys_change_values") ? 1 : 0;
-          return entries === ids.length ? session.run(query).then(() => session.run(query)) : session.run(query);
+          const isLast = query.compile().sql.includes("sys_change_values");
+          writes += isLast ? 1 : 0;
+          return isLast ? session.run(query).then(() => session.run(query)) : session.run(query);
         };
         return work({ ...session, run });
       },
@@ -183,7 +184,7 @@ test(`${engine}: when one record is refused, none of the batch has anything, nei
     );
   const before = await everything();
   await assert.rejects(fill("ticket", "secret", "x", ids, acme, { ...database, transaction: refusing }), DatabaseError);
-  assert.equal(entries, 3);
+  assert.equal(writes, 1);
   assert.deepEqual(await everything(), before);
 });
 
