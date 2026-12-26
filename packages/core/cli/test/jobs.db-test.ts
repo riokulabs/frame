@@ -2,58 +2,21 @@
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { openDatabase, openDirectory, stored } from "@unpublished/database";
-import { addressOf, appAfter, setup, switchedToMany } from "./support/database-app.ts";
-import { runBeside } from "./support/program.ts";
+import { openDirectory } from "@unpublished/database";
+import { appAfter, setup, switchedToMany } from "./support/database-app.ts";
+import { idOf, jobDesk, secret } from "./support/job-desk.ts";
 import { startOnServer } from "./support/starting.ts";
 
 const packages = join(import.meta.dirname, "../../../../node_modules/@unpublished");
-const idOf = (number: number) => `019b0000-0000-7000-8000-${String(number).padStart(12, "0")}`;
-const secret = "s3cret";
 
-async function desk(t: TestContext, before: (app: string) => void = () => {}) {
-  const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
-  before(app);
-  const variables = addressOf(name);
-  /** What a person sees, and the exit code. */
-  const ask = async (args: readonly string[], more: Record<string, string> = {}) => {
-    const { status, stdout, stderr } = await runBeside(app, args, { ...variables, ...more });
-    assert.doesNotMatch(stdout + stderr, /s3cret/u, args.join(" "));
-    return { status, lines: stdout.split("\n").slice(0, -1), stderr };
-  };
-  const database = async <T>(work: (open: Awaited<ReturnType<typeof openDatabase>>) => Promise<T>) => {
-    const open = await openDatabase({ ...setup, name, max: 1 });
-    return work(open).finally(() => open.close());
-  };
-  /** Jobs as a worker leaves them. */
-  const add = (workspace: string, jobs: readonly { id: number; name?: string; state?: string; asker?: object }[]) =>
-    database((open) =>
-      open.transaction(workspace, async ({ build, run }) => {
-        const at = stored("datetime", "2026-12-01T08:00:00Z");
-        const rows = jobs.map(
-          ({ id, name = "customer.tell", state = "failed", asker = { kind: "member", member: secret } }) => ({
-            ...{ workspace_id: workspace, id: idOf(id), name, state, at, first_due: at, try: 3, lost: 0, form: 1 },
-            ...{
-              input: stored("json", { note: secret }),
-              asker: stored("json", asker as never),
-              request: "r1",
-              code: "job.failed",
-            },
-          }),
-        );
-        await run(build.insertInto("sys_job").values(rows));
-      }),
-    );
-  return { app, name, variables, ask, add, database };
-}
 const help = 'To start one again: "fw-dev jobs retry" and its ID.';
 const line = (id: number, name: string, workspace: string) =>
   `2026-12-01T08:00:00.000Z  ${idOf(id)}  ${name}  ${workspace}  job.failed`;
 
 test("(S) failed jobs are listed for each company and started again, and nothing of what they were given is shown", async (t) => {
-  const { app, name, ask, add } = await desk(t);
+  const { app, name, ask, add } = await jobDesk(t);
   const { many } = await switchedToMany(t, app, name);
   const create = async (word: string) =>
     JSON.parse((await ask(["workspace", "create", word, "--json"], many)).lines[0] ?? "").result.id;
@@ -97,7 +60,7 @@ test("(S) failed jobs are listed for each company and started again, and nothing
 });
 
 test("without its database, or with one of another release, both say so as every other command does", async (t) => {
-  const { ask } = await desk(t);
+  const { ask } = await jobDesk(t);
   const other = await appAfter(t);
   for (const args of [["jobs"], ["jobs", "retry", idOf(1)]]) {
     const away = await ask(args, { APP__CORE__DATABASE_PORT: "1" });
@@ -108,7 +71,7 @@ test("without its database, or with one of another release, both say so as every
 });
 
 test("(S) a running app takes a job that was started again, for whom it ran before and with the rights of now", async (t) => {
-  const { app, name, variables, ask, add, database } = await desk(t, (folder) => {
+  const { app, name, variables, ask, add, database } = await jobDesk(t, (folder) => {
     writeFileSync(join(folder, "package.json"), JSON.stringify({ name: "desk", version: "2027.1.3", type: "module" }));
     symlinkSync(packages, join(folder, "node_modules/@unpublished"));
     for (const name of ["access", "jobs"]) {

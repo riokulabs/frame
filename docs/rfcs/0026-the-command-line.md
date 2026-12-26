@@ -64,6 +64,8 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `action run <name> --workspace --as --input`      | Rules 36 to 41                                                  | RFC 23            |
    | `create <folder> --engine`                        | Rules 42 to 46                                                  |                   |
    | `workspace create <name>`                         | Makes a workspace, in an app with many                          | RFC 35 rule 18    |
+   | `jobs [--schedules] --name --workspace`           | What has failed, or the work at fixed times                     | RFC 43 rule 97    |
+   | `jobs retry <id>`, `jobs retry --name`            | Starts failed jobs again                                        | RFC 43 rule 98    |
    | `env create`                                      | Writes the files with passwords for an app that somebody cloned | Rules 53 to 56    |
    | `member add --name --roles --address --workspace` | Makes a member with roles                                       | RFC 38 rule 25    |
    | `key new tokens --old-ends --target`              | Makes a new key for the seals of tokens                         | RFC 63            |
@@ -334,3 +336,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-26, rules 45 and 56: the name of the database for tests, and how a secret that is missing is written. "Write the value" would have led to an app that does not start.
 - 2026-12-26, rules 44 and 53: `.dockerignore`, and what `env create` says of the role in an app with many companies.
 - 2026-12-26, by RFC 38, rule 38: `member add` in production, and `cli.sign_up_first`.
+- 2026-12-26, by RFC 43, rule 2: `jobs` and `jobs retry`.

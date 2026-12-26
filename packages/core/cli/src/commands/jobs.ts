@@ -1,4 +1,5 @@
-// `jobs` and `jobs retry`: the jobs that have failed for good, and starting them again once their cause is repaired.
+// `jobs` and `jobs retry`: the jobs that have failed for good, starting them again once their cause is repaired, and what has
+// become of the work at fixed times.
 import { safeText } from "@unpublished/contracts";
 import {
   type Database,
@@ -9,7 +10,11 @@ import {
   listFits,
   openDatabase,
   openDirectory,
+  type RunState,
   readHistory,
+  type ScheduleShown,
+  type SchedulesShown,
+  schedulesIn,
 } from "@unpublished/database";
 import { quoted } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
@@ -27,8 +32,13 @@ type Failed = {
   code: string | null;
   since: string;
 };
-/** An object, so that what waits and what was left out can stand beside it later. */
 type Listed = { failed: Failed[]; more: boolean };
+/** Of each company: how the last run stands, and what is late. */
+type Scheduled = {
+  schedules: (Omit<{ [Name in keyof ScheduleShown]: ScheduleShown[Name] }, "workspaceId"> &
+    Pick<Failed, "workspace">)[];
+  notShown: number;
+};
 type Started = { started: number };
 
 const id = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -38,13 +48,18 @@ const problem = (code: string, at: string, message: string, fix: string): CliPro
   ...{ code, where: [`command line${at}`], message, fix },
 });
 
+interface Only {
+  readonly name?: string | undefined;
+  readonly workspaceId?: string | undefined;
+}
 interface Open {
   readonly jobs: FailedJobs;
+  readonly schedules: (only: Only) => Promise<SchedulesShown>;
   readonly workspaces: () => Promise<readonly DirectoryRow[]>;
 }
 
 /** Opens the database of the app for `work`, if its tables fit this release. It runs no code of the app. */
-async function withJobs<Result extends Listed | Started>(
+async function withJobs<Result extends Listed | Scheduled | Started>(
   folder: string,
   work: (open: Open) => Promise<CliAnswer<Result>>,
 ): Promise<CliAnswer<Result>> {
@@ -74,7 +89,8 @@ async function withJobs<Result extends Listed | Started>(
       const directory = await openDirectory(list ?? { ...records, max: 1 });
       return directory.list().finally(directory.close);
     };
-    return await work({ jobs: failedJobsOf(database), workspaces });
+    const open = database;
+    return await work({ jobs: failedJobsOf(open), schedules: (only) => schedulesIn(open, only), workspaces });
   } catch (error) {
     return failed([databaseProblem(error, "database", "Then run this again.")]);
   } finally {
@@ -82,7 +98,8 @@ async function withJobs<Result extends Listed | Started>(
   }
 }
 
-async function listed({ jobs, workspaces }: Open, { options }: CommandCall): Promise<CliAnswer<Listed>> {
+async function listed(open: Open, { options }: CommandCall): Promise<CliAnswer<Listed | Scheduled>> {
+  const { jobs, schedules, workspaces } = open;
   const { name, workspace } = options as { readonly name?: string; readonly workspace?: string };
   const rows = await workspaces();
   // Also one that is suspended: its jobs are there.
@@ -94,10 +111,22 @@ async function listed({ jobs, workspaces }: Open, { options }: CommandCall): Pro
     ]);
   }
   const names = new Map(rows.map((row) => [row.id, row.name]));
+  const workspaceOf = (workspaceId: string) => ({ id: workspaceId, name: names.get(workspaceId) ?? null });
+  if (options["schedules"] === true) {
+    const shown = await schedules({ name, workspaceId: only?.id });
+    if (name !== undefined && shown.schedules.length === 0) {
+      const message = `No work at fixed times is named ${quoted(name)}${only === undefined ? "" : " in this workspace"}.`;
+      return failed([
+        problem("job.not_found", ": --name", message, 'look at the name. Without "--name", all is listed.'),
+      ]);
+    }
+    const all = shown.schedules.map(({ workspaceId, ...one }) => ({ ...one, workspace: workspaceOf(workspaceId) }));
+    return { ok: true, result: { schedules: all, notShown: shown.notShown }, problems: [] };
+  }
   const found = await jobs.list({ name, workspaceId: only?.id });
   const all = found.jobs.map(({ workspaceId, ...job }) => ({
     ...job,
-    workspace: { id: workspaceId, name: names.get(workspaceId) ?? null },
+    workspace: workspaceOf(workspaceId),
   }));
   return { ok: true, result: { failed: all, more: found.more }, problems: [] };
 }
@@ -179,7 +208,38 @@ const safety = [
   "It runs no code of the app or a plugin, but it sends the password of the database to the host that the app names.",
 ];
 
-export const jobs: Command<Listed> = {
+const howItStands: Readonly<Record<RunState, string>> = {
+  none: "no run yet",
+  waits: "waits",
+  "goes on": "goes on",
+  "tries again": "is tried again",
+  "started again": "was started again",
+  "unknown here": "waits for a release of the app that has it",
+  done: "done",
+  failed: "failed",
+};
+
+function schedulesInWords({ schedules, notShown }: Scheduled): string[] {
+  if (schedules.length === 0) {
+    return ["The app has no work at fixed times."];
+  }
+  const lines = schedules.map(({ name, workspace, run, code, lastDue, began, leftOut, next, lateSince }) =>
+    [
+      ...[name, workspace.name ?? workspace.id],
+      ...(lateSince === null ? [] : [`LATE since ${lateSince}`]),
+      `${howItStands[run]}${code === null ? "" : `: ${code}`}`,
+      ...(lastDue === null ? [] : [`last due ${lastDue}`]),
+      ...(began === null ? [] : [`began ${began}`]),
+      ...(leftOut === 0 ? [] : [`left out ${leftOut}, the last one ${lastDue}`]),
+      next === null ? "no longer in the app" : `next ${next}`,
+    ]
+      .map(safeText)
+      .join("  "),
+  );
+  return notShown === 0 ? lines : [...lines, `${notShown} more are not shown. "--name" and "--workspace" narrow them.`];
+}
+
+export const jobs: Command<Listed | Scheduled> = {
   name: "jobs",
   about: [
     "List the jobs that have failed for good, the newest first, 100 at most",
@@ -189,9 +249,14 @@ export const jobs: Command<Listed> = {
   options: {
     name: { type: "string", help: "Only jobs of this name, such as invoice.sendReceipt" },
     workspace: { type: "string", help: "Only those of this workspace, by its name or ID" },
+    schedules: { type: "boolean", help: "In place of them, the work at fixed times: what is late, failed or left out" },
   },
   run: (call) => withJobs(call.folder, (open) => listed(open, call)),
-  inWords({ failed: all, more }) {
+  inWords(result) {
+    if ("schedules" in result) {
+      return schedulesInWords(result);
+    }
+    const { failed: all, more } = result;
     if (all.length === 0) {
       return ["No job has failed."];
     }

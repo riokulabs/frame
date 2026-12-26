@@ -95,5 +95,11 @@ for (const engine of engines) {
     assert.deepEqual([await last(acme), await last(idOf(130))], [wednesday, wednesday]);
     assert.equal((await states()).filter(([, state]) => state === "waiting").length, 132);
     assert.deepEqual(await first.retryNamed(name), { started: 0, others: 131 });
+    // A plain job with this name, from a release in which the work was none at fixed times, or is none any more.
+    await ask(
+      `INSERT INTO sys_job (workspace_id, id, name, state, at, first_due, input, asker, request, try, lost, form)
+       VALUES ('${birch}', '${idOf(900)}', '${name}', 'failed', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '{}', '{}', 'r', 1, 0, 1)`,
+    );
+    assert.deepEqual(await first.retryNamed(name), { started: 1, others: 131 });
   });
 }
