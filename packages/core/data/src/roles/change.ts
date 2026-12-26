@@ -1,6 +1,5 @@
 // Giving a role and taking it away (RFC 38 rules 4, 14 to 17 and 22).
-import type { Access, Asker } from "@unpublished/access";
-import type { Ref } from "@unpublished/contracts";
+import type { Access, Asker, MissingGrant } from "@unpublished/access";
 import { raiseAccess, type Session, stored } from "@unpublished/database";
 import { changeMember, lockMember, ofCore, type Save } from "../save/save.ts";
 
@@ -18,7 +17,7 @@ export type RoleChangeAnswer =
       readonly ok: false;
       readonly code: "access.own_roles" | "access.not_held" | "access.last_owner";
       /** What whoever asks lacks to hold the role. Without a condition, and with nothing of other roles or members. */
-      readonly missing?: readonly { readonly right: string; readonly fields?: readonly Ref[] }[];
+      readonly missing?: readonly MissingGrant[];
     };
 
 /** Rules 4 and 14 to 17, in a transaction that has begun. */

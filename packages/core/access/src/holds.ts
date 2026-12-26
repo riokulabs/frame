@@ -17,6 +17,8 @@ export interface MissingGrant {
   readonly right: string;
   /** Only those that are missing: all of them, unless a grant of the giver lacks nothing else. Absent where the right has none. */
   readonly fields?: readonly Ref[];
+  /** Whoever gives the role reads such records only as they are now, and it opens what they were before. */
+  readonly history?: true;
 }
 
 /**
@@ -41,6 +43,11 @@ interface UsedField {
   readonly isOwn: boolean;
 }
 type Reads = (used: UsedField) => boolean;
+interface Lacking {
+  readonly fields: readonly string[];
+  /** Whether it lacks what the records were before. */
+  readonly past: boolean;
+}
 
 export function missingIn({ roles, shown, everywhere, readingOf, wholly }: Held): MissingFor {
   const keyOf = (condition: CheckedCondition) => JSON.stringify(plainOf({ kind: "access", condition }, shown));
@@ -57,18 +64,18 @@ export function missingIn({ roles, shown, everywhere, readingOf, wholly }: Held)
     return needed.every((key) => keys.includes(key)) && added.every((part) => fieldsIn(part, about).every(reads));
   }
 
-  /** The fields that `own` lacks for `wanted`. `undefined`: it is about something else, or has a condition of its own. */
-  function lackingIn(own: ReadGrant, wanted: ReadGrant, reads: Reads): readonly string[] | undefined {
+  /** What `own` lacks for `wanted`. `undefined`: it is about something else, or has a condition of its own. */
+  function lackingIn(own: ReadGrant, wanted: ReadGrant, reads: Reads): Lacking | undefined {
     const isAsWide =
       own.right === wanted.right &&
-      // Otherwise somebody could give away a past that they may not read themselves.
-      (own.opensPast || !wanted.opensPast) &&
       isWider(own.before.condition, wanted.before.condition, wanted.collection, reads) &&
       // Without a `check`, `after` is the condition before.
       (own.after === undefined ||
         wanted.after === undefined ||
         isWider(own.after.condition, wanted.after.condition, wanted.collection, reads));
-    return isAsWide ? [...wanted.fields].filter((field) => !own.fields.has(field)) : undefined;
+    // Without the past, somebody could give away one that they may not read themselves.
+    const past = wanted.opensPast && !own.opensPast;
+    return isAsWide ? { fields: [...wanted.fields].filter((field) => !own.fields.has(field)), past } : undefined;
   }
 
   return (giver, role) => {
@@ -89,14 +96,23 @@ export function missingIn({ roles, shown, everywhere, readingOf, wholly }: Held)
       const reads: Reads = (used) =>
         readsAll(used) || (isReading && used.isOwn && everywhere(who, used.collection, used.field));
       const lacking = own.flatMap((one) => {
-        const fields = lackingIn(one, wanted, reads);
-        return fields === undefined ? [] : [fields];
+        return lackingIn(one, wanted, reads) ?? [];
       });
-      if (lacking.some((fields) => fields.length === 0)) {
+      const sizeOf = ({ fields, past }: Lacking) => fields.length + (past ? 1 : 0);
+      const [least = { fields: [...wanted.fields], past: false }] = lacking.toSorted(
+        (one, other) => sizeOf(one) - sizeOf(other),
+      );
+      if (lacking.length > 0 && sizeOf(least) === 0) {
         return [];
       }
-      const [fields = [...wanted.fields]] = lacking.toSorted((one, other) => one.length - other.length);
-      return [{ right: wanted.right, ...(fields.length === 0 ? {} : { fields: fields.map(refOf) }) }];
+      const { fields, past } = least;
+      return [
+        {
+          right: wanted.right,
+          ...(fields.length === 0 ? {} : { fields: fields.map(refOf) }),
+          ...(past && { history: true as const }),
+        },
+      ];
     });
   };
 }

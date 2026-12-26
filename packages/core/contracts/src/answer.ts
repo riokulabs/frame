@@ -18,7 +18,12 @@ export interface ActionFailure {
    */
   readonly current?: { readonly version: number; readonly changed: readonly string[] };
   /** With `access.not_held`: what the caller lacks to hand out this role, with the names of the fields. No condition. */
-  readonly missing?: readonly { readonly right: string; readonly fields?: readonly string[] }[];
+  readonly missing?: readonly {
+    readonly right: string;
+    readonly fields?: readonly string[];
+    /** You read such records only as they are now, and the role opens what they were before. */
+    readonly history?: true;
+  }[];
   readonly hook?: string;
   readonly action?: string;
   /** The report has the same one. */

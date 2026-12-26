@@ -110,7 +110,11 @@ test("(S) nobody gives a role that opens a past which they may not read themselv
   ];
   const missing = (giver: Grants, role: Grants) =>
     accessWith({ lead: giver, given: role }).missingFor(["lead"], "given");
-  assert.deepEqual(missing([narrow], [reading(past)]), [{ right: "ticket.read", fields: [app("fld_title")] }]);
+  assert.deepEqual(missing([narrow], [reading(past)]), [{ right: "ticket.read", history: true }]);
+  const both = reading({ ...past, fields: ["title", "billingNotes"] });
+  assert.deepEqual(missing([narrow], [both]), [
+    { right: "ticket.read", fields: [app("fld_billingNotes")], history: true },
+  ]);
   assert.deepEqual(
     [
       missing([reading(past)], [reading(past)]),
