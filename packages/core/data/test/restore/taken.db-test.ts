@@ -29,7 +29,7 @@ test(`${engine}: (S) S-049.3: a unique value that is taken and a target that is 
   const { add, act, restore, rows } = await actingFor(t, { model, own });
   const remove = (collection: string, id: string) =>
     act(all, `${collection}.delete`, (data) => data(collection).delete(id));
-  const [kim, lee, taken, lost, other] = [1, 2, 3, 4, 5].map(idOf) as [string, string, string, string, string, string];
+  const [kim, lee, taken, lost, other] = [1, 2, 3, 4, 5].map(idOf) as [string, string, string, string, string];
   await add(acme, [
     ...[kim, lee].map((id) => ({ collection: "customer", id })),
     { collection: "ticket", id: taken, values: { code: "T1", customer: kim } },
