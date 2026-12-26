@@ -108,6 +108,37 @@ export function targetsIn({ fields }: Reader, { keys }: Visible, values: StoredV
 const keptIn = (kept: Kept | undefined): Json | undefined =>
   kept !== undefined && "value" in kept ? kept.value : undefined;
 
+/** What an entry of this kind says of one field that the reader may see. */
+function shownField(
+  reader: Reader,
+  kind: StoredEntry["kind"],
+  key: string,
+  values: StoredValues | undefined,
+  isThere: (target: Target) => boolean,
+): HistoryField {
+  const { field, name } = reader.fields.get(key) ?? {};
+  if (name === undefined) {
+    throw new TypeError("Only what is known can be seen.");
+  }
+  // Its entry has no values, because nobody changes it. What a migration did to it later is not kept.
+  if (reader.isAppendOnly && kind === "create") {
+    if (field !== undefined && pointsToSeveral(field)) {
+      const more = (reader.record["moreHidden"] as readonly string[] | undefined) ?? [];
+      const added = (reader.record[name] ?? []) as readonly string[];
+      return { field: name, added, removed: [], ...(more.includes(name) && { unavailable: true }) };
+    }
+    return { field: name, old: null, new: (reader.record[name] ?? null) as Json };
+  }
+  const [before, after] = values?.[key] ?? [];
+  const [old, now] = [keptIn(before), keptIn(after)];
+  if (old === undefined || now === undefined) {
+    return { field: name };
+  }
+  return field !== undefined && pointsToSeveral(field)
+    ? { field: name, ...shownLinks(field.target, old, now, isThere) }
+    : { field: name, old: shownValue(field, old, isThere), new: shownValue(field, now, isThere) };
+}
+
 /** `isThere` says of a target whether the reader may read it. */
 export function shownEntry(
   reader: Reader,
@@ -115,29 +146,7 @@ export function shownEntry(
   values: StoredValues | undefined,
   isThere: (target: Target) => boolean,
 ): HistoryEntry {
-  const fields = keys.map((key): HistoryField => {
-    const { field, name } = reader.fields.get(key) ?? {};
-    if (name === undefined) {
-      throw new TypeError("Only what is known can be seen.");
-    }
-    // Its entry has no values, because nobody changes it. What a migration did to it later is not kept.
-    if (reader.isAppendOnly && entry.kind === "create") {
-      if (field !== undefined && pointsToSeveral(field)) {
-        const more = (reader.record["moreHidden"] as readonly string[] | undefined) ?? [];
-        const added = (reader.record[name] ?? []) as readonly string[];
-        return { field: name, added, removed: [], ...(more.includes(name) && { unavailable: true }) };
-      }
-      return { field: name, old: null, new: (reader.record[name] ?? null) as Json };
-    }
-    const [before, after] = values?.[key] ?? [];
-    const [old, now] = [keptIn(before), keptIn(after)];
-    if (old === undefined || now === undefined) {
-      return { field: name };
-    }
-    return field !== undefined && pointsToSeveral(field)
-      ? { field: name, ...shownLinks(field.target, old, now, isThere) }
-      : { field: name, old: shownValue(field, old, isThere), new: shownValue(field, now, isThere) };
-  });
+  const fields = keys.map((key) => shownField(reader, entry.kind, key, values, isThere));
   const { at, version, kind, cause, parts, part } = entry;
   const made = parts[part];
   if (made === undefined) {
