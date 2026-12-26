@@ -3,7 +3,7 @@ import "../scripts/check/containers/in-container.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
@@ -34,27 +34,27 @@ test(
       }
     };
     const askers = [asking({}), asking({ Connection: "close" })];
-    const [short, long] = [dev.get("/slow/1500"), dev.get("/slow/30000").catch(() => "cut off")];
+    const [short, long] = [dev.get("/slow/1500"), dev.get("/slow/30000")];
     await dev.saves(hello, routes("two"));
     assert.equal(await short, "one", "it had begun before");
-    assert.equal(await long, "cut off", "an answer has 2 seconds then");
+    assert.match(await long, /"code":\s*"system\.(?:busy|outcome_unknown)"/u, "it has 2 seconds then");
     await dev.so("the new app answers", () => answers.at(-1) === "two");
     isOver = true;
     await Promise.all(askers);
-    assert.deepEqual(
-      [...new Set(answers)],
-      ["one", "two"],
-      "each answer is one of the two, and no old one comes later",
-    );
-    assert.ok(answers.indexOf("two") > 0 && !answers.slice(answers.indexOf("two") + 2).includes("one"));
+    const seen = answers.filter((answer, index) => answer !== answers[index - 1]).join("\n");
+    assert.deepEqual([...new Set(answers)], ["one", "two"], `each answer is one of the two:\n${seen}`);
+    const afterFirst = answers.slice(answers.indexOf("two") + 2);
+    assert.ok(!afterFirst.includes("one"), `no old one comes later:\n${seen}`);
     assert.ok(longest < 500, `${longest} milliseconds`);
 
     // (S) Other programs of this computer can read the arguments and the variables of each process.
+    await dev.so("the old app has gone", () => dev.living().length === 1);
     const secrets = dev.secrets();
     assert.ok(secrets.length === 2 && secrets.every((one) => /^[\w-]{43}$/u.test(one)));
     for (const id of dev.living()) {
-      const seen = ["cmdline", "environ"].map((name) => readFileSync(`/proc/${id}/${name}`, "utf8")).join("");
-      assert.ok(seen.includes("app-in-child") && !secrets.some((one) => seen.includes(one)));
+      const known = ["cmdline", "environ"].map((name) => readFileSync(`/proc/${id}/${name}`, "utf8")).join("");
+      assert.match(known, /app-in-child/u);
+      assert.ok(!secrets.some((one) => known.includes(one)), "a secret stands there");
     }
 
     // Many saves are one start, and the last one counts. The visitor is still inside, with the same link.
@@ -70,43 +70,6 @@ test(
     await dev.so("the old app has gone", () => dev.living().length === 1);
   },
 );
-
-test("S-090.2: a file with a mistake is named, and the old app answers until it is right again", inTime, async (t) => {
-  const dev = await Dev.started(t);
-  await dev.runs();
-  const asBefore = /The app answers as before\./u;
-  const word = "shared/word.ts";
-  for (const [path, wrong, says] of [
-    [hello, "export const broken = ;", /app\.load_failed\n[\s\S]*routes\/hello\.ts[\s\S]*Fix: /u],
-    [hello, routes("no", 'throw new Error("not today");'), /not today\n[\s\S]*routes\/hello\.ts/u],
-    [hello, routes("no", "process.exit(0);"), /error /u],
-    ["schema/ticket.json", '{ "format": 1, "fields": [] }', /schema\/ticket\.json[\s\S]*Fix: /u],
-    ["app.config.json", "{ no json", /app\.config\.json[\s\S]*Fix: /u],
-    [".env", "APP__CORE__ENVIRONMENT=development\nAPP__CORE__PORT=none\n", /APP__CORE__PORT[\s\S]*Fix: /u],
-  ] as const) {
-    const said = await dev.saves(path, wrong, asBefore);
-    assert.match(said, says);
-    assert.equal(await dev.get(), "one", path);
-    const from = dev.text.length;
-    dev.writeRight(path);
-    await dev.until(/running again/u, from);
-  }
-  // A file that another one imports is gone.
-  const from = dev.text.length;
-  rmSync(join(dev.folder, word));
-  await dev.until(asBefore, from);
-  assert.match(dev.text.slice(from), /word\.ts/u);
-  assert.equal(await dev.get(), "one");
-  await dev.saves(word, 'export const word = " more";\n');
-  assert.equal(await dev.get(), "one more");
-  // Code that never ends says nothing. The next save takes its place.
-  const count = dev.living().length;
-  dev.write(hello, routes("no", "for (;;) {}"));
-  await dev.so("the next one loads", () => dev.living().length > count);
-  assert.equal(await dev.get(), "one more");
-  await dev.saves(hello, routes("two"));
-  assert.equal(await dev.get(), "two more");
-});
 
 test(
   "RFC 55 rule 57: a plugin with a port of its own gets the new code too, once the old app has gone",

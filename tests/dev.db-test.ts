@@ -59,7 +59,7 @@ test("S-090.2: a new field waits for its tables, and meanwhile the old app answe
   const order = () => readFile(said, "utf8").catch(() => "");
   const later = (version: string) => `import { appendFileSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
-import { allow, defineRole, job, route, singleton } from "@unpublished/sdk";
+import { allow, defineRole, flag, job, route, singleton } from "@unpublished/sdk";
 export const queuer = defineRole("queuer", { grants: [allow("customer.queue")] });
 const says = (what: string) => appendFileSync(${JSON.stringify(said)}, what + " ");
 export const place = singleton("place", { create: () => ({}), close: async () => { await setTimeout(300); says("${version}-closed"); } });
@@ -67,7 +67,7 @@ export const note = job("customer.note", { async run() { says("${version}-job");
 export const version = route("GET /version", { from: "anyone", limit: "1000 per minute", handle: () => "${version}" });
 export const slow = route("GET /slow", { from: "anyone", async handle({ use }) { use(place); await setTimeout(1_500); return "${version}"; } });
 export const queue = route("POST /queue", {
-  action: "customer.queue", writes: [], later: ["customer.note"], handle: ({ later }) => { later("customer.note", {}); return {}; },
+  action: "customer.queue", writes: [], later: ["customer.note"], body: { soon: flag() }, handle: ({ later }) => { later("customer.note", {}); return {}; },
 });
 `;
   const file = join(app, "features/later.ts");
@@ -83,7 +83,8 @@ export const queue = route("POST /queue", {
   const slow = ana.ask("/slow");
   await writeFile(file, later("two"));
   await answers("two");
-  assert.equal((await ana.ask("/queue", {}, { Origin: url })).status, 200);
+  const queued = await ana.ask("/queue", {}, { Origin: url });
+  assert.equal(queued.status, 200, queued.text);
   assert.equal((await slow).text, "one");
   while (!(await order()).includes("job")) {
     await pause(10);

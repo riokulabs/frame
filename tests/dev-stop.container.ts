@@ -46,6 +46,7 @@ test("(S) nothing stays behind, however and whenever it is stopped", inTime, asy
   await dev.ended();
   await dev.so("nothing is left", () => dev.living().length === 0);
   assert.equal(dev.sockets().length, 1);
+  dev.writeRight(hello);
   dev.text = "";
   dev.again();
   await dev.runs();

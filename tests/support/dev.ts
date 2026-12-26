@@ -138,7 +138,8 @@ export class Dev {
   }
 
   async get(path = "/hello", headers: Readonly<Record<string, string>> = {}): Promise<string> {
-    const answer = await fetch(url + path, { headers: { Cookie: this.#cookie, ...headers } });
+    const signal = AbortSignal.timeout(path.startsWith("/slow") ? 40_000 : 5_000);
+    const answer = await fetch(url + path, { signal, headers: { Cookie: this.#cookie, ...headers } });
     return answer.text();
   }
 
@@ -148,7 +149,7 @@ export class Dev {
   signal = (signal: NodeJS.Signals) => this.#child.kill(signal);
   ended = () => this.#ended;
   /** The processes of the app that are there now. */
-  living = () => [...this.text.matchAll(/app=(\d+)\./gu)].map(([, id]) => Number(id)).filter(isThere);
+  living = () => [...new Set(this.text.matchAll(/app=(\d+)\./gu).map(([, id]) => Number(id)))].filter(isThere);
   sockets = () => readdirSync(join(this.folder, ".run")).filter((name) => name.endsWith(".sock"));
 }
 
