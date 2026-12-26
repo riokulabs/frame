@@ -101,24 +101,29 @@ test("what is not built yet throws, and is not left out without a word", async (
   await assert.rejects(create({ title: "a" }), /has ended/);
 });
 
-test("RFC 24 rule 42: a table of the framework and a collection of the core cannot be named", () => {
+test("RFC 24 rule 42: a table of the framework cannot be named", () => {
   const { data } = withoutServer();
   for (const name of ["sys_record", "sys_commit", "nothing", "__proto__"]) {
     assert.throws(() => data(name), /There is no such collection/);
   }
-  assert.throws(() => data("core.member"), /Only the actions of the core/);
 });
 
-test("(S) RFC 50 rule 13: only core.member.update that the request itself named reaches a member", () => {
+test("(S) RFC 50 rule 13: only core.member.update that the request itself named changes a member", async () => {
   const open = (part: object, name = "core.member") => withoutServer({ part }).data(name);
-  assert.ok(open({ name: "core.member.update", asked: true }));
+  const change = (part: object) => open(part).update("019b0000-0000-7000-8000-000000000001", { name: "Mallory" });
+  const refused = { name: "TypeError", message: "Only the actions of the core change core.member." };
+  // This one gets further, to a database that is not there.
+  await assert.rejects(
+    change({ name: "core.member.update", asked: true }),
+    (error: Error) => error.message !== refused.message,
+  );
   for (const part of [
     { name: "core.member.update", asked: false }, // As if an action had called it.
     { name: "ticket.update", asked: true },
     { name: "core.member.read", asked: true },
     { name: "csat.member", asked: false },
   ]) {
-    assert.throws(() => open(part), /Only the actions of the core/, part.name);
+    await assert.rejects(change(part), refused, part.name);
   }
   assert.throws(() => open({ name: "sys_member.update", asked: true }, "sys_member"), /There is no such collection/);
 });
