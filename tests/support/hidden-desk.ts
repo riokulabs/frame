@@ -1,5 +1,6 @@
 // A desk where Ana reads only the tickets of one team, and Eva makes them.
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { TestContext } from "node:test";
 import { type Asker, makeAccess, type Principal } from "@unpublished/access";
 import { makeCatalog, makeRunner, type RunnerOptions } from "@unpublished/actions";
@@ -69,7 +70,7 @@ const tell = defineAction("ticket.tell", {
 /** Its code changes the ticket, and tells its ID and its state. */
 const give = defineAction("ticket.give", {
   ...{ ...least, output: { ticket, status }, writes: ["ticket.team"] },
-  input: { ticket: target("ticket"), team: words({ required: true }) },
+  input: { ticket: target("ticket"), other: ticket, team: words({ required: true }) },
   async run(ctx, { ticket: record, team }) {
     const { status: state } = await ctx.data.ticket.get(record);
     await ctx.data.ticket.update(record, { team });
@@ -132,10 +133,15 @@ export async function deskOf(
       database.transaction(workspace, (session) => work(countingIn(session)), limits),
   };
   const data = makeRecordStore(counting, { model, tables, access, catalog: actions.catalog });
-  /** What Ana is at each look, the last one for all others, and what happens between the first look and the transaction. */
-  const turn: { bearers: Principal[][]; between: () => Promise<unknown> } = {
-    ...{ bearers: [[member("agent")]], between: async () => undefined },
+  /**
+   * What Ana is at each look, the last one for all others, and what happens between the first look and the transaction, or
+   * right after a look inside of it.
+   */
+  const turn: { bearers: Principal[][]; between: () => Promise<unknown>; looked: () => Promise<unknown> } = {
+    ...{ bearers: [[member("agent")]], between: async () => undefined, looked: async () => undefined },
   };
+  /** As somebody else does it, while a request of Ana has its transaction open. */
+  const outside = AsyncLocalStorage.snapshot();
   const outcome = makeRunner({
     ...{ actions, model, access, plugins: [], hooks },
     run: new Map(definitions.map((one) => [one.name, one.run])),
@@ -143,7 +149,9 @@ export async function deskOf(
       ...data,
       attempt: async (workspaceId, work, signal) => {
         await turn.between();
-        return data.attempt(workspaceId, work, signal);
+        const looking = (attempt: Parameters<typeof work>[0]) =>
+          work({ ...attempt, missing: (named) => attempt.missing(named).finally(() => outside(turn.looked)) });
+        return data.attempt(workspaceId, looking, signal);
       },
     },
     principalsOf: async (_, asker) => {

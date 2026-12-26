@@ -90,6 +90,26 @@ test("(S) rule 15: what is hidden, deleted or forbidden after the first look giv
   assert.equal(runs, 0);
 });
 
+test("(S) what is hidden or deleted between the look and the lock of the same transaction is not found", async (t) => {
+  const { ask, add, change, turn, rowsIn } = await deskOf(t);
+  for (const team of ["sales", undefined]) {
+    for (const field of ["ticket", "other"]) {
+      const [seen, record] = [await add("support"), await add("support")];
+      let before: unknown;
+      turn.looked = async () => {
+        turn.looked = async () => undefined;
+        await change(record, team);
+        before = await rowsIn(acme);
+      };
+      const input = { ticket: seen, other: seen, [field]: record, team: "support" };
+      const answer = await ask("ticket.give", input);
+      assert.deepEqual([answer.ok, "code" in answer && answer.code], [false, "data.not_found"], `${field}, ${team}`);
+      assert.ok(before !== undefined, "nobody looked");
+      assert.deepEqual(await rowsIn(acme), before);
+    }
+  }
+});
+
 test("(S) rule 12: each of several readers has to be allowed", async (t) => {
   const { ask, add, turn } = await deskOf(t);
   const [seen, hidden] = [await add("support"), await add("sales")];
