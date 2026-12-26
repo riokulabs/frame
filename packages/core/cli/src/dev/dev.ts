@@ -234,7 +234,7 @@ const aborted = (signal: AbortSignal): Promise<undefined> =>
 const slowed = (file: string): string =>
   inWords({
     code: "dev.file_slowed",
-    message: `This file changed in 5 rounds within 10 seconds, so the app may be writing it: ${safeText(file)}.`,
+    message: `This file changed in 5 rounds within 10 seconds, so your editor or the app may be writing it by itself: ${safeText(file)}.`,
     where: [safeText(file)],
-    fix: "let the app write into a folder whose name begins with a dot, or outside of its own folder. Until then, a change of this file alone counts only when it was quiet for 10 seconds.",
+    fix: "if your editor saves while you type, let it save less often. If the app writes this file, let it write into a folder whose name begins with a dot, or outside of its own folder. Until then, a change of this file alone counts only when it was quiet for 2 seconds.",
   });

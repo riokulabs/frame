@@ -9,17 +9,21 @@ import { copyTypes, writeTypes } from "./types.ts";
 /** Only `database` uses it, nobody sees it, and it is a third of the files that load at the start. */
 const packedIn = ["kysely"];
 
-/** Each package becomes one file. These also have files that Node.js starts by their own name, in a process of their own. */
+/** Each package becomes one file. These also have files that Node.js starts by their own name, in a process or a thread. */
 const more: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   cli: {
     command: "command.ts",
     "app-in-child": "window/app-in-child.ts",
     "check-in-child": "commands/check-in-child.ts",
+    "dev-in-child": "dev/dev-in-child.ts",
+    "orphan-in-thread": "orphan-in-thread.ts",
     "roles-in-child": "commands/roles-in-child.ts",
+    "routes-in-child": "commands/routes-in-child.ts",
   },
   testing: {
     entry: "conformance/entry.ts",
     preload: "guard/preload.ts",
+    "rare-run": "conformance/rare-run.ts",
     reporter: "conformance/reporter.ts",
     tell: "conformance/tell.ts",
     world: "leaks/world.ts",

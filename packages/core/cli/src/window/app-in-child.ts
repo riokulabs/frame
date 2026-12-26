@@ -3,6 +3,7 @@
 import { Socket } from "node:net";
 import { runApp } from "@unpublished/runtime";
 import { fixOf } from "../answer.ts";
+import { endAsOrphan } from "../orphan.ts";
 
 const [, , folder = ""] = process.argv;
 const events = new Socket({ fd: 3, readable: true, writable: true });
@@ -10,4 +11,5 @@ const events = new Socket({ fd: 3, readable: true, writable: true });
 events.on("error", () => {});
 // Nothing comes over it. It ends when the window has closed it, or was killed. `runApp` listens for the signal already.
 events.once("close", () => process.emit("SIGTERM", "SIGTERM")).resume();
+endAsOrphan();
 await runApp(folder, { fixOf, events });

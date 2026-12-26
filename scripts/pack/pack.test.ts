@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { SourceMap } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { contentProblems, importProblems, textProblems } from "./contents.ts";
 import { withPublicNames } from "./names.ts";
@@ -56,6 +56,51 @@ test("each package has what the list names and nothing else, and nothing in it l
     const { private: isPrivate, scripts } = JSON.parse(readFileSync(join(place, file), "utf8"));
     assert.deepEqual([isPrivate, scripts], [true, undefined], file);
   }
+});
+
+/** What a file starts by its own name, in a process or a thread. `unread` are the places that this does not understand. */
+function startedIn(text: string) {
+  const places =
+    text.match(/new URL\((?!"\.\.\/package\.json")[^()]*(?:\(import\.meta\.url\)[^()]*)?, import\.meta\.url\)/gu) ?? [];
+  const names = [...text.matchAll(/new URL\((?:"\.\/([\w-]+)\.js"|`([\w-]+)\$\{extname\()/gu)].map(
+    ([, a, b]) => a ?? b ?? "",
+  );
+  // A function that takes the name: then its calls say which.
+  const [, called] = /const (\w+) = \(name: string\) => new URL\(`\$\{name\}\$\{extname\(/u.exec(text) ?? [];
+  const calls = called === undefined ? [] : [...text.matchAll(new RegExp(`${called}\\("([\\w-]+)"\\)`, "gu"))];
+  const unread = places.length - names.length - (called === undefined ? 0 : 1);
+  return { names: [...names, ...calls.map(([, name = ""]) => name)], unread };
+}
+
+/** The files of ours in one of `dist`, with the parts that it shares with others. */
+function madeFrom(file: string): string[] {
+  const path = join(frame, "dist", file);
+  if (!existsSync(path)) {
+    return [];
+  }
+  const { sources }: { sources: string[] } = JSON.parse(readFileSync(`${path}.map`, "utf8"));
+  const parts = [...readFileSync(path, "utf8").matchAll(/^(?:import|\} from) "\.\/([\w-]+\.js)";$/gmu)];
+  return [...sources.map((source) => join("dist", source)), ...parts.flatMap(([, part = ""]) => madeFrom(part))];
+}
+
+test("each file that the code starts by its own name is in the package, and no other one has this name there", () => {
+  const wrong: string[] = [];
+  const started = new Set<string>();
+  for (const file of globSync("src/**/*.ts", { cwd: frame })) {
+    const { names, unread } = startedIn(readFileSync(join(frame, file), "utf8"));
+    if (unread !== 0) {
+      wrong.push(`${file} starts a file in a way that this test cannot read.`);
+    }
+    for (const name of names) {
+      const from = join(dirname(file), `${name}.ts`);
+      started.add(from);
+      if (!madeFrom(`${name}.js`).includes(from)) {
+        wrong.push(`${file} starts ${from}, and dist/${name}.js is not made from it.`);
+      }
+    }
+  }
+  assert.deepEqual(wrong.sort(), []);
+  assert.ok(started.has("src/cli/commands/check-in-child.ts") && started.has("src/testing/conformance/tell.ts"));
 });
 
 test("(S) a file too many or too few, a name of the repository, a path of the computer and a missing package are found", () => {

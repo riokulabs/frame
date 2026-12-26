@@ -1,4 +1,4 @@
-// `dev` in a folder of its own, for the tests in a container (RFC 55). Its app has no collection, so it needs no database.
+// `dev`, or `start`, in a folder of its own, for the tests in a container (RFC 55). Its app has no collection, so it needs no database.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -48,6 +48,8 @@ export async function appToWorkOn(more: Readonly<Record<string, string>> = {}): 
 }
 
 interface StartOptions {
+  /** Without it, `dev`. */
+  readonly command?: "start";
   /** For a test that types something. */
   readonly atTerminal?: boolean;
   /** More files, or others, by their path. */
@@ -60,20 +62,22 @@ export class Dev {
   #child: ReturnType<typeof spawn>;
   #ended: Promise<number | null>;
   #cookie = "";
+  readonly #command: string;
 
-  static async started(t: TestContext, { atTerminal, more }: StartOptions = {}): Promise<Dev> {
-    const dev = new Dev(await appToWorkOn(more), atTerminal === true);
+  static async started(t: TestContext, { atTerminal, more, command }: StartOptions = {}): Promise<Dev> {
+    const dev = new Dev(await appToWorkOn(more), atTerminal === true, command);
     t.after(() => dev.#child.kill("SIGKILL"));
     return dev;
   }
 
-  constructor(folder: string, atTerminal: boolean) {
+  constructor(folder: string, atTerminal: boolean, command = "dev") {
     this.folder = folder;
+    this.#command = command;
     [this.#child, this.#ended] = this.#run(atTerminal);
   }
 
   #run(atTerminal: boolean): [ReturnType<typeof spawn>, Promise<number | null>] {
-    const words = [process.execPath, main, "dev"];
+    const words = [process.execPath, main, this.#command];
     const [command = "", ...args] = atTerminal
       ? ["script", "--quiet", "--return", "--command", `exec ${words.join(" ")}`, "/dev/null"]
       : words;
@@ -138,7 +142,7 @@ export class Dev {
   }
 
   async get(path = "/hello", headers: Readonly<Record<string, string>> = {}): Promise<string> {
-    const signal = AbortSignal.timeout(path.startsWith("/slow") ? 40_000 : 5_000);
+    const signal = AbortSignal.timeout(/^\/(?:slow|hang)/u.test(path) ? 40_000 : 5_000);
     const answer = await fetch(url + path, { signal, headers: { Cookie: this.#cookie, ...headers } });
     return answer.text();
   }
