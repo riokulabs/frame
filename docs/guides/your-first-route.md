@@ -647,6 +647,8 @@ export const pages = route("GET /invoice-pages", {
 ```
 
 - **`each` gives every record that fits,** one after another, however many there are. It asks for 200 at a time, so the whole list is never in memory. `break` ends it, and nothing more is asked.
+- **`where` says which records you mean,** in both: `data.invoice.each({ where: { status: "open" } })`. A plain value means "is equal". For all else there are functions, which you import from the SDK: `lt`, `lte`, `gt`, `gte`, `both`, `oneOf`, `empty`, `notEmpty` and more. For a field with a day, `today()` is today and `today(-7)` a week ago, as in `{ due: lte(today(-7)) }`. For one with a time, there are `now()` and `startOf("month")`. `count`, `sum`, `findOne` and `exists` take the same condition, without the word `where`.
+- **For "or", there is the long form:** `{ or: [{ field: "status", op: "eq", value: "open" }, { field: "due", op: "isEmpty" }] }`.
 - **What others change meanwhile** counts as it is when its turn comes. Without `sort`, or with one whose values do not change, no record comes twice.
 - **A route that deletes the record in its own address cannot answer twice.** Whoever sends the same request again with the same repeat key hears `request.replay_unavailable`. Nothing is deleted a second time.
 - **In a route with `writes`, a loop can change 500 records at most.** With more, the answer is `data.too_many_records`, and nothing is saved.

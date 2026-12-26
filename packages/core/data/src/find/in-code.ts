@@ -17,7 +17,7 @@ import { type Place, prepare } from "./make-finder.ts";
 import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
 import type { ReadQuestion } from "./read-question.ts";
-import { whereOf } from "./where-of-values.ts";
+import { longWhereOf, whereOf } from "./where-of-values.ts";
 
 export interface InCode extends Place {
   /** The name of the collection. */
@@ -78,7 +78,8 @@ export function findingIn({
     if (Object.hasOwn(question, "from")) {
       throw new TypeError(`from: leave it out. ctx.data has named the collection already, which is ${from}.`);
     }
-    return pageOf(question, isCertain(options));
+    const where = Object.hasOwn(question, "where") && { where: longWhereOf(place.model, from, question.where) };
+    return pageOf({ ...question, ...where }, isCertain(options));
   };
   return {
     find,

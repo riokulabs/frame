@@ -45,7 +45,8 @@ const files = {
           names.push(name);
           if (names.length % 100 === 0) counts.push(await data.song.count());
         }
-        return { all: names.length, cheeredOnce: names.filter((name) => /[^!]!$/.test(name)).length, counts };
+        const { records } = await data.song.find({ where: { name: names[7] } });
+        return { found: records.map(({ name }: any) => name === names[7]), all: names.length, cheeredOnce: names.filter((name) => /[^!]!$/.test(name)).length, counts };
       } });`,
 };
 
@@ -90,6 +91,6 @@ test("a loop over every record changes each one once in an action, and holds no 
   assert.equal((await send("POST", "/fill", { as: ana })).status, 200);
   assert.deepEqual((await send("POST", "/cheer", { as: ana })).json, { changed: 250 });
   assert.deepEqual((await send("GET", "/counted", { as: ana })).json, {
-    ...{ all: 250, cheeredOnce: 250, counts: [250, 250] },
+    ...{ found: [true], all: 250, cheeredOnce: 250, counts: [250, 250] },
   });
 });
