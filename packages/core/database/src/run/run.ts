@@ -33,6 +33,7 @@ export { type ContractLook, lookAtContract, type OpenMigration } from "./contrac
 export { listFits, type RenamedControl } from "./control.ts";
 export type { FillTask, GivenOutTask, RecordWork, TakeTask } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
+export { readAsApp } from "./journal.ts";
 export { type LookedAt, lookAtDatabases } from "./look.ts";
 export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";
 export { type SignsOfLife, startSigns } from "./signs.ts";
