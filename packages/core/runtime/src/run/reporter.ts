@@ -453,6 +453,11 @@ export class TerminalReporter implements Reporter {
     }
   }
 
+  /** Only the window shows it. In production, nothing does. */
+  endedTry({ name, request, run, result, milliseconds }: Parameters<JobReporter["endedTry"]>[0]): void {
+    this.#window?.tell("job.ended", { result, milliseconds }, { job: name, request, run });
+  }
+
   unknownJob(name: string): void {
     if (this.#log === undefined) {
       this.#errors.write(unknownJobInWords(name));
@@ -731,6 +736,9 @@ export class ProgramReporter implements Reporter {
       this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
     }
   }
+
+  /** A program that opened the app has no window. */
+  endedTry(): void {}
 
   unknownJob(name: string): void {
     if (this.#writesText) {

@@ -313,7 +313,7 @@ test("the check is green only when every part of it passed", () => {
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6, 7]
 `;
   assert.equal(parts.split(strategy).length, 2);
   assert.equal(parts.match(/strategy|matrix:/gu)?.length, 2);
@@ -322,7 +322,7 @@ test("the check is green only when every part of it passed", () => {
         run: node --run build
       - name: Run the tests that need a database
         env:
-          DATABASE_PART: \${{ matrix.part }}/5
+          DATABASE_PART: \${{ matrix.part }}/7
         run: node --run test:db
 
 `;

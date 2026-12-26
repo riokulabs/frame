@@ -20,6 +20,16 @@ export interface FailedTry {
   readonly error?: unknown;
 }
 
+/** How one try of a job ended, for the window of a developer. */
+export interface EndedTry {
+  readonly name: string;
+  /** The number of the request that promised the job. */
+  readonly request: string;
+  /** `again`: it did not succeed, and another try follows. `failed`: none does. */
+  readonly result: "done" | "again" | "failed";
+  readonly milliseconds: number;
+}
+
 export interface WorkerOptions {
   readonly store: JobStore;
   /** How many jobs run at once. With 0, this process runs none. */
@@ -31,6 +41,8 @@ export interface WorkerOptions {
    */
   readonly run: (job: TakenJob, signal: AbortSignal, begins: () => void) => Promise<void>;
   readonly onFailedTry: (failed: FailedTry) => void;
+  /** Called once for each try of this process, and not for what was no try. */
+  readonly onEndedTry?: (ended: EndedTry) => void;
   /** This release has no such job. Called once for each name. */
   readonly onUnknown: (name: string) => void;
   /** So many jobs of this name still ran when the time of a stop was over. */
@@ -63,6 +75,8 @@ interface Running {
   /** Ends the try, whatever its code still does. `false`: it had ended already. */
   readonly end: (end: EndOfRun) => boolean;
 }
+/** Says how the try ended. */
+type Tell = (result: EndedTry["result"]) => void;
 /**
  * `left`: its row stays as it is, because another process has it. `lost`: an error that nobody caught ends the process, and this
  * job may have caused it.
@@ -329,10 +343,15 @@ export class Worker {
     if (how === "left" || how.how !== "done") {
       stop.abort();
     }
+    const tookMs = now() - began;
+    const tell = (result: EndedTry["result"]) => {
+      const { name, request } = job;
+      this.#options.onEndedTry?.({ name, request, result, milliseconds: Math.round(tookMs) });
+    };
     if (how !== "left" && how.how === "lost") {
-      await this.#lose(job);
+      await this.#lose(job, tell);
     } else if (how !== "left") {
-      await this.#finish({ ...job, sinceDueMs: job.sinceDueMs + now() - began }, how, until);
+      await this.#finish({ ...job, sinceDueMs: job.sinceDueMs + tookMs }, how, until, tell);
     }
   }
 
@@ -358,10 +377,13 @@ export class Worker {
     }
   }
 
-  async #finish(job: TakenJob, end: TryEnd, until: KnownJob["until"]): Promise<void> {
+  async #finish(job: TakenJob, end: TryEnd, until: KnownJob["until"], tell: Tell): Promise<void> {
     // One whose code has never begun gets its one try, however long it was parked or had no connection: that is not its fault.
     const isBack = end.how === "back" && (end.afterMs === 0 || job.try === 1 || timeLeft(job, until) >= end.afterMs);
     if (end.how === "done" || isBack) {
+      if (end.how === "done") {
+        tell("done");
+      }
       await this.#write(job, end);
       return;
     }
@@ -376,14 +398,16 @@ export class Worker {
     // the work once more by hand.
     if (isOurs !== false) {
       this.#options.onFailedTry({ name, id, try: count, code, isLast, error });
+      tell(isLast ? "failed" : "again");
     }
   }
 
-  async #lose(job: TakenJob): Promise<void> {
+  async #lose(job: TakenJob, tell: Tell): Promise<void> {
     const state = await this.#insist(() => this.#options.store.lose(job));
     if (state !== undefined) {
       const { name, id, try: count } = job;
       this.#options.onFailedTry({ name, id, try: count, code: "job.worker_lost", isLast: state === "failed" });
+      tell(state === "failed" ? "failed" : "again");
     }
   }
 
