@@ -171,7 +171,7 @@ Calculated with these two limits, without a database:
 | 6   | `atOnce`                                                                                | 1                           |
 | 7   | `around` for jobs, `replace` and `remove`, the command `jobs`                           | 1, RFC 60, 1                |
 
-After slice 4, the receipts and reminders of the example product run. [RFC 43](./0043-jobs.md) says for the engine which of its rules each slice brings, and what holds until then.
+After slice 4, the receipts and reminders of the example product run. [RFC 43](./0043-jobs.md) has the steps of the engine, from A to F, and what holds until each of them.
 
 **Tried:** the types of the four functions with TypeScript 7, what RFC 43 lists, and this, on a busy computer with 2 processors for each database:
 

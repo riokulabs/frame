@@ -104,7 +104,7 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
 ### Members
 
-32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, with the name if one is given (RFC 50), and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. A role that is neither `owner` nor among `known` gives `input.invalid`, which names it, before anything is written. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing. So nobody takes a member who was removed for one who is in.
+32. `addMember` writes one row into `sys_member`, `active` and of the kind `person`, with the name if one is given (RFC 50), and one for each of the given roles (RFC 38 rule 26), in the database of the workspace. A role that is neither `owner` nor among `known` gives `input.invalid`, which names it, before anything is written. It gives the ID of the member. If the user has a row there already, it gives the ID of that one and changes nothing. It does not say whether that member is active. Whoever lets somebody in by it looks at the state too (RFC 38 rule 25).
 33. Only the kit of RFC 33 and the command `member add` (RFC 38) call it for now. Signing up makes a member in the same way, in its own transaction (RFC 45 rule 44). How a person gets in, their roles and the history of that are up to the RFC on signing in (S-059).
 
 ### To which app a database belongs
