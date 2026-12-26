@@ -63,7 +63,20 @@ test("(S) a part that does not answer is unknown, and no other look begins until
   assert.deepEqual(await failing.ask(), unknown);
 });
 
-test("a stop breaks off a look that goes on, and waits until nothing is left of it", async () => {
+test("a stop lets a look end that has its answer soon, and no other one begins after it", async () => {
+  let looks = 0;
+  const look = async (signal: AbortSignal): Promise<Found<Part>> => {
+    looks += 1;
+    await new Promise((go) => setTimeout(go, 50));
+    return { status: signal.aborted ? "problem" : "ok" };
+  };
+  const part = new WatchedPart<Part>(look, unknown, { answerMs: 60_000, now: Date.now });
+  const asked = part.ask();
+  await part.stop();
+  assert.deepEqual([(await asked).status, await part.ask(), looks], ["ok", unknown, 1]);
+});
+
+test("a stop breaks off a look that goes on for longer, and waits until nothing is left of it", async () => {
   const left: string[] = [];
   const look = (signal: AbortSignal) =>
     new Promise<Found<Part>>((_, reject) => {
@@ -107,4 +120,28 @@ test("the log is a problem while entries are lost or nobody can read it, and num
     );
   }
   assert.equal((await logLook({ state })(AbortSignal.timeout(1_000))).dropped, 0);
+});
+
+test("the looks go out in the middle between two signs of life, which use the same connection", async (t) => {
+  const everyMs = 1_000;
+  const signsFrom = performance.now() - 250; // So the next middle comes after 250 ms, and the next sign after 750.
+  const times: number[] = [];
+  const second = Promise.withResolvers<void>();
+  const state = () => {
+    times.push(performance.now());
+    if (times.length === 2) {
+      second.resolve();
+    }
+    return { isClosed: false, dropped: 0 };
+  };
+  const looks = watchState(
+    { release: "1.2.0", log: { state } },
+    { everyMs, answerMs: 1_000, now: Date.now, signsFrom },
+  );
+  t.after(() => looks.stop());
+  const alive = setTimeout(() => {}, 5_000); // The looks themselves do not keep the program alive.
+  await second.promise;
+  clearTimeout(alive);
+  const afterSign = ((times[1] ?? 0) - signsFrom) % everyMs;
+  assert.ok(afterSign > 490, `${afterSign} ms after a sign`);
 });

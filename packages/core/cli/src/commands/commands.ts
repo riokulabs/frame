@@ -12,10 +12,11 @@ import { migrateContract } from "./migrate-contract.ts";
 import { resolve } from "./resolve.ts";
 import { routes } from "./routes.ts";
 import { start } from "./start.ts";
+import { state } from "./state.ts";
 import { types } from "./type-names.ts";
 import { workspaceCreate } from "./workspace.ts";
 
 export const commands: readonly Command[] = [
   ...[resolve, check, routes, types, migratePlan, migrateFinish, migrateExpand, migrateContract],
-  ...[keyNew, memberAdd, workspaceCreate, jobs, jobsRetry, create, envCreate, dev, start],
+  ...[keyNew, memberAdd, workspaceCreate, jobs, jobsRetry, create, envCreate, dev, start, state],
 ];

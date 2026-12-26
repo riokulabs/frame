@@ -12,12 +12,16 @@ export interface WatchOptions {
   readonly now: () => number;
 }
 
+/** In milliseconds. A look takes far less, unless the database hangs. */
+const lastMomentMs = 500;
+
 export class WatchedPart<Part extends StatePart> {
   readonly #look: Look<Part>;
   /** What is said when nobody can find out. */
   readonly #unknown: Found<Part>;
   readonly #options: WatchOptions;
   readonly #stop = new AbortController();
+  #isStopped = false;
   /** A look that has no answer yet. No other one begins beside it, or a slow database would get more and more of them. */
   #going: Promise<unknown> | undefined;
   #before: { readonly as: string; readonly since: string | undefined } | undefined;
@@ -29,7 +33,8 @@ export class WatchedPart<Part extends StatePart> {
   }
 
   async ask(): Promise<Part> {
-    const found = this.#going === undefined ? await this.#lookNow() : this.#unknown;
+    const mayLook = this.#going === undefined && !this.#isStopped;
+    const found = mayLook ? await this.#lookNow() : this.#unknown;
     // Another cause is another problem.
     const as = `${found.status} ${"code" in found ? found.code : ""}`;
     if (this.#before?.as !== as) {
@@ -60,9 +65,14 @@ export class WatchedPart<Part extends StatePart> {
     }
   }
 
-  /** Breaks a look off that is going on, and waits until nothing is left of it. */
+  /**
+   * No other look begins. One that is going on has a moment to end by itself, so that no connection is cut for nothing. Then it is
+   * broken off. Waits until nothing is left of it.
+   */
   async stop(): Promise<void> {
-    this.#stop.abort();
+    this.#isStopped = true;
+    const timer = setTimeout(() => this.#stop.abort(), lastMomentMs);
     await this.#going;
+    clearTimeout(timer);
   }
 }
