@@ -47,6 +47,8 @@ export interface Memory extends Store {
   readonly loaded: (Seen | undefined)[];
   /** Those that were saved with their action. */
   readonly jobs: NewJob[];
+  /** The jobs that somebody runs, as `id token`. */
+  readonly running: Set<string>;
   /** How often a transaction began. */
   begun: number;
   /** What was saved with a repeat key, by the key. */
@@ -107,6 +109,7 @@ export function memoryData(options: MemoryOptions): Memory {
     asked,
     loaded: [],
     jobs,
+    running: new Set(),
     begun: 0,
     answers: new Map(),
     answerOf: async (_, { key }) => memory.answers.get(key),
@@ -124,6 +127,7 @@ export function memoryData(options: MemoryOptions): Memory {
         const written: Saved[] = [];
         const enqueued: NewJob[] = [];
         let kept: (() => void) | undefined;
+        let ended = "";
         let hash = "";
         try {
           const answer = await work({
@@ -135,6 +139,10 @@ export function memoryData(options: MemoryOptions): Memory {
             saveAnswer: async ({ key }, answer) => {
               kept = () => memory.answers.set(key, { inputHash: hash, answer });
             },
+            endJob: async ({ id, token }) => {
+              ended = `${id} ${token}`;
+              return memory.running.has(ended);
+            },
             begin: (head) => saveIn(options, memory, { workspaceId, head, written, enqueued }),
           } satisfies Attempt);
           signal.throwIfAborted();
@@ -142,6 +150,7 @@ export function memoryData(options: MemoryOptions): Memory {
             throw collision();
           }
           kept?.();
+          memory.running.delete(ended);
           jobs.push(...enqueued);
           saved.push(...written); // Only here, so everything that throws leaves nothing.
           options.onSave?.();

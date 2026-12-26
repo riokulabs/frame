@@ -1,5 +1,6 @@
 // Runs the jobs of an app in this process, a few at once, and says in the database how each one ended. If the process dies,
 // another one takes its jobs back after 60 seconds.
+import { JobLost } from "@unpublished/actions";
 import type { JobStore, TakenJob } from "@unpublished/database";
 import { Bell } from "./bell.ts";
 import type { KnownJob } from "./catalog.ts";
@@ -321,7 +322,7 @@ export class Worker {
     }
   }
 
-  async #run(job: TakenJob, signal: AbortSignal): Promise<TryEnd> {
+  async #run(job: TakenJob, signal: AbortSignal): Promise<TryEnd | "left"> {
     let hasBegun = false;
     try {
       await this.#options.run(job, signal, () => {
@@ -329,6 +330,9 @@ export class Worker {
       });
       return { how: "done" };
     } catch (error) {
+      if (error instanceof JobLost) {
+        return "left";
+      }
       return hasBegun ? endWith(error) : endBeforeCode(error);
     }
   }

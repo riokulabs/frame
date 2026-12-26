@@ -1,9 +1,19 @@
 // Which files begin a start, and when (RFC 55 rules 3 and 11 to 15). What happens then, tests/dev.container.ts shows.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { aloneIn } from "../../src/dev/alone.ts";
 import { AppFiles } from "../../src/dev/files.ts";
 import { Pace, Waiting } from "../../src/dev/pace.ts";
@@ -79,6 +89,40 @@ test("RFC 55 rules 11 to 14: each change of a file of the app counts, and nothin
   }
 });
 
+test("RFC 55 rule 13: the lines of a log are no reason to look through all files, and a save between them still counts", async (t) => {
+  const { folder, write } = folderWith(t, ["routes/a.ts", "routes/app.log"]);
+  const files = new AppFiles(folder, undefined);
+  let looks = 0;
+  const look = files.look.bind(files);
+  files.look = () => {
+    looks += 1;
+    return look();
+  };
+  const watch = new Watch(files, new Pace());
+  const over = new AbortController();
+  t.after(() => {
+    over.abort();
+    watch.close();
+  });
+  let found: Change | undefined;
+  const change = watch.change(await watch.look(), over.signal).then((one) => {
+    found = one;
+  });
+  const lines = async (count: number) => {
+    for (let line = 0; line < count && found === undefined; line += 1) {
+      appendFileSync(join(folder, "routes/app.log"), "a line\n");
+      await pause(5);
+    }
+  };
+  await lines(100);
+  assert.ok(looks <= 3, `${looks} looks`);
+  write("routes/a.ts", "2");
+  await lines(200);
+  assert.deepEqual(found?.files, ["routes/a.ts"], "it has to come before the look every 2 seconds");
+  await change;
+  assert.ok(looks <= 10, `${looks} looks`);
+});
+
 /** When a round begins after these changes, in milliseconds. */
 function beginning(pace: Pace, ...changes: readonly (readonly [at: number, ...files: string[]])[]): number {
   const waiting = new Waiting(pace);
@@ -95,13 +139,14 @@ test("RFC 55 rule 14: a round begins after 100 milliseconds of quiet, and after 
   assert.equal(beginning(pace, ...always), 2000);
 });
 
-test("RFC 55 rule 15: a file that changes in 5 rounds within 10 seconds has to be quiet for 10, until it was quiet for a minute", () => {
+test("RFC 55 rule 15: a file that changes in 5 rounds within 10 seconds has to be quiet for 2, until it was quiet for a minute", () => {
   const pace = new Pace();
   assert.deepEqual(
     [1, 2, 3, 4, 5].map((second) => pace.begins(["a.json"], second * 1000)),
     [[], [], [], [], ["a.json"]],
   );
-  assert.equal(beginning(pace, [6000, "a.json"], [6100, "a.json"]), 16_100);
+  assert.equal(beginning(pace, [6000, "a.json"], [6100, "a.json"]), 8100);
+  assert.deepEqual(pace.begins(["a.json"], 6000), [], "it is named once");
   // The save of a person does not wait for it.
   assert.equal(beginning(pace, [7000, "a.json"], [7010, "b.ts"], [7050, "a.json"], [7090, "a.json"]), 7110);
   assert.equal(beginning(pace, [67_091, "a.json"]), 67_191);

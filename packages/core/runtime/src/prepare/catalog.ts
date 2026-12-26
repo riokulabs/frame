@@ -19,11 +19,12 @@ import {
   type RouteDefinition,
   safeText,
 } from "@unpublished/contracts";
-import { type JobProblem, type KnownJob, makeJobs } from "@unpublished/jobs";
+import type { JobProblem, KnownJob } from "@unpublished/jobs";
 import { copyOf, type ReadApp } from "@unpublished/kernel";
 import { routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
 import { unknownJobRoles } from "./check-jobs.ts";
+import { ofJob, readJobs, withJobs } from "./job-actions.ts";
 import type { OwnCode } from "./own-code.ts";
 import { withoutEffect } from "./without-effect.ts";
 
@@ -31,7 +32,7 @@ export interface Catalog {
   readonly actions: Actions;
   /** The function of each action from code, by the name of the action. */
   readonly run: ReadonlyMap<string, ActionDefinition["run"]>;
-  /** The names of those that belong to a route with `writes`. They have no function in `run`. */
+  /** The names of those that belong to a route or a job with `writes`. They have no function in `run`. */
   readonly byRoute: ReadonlySet<string>;
   readonly hooks: readonly OwnedHook[];
   /** By their names. */
@@ -83,30 +84,31 @@ function readCatalog(model: Model, own: OwnCode, { config, plugins }: ReadApp, l
   /** Those of its routes with `writes`. The manifest states them with their routes. */
   const ofRoutes = new Map(loaded.plugins.map(({ name, entries }) => [name, actionsOfRoutes(entries)]));
   const others = Object.keys(config.mayWrite ?? {}).filter((name) => plugins.every((plugin) => plugin.name !== name));
-  const authors: Author[] = [
+  const ofPlugins = plugins.map(({ name, key }) => ({
+    ...{ owner: key, package: name, mayWrite: allowedFor(config.mayWrite, name) },
+    ...closeTo(name, others),
+  }));
+  const ofJobs = [
+    ownOf(own, "job"),
+    ...ofPlugins.map((plugin) => ({ ...plugin, definitions: ofPlugin(plugin.package, "job") })),
+  ];
+  const { jobs, checked: goodJobs } = readJobs(model, ofJobs, loaded.holdsSecret);
+  const ofActions = [
     ownOf(own, "action"),
-    ...plugins.map(({ name, key }) => ({
-      ...{ owner: key, package: name, definitions: [...ofPlugin(name, "action"), ...(ofRoutes.get(name) ?? [])] },
-      mayWrite: allowedFor(config.mayWrite, name),
-      ...closeTo(name, others),
+    ...ofPlugins.map((plugin) => ({
+      ...plugin,
+      definitions: [...ofPlugin(plugin.package, "action"), ...(ofRoutes.get(plugin.package) ?? [])],
     })),
   ];
-  const jobs = makeJobs(
-    model,
-    [
-      ownOf(own, "job"),
-      ...plugins.map(({ name, key }) => ({
-        owner: key,
-        package: name,
-        definitions: ofPlugin(name, "job"),
-      })),
-    ],
-    loaded.holdsSecret,
-  );
+  const { authors, byJob } = withJobs(ofActions, goodJobs);
   const made = makeCatalog(model, authors, loaded.holdsSecret);
   const useless = withoutEffect(own, loaded.holdsSecret);
   if (!made.ok || !jobs.ok || useless.areNamesMissing) {
-    const problems = [...(made.ok ? [] : made.problems), ...(jobs.ok ? [] : jobs.problems), ...useless.problems];
+    const problems = [
+      ...(made.ok ? [] : made.problems.map((one) => ofJob(one, byJob))),
+      ...(jobs.ok ? [] : jobs.problems),
+      ...useless.problems,
+    ];
     const asked =
       jobs.ok && !useless.areNamesMissing
         ? makeCatalog(model, withEveryYes(model, authors), loaded.holdsSecret)
@@ -125,8 +127,9 @@ function readCatalog(model: Model, own: OwnCode, { config, plugins }: ReadApp, l
   const byRoute = new Set([
     ...own.entries.flatMap(({ kind, isDerived, name }) => (kind === "action" && isDerived ? name : [])),
     ...[...ofRoutes.values()].flat().map(({ name }) => name),
+    ...byJob,
   ]);
-  const problems = callsOfRoutes(made.actions.catalog, own, byRoute);
+  const problems = callsOfRoutes(made.actions.catalog, own, { byRoute, byJob });
   if (problems.length > 0) {
     return { ok: false, problems: [...problems, ...useless.problems] };
   }
@@ -162,11 +165,11 @@ function readCatalog(model: Model, own: OwnCode, { config, plugins }: ReadApp, l
   return { ok: true, value: { actions, run, byRoute, hooks, jobs: known, resting: checked.resting } };
 }
 
-/** The action of a route runs at its address alone, so a call of it could never work. */
+/** The action of a route runs at its address alone, and that of a job as the job, so a call of it could never work. */
 const callsOfRoutes = (
   catalog: Actions["catalog"],
   { entries }: OwnCode,
-  byRoute: ReadonlySet<string>,
+  { byRoute, byJob }: Readonly<Record<"byRoute" | "byJob", ReadonlySet<string>>>,
 ): ActionProblem[] =>
   catalog.flatMap(({ name, calls }) =>
     calls
@@ -174,7 +177,7 @@ const callsOfRoutes = (
       .map((called) => ({
         ...{ code: "action.forbidden_call", actions: [name] },
         where: [entries.find((entry) => entry.kind === "action" && entry.name === name)?.file ?? safeText(name)],
-        message: `${safeText(name)} calls ${safeText(called)}, which runs only at the address of its route.`,
+        message: `${safeText(name)} calls ${safeText(called)}, which runs only ${byJob.has(called) ? "as a job" : "at the address of its route"}.`,
         fix: "move what both need into a service, and use it in both.",
       })),
   );

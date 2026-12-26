@@ -1,4 +1,5 @@
 import { date, extend, id, reply, route } from "@unpublished/sdk";
+import { billLater } from "../jobs/bill-later.ts";
 import { remind } from "../jobs/remind.ts";
 import { paymentPages } from "../services/payment-pages.ts";
 import { pricing } from "../services/pricing.ts";
@@ -13,6 +14,17 @@ export const bill = route("POST /projects/:project/invoices", {
     const total = await use(pricing).totalFor(project);
     const { id } = await data.invoice.create({ project, total, due });
     return reply({ id, total }, { status: 201 });
+  },
+});
+
+/** The same in a week, with the work that is there by then. It changes nothing now, so `writes` is empty. */
+export const billNextWeek = route("POST /projects/:project/invoices/next-week", {
+  params: { project: id("project") },
+  body: { due: date({ required: true }) },
+  action: "invoice.planBill",
+  writes: [],
+  async handle({ params: { project }, body: { due }, later }) {
+    later(billLater, { project, due }, { after: "7 days" });
   },
 });
 

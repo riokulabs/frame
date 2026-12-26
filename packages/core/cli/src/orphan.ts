@@ -1,4 +1,4 @@
-// Ends the process of an app whose `dev` was killed, if its code hangs: then it hears of no pipe and of no signal.
+// Ends the process of an app whose window or `dev` was killed, if its code hangs: then it hears of no pipe and of no signal.
 import { Worker } from "node:worker_threads";
 
 /** What the thread gets. */

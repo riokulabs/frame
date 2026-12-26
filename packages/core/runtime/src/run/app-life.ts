@@ -38,8 +38,11 @@ export interface Follows {
   mayWork(): Promise<void>;
   /** Called at a stop, once the port is free for the next app. */
   closed(): void;
-  /** Called when the app cannot start, with the codes of its problems. `true`: it says nothing of them. */
-  failed(codes: readonly string[]): boolean;
+  /**
+   * Called when the app ends before it listens, with the codes of its problems, and with those in the first error that nobody
+   * caught, such as `EADDRINUSE`. `true`: it says nothing of them.
+   */
+  failed(codes: readonly string[], uncaught: readonly string[]): boolean;
 }
 
 /** Somebody who waits for a command of theirs sees at once that it helped. In milliseconds. */
