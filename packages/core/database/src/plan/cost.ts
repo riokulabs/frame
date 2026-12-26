@@ -18,6 +18,10 @@ const expandAll: Work = { runs: ["expand"], cost: both("every-record") };
 
 export const newCollection = expandAtOnce;
 export const newIndex = expandAll;
+/** An entry of `takes` for records that are there: counted and written while expanding, and once more while contracting. */
+export const takenAnew: Work = { runs: ["expand", "contract"], cost: both("every-record") };
+/** One that is gone. Until contracting, the older release still counts with what it gave out. */
+export const givenBack: Work = { runs: ["contract"], cost: both("every-record") };
 export const removal: Work = { runs: ["expand", "contract"], cost: both("removes") };
 
 /** A relation brings an index and a foreign key, and both read the whole table. */

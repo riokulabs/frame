@@ -1,20 +1,10 @@
 // Writes down what records take that were there before their collection gave anything out, or while a release ran that did not
 // write it down.
-import type { Ref } from "@unpublished/contracts";
-import type { Session, Table } from "@unpublished/database";
+import type { Session, Table, TakeTask } from "@unpublished/database";
 import type { Collection, Model, Take } from "@unpublished/schema";
 import { type FillPlace, tableIn, valuesOf } from "../save/save.ts";
 import { fieldsOf, type Taken, takenBy } from "./taken-by.ts";
 import { raise, takenBefore, writeTaken } from "./taken-rows.ts";
-
-export interface TakeTask {
-  readonly workspaceId: string;
-  readonly collection: Ref;
-  /** The ID of the entry in `takes`. */
-  readonly entry: string;
-  /** 1,000 at most. Also those of records that are gone, and that have a row all the same. */
-  readonly ids: readonly string[];
-}
 
 /** The limits of a request do not hold for a run. */
 export const statementMs = 60_000;

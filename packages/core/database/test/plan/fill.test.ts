@@ -126,14 +126,20 @@ test("(S) no migration fills in what is given out only once, because all records
       text("seat", { ...settings, required }),
       text("note", { ...string, required }),
     ];
-    const takes = [{ id: "tak_seat", thing: app("fld_event"), value: app("fld_seat") }];
-    return modelOf(event, collection(app("col_place"), "place", fields, { takes }));
+    const part = "type" in settings && settings.type === "period" ? "during" : "value";
+    const takes = [{ id: "tak_seat", thing: app("fld_event"), [part]: app("fld_seat") }];
+    // A time has to be required where it is taken, so the entry comes together with the rule.
+    const isTaken = part === "value" || required;
+    return modelOf(event, collection(app("col_place"), "place", fields, isTaken ? { takes } : {}));
   };
-  const fillOf = (field: string, value: string) => ({ collection: app("col_place"), field: app(field), value });
+  const fillOf = (field: string, value: Json) => ({ collection: app("col_place"), field: app(field), value });
   const asEnum = { type: "enum", options: ["left", "right"], unique: false };
+  const always = { start: "2026-01-01T00:00:00Z", end: null };
   for (const [settings, value] of [
     [string, "A12"],
     [asEnum, "left"],
+    // Here it is the time for which each has the event.
+    [{ type: "period" }, always],
   ] as const) {
     const folder = await appWith(t, of(settings, false));
     const fill = [fillOf("fld_seat", value), fillOf("fld_note", "none")];

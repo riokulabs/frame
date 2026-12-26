@@ -21,7 +21,7 @@ npx fw-dev migrate contract --try
 
 This only looks, and changes nothing. For each migration that is not finished, it shows:
 
-- which fields become required or unique
+- which fields become required or unique, and what is never given out twice from then on (`takes`)
 - how many records are still empty and will be filled
 - what is removed for good
 - what stands in its way at this moment
@@ -54,6 +54,7 @@ Nothing was made binding or removed then, and the old release can go on.
 | `migration.still_in_use`       | A server of an older release still runs          | Stop it. One that was killed counts for a minute more                            |
 | `migration.too_early`          | The first part is less than 24 hours old         | Wait until the time that it names                                                |
 | `migration.records_left`       | Some records break a new rule                    | Correct the records that it names, and start again                               |
+| `migration.given_out_twice`    | The old release gave out something twice         | Move or cancel some of these records, and start again                            |
 | `migration.unsupported_change` | This version of the framework cannot do it yet   | Leave the migration as it is. The app works, but the new rule is not binding yet |
 | `cli.wrong_target`             | The name is not that of the database of this app | Look which database the settings of the app name                                 |
 | `cli.missing_value`            | Nobody typed the name, and `--target` is missing | Run it in a terminal, or add `--target`                                          |

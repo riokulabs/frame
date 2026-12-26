@@ -94,19 +94,22 @@ The first takes `chairs` out of the `size` that the pool has. The second takes o
 
 ### Records that are there already
 
-29. A new entry is a change in the migration. So is one that goes. An entry whose `thing`, `during`, `of`, `amount` or `value` names another field than before gives `migration.unsupported_change`: it needs a new `id`. Another `after` counts for what is given out from then on. A field in `value` takes no fill value (`migration.invalid_fill`): all records without one would get the same.
+29. A new entry is a change in the migration. So is one that goes. An entry whose `thing`, `during`, `of`, `amount` or `value` names another field than before gives `migration.unsupported_change`: it needs a new `id`. Another `after` counts for what is given out from then on. A field in `value` or `during` takes no fill value (`migration.invalid_fill`): all records without one would get the same.
 
-    If a `state` field of a collection with `takes` gets a state from the category `canceled` into another one, or the other way round, that is a change in the migration too, and each entry of this collection is treated like a new one by rules 30 and 31. Otherwise the bookings in this state would take something and have no row, or have a row and take nothing.
+    Whenever it can change for a record that is there whether it is canceled, that is a change in the migration too, and each entry of this collection is treated like a new one by rules 30 and 31. So it is when a state moves into the category `canceled` or out of it, and when a `state` field goes or comes, if that makes a difference to it. A plugin cannot add such a field to a collection of somebody else. Otherwise the bookings in this state would take something and have no row, or have a row and take nothing.
 30. For a new entry, `expand` counts before its first step. If the records take more than there is at a moment that is not over yet, it gives `migration.given_out_twice` with the number of records that are part of it, and changes nothing. It names none, and a record counts once. Then it writes the rows, in steps of at most 1,000 records. White space around a value that is there already is passed over, here and whenever the row is worked out again. A text of nothing else is no value.
     - Entries that count already and take the same things are counted together with the new one, all of them from the records. But a moment is a fault only if a record of a new entry is part of it: if a pool was made smaller long ago, that stops no migration (rule 21).
     - It counts as if no entry had `after`, because nobody promised that time when the records were made. The rows have it.
     - A record without a value counts with the fill value that this migration will write into it, also if the field has no column yet. The rows are written after the filling.
 
+    A step that ends because somebody else was first is tried again after a pause, as each step of RFC 19. It can be done twice.
+
     How many rows one statement writes is held to both limits of a server, the length of the text and the number of values, here and in rule 19.
 
     Each step is one transaction. It first locks its records, in the order of their IDs, and those that are gone in `sys_record`, so that nobody restores one in between. Only then new statements read the records and their rows. Where the row is another one than it should be, the step raises `turn` of the thing that the record takes, as in rule 17, and writes the row, or removes it where a record takes nothing or is gone. So nobody moves a booking in between, and an action that gives out the same thing at that moment is either saved already, or sees the row. The record itself does not change: no version, no history, no event.
 31. As long as a process of the older release runs, its bookings make no rows, so the promise does not hold yet. A tent that such a process gives back can also count as taken for a while. `contract` runs only when there is none left (RFC 19 rule 43). It works out all rows of the entry anew, in the steps of rule 30, also those whose record is gone, and counts after the last one, again without what is over and without `after`. From then on, every action sees every row. If something was given out twice in between, it gives `migration.given_out_twice`, and the entry is not contracted. Whoever needs the promise from the first minute stops the older release before the new one starts.
-32. The rows of an entry that is gone are removed while contracting.
+32. The rows of an entry that is gone are removed while contracting. A whole collection with `takes` cannot be removed yet (`migration.unsupported_change`).
+33. While the plugin of a collection is disabled, the rows of its entries stay as they are. Nobody can ask for its things meanwhile, because they belong to the same plugin (rule 3). When it comes back (RFC 18 rule 17), each entry of the collection is treated like a new one by rules 30 and 31, so it does not matter what was deleted in between.
 
 ## Tables and types
 
@@ -154,6 +157,7 @@ givenOutTwice(task: { // `model` is that of the migration that runs, as for `fil
   readonly workspaceId: string;
   readonly entries: readonly { readonly collection: Ref; readonly entry: string }[]; // the new ones. The others are in the model
   readonly fills?: readonly { readonly collection: Ref; readonly field: Ref; readonly value: Json }[];
+  readonly tables: readonly Table[]; // those that are there at this moment
 }, model: Model): Promise<number>;
 ```
 
@@ -224,7 +228,7 @@ packages/core/data/src/give-out/       give-out.ts  taken-by.ts  taken-rows.ts  
 
 ## Not decided here
 
-- What becomes of the rows if the plugin of the collection is disabled for a while and then comes back. It comes before rules 29 to 32 are built. Until then, `takes` in a collection of a plugin is refused as "not possible yet". Code of a plugin that changes a booking of the app goes through rule 23 like all other code.
+- How a whole collection with `takes` is removed. It waits until contracting can remove a table.
 
 ## Changes to other RFCs
 
@@ -243,3 +247,4 @@ packages/core/data/src/give-out/       give-out.ts  taken-by.ts  taken-rows.ts  
 - 2026-12-26, rule 25: it holds over several tries, and for a wait that the database ends. And what 1,000 at once showed: the 250 ms of S-015 are not reached.
 - 2026-12-26, rules 30 and 31: what is counted, with entries that count already, without `after`, and with fill values. `take` is called `takeAnew`. And the numbers for 1,000 at once are those of production: the first ones came from an app in development, which checks each statement twice.
 - 2026-12-26, rules 15 and 17: a new record is not read back, and a single thing is not locked before it is raised.
+- 2026-12-26, rules 29, 30, 32 and 33, with the migration itself: one sentence for everything that can make a record count as canceled, a plugin that is disabled and comes back, and what happens if somebody else was first.

@@ -2,7 +2,7 @@
 import type { Model } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
 import { type MigrationProblem, storedNames, tooLargeWith } from "../plan/plan.ts";
-import { quoted } from "../tables/tables.ts";
+import { quoted, type Table } from "../tables/tables.ts";
 import { DatabaseError } from "../transaction/transaction.ts";
 import {
   carryOut,
@@ -15,6 +15,8 @@ import {
   refuseMade,
   startedIn,
   type Task,
+  takeTurn,
+  type Walk,
   writeAs,
 } from "./carry-out.ts";
 import { fillRecords, type RecordWork } from "./fill.ts";
@@ -22,6 +24,8 @@ import { addKey } from "./foreign-key.ts";
 import { hasKey, isInvalid, namesOnServer, type Query, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 import { type About, type Step, stepsOf } from "./steps.ts";
+import { storedTables } from "./stored-tables.ts";
+import { refuseGivenOutTwice, takeAll } from "./taken.ts";
 
 const stop = (problem: MigrationProblem) => new RunStopped(problem);
 
@@ -42,12 +46,18 @@ export async function expandLater(
     signal?.throwIfAborted();
     const run: Run = { lease, engine, give, signal, waits, makesKey, ...(await read()) };
     refuseMade(await madeByOthers(run, one, steps));
+    if (!startedIn(run.lines, one.migration, "expand").has("begin")) {
+      // Before the first line in the journal, so that a refusal changes nothing.
+      const count = { name: "find-given-out", isQuiet: true };
+      const turn: Parameters<Walk>[0] = (ask) => takeTurn(run, count, ask);
+      await refuseGivenOutTwice(turn, engine, work, one, tablesBefore(engine, finished, one));
+    }
     await writeAs(run, [lineOf(one, "expand", "begin")]);
     await carryOut(
       run,
       one,
       "expand",
-      steps.map((step) => taskOf(run, step, work, one.migration.model)),
+      steps.map((step) => taskOf(run, step, work, one)),
     );
     await writeAs(run, [lineOf(one, "expand", "end")]);
   }
@@ -75,6 +85,20 @@ function refuseTooLarge(finished: Finished, later: Finished, lines: Run["lines"]
   }
 }
 
+/** Those that are there before its first step, also what is hidden: a plugin can come back with this migration. */
+function tablesBefore(engine: Engine, finished: Finished, one: Finished[number]): readonly Table[] {
+  const before = finished[finished.indexOf(one) - 1];
+  return before === undefined ? [] : tablesOfStored(engine, finished, before, one.migration.model);
+}
+/** Those that are there once it was expanded. */
+export const tablesAfter = (engine: Engine, finished: Finished, one: Finished[number]): readonly Table[] =>
+  tablesOfStored(engine, finished, one, one.migration.model);
+
+function tablesOfStored(engine: Engine, finished: Finished, { migration }: Finished[number], core: Model) {
+  const made = storedTables(engine, migration, core, storedNames({ finished }));
+  return made.ok ? made.tables : [];
+}
+
 /** Of both parts. */
 export function allStepsOf(engine: Engine, finished: Finished, one: Finished[number]) {
   const file = `migrations/${one.name}.json`;
@@ -100,7 +124,7 @@ export function allStepsOf(engine: Engine, finished: Finished, one: Finished[num
 
 function stepsFor(engine: Engine, finished: Finished, one: Finished[number], canFill: boolean): readonly ExpandStep[] {
   return allStepsOf(engine, finished, one).expand.map((step) => {
-    if (step.kind === "sql" || (step.kind === "fill" && canFill)) {
+    if (step.kind === "sql" || ((step.kind === "fill" || step.kind === "take") && canFill)) {
       return step;
     }
     throw cannotFill(one, step);
@@ -110,13 +134,22 @@ function stepsFor(engine: Engine, finished: Finished, one: Finished[number], can
 export const cannotFill = ({ name }: Finished[number], step: Step) =>
   stop({
     code: "migration.unsupported_change",
-    message: "This version of the framework cannot write a fill value into the records that are there yet.",
+    message: "Nothing was given to this run that can change the records that are there, and this step does.",
     where: [{ file: `migrations/${name}.json` }, { place: step.name }],
-    fix: "Plan again without a fill value, or wait for a version that can do it.",
+    fix: "Run the migration with the command of the app.",
   });
 
+/** Of a step that goes over records, in both parts. */
+export const walkOf = (
+  run: Pick<Run, "engine" | "waits">,
+  step: Extract<Step, { kind: "fill" | "take" }>,
+  work: RecordWork,
+  one: Finished[number],
+): Walk =>
+  step.kind === "fill" ? fillRecords(run.engine, step, work, one.migration.model) : takeAll(run, step, work, one);
+
 type SqlStep = Extract<Step, { kind: "sql" }>;
-type ExpandStep = Extract<Step, { kind: "sql" | "fill" }>;
+type ExpandStep = Extract<Step, { kind: "sql" | "fill" | "take" }>;
 
 /**
  * The tables and columns that a step would add, that are there, and that no run began (rule 23). An index only if it is
@@ -127,7 +160,7 @@ async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[
   return lease.hold(async (query) => {
     const made: string[] = [];
     for (const step of steps.filter(({ name }) => !started.has(name))) {
-      if (step.kind === "fill") {
+      if (step.kind !== "sql") {
         continue;
       }
       const { name, about } = step;
@@ -145,14 +178,14 @@ async function madeByOthers({ lease, engine, lines, names }: Run, one: Finished[
   });
 }
 
-function taskOf(run: Run, step: ExpandStep, work: RecordWork | undefined, model: Model): Task | LongTask {
+function taskOf(run: Run, step: ExpandStep, work: RecordWork | undefined, one: Finished[number]): Task | LongTask {
   if (step.kind === "sql") {
     return changeOf(run, step);
   }
   if (work === undefined) {
     throw new Error("A run without `work` refuses a fill value before its first step.");
   }
-  return { name: step.name, walk: fillRecords(run.engine, step, work, model) };
+  return { name: step.name, walk: walkOf(run, step, work, one) };
 }
 
 const changeOf = ({ engine, give, makesKey }: Run, { name, sql, about }: SqlStep): Task => ({

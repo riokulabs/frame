@@ -2,7 +2,6 @@
 // block each other. `actions` may not open a database, so this stands where all of it comes together.
 import assert from "node:assert/strict";
 import { mock, type TestContext, test } from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
 import type { ActionAnswer } from "@unpublished/actions";
 import { appWith, type Code, engine, type More, uuid, workspaceId } from "./support/notes-app.ts";
 
@@ -115,7 +114,7 @@ test(`${engine}: (S) a write that still runs when the time is over is undone (ru
   const [holds, goesOn, waits] = [0, 1, 2].map(() => Promise.withResolvers<void>());
   assert.ok(holds && goesOn && waits);
   let count = 0;
-  const { run, tries, database, saved } = await appWith(
+  const { run, tries, database, saved, untilOneWaits } = await appWith(
     t,
     {
       "note.late": async ({ data }, id) => {
@@ -149,7 +148,7 @@ test(`${engine}: (S) a write that still runs when the time is over is undone (ru
   mock.method(AbortSignal, "timeout", () => over.signal, { times: 1 });
   const answer = run("note.late");
   await waits.promise;
-  await pause(250); // Until the statement has reached the server.
+  await untilOneWaits();
   over.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
   goesOn.resolve();
   await assert.rejects(other, stop);
@@ -170,7 +169,7 @@ async function booking(t: TestContext, second: Code) {
     return goesOn.promise;
   };
   const prepare: Code = ({ data }) => data.note.create({ id: first, code: "room" });
-  const { run, saved, database, reports } = await appWith(
+  const { run, saved, database, reports, untilOneWaits } = await appWith(
     t,
     { "note.prepare": prepare, "note.book": book, "note.also": second },
     { beforeSaving },
@@ -186,18 +185,20 @@ async function booking(t: TestContext, second: Code) {
       return (await rows(all, { record: "id" })).length;
     });
   const end = () => over.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
-  return { one, other, end, goOn: goesOn.resolve, saved, taken, reports };
+  return { one, other, end, goOn: goesOn.resolve, saved, taken, reports, untilOneWaits };
 }
 
-test(`${engine}: (S) whoever waits for a room that somebody else is just taking hears system.busy, and nothing is saved`, async (t) => {
+test(`${engine}: (S) whoever waits for a room that somebody else is just taking hears system.busy, and nothing is saved`, {
+  timeout: 30_000,
+}, async (t) => {
   const came = Promise.withResolvers<void>();
-  const { one, other, end, goOn, saved, taken, reports } = await booking(t, async ({ data }) => {
+  const { one, other, end, goOn, saved, taken, reports, untilOneWaits } = await booking(t, async ({ data }) => {
     await data.note.create({ code: "with it" });
     await data.stay.create({ room: first });
     came.resolve();
   });
   await came.promise;
-  await pause(250); // Until it waits for the room.
+  await untilOneWaits();
   end();
   assert.equal(codeOf(await other), "system.busy");
   goOn();

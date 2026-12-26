@@ -4,18 +4,21 @@ import { safeText } from "@unpublished/contracts";
 import type { Engine } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
 import { carryOut, type Finished, hashOf, type LongTask, lineOf, type Run, writeAs } from "./carry-out.ts";
-import { allStepsOf, cannotFill } from "./change-tables.ts";
-import { fillRecords, type RecordWork } from "./fill.ts";
+import { allStepsOf, cannotFill, tablesAfter, walkOf } from "./change-tables.ts";
+import type { RecordWork } from "./fill.ts";
 import { releasesInUse, removeSilent, silentProcesses } from "./fits.ts";
 import { dropContracting, isOnlyChecking, type Line, namesOnServer, type Query, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 import type { Step } from "./steps.ts";
+import { giveBack, refuseGivenOutTwice } from "./taken.ts";
 
 type Means = Omit<Run, "lines" | "names"> & { readonly work: RecordWork | undefined };
 type One = Finished[number];
 interface Open {
   readonly one: One;
   readonly fills: readonly LongTask[];
+  /** What only the older release counted with. */
+  readonly givesBack: readonly LongTask[];
   readonly finds: readonly Find[];
   readonly unsupported?: MigrationProblem;
 }
@@ -76,25 +79,37 @@ export function unsupportedIn(one: One, steps: readonly Step[]): MigrationProble
   );
 }
 
-function openOf({ engine, work }: Means, finished: Finished, one: One): Open {
+function openOf({ engine, waits, work }: Means, finished: Finished, one: One): Open {
   const steps = allStepsOf(engine, finished, one).contract;
   const fills = steps.flatMap((step): LongTask[] => {
-    if (step.kind !== "fill") {
+    if (step.kind !== "fill" && step.kind !== "take") {
       return [];
     }
     if (work === undefined) {
       throw cannotFill(one, step);
     }
-    return [{ name: step.name, walk: fillRecords(engine, step, work, one.migration.model) }];
+    return [{ name: step.name, walk: walkOf({ engine, waits }, step, work, one) }];
   });
+  const count: LongTask = {
+    name: "find-given-out",
+    walk: (turn) => refuseGivenOutTwice(turn, engine, work, one, tablesAfter(engine, finished, one)),
+  };
   const unsupported = unsupportedIn(one, steps);
   return {
-    ...{ one, fills, finds: steps.filter((step) => step.kind === "find") },
+    ...{ one, finds: steps.filter((step) => step.kind === "find") },
+    fills: steps.some(({ kind }) => kind === "take") ? [...fills, count] : fills,
+    givesBack: steps.flatMap((step) =>
+      step.kind === "give-back" ? [{ name: step.name, walk: giveBack(engine, step) }] : [],
+    ),
     ...(unsupported && { unsupported }),
   };
 }
 
-async function contractOne(means: Means, finished: Finished, { one, fills, finds, unsupported }: Open): Promise<void> {
+async function contractOne(
+  means: Means,
+  finished: Finished,
+  { one, fills, finds, givesBack, unsupported }: Open,
+): Promise<void> {
   const { lease, engine } = means;
   // What a run left that was killed while it only checked. Its filling is done again: the older release went on since.
   const isBegun = !(await takeBack(means, one));
@@ -118,6 +133,7 @@ async function contractOne(means: Means, finished: Finished, { one, fills, finds
     if (unsupported !== undefined) {
       throw stop(unsupported);
     }
+    await carryOut(run, one, "contract", givesBack);
     await writeAs(run, [lineOf(one, "contract", "end")]);
   } catch (error) {
     // If this fails too, `fits` does not count the beginning once the lease is over.

@@ -1,19 +1,12 @@
 // Counts what is given out twice already, before a collection with records begins to give something out.
 import type { Json, Ref } from "@unpublished/contracts";
-import type { Session, Table } from "@unpublished/database";
+import type { GivenOutTask, Session, Table } from "@unpublished/database";
 import type { Collection, Field, Model, Take } from "@unpublished/schema";
 import { columnsOf } from "../find/find.ts";
 import { type FillPlace, tableIn, valuesOf } from "../save/save.ts";
-import { entryIn, statementMs, type TakeTask } from "./take-anew.ts";
+import { entryIn, statementMs } from "./take-anew.ts";
 import { fieldsOf, keyOf, type Taken, takenBy } from "./taken-by.ts";
 
-export interface GivenOutTask {
-  readonly workspaceId: string;
-  /** The new ones. Those of the model that take the same things and count already are found here. */
-  readonly entries: readonly Pick<TakeTask, "collection" | "entry">[];
-  /** What the migration will write into each record that has no value there. */
-  readonly fills?: readonly { readonly collection: Ref; readonly field: Ref; readonly value: Json }[];
-}
 interface Entry {
   readonly collection: Collection;
   readonly take: Take;
@@ -37,7 +30,7 @@ const mostThings = 500;
  */
 export async function givenOutTwice(
   { database, model, tables }: FillPlace,
-  { workspaceId, entries, fills = [] }: GivenOutTask,
+  { workspaceId, entries, fills = [] }: Omit<GivenOutTask, "tables">,
 ): Promise<number> {
   const fresh = entries.map((one) => entryIn(model, one));
   const all = model.collections.flatMap((collection) =>
