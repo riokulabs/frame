@@ -275,7 +275,10 @@ test("(S) whoever is broken off while a route changes a record hears that nobody
   const { status, json } = await answer;
   assert.deepEqual([status, json.code, json.retry], [503, "system.outcome_unknown", false]);
   await ended; // Until then, it holds its transaction, and the database cannot go.
-  assert.match(output.stderr, /1 request had no more time and was broken off\. Something may have been saved by: project\.hold \(1\)\./u);
+  assert.match(
+    output.stderr,
+    /1 request had no more time and was broken off\. Something may have been saved by: project\.hold \(1\)\./u,
+  );
 });
 
 test("(S) the action of a route runs at its address alone", async (t) => {
