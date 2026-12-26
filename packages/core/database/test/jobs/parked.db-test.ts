@@ -111,4 +111,17 @@ for (const engine of engines) {
       [5],
     );
   });
+
+  test(`${engine}: the count of a request goes 30 days after it was raised last, in every company`, async (t) => {
+    const { ask, counted, store } = await prepareJobs(t, engine);
+    await counted(acme, "old", 30 * day + 10);
+    await counted(birch, "old", 30 * day + 10);
+    await counted(birch, "young", 30 * day - 10);
+    assert.deepEqual([await store.removeCounts(), await store.removeCounts()], [2, 0]);
+    const left = await ask("SELECT request FROM sys_job_count");
+    assert.deepEqual(
+      left.map(({ request }) => request),
+      ["young"],
+    );
+  });
 }

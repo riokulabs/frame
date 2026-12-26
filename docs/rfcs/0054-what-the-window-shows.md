@@ -146,7 +146,7 @@ His assistant starts it with `start --json`. In place of the line about the data
 34. `brokenOff` is `true` if the connection was closed before the whole answer was sent, or RFC 36 rule 38 broke the request off. `status` is absent if nothing was sent.
 35. `stranger` is `true` if the answer was that of RFC 31 rule 15. The words then say that the link was not used. Otherwise its 200 would look like a success.
 36. For what Node.js refuses (RFC 36 rule 8), `http` listens to `clientError`, sends the same status as before, closes the connection after it, and gives `request.ended` with a number of its own, `kind` and `status` alone. A connection on which no byte came gives none, and one connection gives one at most.
-37. Each try of a job gives one `job.ended` in development, with `job`, `run`, and as `request` the number of the request that promised it.
+37. Each try of a job gives one `job.ended` in development, with `job`, `run`, and as `request` the number of the request that promised it. `result` is `done`, `again` if another try follows, or `failed` if none does. A try that is put back without counting (RFC 43 rule 57) gives none.
 38. An entry of RFC 30 rule 8 is shown in development only if something was thrown that is no refusal (RFC 23 rule 23). It comes before `request.ended`, and has the same number, the action, and `error` with the places. `window.error` comes after it, with that number too. Two failures at the same time are told apart by it.
 39. All other entries of RFC 30, also those of `ctx.log`, are shown in development in both forms.
 

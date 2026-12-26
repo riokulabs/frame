@@ -41,25 +41,25 @@ export interface Given {
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** Counts what is sent to the server. */
-function countedBy(session: Session, sent: () => void): Session {
+/** Tells what is sent to the server: the text of a statement, or what else it is. */
+export function heardBy(session: Session, sent: (what: string) => void): Session {
   const { run, rows, lock, whole } = session;
   return {
     ...session,
     run: (query) => {
-      sent();
+      sent(query.compile().sql);
       return run(query);
     },
     rows: (query, shape) => {
-      sent();
+      sent(query.compile().sql);
       return rows(query, shape);
     },
     lock: (table, ids, version) => {
-      sent();
+      sent("lock");
       return lock(table, ids, version);
     },
     whole: (table, ids, shape) => {
-      sent();
+      sent("whole");
       return whole(table, ids, shape);
     },
   };
@@ -130,7 +130,7 @@ export async function deletingFor(t: TestContext, model: Model, newer: Model = m
       };
       await older.transaction(workspace, async (given) => {
         statements = 0;
-        const session = countedBy(given, () => {
+        const session = heardBy(given, () => {
           statements += 1;
         });
         const place = { model, tables, access, catalog, session };

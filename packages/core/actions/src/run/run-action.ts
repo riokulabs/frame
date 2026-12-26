@@ -11,9 +11,11 @@ import {
   failure,
   failureOfDatabase,
   notAvailable,
+  refused,
   sightOf,
 } from "./answer.ts";
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
+import { chainOf, reportTooMany } from "./chain.ts";
 import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
 import { enqueuedBy, refuseHidden } from "./later.ts";
 import {
@@ -313,7 +315,8 @@ function tries(
   const { dueJobs } = call;
   const { asker, cause } = request;
   const id = makeId();
-  const number = randomBytes(16).toString("hex");
+  const number = request.job?.request ?? randomBytes(16).toString("hex");
+  const chain = request.job && chainOf(action.name, request.job.chain);
   const ids: string[] = [];
   const nextTry = rememberHooks();
   const caller = callerOf(request);
@@ -353,7 +356,7 @@ function tries(
       later,
       jobs,
       named: ofJobs,
-    } = enqueuedBy(world, { asker, asking, secret: request.secret, request: number });
+    } = enqueuedBy(world, { asker, asking, secret: request.secret, request: number, chain });
     const change = isOfRole(action) ? changeRole : isOfToken(action) ? changeToken : undefined;
     const checked = change
       ? await change(world, request, { action, values, seen, save, signal, tokenKey })
@@ -370,7 +373,12 @@ function tries(
     if (!part.repeated) {
       await refuseHidden(world, save, ofJobs, sent);
       dueJobs.count = jobs.filter(({ after }) => after === 0).length;
-      await save.end(events, jobs).catch((error: unknown) => refusedAtEnd(error, action));
+      await save.end(events, jobs).catch((error: unknown) => {
+        if (reportTooMany(world, action, error)) {
+          throw new Ended(refused(error.code, error.message));
+        }
+        return refusedAtEnd(error, action);
+      });
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
     const sight = sightOf(save, about, asking);

@@ -3,6 +3,7 @@
 import { DatabaseError, type Session, type Table } from "@unpublished/database";
 import type { Collection, Field } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
+import { inGroups } from "../statement-size.ts";
 import { columnsOf, systemColumns } from "./columns.ts";
 import type { Filled } from "./content.ts";
 import { addFolds, changeFolds } from "./folds.ts";
@@ -34,23 +35,51 @@ export async function writeNew(
       throw isTaken(error) ? idTaken() : error;
     });
   }
-  await writeRow(session, tables, record);
+  await writeRows(session, tables, [record]);
 }
 
-/** Its row and its folded forms. The entry in `sys_record` is there already. */
-export async function writeRow(session: Session, tables: readonly Table[], record: NewRecord): Promise<void> {
-  const { collection, system, filled } = record;
-  const table = tableIn(tables, collection);
-  const row = {
-    workspace_id: session.workspaceId,
-    edit_version: system["version"],
-    ...systemColumns(table, system),
-    ...columnsOf(table, filled),
-  };
-  await session.run(session.build.insertInto(table.name).values(row)).catch((error: unknown) => {
-    throw refusedRow(error, filled);
-  });
-  await addFolds(session, tables, record);
+/** A server takes 65,535 values in one statement. This leaves room. */
+const mostValues = 60_000;
+
+/**
+ * The rows and the folded forms of records of one collection, of which none points to another one, in as few statements as the
+ * server takes. Their entries in `sys_record` are there already.
+ */
+export async function writeRows(
+  session: Session,
+  tables: readonly Table[],
+  records: readonly NewRecord[],
+): Promise<void> {
+  const [first] = records;
+  if (first === undefined) {
+    return;
+  }
+  const table = tableIn(tables, first.collection);
+  const rows = records.map((record) => ({
+    record,
+    columns: {
+      workspace_id: session.workspaceId,
+      edit_version: record.system["version"],
+      ...systemColumns(table, record.system),
+      ...columnsOf(table, record.filled),
+    },
+  }));
+  // One statement names its columns once. A value of a disabled plugin can be left out of some of them.
+  for (const alike of Map.groupBy(rows, ({ columns }) => Object.keys(columns).join()).values()) {
+    const most = Math.floor(mostValues / Object.keys(alike[0]?.columns ?? {}).length);
+    for (const group of inGroups(alike, ({ record }) => record.filled.map(({ value }) => value), most)) {
+      const values = group.map(({ columns }) => columns);
+      await session.run(session.build.insertInto(table.name).values(values)).catch((error: unknown) => {
+        throw refusedRow(error, group[0]?.record.filled ?? []);
+      });
+      await addFolds(
+        session,
+        tables,
+        first.collection,
+        group.map(({ record }) => record),
+      );
+    }
+  }
 }
 
 export interface Written {

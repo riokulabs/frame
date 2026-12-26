@@ -276,7 +276,7 @@ permissions:
   contents: read
 
 jobs:
-  code-and-containers:
+  code:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -296,7 +296,7 @@ test("the check is green only when every part of it passed", () => {
   assert.equal(
     last,
     `  check:
-    needs: [code-and-containers, servers, databases]
+    needs: [code, containers, servers, databases]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -304,16 +304,16 @@ test("the check is green only when every part of it passed", () => {
       - name: Check that every part passed
         env:
           RESULTS: \${{ join(needs.*.result, ' ') }}
-        run: echo "$RESULTS" && test "$RESULTS" = "success success success"
+        run: echo "$RESULTS" && test "$RESULTS" = "success success success success"
 `,
   );
   const jobs = parts.slice(parts.indexOf("\njobs:\n")).match(/^ {2}[\w-]+(?=:)/gmu);
-  assert.deepEqual(jobs, ["  code-and-containers", "  servers", "  databases"]);
+  assert.deepEqual(jobs, ["  code", "  containers", "  servers", "  databases"]);
   const strategy = `  databases:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6, 7]
 `;
   assert.equal(parts.split(strategy).length, 2);
   assert.equal(parts.match(/strategy|matrix:/gu)?.length, 2);
@@ -322,7 +322,7 @@ test("the check is green only when every part of it passed", () => {
         run: node --run build
       - name: Run the tests that need a database
         env:
-          DATABASE_PART: \${{ matrix.part }}/5
+          DATABASE_PART: \${{ matrix.part }}/7
         run: node --run test:db
 
 `;

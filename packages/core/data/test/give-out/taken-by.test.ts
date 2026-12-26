@@ -1,0 +1,61 @@
+// What a booking takes, by its fields and its state.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Collection, Field } from "@unpublished/schema";
+import { takenBy } from "../../src/give-out/taken-by.ts";
+import { link, state, text } from "../delete/support/models.ts";
+
+const ref = (id: string) => ({ owner: "app", id });
+const payment = state("payment") as Extract<Field, { type: "state" }>;
+const canceled = { id: "st_off", name: "off", category: "canceled", effects: [] } as const;
+const fields = [
+  ...[link("tent", "tent", "restrict"), link("helper", "tent", "unlink"), text("note")],
+  { ...text("period"), type: "period" } as unknown as Field,
+  ...[state("status"), { ...payment, states: [...payment.states, canceled] }],
+];
+const tent = { id: "tak_tent", thing: ref("fld_tent"), during: ref("fld_period") };
+const booking = (...takes: NonNullable<Collection["takes"]>): Collection => ({
+  ...{ ...ref("col_booking"), name: "booking", plural: "bookings", scope: "workspace", mode: "normal" },
+  ...{ extendable: true, fields, indexes: [], pointedAtBy: [], takes },
+});
+const [start, end] = ["2026-08-07T10:00:00.000Z", "2026-08-09T10:00:00.000Z"];
+const usual = { tent: "t1", period: { start, end }, status: "st_open", payment: "st_open" };
+const taken = (collection: Collection, values: Readonly<Record<string, unknown>>) =>
+  takenBy(
+    collection,
+    fields.map((field) => ({ field, value: values[field.name] ?? null })),
+  );
+
+test("a booking takes its tent until its end, and for the minutes that follow", () => {
+  const whole = { entry: "tak_tent", thing: "t1", startsAt: start };
+  assert.deepEqual(taken(booking(tent), usual), [{ ...whole, endsAt: end }]);
+  const cleaned = booking({ ...tent, after: 120 });
+  assert.deepEqual(taken(cleaned, usual), [{ ...whole, endsAt: "2026-08-09T12:00:00.000Z" }]);
+  assert.deepEqual(taken(cleaned, { ...usual, period: { start, end: null } }), [whole]);
+  // Without `during`, it is taken from ever and for ever.
+  assert.deepEqual(taken(booking({ id: "tak_ever", thing: ref("fld_tent") }), usual), [
+    { entry: "tak_ever", thing: "t1" },
+  ]);
+  // No field can have a moment behind the last one, so there it has no end.
+  const late = (minute: string) => ({ ...usual, period: { start, end: `9999-12-31T21:${minute}:59.999Z` } });
+  assert.deepEqual(taken(cleaned, late("59")), [{ ...whole, endsAt: "9999-12-31T23:59:59.999Z" }]);
+  assert.deepEqual(taken(booking({ ...tent, after: 121 }), late("59")), [whole]);
+});
+
+test("a canceled booking, and one without a tent or a period, takes nothing, and two entries take two things", () => {
+  const one = booking(tent);
+  assert.deepEqual(taken(one, { ...usual, payment: "st_off" }), []);
+  assert.deepEqual(taken(one, { ...usual, status: "st_shut" }).length, 1);
+  assert.deepEqual(taken(one, { ...usual, tent: null }), []);
+  assert.deepEqual(taken(one, { ...usual, period: null }), []);
+  assert.deepEqual(taken(booking(), usual), []);
+  const both = booking(tent, { ...tent, id: "tak_helper", thing: ref("fld_helper") });
+  assert.deepEqual(
+    taken(both, { ...usual, helper: "t2" }).map(({ entry, thing }) => [entry, thing]),
+    [
+      ["tak_tent", "t1"],
+      ["tak_helper", "t2"],
+    ],
+  );
+  assert.deepEqual(taken(both, usual).length, 1);
+});
