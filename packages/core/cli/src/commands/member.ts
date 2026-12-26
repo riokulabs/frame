@@ -1,6 +1,6 @@
 // `member add`: a member with roles, for trying out an app in development (RFC 38 rule 25, RFC 50 rule 5).
 import type { Settings } from "@unpublished/contracts";
-import { addMember, MemberError, UnknownPlacementError, userOf, WorkspaceError } from "@unpublished/control-plane";
+import { addOrGiveRoles, MemberError, UnknownPlacementError, userOf, WorkspaceError } from "@unpublished/control-plane";
 import {
   accountsOf,
   type Database,
@@ -27,8 +27,10 @@ import { targetOfApp } from "../target.ts";
 /** In the form that `--as` takes. */
 type Added = {
   member: string;
-  /** Only for a person who signed up. False if they were a member before: then nothing has changed. */
+  /** Only for a person who signed up. False if they were a member before. */
   added?: boolean;
+  /** Only for whoever was a member before: the roles that they lacked and have now. */
+  given?: string[];
 };
 interface Wanted {
   readonly roles: readonly string[];
@@ -45,6 +47,12 @@ const isRoles = (value: unknown): value is { roles: string[] } => has(value, { r
 const invalid = (option: string, message: string, fix: string): CliProblem => ({
   ...{ code: "cli.invalid_value", where: [`command line: --${option}`], message: `"--${option}" ${message}`, fix },
 });
+
+const inactive: CliProblem = {
+  ...{ code: "data.conflict", where: ["command line: --address"] },
+  message: "This person is a member who is suspended or was removed. Nothing was written.",
+  fix: "take another address. This command lets nobody back in.",
+};
 
 /** What was typed. No answer shows the name or the address: they are personal. */
 function wantedIn({ roles, name, address, workspace }: Readonly<Record<string, unknown>>): Wanted | CliProblem {
@@ -148,13 +156,18 @@ async function addTo(
     }
     const now = new Date(await database.read(workspace.id, (session) => session.now()));
     const id = newIdAt(now);
-    const member = await addMember(database, workspace.id, {
+    const outcome = await addOrGiveRoles(database, workspace.id, {
       ...{ id, now, roles, known, ...person },
       ...(name === undefined ? {} : { name }),
     });
-    // With another ID, it is the member that this person was before.
-    const added = address === undefined ? {} : { added: member === id };
-    return { ok: true, result: { member: `member:${member}`, ...added }, problems: [] };
+    if (outcome === undefined) {
+      return failed<Added>([inactive]);
+    }
+    const about = {
+      ...(address !== undefined && { added: outcome.added }),
+      ...(!outcome.added && { given: [...outcome.given] }),
+    };
+    return { ok: true, result: { member: `member:${outcome.member}`, ...about }, problems: [] };
   } finally {
     await database.close();
   }
@@ -196,10 +209,10 @@ export const memberAdd: Command<Added> = {
   name: "member add",
   about: [
     "Add a member with roles to a workspace, and print the ID that --as takes",
-    "With --address, it lets in the person who signed up with it. Without it, nobody can sign in as this member: it is for",
-    "trying out what a role may do, and each run makes a new one. It works only with a database for development. It runs the",
-    "code of the app and its plugins, and sends the password of the database to the host that the app names, so use it only",
-    "with an app that you trust.",
+    "With --address, it lets in the person who signed up with it. If they are a member already, they get those of the roles",
+    "that they lack. Without it, nobody can sign in as this member: it is for trying out what a role may do, and each run",
+    "makes a new one. It works only with a database for development. It runs the code of the app and its plugins, and sends",
+    "the password of the database to the host that the app names, so use it only with an app that you trust.",
   ],
   options: {
     roles: {
@@ -231,8 +244,12 @@ export const memberAdd: Command<Added> = {
     return connection.ok ? addWith(connection.core, folder, wanted) : failed(connection.problems);
   },
   inWords: ({ member }) => [member],
-  note: ({ added }) =>
-    added === false
-      ? "This person was a member already. Nothing has changed: the roles are those from before."
-      : undefined,
+  note({ given }) {
+    if (given === undefined) {
+      return undefined;
+    }
+    return given.length === 0
+      ? "This person was a member already, with these roles. Nothing has changed."
+      : `This person was a member already. Now they also have: ${given.map(quoted).join(", ")}. Their name is as before.`;
+  },
 };
