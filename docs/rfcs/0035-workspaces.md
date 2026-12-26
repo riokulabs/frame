@@ -115,19 +115,21 @@ The code in the last line does not know where Hospital is. If the database of Ho
 
     So `migrate expand` knows from both rows and the old ones what to do. Rule 37 comes first:
 
-    | Beside the records | In the control database     | Old rows | Then                                                                          |
-    | ------------------ | --------------------------- | -------- | ----------------------------------------------------------------------------- |
-    | No row             | No row, or `moving`         | Yes      | It moves them                                                                 |
-    | No row             | No row, or `moving`         | No       | A new app. If the records have workspaces: `workspace.list_elsewhere`         |
-    | No row             | `done`                      |          | `workspace.moved_before`                                                      |
-    | A row              | The same mark               |          | It writes `done` if that is missing                                           |
-    | A row              | No row, or a different mark |          | `workspace.list_elsewhere`, and the text names the database where the list is |
+    | Beside the records | In the control database     | Old rows | Then                                                                                                                 |
+    | ------------------ | --------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
+    | No row             | No row, or `moving`         | Yes      | It moves them                                                                                                        |
+    | No row             | No row, or `moving`         | No       | If the records have workspaces: `workspace.list_elsewhere`. Otherwise it is a new app, and begins with an empty list |
+    | No row             | `done`                      |          | `workspace.moved_before`                                                                                             |
+    | A row              | The same mark               |          | It writes `done` if that is missing                                                                                  |
+    | A row              | No row, or a different mark |          | `workspace.list_elsewhere`, and the text names the database where the list is                                        |
+
+    **A new app never takes over what lies in the control database.** An earlier try can have left a whole copy there, with accounts of people who never signed up in this app. So the transaction of the claim deletes every row of the directory, the keys and the accounts there, and only after that the row is written beside the records. It deletes only while its own locked row says `moving`, and never once that says `done`.
 
     The last case is a control database with which somebody began once, and then went on with another one. It can have a whole copy, with passwords and keys that do not count any more. The text says that it should be emptied. If the settings name the right database already, and the list is not in it, that one was lost or made anew: then the text says that it needs its backup.
 
-    The mark does not tell a copy from the real one. Whoever names a copy under another name works with the accounts and passwords of the day on which it was made (rule 37). That is what somebody wants who puts back a backup under a new name.
+    The mark does not tell a copy from the real one. Whoever names a copy under another name works with the accounts and passwords of the day on which it was made (rule 37). That is what somebody wants who puts back a backup under a new name, and a mistake for whoever tries something out. So as long as the control database has another name than the one beside the records, each start and `migrate expand` give a warning with both names.
 37. At each start and before each command, both names are compared with those of now. If its own name is the same and that of the shared database is not, the app or the command ends with `workspace.other_app`, and nothing has changed: two apps name the same control database. If its own name differs, this is a copy or was renamed. It goes on, and rule 35 keeps it from the databases that are not its own. **Two apps can name the same empty control database at the same moment,** and the lease of migrations stands beside the records, so it holds neither of them back. So the transaction that first writes there begins with this row, before it deletes or adds anything else, and never replaces that of another app. The second one waits for it, finds the row, and ends with `workspace.other_app`.
-38. A real control database that was renamed has to get its old name back, and so does a shared one, such as one that was restored from a backup under another name. The text of `workspace.other_app` names both causes: another app has this control database, or the shared database of this app has another name than before. The command of S-086.3 will write a new home. An app that moves to another server with the names it had needs nothing.
+38. A real control database that was renamed goes on, with the warning of rule 36, until it gets its old name back. A shared one has to get it back at once, such as one that was restored from a backup under another name. The text of `workspace.other_app` names both causes: another app has this control database, or the shared database of this app has another name than before. The command of S-086.3 will write a new home. An app that moves to another server with the names it had needs nothing.
 
 ### Reaching the directory
 
