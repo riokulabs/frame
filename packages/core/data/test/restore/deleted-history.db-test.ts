@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import { allow, defineRestriction, defineRole, type HistoryPage } from "@unpublished/contracts";
+import { allow, defineRestriction, defineRole, type HistoryPage, related } from "@unpublished/contracts";
 import { actingFor } from "../delete/support/acting.ts";
 import { later } from "../delete/support/deleting.ts";
 import { link, modelOf, text } from "../delete/support/models.ts";
@@ -30,6 +30,16 @@ const isNotRed = ({ record }: Team) => record.team.name.ne("Red");
 type Turned = { record: { team: { name: { eq(value: string): { not(): unknown } } } } };
 const isTurnedRed = ({ record }: Turned) => record.team.name.eq("Red").not();
 const isA = titled("a");
+// What a condition asks about the tasks of a ticket.
+type Tasks = { record: never };
+const tasks = ({ record }: Tasks) =>
+  related(record, "task.ticket") as never as Record<
+    "some" | "none" | "every",
+    (of: (one: { title: { eq(value: string): unknown } }) => unknown) => unknown
+  >;
+const noneHeld = (asked: Tasks) => tasks(asked).none((one) => one.title.eq("hold"));
+const everyFree = (asked: Tasks) => tasks(asked).every((one) => one.title.eq("free"));
+const isUntitled = ({ record }: { record: { title: { isSet(): { not(): unknown } } } }) => record.title.isSet().not();
 const role = (name: string, ...grants: ReturnType<typeof allow>[]) => ({ [name]: defineRole(name, { grants }) });
 const reads = (rule?: object) => (rule === undefined ? allow("ticket.read") : allow("ticket.read", free(rule)));
 const every = model.collections.flatMap(({ name }) =>
@@ -38,6 +48,10 @@ const every = model.collections.flatMap(({ name }) =>
 const own = {
   ...role("all", ...every.filter((right) => !["event.update"].includes(right)).map((right) => allow(right))),
   ...role("tickets", reads()),
+  ...role("none-held", reads({ where: noneHeld, history: true }), allow("task.read")),
+  ...role("every-free", reads({ where: everyFree, history: true }), allow("task.read")),
+  // What this release cannot read has no values, and must not count as a record with an empty title.
+  ...role("untitled", reads({ where: isUntitled, history: true })),
   ...role("past", reads({ where: isA, history: true })),
   ...role("as-now", reads({ where: isA })),
   ...role("others", reads({ where: titled("b"), history: true })),
@@ -126,7 +140,7 @@ test(`${engine}: (S) after that, only who may read every record reads on, and no
     await begin();
     assert.deepEqual(shown(await look("tickets", clock)), whole);
     assert.deepEqual(shown(await look("two", clock)), ["delete", "create title"]);
-    for (const who of ["past", "as-now", "of-blue", "others", "nobody"]) {
+    for (const who of ["past", "as-now", "of-blue", "others", "untitled", "nobody"]) {
       await refused("data.not_found", who, clock);
     }
   }
@@ -201,4 +215,17 @@ test(`${engine}: an append-only record that went along has its values from the t
   assert.deepEqual((await made("task", task))?.fields[1], link);
   const after = await made("event", event, dayAfter);
   assert.deepEqual([after?.kept, after?.fields], [false, [{ field: "label" }, { field: "ticket" }]]);
+});
+
+test(`${engine}: (S) a condition about what points to a record fits no deleted one, also not with none or every`, async (t) => {
+  for (const who of ["none-held", "every-free"]) {
+    const { make, remove, look, refused } = await desk(t);
+    await make("task", idOf(6), { title: "free", ticket });
+    assert.equal((await look(who)).entries.length, 2, who);
+    await make("task", idOf(7), { title: "hold", ticket });
+    await refused("data.not_found", who);
+    // Both tasks go along, so nobody can say any more what they were.
+    await remove("ticket", ticket);
+    await refused("data.not_found", who);
+  }
 });
