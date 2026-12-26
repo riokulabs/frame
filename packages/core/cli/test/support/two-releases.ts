@@ -10,8 +10,9 @@ type Field = { readonly id: string; readonly name: string; readonly type: string
 export const customer = files["schema/customer.json"];
 export const text = (name: string, more: object = {}): Field => ({ id: `fld_${name}`, name, type: "string", ...more });
 
+type Release = readonly Field[] | { readonly takes: readonly object[] };
 /** `releases`: the fields that each one adds to what a customer had before. `fill` gives those that are empty a value. */
-export async function appWithReleases(t: TestContext, ...releases: readonly (readonly Field[])[]) {
+export async function appWithReleases(t: TestContext, ...releases: readonly Release[]) {
   const { app, name, file, send } = await appAfter(t, "resolve", "migrate", "expand");
   const variables = addressOf(name);
   const old = `${app}-old`;
@@ -20,11 +21,13 @@ export async function appWithReleases(t: TestContext, ...releases: readonly (rea
   const statement = async (sql: string) => (await send(sql)).map((row) => ({ ...row }));
   const made = [file];
   let fields: readonly Field[] = customer.fields;
-  for (const [index, more] of releases.entries()) {
+  for (const [index, release] of releases.entries()) {
+    const { more, takes } =
+      "takes" in release ? { more: [], takes: release.takes } : { more: release, takes: undefined };
     fields = [...fields.filter(({ id }) => !more.some((one) => one.id === id)), ...more];
     writeFileSync(
       join(app, "schema/customer.json"),
-      JSON.stringify({ ...customer, fields: fields.map(({ fill: _, ...one }) => one) }),
+      JSON.stringify({ ...customer, takes, fields: fields.map(({ fill: _, ...one }) => one) }),
     );
     const fill = more.flatMap(({ id, fill: value }) =>
       value === undefined

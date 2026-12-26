@@ -8,6 +8,7 @@ import { type DatabaseOptions, type Engine, openDatabase, openPool } from "../..
 import { controlTables } from "../../src/run/control.ts";
 import { journalTables, onServer } from "../../src/run/journal.ts";
 import { RunStopped } from "../../src/run/lease.ts";
+import { emptyOldTrash } from "../../src/run/old-trash.ts";
 import { rightsFor } from "../../src/run/rights.ts";
 import { expand, listFits } from "../../src/run/run.ts";
 import { scheduleStoreOf } from "../../src/schedules/schedules.ts";
@@ -141,6 +142,20 @@ for (const engine of engines) {
     assert.equal(await listFits(records, own), undefined);
     // What `workspace create` does, and then `member add` with an address.
     assert.equal(await directory.add({ id: acme, name: "acme", state: "provisioning", epoch: 1 }), "added");
+    // What a server does each night with what was deleted long ago, and with the makers of old records.
+    const long = `'2026-01-01 08:00:00', 'app.col_ticket', '${acme}', '${idOf(1)}'`;
+    const quote = engine === "postgres" ? '"' : "`";
+    await askServer(
+      database,
+      `INSERT INTO sys_record (workspace_id, id, collection, state) VALUES ('${acme}', '${idOf(1)}', 'app.col_ticket', 'deleted')`,
+      `INSERT INTO sys_trash (at, collection, workspace_id, record, deletion, version, ${quote}values${quote}, form) VALUES (${long}, '${idOf(2)}', 2, '{}', 1)`,
+      `INSERT INTO sys_trash_link (workspace_id, deletion, target, record, field, version) VALUES ('${acme}', '${idOf(2)}', '${idOf(1)}', '${idOf(3)}', 'app.fld_x', 2)`,
+      `INSERT INTO sys_made (at, collection, workspace_id, record, caller, hash, form) VALUES (${long}, 'member:1', 'sha256:0', 1)`,
+    );
+    await emptyOldTrash(records, new AbortController().signal);
+    for (const table of ["sys_trash", "sys_trash_link", "sys_made"]) {
+      assert.deepEqual(await askServer(database, `SELECT 1 AS one FROM ${table}`), [], table);
+    }
     // What a server does for work at fixed times. The rights in each table are just enough for it.
     const schedules = scheduleStoreOf(records);
     const plan = planOf("p1", { "ticket.sweep": "day at 08:00" });

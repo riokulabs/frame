@@ -49,6 +49,7 @@ await finishMigration("/srv/helpdesk", { slug: "due-dates" }); // migrations/202
 13. Each change names the owner, collection, field, state, option or index, the part in which it runs, and its cost for each engine: `nothing`, `instant`, `every-record` or `removes`. For an index, `part` names its fields. One that a plugin added stands there with its owner, such as `csat.fld_cs_skp`, so that two plugins with the same ID are told apart.
 14. A name that another ID had in any earlier migration gives `migration.name_in_use`. That holds for collections, fields and the ID of what was removed.
     It also holds for a column: a new field whose column (RFC 13 rules 59 and 60) belongs or belonged to another field of the table gives the same. So `teamId` cannot follow a relation `team`: both have `team_id`, and the old one still stands until contracting.
+    And it holds for the ID of an entry of `takes`, which cannot move to another collection either (RFC 40 rule 29).
 15. A new plan replaces `next.json`. The yeses and fill values in it are kept for the changes that are still the same. The removal of a collection is the same only if it removes the same fields.
 16. Without a difference, `next.json` is removed.
 17. A plugin that is not enabled any more moves its collections from `model` to `hidden`. That is one change for each collection, and no loss. `packages` says which are enabled. An enabled plugin that no longer has a collection removes it, also its last one, and that is a loss.
@@ -205,7 +206,7 @@ packages/core/database/src/
 - Changing a type, and upgrades with code (S-023).
 - The commands that call these functions.
 - What a fork has to say about itself, and what the plan shows of it (S-065). Rule 30 already asks for the yes to the stored data.
-- Relations to several records (S-054) and files (S-058), as in RFC 17.
+- Files (S-058), as in RFC 17. For relations to several records, [RFC 67](./0067-fields-with-several-links.md) says it.
 
 ## Changes
 
@@ -215,3 +216,4 @@ packages/core/database/src/
 - 2026-12-23, by RFC 40: entries of `takes`, in rule 21.
 - 2026-12-23, by RFC 17, rule 22: the declared length counts for old and new columns together. MariaDB would refuse the migration in the middle.
 - 2026-12-24, rule 13: a field of a plugin in an index has its owner.
+- 2026-12-26, by RFC 40, rule 14: the ID of an entry of `takes`.

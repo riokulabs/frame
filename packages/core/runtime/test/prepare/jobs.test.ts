@@ -134,7 +134,7 @@ test("(S) a job with a role of its own takes an ID, and asRole only if the app c
   ]);
 });
 
-test("(S) an app starts with `takes`, but not with that of a plugin", async () => {
+test("(S) an app starts with `takes`, also with that of a plugin", async () => {
   const room = { "schema/room.json": thingOf("room") };
   const whole = await prepare({}, undefined, {
     ...{ ...room, "schema/booking.json": taking("booking", "room") },
@@ -151,9 +151,7 @@ test("(S) an app starts with `takes`, but not with that of a plugin", async () =
     },
     room,
   );
-  assert.deepEqual(problemsOf(taken), [
-    ["schema.invalid_value", { plugin: "mail", file: "schema/letter.json", place: "takes" }],
-  ]);
+  assert.deepEqual(problemsOf(taken), []);
 });
 
 test("(S) a job runs only with a role that there is, never as owner, and one of a plugin only with that of the plugin", async () => {

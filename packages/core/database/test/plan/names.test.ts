@@ -31,6 +31,18 @@ const idProblem = (place: string, message: string) => ({
   fix: "Give it a new ID, and a name that nothing had before.",
 });
 
+const booking = (...entries: string[]): Collection => ({
+  ...collection(app("col_booking"), "booking", [relation("fld_who", "who")]),
+  ...(entries.length > 0 && { takes: entries.map((id) => ({ id, thing: app("fld_who") })) }),
+});
+const entryProblem = (name: string) => ({
+  ...problem(
+    `${name}: takes: tak_seat`,
+    "The ID tak_seat belonged to an entry of `takes` in booking that was removed before.",
+  ),
+  fix: "Give it a new ID.",
+});
+
 /** [what happens, the finished migrations, the new model, what is wrong] */
 const cases: [string, Collection[][], Collection[], object[]][] = [
   ["the first migration", [], [ticketOf(subject)], []],
@@ -111,6 +123,19 @@ const cases: [string, Collection[][], Collection[], object[]][] = [
     [[ticketOf(subject)], []],
     [ticketOf(subject)],
     [idProblem("ticket", "The ID col_ticket belonged to a collection that was removed before.")],
+  ],
+  ["an entry of `takes` stays where it is", [[booking()], [booking("tak_seat")]], [booking("tak_seat")], []],
+  [
+    "(S) an entry of `takes` moves to another collection",
+    [[booking("tak_seat")]],
+    [booking(), { ...booking("tak_seat"), ...app("col_loan"), name: "loan" }],
+    [entryProblem("loan")],
+  ],
+  [
+    "(S) an entry of `takes` that was removed comes back",
+    [[booking("tak_seat")], [booking()]],
+    [booking("tak_seat")],
+    [entryProblem("booking")],
   ],
 ];
 for (const [what, finished, next, problems] of cases) {

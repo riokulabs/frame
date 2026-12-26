@@ -68,7 +68,7 @@ export interface Loading {
 export async function loadNamed(
   place: Place & { readonly known: Known },
   locks: Locks,
-  action: string,
+  { action, areFound }: { readonly action: string; readonly areFound: boolean },
   given: Named,
 ): Promise<Loading> {
   // Of a deleted one there is no row. Restoring looks at it by itself.
@@ -82,7 +82,8 @@ export async function loadNamed(
   const isRead = ({ id, collection }: { readonly id: string; readonly collection: { readonly name: string } }) =>
     id === read?.id && collection.name === read.collection.name;
   const others = named.filter((_, index) => !isRead(records[index] as (typeof records)[number]));
-  if ((await outOfReach(place.session, place, others)).length > 0) {
+  const isKnown = areFound && changed.length === 0;
+  if (!isKnown && (await outOfReach(place.session, place, others)).length > 0) {
     throw notFound(); // It does not say which one, nor why.
   }
   const targets: Tested[] = [];

@@ -2,8 +2,10 @@
 import type { Json } from "@unpublished/contracts";
 import type { Model, Ref } from "@unpublished/schema";
 import type { Engine } from "../connect/connect.ts";
-import { quoted } from "../tables/tables.ts";
+import type { TakeEntry } from "../plan/plan.ts";
+import { quoted, type Table } from "../tables/tables.ts";
 import type { Walk } from "./carry-out.ts";
+import { walkPages } from "./pages.ts";
 import type { Step } from "./steps.ts";
 
 export interface FillTask {
@@ -14,6 +16,20 @@ export interface FillTask {
   /** 1,000 at most. */
   readonly ids: readonly string[];
 }
+export interface TakeTask extends TakeEntry {
+  readonly workspaceId: string;
+  /** 1,000 at most. Also those of records that are gone, and that have a row all the same. */
+  readonly ids: readonly string[];
+}
+export interface GivenOutTask {
+  readonly workspaceId: string;
+  /** Those that begin to count. The others that take the same things are in the model. */
+  readonly entries: readonly TakeEntry[];
+  /** What the migration will write into each record that has no value there. */
+  readonly fills?: readonly Pick<FillTask, "collection" | "field" | "value">[];
+  /** Those that are there at this moment. */
+  readonly tables: readonly Table[];
+}
 /** What a run cannot do itself, because it changes records. */
 export interface RecordWork {
   /**
@@ -21,46 +37,25 @@ export interface RecordWork {
    * can have more columns, or miss this field.
    */
   fill(task: FillTask, model: Model): Promise<void>;
+  /** In one transaction. Writes the rows of what these records take, and removes those of records that are gone. */
+  takeAnew(task: TakeTask, model: Model): Promise<void>;
+  /** How many records of the workspace take part in a moment that is not over yet, and at which too much is given out. */
+  givenOutTwice(task: GivenOutTask, model: Model): Promise<number>;
 }
 
-const mostAtOnce = 1000;
-/** Behind the last record of the page before, written so that the engine finds the place through the primary key. */
-const behind = {
-  postgres: { text: "(workspace_id, id) > ($1, $2)", values: (workspace: string, id: string) => [workspace, id] },
-  mariadb: {
-    text: "(workspace_id > ? OR (workspace_id = ? AND id > ?))",
-    values: (workspace: string, id: string) => [workspace, workspace, id],
-  },
-};
-
-/**
- * The next page begins behind the last one, also when `work` left a record empty. So this comes to an end. What an older
- * release adds meanwhile is filled while contracting.
- */
+/** What an older release adds meanwhile is filled while contracting. */
 export function fillRecords(
   engine: Engine,
   { table, column, task }: Extract<Step, { kind: "fill" }>,
   work: RecordWork,
   model: Model,
 ): Walk {
-  const { text, values } = behind[engine];
-  const empty = `SELECT workspace_id, id FROM ${quoted(engine, table)} WHERE ${quoted(engine, column)} IS NULL`;
-  const order = `ORDER BY workspace_id, id LIMIT ${mostAtOnce}`;
-  return async (turn, signal) => {
-    let last: readonly [workspace: string, id: string] | undefined;
-    for (let isEnd = false; !isEnd; ) {
-      const { rows } = await turn((query) =>
-        last === undefined ? query(`${empty} ${order}`, []) : query(`${empty} AND ${text} ${order}`, values(...last)),
-      );
-      const found = rows.map(({ workspace_id, id }) => [String(workspace_id), String(id)] as const);
-      for (const [workspaceId, some] of Map.groupBy(found, ([workspace]) => workspace)) {
-        signal?.throwIfAborted();
-        // Reading a large table takes long, so this asks for the lease once more.
-        await turn(async () => {});
-        await work.fill({ workspaceId, ...task, ids: some.map(([, id]) => id) }, model);
-      }
-      last = found.at(-1);
-      isEnd = found.length < mostAtOnce;
-    }
-  };
+  return walkPages(
+    engine,
+    {
+      ...{ from: quoted(engine, table), workspace: "workspace_id", id: "id" },
+      where: { text: `${quoted(engine, column)} IS NULL` },
+    },
+    ({ workspaceId, ids }) => work.fill({ workspaceId, ...task, ids }, model),
+  );
 }

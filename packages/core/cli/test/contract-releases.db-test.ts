@@ -99,3 +99,35 @@ test("(S) --try shows what is open and changes nothing, and what this version ca
   await add(4, "Ada"); // Without a code: nothing was bound.
   assert.equal((await rows()).length, 4);
 });
+
+test("(S) what an older release gave out twice stops the migration that forbids it, and nobody is named", async (t) => {
+  const host = { id: "fld_host", name: "host", type: "relation", target: "customer", onDelete: "unlink" };
+  const takes = [{ id: "tak_host", thing: "host" }];
+  const { made, statement, age, contract, target } = await appWithReleases(t, [host], { takes });
+  const [, added = "", strict = ""] = made;
+  const company = "019b0000-0000-7000-8000-0000000000aa";
+  const idOf = (number: number) => `019b0000-0000-7000-8000-00000000000${number}`;
+  for (const [number, guestOf] of [[1], [2, 1], [3, 1]] as const) {
+    const values = `'${company}', '${idOf(number)}'`;
+    await statement(
+      `INSERT INTO sys_record (workspace_id, id, collection, state) VALUES (${values}, 'app.col_customer', 'live')`,
+    );
+    await statement(
+      `INSERT INTO customer (workspace_id, id, version, edit_version, created_at, updated_at, name, host_id) VALUES
+        (${values}, 1, 1, '2026-01-01', '2026-01-01', '${secret}', ${guestOf ? `'${idOf(guestOf)}'` : "NULL"})`,
+    );
+  }
+  await age(added, 25);
+  await age(strict, 25);
+  const { stdout: tried } = await contract(["--try"]);
+  assert.match(tried, /customer\.tak_host never gives out more than there is/u);
+  const some = await contract([`--target=${target}`]);
+  assert.equal(some.status, 0, some.stdout);
+  assert.match(some.stdout, /^Finished:\n.*step-0[\s\S]*Not now, migration\.given_out_twice: .*: 2 records /u);
+  assert.ok(![secret, company, idOf(1)].some((one) => some.stdout.includes(one)), some.stdout);
+
+  await statement(`UPDATE customer SET host_id = NULL WHERE id = '${idOf(3)}'`);
+  const done = await contract([`--target=${target}`]);
+  assert.equal(first(done), "Finished:");
+  assert.deepEqual(await statement("SELECT record, thing FROM sys_taken"), [{ record: idOf(2), thing: idOf(1) }]);
+});

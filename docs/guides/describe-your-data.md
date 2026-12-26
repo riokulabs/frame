@@ -14,7 +14,6 @@ Everything on this page works today. A test follows it from top to bottom, so it
 - **Fields of the types `number` and `file`.** An app that runs cannot create a record in a collection with a `number`. The type `file` is refused by the check.
 - **A field cannot point to several records.** Until it can, a book with two authors needs a third collection, `authorship`, with a relation to `book` and one to `author`: one record for each author of a book.
 - **A field that you add or make `unique` later.** `migrate plan` refuses it with "not possible yet" ([issue 269](https://github.com/riokulabs/frame/issues/269)). In a new collection it works.
-- **`takes`,** for a collection whose records each take something, such as a room. The check refuses it with "not possible yet".
 - **The framework cannot be installed, and has no license.** [A first app with plugins](./first-app.md) says what that means.
 
 **Where to import from:** the packages have names for the time being, such as `@unpublished/runtime`. The [RFCs](../rfcs/README.md) write `@scope/sdk` in their examples: that is `@unpublished/sdk`. The code of
