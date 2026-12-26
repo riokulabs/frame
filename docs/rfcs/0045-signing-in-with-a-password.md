@@ -286,7 +286,7 @@ The codes with `auth.` give 401 or 403 by RFC 36 rule 35. `access.denied` comes 
 
 ## Not yet
 
-**Before the first release:** a changed address, the list of one's sign-ins, closing them for somebody else, several realms and profiles, a second proof, passkeys, the first person and invitations (S-059), 15 minutes without the database, the second provider (IDN-15), and removing links and sign-ins that have ended.
+**Before the first release:** a changed address, closing sign-ins for somebody else, several realms and profiles, a second proof, passkeys, the first person and invitations (S-059), 15 minutes without the database, and the second provider (IDN-15).
 
 These add kinds to `sys_link`, columns to `sys_sign_in` and functions to `AuthProvider`. They change no rule here but 1, 6 and 25, and with several realms 44: then it has to say people of which realm become members.
 
@@ -357,3 +357,4 @@ On both databases, with a function in place of the mail:
 - 2026-12-26, by RFC 38 rule 28, rule 50: whom the operator names while sign-up is closed.
 - 2026-12-26, by RFC 66, rules 27 and 49: the fresh proof, and an account that is made by an invitation.
 - 2026-12-26, by RFC 66, rules 44 and 50: `core.signUpRole` counts only while everybody may sign up. Otherwise whoever may invite could give this role without holding it.
+- 2026-12-26, by [RFC 69](./0069-ones-own-sign-ins.md): the list of one's sign-ins, closing them, a new password while signed in, and removing what has ended. "Not yet".
