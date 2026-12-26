@@ -4,7 +4,7 @@ import type { TestContext } from "node:test";
 import { makeAccess } from "@unpublished/access";
 import { allow, type CatalogAction, defineRole } from "@unpublished/contracts";
 import { keyOf, openDatabase, type Session, tablesOf } from "@unpublished/database";
-import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
+import type { Collection, Model } from "@unpublished/schema";
 import { remove } from "../../../src/delete/delete.ts";
 import { collect, writeHistory } from "../../../src/history/history.ts";
 import { finalsOf } from "../../../src/save/finals.ts";
@@ -17,40 +17,6 @@ import { rowsIn } from "../../save/support/everything.ts";
 import { databaseFor, engine } from "../../support/database.ts";
 
 export const later = "2026-12-24T08:00:00.000Z";
-const app = (id: string) => ({ owner: "app", id });
-/** That of a plugin has the name of the plugin before its own. */
-const refOf = (name: string) => {
-  const [owner = "", own] = name.split(".");
-  return own === undefined ? app(`col_${owner}`) : { owner, id: `col_${own}` };
-};
-const base = (name: string) => ({ ...app(`fld_${name}`), name, unique: false });
-export const text = (name: string): Field => ({ ...base(name), type: "string", max: 20, required: false });
-export const link = (name: string, target: string, onDelete: "restrict" | "unlink" | "cascade", required = false) =>
-  ({ ...base(name), type: "relation", target: app(`col_${target}`), global: false, onDelete, required }) as Field;
-/** One of the states locks a record. */
-export const state = (name: string): Field => ({
-  ...{ ...app(`fld_${name}`), name, type: "state", initial: app("st_open"), transitions: [] },
-  states: [
-    { id: "st_open", name: "open", category: "new", effects: [] },
-    { id: "st_shut", name: "shut", category: "done", effects: ["locked"] },
-  ],
-});
-
-/** By the name of the collection. The ones that nobody can change are append-only. */
-export function modelOf(all: Readonly<Record<string, readonly Field[]>>, fixed: readonly string[] = []): Model {
-  const collections = Object.entries(all).map(
-    ([name, fields]): Collection => ({
-      ...{ ...refOf(name), name, plural: `${name}s`, scope: "workspace", extendable: true, fields, indexes: [] },
-      mode: fixed.includes(name) ? "append-only" : "normal",
-      pointedAtBy: Object.entries(all).flatMap(([from, others]) =>
-        others
-          .filter((field) => field.type === "relation" && field.target.id === `col_${name}`)
-          .map(({ id }) => ({ collection: refOf(from), field: app(id) })),
-      ),
-    }),
-  );
-  return { format: 1, hash: `sha256:${"0".repeat(64)}`, collections, core: [coreMember] };
-}
 
 export const deletes = (collection: string): CatalogAction => ({
   ...{ name: `${collection}.delete`, owner: "app", source: "collection", version: 1, summary: "Deletes one" },
@@ -131,6 +97,7 @@ export async function deletingFor(t: TestContext, model: Model, newer: Model = m
     /** The same records over other connections: nobody asks one database from inside its own transaction. */
     others: database,
     tables,
+    allTables: all,
     /** Each in its first version. */
     add: (workspace: string, records: readonly Given[]) =>
       database.transaction(workspace, async (session) => {

@@ -1,5 +1,6 @@
 // Brings a deleted record back, with what the same deletion took along and the links that are still free.
 import { decide } from "@unpublished/access";
+import type { Collection } from "@unpublished/schema";
 import { checkReach, checkRestrictions } from "../delete/delete.ts";
 import { DataError, notFound } from "../error.ts";
 import {
@@ -15,8 +16,9 @@ import {
   rightBy,
   tableIn,
 } from "../save/save.ts";
-import { collectionOf, lastRecord, refuseUnknown, shownInTrash, treeOf } from "./from-trash.ts";
+import { collectionOf, lastRecord, readTrashed, refuseUnknown, shownInTrash, treeOf } from "./from-trash.ts";
 import { linkAgain } from "./link-again.ts";
+import { completed, type KnownFields, knownFields } from "./other-release.ts";
 import { checkEmptied, clearTrash, fitted, writeBack } from "./write-back.ts";
 
 export { shownInTrash } from "./from-trash.ts";
@@ -39,7 +41,9 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
     throw notFound();
   }
   const question = { rule, declared, reading: "new record", after: "no change", fields: [] } as const;
-  const last = await loadedWithLinks(restoring, bearers, lastRecord(collection, row), rule);
+  const known = knownIn(restoring);
+  const own = known(collection);
+  const last = await loadedWithLinks(restoring, bearers, lastRecord(own, row, readTrashed(own, row)), rule);
   const before = decide({ ...question, record: last });
   if (!before.ok) {
     throw refusalOf(before, []);
@@ -47,15 +51,22 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
   checkReach(restoring, about, "restore");
   const tree = await treeOf(session, row);
   const records = tree.map((one) => {
-    const own = one.id === id ? collection : collectionOf(restoring, one);
-    refuseUnknown(own, one);
-    return { row: one, record: lastRecord(own, one) };
+    const fields = known(one.id === id ? collection : collectionOf(restoring, one));
+    const values = readTrashed(fields, one);
+    refuseUnknown(fields.collection, values);
+    return { row: one, fields, values, record: lastRecord(fields, one, values) };
   });
   await session.lock(
     "sys_record",
     tree.map((one) => one.id),
   );
-  const back = await fitted(restoring, records);
+  const back = await fitted(
+    restoring,
+    records.map(({ row: one, fields, values, record }) => {
+      const { filled, given } = completed(fields, values);
+      return { row: one, record: { ...record, filled }, hidden: values.ofHidden, given };
+    }),
+  );
   await checkEmptied(
     restoring,
     about,
@@ -78,11 +89,14 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
     throw after === undefined ? new DataError("access.denied", "You may not do this.") : refusalOf(after, []);
   }
   finals.changed({ collection, id, rule });
-  for (const { record, emptied } of back) {
+  for (const { record, emptied, given } of back) {
     history.add({
       ...{ collection: record.collection, id: record.id, kind: "restore", part: part.place },
       version: versionOf(record),
-      fields: emptied.map(({ field, value }) => ({ field, old: value, now: null })),
+      fields: [
+        ...emptied.map(({ field, value }) => ({ field, old: value, now: null })),
+        ...given.map(({ field, value }) => ({ field, old: null, now: value })),
+      ],
     });
   }
   linked.forEach(({ change }) => {
@@ -91,6 +105,16 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
   return {
     ...{ version: row.version + 1, back: back.map(({ record }) => record) },
     linked: linked.map(({ collection: from, change }) => ({ collection: from, id: change.id })),
+  };
+}
+
+/** A tree can have many records of one collection, and the migrations say the same of each. */
+function knownIn(restoring: Restoring): (collection: Collection) => KnownFields {
+  const found = new Map<Collection, KnownFields>();
+  return (collection) => {
+    const known = found.get(collection) ?? knownFields(restoring, collection);
+    found.set(collection, known);
+    return known;
   };
 }
 

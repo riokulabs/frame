@@ -55,6 +55,7 @@ export {
   type Past,
   planMigration,
   readHistory,
+  storedCollections,
   storedNames,
 } from "./plan/plan.ts";
 export {

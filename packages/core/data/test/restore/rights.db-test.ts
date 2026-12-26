@@ -5,7 +5,8 @@ import type { Principal } from "@unpublished/access";
 import { allow, defineRestriction, defineRole } from "@unpublished/contracts";
 import { DataError } from "../../src/error.ts";
 import { actingFor } from "../delete/support/acting.ts";
-import { later, link, modelOf, state, text } from "../delete/support/deleting.ts";
+import { later } from "../delete/support/deleting.ts";
+import { link, modelOf, state, text } from "../delete/support/models.ts";
 import { acme, anaId, birch, idOf, member } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 

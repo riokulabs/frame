@@ -43,7 +43,7 @@ import {
   type WhyNotSigned,
 } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
-import { tablesFor } from "../open/open.ts";
+import { pastFor, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { Companies } from "./companies.ts";
 import { countedAs } from "./counted-caller.ts";
@@ -181,6 +181,7 @@ function recordsOn(app: PreparedApp, { database, clock, markKeys }: ServedDataba
     tables: tablesFor(app, database.engine),
     access: app,
     catalog: actions.catalog,
+    past: pastFor(app, database.engine),
     markKeys,
     now: () => clock.now(),
   };

@@ -8,7 +8,7 @@ import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
 import { DatabaseError, newIdAt } from "@unpublished/database";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedFor, forEdges } from "../api/api.ts";
-import { type AppParts, type AppReport, type OpenOptions, partsOn, tablesFor } from "../open/open.ts";
+import { type AppParts, type AppReport, type OpenOptions, partsOn, pastFor, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { AppClock, ServedDatabase } from "./open.ts";
 import { inOwnContext, nameRequest, perRequest } from "./request-context.ts";
@@ -67,11 +67,12 @@ export function edgesOf(
   const now = () => clock.now();
   const { principalsOf } = roleStore;
   const tables = tablesFor(app, app.database.engine);
+  const past = pastFor(app, app.database.engine);
   const parts = partsOn(database, app, tables, {
-    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now },
+    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now, past },
     newIds: newIds ?? (() => () => newIdAt(now())),
   });
-  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now, markKeys };
+  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now, markKeys, past };
   const reading = perRequest((signal) => {
     const request = databaseForRequest(database, signal);
     return { ...request, store: makeRecordStore(request.database, ofRecords) };

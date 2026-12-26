@@ -15,6 +15,8 @@ export {
   type Restoring,
 } from "./apply.ts";
 export { savesOf } from "./begin.ts";
+export { columnsOf } from "./columns.ts";
+export { asSaved } from "./content.ts";
 export { restrictedIn } from "./current.ts";
 export { mostEvents } from "./events.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
@@ -23,7 +25,7 @@ export { isReadable, loadedWithLinks } from "./links.ts";
 export { loadedFor } from "./loaded.ts";
 export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
-export { collectionIn, isId, tableIn } from "./places.ts";
+export { collectionIn, isId, type StoredPast, tableIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
 export { answersIn, claimKey, saveAnswer } from "./request-key.ts";
 export { hasCondition, type NextRecord, refusalOf, rightBy } from "./rights.ts";
