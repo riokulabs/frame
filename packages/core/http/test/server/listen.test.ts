@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { type AddressInfo, connect, createServer, Server } from "node:net";
+import { platform } from "node:os";
 import { type TestContext, test } from "node:test";
 import { type ListenOptions, listen } from "../../src/server/server.ts";
 import { freePort, send } from "../support/connection.ts";
@@ -171,6 +173,24 @@ test("RFC 36 rule 9: lines that come too late are refused, also if one more alwa
   socket.destroy();
   assert.equal(String(answer), late);
   assert.deepEqual(paths, []);
+});
+
+test("1,000 new connections wait while the app has no time to take them", {
+  ...inTime,
+  skip: platform() !== "linux",
+}, async (t) => {
+  const { port } = await listening(t);
+  // This process stands still until the other one has ended, so nobody takes a connection.
+  const connected = execFileSync(process.execPath, [
+    "--eval",
+    `let connected = 0;
+    const end = () => { console.log(connected); process.exit(); };
+    for (let n = 0; n < 1000; n += 1) {
+      require("node:net").connect(${port}, "127.0.0.1", () => { connected += 1; if (connected === 1000) end(); });
+    }
+    setTimeout(end, 3000);`,
+  ]);
+  assert.equal(Number(connected), 1_000);
 });
 
 test("RFC 36 rules 4, 8 and 9: the limits", async (t) => {

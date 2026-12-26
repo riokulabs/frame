@@ -4,7 +4,7 @@ import type { Asker } from "@unpublished/access";
 import type { Runner } from "@unpublished/actions";
 import type { Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
-import { makeTokenStore, TokenKeyRing } from "@unpublished/data";
+import { makeTokenStore, TokenKeyRing, type TokenStore } from "@unpublished/data";
 import { type Database, jobStoreOf, keyOf, newIdAt, openDatabase, tokenKeysOf } from "@unpublished/database";
 import { runDueJobs, type UnfinishedJob } from "@unpublished/jobs";
 import { routeKind, signedHeaders } from "@unpublished/routes";
@@ -75,11 +75,17 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
   try {
     const failed = (name: string, error: ShownError) => options.report({ action: `The singleton ${name}`, error });
     const services = servicesOf(app, { outsideRequests, failed }, options.fakes);
+    // Nothing renews the keys beside the requests, so they are read again by themselves when they are old.
+    const tokenKeys = new TokenKeyRing(
+      (isFirst) => tokenKeysOf(database, isFirst),
+      () => {},
+    );
+    const tokens = makeTokenStore(database, tokenKeys);
     const parts = partsOn(database, app, tables, {
-      ...{ ...options, services, past },
+      ...{ ...options, services, past, tokens },
       ...(options.now && { jobsNow: options.now }),
     });
-    return closing({ ...parts, services }, database, app, options);
+    return closing({ ...parts, services, tokens, tokenKeys }, database, app, options);
   } catch (error) {
     await database.close();
     throw error;
@@ -88,13 +94,13 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
 
 /** A request asks the database several times, so the database has to stay open until the request ends. */
 function closing(
-  { runner, data, finder, services }: AppParts & { readonly services: RunningServices },
+  { runner, data, finder, ...rest }: AppParts & ForAddresses,
   database: Database,
   app: PreparedApp,
   options: OpenOptions,
 ): OpenApp {
   const { now, newIds, principalsOf } = options;
-  const addresses = addressesOf(app, database, services, options);
+  const addresses = addressesOf(app, database, rest, options);
   const running = new Set<Promise<unknown>>();
   let closed: Promise<void> | undefined;
   async function run<T>(begin: () => Promise<T>): Promise<T> {
@@ -109,7 +115,7 @@ function closing(
   async function closeAll(): Promise<void> {
     await Promise.allSettled(running);
     await addresses.close();
-    const problems = await services.close(new AbortController().signal).finally(() => database.close());
+    const problems = await rest.services.close(new AbortController().signal).finally(() => database.close());
     if (problems.length > 0) {
       throw new Error(problems.map(({ message }) => message).join("\n"));
     }
@@ -156,6 +162,11 @@ interface SignedIn {
   readonly member: string;
   readonly workspaceId: string;
 }
+interface ForAddresses {
+  readonly services: RunningServices;
+  readonly tokens: TokenStore;
+  readonly tokenKeys: TokenKeyRing;
+}
 interface Addresses extends Pick<OpenApp, "fetch" | "settle"> {
   signIn(who: SignedIn): void;
   close(): Promise<void>;
@@ -168,18 +179,17 @@ interface Addresses extends Pick<OpenApp, "fetch" | "settle"> {
  * Who asks stands only in the memory of this function. A running app never comes here, so there the same request is one
  * with a token that nobody knows.
  */
-function addressesOf(app: PreparedApp, database: Database, services: RunningServices, options: OpenOptions): Addresses {
+function addressesOf(
+  app: PreparedApp,
+  database: Database,
+  { services, tokens, tokenKeys }: ForAddresses,
+  options: OpenOptions,
+): Addresses {
   const { now = () => new Date(), newIds, markKeys = [] } = options;
   const signIns = new Map<string, SignedIn>();
   const secrets = new Map<string, string>(); // By the ID of the member.
   const servers = new Map<string, AppServer>();
   const clock: AppClock = { isRight: true, now, ready: () => undefined };
-  // One for all servers. Nothing renews it beside the requests, so it reads again by itself when it is old.
-  const tokenKeys = new TokenKeyRing(
-    (isFirst) => tokenKeysOf(database, isFirst),
-    () => {},
-  );
-  const tokens = makeTokenStore(database, tokenKeys);
   let started: Promise<void> | undefined;
   let latest = Number.NEGATIVE_INFINITY;
   /** Where the clock is set back, no place becomes free. */
@@ -201,7 +211,9 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
       ...(newIds && { newIds }),
       whoAsks: (others) => async (credentials) => {
         const found = credentials.bearer === undefined ? undefined : signIns.get(credentials.bearer);
-        return found?.workspaceId === workspaceId ? { kind: "user", user: found.user } : others(credentials);
+        return found?.workspaceId === workspaceId
+          ? { kind: "user", user: found.user, proven: options.membersJustSignedIn === true }
+          : others(credentials);
       },
     });
     made.server.running();
@@ -272,6 +284,6 @@ function reporterFor({ report }: OpenOptions): ServerReporter {
   return {
     failure: (names, error, known) => tell(names, error, "", known),
     notAwaited: ({ error, request: _, refusal: __, ...names }) => tell(names, error, " did not wait for a promise. It"),
-    ...{ runsOn() {}, mail() {}, unknownProxy() {}, unknownSender() {}, warnings() {} },
+    ...{ requestsBrokenOff() {}, runsOn() {}, mail() {}, unknownProxy() {}, unknownSender() {}, warnings() {} },
   };
 }

@@ -29,12 +29,12 @@ export const notInPerson = (
 
 const needProof = new Set(["core.role.give", "core.token.create", "core.token.replace"]);
 
-/** Rule 13, and RFC 39 rule 29, after the right. No request can bring a proof yet, so only the command line can do it. */
+/** Rule 13, and RFC 39 rule 29, after the right. The command line needs none: it has the password of the database. */
 export const notProven = (
   { name }: CatalogAction,
-  { cause }: Pick<ActionRequest, "cause">,
+  { cause, proven }: Pick<ActionRequest, "cause" | "proven">,
 ): ActionFailure | undefined =>
-  needProof.has(name) && cause !== "command" ? failure("auth.step_up_required") : undefined;
+  needProof.has(name) && cause !== "command" && proven !== true ? failure("auth.step_up_required") : undefined;
 
 /** Rule 2. A role that is gone can still be taken. */
 export const noSuchRole = (

@@ -29,6 +29,11 @@ export interface ActionRequest {
   readonly asker: Asker;
   /** Only the runner writes it: the ID of the secret with which a token asks. */
   readonly secret?: string;
+  /**
+   * Whoever asks has just signed in. Absent: no. It belongs to this request alone: it is in no job, history or repeat key,
+   * and no code of an app or a plugin gets it.
+   */
+  readonly proven?: boolean;
   readonly action: string;
   readonly input: unknown;
   readonly key?: string;
