@@ -26,6 +26,8 @@ export interface About {
   readonly action?: string;
   /** The ID of a hook of this action. */
   readonly hook?: string;
+  /** By the name of the action, how many requests began it. */
+  readonly actions?: Readonly<Record<string, number>>;
   readonly job?: string;
   /** A field in the input of this job, such as the one that names a record which is hidden from whoever asked. */
   readonly field?: string;
@@ -124,6 +126,7 @@ function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>
       caller: fitting(about.caller, caller),
       action: known(about.action, names.action),
       hook: known(about.hook, names.hook ?? new Set()),
+      actions: knownCounts(about.actions, names.action),
       job: known(about.job, names.job),
       field: known(about.field, names.field ?? new Set()),
       plugin: known(about.plugin, names.plugin),
@@ -212,6 +215,12 @@ const fitting = (text: string | undefined, form: RegExp) =>
   typeof text === "string" && form.test(text) ? text : undefined;
 const known = (name: string | undefined, all: ReadonlySet<string>) =>
   name !== undefined && all.has(name) ? name : undefined;
+
+/** Nothing if no name of it is known. */
+function knownCounts(given: Readonly<Record<string, number>> = {}, all: ReadonlySet<string>) {
+  const counts = Object.entries(given).filter(([name, count]) => all.has(name) && Number.isSafeInteger(count));
+  return counts.length === 0 ? undefined : Object.fromEntries(counts);
+}
 
 /** Takes only what is stated and fits its type, and counts the rest. None of the code in `given` runs. */
 function checked(types: ToldEvent["values"] = {}, given: unknown = {}) {

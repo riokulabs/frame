@@ -189,6 +189,9 @@ export const answered = route("POST /held/answered", { ...open, query: { page: i
   );
   assert.equal(status, 0, stderr);
   assert.deepEqual(reports, [cases.map(([line, expected]) => [line, ...expected])]);
+  // Once for all of them, and without an address.
+  assert.equal(stderr.match(/8 requests had no more time and were broken off\./gu)?.length, 1, stderr);
+  assert.doesNotMatch(stderr, /\/held|\/runs|\/early/u);
 });
 
 test("an open route answers as often as its limit says, and HEAD counts with GET", async () => {

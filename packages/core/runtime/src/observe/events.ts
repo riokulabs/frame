@@ -43,6 +43,11 @@ export const events = {
   "job.failed_try": { level: "warn", values: { id: "id", try: "integer" } },
   /** A job has failed for good. */
   "job.failed": { level: "error", values: { id: "id", try: "integer" } },
+  /**
+   * So many requests took more than their time, or still ran when the time of a stop was over. `actions` of the entry says how many
+   * of them had begun which action, so it may have saved something.
+   */
+  "server.broken_off": { level: "warn", values: { requests: "integer" } },
   /** So many jobs of this name still ran when the time of a stop was over. They run again in another process. */
   "job.broken_off": { level: "warn", values: { jobs: "integer" } },
   /** A job waits whose name this release does not have. Once for each name, which is no name that the log knows. */

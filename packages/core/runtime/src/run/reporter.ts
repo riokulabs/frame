@@ -48,6 +48,12 @@ export interface FailedCode {
   readonly singleton?: string;
 }
 
+/** `actions`: in how many of these requests each action was begun that may have saved something. */
+export interface RequestsBrokenOff {
+  readonly requests: number;
+  readonly actions: Readonly<Record<string, number>>;
+}
+
 /** What the framework itself knows of an error. */
 export interface KnownCause {
   /** Follows the name of whose code it is, such as "asked for records". */
@@ -100,6 +106,8 @@ export interface Reporter extends JobReporter {
   mail(text: string): void;
   unknownProxy(): void;
   unknownSender(): void;
+  /** Requests that got no answer of their own: they took too long, or a stop had no more time for them. */
+  requestsBrokenOff(entry: RequestsBrokenOff): void;
   listening(server: HttpServer): void;
   running(server: HttpServer): void;
   /** Somebody may ask now. Called for each request that a program hands in. */
@@ -246,6 +254,17 @@ const unknownJobInWords = (name: string): string =>
     message: `The job ${safeText(name)} waits in the database, and this release has no job of that name. It waits for one that has.`,
     fix: "nothing, if a newer release runs beside this one. Otherwise bring the job back within 24 hours, or it has failed.",
   });
+/** Not that the app stopped: a request that takes more than 30 seconds is broken off at any time. */
+function requestsBrokenOffInWords({ requests, actions }: RequestsBrokenOff): string {
+  const begun = Object.entries(actions).map(([name, count]) => `${safeText(name)} (${count})`);
+  const saved = begun.length === 0 ? "" : ` Something may have been saved by: ${begun.join(", ")}.`;
+  return warningInWords({
+    code: "server.broken_off",
+    where: [],
+    message: `${requests === 1 ? "1 request had" : `${requests} requests had`} no more time and ${requests === 1 ? "was" : "were"} broken off.${saved}`,
+    fix: "nothing, if the app was stopping. Otherwise look at what takes so long, and let a job do it.",
+  });
+}
 const jobsBrokenOffInWords = (name: string, count: number): string =>
   warningInWords({
     code: "job.broken_off",
@@ -408,6 +427,14 @@ export class TerminalReporter implements Reporter {
 
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
     this.#errors.write(failureInWords(code, error, known));
+  }
+
+  requestsBrokenOff({ requests, actions }: RequestsBrokenOff): void {
+    if (this.#log === undefined) {
+      this.#errors.write(requestsBrokenOffInWords({ requests, actions }));
+    } else {
+      this.#log.add("server.broken_off", { actions, values: { requests } });
+    }
   }
 
   runsOn(whose: RunsOn): void {
@@ -675,6 +702,15 @@ export class ProgramReporter implements Reporter {
       const { job, field } = known ?? {};
       const about = { ...(job !== undefined && { job }), ...(field !== undefined && { field }) };
       this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, ...about, error });
+    }
+  }
+
+  requestsBrokenOff({ requests, actions }: RequestsBrokenOff): void {
+    if (this.#writesText) {
+      this.#errors.write(requestsBrokenOffInWords({ requests, actions }));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("server.broken_off", { actions, values: { requests } });
     }
   }
 
