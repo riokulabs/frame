@@ -45,4 +45,5 @@ export {
   runningInWords,
   type UnfinishedJob,
 } from "./run/run.ts";
+export { type AskedProcess, askProcesses } from "./state/state.ts";
 export { writeTypes } from "./write-types.ts";

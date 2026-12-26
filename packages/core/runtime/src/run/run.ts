@@ -67,6 +67,7 @@ export async function runFor(
   const life = new AppLife(appFolder, {
     reporterFor: (prepared) => new TerminalReporter(prepared, { fixOf, events }),
     listensFirst: follows === undefined,
+    tellsState: true,
     ...{ whoAsks, follows },
   });
 

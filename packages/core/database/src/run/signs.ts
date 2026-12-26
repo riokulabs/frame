@@ -35,6 +35,8 @@ export interface SignsOfLife {
    * process that it is gone, because in an outage of the database nobody gives a sign.
    */
   readonly steadyMs: number;
+  /** When the last sign went out, or the first `announce`, by `performance.now()`. The next one comes 15 seconds later. */
+  readonly lastAt: number;
   /** Waits for the sign that is on its way, so that none comes after `withdraw`. */
   stop(): Promise<void>;
 }
@@ -85,6 +87,7 @@ class Signs implements SignsOfLife {
   readonly #options: SignOptions;
   readonly #limits: SignLimits;
   readonly #timer: NodeJS.Timeout;
+  lastAt = performance.now();
   #sinceSign = new Elapsed();
   /** The first and the last sign without a gap between them, by a counter that nobody can set. */
   #steady = { from: performance.now(), to: performance.now() };
@@ -103,6 +106,7 @@ class Signs implements SignsOfLife {
     this.#options = options;
     this.#limits = limits;
     this.#timer = setInterval(() => {
+      this.lastAt = performance.now();
       this.#sign().catch(() => {}); // `onFailure` has it.
     }, limits.everyMs).unref();
   }

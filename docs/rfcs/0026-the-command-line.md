@@ -66,6 +66,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
    | `workspace create <name>`                         | Makes a workspace, in an app with many                          | RFC 35 rule 18    |
    | `jobs [--schedules] --name --workspace`           | What has failed, or the work at fixed times                     | RFC 43 rule 97    |
    | `jobs retry <id>`, `jobs retry --name`            | Starts failed jobs again                                        | RFC 43 rule 98    |
+   | `state`                                           | Says whether all is well with the app that runs here            | RFC 30 rule 46    |
    | `env create`                                      | Writes the files with passwords for an app that somebody cloned | Rules 53 to 56    |
    | `member add --name --roles --address --workspace` | Makes a member with roles                                       | RFC 38 rule 25    |
    | `key new tokens --old-ends --target`              | Makes a new key for the seals of tokens                         | RFC 63            |
@@ -340,3 +341,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-26, by RFC 38, rule 38: `member add` in production, and `cli.sign_up_first`.
 - 2026-12-26, by RFC 43, rule 2: `jobs` and `jobs retry`.
 - 2026-12-26, rule 31, from building `migrate contract`: what `--try` shows, and when nobody is asked.
+- 2026-12-26, by RFC 30, rule 2: `state`.
