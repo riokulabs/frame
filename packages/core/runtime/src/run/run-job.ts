@@ -2,7 +2,7 @@
 import type { Asker } from "@unpublished/access";
 import { jobHasRole, jobInputChecker } from "@unpublished/actions";
 import { type AppServices, type Rounds, roundingBy } from "@unpublished/contracts";
-import type { BearersIn } from "@unpublished/data";
+import { type BearersIn, secretCounts } from "@unpublished/data";
 import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
 import { type LinkSettings, linksFor } from "@unpublished/http";
 import { type FailedTry, JobEnded, Worker } from "@unpublished/jobs";
@@ -73,7 +73,7 @@ function runJobWith(app: PreparedApp, open: ServedDatabase, { services, links }:
     const role = jobHasRole(known) ? (known.runsAs ?? `${owner}.system`) : undefined;
     const own = records();
     const asker = role === undefined ? personIn(taken) : undefined;
-    const bearers = asker === undefined ? ofRole(role) : ofActive(own.bearersOf(asker));
+    const bearers = asker === undefined ? ofRole(role) : ofAsker(own.bearersOf, asker, taken.secret);
     // Before any code of the job runs. Without a connection, this is no try yet.
     await own.database.read(workspaceId, bearers);
     const checked = checkInput(name, taken.input);
@@ -130,16 +130,25 @@ const ofRole =
   (role = ""): BearersIn =>
   async () => [{ kind: "system", roles: [role] }];
 
-/** In each transaction anew: whoever was suspended meanwhile reads nothing more. */
-const ofActive =
-  (bearersOf: BearersIn): BearersIn =>
-  async (session) => {
-    const found = await bearersOf(session);
+/**
+ * In each transaction anew: whoever was suspended meanwhile reads nothing more, and neither does a job whose token was
+ * stopped or has ended, or whose secret has. The other secret of the token did not begin it, so it does not help.
+ */
+function ofAsker(bearersOf: (asker: Asker) => BearersIn, asker: Asker, secret: string | undefined): BearersIn {
+  const person = bearersOf(asker.kind === "token" ? { kind: "member", member: asker.member } : asker);
+  return async (session) => {
+    const found = await person(session);
     if (found.length === 0) {
       throw new JobEnded("auth.principal_inactive", "Whoever caused this job is not active any more.");
     }
+    const counts =
+      asker.kind !== "token" || (secret !== undefined && (await secretCounts(session, asker.token, secret)));
+    if (!counts) {
+      throw new JobEnded("auth.token_ended", "The token that caused this job was stopped, or it has ended.");
+    }
     return found;
   };
+}
 
 /**
  * No request came by an address, so each link has the common one, with the name of the company. If nobody can say the name now,

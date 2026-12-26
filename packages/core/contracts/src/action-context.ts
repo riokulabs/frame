@@ -26,7 +26,8 @@ export interface ActionContext<Names extends string = never> extends RoundingCod
    * Without it, the job is due at once. If the action fails, there is no job.
    *
    * A job with a role of its own, and one of a plugin, gets only IDs of records that whoever asks may read. They are looked
-   * up at the end of the action, which otherwise fails with `data.not_found`.
+   * up at the end of the action, which otherwise fails with `data.not_found`. That holds only for a field with `id()`:
+   * nobody looks at a plain text, so with it whoever sends the text could have any record read.
    */
   later<const I extends Shapes>(
     job: JobDefinition<I>,

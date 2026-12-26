@@ -8,6 +8,11 @@ export type Asker =
       readonly token: string;
       readonly member: string;
       readonly scope: "everything" | "read";
+      /**
+       * The ID of the secret that began this request, for its jobs. The runner takes it off first: a repeat key and the
+       * history are about the token, whichever of its secrets came.
+       */
+      readonly secret?: string;
     }
   /** `agents` goes from the first to the one that asks. */
   | { readonly kind: "agent"; readonly agents: readonly string[]; readonly member: string }

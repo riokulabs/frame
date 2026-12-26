@@ -35,7 +35,11 @@ export async function whoAsks(database: Database, keys: TokenKeys, text: string)
     return { code: "auth.token_ended" };
   }
   const { token, member } = found;
-  return { kind: "token", asker: { kind: "token", token, member, scope: scopeOf(found) }, workspaceId };
+  return {
+    kind: "token",
+    asker: { kind: "token", token, member, scope: scopeOf(found), secret: secret.id },
+    workspaceId,
+  };
 }
 
 const cannotSay: ReadonlySet<string> = new Set([

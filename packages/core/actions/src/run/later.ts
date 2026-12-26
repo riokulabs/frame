@@ -68,7 +68,9 @@ export function jobFinder(jobs: JobInputs): FindJob {
 interface ToLookUp {
   readonly record: NamedRecord;
   readonly job: string;
+  /** The field, and where in it, such as "devices[1]". */
   readonly place: string;
+  readonly field: string;
   readonly by: Author;
 }
 /** Whose code it is that calls `later`. */
@@ -83,6 +85,8 @@ export interface Enqueued {
 
 interface Enqueuing {
   readonly asker: Asker;
+  /** The ID of the secret with which a token asks. The job ends with it. */
+  readonly secret: string | undefined;
   /** The person who asks, with the roles of now, or the role of a route in which nobody is signed in. */
   readonly asking: readonly Principal[];
   /** The number of the request. */
@@ -92,7 +96,7 @@ interface Enqueuing {
 /** For one try. The next one begins with an empty list, so a job is never there twice. */
 export function enqueuedBy(
   { checkJob, findJob }: { readonly checkJob: Actions["checkInput"]; readonly findJob: FindJob },
-  { asker, asking, request }: Enqueuing,
+  { asker, asking, secret, request }: Enqueuing,
 ): Enqueued {
   const jobs: NewJob[] = [];
   const named: ToLookUp[] = [];
@@ -102,12 +106,11 @@ export function enqueuedBy(
     later(by, definition, given, options) {
       const known = knownFor(by, findJob, definition);
       const job = safeValue(known.name);
-      // The row would have to say which secret of the token began this, so that the job ends with it.
-      if ("token" in asker) {
-        throw new Error("The framework cannot do this yet: ctx.later in a request with a token.");
+      if (asker.kind === "token" && secret === undefined) {
+        throw new TypeError("Nobody said which secret of the token asks, so the job could not end with it.");
       }
       // The role of a route is no person, and it is not handed on.
-      if (asker.kind !== "member" && !jobHasRole(known)) {
+      if (asker.kind !== "member" && asker.kind !== "token" && !jobHasRole(known)) {
         const text = `Nobody is signed in here, so the job ${job} runs for nobody. Give it runsAs.`;
         throw new NotEnqueued("job.needs_role", text);
       }
@@ -116,7 +119,7 @@ export function enqueuedBy(
       if (jobs.length === mostJobs) {
         throw new RangeError(`One action enqueues ${mostJobs} jobs at most, together with the actions that it calls.`);
       }
-      jobs.push({ name: known.name, input, after, asker, request });
+      jobs.push({ name: known.name, input, after, asker, ...(secret !== undefined && { secret }), request });
       if (jobHasRole(known)) {
         named.push(...recordsIn(by, known, values, asking));
       }
@@ -146,7 +149,7 @@ function recordsIn(by: Author, job: KnownJob, values: Checked["values"], asking:
   // that the app has opened to it as well.
   const readers = by.owner === "app" ? asking : bearersOf({ heldTo: `${by.owner}.system` }, asking);
   return readBy(names, job, readers).map((record, index) => ({
-    ...{ record, job: job.name, place: names[index]?.place ?? "", by },
+    ...{ record, job: job.name, place: names[index]?.place ?? "", field: names[index]?.field ?? "", by },
   }));
 }
 
@@ -190,10 +193,12 @@ export async function refuseHidden(
 }
 
 /** For the report. The caller hears nothing of it, because they did not send the input of the job. */
-function causeOfHidden({ by, job, place }: ToLookUp): NonNullable<ActionReport["known"]> {
+function causeOfHidden({ by, job, place, field }: ToLookUp): NonNullable<ActionReport["known"]> {
   const asRole = "or write asRole: true at this field, if the job may have the record all the same";
   return {
     what: `gave the job ${safeText(job)} a record in ${safeText(place)} that whoever asked may not read, or that is not there`,
+    job,
+    field,
     fix: `hand over only what they may read${by.owner === "app" ? `, ${asRole}` : ""}. Nothing was saved.`,
   };
 }

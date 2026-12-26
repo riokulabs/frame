@@ -53,6 +53,9 @@ export interface KnownCause {
   /** Follows the name of whose code it is, such as "asked for records". */
   readonly what: string;
   readonly fix: string;
+  /** The job that it is about and a field of its input, for the log. */
+  readonly job?: string;
+  readonly field?: string;
 }
 
 export interface NotAwaitedEntry extends FailedCode {
@@ -256,6 +259,7 @@ async function logOptionsFor({
     action: new Set(actions.catalog.map(({ name }) => name)),
     hook: new Set(hooks.map(({ hook }) => String((hook as { readonly id?: unknown }).id))),
     job: new Set(jobs.keys()),
+    field: new Set([...jobs.values()].flatMap(({ input }) => Object.keys(input))),
     role: new Set(roles),
     plugin: new Set(app.plugins.map(({ key }) => key)),
     route: new Set(
@@ -645,7 +649,9 @@ export class ProgramReporter implements Reporter {
       this.#errors.write(failureInWords(code, error, known));
     }
     if (this.#hasTarget) {
-      this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, error });
+      const { job, field } = known ?? {};
+      const about = { ...(job !== undefined && { job }), ...(field !== undefined && { field }) };
+      this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, ...about, error });
     }
   }
 

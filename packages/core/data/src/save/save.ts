@@ -87,6 +87,8 @@ export interface NewJob {
   readonly after: number;
   /** Whoever began the request, also if the action runs with a role of its own. */
   readonly asker: Asker;
+  /** The ID of the secret that began the request, if a token asks. */
+  readonly secret?: string;
   /** The number of the request. */
   readonly request: string;
 }

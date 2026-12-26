@@ -21,8 +21,8 @@ test(`${engine}: RFC 39 rule 1: the database takes every secret that is made, an
   const made = Array.from({ length: 1000 }, () => makeSecret(acme, key));
   await database.transaction(acme, (session) => addToken(session, { secrets: made.map((one) => ({ made: one })) }));
   const { whoAsks } = makeTokenStore(database, fixedKeys(key));
-  for (const { text } of made) {
-    const asker = { kind: "token", token, member: ana, scope: "everything" };
+  for (const { id: own, text } of made) {
+    const asker = { kind: "token", token, member: ana, scope: "everything", secret: own };
     assert.deepEqual(await whoAsks(text), { kind: "token", asker, workspaceId: acme });
   }
 });
@@ -83,7 +83,7 @@ async function desk(t: TestContext, { state = "active", more = 0 } = {}) {
 test(`${engine}: RFC 39 rules 12 to 15 and 35: a token is saved with an entry at its member, and works at once`, async (t) => {
   const { store, make, everything } = await desk(t);
   const { secret, id, version, endsAt } = await make();
-  const asker = { kind: "token", token: id, member: ana, scope: "read" };
+  const asker = { kind: "token", token: id, member: ana, scope: "read", secret: readSecret(secret, [key])?.id };
   assert.deepEqual(await store.whoAsks(secret), { kind: "token", asker, workspaceId: acme });
   const { sys_token, sys_token_secret, sys_member, changes } = provenIn(await everything());
   const saved = (sys_token as Record<string, unknown>[]).find((row) => row.id === id);

@@ -74,10 +74,21 @@ export async function readMark(keys: readonly MarkKey[], about: MarkFor, mark: s
   return { values, id };
 }
 
+/** A token is the same one with its new secret, so a program that got one goes on with its list. */
+function plainAsker(asker: Asker) {
+  if (asker.kind === "token") {
+    const { secret: _, ...token } = asker;
+    return token;
+  }
+  return "agents" in asker ? { ...asker, agents: [...asker.agents] } : { ...asker };
+}
+
 function boundTo({ workspaceId, asker, roles = [], question, order }: MarkFor): string {
   const { after, offset, limit, count, ...asked } = question;
-  const who = asker && "agents" in asker ? { ...asker, agents: [...asker.agents] } : asker && { ...asker };
-  const by = { asker: who ?? null, ...(roles.length > 0 && { roles: [...roles].sort() }) };
+  const by = {
+    asker: asker === undefined ? null : plainAsker(asker),
+    ...(roles.length > 0 && { roles: [...roles].sort() }),
+  };
   return plainForm({ workspaceId, ...by, question: asked, order });
 }
 
