@@ -111,19 +111,26 @@ export async function runAction(
   }
 }
 
+const tooSlow = failure("action.too_slow");
+
 /** Steps 5 to 11. */
 async function runOnce(
-  call: Omit<Ready, "values" | "names" | "brought" | "tokenKey" | "dueJobs">,
+  call: Omit<Ready, "values" | "names" | "brought" | "tokenKey" | "waits" | "dueJobs">,
   asking: readonly Principal[],
   checked: Input,
 ): Promise<ActionAnswer | Taken> {
   const { world, request, action } = call;
   const signal = AbortSignal.timeout(mostMs);
+  // It stays so from one try to the next, until the action has the thing: a try can end because it waited too long.
+  let isWaiting = false;
+  const waits = (is: boolean) => {
+    isWaiting = is;
+  };
   try {
     const prepared = await prepare(call, asking, checked, signal);
     // Here the request holds no connection: its reading has ended, and no transaction has begun.
     const tokenKey = await within(signal, () => tokenKeyBefore(world, action));
-    const ready = { ...call, ...prepared, tokenKey, dueJobs: { count: 0 } };
+    const ready = { ...call, ...prepared, tokenKey, waits, dueJobs: { count: 0 } };
     const oneTry = tries(ready, signal);
     const watched = (attempt: Attempt) => call.watch.attempt(action, (look) => oneTry(attempt, look));
     const answer = world.data.attempt(request.workspaceId, watched, signal);
@@ -138,10 +145,10 @@ async function runOnce(
     }
     return ended;
   } catch (error) {
-    if (signal.aborted && error === signal.reason) {
-      return failure("action.too_slow"); // `data` throws this reason too.
-    }
-    return error instanceof Ended ? error.answer : outside(world, action, error);
+    const isOver = signal.aborted && error === signal.reason; // `data` throws this reason too.
+    const answer = error instanceof Ended ? error.answer : isOver ? tooSlow : outside(world, action, error);
+    // The action is not slow: many want the same thing at once, and the next try may find it free or taken at once.
+    return isWaiting && answer.code === tooSlow.code ? failure("system.busy") : answer;
   }
 }
 
@@ -152,6 +159,8 @@ type Ready = Call & {
   readonly watch: Watch;
   readonly early: Beforehand;
   readonly tokenKey: Uint8Array | undefined;
+  /** Hears when the action begins to wait for a thing that others are taking, and when it has it. */
+  readonly waits: (isWaiting: boolean) => void;
   /** Of the last try. */
   readonly dueJobs: { count: number };
   /** Only for a request with a repeat key. */
@@ -314,7 +323,7 @@ function tries(
   signal: AbortSignal,
 ): (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => Promise<ActionAnswer | Taken> {
   const { world, request, action, names, brought, values, seen, makeId, now, watch, ofRoute, repeat, tokenKey } = call;
-  const { dueJobs } = call;
+  const { dueJobs, waits } = call;
   const { asker, cause } = request;
   const id = makeId();
   const number = request.job?.request ?? randomBytes(16).toString("hex");
@@ -337,7 +346,7 @@ function tries(
     if (!mayReach(world, asking, action)) {
       throw new Ended(failure("access.denied"));
     }
-    const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, ...member });
+    const save = attempt.begin({ id, now, newId, action: action.name, cause, caller, waits, ...member });
     const sent = withTarget(fromTrash(readBy(names, action, asking), names, action, now), names, action, asking);
     // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
     // Code never compares the version, so its target is always locked.

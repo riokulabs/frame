@@ -39,7 +39,7 @@ interface Options {
 
 type GiveOut = (
   place: Pick<Place, "model" | "tables" | "session">,
-  at: string,
+  head: Pick<CommitHead, "now" | "waits">,
   runs: readonly RecordChange[],
 ) => Promise<void>;
 
@@ -159,7 +159,7 @@ export function savesOf(
         const told = await eventsOf(place, { bearers: bearersOf, runs }, [...moved, ...events]);
         await follow?.(happenedIn(model, runs, told, parts));
         // No code of an app or a plugin runs after this: whoever asks for the same thing waits until this is saved.
-        await others.giveOut(place, head.now, runs);
+        await others.giveOut(place, head, runs);
         if (runs.length + told.length > 0) {
           await writeHistory(session, head, parts, runs, told);
         }

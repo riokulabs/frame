@@ -43,6 +43,7 @@ const plain = modelOf({
   event: [text("name")],
   place: [link("event", "event", "unlink"), seat, text("note")],
   meal: [link("event", "event", "unlink"), seat],
+  desk: [link("event", "event", "unlink"), seat, period],
   box: [
     link("event", "event", "unlink"),
     { ...text("side"), type: "enum", options: ["left", "right"] } as unknown as Field,
@@ -53,7 +54,7 @@ const ofEvent = { thing: app("fld_event") };
 const ofPool = { id: "tak_pool", thing: app("fld_pool") };
 /**
  * A booked tent is cleaned for an hour afterwards. A tent in repair is not. A visit takes one chair, a dinner tables, and a closing
- * the whole pool. A place and a meal are given out by the seat, a box by its side, and a gala is the whole event.
+ * the whole pool. A place and a meal are given out by the seat, a desk by its seat for some hours, a box by its side, and a gala is the whole event.
  */
 const takes: Readonly<Record<string, readonly Take[]>> = {
   booking: [take({ after: 60 })],
@@ -68,6 +69,7 @@ const takes: Readonly<Record<string, readonly Take[]>> = {
   ],
   place: [{ id: "tak_place", ...ofEvent, value: app("fld_seat") }],
   meal: [{ id: "tak_meal", ...ofEvent, value: app("fld_seat") }],
+  desk: [take({ id: "tak_desk", ...ofEvent, value: app("fld_seat"), after: 60 })],
   box: [{ id: "tak_box", ...ofEvent, value: app("fld_side") }],
   gala: [{ id: "tak_gala", ...ofEvent }],
 };

@@ -4,7 +4,7 @@ import { stored } from "@unpublished/database";
 import type { Collection, Field, Take } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import type { RecordChange } from "../history/history.ts";
-import { type Place, tableIn, valuesOf } from "../save/save.ts";
+import { type CommitHead, type Place, tableIn, valuesOf } from "../save/save.ts";
 import { inGroups } from "../statement-size.ts";
 import { type Asking, mostAtOnce } from "./most-at-once.ts";
 import { type Taken, type TakenPart, takenBy } from "./taken-by.ts";
@@ -45,13 +45,17 @@ export class TakenError extends DataError {
   }
 }
 
-/** `at` is the time of the action. Throws if somebody else has a thing by now, and then nothing of the action is saved. */
-export async function giveOut(place: Giving, at: string, runs: readonly RecordChange[]): Promise<void> {
+/** Throws if somebody else has a thing by now, and then nothing of the action is saved. */
+export async function giveOut(
+  place: Giving,
+  { now, waits }: Pick<CommitHead, "now" | "waits">,
+  runs: readonly RecordChange[],
+): Promise<void> {
   const changed = lookedAt(place, runs);
   if (changed.length === 0) {
     return;
   }
-  const looked = await lookAt(place, at, changed);
+  const looked = await lookAt(place, now, changed);
   await removeOld(place, looked);
   const wanted = wantedIn(looked).filter(({ by }) => by.some(isAsking));
   const things = [...new Set(wanted.map(({ thing }) => thing))].toSorted();
@@ -59,10 +63,12 @@ export async function giveOut(place: Giving, at: string, runs: readonly RecordCh
     checkCount(wanted);
     // Only one action at a time comes past this, until it is saved or undone. It is written and not only locked, because
     // the servers of a cluster notice two changes of one row, and know nothing of the locks of another server.
+    waits?.(true);
     await place.session.lock("sys_record", things);
     const { build, workspaceId } = place.session;
     const raised = build.updateTable("sys_record").set(({ eb }) => ({ turn: eb("turn", "+", 1) }));
     await place.session.run(raised.where("workspace_id", "=", workspaceId).where("id", "in", things));
+    waits?.(false);
     checkFree(wanted, await othersOf(place, wanted), await numbersOf(place, wanted));
   }
   await writeTaken(place, looked);
