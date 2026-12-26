@@ -49,8 +49,21 @@ export async function endTry({ send, words }: Table, job: HeldJob, end: End): Pr
   return count === 1;
 }
 
+/**
+ * Whether this very try has failed, for a process that did not hear the answer when it wrote so. The row keeps the token of the
+ * try that failed last. If another process has had the job since, there is none, or another one.
+ */
+export async function isFailedTry({ send, words }: Table, { workspaceId, id, token }: HeldJob): Promise<boolean> {
+  const { rows } = await send(
+    `SELECT id FROM sys_job ${words.byId} WHERE workspace_id = ? AND id = ? AND state <> 'running' AND token = ?`,
+    [workspaceId, id, token],
+  );
+  return rows.length === 1;
+}
+
 function statementFor(words: Words, end: End): readonly [text: string, values: readonly (string | number)[]] {
-  const change = `UPDATE sys_job ${words.byId} SET token = NULL`;
+  const update = `UPDATE sys_job ${words.byId} SET`;
+  const change = `${update} token = NULL`;
   switch (end.state) {
     case "done":
       return ["DELETE FROM sys_job", []]; // The table holds only open work.
@@ -61,9 +74,9 @@ function statementFor(words: Words, end: End): readonly [text: string, values: r
     case "parked":
       return [`${change}, state = 'parked', try = try - 1, at = ${words.now}`, []];
     case "later":
-      return [`${change}, state = 'later', lost = 0, at = ${words.later}, code = ?`, [end.afterMs, end.code]];
+      return [`${update} state = 'later', lost = 0, at = ${words.later}, code = ?`, [end.afterMs, end.code]];
     case "failed":
-      return [`${change}, state = 'failed', lost = 0, at = ${words.now}, code = ?`, [end.code]];
+      return [`${update} state = 'failed', lost = 0, at = ${words.now}, code = ?`, [end.code]];
   }
 }
 

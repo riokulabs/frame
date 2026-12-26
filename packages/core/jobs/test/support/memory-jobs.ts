@@ -26,6 +26,10 @@ export class MemoryJobs implements JobStore {
   rows: Row[] = [];
   /** What each question ends with, as long as it is set. */
   trouble: Error | undefined;
+  /** Of each of these, the next answer gets lost: what was asked for is done, and nobody hears of it. */
+  readonly unheard = new Set<"again" | "isFailed">();
+  /** How often a process asked whether its own try has failed. */
+  doubts = 0;
   readonly inactive = new Set<string>();
   /** For which companies jobs were asked for. */
   readonly asked: string[] = [];
@@ -93,7 +97,10 @@ export class MemoryJobs implements JobStore {
   }
   async again(job: HeldJob, code: string, afterMs: number) {
     this.#answer();
-    return this.#change(job, { state: "later", at: this.now + afterMs, code, lost: 0 });
+    return this.#heard(
+      "again",
+      this.#change(job, { state: "later", at: this.now + afterMs, code, lost: 0, token: job.token }),
+    );
   }
   async putBack(job: HeldJob, afterMs: number) {
     this.#answer();
@@ -103,7 +110,15 @@ export class MemoryJobs implements JobStore {
   }
   async fail(job: HeldJob, code: string) {
     this.#answer();
-    return this.#change(job, { state: "failed", at: this.now, code });
+    return this.#change(job, { state: "failed", at: this.now, code, token: job.token });
+  }
+  async isFailed(job: HeldJob) {
+    this.#answer();
+    this.doubts += 1;
+    return this.#heard(
+      "isFailed",
+      this.rows.some((row) => row.id === job.id && row.state !== "running" && row.token === job.token),
+    );
   }
   async lose(job: HeldJob) {
     this.#answer();
@@ -186,6 +201,12 @@ export class MemoryJobs implements JobStore {
     if (this.trouble !== undefined) {
       throw this.trouble;
     }
+  }
+  #heard(name: "again" | "isFailed", answer: boolean): boolean {
+    if (this.unheard.delete(name)) {
+      throw new Error("The connection was cut.");
+    }
+    return answer;
   }
   #isHeld = (row: Row, job: HeldJob) => row.id === job.id && row.state === "running" && row.token === job.token;
   #change(job: HeldJob, change: Partial<Row>): boolean {
