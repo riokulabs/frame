@@ -6,9 +6,9 @@ import { type CliProblem, failed } from "../answer.ts";
 import type { Command } from "../options.ts";
 import { program } from "../program.ts";
 import { engineOption, isEngine, noEngine } from "./engine-option.ts";
-import { environmentFiles, linesToIgnore, plainName, write } from "./new-app/new-app.ts";
+import { environmentFiles, howToGiveSecrets, linesToIgnore, plainName, write } from "./new-app/new-app.ts";
 
-type Written = { files: string[]; needed: string[] };
+type Written = { files: string[]; needed: { name: string; isSecret: boolean }[] };
 type NewFiles = ReturnType<typeof environmentFiles>;
 
 const codeOf = (error: unknown) => (error instanceof Error && "code" in error ? error.code : undefined);
@@ -92,16 +92,21 @@ export const envCreate: Command<Written> = {
     if (!needed.ok) {
       return failed(needed.problems);
     }
-    const files = environmentFiles(engine, name, needed.names);
+    const files = environmentFiles(engine, name, needed.needed);
     const problem = await writeAll(folder, files);
     return problem === undefined
-      ? { ok: true, result: { files: files.map(({ path }) => path), needed: [...needed.names] }, problems: [] }
+      ? {
+          ok: true,
+          result: { files: files.map(({ path }) => path), needed: needed.needed.map((one) => ({ ...one })) },
+          problems: [],
+        }
       : failed([problem]);
   },
   inWords: ({ files, needed }) => [
     `Wrote ${files.join(" and ")}, with new passwords for this computer alone.`,
-    ...(needed.length === 0 ? [] : ["", "The app needs these too. Write their values into .env:", ""]),
-    ...needed.map((name) => `  ${name}`),
+    ...(needed.length === 0 ? [] : ["", "The app needs these too. Write them into .env:", ""]),
+    ...needed.map(({ name, isSecret }) => `  ${name}${isSecret ? " (a secret)" : ""}`),
+    ...(needed.some(({ isSecret }) => isSecret) ? ["", howToGiveSecrets] : []),
     "",
     'Look at "git status" before the next commit: neither of the two may stand there.',
     '"docker compose up --detach --wait" now starts a new, empty database. An older one of this app is still there, untouched.',

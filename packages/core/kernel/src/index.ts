@@ -45,6 +45,7 @@ export {
   type Environment,
   type Followed,
   isSecretReference,
+  type NeededVariable,
   type Network,
   neededVariables,
   plainAddress,

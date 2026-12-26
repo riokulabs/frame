@@ -120,15 +120,25 @@ test("(S) env create shows no value, takes none from outside, runs no code, and 
   const text = { type: "string" };
   const marks = 'import { writeFileSync } from "node:fs"; writeFileSync("ran", "");';
   const settings = {
-    ...{ type: "object", required: ["apiKey", "given", "usual"] },
-    properties: { apiKey: { ...text, secret: true }, given: text, usual: { ...text, default: "a" }, other: text },
+    ...{ type: "object", required: ["apiKey", "given", "sender", "usual"] },
+    properties: {
+      apiKey: { ...text, secret: true },
+      given: text,
+      sender: text,
+      usual: { ...text, default: "a" },
+      other: text,
+    },
   };
   const app = await appWith(
     { csat: plugin("csat", marks) },
     {
       ...{ ...ignoring, "access/roles.ts": marks },
       "node_modules/csat/plugin.manifest.json": { format: 1, key: "csat", module: "./index.js", settings },
-      "app.config.json": { app: "desk", plugins: ["csat"], settings: { csat: { given: "from the file" } } },
+      "app.config.json": {
+        app: "desk",
+        plugins: ["csat"],
+        settings: { csat: { given: "from the file" }, core: { workspaces: "many" } },
+      },
     },
   );
   const outside = {
@@ -136,7 +146,19 @@ test("(S) env create shows no value, takes none from outside, runs no code, and 
     APP__CSAT__API_KEY: "outside",
   };
   const texts: string[] = [];
-  for (const more of [[], ["--json"]]) {
+  const names = ["APP__CORE__CONTROL_DATABASE_NAME", "APP__CSAT__API_KEY", "APP__CSAT__SENDER"];
+  const inWords = new RegExp(
+    `\\n  ${names[0]}\\n  ${names[1]} \\(a secret\\)\\n  ${names[2]}\\n\\nA secret needs "env:"`,
+    "u",
+  );
+  const asJson = new RegExp(
+    `"needed":\\[\\{"name":"${names[0]}","isSecret":false\\},\\{"name":"${names[1]}","isSecret":true\\},`,
+    "u",
+  );
+  for (const [more, says] of [
+    [[], inWords],
+    [["--json"], asJson],
+  ] as const) {
     for (const name of both) {
       rmSync(join(app, name), { force: true });
     }
@@ -149,10 +171,11 @@ test("(S) env create shows no value, takes none from outside, runs no code, and 
     assert.equal(secrets.length, 5);
     const shown = [stdout, stderr, again.stdout, again.stderr].join("\n");
     assert.ok(!secrets.some((secret) => shown.includes(secret)));
-    assert.match(shown, /APP__CSAT__API_KEY/u);
+    assert.match(stdout, says);
     assert.doesNotMatch(shown, /APP__CSAT__(?:GIVEN|USUAL|OTHER)|SIGN_UP_ROLE/u);
     // The name stands there as a comment, so the app says that it is missing until somebody writes the value.
-    assert.match(env, /^# APP__CSAT__API_KEY=$/mu);
+    assert.match(env, /^# .* write the value\.\n# APP__CORE__CONTROL_DATABASE_NAME=\n# APP__CSAT__SENDER=$/mu);
+    assert.match(env, /^# .*A secret needs "env:".*\n# APP__CSAT__API_KEY=\n$/mu);
     assert.match(env, /^APP__CORE__ENVIRONMENT=development$/mu);
     assert.doesNotMatch(env, /outside|from the file|GIVEN|USUAL|OTHER|SIGN_UP_ROLE/u);
     texts.push(env);
