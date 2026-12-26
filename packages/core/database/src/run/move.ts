@@ -1,5 +1,6 @@
 // Moves the list of companies, the keys for tokens and the accounts to the control database, when an app that had one
 // company gets many. Whoever is signed in stays so.
+import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { safeText } from "@unpublished/contracts";
 import type { Engine, Pool } from "../connect/connect.ts";
@@ -10,14 +11,16 @@ import {
   type ControlFound,
   controlTables,
   type Home,
-  hasOldRows,
   homeIn,
+  homeTable,
+  lateTables,
+  movedBefore,
   movedTables,
+  ofOtherApp,
   triesTable,
-  withHome,
 } from "./control.ts";
 import { processesIn } from "./fits.ts";
-import { hasKey, namesOnServer, onServer, type Query } from "./journal.ts";
+import { hasKey, onServer, type Query } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 
 type Means = Pick<Run, "lease" | "engine" | "give" | "signal" | "waits">;
@@ -63,22 +66,28 @@ type Names = Pick<ControlFound, "control" | "records">;
  * whose it is, and the row stays locked until that is saved. Throws in the other app. Each transaction that writes there
  * begins with this.
  */
-async function claim(query: Query, engine: Engine, { control, records }: Names, hasOld: boolean): Promise<Home> {
-  const onSame = { postgres: "ON CONFLICT (one) DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE one = one" };
-  await query(
-    `INSERT INTO sys_directory_home (one, directory, shared, move) VALUES (1, ${marks(engine, 3, 1)}) ${onSame[engine]}`,
-    [control, records, "moving"],
-  );
+async function claim(query: Query, engine: Engine, names: Names): Promise<Home> {
+  await addHome(query, engine, { ...names, move: "moving", mark: randomBytes(16).toString("hex") });
   const home = await homeIn(query, " FOR UPDATE");
   if (home === undefined) {
     throw new Error("The control database does not keep to whom it belongs.");
   }
-  const problem = withHome(home, control, { name: records, hasOld });
-  if (problem !== undefined) {
-    throw new RunStopped(problem);
+  const other = ofOtherApp(home, names.control, names.records);
+  if (other !== undefined) {
+    throw new RunStopped(other);
   }
   return home;
 }
+
+/** Only if there is no row yet. One that is there is never replaced. */
+async function addHome(query: Query, engine: Engine, home: Names & Pick<Home, "move" | "mark">): Promise<void> {
+  const onSame = { postgres: "ON CONFLICT (one) DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE one = one" };
+  await query(
+    `INSERT INTO ${homeTable} (one, directory, shared, move, mark) VALUES (1, ${marks(engine, 4, 1)}) ${onSame[engine]}`,
+    [home.control, home.records, home.move, home.mark],
+  );
+}
+
 const beginControl: Readonly<Record<Engine, readonly string[]>> = {
   postgres: ["SET lock_timeout = 1000", "BEGIN"],
   mariadb: ["SET SESSION innodb_lock_wait_timeout = 1", "BEGIN"],
@@ -88,19 +97,19 @@ const beginControl: Readonly<Record<Engine, readonly string[]>> = {
 export async function claimControl(
   { engine, waits, signal }: Means,
   control: Pool,
-  { next, ...names }: ControlFound,
+  { next: _, ...names }: ControlFound,
 ): Promise<void> {
   // Without rights: until it is known whose tables they are, the account of this app gets none.
   await onServer(control, engine, (query) => makeControl(query, engine, async () => {}));
   const attempt = async () => {
-    await within(control, engine, beginControl[engine], (query) => claim(query, engine, names, next === "move"));
+    await within(control, engine, beginControl[engine], (query) => claim(query, engine, names));
   };
   await untilFree(attempt, { name: "claim-control" }, waits, signal);
 }
 
 /** Moves what still stands beside the records, and gives the account of the app its rights in the control database. */
 export async function bringControl(
-  { engine, give, waits, signal }: Means,
+  { lease, engine, give, waits, signal }: Means,
   { records, control }: Both,
   { next, ...names }: ControlFound,
   watched: ReadonlySet<string>,
@@ -111,19 +120,43 @@ export async function bringControl(
       controlTables(engine).map(({ name }) => name),
     ),
   );
-  if (next === "move") {
+  if (next === "move" || next === "new") {
     const attempt = () => moveRows({ records, control }, engine, names, watched);
     await untilFree(attempt, { name: "move-list" }, waits, signal);
   }
-  const finish = () =>
-    within(control, engine, beginControl[engine], async (query) => {
-      if ((await claim(query, engine, names, false)).move !== "done") {
-        await writeHome(query, engine, names, "done");
-      }
-      // Only now: before the move, it would stand beside the real ones.
-      await makeTokenKey(query, engine);
-    });
-  await untilFree(finish, { name: "finish-control" }, waits, signal);
+  const inControl = <T>(work: (query: Query, home: Home) => Promise<T>) =>
+    untilFree(
+      () =>
+        within(control, engine, beginControl[engine], async (query) => work(query, await claim(query, engine, names))),
+      { name: "finish-control" },
+      waits,
+      signal,
+    );
+  // From a server that was frozen during the move.
+  await lease.hold(async (query) => {
+    for (const name of lateTables) {
+      await query(`DELETE FROM ${name}`, []);
+    }
+  });
+  await inControl(async (query, home) => {
+    if (home.move !== "done") {
+      await writeHome(query, engine, names, "done");
+    }
+    // Only now: before the move, it would stand beside the real ones.
+    await makeTokenKey(query, engine);
+  });
+}
+
+/** What points to others goes first. */
+async function empty(query: Query, engine: Engine): Promise<void> {
+  for (const name of [
+    triesTable,
+    ...movedTables(engine)
+      .map((table) => table.name)
+      .toReversed(),
+  ]) {
+    await query(`DELETE FROM ${name}`, []);
+  }
 }
 
 async function makeControl(query: Query, engine: Engine, give: Run["give"]): Promise<void> {
@@ -161,7 +194,8 @@ const within = <T>(pool: Pool, engine: Engine, begin: readonly string[], work: (
  * of a whole table inside a transaction. At this level, reading all of it in the order of its key also locks each gap.
  */
 function closing(engine: Engine): readonly string[] {
-  const names = ["sys_process", ...movedTables(engine).map(({ name }) => name), triesTable];
+  // The links first, as a sign-up does: it uses its link and then makes a user. Otherwise each could wait for the other.
+  const names = [...new Set(["sys_process", ...lateTables, ...movedTables(engine).map(({ name }) => name)])];
   return engine === "postgres"
     ? ["SET lock_timeout = 1000", "BEGIN", `LOCK TABLE ${names.join(", ")} IN EXCLUSIVE MODE`]
     : [
@@ -173,7 +207,12 @@ function closing(engine: Engine): readonly string[] {
       ];
 }
 
-/** The old rows are deleted only once the copy is saved. After a stop in between they still count, and are copied anew. */
+/**
+ * The old rows are deleted only once the copy is saved. After a stop in between they still count, and are copied anew. A new
+ * app has none, and goes the same way: a try that was interrupted can have left a whole copy in the control database, and
+ * its accounts and passwords must not become those of the new app. Every run that moves waits at the same locks, and the
+ * first one leaves the row that says where the list went.
+ */
 const moveRows = (
   { records, control }: Both,
   engine: Engine,
@@ -185,24 +224,25 @@ const moveRows = (
     if (living.length > 0) {
       throw inUse(living.map(({ name }) => name));
     }
-    if (!(await hasOldRows(query, engine, await namesOnServer(query, engine)))) {
-      return; // A run that lost its lease has done it.
+    if ((await homeIn(query)) !== undefined) {
+      // Another run has done it while this one stood still. What is left here came late, and the copy there is the only one.
+      return;
     }
     const tables = movedTables(engine);
-    const fromLast = tables.toReversed().map(({ name }) => name);
-    await within(control, engine, beginControl[engine], async (add) => {
-      await claim(add, engine, names, true);
-      for (const name of fromLast) {
-        await add(`DELETE FROM ${name}`, []);
+    const mark = await within(control, engine, beginControl[engine], async (add) => {
+      const home = await claim(add, engine, names);
+      if (home.move === "done") {
+        throw new RunStopped(movedBefore);
       }
+      await empty(add, engine);
       for (const table of tables) {
         await copy(query, add, engine, table);
       }
       await writeHome(add, engine, names, "moving");
+      return home.mark;
     });
-    for (const name of [triesTable, ...fromLast]) {
-      await query(`DELETE FROM ${name}`, []);
-    }
+    await empty(query, engine);
+    await addHome(query, engine, { ...names, move: "done", mark });
   });
 
 const pageSize = 500;
@@ -242,7 +282,7 @@ async function writeHome(
   move: "moving" | "done",
 ): Promise<void> {
   const [one, two, three] = engine === "postgres" ? ["$1", "$2", "$3"] : ["?", "?", "?"];
-  await query(`UPDATE sys_directory_home SET directory = ${one}, shared = ${two}, move = ${three}`, [
+  await query(`UPDATE ${homeTable} SET directory = ${one}, shared = ${two}, move = ${three}`, [
     ...[control, records, move],
   ]);
 }

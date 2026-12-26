@@ -73,6 +73,8 @@ export const events = {
   "database.damaged_token_key": { level: "error", values: { key: "id" } },
   /** The database was changed for a newer release, so the app stops. */
   "app.release_too_old": { level: "error" },
+  /** The app was switched to many companies while this server was silent, so it stops. */
+  "app.list_elsewhere": { level: "error" },
   /** Somebody recorded what nobody had stated. */
   "log.unknown_event": { level: "warn" },
 } as const satisfies Readonly<Record<string, LogEvent>>;

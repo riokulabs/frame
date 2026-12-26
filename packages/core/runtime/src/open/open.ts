@@ -101,7 +101,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
     contextOf: contextsOf(app.app),
     roles: { change: changeRoleWith(app.missingFor), isKnown: (role) => app.missingFor([], role) !== undefined },
     report: (entry) => report({ ...entry, error: show(entry.error) }),
-    ...(tokens && { tokens: { create: tokens.create, stop: stopTokenWith(app) } }),
+    ...(tokens && { tokens: { create: tokens.create, keyBefore: tokens.keyBefore, stop: stopTokenWith(app) } }),
     ...(now && { now }),
     ...(newIds && { newIds }),
     ...(inOwnContext && { inOwnContext }),

@@ -124,12 +124,14 @@ export async function announce(
   history: History,
   processId: string,
   about?: ProcessAbout,
+  /** The database with the list of companies, if it is another one. Its connections count too. */
+  control?: Database,
 ): Promise<void> {
   const { engine } = database;
   const pool = poolOf(database);
   // The table of such a database has no place for this. `fits` says what to do.
   if ((await onServer(pool, engine, (query) => madeBefore(query, engine))) === undefined) {
-    const { mostConnections: connections } = pool;
+    const connections = pool.mostConnections + (control === undefined ? 0 : poolOf(control).mostConnections);
     await announceOver({ pool, engine }, history, processId, about && { ...about, connections });
   }
 }

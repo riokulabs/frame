@@ -5,7 +5,7 @@ import type { AppRun, RunProblem } from "@unpublished/contracts";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
-import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime } from "./open.ts";
+import { attemptsToOpen, leaveSoon, manyNotServed, type Opened, StopTime, servedOf } from "./open.ts";
 import { appKeysOf } from "./page-key.ts";
 import { releaseOf } from "./release.ts";
 import type { LifeProblem, Warning } from "./report.ts";
@@ -58,7 +58,7 @@ export class AppLife {
   #stopsByItself = false;
   #usesDatabase = false;
   #reporter: Reporter | undefined;
-  #database: OpenedDatabase | undefined;
+  #database: ReturnType<typeof servedOf> | undefined;
   #server: AppServer | undefined;
   #run: AppRun | undefined;
   #finished: Promise<readonly LifeProblem[]> | undefined;
@@ -96,7 +96,7 @@ export class AppLife {
     if (opened?.ok === false) {
       return failed([opened.problem]);
     }
-    this.#database = opened?.open;
+    this.#database = opened && servedOf(opened.open);
     if (!this.#isStopped) {
       const problem = await this.#serve(prepared.value, reporter);
       if (problem !== undefined) {
@@ -121,6 +121,9 @@ export class AppLife {
   async #openDatabase({ app, database, history }: PreparedApp, reporter: Reporter): Promise<Opened | undefined> {
     if (database === undefined) {
       return undefined;
+    }
+    if (database.controlName !== undefined) {
+      return { ok: false, problem: manyNotServed };
     }
     this.#usesDatabase = true;
     // Once, before the app waits: a key that cannot be kept would be another one, with another warning, at each attempt.
@@ -160,13 +163,13 @@ export class AppLife {
     return problems.length === 0 ? { state: "stopped" } : failed(problems);
   }
 
-  /** The database was changed for a newer release while this one was running. */
+  /** The database was changed for a newer release while this one was running, or its list of companies has moved. */
   #stopTooOld(problem: LifeProblem, reporter: Reporter): void {
     if (this.#isStopping) {
       return;
     }
     this.#tooOld = problem;
-    reporter.releaseTooOld(problem);
+    reporter.mustStop(problem);
     this.stop();
     this.#stopsByItself = true;
     this.finish().catch(() => {}); // Whoever closes the app hears it.

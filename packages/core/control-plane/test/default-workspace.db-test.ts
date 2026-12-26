@@ -108,7 +108,7 @@ test(`${engine}: rule 6: while the server is away, a start fails and makes no se
 
 test(`${engine}: rule 6: ten processes that start at once make one workspace, and all have its ID`, async (t) => {
   const { options, tables } = await openDesk(t);
-  const own = tables.filter(({ name }) => name === "sys_directory" || name === "sys_workspace");
+  const own = tables.filter(({ name }) => ["sys_directory", "sys_directory_home", "sys_workspace"].includes(name));
   const file = fileURLToPath(new URL("support/starting-app.ts", import.meta.url));
   const processes = Array.from({ length: 10 }, () => fork(file));
   t.after(() => {

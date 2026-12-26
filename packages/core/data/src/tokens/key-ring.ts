@@ -13,6 +13,11 @@ export interface TokenKeys {
   readonly isOld: boolean;
   /** Reads them if the last reading is too old, and waits for that. It never rejects: `isOld` says whether it worked. */
   ready(): Promise<void>;
+  /**
+   * For a new token, right before the transaction that saves it, if the keys stand in another database. Nothing if they
+   * stand beside the tokens: then `forNewToken` reads them in the transaction.
+   */
+  beforeNewToken(): Promise<Uint8Array | undefined>;
   /** For a new token, in the transaction that saves it. So none is made with a key that has ended. */
   forNewToken(session: Pick<Session, "tokenKeys">): Promise<Uint8Array>;
 }
@@ -41,6 +46,7 @@ export type ReadKeys = (isFirst: boolean) => Promise<readonly TokenKeyRow[]>;
 export class TokenKeyRing implements TokenKeys {
   readonly #ask: ReadKeys;
   readonly #onDamaged: (id: string) => void;
+  readonly #areElsewhere: boolean;
   /** Their IDs were told. */
   readonly #damaged = new Set<string>();
   #last: Reading | undefined;
@@ -49,10 +55,11 @@ export class TokenKeyRing implements TokenKeys {
   #isLate = false;
   #failedAt = Number.NEGATIVE_INFINITY;
 
-  /** `onDamaged` gets the ID of a key once, and never its value. */
-  constructor(ask: ReadKeys, onDamaged: (id: string) => void) {
+  /** `onDamaged` gets the ID of a key once, and never its value. `areElsewhere`: in another database than the tokens. */
+  constructor(ask: ReadKeys, onDamaged: (id: string) => void, areElsewhere = false) {
     this.#ask = ask;
     this.#onDamaged = onDamaged;
+    this.#areElsewhere = areElsewhere;
   }
 
   /** Before the first request. Without a key that is whole a server must not go on: it would refuse every token. */
@@ -110,8 +117,16 @@ export class TokenKeyRing implements TokenKeys {
     return Math.max(performance.now() - counter, Date.now() - clock) >= oldAfterMs;
   }
 
+  async beforeNewToken(): Promise<Uint8Array | undefined> {
+    return this.#areElsewhere ? this.#sealing(await this.#ask(false)) : undefined;
+  }
+
   async forNewToken(session: Pick<Session, "tokenKeys">): Promise<Uint8Array> {
-    const found = this.#whole(await session.tokenKeys()).find(({ canSeal }) => canSeal);
+    return this.#sealing(await session.tokenKeys());
+  }
+
+  #sealing(rows: readonly TokenKeyRow[]): Uint8Array {
+    const found = this.#whole(rows).find(({ canSeal }) => canSeal);
     if (found === undefined) {
       throw new DataError("system.busy", "The key for tokens was just replaced. Try again in a minute.");
     }

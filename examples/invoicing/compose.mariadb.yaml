@@ -1,0 +1,22 @@
+# The database for development. Only this computer can reach it. The passwords come from .env.
+name: invoicing-mariadb
+services:
+  database:
+    image: docker.io/library/mariadb:11.8
+    ports: ["127.0.0.1:${APP__CORE__DATABASE_PORT:?It stands in .env}:3306"]
+    volumes:
+      - data:/var/lib/mysql
+      - ./database-accounts.mariadb.sh:/docker-entrypoint-initdb.d/accounts.sh:ro
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DATABASE_ADMIN_PASSWORD:?It stands in .env}
+      MARIADB_ROOT_HOST: localhost
+      DATABASE_NAME: ${APP__CORE__DATABASE_NAME:?It stands in .env}
+      DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD:?It stands in .env}
+      DATABASE_MIGRATION_PASSWORD: ${DATABASE_MIGRATION_PASSWORD:?It stands in .env}
+    healthcheck: # "docker compose up --wait" ends once this passes.
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 1s
+      timeout: 5s
+      retries: 120
+volumes:
+  data:

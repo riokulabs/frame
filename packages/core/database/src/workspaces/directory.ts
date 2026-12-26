@@ -54,6 +54,7 @@ function statementsFor(engine: Engine) {
     add: `INSERT INTO sys_directory (id, name, ${database}, state, epoch, created_at)
       VALUES (${[1, 2, 3, 4, 5].map(place).join(", ")}, ${clocks[engine]})`,
     anyLocal: "SELECT workspace_id FROM sys_workspace LIMIT 1",
+    gone: "SELECT one FROM sys_directory_home",
     addLocal: `INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES (${[1, 2, 3].map(place).join(", ")})`,
     activate: `UPDATE sys_directory SET state = 'active' WHERE id = ${place(1)}`,
   };
@@ -125,10 +126,12 @@ export async function openDirectory(options: DatabaseOptions): Promise<Directory
           await inTransaction(engine, pool, "transaction", async (query, work) => {
             const send = (text: string, values: readonly unknown[]) => work(() => query(text, values));
             // First: others who add the same name wait here until this one has ended. So a local row that is seen after it
-            // is not theirs.
+            // is not theirs. It also waits for a move to many companies, which leaves a row that says where the list went.
             await send(statements.add, [id, name, null, state, epoch]);
-            if ((await send(statements.anyLocal, [])).rows.length > 0) {
-              throw new Elsewhere();
+            for (const sign of [statements.anyLocal, statements.gone]) {
+              if ((await send(sign, [])).rows.length > 0) {
+                throw new Elsewhere();
+              }
             }
             await send(statements.addLocal, [id, state, epoch]);
           });

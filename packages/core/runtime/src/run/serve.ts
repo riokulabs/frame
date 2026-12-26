@@ -13,7 +13,7 @@ import { signingInOf } from "./accounts.ts";
 import { addToAnswers } from "./added-answers.ts";
 import { edgesOf } from "./edge-context.ts";
 import { countRequests } from "./in-progress.ts";
-import type { OpenedDatabase, ServedDatabase } from "./open.ts";
+import type { ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { Reporter } from "./reporter.ts";
 import { inRequest, outsideRequests } from "./request-context.ts";
@@ -23,7 +23,7 @@ import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
 export const byToken =
-  (open: Pick<OpenedDatabase, "tokens" | "tokenKeys"> | undefined, entrance: Entrance): WhoAsks =>
+  (open: Pick<ServedDatabase, "tokens" | "tokenKeys"> | undefined, entrance: Entrance): WhoAsks =>
   async ({ bearer }) => {
     // A text that is no token waits for nothing.
     if (open === undefined || bearer === undefined || !isInForm(bearer)) {
