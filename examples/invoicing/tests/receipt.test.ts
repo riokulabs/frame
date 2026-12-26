@@ -45,3 +45,13 @@ test("while nobody takes our mail the receipt waits, and then it goes", async ()
   box.isDown = false;
   assert.deepEqual([await app.settle({ after: "5 seconds" }), opened()], [[], [letter]]);
 });
+
+test("a letter that was taken goes once, also if we did not hear that it was", async () => {
+  const company = await app.workspace();
+  const { sent } = await harborIn(company);
+  await tellPaid(company, "evt_1", await sent());
+  box.losesAnswer = true;
+  assert.equal((await app.settle()).length, 1);
+  box.losesAnswer = false;
+  assert.deepEqual([await app.settle({ after: "5 seconds" }), opened()], [[], [letter]]);
+});

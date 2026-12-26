@@ -1,4 +1,4 @@
-import { every, id, job } from "@unpublished/sdk";
+import { empty, every, id, job, lte, today } from "@unpublished/sdk";
 import { letters } from "../services/letters.ts";
 
 const input = { invoice: id("invoice", { required: true }) };
@@ -36,13 +36,7 @@ export const remind = job("invoice.remind", {
 export const remindOfLate = every("day at 08:00", "invoice.remindOfLate", {
   runsAs: "letters",
   async run({ data, later }) {
-    const isLate = {
-      and: [
-        { field: "status", op: "eq", value: "open" },
-        { field: "due", op: "lte", value: { today: -7 } },
-        { field: "remindedAt", op: "isEmpty" },
-      ],
-    };
+    const isLate = { status: "open", due: lte(today(-7)), remindedAt: empty() };
     for await (const { id } of data.invoice.each({ where: isLate })) {
       later(remind, { invoice: id });
     }

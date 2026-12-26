@@ -13,7 +13,7 @@ export const openInvoicing = ({ fakes = [] }: TestAppOptions = {}) =>
 export function mailbox() {
   const sent: { readonly to: string; readonly text: string }[] = [];
   const keys = new Set<string>();
-  const box = { isDown: false };
+  const box = { isDown: false, losesAnswer: false };
   return {
     fake: fake(mailing, {
       async send({ key, to, text }) {
@@ -24,6 +24,9 @@ export function mailbox() {
         if (!keys.has(key)) {
           keys.add(key);
           sent.push({ to, text });
+        }
+        if (box.losesAnswer) {
+          throw new Error("The connection was cut.");
         }
       },
     }),
