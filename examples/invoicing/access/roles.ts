@@ -25,9 +25,9 @@ export const worker = defineRole("worker", {
     allow("customer.read", { fields: ["name"] }),
     allow("project.read"),
     allow("time.create"),
-    allow("time.read", { where: ({ record, principal }) => record.createdBy.eq(principal.member) }),
-    allow("time.update", { where: ({ record, principal }) => record.createdBy.eq(principal.member) }),
-    allow("time.delete", { where: ({ record, principal }) => record.createdBy.eq(principal.member) }),
+    allow(["time.read", "time.update", "time.delete"], {
+      where: ({ record, principal }) => record.createdBy.eq(principal.member),
+    }),
   ],
 });
 

@@ -1,6 +1,7 @@
 // What `defineRole`, `defineRestriction`, `defineAttribute`, `allow` and `except` give back (RFC 22).
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import {
   allow,
   defineAttribute,
@@ -65,6 +66,10 @@ test("RFC 22, the example: each rule, with its condition as RFC 21 writes it", (
   });
 });
 
+/** What it is made of, without running a getter. */
+const partsOf = (value: unknown) =>
+  typeof value === "object" && value !== null ? Object.getOwnPropertyDescriptors(value) : value;
+
 test("RFC 22: nothing is checked, nothing throws, and what is wrong stays there to be found", () => {
   const throwing = Object.defineProperty({}, "where", {
     enumerable: true,
@@ -81,9 +86,13 @@ test("RFC 22: nothing is checked, nothing throws, and what is wrong stays there 
     ] as const;
     for (const [result, own] of results) {
       const { written, ...others } = result as { written: unknown };
-      // The same object: no key of it is lost, and none takes the place of one of ours.
-      assert.equal(written, wrong);
-      assert.ok(Object.keys(others).every((key) => Object.is(others[key as never], own[key as never])));
+      // No key of it is lost, and none takes the place of one of ours.
+      assert.deepEqual(partsOf(written), partsOf(wrong));
+      assert.ok(
+        Object.keys(others).every((key) =>
+          isDeepStrictEqual(partsOf(others[key as never]), partsOf(own[key as never])),
+        ),
+      );
       assert.deepEqual(Object.keys(others), Object.keys(own));
     }
     assert.equal((except(any) as { except: unknown[] }).except[0], wrong);
@@ -110,6 +119,45 @@ test("RFC 22 rule 8: except keeps its own list of names", () => {
   const fields = except(...names);
   names.push("c");
   assert.deepEqual(fields, { except: ["a", "b"] });
+});
+
+test("(S) whoever changes afterwards what they gave changes no grant, role, restriction or attribute", () => {
+  const where: RuleFunction = ({ record }) => record.id.isSet();
+  const rights = ["time.read"];
+  const [names, hidden] = [["title"], ["notes"]];
+  const rule: { where?: RuleFunction; fields: string[] } = { where, fields: names };
+  const grants = [allow(rights, rule), allow("time.read", { fields: { except: hidden } })];
+  const limit = { must: where, message: "No." };
+  const mine = { from: "team", where };
+  const made = [
+    defineRole("worker", { grants }),
+    defineRestriction("time.read", limit),
+    defineAttribute("teams", mine),
+  ];
+
+  rights.push("time.delete");
+  names.push("price");
+  hidden.pop();
+  delete rule.where;
+  grants.push(allow("invoice.read"));
+  Object.assign(limit, { must: undefined, message: "Yes." });
+  Object.assign(mine, { from: "member" });
+  assert.deepEqual(
+    made.map(({ written }) => written),
+    [
+      {
+        grants: [
+          { right: ["time.read"], written: { where, fields: ["title"] } },
+          { right: "time.read", written: { fields: { except: ["notes"] } } },
+        ],
+      },
+      { must: where, message: "No." },
+      { from: "team", where },
+    ],
+  );
+  const endless: Record<string, unknown> = {};
+  endless["grants"] = [endless];
+  assert.doesNotThrow(() => defineRole("endless", endless as never));
 });
 
 test("RFC 22 rule 11: related and field of something else throw nothing, and make no condition of the call", () => {

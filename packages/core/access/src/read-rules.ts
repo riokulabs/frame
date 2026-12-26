@@ -65,7 +65,7 @@ export function readGrants(written: unknown, around: Around): readonly ReadGrant
     around.report("grants", "A role needs a list of grants.", 'write `{ grants: [allow("<right>")] }`.');
     return [];
   }
-  return Array.from(grants, (grant: unknown, at) => readGrant(grant, `grants[${at}]`, around) ?? []).flat();
+  return Array.from(grants, (grant: unknown, at) => readGrant(grant, `grants[${at}]`, around)).flat();
 }
 
 /** Each key has to be one that counts, and to have a value: a forgotten one would leave a grant for every record. */
@@ -86,25 +86,75 @@ export function checkKeys(
   }
 }
 
-function readGrant(given: unknown, place: string, around: Around): ReadGrant | undefined {
+/** One for each right that it names. */
+function readGrant(given: unknown, place: string, around: Around): readonly ReadGrant[] {
   const { report } = around;
   const grant = entriesOf(given);
   if (grant === undefined || !grant.has("right")) {
-    return report(place, "This is no grant.", 'write `allow("<right>")`.') as undefined;
+    report(place, "This is no grant.", 'write `allow("<right>")`.');
+    return [];
   }
   checkKeys(grant, ["right", "written"], place, report);
-  const right = rightOf(grant.get("right"), `${place}.right`, around);
+  const rights = rightsOf(grant.get("right"), `${place}.right`, around);
   const written = grant.get("written");
   const rule = written === undefined ? new Map<string, unknown>() : entriesOf(written);
   if (rule === undefined) {
-    return report(
-      place,
-      "The rule of this grant is no plain object.",
-      "write `{ where, check, fields }`.",
-    ) as undefined;
+    report(place, "The rule of this grant is no plain object.", "write `{ where, check, fields }`.");
+    return [];
   }
   checkKeys(rule, ["where", "check", "fields"], place, report);
-  return readRuleOf(rule, right, place, around);
+  if (rights.length === 0) {
+    readRuleOf(rule, undefined, place, around); // For the mistakes in it, so that all show at once.
+  }
+  return readForEach(rule, rights, place, around);
+}
+
+/** Those that there are. Whatever is wrong with the others is told. */
+function rightsOf(given: unknown, place: string, around: Around): readonly Right[] {
+  if (!Array.isArray(given)) {
+    return [rightOf(given, place, around) ?? []].flat();
+  }
+  if (given.length === 0) {
+    around.report(place, "This list names no right.", "name one, or take the grant out.");
+  }
+  return Array.from(given, (name: unknown, index) => {
+    const at = `${place}[${index}]`;
+    if (typeof name === "string" && given.indexOf(name) < index) {
+      around.report(at, `${safeValue(name)} stands in this list already.`, "take it out.");
+      return [];
+    }
+    return rightOf(name, at, around) ?? [];
+  }).flat();
+}
+
+/**
+ * Reads the rule once for each right. The same mistake is told once. If it is none for some of the rights, the fix also says
+ * which ones to take apart, because nothing may be left out for one of them without a word.
+ */
+function readForEach(
+  rule: ReadonlyMap<string, unknown>,
+  rights: readonly Right[],
+  place: string,
+  around: Around,
+): readonly ReadGrant[] {
+  const mistakes = new Map<string, { readonly told: Parameters<Report>; readonly about: Set<string> }>();
+  const grants = rights.map((right) => {
+    const note = (...told: Parameters<Report>) => {
+      const key = JSON.stringify(told.slice(0, 2));
+      const mistake = mistakes.get(key) ?? { told, about: new Set() };
+      mistakes.set(key, mistake);
+      mistake.about.add(right.name);
+    };
+    const { saw, mayShow, areSecretsRead } = around.report;
+    const report = Object.assign(note, { saw, mayShow, areSecretsRead });
+    return readRuleOf(rule, right, place, { ...around, report }) ?? [];
+  });
+  for (const { told, about } of mistakes.values()) {
+    const [at, message, fix] = told;
+    const apart = `Or give ${[...about].map(safeValue).join(", ")} a grant of ${about.size === 1 ? "its" : "their"} own.`;
+    around.report(at, message, about.size === rights.length ? fix : `${fix} ${apart}`);
+  }
+  return grants.flat();
 }
 
 const everyRecord: ReadCondition = { kind: "access", condition: { and: [] }, place: "", size: noSize };
