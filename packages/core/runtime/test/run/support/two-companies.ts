@@ -89,7 +89,7 @@ const files = {
       body: { links: integer({ required: true }), after: integer({ required: true }), note: string() },
       handle: async ({ body: { links, after }, later }) => later("project.tally", { links }, { after }),
     });
-    export const heard = route("GET /told", { from: "anyone", handle: () => told });`,
+    export const heard = route("GET /told", { from: "anyone", limit: "1000 per minute", handle: () => told });`,
   ...restPlugin(),
 };
 /** Ana is in both, with more rights in Acme. Ben is only in Acme, and Kim only in Birch. */
@@ -220,7 +220,7 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
       projects[company].push(String(made["id"]));
     }
   }
-  const change = (company: Name, what: (session: Session) => Promise<unknown>) =>
+  const change = <T>(company: Name, what: (session: Session) => Promise<T>) =>
     database.transaction(companies[company], what);
   return {
     ...{ ask, signIn, tokenFor, projects, companies, create, directory, inProduction, change, port },

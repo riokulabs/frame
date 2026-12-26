@@ -306,29 +306,31 @@ test("while the list of companies is away, a job that makes no link ends, and on
     const sent = await ask("/w/acme/enqueue", { cookie, body: { links, after: long } });
     assert.equal(sent.status, 204);
   }
+  /** Makes all that waits for its time due, until the rows that are left have these codes. */
+  const untilLeft = async (codes: readonly string[]) => {
+    for (const end = Date.now() + 15_000; ; await pause(50)) {
+      const left = await change("acme", async ({ build, run, rows, workspaceId }) => {
+        const found = await rows(build.selectFrom("sys_job").select("code").where("workspace_id", "=", workspaceId), {
+          code: "text",
+        });
+        const later = build.updateTable("sys_job").set({ at: stored("datetime", "2026-01-01T00:00:00Z") });
+        await run(later.where("workspace_id", "=", workspaceId).where("state", "=", "later"));
+        return found.map(({ code }) => code);
+      });
+      if (JSON.stringify(left) === JSON.stringify(codes)) {
+        return;
+      }
+      assert.ok(Date.now() < end, JSON.stringify(left));
+    }
+  };
   const worker = await another(); // It has never asked for the name of this company.
   cutControl(true);
-  await change("acme", ({ build, run, workspaceId }) =>
-    run(
-      build
-        .updateTable("sys_job")
-        .set({ at: stored("datetime", "2026-01-01T00:00:00Z") })
-        .where("workspace_id", "=", workspaceId),
-    ),
-  );
-  // Nobody can ask the app now, so the rows say it: one job is gone, and the other one waits for its next try.
-  const codes = () =>
-    change("acme", ({ build, rows, workspaceId }) =>
-      rows(build.selectFrom("sys_job").select("code").where("workspace_id", "=", workspaceId), { code: "text" }),
-    );
-  for (const end = Date.now() + 15_000; JSON.stringify(await codes()) !== '[{"code":"job.failed"}]'; ) {
-    assert.ok(Date.now() < end, JSON.stringify(await codes()));
-    await pause(20);
-  }
+  await untilLeft(["job.failed"]);
   cutControl(false);
-  const both = await heardFrom(worker.ask, 2);
+  await untilLeft([]);
   const told = { workspace: companies.acme, sum: "15" };
-  assert.deepEqual(both, [told, { ...told, link: `http://localhost:${worker.port}/w/acme/shown` }]);
+  const link = `http://localhost:${worker.port}/w/acme/shown`;
+  assert.deepEqual(await heardFrom(worker.ask, 2), [told, { ...told, link }]);
 });
 
 /** What so many jobs of the two companies have told at their end. */
