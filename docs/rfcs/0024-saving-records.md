@@ -125,6 +125,10 @@ async run(ctx, input) {
 45. `fill` of RFC 19 takes the same path without rules 5 to 14, 18, 19 and 44, and without hooks. It writes the cause `migration`, and raises `version` alone.
 46. For a dry run, rule 16 holds in the same way. `data` gives what rules 33 to 43 would have written, with the events that the feed would make from `sys_change` (S-051.5), and writes everything before the transaction is undone.
 
+### Links that were looked up
+
+61. If an action of the model (RFC 23 rule 49) saves a link that its input names, the link is not looked up once more: step 9 of RFC 23 has done that, with the rights of the same bearers, and after the last lock on a named record. No code of an app or a plugin runs between the two. For a link that code gives, that a hook brought in or that comes from anywhere else, it is looked up when the record is saved.
+
 ### Errors of the database
 
 47. `database.unique` becomes `data.conflict`, with the names of the fields, or `id`.
@@ -322,6 +326,7 @@ export interface RequestKey {
 }
 export interface Attempt {
   readonly at: At; // for the roles of the caller, read again
+  missing(named: readonly (Named & { readonly deleted?: boolean })[]): Promise<readonly number[]>; // rule 53, in this transaction (RFC 23 rule 57)
   claimKey(key: RequestKey, inputHash: string): Promise<"new" | "there" | "busy">;
   saveAnswer(key: RequestKey, answer: Json): Promise<void>;
   begin(about: CommitHead): Save;
@@ -424,6 +429,7 @@ All of it on both databases, except where a rule speaks only of memory.
 | Rules    | Test                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1 to 4   | Two actions that lock the same two records, named in opposite order: no collision. `ticket.reply` of RFC 3, which calls `ticket.wait` without a version. A record is deleted while the second one waits                                                                                                                                                                              |
+| 61       | A new booking of a tent that is there: one statement asks for the tent. One that is hidden, deleted or unknown: `data.not_found`, as before. The same link given by code, and brought in by a hook: looked up when it is saved. A tent that is deleted after it was looked up: `data.not_found`, and nothing is saved                                                                |
 | 5 to 9   | A change into a team out of reach, with a taken `reference`: `access.denied`. Two changes, of which each alone meets a restriction. Generated conditions: the answer equals that of `whereOf` after writing                                                                                                                                                                          |
 | 10 to 17 | Each kind of change without a version, with the right one, one lower and one higher. The same value. Twice in one action, with and without a hook in between. Two at the same moment: one is saved. `ticket.update` from a request without a version: refused, and from code after step 9: saved                                                                                     |
 | 18 to 25 | A closed ticket: change, transition out, transition of another field. Each pair of errors at once. `add` up to the limit and over it, from empty, by two at once. `add` to a field that Ana may change and not read, within the limits and over them: the same answer                                                                                                                |
@@ -489,3 +495,4 @@ The marks were written before the first run:
 - 2026-12-23, rule 9: a value on a new record that equals the default.
 - 2026-12-24, by S-089, rule 34: the cause `sign_up`, and an entry without anybody who asked.
 - 2026-12-26, rule 14: what a transition in code needs, and who hears of a version that the code forgot. A provider heard `data.version_required` for a message, and could do nothing about it.
+- 2026-12-26, rule 61: a link in the input is looked up once. The second look came right after the first one, and could only notice what had changed in between (#1598).
