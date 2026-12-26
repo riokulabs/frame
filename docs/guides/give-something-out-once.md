@@ -126,7 +126,7 @@ curl --silent --cookie .env.ana "$APP/api/v1/tents" --header "Origin: $APP" --js
 { "id": "01a2b3dc-e130-7334-934f-72e365d5893d", "version": 1 }
 ```
 
-`TENT` is the ID that you got. She books it from Saturday to Monday, 10:00. All days on this page lie far ahead, because what is over takes nothing any more:
+`TENT` is the ID that you got. She books it from Saturday to Monday, 10:00. All days on this page lie far ahead, because section 6 counts only what is not over yet:
 
 ```sh
 TENT=01a2ab40-7938-7efc-9699-718abd2901b1
@@ -547,8 +547,9 @@ In a terminal, you also see the name of the database. If you need the promise fr
 - **Your code cannot catch `allocation.taken`.** The framework looks when your action is over, at what all of its changes come to together. So an action can let two bookings change places. If the tent is taken, nothing of the action is saved.
 - **A job that hears it has failed at once,** and is not tried again: the next try would hear the same.
 - **One action asks for 20 things at most.**
+- **A booking without an end takes the tent from its start on, for good.** A `period` may have an empty `end`. Then nobody else gets the tent until the booking is changed, canceled or deleted. If customers book by themselves, let them do it through an action of yours that asks for an end.
 - **If very many ask for the same thing at once,** some may hear `system.busy`. Nothing was decided then, so they can send the same request again.
-- **A number that you make smaller takes nothing back.** With six chairs out and only five left in the stock, nobody gets another one until enough are back.
+- **A number that you make smaller takes nothing back.** If six chairs are out for a weekend and you write down that there are only five, nobody gets another one for that weekend. For the one after it, five are free at once.
 - **A line keeps the fields that it names.** For another field, write a new line with a new `id`. `after` can change at any time, and counts for what is given out from then on.
 
 ## Clean up

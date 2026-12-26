@@ -14,7 +14,7 @@ async function shopIn(company: TestWorkspace) {
   const bookings = async () => (await clerk.find({ from: "booking" })).records;
   return { clerk, tent, stock, bookings };
 }
-/** A day in July, with its hour. It lies far ahead: what is over takes nothing any more. */
+/** A day in July, with its hour. */
 const at = (day: number, time = "10:00") => `2099-07-0${day}T${time}:00.000Z`;
 const between = (start: string, end: string) => ({ start, end });
 /** The status and the whole answer, but for the number of the request. */
