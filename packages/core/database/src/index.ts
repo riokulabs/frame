@@ -89,6 +89,16 @@ export {
   withdraw,
 } from "./run/run.ts";
 export {
+  type Due,
+  type MadeRuns,
+  type Plan,
+  type PlannedSchedule,
+  type Runs,
+  type ScheduleStore,
+  type ScheduleTimes,
+  scheduleStoreOf,
+} from "./schedules/schedules.ts";
+export {
   type Column,
   createStatements,
   type DatabaseProblem,

@@ -59,6 +59,8 @@ export function journalTables(engine: Engine): readonly Table[] {
         column("name", "text", `varchar(190) ${text}`, false),
         column("connections", "integer", "bigint", false),
         column("started_at", "datetime", moment, false),
+        // Its work at fixed times. Left out if it runs no jobs.
+        column("plan", "text", `varchar(71) ${text}`, false),
       ],
     ),
   ];

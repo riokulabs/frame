@@ -124,7 +124,7 @@ const isSplit: Readonly<Record<Engine, string>> = {
 
 /** Tables of the framework that got columns before the first release, each with one of those. */
 const grown: Readonly<Record<string, string>> = {
-  sys_process: "release",
+  sys_process: "plan",
   sys_directory: "placement",
   sys_token_key: "made_at",
 };

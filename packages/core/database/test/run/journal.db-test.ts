@@ -12,6 +12,7 @@ const expected = [
   ...["sys_migration_lease.id", "sys_migration_lease.holder", "sys_migration_lease.expires_at"],
   ...["sys_process.id", "sys_process.migration", "sys_process.seen_at", "-sys_process.release", "-sys_process.form"],
   ...["-sys_process.role", "-sys_process.name", "-sys_process.connections", "-sys_process.started_at"],
+  "-sys_process.plan",
 ];
 
 /** What an account can have set. */

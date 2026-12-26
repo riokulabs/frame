@@ -29,7 +29,7 @@ const names = [
   ...["sys_request_key", "sys_trash", "sys_trash_link"],
   ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
 ];
-const jobs = ["sys_job", "sys_job_name", "sys_job_count"];
+const jobs = ["sys_job", "sys_job_name", "sys_job_count", "sys_schedule", "sys_plan", "sys_plan_now"];
 /** The hash is from another program: SHA-256 of `["fold1","sys_member"]`. */
 const ofMembers = ["sys_member", "sys_fold1_sys_member_6609a5c022"];
 const workspaces = ["sys_directory", "sys_directory_home", "sys_token_key", "sys_workspace"];
@@ -256,6 +256,32 @@ CREATE TABLE "sys_job_count" (
   "at" timestamptz(3) NOT NULL,
   CONSTRAINT "PK sys_job_count" PRIMARY KEY ("workspace_id", "request")
 )
+CREATE TABLE "sys_schedule" (
+  "workspace_id" uuid NOT NULL,
+  "name" varchar(190) COLLATE "C" NOT NULL,
+  "says" varchar(1000) COLLATE "C" NOT NULL,
+  "next" timestamptz(3) NOT NULL,
+  "gone_at" timestamptz(3),
+  "latest" timestamptz(3),
+  "run" uuid,
+  "due_first" timestamptz(3),
+  "due_last" timestamptz(3),
+  "began" timestamptz(3),
+  "left_out" bigint NOT NULL,
+  CONSTRAINT "PK sys_schedule" PRIMARY KEY ("workspace_id", "name")
+)
+CREATE TABLE "sys_plan" (
+  "plan" varchar(71) COLLATE "C" NOT NULL,
+  "first" timestamptz(3) NOT NULL,
+  "list" jsonb NOT NULL,
+  CONSTRAINT "PK sys_plan" PRIMARY KEY ("plan")
+)
+CREATE TABLE "sys_plan_now" (
+  "one" smallint NOT NULL,
+  "plan" varchar(71) COLLATE "C" NOT NULL,
+  "is_done" boolean NOT NULL,
+  CONSTRAINT "PK sys_plan_now" PRIMARY KEY ("one")
+)
 CREATE TABLE "sys_directory" (
   "id" uuid NOT NULL,
   "name" varchar(63) COLLATE "C" NOT NULL,
@@ -306,6 +332,8 @@ CREATE INDEX "IX sys_try by ends_at" ON "sys_try" ("ends_at")
 CREATE INDEX "IX sys_job by workspace" ON "sys_job" ("state", "workspace_id", "at", "id")
 CREATE INDEX "IX sys_job by at" ON "sys_job" ("state", "at")
 CREATE INDEX "IX sys_job_count by at" ON "sys_job_count" ("at")
+CREATE INDEX "IX sys_schedule by name" ON "sys_schedule" ("name", "next")
+CREATE INDEX "IX sys_schedule by gone_at" ON "sys_schedule" ("gone_at" NULLS FIRST)
 ALTER TABLE "sys_member_role" ADD CONSTRAINT "FK sys_member_role" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_token" ADD CONSTRAINT "FK sys_token" FOREIGN KEY ("workspace_id", "member_id") REFERENCES "sys_member" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_token_secret" ADD CONSTRAINT "FK sys_token_secret" FOREIGN KEY ("workspace_id", "token_id") REFERENCES "sys_token" ("workspace_id", "id") ON DELETE RESTRICT
@@ -364,6 +392,11 @@ const hashes: Record<string, string> = {
   "PK sys_job_name": "165f029751",
   "PK sys_job_count": "ef777ea09b",
   "IX sys_job_count by at": "c105104b3a",
+  "PK sys_schedule": "3e5d080c0f",
+  "IX sys_schedule by name": "3818fab89e",
+  "IX sys_schedule by gone_at": "84d3645229",
+  "PK sys_plan": "2e4d527ae7",
+  "PK sys_plan_now": "7e969720d8",
 };
 const named = (sql: string) =>
   sql.replace(/"([PIFU][KXQ]) (\w+)( by \w+)?"/g, (whole: string, kind: string, table: string) => {
@@ -410,12 +443,13 @@ test("each key and each index begins with the workspace, but in the list of work
   const shared = all.filter(({ columns }) => !columns.some((column) => column.name === "workspace_id"));
   assert.deepEqual(
     shared.map(({ name }) => name),
-    [...accounts, "sys_job_name", "sys_directory", "sys_directory_home", "sys_token_key"],
+    [...accounts, "sys_job_name", "sys_plan", "sys_plan_now", "sys_directory", "sys_directory_home", "sys_token_key"],
   );
   // RFC 43 rule 31: what is due is looked for in all workspaces.
   const across: Readonly<Record<string, string[]>> = {
     sys_job: ["state workspace_id at id", "state at"],
     sys_job_count: ["at"], // Old rows are removed in all of them at once.
+    sys_schedule: ["name next", "gone_at"],
   };
   const acrossAll = (name: string) => across[name] ?? [];
   for (const { name, columns, keys } of all.filter((table) => !shared.includes(table))) {

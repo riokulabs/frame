@@ -64,15 +64,15 @@ const dialects = {
   postgres: {
     now: "clock_timestamp()",
     ago: (seconds: number) => `clock_timestamp() - interval '${seconds} seconds'`,
-    marks: ["$1", "$2", "$3", "$4", "$5", "$6", "$7"],
-    since: "clock_timestamp() - $8 * interval '1 second'",
+    marks: ["$1", "$2", "$3", "$4", "$5", "$6", "$7", "$8"],
+    since: "clock_timestamp() - $9 * interval '1 second'",
     onSame: (columns: readonly string[]) =>
       `ON CONFLICT (id) DO UPDATE SET ${columns.map((name) => `${name} = EXCLUDED.${name}`).join(", ")}`,
   },
   mariadb: {
     now: "UTC_TIMESTAMP(3)",
     ago: (seconds: number) => `UTC_TIMESTAMP(3) - INTERVAL ${seconds} SECOND`,
-    marks: ["?", "?", "?", "?", "?", "?", "?"],
+    marks: ["?", "?", "?", "?", "?", "?", "?", "?"],
     since: "UTC_TIMESTAMP(3) - INTERVAL ? SECOND",
     onSame: (columns: readonly string[]) =>
       `ON DUPLICATE KEY UPDATE ${columns.map((name) => `${name} = VALUES(${name})`).join(", ")}`,
@@ -86,6 +86,8 @@ export interface ProcessAbout {
   readonly role: "web";
   /** That of the computer. Two processes can have the same. */
   readonly name: string;
+  /** Which work at fixed times it has. Absent if it runs no jobs. */
+  readonly plan?: string;
 }
 interface ProcessRow extends ProcessAbout {
   /** All that it may open at once, also the one for its signs of life. */
@@ -143,9 +145,12 @@ export function announceOver(
   about?: ProcessRow,
 ): Promise<void> {
   const { now, ago, marks, since, onSame } = dialects[server.engine];
-  const said = about && [about.release, ownForm, about.role, nameThatFits(about.name), about.connections];
+  const said = about && [
+    ...[about.release, ownForm, about.role, nameThatFits(about.name), about.connections],
+    about.plan ?? null,
+  ];
   // Quoted, because `release` is a word of its own for MariaDB.
-  const ofAbout = ["release", "form", "role", "name", "connections"].map((name) => quoted(server.engine, name));
+  const ofAbout = ["release", "form", "role", "name", "connections", "plan"].map((name) => quoted(server.engine, name));
   const columns = ["migration", ...(said === undefined ? [] : ofAbout)];
   const values = [processId, releaseOf(history), ...(said ?? [])];
   // `started_at` stays as it was written first. The counter of a process begins when it starts.
