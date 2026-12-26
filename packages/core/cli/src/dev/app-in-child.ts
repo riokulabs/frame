@@ -13,8 +13,16 @@ events.on("error", () => {});
 const heard = createInterface({ input: events })[Symbol.asyncIterator]();
 const tell = (event: string) => events.write(`${JSON.stringify({ event })}\n`);
 
-/** What a plugin gives that wants a port or a file for itself, whether it waits for that or not. */
-const wantsPlace: ReadonlySet<string> = new Set(["plugin.start_failed", "app.uncaught_error"]);
+/** With these, the system says that somebody else has the port, the file or the lock. */
+const taken: ReadonlySet<string> = new Set(["EADDRINUSE", "EEXIST", "EBUSY", "EAGAIN", "EWOULDBLOCK"]);
+/**
+ * Whether a plugin can miss something that the old app has. One that says so itself may hide the reason. An error that nobody
+ * caught is a mistake of the code, unless the system names the reason. After it, a plugin can be cut off, so the first counts.
+ */
+function wantsPlace(codes: readonly string[], uncaught: readonly string[]): boolean {
+  const first = codes.find((code) => code === "plugin.start_failed" || code === "app.uncaught_error");
+  return first === "plugin.start_failed" || (first !== undefined && uncaught.some((code) => taken.has(code)));
+}
 
 endAsOrphan();
 const first = await heard.next();
@@ -41,8 +49,8 @@ await runApp(folder, {
       return nextWord();
     },
     mayWork: nextWord,
-    failed(codes) {
-      const isLackOfPlace = isBesideAnother && codes.some((code) => wantsPlace.has(code));
+    failed(codes, uncaught) {
+      const isLackOfPlace = isBesideAnother && wantsPlace(codes, uncaught);
       if (isLackOfPlace) {
         tell("dev.needs_place");
       }
