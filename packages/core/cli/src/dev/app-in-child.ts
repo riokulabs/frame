@@ -4,7 +4,7 @@ import { Socket } from "node:net";
 import { createInterface } from "node:readline";
 import { runApp } from "@unpublished/runtime";
 import { fixOf } from "../answer.ts";
-import { endAsOrphan } from "./orphan.ts";
+import { endAsOrphan } from "../orphan.ts";
 
 const [, , folder = ""] = process.argv;
 const events = new Socket({ fd: 3, readable: true, writable: true });

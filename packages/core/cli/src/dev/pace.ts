@@ -3,7 +3,7 @@
 
 /** All in milliseconds. */
 const usualQuiet = 100;
-const slowedQuiet = 10_000;
+const slowedQuiet = 2_000;
 /** From the first change, also if there is always one more. */
 const longestWait = 2_000;
 const within = 10_000;
