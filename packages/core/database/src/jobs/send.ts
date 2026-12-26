@@ -1,6 +1,6 @@
 // How the functions of this folder reach the table of jobs, and the words in which the two servers differ.
 import type { Answer, Engine, Line } from "../connect/connect.ts";
-import { jobIndexes, quoted, schedulesByEnd } from "../tables/tables.ts";
+import { jobIndexes, quoted, schedulesByEnd, schedulesByTime } from "../tables/tables.ts";
 import type { Work } from "../transaction/transaction.ts";
 
 /** Each value stands as "?" in the text, on both servers. */
@@ -27,6 +27,7 @@ export interface Words {
   /** Of the counts of requests. */
   readonly countsByTime: string;
   readonly schedulesByEnd: string;
+  readonly schedulesByTime: string;
 }
 
 const named = (index: string) => `FORCE INDEX (${quoted("mariadb", index)})`;
@@ -35,7 +36,7 @@ const words: Readonly<Record<Engine, Words>> = {
     now: "clock_timestamp()",
     later: "clock_timestamp() + ? * interval '1 millisecond'",
     since: (column) => `CAST(EXTRACT(EPOCH FROM clock_timestamp() - ${column}) * 1000 AS bigint)`,
-    ...{ byId: "", byWorkspace: "", byTime: "", countsByTime: "", schedulesByEnd: "" },
+    ...{ byId: "", byWorkspace: "", byTime: "", countsByTime: "", schedulesByEnd: "", schedulesByTime: "" },
   },
   mariadb: {
     now: "UTC_TIMESTAMP(3)",
@@ -46,6 +47,7 @@ const words: Readonly<Record<Engine, Words>> = {
     byTime: named(jobIndexes.byTime.name),
     countsByTime: named(jobIndexes.countsByTime.name),
     schedulesByEnd: named(schedulesByEnd.name),
+    schedulesByTime: named(schedulesByTime.name),
   },
 };
 

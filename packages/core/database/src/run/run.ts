@@ -31,6 +31,7 @@ export type { ConnectionsFound } from "./connections.ts";
 export { listFits, type RenamedControl } from "./control.ts";
 export type { FillTask, RecordWork } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
+export { type LookedAt, lookAtDatabases } from "./look.ts";
 export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";
 export { type SignsOfLife, startSigns } from "./signs.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";

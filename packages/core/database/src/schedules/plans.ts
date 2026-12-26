@@ -199,8 +199,17 @@ export async function noteFilled(table: Table, plan: string): Promise<boolean> {
  */
 export async function addRowsOf(table: Table, workspaceId: string, times: ScheduleTimes): Promise<void> {
   const { plan } = (await lockedToRead(table)) ?? (await lockedToWrite(table));
+  await writeRows(table, newRows(workspaceId, await listOf(table, plan), times, await nowOf(table)), "missing");
+}
+
+async function listOf(table: Table, plan: string): Promise<readonly PlannedSchedule[]> {
   const { rows } = await table.send("SELECT list FROM sys_plan WHERE plan = ?", [plan]);
   const list = rows[0]?.["list"];
-  const schedules = (typeof list === "string" ? JSON.parse(list) : (list ?? [])) as readonly PlannedSchedule[];
-  await writeRows(table, newRows(workspaceId, schedules, times, await nowOf(table)), "missing");
+  return (typeof list === "string" ? JSON.parse(list) : (list ?? [])) as readonly PlannedSchedule[];
+}
+
+/** What the plan that decides has at fixed times. */
+export async function namesNow(table: Table): Promise<string[]> {
+  const now = await deciding(table, "");
+  return now === undefined ? [] : (await listOf(table, now.plan)).map(({ name }) => name);
 }

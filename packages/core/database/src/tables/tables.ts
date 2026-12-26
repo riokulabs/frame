@@ -30,7 +30,14 @@ export {
 export { foldTableName, isFoldTableName } from "./folds.ts";
 export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
-export { accountTables, directoryTables, jobIndexes, schedulesByEnd, tokenKeyTable } from "./system.ts";
+export {
+  accountTables,
+  directoryTables,
+  jobIndexes,
+  schedulesByEnd,
+  schedulesByTime,
+  tokenKeyTable,
+} from "./system.ts";
 
 /** The tables of the history, and the column by which each is split into months. */
 export const splitTables: readonly { readonly name: string; readonly column: string }[] = savingTables(

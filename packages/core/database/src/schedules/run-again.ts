@@ -3,8 +3,8 @@
 
 import type { Table } from "../jobs/jobs.ts";
 import { fromDriver } from "../transaction/transaction.ts";
-import { dueIn } from "./due.ts";
-import { lockedRows, nowOf, type ScheduleRow, writeRows } from "./table.ts";
+import { dueIn, failureOf, type Over } from "./due.ts";
+import { lockedRows, momentIn, nowOf, type ScheduleRow, writeRows } from "./table.ts";
 
 export interface FailedRun {
   readonly workspaceId: string;
@@ -43,22 +43,29 @@ export async function runAgain(table: Table, run: FailedRun, start: Start): Prom
 }
 
 async function startOne(table: Table, row: ScheduleRow, run: FailedRun & { readonly due: Moments }, start: Start) {
-  if (row.run !== undefined && row.run !== run.id && (await goesOn(table, row.workspaceId, row.run))) {
+  // Before the start: that takes the code and the time of the failure away.
+  const last = row.run === undefined ? {} : await lastRun(table, row.workspaceId, row.run);
+  if (last === "going on" && row.run !== run.id) {
     return "other";
   }
   if (await start(run)) {
     // As one that has begun: it stands for no time that comes after it.
-    await writeRows(table, [{ ...row, run: run.id, ...run.due, began: await nowOf(table), leftOut: 0 }], "whole");
+    const again = { ...row, run: run.id, ...run.due, began: await nowOf(table), leftOut: 0 };
+    await writeRows(table, [{ ...again, ...(last !== "going on" && failureOf(row, last)) }], "whole");
   }
   return "started";
 }
 
-async function goesOn({ send, words }: Table, workspaceId: string, id: string): Promise<boolean> {
-  const { rows } = await send(`SELECT state FROM sys_job ${words.byId} WHERE workspace_id = ? AND id = ?`, [
-    workspaceId,
-    id,
-  ]);
-  return rows.some(({ state }) => state !== "failed");
+async function lastRun({ engine, send, words }: Table, workspaceId: string, id: string): Promise<Over | "going on"> {
+  const { rows } = await send(
+    `SELECT state, code, ${momentIn(engine, "at")} AS since FROM sys_job ${words.byId} WHERE workspace_id = ? AND id = ?`,
+    [workspaceId, id],
+  );
+  const [job] = rows;
+  if (job === undefined) {
+    return {};
+  }
+  return job["state"] === "failed" ? { failedAt: Number(job["since"]), code: String(job["code"]) } : "going on";
 }
 
 const mostCompanies = 100;

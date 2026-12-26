@@ -11,6 +11,7 @@ export { type FailedJob, type FailedJobs, failedJobsOf, type OpenState } from ".
 export { type RunState, type ScheduleShown, type SchedulesShown, schedulesIn } from "./overview.ts";
 export { addRowsOf, type Plan } from "./plans.ts";
 export type { PlannedSchedule, ScheduleTimes } from "./table.ts";
+export { type FailingSchedule, type WorkNow, workNow } from "./work-now.ts";
 
 /** Each function is a transaction of its own, unless it says otherwise. All times are those of the database. */
 export interface ScheduleStore {

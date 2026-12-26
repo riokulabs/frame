@@ -152,6 +152,8 @@ export function accountTables(engine: Engine): Table[] {
 
 const [job, jobName, jobCount] = ["sys_job", "sys_job_name", "sys_job_count"] as const;
 const schedule = "sys_schedule";
+/** For what is due. */
+export const schedulesByTime = key("ix", schedule, ["name", "next"]);
 /** For those that no release has any more. */
 export const schedulesByEnd = key("ix", schedule, ["gone_at"]);
 /**
@@ -190,15 +192,22 @@ export function jobTables(engine: Engine): Table[] {
       ...{ workspace_id: id, request: text(engine, "varchar(32)"), count: whole, at },
     }),
     // Work at fixed times: one row for each company and schedule.
-    shared(schedule, ["workspace_id", "name"], [key("ix", schedule, ["name", "next"]), schedulesByEnd], {
-      ...{ workspace_id: id, name, says: text(engine, "varchar(1000)") },
-      next: at,
-      gone_at: optional(at), // since when the release that decides does not have it
-      latest: optional(at),
-      run: optional(id), // the last one, whether it is over or not
-      ...{ due_first: optional(at), due_last: optional(at), began: optional(at) },
-      left_out: whole, // since this run was made
-    }),
+    shared(
+      schedule,
+      ["workspace_id", "name"],
+      [schedulesByTime, schedulesByEnd, key("ix", schedule, ["failed_since"])],
+      {
+        ...{ workspace_id: id, name, says: text(engine, "varchar(1000)") },
+        next: at,
+        gone_at: optional(at), // since when the release that decides does not have it
+        latest: optional(at),
+        run: optional(id), // the last one, whether it is over or not
+        ...{ due_first: optional(at), due_last: optional(at), began: optional(at) },
+        left_out: whole, // since this run was made
+        // Written when a new run takes the place of one that has failed. Empty again when it takes the place of one that is done.
+        ...{ failed_since: optional(at), failed_code: optional(name) },
+      },
+    ),
     // Each release with its schedules that ever ran here, and which of them decides now.
     shared("sys_plan", ["plan"], [], { plan, first: at, list: json }),
     shared("sys_plan_now", ["one"], [], {
