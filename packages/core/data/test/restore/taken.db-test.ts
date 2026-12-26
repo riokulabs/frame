@@ -90,7 +90,7 @@ test(`${engine}: (S) S-049.3: of two that restore, delete or take the value at t
   };
   let count = 0;
   for (const [what, meets] of Object.entries(meetings)) {
-    const heard = new Set<string>();
+    const heard: string[] = [];
     for (let round = 0; round < 50; round += 1) {
       count += 1;
       const [customer, ticket, spare] = [100_000, 200_000, 300_000].map((from) => idOf(from + count)) as [
@@ -107,18 +107,20 @@ test(`${engine}: (S) S-049.3: of two that restore, delete or take the value at t
         await new Promise((go) => setTimeout(go, round % 5));
         return meets(ticket, customer, `C${count}`, spare);
       };
-      for (const one of await Promise.allSettled([restore(all, "ticket", ticket), met()])) {
-        if (one.status === "rejected") {
-          heard.add(codeOf(one.reason));
-        }
-      }
+      const both = await Promise.allSettled([restore(all, "ticket", ticket), met()]);
+      const refused = both.flatMap((one) => (one.status === "rejected" ? [codeOf(one.reason)] : []));
+      assert.ok(refused.length < 2, `${what}: ${refused.join(" and ")}`);
+      heard.push(...refused);
     }
     const known = new Set(["data.not_found", "data.conflict", "database.conflict"]);
     assert.deepEqual(
-      [...heard].filter((one) => !known.has(one)),
+      heard.filter((one) => !known.has(one)),
       [],
       what,
     );
+    // Whoever tried it four times in vain gets this.
+    const busy = heard.filter((one) => one === "database.conflict").length;
+    assert.ok(busy <= 2, `${what}: ${busy} of 50 were busy`);
   }
   const { ticket = [], customer = [], sys_record: entries = [], sys_trash: trash = [] } = await rows(acme);
   const there = new Set([...ticket, ...customer].map(({ id }) => id));

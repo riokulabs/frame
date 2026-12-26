@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import { allow, defineRestriction, defineRole } from "@unpublished/contracts";
+import { allow, defineRestriction, defineRole, related } from "@unpublished/contracts";
 import { DataError } from "../../src/error.ts";
 import { actingFor } from "../delete/support/acting.ts";
 import { later } from "../delete/support/deleting.ts";
@@ -173,4 +173,46 @@ test(`${engine}: (S) S-049.3: restoring opens nothing that one could not open by
       [bare, blue],
     ],
   );
+});
+
+test(`${engine}: (S) S-049.3: what pointed to a record is gone too, and what comes back has to fit once more`, async (t) => {
+  const others = ["ticket.read", "ticket.update", "task.read", "task.restore"].map((right) => allow(right));
+  const roles = {
+    ...role(
+      "all",
+      rights.map((right) => allow(right)),
+    ),
+    // Never sees a ticket with a task that is called secret. That task lies in the trash with it.
+    ...role("careful", [
+      ...others.slice(2),
+      allow("ticket.restore"),
+      allow("ticket.read", {
+        where: ({ record }) => related(record, "task.ticket").none((task) => task.title.eq("secret")),
+      }),
+    ]),
+    ...role("of-a-team", [...others, allow("ticket.restore", { where: ({ record }) => record.team.isSet() })]),
+  };
+  const { add, remove, refused, restore } = await deskFor(t, { model, own: roles });
+  const [blue, secret, plain] = [1, 2, 3].map(idOf) as [string, string, string];
+  await add(acme, [
+    { collection: "team", id: blue, values: { name: "Blue" } },
+    ...[secret, plain].map((id) => ({
+      collection: "ticket",
+      id,
+      values: { title: "a", team: blue, status: "st_open" },
+    })),
+    { collection: "task", id: idOf(11), values: { title: "secret", ticket: secret } },
+    { collection: "task", id: idOf(12), values: { title: "a", ticket: plain } },
+  ]);
+  await remove("ticket", secret);
+  await remove("ticket", plain);
+  const nobodys = await refused([member("careful")], "ticket", idOf(99));
+  assert.equal(nobodys[0], "data.not_found");
+  for (const id of [secret, plain]) {
+    assert.deepEqual(await refused([member("careful")], "ticket", id), nobodys);
+  }
+  // It had a team when it was deleted, and has none when it comes back.
+  await remove("team", blue);
+  assert.deepEqual(await refused([member("of-a-team")], "ticket", plain), denied);
+  assert.equal(await restore(all, "ticket", plain), 3);
 });
