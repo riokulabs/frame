@@ -7,6 +7,7 @@ interface Standing {
   queue: string | undefined;
   /** It had a connection already, so its work has begun. */
   isFurther: boolean;
+  isJob: boolean;
   waitedMs: number;
   refused?: Refused;
 }
@@ -14,18 +15,23 @@ interface Standing {
 const standing = new AsyncLocalStorage<Standing>();
 
 /** All that `run` begins shares one place, such as all of one request. It has none until `standIn` names the queue. */
-export const withPlace = <T>(run: () => T): T => standing.run({ queue: undefined, isFurther: false, waitedMs: 0 }, run);
+export const withPlace = <T>(run: () => T): T =>
+  standing.run({ queue: undefined, isFurther: false, isJob: false, waitedMs: 0 }, run);
 
 /**
  * From now on, the request that runs waits in this queue. Call it again when more is known of whoever asks. `waitedMs`: for
- * so long it has waited already, before its first connection.
+ * so long it has waited already, before its first connection. `asJob`: behind the requests in this queue.
  */
-export function standIn(queue: string, waitedMs = 0): void {
+export function standIn(
+  queue: string,
+  { waitedMs = 0, asJob = false }: { readonly waitedMs?: number; readonly asJob?: boolean } = {},
+): void {
   const own = standing.getStore();
   if (own === undefined) {
     throw new TypeError("Only code inside withPlace has a place in a queue.");
   }
   own.queue = queue;
+  own.isJob = asJob;
   own.waitedMs = waitedMs;
 }
 
@@ -34,9 +40,9 @@ export function placeOfNow(): Place | undefined {
   if (own?.queue === undefined) {
     return undefined;
   }
-  const { queue, isFurther, waitedMs } = own;
+  const { queue, isFurther, isJob, waitedMs } = own;
   return {
-    ...{ queue, isFurther, waitedMs },
+    ...{ queue, isFurther, isJob, waitedMs },
     onRefused(refused) {
       own.refused = refused;
     },

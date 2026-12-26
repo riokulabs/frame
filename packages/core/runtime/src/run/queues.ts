@@ -14,7 +14,7 @@ export const asStranger = <T>(run: () => T): T =>
 
 /** For the database, and with its place in the server. */
 function waitIn(line: string, waitedMs = 0): void {
-  standIn(line, waitedMs);
+  standIn(line, { waitedMs });
   movePlaceTo(line);
 }
 
