@@ -104,6 +104,9 @@ function schemeOf({ scheme, form }: SignedBy["scheme"]): { readonly scheme: Know
     : { what: `has the unknown scheme ${safeValue(scheme)}`, fix: "take stripe, standardWebhooks or signature" };
 }
 
+/** The setting that a route of a plugin names as the place of its secret. Nothing for every other text. */
+export const settingNamedBy = (secret: string): string | undefined => /^setting:(\S+)$/u.exec(secret)?.[1];
+
 /** By which its secret is found. Two plugins can have a setting of the same name. */
 export const secretKey = (plugin: string | undefined, secret: string): string =>
   plugin === undefined ? secret : `${plugin}:${secret}`;

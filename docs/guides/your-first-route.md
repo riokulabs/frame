@@ -603,6 +603,7 @@ export const settle = route("POST /invoices/:invoice/settle", {
 
 - **What `get` returns stands in `handle` under the name,** and your editor knows its type. A route whose address has no `:invoice` does not compile.
 - **It runs right before `handle`,** once all that was sent is right. If it finds nothing or refuses, that is the answer, and `handle` does not run.
+- **To go on without the record, ask with `findOne`.** It gives `undefined` if there is none. A `try` around `get` does not help in a route with `writes`: an error of `data` ends the whole change there, also when you catch it.
 - **It has the rights of the route:** those of the caller, or of the role in `runsAs`. So one route can find a record that another one does not.
 - **It only reads, and it locks nothing.** Before you decide something by the record, such as whether it still has to be paid, read it again with `lock: true`, as above. If you only save it, give `{ version: invoice.version }` in place of that: then a change in between is refused with `data.version_conflict`.
 

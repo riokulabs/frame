@@ -143,7 +143,7 @@ test("a route that reads changes nothing, and what it kept of a request is of no
       rows(build.selectFrom("sys_commit").select("id").where("workspace_id", "=", workspace), { id: "id" }),
     );
   const before = await commits();
-  assert.deepEqual((await send("GET", `/tries/${harbor}`, { as: ana })).json, ["TypeError", "TypeError", "read"]);
+  assert.deepEqual((await send("GET", `/tries/${harbor}`, { as: ana })).json, ["TypeError", "TypeError", "TypeError"]);
   assert.deepEqual(await commits(), before);
   assert.equal((await send("GET", "/keeps", { as: ana })).json, true);
   assert.deepEqual((await send("GET", "/uses", { as: kim })).json, ["nothing"]);

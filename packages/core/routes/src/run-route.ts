@@ -16,7 +16,7 @@ import {
 import { readingMethods } from "./address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type InputForm, type QueryPart } from "./input.ts";
-import { loadAll, withoutLock } from "./load.ts";
+import { loadAll } from "./load.ts";
 import type { FoundRoute } from "./router.ts";
 import { type CheckedInputs, type RouteChanges, runChange } from "./run-change.ts";
 import type { TakenMessage } from "./signed/signed.ts";
@@ -93,7 +93,7 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
       ...(loads && {
         // Its questions belong to the transaction, which ends by itself also if whoever asked is gone.
         load: (records: ReadAccess, values: unknown) =>
-          loadAll(loads, values, readingWith(records, { ...run, services, life: endless }, withoutLock)),
+          loadAll(loads, values, readingWith(records, { ...run, services, life: endless })),
       }),
     });
   }
@@ -112,7 +112,7 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   const { loads } = route;
   const answer = routeAnswerFrom(
     await orRefusal(async () => {
-      const loaded = loads && (await loadAll(loads, params, readingOf(route, role, run, withoutLock)));
+      const loaded = loads && (await loadAll(loads, params, readingOf(route, role, run)));
       return route.handle(Object.freeze({ params, query, body, data, use, who, ...loaded }));
     }),
   );
@@ -149,31 +149,28 @@ type Reading = Omit<RouteRun, "request" | "asRole">;
  * What the code of the route itself gets. That of a plugin is held to the rights of its plugin too, and finds only the
  * services of its plugin. A rule of the app around it is not: it uses `readingFor`.
  */
-function readingOf(route: FoundRoute["route"], role: RoleRights | undefined, run: Reading, as = asItIs) {
+function readingOf(route: FoundRoute["route"], role: RoleRights | undefined, run: Reading) {
   const { plugin, isOpen } = route;
   if (plugin === undefined) {
-    return readingWith(role?.data ?? (isOpen ? undefined : run.caller?.data), run, as);
+    return readingWith(role?.data ?? (isOpen ? undefined : run.caller?.data), run);
   }
   const data = role?.data ?? (isOpen ? undefined : run.caller?.heldTo(plugin));
-  return readingWith(data, { ...run, services: run.services.of(plugin) }, as);
+  return readingWith(data, { ...run, services: run.services.of(plugin) });
 }
 
 /** What code around or in this route can read, and services that can read the same. Each piece of code gets its own. */
 export const readingFor = ({ isOpen }: FoundRoute["route"], run: Reading) =>
   readingWith(isOpen ? undefined : run.caller?.data, run);
 
-const asItIs = (collection: ReadCollection): ReadCollection => collection;
 const endless: RequestLife = { isOver: false, askedLate() {}, heldForGood() {} };
 
 /** Without anything to read with, each question is refused. */
 export function readingWith(
   read: ReadAccess | undefined,
   { collections, life, services }: Pick<RouteRun, "collections" | "life" | "services">,
-  as = asItIs,
 ): { readonly data: object; readonly use: UseService } {
   const asked = askedIn(life);
-  const collectionOf = read ? (name: string) => onlyReading(read(name), asked) : noRecords(asked);
-  const data = dataOf(collections, (name) => as(collectionOf(name)));
+  const data = dataOf(collections, read ? (name) => onlyReading(read(name), asked) : noRecords(asked));
   return { data, use: makeUse(services, data as Data) }; // Its type can also change records. What a route gets cannot.
 }
 
@@ -278,9 +275,13 @@ function dataOf(names: readonly string[], collectionOf: (name: string) => ReadCo
 
 const onlyReading = (collection: ReadCollection, asked: AskedIn): ReadCollection =>
   Object.freeze<ReadCollection>({
-    get: asked(async (id, options) =>
-      collection.get(id, options && { ...(options.select && { select: options.select }) }),
-    ),
+    get: asked(async (id, options: Parameters<ReadCollection["get"]>[1] & { readonly lock?: unknown } = {}) => {
+      if (options.lock) {
+        // Left out without a word, the code would take the record for one that nobody else can change.
+        throw new TypeError("Only the code of a route with writes can lock a record, and no load does.");
+      }
+      return collection.get(id, options.select && { select: options.select });
+    }),
     find: asked(async (question, options) => collection.find(question, options)),
     findOne: asked(async (values, options) => collection.findOne(values, options)),
     exists: asked(async (values) => collection.exists(values)),

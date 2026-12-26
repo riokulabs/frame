@@ -142,7 +142,7 @@ test("a load runs after the checks and before the code, anew for each try, and n
       handle: ({ project }) => [project?.["note"]],
     });
   assert.equal((await run(change(get()), "POST /projects/1", ["a", "b"]).answer).body, '["b"]');
-  await assert.rejects(run(change(get({ lock: true })), "POST /projects/1").answer, /cannot lock a record/u);
+  await assert.rejects(run(change(get({ lock: true })), "POST /projects/1").answer, /can lock a record/u);
   const reading = route("GET /projects/:project", { load: [get({ lock: true })], handle: () => "" });
-  await assert.rejects(run(reading, "GET /projects/1").answer, /cannot lock a record/u);
+  await assert.rejects(run(reading, "GET /projects/1").answer, /can lock a record/u);
 });
