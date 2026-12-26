@@ -21,6 +21,7 @@ Many pages name codes. `FND-21` is a decision, in the [register of decisions](./
 | [Call your app over REST](./guides/call-your-app-over-rest.md)     | How does another program use my app over HTTP?                                                      |
 | [Write a plugin and say what it may do](./guides/plugin-rights.md) | How does a plugin get rights in my app, and what does an update change?                             |
 | [One app for many companies](./guides/many-companies.md)           | How do I switch an app to many companies, and make one?                                             |
+| [Finish a migration](./guides/finish-a-migration.md)               | How do I end a migration, so that no older release is needed any more?                              |
 | [Purpose and principles](./principles.md)                          | What is it for, and what decides when goals conflict?                                               |
 | [Stages and exit tests](./roadmap.md)                              | What is built in which order?                                                                       |
 | [RFCs](./rfcs/README.md)                                           | What would you write, and what happens then? One small app as the example                           |

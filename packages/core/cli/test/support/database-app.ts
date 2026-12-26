@@ -45,7 +45,7 @@ export async function appAfter(t: TestContext, ...steps: readonly Step[]) {
     join(app, "node_modules/survey/index.js"),
     `export default { key: "survey", start() { console.log("survey started"); } };`,
   );
-  const { name, remove } = await makeTestDatabase({
+  const { name, remove, send } = await makeTestDatabase({
     ...setup,
     name: { postgres: "postgres", mariadb: "mysql" }[engine],
   });
@@ -65,7 +65,7 @@ export async function appAfter(t: TestContext, ...steps: readonly Step[]) {
     const read = await readHistory(app);
     assert.ok(read.ok && (await expand({ database: { ...setup, name }, history: read.history })).ok);
   }
-  return { app, name, file };
+  return { app, name, file, send };
 }
 
 /** Before what the program sent goes on to the server. `cut` closes each connection, and `cutThis` the one it came over. */

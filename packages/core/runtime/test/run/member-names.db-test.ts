@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUIDv7 } from "node:crypto";
 import { type TestContext, test } from "node:test";
+import { addMember, addOrGiveRoles } from "@unpublished/control-plane";
 import { ana, codeOf, joined, kim, known, started, tom } from "../support/app-with-rest.ts";
 
 const members = "/api/v1/core/members";
@@ -135,4 +136,28 @@ test("RFC 50 rule 15: core.member.update in off has no address, and reading keep
   const { anaId, rename, send } = await desk(t, { "app.config.json": config });
   assert.deepEqual(codeOf(await rename(ana, anaId, { name: "Ana" })), [405, "request.wrong_method"]);
   assert.equal((await send("GET", `${members}/${anaId}`, { as: ana })).status, 200);
+});
+
+test("(S) whoever may change a name and not see roles hears of no role, in the history and in a conflict", async (t) => {
+  const { anaId, rename, send, database, workspace } = await desk(t);
+  const known = ["agent", "guest", "lead"];
+  await addMember(database, workspace, { user: kim, roles: ["guest", "lead"], known });
+  await addOrGiveRoles(database, workspace, { user: ana, roles: ["lead"], known });
+  const conflict = await rename(kim, anaId, { name: "Ana" });
+  assert.deepEqual(codeOf(conflict), [412, "data.version_conflict"]);
+  assert.doesNotMatch(conflict.body, /core\.roles|lead/u);
+
+  const past = (as: string, id = anaId, more = "") => send("GET", `${members}/${id}/.history${more}`, { as });
+  const fieldsFor = async (as: string) =>
+    (await past(as)).json.entries.map(({ fields }: { fields: { field: string }[] }) =>
+      fields.map(({ field }) => field),
+    );
+  assert.deepEqual(await fieldsFor(kim), [["name"]]);
+  for (const as of [ana, tom]) {
+    assert.deepEqual(await fieldsFor(as), [["core.roles"], ["name", "core.roles"]]);
+  }
+  const { status, json } = await past(kim, anaId, "?limit=0");
+  const { json: ofNobody } = await past(kim, randomUUIDv7(), "?limit=0");
+  assert.equal(status, 400);
+  assert.deepEqual({ ...ofNobody, request: "" }, { ...json, request: "" });
 });
