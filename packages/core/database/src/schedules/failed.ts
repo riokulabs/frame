@@ -30,8 +30,8 @@ export interface FailedJobs {
    */
   retry(id: string): Promise<"started" | "other" | OpenState | undefined>;
   /**
-   * Starts all of this name that had failed when this was called, and gives how many. Of work at fixed times, it is only the
-   * last run in each company, and `others` says in how many another run goes on.
+   * Starts all of this name that had failed when this was called, and gives how many. Of the runs of work at fixed times, it is only the
+   * last one in each company, and `others` says in how many another run goes on.
    */
   retryNamed(name: string): Promise<Pick<NamedAgain, "started" | "others">>;
 }

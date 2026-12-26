@@ -197,6 +197,20 @@ Tom, delete. Tom's ticket: access.denied, Eva's ticket: data.not_found
 
 One answer changed: Ana may not delete Eva's ticket any more. The `message` is there to tell people why.
 
+### What a record was before
+
+The framework keeps what happened to each record: who changed which field, when, from what to what. Your code reads it with `data.ticket.history(id)`, and other programs with `GET /api/v1/tickets/<ID>/.history`.
+
+**A right with a condition opens a record as it is now, and not what it was before.** Think of articles that visitors may read once they are published. If somebody took a sentence out of the draft, visitors must not find it in the history. So with `where` alone, asking for the history gives `access.denied`.
+
+- **Without `where`,** whoever may read a record may read its history too.
+- **With `where`,** you can open it: `allow("ticket.read", { where: …, history: true })`. Do that where the past is no secret, such as for tickets of one's own team. The condition counts for the record as it is now. So when a ticket moves from team Red to team Blue, Blue also reads what happened to it in Red.
+- **`fields`** counts in the history as well. A field that somebody may not read is not in it, and neither is its name.
+- **A restriction for reading closes the history for everybody,** unless it says `history: true` beside `must` and `message`.
+- **Nobody can give away more than they have.** Whoever reads a ticket only as it is now cannot give a role that opens its history.
+
+The old and new values can be read for 90 days, and who changed what for 400.
+
 ## 4. See what a mistake looks like
 
 Write the name of the field wrong:

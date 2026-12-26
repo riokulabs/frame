@@ -228,8 +228,8 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
     assert.ok(answer.ok, JSON.stringify(answer));
     return answer.output;
   };
-  const tokenFor = async (company: Name) =>
-    String((await act(company, "core.token.create", { name: "shop", scope: "everything" }))["secret"]);
+  const tokenFor = async (company: Name, scope: "everything" | "read" = "everything") =>
+    String((await act(company, "core.token.create", { name: "shop", scope }))["secret"]);
   const projects: Record<Name, string[]> = { acme: [], birch: [] };
   for (const company of ["acme", "birch"] as const) {
     for (const number of [1, 2, 3, 4, 5]) {

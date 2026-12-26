@@ -99,8 +99,9 @@ export function shownEntry(
     if (field === undefined || name === undefined) {
       throw new TypeError("Only fields of the model can be seen.");
     }
-    if (reader.isAppendOnly) {
-      return { field: name, old: null, new: (reader.record[name] ?? null) as Json }; // It never changes.
+    // Its entry has no values, because nobody changes it. What a migration did to it later is not kept.
+    if (reader.isAppendOnly && entry.kind === "create") {
+      return { field: name, old: null, new: (reader.record[name] ?? null) as Json };
     }
     const [before, after] = values?.[key] ?? [];
     const [old, now] = [keptIn(before), keptIn(after)];

@@ -2,7 +2,7 @@
 import type { Actions } from "./action.ts";
 import type { ActionAnswer, ActionFailure } from "./answer.ts";
 import type { PluginContext } from "./capabilities.ts";
-import type { Page } from "./data/data.ts";
+import type { HistoryOptions, HistoryPage, Page } from "./data/data.ts";
 import type { Described } from "./described.ts";
 
 export interface EdgeRequest {
@@ -46,11 +46,16 @@ export interface EdgeContext extends PluginContext {
   /** Finds what whoever asks may read (RFC 27). A `Question` in any other form is refused. */
   find(question: unknown): Promise<Page>;
   /**
+   * Who changed this record and when, as far as whoever asks may read it (RFC 25). `collection` is its whole name. It fails
+   * with `data.not_found` for one that is not there for them, and with `access.denied` if they may read it only as it is now.
+   */
+  history(collection: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
+  /**
    * The path from the root to an address of this edge, with `/w/<name>` in front if the request had it. `parts` stand
    * behind the address of the edge, not encoded, and `query` behind the `?`, encoded. It throws for one that no request can have.
    */
   linkTo(parts: readonly string[], query?: string): string;
-  /** For an error of `find`, `json` or `bytes`. Undefined for any other, and for a fault: whoever asks hears nothing of it. */
+  /** For an error of `find`, `history`, `json` or `bytes`. Undefined for any other, and for a fault: whoever asks hears nothing of it. */
   failureOf(error: unknown): Failure | undefined;
   /** The answer that all edges give to this failure. */
   failed(failure: Failure): EdgeAnswer;

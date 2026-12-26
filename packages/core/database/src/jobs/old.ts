@@ -6,9 +6,20 @@ import type { Table } from "./send.ts";
 const mostRemoved = 1_000;
 const keptMs = 30 * 86_400_000;
 
+/**
+ * As long as it is the last run of work at fixed times, somebody has to be able to see that it has failed. That holds for work that
+ * the app no longer has, too: the row of its schedule goes first.
+ */
+const isNoLastRun =
+  "NOT EXISTS (SELECT 1 FROM sys_schedule s WHERE s.workspace_id = sys_job.workspace_id AND s.name = sys_job.name " +
+  "AND s.run = sys_job.id)";
+
 /** `at` says since when a job has failed. */
 export const removeFailed = (table: Table) =>
-  removeOld(table, { name: "sys_job", key: "id", byTime: table.words.byTime, where: "state = 'failed' AND " });
+  removeOld(table, {
+    ...{ name: "sys_job", key: "id", byTime: table.words.byTime },
+    where: `state = 'failed' AND ${isNoLastRun} AND `,
+  });
 
 /** `at` says when a job of the request started others for the last time. */
 export const removeCounts = (table: Table) =>
