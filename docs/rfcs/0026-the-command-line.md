@@ -135,7 +135,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 
 36. `--as` names a member or a service of the workspace: `member:<ID>` or `service:<name>`. `--input` names a JSON file, or `-` for standard input. A file that is not there or holds no JSON gives `cli.invalid_value`, also for `--answers`.
 37. The request has the cause `command`, and its asker (RFC 23 rule 36) is the member or the service that `--as` names. So what they may not do gives `access.denied`. The history keeps the cause with the asker, and whoever shows it says "command line, for Olga", never only "Olga". A service has no token here.
-38. On a production target the person has to be signed in as the one that `--as` names. Until there is a design for that, every such call gives `cli.sign_in_required`, before the workspace or the name is looked at.
+38. On a production target the person has to be signed in as the one that `--as` names. Until there is a design for that, every such call gives `cli.sign_in_required`, before the workspace or the name is looked at. `member add` has no `--as`: what holds for it in production stands in RFC 38 rules 27 and 28.
 39. A `risky` action gives `approval.not_available`, until S-036 is built (RFC 23 rule 44).
 40. `--try` is the dry run of RFC 23.
 41. `--key` gives the repeat key. Without it there is none.
@@ -193,6 +193,7 @@ export type CliCode =
   | "cli.wrong_target"
   | "cli.production_target"
   | "cli.sign_in_required"
+  | "cli.sign_up_first"
   | "cli.busy"
   | "cli.table_in_use"
   | "cli.folder_not_empty"
@@ -235,6 +236,7 @@ packages/core/cli/src/
 | `cli.wrong_target`                                               | 2    | Rules 29, 30   | Look at what the settings name                                                          |
 | `cli.missing_value`                                              | 3    | Rule 13        | Give the named option                                                                   |
 | `cli.sign_in_required`                                           | 3    | Rule 38        | Use a target for development, until signing in exists                                   |
+| `cli.sign_up_first`                                              | 3    | RFC 38 rule 28 | Run the same again once this person has signed up                                       |
 | `cli.production_target`                                          | 1    | Rule 32        | Nothing here. If it is a test database, say so in `core.environment`                    |
 | `cli.busy`                                                       | 1    | Rule 33        | Wait for the other run                                                                  |
 | `cli.table_in_use`                                               | 1    | Rule 34        | Remove the named foreign key, then run it again                                         |
@@ -331,3 +333,4 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 - 2026-12-26, rules 2, 44 to 46 and 53 to 56: a new app comes with a test and an account for it, and `env create` for an app that somebody cloned. The name of the project stands in `.env`, so new passwords come with a new database.
 - 2026-12-26, rules 45 and 56: the name of the database for tests, and how a secret that is missing is written. "Write the value" would have led to an app that does not start.
 - 2026-12-26, rules 44 and 53: `.dockerignore`, and what `env create` says of the role in an app with many companies.
+- 2026-12-26, by RFC 38, rule 38: `member add` in production, and `cli.sign_up_first`.

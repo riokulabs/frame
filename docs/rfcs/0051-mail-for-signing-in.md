@@ -62,16 +62,16 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 
 1. These are new settings of `core`. A workspace can set none of them.
 
-   | Setting        | Type                                                                            | Meaning                                                           |
-   | -------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-   | `mailHost`     | `string`                                                                        | The mail server. Absent: no mail account is set                   |
-   | `mailPort`     | `integer`, 1 to 65535, by default 587                                           |                                                                   |
-   | `mailUser`     | `string`                                                                        | Absent: the app does not sign in to the mail server               |
-   | `mailPassword` | `string`, a secret                                                              |                                                                   |
-   | `mailFrom`     | `string`, an address by RFC 45 rule 6                                           | The sender                                                        |
-   | `mailReturn`   | `string`, an address by RFC 45 rule 6                                           | Where the mail server reports what it could not deliver (rule 23) |
-   | `mailName`     | `string`, 1 to 100 characters, no control characters                            | The name of the app in the mail. Absent: `app` of the config      |
-   | `linkPage`     | `string`, a path that begins with one `/` and not two, without `?`, `#` and `\` | The page of the app that takes a link. Absent: rule 9             |
+   | Setting        | Type                                                                                                       | Meaning                                                           |
+   | -------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+   | `mailHost`     | `string`                                                                                                   | The mail server. Absent: no mail account is set                   |
+   | `mailPort`     | `integer`, 1 to 65535, by default 587                                                                      |                                                                   |
+   | `mailUser`     | `string`                                                                                                   | Absent: the app does not sign in to the mail server               |
+   | `mailPassword` | `string`, a secret                                                                                         |                                                                   |
+   | `mailFrom`     | `string`, an address by RFC 45 rule 6                                                                      | The sender                                                        |
+   | `mailReturn`   | `string`, an address by RFC 45 rule 6                                                                      | Where the mail server reports what it could not deliver (rule 23) |
+   | `mailName`     | `string`, 1 to 100 characters, no control characters                                                       | The name of the app in the mail. Absent: `app` of the config      |
+   | `linkPage`     | `string`, a path that begins with one `/` and not two, of letters, digits and `-`, `.`, `_`, `~`, `%`, `/` | The page of the app that takes a link. Absent: rule 9             |
 
 2. `mailHost` without `mailFrom` or without `mailReturn`, and one of `mailUser` and `mailPassword` without the other, give `settings.missing` at the start. For `mailReturn`, the fix says that whoever reads this mailbox can get in as somebody else, so only operators may read it.
 3. Without `mailHost`, the app starts all the same (OPS-02). In production, `/.auth/sign-up` and `/.auth/new-password` then give `settings.not_set_up` with 409 for every address, and nothing is saved. An app in which somebody could sign in with a password (RFC 45 rule 2) gives the warning `mail.not_set_up` at the start.
@@ -87,13 +87,13 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 
 8. There are five mails, in English and as plain text without HTML:
 
-   | Mail               | Goes to                                        | Has a link  |
-   | ------------------ | ---------------------------------------------- | ----------- |
-   | `sign-up`          | A free address that wants to sign up           | Yes, 7 days |
-   | `sign-up-taken`    | An address with a user, for which it was asked | No          |
-   | `new-password`     | An address with a user                         | Yes, 1 hour |
-   | `password-changed` | The address of the user, after rule 17         | No          |
-   | `test`             | Whoever the command names                      | No          |
+   | Mail               | Goes to                                                                           | Has a link  |
+   | ------------------ | --------------------------------------------------------------------------------- | ----------- |
+   | `sign-up`          | A free address that wants to sign up, or that the operator names (RFC 38 rule 28) | Yes, 7 days |
+   | `sign-up-taken`    | An address with a user, for which it was asked                                    | No          |
+   | `new-password`     | An address with a user                                                            | Yes, 1 hour |
+   | `password-changed` | The address of the user, after rule 17                                            | No          |
+   | `test`             | Whoever the command names                                                         | No          |
 
 9. A link is `core.publicUrl`, then `linkPage`, then `#` and the 43 characters. What stands behind `#` is sent to no server by a browser. In development, without a `publicUrl`, it begins with `http://localhost:<port>`. Without `linkPage`, the mail has only the 43 characters and says that they are the code.
 10. Nothing from a request stands in a mail, except the address, which RFC 45 rule 6 has tested.
@@ -101,7 +101,7 @@ The page of the app reads the 43 characters, and calls `/.auth/link` and `/.auth
 
 ### Sending
 
-12. A mail is sent after the transaction and after the answer (RFC 45 rule 13). It is no job: a job would have to keep the link, and only its hash may be stored.
+12. A mail is sent after the transaction and after the answer (RFC 45 rule 13). It is no job: a job would have to keep the link, and only its hash may be stored. A job also belongs to a workspace, and whoever signs up has none yet. A command that sends one waits for it, and says how it went.
 13. It is tried once. If it fails, it is lost, and the person asks again. A new link replaces the old one, so nothing is left over.
 14. At most 10 mails of a process are on their way at the same time, and at most 1,000 wait. One more is not sent, with the reason `too_many`. Each has a connection of its own. A mail that is not handed over 30 seconds after its turn came is given up, and its connection is closed.
 15. When the app stops, it waits up to 10 seconds for these mails, within the 40 seconds of RFC 11 rule 18. The others are lost, with the reason `stopped`.
@@ -212,7 +212,7 @@ packages/core/control-plane/src/accounts/  new-password.ts
 ## Not yet
 
 - Invitations (S-059): tried for 48 hours, with the same link each time. They need a way to keep a link locked, and a design of their own.
-- Mail of an app or a plugin, from a job and in its own words (S-046), and the account of a workspace (S-048).
+- Mail of an app or a plugin, over the same account, from a job and in its own words (S-046), and the account of a workspace (S-048).
 - The first person of an app (S-059.1): they can have a user before their address was proven. That design has to keep rule 16 from sending a link there.
 - Other languages, a look with HTML, a changed address, and the second proof that a new password still asks for.
 
@@ -266,3 +266,5 @@ None.
 
 - 2026-12-24, rules 3 and 7: the status is that of RFC 36 rule 35, and where `localhost` leads.
 - 2026-12-24, by RFC 54, rule 4: the mail is an event of the window.
+- 2026-12-26, rule 1: `linkPage` has no space and no other sign that ends a link in a mail. Many programs would cut it off there.
+- 2026-12-26, by RFC 38, rules 8 and 12: the operator can send the mail for signing up.
