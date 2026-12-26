@@ -65,7 +65,7 @@ error schema.duplicate_id
 18. These names give `schema.reserved_name` and not another code:
     - for a collection or a plural: `sys`, `core`, and what starts with `sys_`; for a collection also a name with the key `sys` or `core`
     - for a field: `restricted`, `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `workspace`, `workspaceId`, `editVersion`, `expectedEditVersion`
-    - for an action: `create`, `read`, `update`, `delete`, `restore`, and the methods of a collection in code: `get`, `find`, `each`, `findOne`, `exists`, `count`, `sum`, `add`, `then`; for an event: `created`, `updated`, `deleted`, `restored`
+    - for an action: `create`, `read`, `update`, `delete`, `restore`, and the methods of a collection in code: `get`, `find`, `each`, `findOne`, `exists`, `count`, `sum`, `history`, `add`, `then`; for an event: `created`, `updated`, `deleted`, `restored`
     - for all of these and for a state: `constructor`, `hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`, `prototype`, `toLocaleString`, `toString`, `valueOf`
 
     In the name of a plugin's collection, the part behind the dot is checked like a name of its own: `csat.constructor` and `csat.sys_log` are refused too.
@@ -416,3 +416,4 @@ Expected results are written by hand and compared whole. Only reading needs a te
 - 2026-12-23, by RFC 40: `takes`, in rule 14.
 - 2026-12-23, by RFC 50, rule 69: `core.member` has the form of a collection, with a name.
 - 2026-12-25, by RFC 58, rule 18: a transition cannot have the name of a method of `data.<collection>`, because code takes it there.
+- 2026-12-26, by RFC 25 rule 47, rule 18: `history` is such a method too.
