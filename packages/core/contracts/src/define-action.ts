@@ -1,7 +1,9 @@
 // How an author defines an action (RFC 14 rules 1 to 8). Nothing here checks anything or throws: `makeCatalog` reports
 // every mistake of all definitions at once.
+
 import type { Kinds, Level } from "./action.ts";
 import type { ActionContext } from "./action-context.ts";
+import type { Decimal, Money } from "./amounts/amounts.ts";
 import { noteDefinition } from "./noted.ts";
 
 /** `Filled`: the value is always there, because the field is required or has a default. */
@@ -16,6 +18,16 @@ export type Values<S extends Shapes> = {
   [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? N : never]: Kinds[S[N]["type"]];
 } & { [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? never : N]?: Kinds[S[N]["type"]] };
 
+/** What code can give for a field: also an amount that it has calculated. */
+interface Calculated {
+  readonly decimal: Decimal;
+  readonly money: Money;
+}
+type Given<K extends keyof Kinds> = Kinds[K] | (K extends keyof Calculated ? Calculated[K] : never);
+type Returned<S extends Shapes> = {
+  [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? N : never]: Given<S[N]["type"]>;
+} & { [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? never : N]?: Given<S[N]["type"]> };
+
 export interface ActionCode<I extends Shapes, O extends Shapes> {
   readonly summary: string;
   readonly input: I;
@@ -27,7 +39,7 @@ export interface ActionCode<I extends Shapes, O extends Shapes> {
   readonly later?: readonly string[];
   readonly runsAs?: string;
   readonly risk: Level | ((of: { readonly input: Values<I> }) => Level);
-  run(ctx: ActionContext, input: Values<I>): Promise<Values<O>>;
+  run(ctx: ActionContext, input: Values<I>): Promise<Returned<O>>;
 }
 
 /** What `defineAction` returns. `never` lets a list hold different actions. */
