@@ -27,14 +27,17 @@ export interface AccountRows {
   addSignIn(user: string, secret: string): Promise<void>;
   /** The ID of the user. `undefined`: unknown, closed or ended. */
   userOfSignIn(secret: string): Promise<string | undefined>;
-  removeSignIn(secret: string): Promise<void>;
+  /** Whether there was one. */
+  removeSignIn(secret: string): Promise<boolean>;
   removeSignInsOf(user: string): Promise<void>;
   /** The hash as it is now. Nobody else changes it before the transaction ends (RFC 51 rule 18). */
   lockPassword(user: string): Promise<string | undefined>;
 }
 
 /** Called here, each one takes a connection for itself and gives it back. A lock would be gone at once, so it is not here. */
-export interface Accounts extends Omit<AccountRows, "lockPassword"> {
+export interface Accounts extends Omit<AccountRows, "lockPassword" | "removeSignIn"> {
+  /** Succeeds also if there was none, and only if this process still has the right tables. */
+  removeSignIn(secret: string): Promise<void>;
   /** All of it or nothing. After a conflict, `run` is called again (RFC 16 rule 18). */
   transaction<T>(run: (rows: AccountRows) => Promise<T>): Promise<T>;
 }
@@ -69,7 +72,14 @@ export function accountsOf(database: Database): Accounts {
     useLink: (secret) => within("transaction", (rows) => rows.useLink(secret)),
     addSignIn: (user, secret) => within("transaction", (rows) => rows.addSignIn(user, secret)),
     userOfSignIn: (secret) => within("read", (rows) => rows.userOfSignIn(secret)),
-    removeSignIn: (secret) => within("transaction", (rows) => rows.removeSignIn(secret)),
+    removeSignIn: async (secret) => {
+      const remove = () => within("transaction", (rows) => rows.removeSignIn(secret));
+      if (!(await remove())) {
+        // This process can have stood still right before the statement, while the accounts moved to a control database. The
+        // sign-in would go on there. Before each use of a connection, a process that was silent looks whether they moved.
+        await remove();
+      }
+    },
     removeSignInsOf: (user) => within("transaction", (rows) => rows.removeSignInsOf(user)),
   };
 }
