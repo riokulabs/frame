@@ -1,11 +1,12 @@
 // Runs the jobs of a started app: for whom, with which records, and what the code of a job gets.
+import { randomBytes } from "node:crypto";
 import type { Asker } from "@unpublished/access";
 import { jobHasRole, jobInputChecker, type Runner } from "@unpublished/actions";
 import { type AppServices, type Rounds, roundingBy } from "@unpublished/contracts";
 import { type BearersIn, secretCounts } from "@unpublished/data";
 import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
 import { type LinkSettings, linksFor } from "@unpublished/http";
-import { type FailedTry, JobEnded, Worker, type WorkerOptions } from "@unpublished/jobs";
+import { type EndedTry, type FailedTry, JobEnded, Worker, type WorkerOptions } from "@unpublished/jobs";
 import { linkToWith, readingWith } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { contextsOf } from "../open/open.ts";
@@ -19,6 +20,8 @@ import { type RequestRecords, readingAs, recordsOn } from "./routes.ts";
 /** Who hears what goes wrong with jobs. */
 export interface JobReporter {
   failedTry(failed: Omit<FailedTry, "error"> & { readonly error?: ShownError }): void;
+  /** Each try, for the window of a developer. `run` is its own number. */
+  endedTry(ended: EndedTry & { readonly run: string }): void;
   /** Jobs with this name wait in the table, and this release has none. Called once for each name. */
   unknownJob(name: string): void;
   /** So many jobs of this name still ran when the time of a stop was over. */
@@ -71,6 +74,7 @@ export function workerOf(
     run,
     onFailedTry: ({ error, ...failed }) =>
       reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
+    onEndedTry: (ended) => reporter.endedTry({ ...ended, run: randomBytes(16).toString("hex") }),
     onUnknown: (name) => reporter.unknownJob(name),
     onBrokenOff: (name, count) => reporter.jobsBrokenOff(name, count),
     onTrouble: (error) => reporter.jobsNotTaken(show(error)),

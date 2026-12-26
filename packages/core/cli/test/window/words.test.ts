@@ -4,9 +4,9 @@ import { test } from "node:test";
 import type { WindowEvent } from "@unpublished/contracts";
 import { inWordsOf } from "../../src/window/words.ts";
 
-const said = (event: string, values?: WindowEvent["values"], app = "helpdesk") =>
+const said = (event: string, values?: WindowEvent["values"], app = "helpdesk", about: Partial<WindowEvent> = {}) =>
   inWordsOf(
-    { time: "2027-01-14T09:12:43.120Z", level: "info", event, release: "0.3.0", ...(values && { values }) },
+    { time: "2027-01-14T09:12:43.120Z", level: "info", event, release: "0.3.0", ...(values && { values }), ...about },
     app,
   );
 
@@ -23,6 +23,20 @@ test("RFC 54 rule 10: only that the app runs goes to standard output, with its a
     output: 2,
     text: "Of what the app told this window, 12 lines are missing. The first of them came 3.5 seconds ago.\n",
   });
+});
+
+test("RFC 54 rule 37: a try of a job is one line, with how it ended and the number of its request", () => {
+  const about = { job: "invoice.receipt", request: "a".repeat(32) };
+  for (const [result, words] of [
+    ["done", "is done"],
+    ["again", "did not succeed, and is tried again"],
+    ["failed", "has failed, and nobody tries it again"],
+  ] as const) {
+    assert.deepEqual(said("job.ended", { result, milliseconds: 12 }, "helpdesk", about), {
+      output: 2,
+      text: `The job invoice.receipt ${words}. It ran for 12 ms, for the request ${about.request}.\n`,
+    });
+  }
 });
 
 test("RFC 54 rule 10: an event without words of its own is shown by its name", () => {
