@@ -39,6 +39,8 @@ export interface KnownJob {
   /** How often it is tried, or for how many seconds. */
   readonly until: { readonly tries: number } | { readonly seconds: number };
   readonly rounds: Rounds;
+  /** What it changes. Absent: it only reads. */
+  readonly writes?: readonly string[];
   readonly run: JobDefinition["run"];
 }
 export interface JobProblem {
@@ -67,6 +69,12 @@ const wholeTo = (most: number): Form => ({
   fits: (value) => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= most,
 });
 
+/** What is in it, the action of the job says: it is checked like every other one. */
+const listOf = (what: string, example: string): Form => ({
+  expected: `a list of ${what}, such as [${safeValue(example)}]`,
+  fits: Array.isArray,
+});
+
 /** In the order in which problems are named. */
 function formsFor(owner: string) {
   const example = `${owner === "app" ? "" : `${owner}.`}ticket.confirm`;
@@ -84,6 +92,9 @@ function formsFor(owner: string) {
     },
     input: { expected: "an object with fields", fits: isPlain },
     run: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
+    writes: listOf("collections or fields", "ticket"),
+    calls: listOf("actions", "ticket.close"),
+    emits: listOf("events", "ticket.closed"),
     rounds: roundsForm,
     runsAs: { expected: "the name of a role", fits: (value) => typeof value === "string" },
     tries: wholeTo(mostTries),
@@ -208,6 +219,12 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
   if (tries !== undefined && seconds !== undefined) {
     report.refuse(at("tryFor"), 'stands beside "tries"', "keep one of them");
   }
+  const writes = good.get("writes") as readonly string[] | undefined;
+  for (const entry of ["calls", "emits"] as const) {
+    if (writes === undefined && good.has(entry)) {
+      report.refuse(at(entry), "is only for a job with writes", "add writes, or take it out");
+    }
+  }
   if (name === undefined || report.found.length > 0) {
     return undefined;
   }
@@ -218,6 +235,7 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
     input: Object.fromEntries([...input].map(([field, one]) => [field, one.field])),
     until: seconds === undefined ? { tries: Number(tries ?? mostTries) } : { seconds },
     rounds,
+    ...(writes && { writes }),
     run: good.get("run") as JobDefinition["run"],
   };
   return job;

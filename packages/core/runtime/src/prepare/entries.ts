@@ -19,6 +19,7 @@ import { aroundKind, changeKinds, type RoutedApp, routeKind } from "@unpublished
 import type { Model } from "@unpublished/schema";
 import { rolesIn } from "./access.ts";
 import type { Catalog } from "./catalog.ts";
+import { jobsWithoutRight } from "./check-jobs.ts";
 import type { OwnCode } from "./own-code.ts";
 import { pluginAddresses } from "./plugin-addresses.ts";
 import { notesOnUnused } from "./unused-actions.ts";
@@ -101,6 +102,8 @@ export function entriesOf(options: EntryOptions): EntriesResult {
     mode,
     isAllowed: (action, only) => isAllowedFor(only === undefined ? roles : [only], action),
   };
+  const { isAllowed } = known;
+  const ofJobs = jobsWithoutRight(catalog?.jobs ?? new Map(), own, { loaded: app, isAllowed });
   const entries = all.filter((entry) => kinds.some((one) => one.kind === entry.kind));
   const result = prepareEntries<RoutedApp & AppWithSecrets>({
     kinds,
@@ -108,14 +111,21 @@ export function entriesOf(options: EntryOptions): EntriesResult {
     app: known,
     holdsSecret: app.holdsSecret,
   });
-  if (result.ok && problems.length === 0) {
+  const others = [...problems, ...ofJobs.problems];
+  if (result.ok && others.length === 0) {
     const everyRole = [...roles, ...app.plugins.map(({ key }) => `${key}.system`)];
-    const isAllowed = (action: string) => isAllowedFor(everyRole, action);
+    const isAllowedAnywhere = (action: string) => isAllowedFor(everyRole, action);
     const unused =
       catalog === undefined
         ? []
-        : notesOnUnused({ catalog, own: own.entries, schemaFiles, isAllowed, holdsSecret: app.holdsSecret });
-    return { ok: true, entries: result.prepared, notes: result.notes, unused };
+        : notesOnUnused({
+            catalog,
+            own: own.entries,
+            schemaFiles,
+            isAllowed: isAllowedAnywhere,
+            holdsSecret: app.holdsSecret,
+          });
+    return { ok: true, entries: result.prepared, notes: [...result.notes, ...ofJobs.notes], unused };
   }
-  return { ok: false, problems: [...problems, ...(result.ok ? [] : result.problems)] };
+  return { ok: false, problems: [...others, ...(result.ok ? [] : result.problems)] };
 }
