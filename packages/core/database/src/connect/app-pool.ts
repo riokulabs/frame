@@ -20,12 +20,16 @@ export interface AppPool extends Pool {
    * breaks the connection off.
    */
   useBeside<T>(run: (connection: Connection) => Promise<T>, signal: AbortSignal): Promise<T>;
-  /** From now on, `use` asks this first. Without a check, it asks nothing. */
-  checkBeforeUse(check: CheckBeforeUse | undefined): void;
+  /**
+   * From now on, `use` asks `check` first. Without one, it asks nothing. `isLate` says whether the answer of `check` is too
+   * old by now, for a transaction that has just begun: the process can have stood still in between.
+   */
+  checkBeforeUse(check: CheckBeforeUse | undefined, isLate?: () => boolean): void;
 }
 
 export function appPoolOver(pool: PoolWithSpare, max = usualMax): AppPool {
   let check: CheckBeforeUse | undefined;
+  let isLate: (() => boolean) | undefined;
   return {
     mostConnections: max + 1,
     async use(run, signal, place = placeOfNow()) {
@@ -42,9 +46,11 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax): AppPool {
         place,
       );
     },
-    checkBeforeUse(next) {
+    checkBeforeUse(next, nextIsLate) {
       check = next;
+      isLate = nextIsLate;
     },
+    isLate: () => isLate?.() ?? false,
     useBeside: (run, signal) =>
       pool.spare.use(async (connection) => {
         try {

@@ -135,15 +135,33 @@ export async function inTransaction<T>(
   return repeat(async () => {
     const own = { holds: true };
     try {
-      return await pool.use(async (connection) => {
-        const transaction = await begin(engine, connection, kind, beginning, statementMs);
-        return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
-      }, signal);
+      const attempt = () =>
+        pool.use(async (connection) => {
+          const transaction = await begin(engine, connection, kind, beginning, statementMs);
+          if (pool.isLate?.()) {
+            await transaction.undo();
+            return late;
+          }
+          return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
+        }, signal);
+      const first = await attempt();
+      // The second time, the pool asks first whether this process may go on.
+      const result = first === late ? await attempt() : first;
+      if (result === late) {
+        throw unavailable();
+      }
+      return result;
     } finally {
       own.holds = false;
     }
   }, signal);
 }
+
+/**
+ * The process stood still after it was allowed to ask, for so long that others can take it for gone. Whoever stands still
+ * later than this writes nothing either: the server itself ends a transaction in which nothing is sent.
+ */
+const late = Symbol("late");
 
 /** A standby of PostgreSQL refuses to begin with this. For every other statement it means "not supported". */
 const standby = "0A000";

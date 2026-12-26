@@ -98,12 +98,20 @@ class Signs implements SignsOfLife {
 
   checkRelease(onTooOld: (problem: MigrationProblem) => void): void {
     this.#onTooOld = onTooOld;
-    this.#pool.checkBeforeUse(() => {
-      if (this.#isTooOld) {
-        return Promise.reject(unavailable());
-      }
-      return this.#sinceSign.milliseconds < this.#limits.silentMs ? undefined : this.#signFirst();
-    });
+    this.#pool.checkBeforeUse(
+      () => {
+        if (this.#isTooOld) {
+          return Promise.reject(unavailable());
+        }
+        return this.#isSilent ? this.#signFirst() : undefined;
+      },
+      () => this.#isTooOld || this.#isSilent,
+    );
+  }
+
+  /** So long that others can take this process for one that is gone. */
+  get #isSilent(): boolean {
+    return this.#sinceSign.milliseconds >= this.#limits.silentMs;
   }
 
   async stop(): Promise<void> {

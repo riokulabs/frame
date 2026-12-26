@@ -12,6 +12,7 @@ import {
   type Home,
   hasOldRows,
   homeIn,
+  homeTable,
   movedTables,
   triesTable,
   withHome,
@@ -63,22 +64,29 @@ type Names = Pick<ControlFound, "control" | "records">;
  * whose it is, and the row stays locked until that is saved. Throws in the other app. Each transaction that writes there
  * begins with this.
  */
-async function claim(query: Query, engine: Engine, { control, records }: Names, hasOld: boolean): Promise<Home> {
-  const onSame = { postgres: "ON CONFLICT (one) DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE one = one" };
-  await query(
-    `INSERT INTO sys_directory_home (one, directory, shared, move) VALUES (1, ${marks(engine, 3, 1)}) ${onSame[engine]}`,
-    [control, records, "moving"],
-  );
+async function claim(query: Query, engine: Engine, names: Names, hasOld: boolean): Promise<Home> {
+  await addHome(query, engine, names, "moving");
   const home = await homeIn(query, " FOR UPDATE");
   if (home === undefined) {
     throw new Error("The control database does not keep to whom it belongs.");
   }
-  const problem = withHome(home, control, { name: records, hasOld });
+  // What else is known of the records was looked at behind the lease, and only this run changes it.
+  const here = { name: names.records, hasOld, hasCompanies: false, movedTo: undefined };
+  const problem = withHome(home, names.control, here);
   if (problem !== undefined) {
     throw new RunStopped(problem);
   }
   return home;
 }
+/** Only if there is none. */
+async function addHome(query: Query, engine: Engine, { control, records }: Names, move: Home["move"]): Promise<void> {
+  const onSame = { postgres: "ON CONFLICT (one) DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE one = one" };
+  await query(
+    `INSERT INTO ${homeTable} (one, directory, shared, move) VALUES (1, ${marks(engine, 3, 1)}) ${onSame[engine]}`,
+    [control, records, move],
+  );
+}
+
 const beginControl: Readonly<Record<Engine, readonly string[]>> = {
   postgres: ["SET lock_timeout = 1000", "BEGIN"],
   mariadb: ["SET SESSION innodb_lock_wait_timeout = 1", "BEGIN"],
@@ -100,7 +108,7 @@ export async function claimControl(
 
 /** Moves what still stands beside the records, and gives the account of the app its rights in the control database. */
 export async function bringControl(
-  { engine, give, waits, signal }: Means,
+  { lease, engine, give, waits, signal }: Means,
   { records, control }: Both,
   { next, ...names }: ControlFound,
   watched: ReadonlySet<string>,
@@ -111,10 +119,18 @@ export async function bringControl(
       controlTables(engine).map(({ name }) => name),
     ),
   );
+  await lease.hold(async (query) => {
+    for (const table of controlTables(engine).filter(({ name }) => name === homeTable)) {
+      await makeTable(query, { engine, give, makesKey: false }, table);
+    }
+  });
   if (next === "move") {
     const attempt = () => moveRows({ records, control }, engine, names, watched);
     await untilFree(attempt, { name: "move-list" }, waits, signal);
   }
+  // An app that had many companies from its first day gave nothing away. Before the word that all is done, so that no
+  // company is made while the records do not know where their list stands.
+  await lease.hold((query) => addHome(query, engine, names, "done"));
   const finish = () =>
     within(control, engine, beginControl[engine], async (query) => {
       if ((await claim(query, engine, names, false)).move !== "done") {
@@ -203,6 +219,7 @@ const moveRows = (
     for (const name of [triesTable, ...fromLast]) {
       await query(`DELETE FROM ${name}`, []);
     }
+    await addHome(query, engine, names, "done");
   });
 
 const pageSize = 500;
@@ -242,7 +259,7 @@ async function writeHome(
   move: "moving" | "done",
 ): Promise<void> {
   const [one, two, three] = engine === "postgres" ? ["$1", "$2", "$3"] : ["?", "?", "?"];
-  await query(`UPDATE sys_directory_home SET directory = ${one}, shared = ${two}, move = ${three}`, [
+  await query(`UPDATE ${homeTable} SET directory = ${one}, shared = ${two}, move = ${three}`, [
     ...[control, records, move],
   ]);
 }

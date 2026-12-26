@@ -12,6 +12,8 @@ export const controlTables = (engine: Engine): readonly Table[] => [
   ...directoryTables(engine, "many"),
   ...accountTables(engine),
 ];
+/** In both databases: to whom the control database belongs, and where the list of the records went. */
+export const homeTable = "sys_directory_home";
 /** Counted tries count for a short time only, so they are left behind. */
 export const triesTable = "sys_try";
 /** What moves to the control database when an app gets many companies, in the order in which it can be added. */
@@ -69,9 +71,27 @@ const listElsewhere: MigrationProblem = {
   fix: 'do that, or name the database of another app in "databaseName".',
 };
 
+/**
+ * Where the list went, by the name that the control database had then. The database with the records keeps it from the
+ * moment on in which it gave the list away.
+ */
+const movedToIn = async (query: Query, names: ReadonlySet<string>): Promise<string | undefined> =>
+  names.has(homeTable) ? (await homeIn(query))?.directory : undefined;
+
+const goneTo = (control: string): MigrationProblem => ({
+  code: "workspace.list_elsewhere",
+  message: `The list of workspaces of this app stands in the control database ${JSON.stringify(control)}.`,
+  where: [{ place: 'settings["core"]["controlDatabaseName"]' }],
+  fix: `write that name there, and "many" as "workspaces". If the database has another name now, write that one. Nothing was changed.`,
+});
+
 /** For an app with one company: whether its list has gone to a control database. Then nothing may be added beside it. */
 export async function elsewhereIn(query: Query, engine: Engine): Promise<MigrationProblem | undefined> {
   const names = await namesOnServer(query, engine);
+  const movedTo = await movedToIn(query, names);
+  if (movedTo !== undefined) {
+    return goneTo(movedTo);
+  }
   if (!names.has("sys_directory")) {
     return undefined;
   }
@@ -108,7 +128,9 @@ async function lookOnce(records: ServerAccess, control: ServerAccess): Promise<L
     return {
       name: await nameIn(query, engine),
       hasCompanies: await hasCompanies(query, engine, names), // Before the list, as above.
+      // Before the place where the list went: both change at once, so one of the two always tells of the move.
       hasOld: await hasOldRows(query, engine, names),
+      movedTo: await movedToIn(query, names),
     };
   });
   return onServer(control.pool, engine, async (query): Promise<Looked> => {
@@ -117,22 +139,19 @@ async function lookOnce(records: ServerAccess, control: ServerAccess): Promise<L
       return { problem: before };
     }
     const names = await namesOnServer(query, engine);
-    const [name, home] = [
-      await nameIn(query, engine),
-      names.has("sys_directory_home") ? await homeIn(query) : undefined,
-    ];
+    const [name, home] = [await nameIn(query, engine), names.has(homeTable) ? await homeIn(query) : undefined];
     const problem = home === undefined ? withoutHome(engine, names, here) : withHome(home, name, here);
     if (problem !== undefined) {
       return { problem };
     }
-    return { found: { next: nextOf(home, here.hasOld), control: name, records: here.name } };
+    return { found: { next: nextOf(home, here), control: name, records: here.name } };
   });
 }
-function nextOf(home: Home | undefined, hasOld: boolean): ControlFound["next"] {
+function nextOf(home: Home | undefined, { hasOld, movedTo }: Here): ControlFound["next"] {
   if (home?.move === "done") {
     return "none";
   }
-  if (hasOld) {
+  if (hasOld && movedTo === undefined) {
     return "move";
   }
   return home === undefined ? "new" : "finish";
@@ -144,7 +163,15 @@ export const notMoved: MigrationProblem = {
   where: [{ place: 'settings["core"]["controlDatabaseName"]' }],
   fix: "Expand the database first.",
 };
-type Here = { readonly name: string; readonly hasOld: boolean; readonly hasCompanies: boolean };
+/** The database with the records. */
+export interface Here {
+  readonly name: string;
+  /** The list, a key or an account stands there. */
+  readonly hasOld: boolean;
+  readonly hasCompanies: boolean;
+  /** Where its list went. */
+  readonly movedTo: string | undefined;
+}
 
 /** What a run leaves when it was killed while it tried what its account may do, and the mark of a database for a test. */
 const isHarmless = (name: string) => /^sys_try_[0-9a-f]{10}$|^sys_test$/u.test(name);
@@ -162,13 +189,19 @@ function withoutHome(engine: Engine, names: ReadonlySet<string>, here: Here): Mi
       fix: 'Make an empty database, and write its name in "controlDatabaseName".',
     };
   }
-  return here.hasCompanies && !here.hasOld ? { ...listElsewhere, message: wrongControl, fix: rightControl } : undefined;
+  return listLost(here) ?? (here.movedTo === undefined ? undefined : goneTo(here.movedTo));
 }
+
+/** Companies without a list, and nothing that says where it went. The control database is not the right one then. */
+const listLost = ({ hasCompanies, hasOld, movedTo }: Here): MigrationProblem | undefined =>
+  hasCompanies && !hasOld && movedTo === undefined
+    ? { ...listElsewhere, message: wrongControl, fix: rightControl }
+    : undefined;
 const wrongControl =
-  "The control database is empty, but this app has workspaces, and their list is not beside the records any more.";
+  "The control database is not the one of this app: its workspaces have no list there, and none beside the records.";
 const rightControl = 'write the name of the database that has the list in "controlDatabaseName". Nothing was changed.';
 /** `name` is that of the control database now, and `here` tells of the database with the records. */
-export function withHome(home: Home, name: string, here: Pick<Here, "name" | "hasOld">): MigrationProblem | undefined {
+export function withHome(home: Home, name: string, here: Here): MigrationProblem | undefined {
   // Under another name it is a copy, or it was renamed. It goes on: no other app has this one.
   if (home.directory === name && home.shared !== here.name) {
     return {
@@ -178,6 +211,14 @@ export function withHome(home: Home, name: string, here: Pick<Here, "name" | "ha
       where: [{ place: 'settings["core"]["controlDatabaseName"]' }],
       fix: "If it is another app, make a control database for this one. If it is the same, give the other database its old name back.",
     };
+  }
+  // A move that began with this one and was finished with another: what stands here is empty, or old.
+  if (here.movedTo !== undefined) {
+    return here.movedTo === home.directory ? undefined : goneTo(here.movedTo);
+  }
+  const lost = listLost(here);
+  if (lost !== undefined) {
+    return lost;
   }
   return home.move === "done" && here.hasOld
     ? {

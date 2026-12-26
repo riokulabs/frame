@@ -160,13 +160,13 @@ export class AppLife {
     return problems.length === 0 ? { state: "stopped" } : failed(problems);
   }
 
-  /** The database was changed for a newer release while this one was running. */
+  /** The database was changed for a newer release while this one was running, or its list of companies has moved. */
   #stopTooOld(problem: LifeProblem, reporter: Reporter): void {
     if (this.#isStopping) {
       return;
     }
     this.#tooOld = problem;
-    reporter.releaseTooOld(problem);
+    reporter.mustStop(problem);
     this.stop();
     this.#stopsByItself = true;
     this.finish().catch(() => {}); // Whoever closes the app hears it.

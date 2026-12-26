@@ -104,7 +104,7 @@ for (const engine of engines) {
     assert.deepEqual(await many(records, empty.name), ["workspace.list_elsewhere"], "a wrong control database");
     assert.deepEqual(await rowsOf(records), nothing(engine), "no new key");
     // The database with the records comes back from a backup of before the move.
-    await askServer(records, "DELETE FROM sys_workspace", ...accountsOf(engine));
+    await askServer(records, ...["DELETE FROM sys_workspace", "DELETE FROM sys_directory_home"], ...accountsOf(engine));
     assert.deepEqual(
       [await many(), await codeOf(database, control)],
       [["workspace.moved_before"], "workspace.moved_before"],
@@ -193,6 +193,50 @@ for (const engine of engines) {
     const [, , signedIn] = await settled;
     assert.equal(signedIn?.status, "rejected", "a sign-in of nobody");
     assert.equal(await codeOf(starting), "workspace.list_elsewhere");
+    assert.deepEqual([await rowsOf(control), await rowsOf(records)], [before, nothing(engine)]);
+  });
+
+  test(`${engine}: (S) a control database with which a move only began is never taken for the one that has the list`, async (t) => {
+    // Once it was only claimed, and once it has a whole copy, which is old by now.
+    for (const stop of [/COMMIT(?!TED)/, /DELETE FROM sys_try/]) {
+      const { records, control: begun, one, many, open } = await appWithOne(t, engine);
+      const proxy = await proxyTo(t, records);
+      proxy.plan({ at: stop, does: "cut" });
+      await assert.rejects(many(proxy.options), { code: "database.unavailable" });
+      proxy.plan(undefined);
+      await askServer(records, letLeaseEnd, "UPDATE sys_user_password SET hash = 'newer'");
+      const [right, left] = [await emptyDatabase(t, engine), await rowsOf(begun)];
+      const now = await rowsOf(records);
+      assert.deepEqual(await many(records, right.name), []);
+
+      assert.deepEqual(await many(), ["workspace.list_elsewhere"]);
+      const database = await open();
+      const refused = await listFits(database, begun);
+      assert.equal(refused?.code, "workspace.list_elsewhere");
+      assert.ok(refused.message.includes(right.name), refused.message);
+      assert.deepEqual(await one(), ["workspace.list_elsewhere"]);
+      assert.equal(await codeOf(database, right), undefined);
+      // Also if nothing says any more where the list went.
+      await askServer(records, "DELETE FROM sys_directory_home");
+      assert.deepEqual(await many(), ["workspace.list_elsewhere"]);
+      assert.deepEqual([await rowsOf(begun), await rowsOf(right)], [left, now]);
+    }
+  });
+
+  test(`${engine}: (S) of the same move started twice, the later one finds it done and asks for no backup`, async (t) => {
+    const { records, control, many } = await appWithOne(t, engine);
+    const before = await rowsOf(records);
+    const proxy = await proxyTo(t, records);
+    // It has seen the old rows, and is held up before it has the lease.
+    proxy.plan({ at: /INSERT INTO sys_migration_lease/, does: "hold" });
+    const later = many(proxy.options);
+    while (proxy.kept() === 0) {
+      await pause(20);
+    }
+    assert.deepEqual(await many(), []);
+    proxy.plan(undefined);
+    const letting = setInterval(proxy.letGo, 20);
+    assert.deepEqual(await later.finally(() => clearInterval(letting)), []);
     assert.deepEqual([await rowsOf(control), await rowsOf(records)], [before, nothing(engine)]);
   });
 

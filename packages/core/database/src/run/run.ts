@@ -117,9 +117,10 @@ async function runWith(
         throw stop(before);
       }
     });
-    const list = await listOf(pool, control, engine);
+    // Before anything is written, also the table of the lease.
+    const first = await listOf(pool, control, engine);
     // Only `expand` gives an app many companies.
-    if (run === contractWith && list !== undefined && list.found.next !== "none") {
+    if (run === contractWith && first !== undefined && first.found.next !== "none") {
       throw stop(notMoved);
     }
     if (control !== undefined) {
@@ -132,6 +133,8 @@ async function runWith(
     const lease = await takeLease(pool, engine);
     try {
       await untilStill(lease, engine, waits.quietMs, signal);
+      // Once more: another run of this app can have ended since the first look.
+      const list = await listOf(pool, control, engine);
       const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work };
       const runIt = (makesKey: boolean) => run({ ...means, makesKey }, finished);
       return await (list === undefined
