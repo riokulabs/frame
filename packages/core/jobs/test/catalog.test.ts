@@ -20,6 +20,8 @@ const ticket: Model["collections"][number] = {
 const model: Model = { format: 1, hash: "", collections: [ticket], core: [] };
 const run = async () => {};
 const least = { input: {}, run };
+const cent = { digits: 2, rule: "half to even" };
+const complete = { ...least, rounds: {} };
 const job = (more: object = {}, name = "ticket.confirm") => jobOf(name, { ...least, ...more });
 const ofApp = (...definitions: unknown[]) => ({ owner: "app", definitions });
 const ofPlugin = (...definitions: unknown[]) => ({ owner: "csat", package: "@acme/csat", definitions });
@@ -35,7 +37,7 @@ test("a job has its owner, its input and how often it is tried", () => {
   const input = { ticket: id("ticket", { required: true }), note: text() };
   const made = makeJobs(model, [
     ofApp(
-      job({ input, runsAs: "robot" }),
+      job({ input, runsAs: "robot", rounds: { net: cent } }),
       job({ tries: 1 }, "ticket.remind"),
       jobOf("mail_box.empty", { run, tryFor: "7 days" }), // It takes no input.
     ),
@@ -53,6 +55,7 @@ test("a job has its owner, its input and how often it is tried", () => {
           name: "ticket.confirm",
           runsAs: "robot",
           until: { tries: 10 },
+          rounds: { net: cent },
           run,
           input: {
             ticket: { ...field, type: "id", settings: { collection: "ticket" }, required: true },
@@ -60,9 +63,9 @@ test("a job has its owner, its input and how often it is tried", () => {
           },
         },
       ],
-      ["ticket.remind", { ...least, owner: "app", name: "ticket.remind", until: { tries: 1 } }],
-      ["mail_box.empty", { input: {}, run, owner: "app", name: "mail_box.empty", until: { seconds: 604_800 } }],
-      ["csat.answer.send", { ...least, owner: "csat", name: "csat.answer.send", until: { tries: 10 } }],
+      ["ticket.remind", { ...complete, owner: "app", name: "ticket.remind", until: { tries: 1 } }],
+      ["mail_box.empty", { ...complete, owner: "app", name: "mail_box.empty", until: { seconds: 604_800 } }],
+      ["csat.answer.send", { ...complete, owner: "csat", name: "csat.answer.send", until: { tries: 10 } }],
     ],
   );
   assert.deepEqual([...made.names.values()], ["app", "app", "app", "csat"]);
@@ -77,6 +80,7 @@ test("each entry that is missing, unknown or of another form is named with its p
     [{ run: "code" }, "run"],
     [{ runsAs: 5 }, "runsAs"],
     [{ runsAs: "csat.robot" }, "runsAs"],
+    [{ rounds: { net: { digits: 2 } } }, "rounds.net"],
     [{ output: {} }, "output"],
     [{ writes: ["ticket"] }, "writes"],
   ] as const) {

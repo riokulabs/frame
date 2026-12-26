@@ -16,7 +16,7 @@ import { isOfCore } from "../core-actions.ts";
 import { type ActionAnswer, type ActionFailure, outputChecker } from "./answer.ts";
 import { type Beforehand, reasonOf } from "./beforehand.ts";
 import { checkHooks, type HookProblem, type HookRounds, type RestingHook } from "./hook-order.ts";
-import { type JobInputs, jobInputChecker } from "./later.ts";
+import { type JobInputs, jobHasRole, jobInputChecker } from "./later.ts";
 import type { ActionRequest, RouteFunction } from "./perform.ts";
 import type { GivenHook } from "./read-hook.ts";
 import { dryRun, refusalFor, runAction, savedFor } from "./run-action.ts";
@@ -91,6 +91,8 @@ export interface RunnerOptions {
   readonly rounds?: readonly CodeRounds[];
   /** Those that an action can enqueue. */
   readonly jobs?: JobInputs;
+  /** Called when a change was saved with a job that is due at once. */
+  readonly onJobDue?: () => void;
   /** What `ctx.use` finds. Without it, the app has no services. */
   readonly services?: AppServices;
   readonly access: Pick<Access, "ruleOf" | "everywhere">;
@@ -140,6 +142,7 @@ export function makeRunner(
     run: new Map(run),
     byName: new Map(actions.catalog.map((action) => [action.name, action])),
     checkJob: jobInputChecker(jobs),
+    jobHasRole: (name: string) => jobHasRole(jobs, name),
     checkOutput: outputChecker(actions.catalog),
     before: (action: string) => checked.hooks.of("before", action),
     collections: [...model.core, ...model.collections].map(({ name }) => name).sort(),

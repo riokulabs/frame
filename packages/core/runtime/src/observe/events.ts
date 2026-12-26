@@ -34,6 +34,14 @@ export const events = {
   "server.sender_unknown": { level: "error" },
   /** The code of an action threw what is no refusal. */
   "action.failed": { level: "error" },
+  /** A job did not succeed, and is tried again. `id` is that of the job. The code is in `error`. */
+  "job.failed_try": { level: "warn", values: { id: "id", try: "integer" } },
+  /** A job has failed for good. */
+  "job.failed": { level: "error", values: { id: "id", try: "integer" } },
+  /** A job waits whose name this release does not have. Once for each name, which is no name that the log knows. */
+  "job.unknown": { level: "warn" },
+  /** The database does not answer the worker, which tries again. Once for each outage. The code is in `error`. */
+  "job.not_taken": { level: "warn" },
   /** Nobody caught an error, in the server or in the code of a plugin that answers requests. */
   "system.unexpected": { level: "error" },
   /** Something that does not keep the app from running. The code is in `error`. */

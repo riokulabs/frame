@@ -174,7 +174,7 @@ export interface RequestRecords extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
 
-function recordsOn(app: PreparedApp, { database, clock, markKeys }: ServedDatabase): () => RequestRecords {
+export function recordsOn(app: PreparedApp, { database, clock, markKeys }: ServedDatabase): () => RequestRecords {
   const { model, actions } = app;
   const options = {
     model,

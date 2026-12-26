@@ -25,10 +25,10 @@ export interface WorkerOptions {
   readonly places: number;
   readonly jobs: ReadonlyMap<string, Pick<KnownJob, "until">>;
   /**
-   * Asks the database once for whom the job runs, before any of its code does. What it gives runs the code. `signal` is aborted
-   * when nobody waits for it any more.
+   * Runs a job. It asks the database once for whom, and calls `begins` right before the code of the job: only from then on is it
+   * a try. `signal` is aborted when nobody waits for it any more.
    */
-  readonly prepare: (job: TakenJob, signal: AbortSignal) => Promise<() => Promise<void>>;
+  readonly run: (job: TakenJob, signal: AbortSignal, begins: () => void) => Promise<void>;
   readonly onFailedTry: (failed: FailedTry) => void;
   /** This release has no such job. Called once for each name. */
   readonly onUnknown: (name: string) => void;
@@ -242,20 +242,14 @@ export class Worker {
   }
 
   async #run(job: TakenJob, signal: AbortSignal): Promise<TryEnd> {
-    let code: () => Promise<void>;
+    let hasBegun = false;
     try {
-      code = await this.#options.prepare(job, signal);
-    } catch (error) {
-      return endBeforeCode(error);
-    }
-    if (signal.aborted) {
-      return { how: "back", afterMs: 0 }; // The try is over already, so nobody hears this.
-    }
-    try {
-      await code();
+      await this.#options.run(job, signal, () => {
+        hasBegun = true;
+      });
       return { how: "done" };
     } catch (error) {
-      return endWith(error);
+      return hasBegun ? endWith(error) : endBeforeCode(error);
     }
   }
 

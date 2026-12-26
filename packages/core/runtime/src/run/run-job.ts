@@ -1,0 +1,150 @@
+// Runs the jobs of a started app: for whom, with which records, and what the code of a job gets.
+import type { Asker } from "@unpublished/access";
+import { type JobInputs, jobHasRole, jobInputChecker } from "@unpublished/actions";
+import { type AppServices, type Rounds, roundingBy } from "@unpublished/contracts";
+import type { BearersIn } from "@unpublished/data";
+import { jobStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
+import { type LinkSettings, linksFor } from "@unpublished/http";
+import { type FailedTry, JobEnded, Worker } from "@unpublished/jobs";
+import { linkToWith, readingWith } from "@unpublished/routes";
+import type { ShownError } from "../observe/observe.ts";
+import { contextsOf } from "../open/open.ts";
+import type { PreparedApp } from "../prepare/prepare.ts";
+import type { ServedDatabase } from "./open.ts";
+import { inRequest, type NotAwaited, nameRequest } from "./request-context.ts";
+import { readingAs, recordsOn } from "./routes.ts";
+
+/** Who hears what goes wrong with jobs. */
+export interface JobReporter {
+  failedTry(failed: Omit<FailedTry, "error"> & { readonly error?: ShownError }): void;
+  /** Jobs with this name wait in the table, and this release has none. Called once for each name. */
+  unknownJob(name: string): void;
+  /** The database does not answer the worker. Called once for each outage. */
+  jobsNotTaken(error: ShownError): void;
+}
+export interface JobOptions {
+  readonly services: AppServices;
+  readonly show: (error: unknown) => ShownError;
+  readonly reporter: JobReporter;
+  readonly notAwaited: (entry: NotAwaited) => void;
+  readonly links: LinkSettings;
+}
+
+export function workerOf(app: PreparedApp, open: ServedDatabase, options: JobOptions): Worker {
+  const { reporter, show, notAwaited } = options;
+  const run = runJobWith(app, open, options);
+  return new Worker({
+    store: jobStoreOf(open.database),
+    places: app.app.core.get<number>("jobPlaces"),
+    jobs: app.jobs,
+    run: (job, signal, begins) => {
+      const running = {
+        number: job.request,
+        signal,
+        onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
+      };
+      const inItsLine = () =>
+        withPlace(() => {
+          standIn(job.workspaceId, { asJob: true });
+          return run(job, signal, begins);
+        });
+      return inRequest(running, notAwaited, inItsLine);
+    },
+    onFailedTry: ({ error, ...failed }) =>
+      reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
+    onUnknown: (name) => reporter.unknownJob(name),
+    onTrouble: (error) => reporter.jobsNotTaken(show(error)),
+  });
+}
+
+function runJobWith(app: PreparedApp, open: ServedDatabase, { services, links }: JobOptions) {
+  const records = recordsOn(app, open);
+  const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
+  const checkInput = jobInputChecker(app.jobs satisfies JobInputs);
+  const contextOf = contextsOf(app.app);
+  return async (taken: TakenJob, signal: AbortSignal, begins: () => void): Promise<void> => {
+    const { name, workspaceId, id } = taken;
+    const known = app.jobs.get(name);
+    if (known === undefined) {
+      throw new TypeError("The worker takes only jobs that this app has.");
+    }
+    nameRequest({ job: name });
+    const { owner } = known;
+    const role = jobHasRole(app.jobs, name) ? (known.runsAs ?? `${owner}.system`) : undefined;
+    const own = records();
+    const asker = role === undefined ? (taken.asker as unknown as Asker) : undefined;
+    const bearers = asker === undefined ? ofRole(role) : ofActive(own.bearersOf(asker));
+    // Before any code of the job runs. Without a connection, this is no try yet.
+    await own.database.read(workspaceId, bearers);
+    const checked = checkInput(name, taken.input);
+    if (!checked.ok) {
+      throw new JobEnded("input.invalid", "The job was saved with another input than this release has for it.");
+    }
+    const linkTo = await linksOf(open, links, workspaceId);
+    await open.clock.ready();
+    const life = {
+      get isOver() {
+        return signal.aborted;
+      },
+      askedLate() {},
+      heldForGood() {},
+    };
+    const reading = readingAs({ workspaceId, bearers, asker }, own);
+    const given = {
+      ...readingWith(reading, { collections, life, services: owner === "app" ? services : services.of(owner) }),
+      ...roundingBy(name, known.rounds as Rounds),
+      input: checked.values,
+      settings: contextOf(owner).settings,
+      now: open.clock.now().toISOString(),
+      workspace: workspaceId,
+      linkTo,
+      job: Object.freeze({ id, try: taken.try, signal, giveUp }),
+    };
+    signal.throwIfAborted(); // The try is over already, so none of its code runs.
+    begins();
+    await known.run(Object.freeze(given) as never);
+  };
+}
+
+function giveUp(message: string): never {
+  throw new JobEnded("job.given_up", message);
+}
+
+const ofRole =
+  (role = ""): BearersIn =>
+  async () => [{ kind: "system", roles: [role] }];
+
+/** In each transaction anew: whoever was suspended meanwhile reads nothing more. */
+const ofActive =
+  (bearersOf: BearersIn): BearersIn =>
+  async (session) => {
+    const found = await bearersOf(session);
+    if (found.length === 0) {
+      throw new JobEnded("auth.principal_inactive", "Whoever caused this job is not active any more.");
+    }
+    return found;
+  };
+
+/**
+ * No request came by an address, so each link has the common one, with the name of the company. If nobody can say the name now,
+ * only a job that makes a link fails, and it is tried again.
+ */
+async function linksOf({ workspaces, find }: ServedDatabase, settings: LinkSettings, id: string) {
+  const links = linksFor({}, settings);
+  if (workspaces === "one") {
+    return linkToWith(links);
+  }
+  const found = await find({ id }).then(
+    (company) => ({ company }),
+    (error: unknown) => ({ error }),
+  );
+  return linkToWith({
+    before: links.before,
+    linkTo(path) {
+      if ("error" in found) {
+        throw found.error;
+      }
+      return links.linkTo(path, found.company?.name);
+    },
+  });
+}

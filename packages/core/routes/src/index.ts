@@ -1,6 +1,6 @@
 // Routes that the code of an app brings: their addresses, who may call them, and what they answer.
 
-export { type RouteAnswer, RouteRefusal, UnsendableAnswer } from "./answer.ts";
+export { linkToWith, type RouteAnswer, RouteRefusal, UnsendableAnswer } from "./answer.ts";
 export {
   alwaysCovers,
   aroundKind,
@@ -23,7 +23,14 @@ export type { KnownRoute } from "./read-route.ts";
 export { type RoutedApp, routeKind } from "./route-kind.ts";
 export type { FoundRoute, Router, WrongMethod } from "./router.ts";
 export type { RouteChanges } from "./run-change.ts";
-export { type ReceivedByRoute, type RequestLife, type RoleRights, type RouteCaller, runRoute } from "./run-route.ts";
+export {
+  type ReceivedByRoute,
+  type RequestLife,
+  type RoleRights,
+  type RouteCaller,
+  readingWith,
+  runRoute,
+} from "./run-route.ts";
 export {
   type MessageContext,
   type MessageId,

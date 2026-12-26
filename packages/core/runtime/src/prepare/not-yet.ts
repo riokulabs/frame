@@ -1,6 +1,7 @@
 // What an app can write already, and what nothing does with it yet. Without a word, somebody would believe that it works.
 // Each part goes as soon as it is built.
-import { type ActionProblem, type EntryProblem, type LoadedApp, safeText } from "@unpublished/contracts";
+import { jobHasRole } from "@unpublished/actions";
+import { type LoadedApp, safeText } from "@unpublished/contracts";
 import type { JobProblem } from "@unpublished/jobs";
 import type { Model, PluginSchema, SchemaProblem, SchemaVersion } from "@unpublished/schema";
 import type { Catalog } from "./catalog.ts";
@@ -37,37 +38,30 @@ export function takesNotYet(
 const nameIn = (content: unknown) =>
   typeof content === "object" && content !== null && "name" in content ? content.name : undefined;
 
-/** It would be saved and never run. */
-export function laterNotYet(
-  { jobs, actions, byRoute }: Pick<Catalog, "jobs" | "actions" | "byRoute">,
+/**
+ * A job with rights of its own would read each record that its input names, also one that is hidden from whoever caused it.
+ * This goes as soon as `later` looks up these IDs with the rights of the code that calls it.
+ */
+export function hiddenRecordsNotYet(
+  { jobs }: Pick<Catalog, "jobs">,
   own: OwnCode,
   { plugins, holdsSecret }: Pick<LoadedApp, "plugins" | "holdsSecret">,
-): readonly (JobProblem | ActionProblem | EntryProblem)[] {
+): readonly JobProblem[] {
   const shown = (name: string) => (holdsSecret(name) ? "whose name contains a secret" : safeText(name));
-  const placeOf = (kind: "job" | "action", owner: string, name: string) => {
-    const file = own.entries.find((entry) => entry.kind === kind && entry.name === name)?.file;
+  const placeOf = (owner: string, name: string) => {
+    const file = own.entries.find((entry) => entry.kind === "job" && entry.name === name)?.file;
     const from = plugins.find(({ key }) => key === owner)?.name;
-    return [
-      `${owner === "app" ? safeText(file ?? owner) : `${safeText(owner)} (${safeText(from ?? owner)})`}: ${shown(name)}`,
-    ];
+    return `${owner === "app" ? safeText(file ?? owner) : `${safeText(owner)} (${safeText(from ?? owner)})`}: ${shown(name)}: input`;
   };
-  const ofJobs = [...jobs.values()].map(({ owner, name }) => ({
-    code: "job.invalid_definition" as const,
-    message: `The job ${shown(name)} would never run: work for later is not possible yet.`,
-    where: placeOf("job", owner, name),
-    fix: "take it out until it is.",
-  }));
-  const ofActions = actions.catalog
-    .filter(({ later = [] }) => later.length > 0)
-    .map(({ owner, name }) => {
-      const about = {
-        message: `The action ${shown(name)} enqueues work for later, which is not possible yet: it would be saved and never run.`,
-        where: placeOf("action", owner, name),
-        fix: 'take "later" out until it is.',
-      };
-      return byRoute.has(name)
-        ? { code: "route.invalid" as const, ...about }
-        : { code: "action.invalid_definition" as const, actions: holdsSecret(name) ? [] : [name], ...about };
-    });
-  return [...ofJobs, ...ofActions];
+  return [...jobs.values()]
+    .filter(({ name, input }) => jobHasRole(jobs, name) && Object.values(input).some(({ type }) => type === "id"))
+    .map(({ owner, name }) => ({
+      code: "job.invalid_definition",
+      message: `The job ${shown(name)} runs with a role and takes an ID. That is not possible yet: it could read a record that is hidden from whoever caused it.`,
+      where: [placeOf(owner, name)],
+      fix:
+        owner === "app"
+          ? "take runsAs out until it is, or the ID. A plain text in its place is not looked up either, now or later."
+          : "tell the author of the plugin, or take the plugin out. A plain text in place of the ID is not looked up either.",
+    }));
 }
