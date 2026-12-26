@@ -271,17 +271,25 @@ test(`${engine}: \`include\` has its own fields, order and limit, on each level 
 });
 
 test(`${engine}: (S) whoever may not read the field on every service gets no list from the other side, as for one link`, async (t) => {
-  const { make, ask, reading } = await serviceDesk(t);
-  await make({ name: "mail", devices: ids(1) });
+  const { make, ask, reading, inAction } = await serviceDesk(t);
   const back = { from: "device", include: { "service.devices": {} } };
-  for (const role of ["blind", "blind-when-shut"] as const) {
-    const { code, fields } = await heard(ask(back, role));
-    assert.deepEqual([code, fields], ["access.field_not_readable", ["service.devices"]]);
-  }
+  const refusals = async () => [await heard(ask(back, "blind")), await heard(ask(back, "blind-when-shut"))];
+  // From the rights alone: no link, one at a service whose links they may read, and one at another that hides them too.
+  const none = await refusals();
+  assert.deepEqual(
+    none.map(({ code, fields }) => [code, ...fields]),
+    Array(2).fill(["access.field_not_readable", "service.devices"]),
+  );
+  await inAction({ action: "service.create" }, (data) =>
+    data("service").create({ id: idOf(501), name: "open", devices: ids(1) }),
+  );
+  assert.deepEqual(await refusals(), none);
+  await make({ name: "mail", devices: ids(1) });
+  assert.deepEqual(await refusals(), none);
   const certain = { certain: true } as const;
   const sure = (role: Role) => reading((data) => data("service").find({ include: { devices: true } }, certain), role);
   assert.equal((await heard(sure("of-red"))).code, "access.denied");
-  assert.equal((await sure("editor")).records.length, 1);
+  assert.equal((await sure("editor")).records.length, 2);
 });
 
 test(`${engine}: (S) such a field in a condition, an order or a sum is refused word for word, with or without the right to it`, async (t) => {
