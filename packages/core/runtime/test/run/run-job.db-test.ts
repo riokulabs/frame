@@ -37,7 +37,7 @@ const files = {
     ...{ format: 1, id: "col_invoice", name: "invoice", plural: "invoices", scope: "workspace" },
     fields: [{ id: "fld_invoice_number", name: "number", type: "string", required: true, personal: false }],
   },
-  "features/billing.ts": `import { allow, defineRole, flag, id, integer, job, route, service, string } from "@unpublished/sdk";
+  "features/billing.ts": `import { allow, Decimal, defineRole, flag, id, integer, job, route, service, string } from "@unpublished/sdk";
     const all = ["invoice.create", "invoice.read", "invoice.bill", "invoice.raise", "mail.note.queue"].map((right) => allow(right));
     export const clerk = defineRole("clerk", { grants: all });
     export const seller = defineRole("seller", { grants: [allow("invoice.raise")] });
@@ -58,7 +58,7 @@ const files = {
         const { placeOfNow } = await import("${placeOfJob}");
         const place = placeOfNow();
         calls.push({ isJob: place?.isJob, queue: place?.queue, key: job.id, try: job.try, number, again: await use(invoices).numberOf(input.invoice), workspace,
-          link: linkTo("/invoices"), net: round("1.005", "net"), saves: "create" in data.invoice! || use(invoices).mayCreate() });
+          link: linkTo("/invoices"), net: round(Decimal.from("1.015"), "net"), saves: "create" in data.invoice! || use(invoices).mayCreate() });
         if (job.try <= (input.failures ?? 0)) throw new Error("The other side is down.");
       },
     });
@@ -169,7 +169,7 @@ test("a job runs once its change is saved, again after an error with the same ID
     again: "R1",
     workspace,
     link,
-    net: "1.00",
+    net: "1.02",
     saves: false,
   };
   assert.deepEqual(
@@ -334,8 +334,9 @@ test("while the list of companies is away, a job that makes no link ends, and on
 /** What so many jobs of the two companies have told at their end. */
 async function heardFrom(ask: Awaited<ReturnType<typeof twoCompanies>>["ask"], count: number) {
   for (const end = Date.now() + 15_000; ; ) {
-    const all = (await ask("/told")).json as Record<string, unknown>[];
-    const ended = all.filter((one) => "workspace" in one);
+    // Right after an outage, the app can still answer that it cannot be reached.
+    const { json: all } = await ask("/told");
+    const ended = Array.isArray(all) ? all.filter((one) => "workspace" in one) : [];
     if (ended.length >= count) {
       return ended;
     }
