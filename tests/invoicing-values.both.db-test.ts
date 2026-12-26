@@ -15,7 +15,11 @@ test("rare values of the example are saved and found the same on both databases"
     join(import.meta.dirname, "../examples/invoicing"),
     { tests: none },
   );
-  assert.deepEqual([problems, untested], [[], []]);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    untested.map(({ name }) => name),
+    ["the author's tests"],
+  );
   assert.deepEqual(setups.flatMap((setup) => (setup.tried ? [setup.name] : [])).sort(), ["mariadb", "postgres"]);
   assert.equal(tried.collections, 4);
 });
