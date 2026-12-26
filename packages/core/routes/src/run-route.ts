@@ -295,12 +295,13 @@ function onlyReading(collection: ReadCollection, asked: AskedIn): ReadCollection
     collection.find(question, options),
   );
   return Object.freeze<ReadCollection>({
-    get: asked(async (id, options: Parameters<ReadCollection["get"]>[1] & { readonly lock?: unknown } = {}) => {
-      if (options.lock) {
+    get: asked(async (id, given: Parameters<ReadCollection["get"]>[1] & { readonly lock?: unknown } = {}) => {
+      const { lock, ...options } = given;
+      if (lock) {
         // Left out without a word, the code would take the record for one that nobody else can change.
         throw new TypeError("Only the code of a route with writes can lock a record, and no load does.");
       }
-      return collection.get(id, options.select && { select: options.select });
+      return collection.get(id, options);
     }),
     find,
     each: eachOf(find),
