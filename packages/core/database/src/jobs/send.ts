@@ -5,6 +5,7 @@ import type { Work } from "../transaction/transaction.ts";
 
 /** Each value stands as "?" in the text, on both servers. */
 export interface Table {
+  readonly engine: Engine;
   readonly send: (text: string, values: readonly (string | number)[]) => Promise<Answer>;
   readonly words: Words;
 }
@@ -54,6 +55,7 @@ function wordsAt(engine: Engine, moment: Date): Words {
 
 /** After a failed statement, `work` lets none reach the server any more (RFC 16 rule 17). */
 export const tableOf = (engine: Engine, query: Line["query"], work: Work, now?: () => Date): Table => ({
+  engine,
   words: now === undefined ? words[engine] : wordsAt(engine, now()),
   send(text, values) {
     let place = 0;

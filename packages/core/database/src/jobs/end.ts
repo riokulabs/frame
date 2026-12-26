@@ -37,6 +37,8 @@ export type End =
   | { readonly state: "done" }
   /** Taking it had counted a try. This takes that back. */
   | { readonly state: "back"; readonly afterMs: number }
+  /** For a release that knows its name. Taking it was no try. */
+  | { readonly state: "parked" }
   | { readonly state: "failed"; readonly code: string }
   | { readonly state: "later"; readonly code: string; readonly afterMs: number };
 
@@ -56,6 +58,8 @@ function statementFor(words: Words, end: End): readonly [text: string, values: r
       return end.afterMs === 0
         ? [`${change}, state = 'waiting', try = try - 1, at = ${words.now}`, []]
         : [`${change}, state = 'later', try = try - 1, at = ${words.later}`, [end.afterMs]];
+    case "parked":
+      return [`${change}, state = 'parked', try = try - 1, at = ${words.now}`, []];
     case "later":
       return [`${change}, state = 'later', lost = 0, at = ${words.later}, code = ?`, [end.afterMs, end.code]];
     case "failed":

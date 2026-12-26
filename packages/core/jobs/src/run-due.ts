@@ -1,7 +1,7 @@
 // Runs all jobs that are due, one after another, and says what went wrong. For a test of an app, in which no job runs by itself.
 import type { JobStore, TakenJob } from "@unpublished/database";
 import { endBeforeCode, endWith, nextTryAfter, type TryEnd } from "./try-end.ts";
-import { unknownAfterMs, type WorkerOptions } from "./worker.ts";
+import type { WorkerOptions } from "./worker.ts";
 
 /** A job that did not come to its end, as it stands when nothing is due any more. */
 export interface UnfinishedJob {
@@ -21,6 +21,8 @@ interface DueOptions extends Pick<WorkerOptions, "jobs" | "run"> {
   readonly limitMs: number;
 }
 
+/** A test has only one release, so nobody else could know the name of a job that this one does not have. */
+const unknownAfterMs = 60_000;
 const mostJobs = 1_000;
 const mostInOneStep = 500;
 /** Before every other ID, so the companies come in the order of theirs. */

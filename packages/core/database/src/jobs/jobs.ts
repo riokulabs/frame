@@ -3,6 +3,7 @@ import { type Database, poolOf } from "../connect/connect.ts";
 import { type Calls, inTransaction, inWorkspace } from "../transaction/transaction.ts";
 import { type TakenBack, takeBack, wakeDue } from "./due.ts";
 import { type End, endTry, keepJobs, loseJob } from "./end.ts";
+import { failParked, noteNames, wakeParked } from "./parked.ts";
 import { type Table, tableOf } from "./send.ts";
 import { type HeldJob, nextWorkspace, type TakenJob, takeJobs } from "./take.ts";
 
@@ -32,12 +33,23 @@ export interface JobStore {
    * if this was the third time in a row. `undefined`: it is ours no longer.
    */
   lose(job: HeldJob): Promise<TakenBack["state"] | undefined>;
+  /** This release does not have its name. It waits for one that does, and this was no try. */
+  park(job: HeldJob): Promise<boolean>;
   /** Nobody tries it again. */
   fail(job: HeldJob, code: string): Promise<boolean>;
   /** Jobs whose time has come are waiting now, at most 500. Call it again until it gives fewer. */
   wakeDue(): Promise<number>;
   /** Takes back what a process has had for too long, at most 500. Call it again until it gives fewer. */
   takeBack(): Promise<readonly TakenBack[]>;
+  /** Parked jobs with one of these names are waiting now, at most 500. Call it again until it gives fewer. */
+  wakeParked(names: readonly string[]): Promise<number>;
+  /** Says that a process with these names runs. */
+  noteNames(names: readonly string[]): Promise<void>;
+  /**
+   * Parked jobs for which no release came in 24 hours have failed now, at most 500. Call it again until it gives fewer, and
+   * only after `noteNames`: if the whole app was off, nobody has said for long what it knows.
+   */
+  failParked(): Promise<readonly TakenBack[]>;
 }
 
 /** `now` is only for the test of an app, whose clock stands still. Several servers would each have another time. */
@@ -69,6 +81,10 @@ export function jobStoreOf(database: Database, now?: () => Date): JobStore {
     fail: (job, code) => end(job, { state: "failed", code }),
     wakeDue: () => inAll("transaction", wakeDue),
     takeBack: () => inAll("transaction", takeBack),
+    park: (job) => end(job, { state: "parked" }),
+    wakeParked: (names) => inAll("transaction", (table) => wakeParked(table, names)),
+    noteNames: (names) => inAll("transaction", (table) => noteNames(table, names)),
+    failParked: () => inAll("transaction", failParked),
   };
 }
 

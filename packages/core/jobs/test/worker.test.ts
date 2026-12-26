@@ -164,28 +164,47 @@ test("the database is away for some seconds: a job that ended meanwhile is saved
   assert.deepEqual([store.rows, ran, failed], [[], [`${acme}-1`, `${birch}-2`], []]);
 });
 
-test("a job that this release does not know goes back for a minute, and still has all its tries after twelve", async (t) => {
+test("a job with an unknown name waits for a release that has it, takes no place, and is no try", async (t) => {
   const store = new MemoryJobs();
-  store.add(acme, 1, "ticket.new");
-  const jobs = new Map<string, { until: { tries: number } }>();
-  const tries: number[] = [];
-  const { pass, failed, unknown } = await working(t, store, {
-    jobs,
-    run: async (job) => {
-      tries.push(job.try);
-    },
-  });
-  await pass(12 * 60_000);
-  assert.deepEqual([states(store), failed, unknown], [[["later", 0, undefined]], [], ["ticket.new"]]);
-  jobs.set("ticket.new", { until: { tries: 1 } });
-  await pass(62_000);
-  assert.deepEqual([tries, store.rows], [[1], []]);
+  store.add(acme, 100, "ticket.new");
+  store.add(acme);
+  const ran: string[] = [];
+  const { pass, failed, unknown } = await working(t, store, { places: 1, run: ({ name }) => ran.push(name) });
+  await pass(60_000);
+  assert.deepEqual([states(store), failed], [Array(100).fill(["parked", 0, undefined]), []]);
+  assert.deepEqual([ran, unknown], [["ticket.confirm"], ["ticket.new"]]);
 });
 
-test("without a connection before its code begins, a job loses no try, but the time that it has goes on", async (t) => {
+test("a release wakes all jobs that it knows at once, also if the whole app was off for two days", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme, 100);
+  store.add(acme, 1, "ticket.old");
+  for (const row of store.rows) {
+    row.state = "parked";
+  }
+  store.now = 2 * 86_400_000;
+  store.trouble = new DatabaseError("database.unavailable", ""); // It is not there yet when the worker starts.
+  const ran: string[] = [];
+  const { pass, failed } = await working(t, store, { places: 100, run: ({ id }) => ran.push(id) });
+  store.trouble = undefined;
+  await pass(12_000);
+  assert.equal(new Set(ran).size, 100);
+  assert.deepEqual(
+    failed.map(({ name, code, isLast }) => [name, code, isLast]),
+    [["ticket.old", "job.handler_missing", true]],
+  );
+  assert.deepEqual(
+    [states(store), [...store.names.keys()]],
+    [[["failed", 0, "job.handler_missing"]], ["ticket.confirm"]],
+  );
+});
+
+test("without a connection before its code begins, a job loses no try, and its time ends it only once its code has begun", async (t) => {
   const store = new MemoryJobs();
   store.add(acme);
-  store.add(acme, 1, "ticket.remind");
+  store.add(acme, 2, "ticket.remind");
+  const [, begunOnce] = store.rows;
+  Object.assign(begunOnce ?? {}, { try: 1 });
   const jobs = new Map([
     ["ticket.confirm", { until: { tries: 1 } }],
     ["ticket.remind", { until: { seconds: 8 } }],
@@ -199,16 +218,29 @@ test("without a connection before its code begins, a job loses no try, but the t
         throw new DatabaseError("database.busy", "");
       }
     },
-    run: ({ name }) => ran.push(name),
+    run({ name }) {
+      ran.push(name);
+      if (name === "ticket.remind") {
+        throw new Error("It has no time left for another try.");
+      }
+    },
   });
   await pass(12_000);
   assert.deepEqual(states(store), [
     ["later", 0, undefined],
-    ["failed", 1, "database.busy"],
+    ["failed", 2, "database.busy"],
+    ["later", 0, undefined],
   ]);
   isBusy = false;
   await pass(6_000);
-  assert.deepEqual([ran, failed.map(({ name }) => name)], [["ticket.confirm"], ["ticket.remind"]]);
+  assert.deepEqual(ran.toSorted(), ["ticket.confirm", "ticket.remind"]);
+  assert.deepEqual(
+    failed.map(({ code, isLast }) => [code, isLast]),
+    [
+      ["database.busy", true],
+      ["job.failed", true],
+    ],
+  );
 });
 
 test("a job of two minutes runs once, also beside another process, and stops as soon as somebody else has it", async (t) => {

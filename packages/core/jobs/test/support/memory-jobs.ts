@@ -9,7 +9,7 @@ export interface Row {
   readonly id: string;
   readonly name: string;
   readonly firstDue: number;
-  state: "later" | "waiting" | "running" | "failed";
+  state: "later" | "waiting" | "running" | "parked" | "failed";
   at: number;
   try: number;
   lost: number;
@@ -18,6 +18,7 @@ export interface Row {
 }
 
 const heldMs = 60_000;
+const dayMs = 86_400_000;
 
 export class MemoryJobs implements JobStore {
   now = 0;
@@ -27,6 +28,8 @@ export class MemoryJobs implements JobStore {
   readonly inactive = new Set<string>();
   /** For which companies jobs were asked for. */
   readonly asked: string[] = [];
+  /** The names that a process said it knows, with the time. */
+  readonly names = new Map<string, number>();
   /** How often anybody looked for a job. */
   looks = 0;
   #tokens = 0;
@@ -111,6 +114,38 @@ export class MemoryJobs implements JobStore {
     const [state, count] = lost < 3 ? (["waiting", row.try - 1] as const) : (["failed", row.try] as const);
     this.#change(job, { state, at: this.now, lost, try: count });
     return state;
+  }
+  async park(job: HeldJob) {
+    this.#answer();
+    const row = this.rows.find((one) => this.#isHeld(one, job));
+    return this.#change(job, { state: "parked", at: this.now, try: (row?.try ?? 0) - 1 });
+  }
+  async wakeParked(names: readonly string[]) {
+    this.#answer();
+    const known = this.rows.filter(({ state, name }) => state === "parked" && names.includes(name));
+    for (const row of known) {
+      row.state = "waiting";
+    }
+    return known.length;
+  }
+  async noteNames(names: readonly string[]) {
+    this.#answer();
+    for (const name of names) {
+      this.names.set(name, this.now);
+    }
+  }
+  async failParked(): Promise<TakenBack[]> {
+    this.#answer();
+    const isOld = (at: number) => at <= this.now - dayMs;
+    const over = this.rows.filter(
+      ({ state, at, name }) =>
+        state === "parked" && isOld(at) && isOld(this.names.get(name) ?? Number.NEGATIVE_INFINITY),
+    );
+    return over.map((row) => {
+      Object.assign(row, { state: "failed", at: this.now, code: "job.handler_missing" });
+      const { workspaceId, id, name, try: count } = row;
+      return { workspaceId, id, name, try: count, state: "failed" };
+    });
   }
   async wakeDue() {
     this.#answer();
