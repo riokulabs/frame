@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { newApp } from "../../../packages/core/cli/src/commands/new-app/new-app.ts";
 import { checkExamples, settingsOfNewApp } from "./examples.ts";
 
 const root = join(import.meta.dirname, "../../..");
@@ -66,7 +65,7 @@ test("what is wrong with one example is named, and the others are checked too", 
   assert.deepEqual(checkExamples(copy, ["README.md"], command), { problems: [], note: "0 examples" });
 });
 
-test("the settings of an example are those that a new app gets", () => {
-  const text = newApp("shop", "postgres").find(({ path }) => path === "tsconfig.json")?.text;
-  assert.deepEqual(JSON.parse(text ?? ""), settingsOfNewApp);
+test("the settings of a new app, and so of each example, find what is wrong in it", () => {
+  const { strict, noEmit, module } = settingsOfNewApp.compilerOptions;
+  assert.deepEqual({ strict, noEmit, module }, { strict: true, noEmit: true, module: "nodenext" });
 });

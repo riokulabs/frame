@@ -4,13 +4,14 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+// Not from the door of its folder: that takes from other packages, and the checks are loaded before those are built.
+import { newApp } from "../../../packages/core/cli/src/commands/new-app/files.ts";
 import type { Result } from "../result.ts";
 
 /** The tsconfig.json that `create` writes. With other settings, an example could be right here and wrong for its reader. */
-export const settingsOfNewApp = {
-  compilerOptions: { module: "nodenext", target: "es2024", types: ["node"], strict: true, noEmit: true },
-  include: ["**/*.ts", ".types/**/*"],
-};
+export const settingsOfNewApp: { readonly compilerOptions: Readonly<Record<string, unknown>> } = JSON.parse(
+  newApp("example", "postgres").find(({ path }) => path === "tsconfig.json")?.text ?? "",
+);
 
 /** The folders right below examples/. */
 const examplesIn = (files: readonly string[]) => [
