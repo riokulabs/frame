@@ -110,3 +110,7 @@ for (const [before, enough] of [
     rmSync(folder, { recursive: true });
   });
 }
+
+test("this one fails on purpose, to show that the check notices it", () => {
+  assert.fail("on purpose");
+});
