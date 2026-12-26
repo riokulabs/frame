@@ -1,5 +1,6 @@
-// What whoever deletes or restores a record needs besides the right to that. None of this depends on
-// whether something points to the record, so the answer tells nobody that there is something.
+// What whoever deletes or restores a record needs besides the right to that. It follows from the model alone, not from whether
+// something points to the record, so the answer tells nobody that there is something. The one exception is restoring after a
+// release has changed `onDelete`: then only the trash knows what comes along.
 import type { Principal } from "@unpublished/access";
 import { whereOf } from "@unpublished/database";
 import { type Collection, type Field, type Model, nameIn } from "@unpublished/schema";

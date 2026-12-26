@@ -113,6 +113,7 @@ const roleWith = (name: string, ...names: readonly string[]) => ({
 test(`${engine}: (S) S-049.3: a value that a new field brings opens a record only for somebody who may change that field`, async (t) => {
   const audience = { ...text("audience"), default: "everyone" } as Field;
   const release = modelOf({ ticket: [text("title"), audience] });
+  const needed = modelOf({ ticket: [text("title"), { ...audience, required: true } as Field] });
   const reads = ["ticket.read", "ticket.restore"];
   const { add, act, rows, others, allTables } = await actingFor(t, { model, newer: release, own });
   const roles = {
@@ -122,20 +123,35 @@ test(`${engine}: (S) S-049.3: a value that a new field brings opens a record onl
     ...roleWith("restorer", ...reads),
     ...roleWith("lead", ...reads, "ticket.update"),
   };
-  await add(acme, [{ collection: "ticket", id: first, values: { title: "a", audience: null } }]);
-  await act(all, "ticket.delete", (data) => data("ticket").delete(first));
+  for (const id of [first, second]) {
+    await add(acme, [{ collection: "ticket", id, values: { title: "a", audience: null } }]);
+    await act(all, "ticket.delete", (data) => data("ticket").delete(id));
+  }
   const deleted = await rows(acme);
-  const now = releaseOn({ model: release, own: roles, database: others, tables: allTables, from: 800_000 });
-  assert.deepEqual(await refusal(now.restore([member("restorer")], "ticket", first)), [
-    "access.denied",
-    "Rights depend on a field of ticket that comes back with another value. This needs the right to read all of ticket and to change this field.",
-    "audience",
-  ]);
+  const place = { own: roles, database: others, tables: allTables };
+  const of = { collection: { owner: "app", id: "col_ticket" }, field: { owner: "app", id: "fld_audience" } };
+  const fill = { ...of, change: "require", to: true, fill: "everyone" };
+  const changes = [fill as unknown as StoredPast["finished"][number]["migration"]["changes"][number]];
+  const past = { finished: [{ migration: { model: needed, hidden: [], changes } }], tables: allTables };
+  // From its default, and from what the migration gave to all others.
+  const releases = [
+    [first, releaseOn({ ...place, model: release, from: 800_000 })],
+    [second, releaseOn({ ...place, model: needed, past, from: 900_000 })],
+  ] as const;
+  for (const [id, now] of releases) {
+    assert.deepEqual(await refusal(now.restore([member("restorer")], "ticket", id)), [
+      "access.denied",
+      "Rights depend on a field of ticket that comes back with another value. This needs the right to read all of ticket and to change this field.",
+      "audience",
+    ]);
+  }
   assert.deepEqual(await rows(acme), deleted);
-  assert.equal(await now.restore([member("lead")], "ticket", first), 3);
+  for (const [id, now] of releases) {
+    assert.equal(await now.restore([member("lead")], "ticket", id), 3);
+  }
   assert.deepEqual(
     (await rows(acme))["ticket"]?.map((row) => row["audience"]),
-    ["everyone"],
+    ["everyone", "everyone"],
   );
 });
 
