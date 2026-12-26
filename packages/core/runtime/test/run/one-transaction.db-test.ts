@@ -2,33 +2,45 @@
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { DatabaseError } from "@unpublished/database";
 import { databaseForRequest } from "../../src/run/request-database.ts";
 import { ana, kim, started, stranger } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
+import { engine } from "../support/watched-server.ts";
 
 const agent = { user: ana, roles: ["agent"], known: ["agent"] };
+
+/** Waits until the app sends nothing any more: it saves and cleans its connection after the answer. */
+async function untilQuiet(statements: () => number): Promise<number> {
+  for (let before = statements(); ; before = statements()) {
+    await sleep(100);
+    if (statements() === before) {
+      return before;
+    }
+  }
+}
 
 /** The fewest of five times, because the app has something of its own to ask now and then. */
 async function fewest(statements: () => number, ask: (time: number) => Promise<void>): Promise<number> {
   const taken: number[] = [];
   for (let time = 1; time <= 5; time += 1) {
-    const before = statements();
+    const before = await untilQuiet(statements);
     await ask(time);
-    taken.push(statements() - before);
+    taken.push((await untilQuiet(statements)) - before);
   }
   return Math.min(...taken);
 }
 
-test("a list over REST sends six statements: the member with the roles, the records, and what a transaction needs", async (t) => {
+test("a list over REST sends as few messages as it can: the member with the roles, the records, and what a transaction needs", async (t) => {
   const { send, database, workspace, statements } = await started(t);
   await addMember(database, workspace, agent);
   assert.equal((await send("POST", "/api/v1/tickets", { as: ana, body: { name: "Door" } })).status, 201);
   const sent = await fewest(statements, async () => {
     assert.equal((await send("GET", "/api/v1/tickets", { as: ana })).json.records.length, 1);
   });
-  assert.ok(sent <= 6, String(sent));
+  assert.equal(sent, { postgres: 5, mariadb: 6 }[engine]);
 });
 
 const ofProjects = {
@@ -55,8 +67,9 @@ const ofProjects = {
     });`,
 };
 
-test("a change of one record sends 18 statements in 2 transactions, over REST and through a route, also if each right has a condition", async (t) => {
+test("a change of one record needs 2 transactions and as few messages as it can, over REST and through a route, also if each right has a condition", async (t) => {
   const { send, database, workspace, statements } = await started(t, undefined, {}, ofProjects);
+  const exactly = { postgres: 16, mariadb: 18 }[engine];
   for (const [user, role] of [
     [ana, "lead"],
     [kim, "guest"],
@@ -70,12 +83,12 @@ test("a change of one record sends 18 statements in 2 transactions, over REST an
       });
       assert.deepEqual([status, json], [200, { id, version: time + 1 }]);
     });
-    assert.ok(sent <= 18, `${role}: ${sent}`);
+    assert.equal(sent, exactly, role);
     const throughRoute = await fewest(statements, async (time) => {
       const { status, json } = await send("POST", `/projects/${id}/rename?name=Pier${time}`, { as: user });
       assert.deepEqual([status, json], [200, ["renamed"]]);
     });
-    assert.ok(throughRoute <= 18, `${role}, through a route: ${throughRoute}`);
+    assert.equal(throughRoute, exactly, `${role}, through a route`);
   }
 });
 
