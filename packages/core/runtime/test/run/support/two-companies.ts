@@ -193,6 +193,8 @@ export async function twoCompanies(t: TestContext) {
     database.transaction(companies[company], what);
   return {
     ...{ ask, signIn, tokenFor, projects, companies, create, directory, inProduction, change },
+    /** Cuts every connection of the app to the control database, until it is told that it is back. */
+    cutControl: (isAway: boolean) => way.awayFrom(isAway ? controlName : undefined),
     /** A message with the right signature. */
     send(path: string, body: object, asks = ask) {
       const signed = createHmac("sha256", ofSender).update(JSON.stringify(body)).digest("hex");
