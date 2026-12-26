@@ -137,6 +137,13 @@ function nextOf(home: Home | undefined, hasOld: boolean): ControlFound["next"] {
   }
   return home === undefined ? "new" : "finish";
 }
+/** For whoever only uses the list, and does not make it. */
+export const notMoved: MigrationProblem = {
+  code: "migration.not_applied",
+  message: "The control database does not have the list of workspaces yet.",
+  where: [{ place: 'settings["core"]["controlDatabaseName"]' }],
+  fix: "Expand the database first.",
+};
 type Here = { readonly name: string; readonly hasOld: boolean; readonly hasCompanies: boolean };
 
 /** What a run leaves when it was killed while it tried what its account may do, and the mark of a database for a test. */
@@ -202,14 +209,7 @@ export async function listFits(
     if ("problem" in looked) {
       return looked.problem;
     }
-    return looked.found.next === "none"
-      ? undefined
-      : {
-          code: "migration.not_applied",
-          message: "The control database does not have the list of workspaces yet.",
-          where: [{ place: 'settings["core"]["controlDatabaseName"]' }],
-          fix: "Expand the database first.",
-        };
+    return looked.found.next === "none" ? undefined : notMoved;
   } finally {
     await pool.close();
   }

@@ -3,18 +3,23 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import type { Field } from "@unpublished/schema";
-import { type DatabaseOptions, type Engine, openPool } from "../../src/connect/connect.ts";
+import { accountsOf } from "../../src/accounts/accounts.ts";
+import { type DatabaseOptions, type Engine, openDatabase, openPool } from "../../src/connect/connect.ts";
+import { controlTables } from "../../src/run/control.ts";
 import { journalTables, onServer } from "../../src/run/journal.ts";
 import { RunStopped } from "../../src/run/lease.ts";
 import { rightsFor } from "../../src/run/rights.ts";
-import { expand } from "../../src/run/run.ts";
-import { tablesOf } from "../../src/tables/tables.ts";
+import { expand, listFits } from "../../src/run/run.ts";
+import { type Table, tablesOf } from "../../src/tables/tables.ts";
+import { mayNotWrite, openTokenKeys } from "../../src/tokens/tokens.ts";
 import { DatabaseError } from "../../src/transaction/transaction.ts";
+import { addLocalRow, openDirectory, writeMember } from "../../src/workspaces/workspaces.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection, realModel } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, journalOn, namesOf, outcomeOf, type Plan } from "../support/history.ts";
 import { type Kind, kinds, ownRights } from "../support/rights.ts";
+import { acme, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
 
 const text = (id: string, name: string): Field => ({
@@ -96,7 +101,10 @@ async function rightsOf(options: DatabaseOptions, table: string, column: string)
 async function seesRights(options: DatabaseOptions, ...collections: Parameters<typeof realModel>) {
   const built = tablesOf(options.engine, realModel(...collections));
   assert.ok(built.ok);
-  const tables = [...built.tables, ...journalTables(options.engine)];
+  await seesRightsIn(options, [...built.tables, ...journalTables(options.engine)]);
+}
+
+async function seesRightsIn(options: DatabaseOptions, tables: readonly Table[]) {
   assert.deepEqual(
     Object.fromEntries(
       await Promise.all(
@@ -108,6 +116,47 @@ async function seesRights(options: DatabaseOptions, ...collections: Parameters<t
 }
 
 for (const engine of engines) {
+  test(`${engine}: (S) with many companies, the account of the app makes one and lets somebody in, and it writes no key`, async (t) => {
+    const closing: (() => Promise<void>)[] = [];
+    // What is registered first runs first, and PostgreSQL drops no database that somebody uses.
+    t.after(() => Promise.all(closing.map((close) => close())));
+    const [database, control] = [await emptyDatabase(t, engine), await emptyDatabase(t, engine)];
+    const { user, options } = await account(t, database);
+    const own = { ...options, name: control.name };
+    const history = await historyOf(t, first);
+    const run = expand({ database, controlName: control.name, app: { user }, history });
+    assert.deepEqual(await outcomeOf(run), namesOf(history));
+    await seesRights(options, ticket);
+    await seesRightsIn(own, controlTables(engine));
+
+    const [records, people] = [await openDatabase({ ...options, max: 1 }), await openDatabase({ ...own, max: 1 })];
+    const directory = await openDirectory({ ...own, max: 1 });
+    closing.push(
+      directory.close,
+      () => records.close(),
+      () => people.close(),
+    );
+    assert.equal(await listFits(records, own), undefined);
+    // What `workspace create` does, and then `member add` with an address.
+    assert.equal(await directory.add({ id: acme, name: "acme", state: "provisioning", epoch: 1 }), "added");
+    await addLocalRow(records, acme);
+    await directory.activate(acme);
+    assert.equal((await directory.find({ name: "acme" }))?.state, "active");
+    const accounts = accountsOf(people);
+    const ana = await accounts.addUser("ana@example.com");
+    assert.equal((await accounts.userByAddress("ana@example.com"))?.id, ana);
+    const member = { id: idOf(1), user: ana, roles: ["owner"], now: "2026-12-01T10:00:00.000Z" };
+    assert.deepEqual(await records.transaction(acme, (session) => writeMember(session, member)), {
+      ...{ id: member.id, isNew: true },
+    });
+
+    const keys = await openTokenKeys(own, options);
+    closing.push(keys.close);
+    assert.equal(await keys.countTokens(), 0);
+    await assert.rejects(keys.add("later"), mayNotWrite);
+    assert.equal((await askServer(control, "SELECT id FROM sys_token_key")).length, 1);
+  });
+
   const quote = engine === "postgres" ? '"' : "`";
 
   test(`${engine}: RFC 19 rules 52 and 53: the app may do in each table what it needs, and no more`, async (t) => {

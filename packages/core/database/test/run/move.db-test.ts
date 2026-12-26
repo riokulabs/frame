@@ -6,7 +6,7 @@ import { type Database, type DatabaseOptions, type Engine, openDatabase } from "
 import type { History } from "../../src/plan/plan.ts";
 import { usualWaits } from "../../src/run/carry-out.ts";
 import { movedTables } from "../../src/run/control.ts";
-import { announce, expandWithin, listFits } from "../../src/run/run.ts";
+import { announce, contractWithin, expandWithin, listFits } from "../../src/run/run.ts";
 import { quoted } from "../../src/tables/tables.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, letLeaseEnd, namesOf, outcomeOf } from "../support/history.ts";
@@ -75,12 +75,15 @@ const codeOf = async (database: Database, control?: DatabaseOptions) => (await l
 
 for (const engine of engines) {
   test(`${engine}: (S) every row goes over as it was, once, and the app with one company does not go on beside it`, async (t) => {
-    const { records, control, one, many, open } = await appWithOne(t, engine);
+    const { records, control, history, one, many, open } = await appWithOne(t, engine);
     const before = await rowsOf(records);
     // One that was killed long ago. It is watched, and then counts as gone.
     await askServer(records, `INSERT INTO sys_process (id, migration, seen_at) VALUES ('${idOf(7)}', '', ${at})`);
     const database = await open();
     assert.deepEqual([await codeOf(database), await codeOf(database, control)], [undefined, "migration.not_applied"]);
+    const contracted = await contractWithin({ database: records, controlName: control.name, history }, waits);
+    assert.deepEqual(contracted.ok ? [] : contracted.problems.map(({ code }) => code), ["migration.not_applied"]);
+    assert.deepEqual(await rowsOf(records), before, "only expand moves");
     assert.deepEqual(await many(), []);
     assert.deepEqual(await rowsOf(control), before);
     assert.deepEqual(await rowsOf(records), nothing(engine));
