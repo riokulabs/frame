@@ -156,6 +156,19 @@ A related record is reached in three ways, one for each part of the question:
 50. `exists(values)` says whether there is a record that has all these values, as in rule 47. It is always `certain`. So the short way to ask "is there none?" is also the safe one: who may not see everything is refused, and never hears "no" about something that is only hidden.
     In code, a field that stands in `restricted` throws `access.field_denied` when it is read by name, as with `get` (RFC 24).
 
+51. **In code, `find` gives `next` too, always when `more` is true, and `after` takes it.** It is a mark of rules 20 to 25, because a route hands it on to its caller and gets it back in the next request. It is bound to the collection and the question, to the workspace and to whoever asks, and also to the role under which the code runs. So a mark from a route with `runsAs` opens nothing in one without it, and the other way round. Before it is encrypted, the text of every mark is filled with spaces up to the next multiple of 64 bytes. Otherwise the length of a mark would tell how long a value is that the role may read and the caller may not, such as a name by which the code sorts. A command that has no `core.appKey` makes a key for itself, so `next` is never missing without a word. A mark that is not good gives `data.page_mark_invalid`. The caller hears this code, also from an action: most likely it was the caller who sent the mark.
+52. **`each(question)` gives every record that fits, one after another:**
+
+    ```ts
+    for await (const invoice of data.invoice.each({ where: { field: "status", op: "eq", value: "open" } })) {
+      total = total.plus(invoice.total);
+    }
+    ```
+
+    The question is that of `find`, without `limit`, `after`, `offset` and `count`: these throw a `TypeError`. It has no end at 10,000. The second argument is that of `find`, so `certain` works here too.
+53. `each` reads 200 records at a time, each time as a question of its own, and goes on behind the last record. So between two of them, a route that only reads holds no connection, and the 5 seconds of one question count for each by itself. Leaving the loop early asks nothing more. The whole list never stands in memory.
+54. `each` is no picture of one moment. A record that somebody adds or changes meanwhile comes or does not come, by where it stands then. Without `sort` the order is that of the IDs, which never change, so no record comes twice. With `sort`, one whose value changes during the loop can come twice or not at all, also if the loop itself changes it. What it gives is not locked, as in rule 48. **A loop that adds records which fit its own question does not end by itself,** because they come after the last one: a condition such as `createdAt` before `now` ends it, and otherwise the time that the action, the request or the job has.
+
 ## Tables and types
 
 No tables. In `contracts`:
@@ -320,6 +333,8 @@ Everything on both databases, with the same records and the same answers.
 | 36       | An order of the next month is saved between the two statements: in no group                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 49, 50   | A role that may read every hold and no ticket: `access.denied`. A hold on a ticket in the trash, and a refund of a deleted order, with all rights: true. A hold that is hidden from one of the bearers, and none at all: `access.denied` both times. With the right to read all: true and false                                                                                                                                                                                                                                                                                       |
 | 46 to 48 | A ticket made and found in the same action. `findOne` with nothing, one and two that fit, and with `{}`, `undefined` and `null`. `certain` with a hidden refund and without one: `access.denied` both times, and with a system role that reads all, the record `find` with `where: undefined`                                                                                                                                                                                                                                                                                         |
+| 51       | A route gives `next` to its caller and takes it back: the second page. The same mark from another person, in another workspace, with another question, and in a route with `runsAs`: `data.page_mark_invalid` each time; two marks whose last records have names of 3 and of 19 letters are equally long, and with 20 letters it is longer                                                                                                                                                                                                                                            |
+| 52 to 54 | 401 records with the same value in `sort`: each comes once, on both databases, and the third question is the last. `break` after the first: one question. `limit` in `each`: a `TypeError`. A role that sees 3 of them gets 3                                                                                                                                                                                                                                                                                                                                                         |
 
 **Tried so far,** on PostgreSQL 16 and MariaDB 11.8, 20 times each, rule 36 five times. All passed. The worst time in milliseconds:
 
@@ -350,3 +365,4 @@ The form of rule 21 is from Q-DAT-10. What was asked, each with 100,000 tickets 
 - 2026-12-23, by RFC 28, rules 17, 24 and 41: a list can be sorted by a `string`.
 - 2026-12-24, rule 49: what `certain` changes in a condition, and what not.
 - 2026-12-24, rule 41: `contains` in an included list, and for members. Read to the letter, it refused both, although the relation narrows the one and RFC 50 needs the other.
+- 2026-12-26, rules 51 to 54: `next` and `after` in code, and `each`. `next` stood in the type and never came, so a loop over pages ended after the first one without a word.
