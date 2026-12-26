@@ -80,7 +80,7 @@ test("each entry that is missing, unknown or of another form is named with its p
     [{ run: "code" }, "run"],
     [{ runsAs: 5 }, "runsAs"],
     [{ runsAs: "csat.robot" }, "runsAs"],
-    [{ rounds: { net: { digits: 2 } } }, "rounds.net"],
+    [{ rounds: { net: { digits: 2 } } }, "rounds.net.rule"],
     [{ output: {} }, "output"],
     [{ writes: ["ticket"] }, "writes"],
   ] as const) {

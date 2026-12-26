@@ -16,9 +16,13 @@ const files = {
   },
   "node_modules/mail/package.json": { type: "module" },
   "node_modules/mail/plugin.manifest.json": {
-    ...{ format: 1, key: "mail", module: "./index.js", jobs: ["mail.note.send"] },
+    ...{ format: 1, key: "mail", module: "./index.js", jobs: ["mail.note.send"], schema: ["mail.note"] },
     settings: { type: "object", properties: { sender: { type: "string" } } },
     routes: [{ name: "POST /mail", action: "mail.note.queue", writes: [], later: ["mail.note.send"] }],
+  },
+  "node_modules/mail/schema/note.json": {
+    ...{ format: 1, id: "col_note", name: "mail.note", plural: "notes", scope: "workspace" },
+    fields: [{ id: "fld_note_text", name: "text", type: "text", personal: false }],
   },
   // It hands on what its job could do. The app has given it no right.
   "node_modules/mail/index.js": `import { definePlugin, job, route } from "@unpublished/sdk";
@@ -288,11 +292,11 @@ test("(S) jobs of two companies at the same moment each have their own records, 
     assert.equal((await ask(`/w/${company}/enqueue`, { cookie: own, body: { links: 2, after: 0 } })).status, 204);
   }
   const told = await heardFrom(ask, 2);
-  const of = (company: "acme" | "birch", sum: number) => ({
+  const of = (company: "acme" | "birch", sum: string) => ({
     ...{ workspace: companies[company], sum },
     link: `http://localhost:${port}/w/${company}/shown`,
   });
-  assert.deepEqual(new Set(told), new Set([of("acme", 15), of("birch", 150)]));
+  assert.deepEqual(new Set(told), new Set([of("acme", "15"), of("birch", "150")]));
 });
 
 test("while the list of companies is away, a job that makes no link ends, and one that does is tried again", async (t) => {
@@ -313,7 +317,7 @@ test("while the list of companies is away, a job that makes no link ends, and on
     ),
   );
   const [told] = await heardFrom(worker.ask, 1);
-  assert.deepEqual(told, { workspace: companies.acme, sum: 15 });
+  assert.deepEqual(told, { workspace: companies.acme, sum: "15" });
   cutControl(false);
   const both = await heardFrom(worker.ask, 2);
   assert.equal(both[1]?.link, `http://localhost:${worker.port}/w/acme/shown`);

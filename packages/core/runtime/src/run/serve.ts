@@ -128,8 +128,10 @@ export function serve(
   const notAwaited = ({ error, ...entry }: NotAwaited) =>
     reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) });
   const settings = settingsOf(app, open?.workspaces ?? "one");
+  // Without a job there is nothing to run, so such an app does not ask its database for any.
+  const runsJobs = prepared.jobs.size > 0 ? jobs : undefined;
   const worker =
-    open && jobs && workerOf(prepared, open, { services, show, reporter: jobs, notAwaited, links: settings });
+    open && runsJobs && workerOf(prepared, open, { services, show, reporter: runsJobs, notAwaited, links: settings });
   const report = ({ route, rule, error, known }: RouteFailure) =>
     reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known);
   const server = makeServer<Asker>({

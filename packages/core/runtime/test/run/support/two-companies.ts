@@ -186,9 +186,13 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
     const { port } = await start({ ...production, APP__CORE__ENVIRONMENT: "production", ...more });
     return askAt(port, "");
   };
-  const { port, output } = await start(more);
-  const [link = assert.fail(output.stderr)] = /\/\.try\/\S+/.exec(output.stderr) ?? [];
-  const ask = askAt(port, cookieIn(await get(port, link)));
+  /** In development, only whoever has the cookie of its link gets an answer. */
+  const askable = async (changed?: Readonly<Record<string, string>>) => {
+    const { port, output } = await start(changed);
+    const [link = assert.fail(output.stderr)] = /\/\.try\/\S+/.exec(output.stderr) ?? [];
+    return { port, ask: askAt(port, cookieIn(await get(port, link))) };
+  };
+  const { port, ask } = await askable(more);
   const signIn = async (person: Person) =>
     cookieIn(await ask("/.auth/sign-in", { body: { address: `${person}@example.com`, password } }));
 
@@ -221,10 +225,7 @@ export async function twoCompanies(t: TestContext, more: Readonly<Record<string,
   return {
     ...{ ask, signIn, tokenFor, projects, companies, create, directory, inProduction, change, port },
     /** One more process of the same app. */
-    async another() {
-      const { port: own } = await start();
-      return { port: own, ask: askAt(own, "") };
-    },
+    another: () => askable(),
     /** Cuts every connection of the app to the control database, until it is told that it is back. */
     cutControl: (isAway: boolean) => way.awayFrom(isAway ? controlName : undefined),
     /** A message with the right signature. */
