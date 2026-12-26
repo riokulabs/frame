@@ -73,3 +73,17 @@ test("RFC 25 rule 19: a deletion is an entry of its own, also after a change by 
     { id: "t", kind: "delete", version: 3, part: 0, fields: {} },
   ]);
 });
+
+test("a record that only got its link back is marked as that, until anything else changes it in the same action", () => {
+  const back = (part: number) => ({ ...change(part, 2, { tent: [null, "lodge"] }), isLinkedAgain: true }) as const;
+  const moved = (part: number) => change(part, 3, { period: ["sunday", "monday"] });
+  const marksOf = (...changes: readonly RecordChange[]) => {
+    const history = collect();
+    changes.forEach(history.add);
+    return history.runs().map(({ isLinkedAgain = false }) => isLinkedAgain);
+  };
+  assert.deepEqual(marksOf(back(0)), [true]);
+  assert.deepEqual(marksOf(back(0), moved(0)), [false]);
+  assert.deepEqual(marksOf(moved(0), back(0)), [false]);
+  assert.deepEqual(marksOf(back(0), moved(1)), [true, false]);
+});
