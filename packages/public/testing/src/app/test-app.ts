@@ -30,6 +30,7 @@ import { closeNetwork } from "../guard/guard.ts";
 import { type TestWorkspace, workspaceIn } from "./client.ts";
 import { type TestClock, testClock } from "./clock.ts";
 import { testIds } from "./ids.ts";
+import { seenIn } from "./seen.ts";
 import { chosenSetup } from "./setups.ts";
 
 export interface TestApp {
@@ -205,7 +206,8 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
       ...{ now: () => new Date(clock.now), newIds: ids.newIds, markKeys: [await markKey()] },
     });
     const origin = new URL(app.app.core.get<string | undefined>("publicUrl") ?? "http://localhost").origin;
-    const reached = { ...open, origin };
+    const seen = seenIn(app, database);
+    const reached = { ...open, origin, seen };
     let closed: Promise<void> | undefined;
     return {
       ...{ clock, prepared: app, database },
@@ -217,7 +219,10 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
       },
       numbered: (number) => workspaceIn(ids.workspace(number), reached),
       close() {
-        closed ??= open.close().finally(made.remove);
+        closed ??= seen
+          .keep()
+          .finally(() => open.close())
+          .finally(made.remove);
         return closed;
       },
     };

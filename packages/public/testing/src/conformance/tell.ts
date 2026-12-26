@@ -2,12 +2,13 @@
 // a reporter of Node.js is too late then (RFC 33 rule 34).
 import { writeSync } from "node:fs";
 import { afterEach, beforeEach, getTestContext, type TestContext } from "node:test";
-import { type CallHeard, calls } from "../app/app.ts";
+import { type AnswerHeard, answers, type CallHeard, calls } from "../app/app.ts";
+import { comparedVariable, Recorder } from "./record.ts";
 import { leftOut, type Told } from "./told.ts";
 
 export const tell = (told: Told) => writeSync(3, `\n${JSON.stringify(told)}\n`);
 
-const current = () => {
+const current = (): { readonly in?: string } => {
   const name = getTestContext()?.fullName;
   return name === undefined ? {} : { in: name };
 };
@@ -20,6 +21,12 @@ const without: readonly string[] = JSON.parse(process.env[leftOut] ?? "[]");
 const times = new Map<string, number>();
 const known = new WeakMap<object, string>();
 
+/** Only when there is a second database to compare with. */
+const recorder = process.env[comparedVariable] === undefined ? undefined : new Recorder();
+if (recorder !== undefined) {
+  answers.subscribe((heard) => recorder.hear(heard as AnswerHeard, current().in));
+}
+
 beforeEach((test) => {
   const { fullName } = test as TestContext;
   const time = (times.get(fullName) ?? 0) + 1;
@@ -29,11 +36,20 @@ beforeEach((test) => {
     throw notRun;
   }
   known.set(test, id);
+  recorder?.begin(fullName);
   tell({ begins: id });
 });
-afterEach((test) => {
+afterEach(async (test) => {
   const id = known.get(test);
-  if (id !== undefined) {
+  if (id === undefined) {
+    return;
+  }
+  try {
+    const written = await recorder?.end((test as TestContext).fullName);
+    if (written !== undefined) {
+      tell({ written: id, ...written });
+    }
+  } finally {
     tell({ ends: id });
   }
 });

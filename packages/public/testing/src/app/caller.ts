@@ -1,5 +1,7 @@
 // Calls an address of an app under test, as a member or as somebody who is not signed in (RFC 33 rules 53 to 62).
+import { isUtf8 } from "node:buffer";
 import type { OpenApp } from "@unpublished/runtime";
+import type { Hear } from "./heard.ts";
 
 export interface CallOptions {
   readonly headers?: Readonly<Record<string, string>>;
@@ -44,11 +46,7 @@ const identifying = ["authorization", "cookie"];
 export const isAddress = (text: unknown): text is `/${string}` => typeof text === "string" && text.startsWith("/");
 
 /** `heard` tells whoever runs the tests that a call begins and ends. */
-export function callerFor(
-  { fetch, origin }: Reached,
-  asks: Asks,
-  heard: <T>(work: () => Promise<T>) => Promise<T>,
-): TestCaller<SignedOptions> {
+export function callerFor({ fetch, origin }: Reached, asks: Asks, heard: Hear): TestCaller<SignedOptions> {
   const call =
     (method: string): Call<SignedOptions> =>
     async (address, { headers = {}, body, from = usualSender, signed = false } = {}) => {
@@ -65,7 +63,9 @@ export function callerFor(
         throw new TypeError("Another program signs its messages, and no member. Use stranger.");
       }
       const request = new Request(new URL(`${origin}${address}`), { method, ...sentAs(headers, body) });
-      return heard(() => fetch(request, { ...asks, from, isSigned: signed }));
+      const sent = { address, headers, ...(body !== undefined && { body: shownBody(body) }) };
+      const name = `${method} ${address.replace(/\?.*$/s, "")}`;
+      return heard({ kind: "address", name, sent }, () => fetch(request, { ...asks, from, isSigned: signed }), copyOf);
     };
   return {
     get: call("GET"),
@@ -75,6 +75,51 @@ export function callerFor(
     patch: call("PATCH"),
     delete: call("DELETE"),
   };
+}
+
+/** Bytes would be one entry for each of them. */
+const shownBody = (body: unknown) =>
+  body instanceof ArrayBuffer || ArrayBuffer.isView(body)
+    ? {
+        bytes: Buffer.from(
+          body instanceof ArrayBuffer
+            ? new Uint8Array(body)
+            : new Uint8Array(body.buffer, body.byteOffset, body.byteLength),
+        ).toString("base64"),
+      }
+    : body;
+
+/** Taken before the test has the answer, so it does not matter whether the test reads it. */
+async function copyOf(answer: Response): Promise<unknown> {
+  const type = answer.headers.get("content-type");
+  const head = { status: answer.status, type };
+  if (answer.body === null) {
+    return head;
+  }
+  if (!answer.headers.has("content-length")) {
+    return { ...head, inPieces: true }; // It may have no end.
+  }
+  return { ...head, body: bodyIn(Buffer.from(await answer.clone().arrayBuffer()), type ?? "") };
+}
+
+function bodyIn(bytes: Buffer, type: string): unknown {
+  if (!isUtf8(bytes)) {
+    return { bytes: bytes.toString("base64") };
+  }
+  const text = bytes.toString();
+  if (!/^application\/(?:[\w.-]+\+)?json\b/i.test(type)) {
+    return text;
+  }
+  try {
+    const json = JSON.parse(text);
+    if (/^application\/problem\+json\b/i.test(type) && typeof json === "object" && json !== null) {
+      const { request: _, ...error } = json; // Each request has another number.
+      return error;
+    }
+    return json;
+  } catch {
+    return text;
+  }
 }
 
 const isIdentifying = (name: string) => identifying.includes(name.toLowerCase());

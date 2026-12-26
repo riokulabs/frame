@@ -1,5 +1,7 @@
 // What a process with the tests of an author tells the one that started it.
 
+import type { Written } from "./record.ts";
+
 /**
  * Each on a line of its own, as JSON. The full name of a test has the names of those around it before its own, with " > "
  * between them. As several can have the same one, `begins` and `ends` have a number before it, such as "2:shop > saves".
@@ -10,6 +12,8 @@ export type Told =
   /** `test` is empty for what went wrong in the file, after its tests. */
   | { readonly test: string; readonly state: "passed" | "failed" | "skipped" | "todo"; readonly error?: string }
   | { readonly call: number; readonly is: "begun" | "over"; readonly in?: string }
+  /** What a test sent, what came and what is stored. `written` is as in `begins`. */
+  | ({ readonly written: string } & Written)
   /** The process ends. `in`: the test that ended it. */
   | { readonly exit: true; readonly in?: string }
   /** The whole file was loaded, every test is over, and each was told. */
