@@ -122,7 +122,7 @@ export function serve(
   const report = ({ route, rule, error, known }: RouteFailure) =>
     reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known);
   const server = makeServer<Asker>({
-    core: settingsOf(app),
+    core: settingsOf(app, open?.workspaces ?? "one"),
     inDevelopment,
     signInCookies: [],
     whoAsks: whoAsks(byToken(open, entrance)),
@@ -163,11 +163,11 @@ export function serve(
   return { server, end: () => signingIn?.end(), closeServices: services.close };
 }
 
-function settingsOf({ core }: LoadedApp): ServerSettings {
+function settingsOf({ core }: LoadedApp, workspaces: ServerSettings["workspaces"]): ServerSettings {
   const publicUrl = core.get<string | undefined>("publicUrl");
   const workspaceHost = core.get<string | undefined>("workspaceHost");
   return {
-    ...{ host: core.get<string>("host"), port: core.get<number>("port"), workspaces: "one", allowOrigins: [] },
+    ...{ host: core.get<string>("host"), port: core.get<number>("port"), workspaces, allowOrigins: [] },
     ...{ workspaceHeader: core.get<boolean>("workspaceHeader"), bodyLimit: core.get<number>("bodyLimit") },
     ...{ signUp: core.get<boolean>("signUp"), proxies: core.get<readonly string[]>("proxies") },
     ...(publicUrl !== undefined && { publicUrl }),

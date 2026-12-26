@@ -1,6 +1,14 @@
 // The list of all workspaces, as `control-plane` reaches it (RFC 35). No statement here knows a table of records (rule
 // 5), and nobody can hand one in: these functions take values only (rule 39).
-import { type DatabaseOptions, type Engine, openPool } from "../connect/connect.ts";
+import {
+  type Answer,
+  type Database,
+  type DatabaseOptions,
+  type Engine,
+  openPool,
+  type Pool,
+  poolOf,
+} from "../connect/connect.ts";
 import { DatabaseError, fromDriver, inTransaction } from "../transaction/transaction.ts";
 
 export interface DirectoryRow {
@@ -72,20 +80,37 @@ function rowOf(row: Readonly<Record<string, unknown>>): DirectoryRow {
   };
 }
 
+type Ask = (kind: "read" | "transaction", text: string, values: readonly unknown[]) => Promise<Answer>;
+const askOn =
+  (engine: Engine, pool: Pool): Ask =>
+  (kind, text, values) =>
+    inTransaction(engine, pool, kind, (query, work) => work(() => query(text, values)));
+
+const findWith =
+  (ask: Ask, { byId, byName }: ReturnType<typeof statementsFor>): Directory["find"] =>
+  async (by) => {
+    const { rows } = await ("id" in by ? ask("read", byId, [by.id]) : ask("read", byName, [by.name]));
+    return rows[0] === undefined ? undefined : rowOf(rows[0]);
+  };
+async function homeOf(ask: Ask, engine: Engine): Promise<string> {
+  const [server] = (await ask("read", homes[engine], [])).rows;
+  return String(fromDriver("text", server?.home));
+}
+
+/** To look something up in the list, over the connections of a database that is open. */
+export async function directoryOn(database: Database): Promise<Pick<Directory, "home" | "find">> {
+  const { engine } = database;
+  const ask = askOn(engine, poolOf(database));
+  return { home: await homeOf(ask, engine), find: findWith(ask, statementsFor(engine)) };
+}
+
 /** Of the database in which the list stands: that of the app, or the control database (rule 2). */
 export async function openDirectory(options: DatabaseOptions): Promise<Directory> {
   const { engine } = options;
   const pool = await openPool(options);
-  const ask = (kind: "read" | "transaction", text: string, values: readonly unknown[]) =>
-    inTransaction(engine, pool, kind, (query, work) => work(() => query(text, values)));
+  const ask = askOn(engine, pool);
   const statements = statementsFor(engine);
-
-  const find: Directory["find"] = async (by) => {
-    const { rows } = await ("id" in by
-      ? ask("read", statements.byId, [by.id])
-      : ask("read", statements.byName, [by.name]));
-    return rows[0] === undefined ? undefined : rowOf(rows[0]);
-  };
+  const find = findWith(ask, statements);
   const thereOr = async (error: unknown, name: string): Promise<"there"> => {
     // It can also be the ID that is taken, and that is a mistake of the caller.
     const isTaken = error instanceof DatabaseError && error.code === "database.unique";
@@ -95,9 +120,8 @@ export async function openDirectory(options: DatabaseOptions): Promise<Directory
     throw error;
   };
   try {
-    const [server] = (await ask("read", homes[engine], [])).rows;
     return {
-      home: String(fromDriver("text", server?.home)),
+      home: await homeOf(ask, engine),
       find,
       async list() {
         const all: DirectoryRow[] = [];

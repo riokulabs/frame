@@ -78,6 +78,7 @@ export function entriesOf({ model, own, app, catalog, mode, ruleOf, secrets }: E
     services: all.filter((entry): entry is Service => entry.kind === serviceKind.kind),
     isSecretReference,
     secrets,
+    workspaces: app.core.get<"one" | "many">("workspaces"),
     model,
     roles: [ownerRole, ...roles],
     edges,

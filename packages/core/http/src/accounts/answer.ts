@@ -39,7 +39,8 @@ export interface Accounts {
   ): Promise<Outcome<SignedIn & { readonly mail?: AccountMail }>>;
   signIn(address: string, password: string, from: From, older?: string): Promise<Outcome<SignedIn>>;
   signOut(secret: string): Promise<void>;
-  whoAsks(secret: string): Promise<{ readonly user: string } | undefined>;
+  /** `wayOfNaming`: how the request names its workspace, which nobody has looked for yet. */
+  whoAsks(secret: string, wayOfNaming: string): Promise<{ readonly user: string } | undefined>;
 }
 export interface AnswerOptions {
   readonly accounts: Accounts;

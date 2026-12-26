@@ -42,6 +42,10 @@ export interface FinderOptions {
   readonly workspaces: "one" | "many";
   /** Milliseconds that only rise, from any beginning. */
   readonly now: () => number;
+  /** In which queue whoever asks now waits for the directory. Only those in the same one share a question. */
+  readonly queue?: () => string | undefined;
+  /** Runs what nobody waits for, so that it takes no turn of whoever asks now. */
+  readonly beside?: <T>(run: () => T) => T;
 }
 
 export interface Finder {
@@ -75,9 +79,15 @@ function keyOf(by: Exclude<By, "only">): Key | undefined {
   return isWorkspaceName(by.name) ? `name:${by.name}` : undefined;
 }
 
-export function makeFinder({ directory, workspaces, now }: FinderOptions): Finder {
+export function makeFinder({
+  directory,
+  workspaces,
+  now,
+  queue = () => undefined,
+  beside = (run) => run(),
+}: FinderOptions): Finder {
   const kept = new Kept();
-  const open = new Map<Key, Promise<DirectoryRow | undefined>>();
+  const open = new Map<string, Promise<DirectoryRow | undefined>>();
   let questions = 0;
 
   async function ask(key: Key): Promise<DirectoryRow | undefined> {
@@ -94,14 +104,15 @@ export function makeFinder({ directory, workspaces, now }: FinderOptions): Finde
     return active;
   }
 
-  /** Those who want the same at the same moment share one question. */
+  /** Those who want the same at the same moment share one question. A member never waits behind strangers for it. */
   function askTogether(key: Key): Promise<DirectoryRow | undefined> {
-    const begun = open.get(key);
+    const shared = `${queue() ?? ""} ${key}`;
+    const begun = open.get(shared);
     if (begun !== undefined) {
       return begun;
     }
-    const answer = ask(key).finally(() => open.delete(key));
-    open.set(key, answer);
+    const answer = ask(key).finally(() => open.delete(shared));
+    open.set(shared, answer);
     return answer;
   }
 
@@ -129,7 +140,7 @@ export function makeFinder({ directory, workspaces, now }: FinderOptions): Finde
     }
     if (age >= askAgainAfter) {
       // While the directory is away, what was kept goes on to count.
-      askTogether(key).catch(() => {});
+      beside(() => askTogether(key)).catch(() => {});
     }
     return found.row;
   }

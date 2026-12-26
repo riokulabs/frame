@@ -24,7 +24,7 @@ export function makeSigningIn(options: Omit<AnswerOptions, "cookie" | "known"> &
           return others(credentials);
         }
         try {
-          const found = await options.accounts.whoAsks(secret);
+          const found = await options.accounts.whoAsks(secret, credentials.wayOfNaming);
           return found === undefined ? { kind: "nobody", code: "auth.required" } : { kind: "user", user: found.user };
         } catch (error) {
           if (isAway(error)) {

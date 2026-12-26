@@ -59,7 +59,7 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
       reached(
         read(workspaceId, async (session) => {
           const found = await roleStore.memberOf(atOf(session), user);
-          heardOfCaller(found === undefined ? "not here" : "counts");
+          heardOfCaller(found === undefined ? "not here" : "counts", workspaceId);
           if (found === undefined) {
             return undefined;
           }

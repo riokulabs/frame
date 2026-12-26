@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { openDatabase, openDirectory, tokenKeysOf } from "@unpublished/database";
 import { addressOf, appAfter, setup } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
-import { production, start } from "./support/starting.ts";
 
 const packages = join(import.meta.dirname, "../../../../node_modules/@unpublished");
 
@@ -57,11 +56,6 @@ export const lead = defineRole("lead", { grants: [allow("customer.read")] });`,
   assert.deepEqual([(await membersOf(acme.id)).length, (await membersOf(birch.id)).length], [1, 0]);
   const keysIn = async (database: string) => (await read(database, (open) => tokenKeysOf(open, true))).length;
   assert.deepEqual([await keysIn(control), await keysIn(name)], [2, 0]);
-
-  // The commands work, but no server answers for several companies yet.
-  const { APP__CORE__ENVIRONMENT: _, ...onServer } = many;
-  const refused = await start(app, { ...onServer, ...production });
-  assert.match(refused.stderr, /^error settings\.invalid_value\n {2}This release cannot serve several companies yet/mu);
 
   for (const args of [
     ["migrate", "expand"],

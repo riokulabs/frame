@@ -61,24 +61,38 @@ const notFound = { ok: false, code: "workspace.not_found" } as const;
 
 type Ways = Omit<WorkspaceWays<unknown>, "memberOf" | "report">;
 
+/** By the address, the host and the header. */
+const namesIn = (request: ReadRequest, ways: Omit<Ways, "find">) => [
+  splitWorkspace(request.path, ways.workspaces).name,
+  nameInHost(request.received.get("host") ?? "", ways),
+  ways.workspaceHeader ? request.received.get("x-workspace") : undefined,
+];
+
+/** Longer than any name that a workspace can have. */
+const tooLong = 64;
+/**
+ * How a request names its workspace, as one short text. The same text means the same workspace, and nothing is looked up
+ * for it. With one workspace it is always the same.
+ */
+export const wayOfNaming = (request: ReadRequest, ways: Omit<Ways, "find">): string =>
+  ways.workspaces === "one"
+    ? ""
+    : JSON.stringify(namesIn(request, ways).map((name) => (name !== undefined && name.length >= tooLong ? "" : name)));
+
 /** The ID for each way that names one, or nothing where there is none. They are all asked, also after such a one. */
 async function idsNamedBy(
   request: ReadRequest,
-  { workspaces, find, ...ways }: Ways,
-  token?: { readonly workspaceId: string },
+  { find, ...ways }: Ways,
+  given?: { readonly workspaceId: string },
 ): Promise<readonly (string | undefined)[]> {
-  const names = [
-    splitWorkspace(request.path, workspaces).name,
-    nameInHost(request.received.get("host") ?? "", ways),
-    ways.workspaceHeader ? request.received.get("x-workspace") : undefined,
-  ];
+  const names = namesIn(request, ways);
   // A name that no workspace can have counts too: then there is none.
   const all: Parameters<typeof find>[0][] =
-    workspaces === "one"
+    ways.workspaces === "one"
       ? ["only"]
       : [
           ...names.filter((name) => name !== undefined).map((name) => ({ name })),
-          ...(token ? [{ id: token.workspaceId }] : []),
+          ...(given ? [{ id: given.workspaceId }] : []),
         ];
   return Promise.all(all.map(async (by) => (await find(by))?.id));
 }
@@ -97,13 +111,13 @@ async function unlessAway<Found>(look: () => Promise<Found>) {
   }
 }
 
-/** The workspace of a request for a route that is open to anybody. */
+/** The workspace of a request for a route that is open to anybody. `id` is that of a signed message, and has to agree. */
 export const makeNamedWorkspace =
   (ways: Ways) =>
-  (request: ReadRequest): Promise<NamedWorkspace> =>
+  (request: ReadRequest, id?: string): Promise<NamedWorkspace> =>
     unlessAway(async () => {
-      const workspaceId = theOneIn(await idsNamedBy(request, ways));
-      return workspaceId === undefined ? notFound : { ok: true, workspaceId };
+      const workspaceId = theOneIn(await idsNamedBy(request, ways, id === undefined ? undefined : { workspaceId: id }));
+      return workspaceId === undefined || (id ?? workspaceId) !== workspaceId ? notFound : { ok: true, workspaceId };
     });
 
 export function makeMeantWorkspace<Asker>(ways: WorkspaceWays<Asker>): FindMeantWorkspace<Asker> {

@@ -1,5 +1,5 @@
 // In which queue for the database a request waits, from its first look at the sign-in to its end (RFC 64).
-import { type Caller, type Heard, type KnownCallers, WaitedTooLong } from "@unpublished/control-plane";
+import { type Caller, type Heard, type KnownCallers, type Turn, WaitedTooLong } from "@unpublished/control-plane";
 import { newSignIns, refuseNow, standIn, strangers, withPlace } from "@unpublished/database";
 import type { Counts } from "./in-progress.ts";
 import { isInRequest, perRequest } from "./request-context.ts";
@@ -30,17 +30,18 @@ export async function asCompany(find: () => Promise<string>): Promise<string> {
 }
 
 const turnOfRequest = perRequest((signal) => {
-  let entered: { readonly workspaceId: string; readonly done: (heard: Heard | undefined) => void } | undefined;
+  let entered: { readonly workspaceId: string; readonly done: Turn["done"] } | undefined;
   let isOver = false;
-  const heard = (answer: Heard | undefined): void => {
+  const heard = (answer: Heard | undefined, company?: string): void => {
     if (entered === undefined) {
       return; // It has no sign-in, or the answer was there already.
     }
     const { workspaceId, done } = entered;
     entered = undefined;
-    done(answer);
+    const queue = company ?? workspaceId;
+    done(answer, queue);
     if (answer !== undefined) {
-      waitIn(answer === "counts" ? workspaceId : strangers);
+      waitIn(answer === "counts" ? queue : strangers);
     }
   };
   return {
@@ -95,9 +96,12 @@ export async function enterQueue({ known, counts }: Entrance, caller: Caller): P
   return beginInLine(counts, waiting < mostWaiting ? queue : strangers) && turnOfRequest().enter(known, caller);
 }
 
-/** What the database said of whoever asks. Nothing: it gave no answer. Outside of a request nobody waits for it. */
-export function heardOfCaller(heard: Heard | undefined): void {
+/**
+ * What the database said of whoever asks. Nothing: it gave no answer. Outside of a request nobody waits for it. `company` is
+ * the one where they count, if that was not known when they came.
+ */
+export function heardOfCaller(heard: Heard | undefined, company?: string): void {
   if (isInRequest()) {
-    turnOfRequest().heard(heard);
+    turnOfRequest().heard(heard, company);
   }
 }

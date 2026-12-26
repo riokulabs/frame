@@ -27,4 +27,5 @@ export {
   splitWorkspace,
   type WorkspaceMismatch,
   type WorkspaceWays,
+  wayOfNaming,
 } from "./workspace.ts";

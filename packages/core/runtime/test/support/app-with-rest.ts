@@ -65,7 +65,7 @@ const files = {
 };
 
 /** The plugin as it was built, because an app finds its plugins below its own folder. */
-function restPlugin(): Readonly<Record<string, string>> {
+export function restPlugin(): Readonly<Record<string, string>> {
   const folder = join(packages, "plugins/edge-rest");
   const code = readdirSync(join(folder, "dist"), { recursive: true, encoding: "utf8" }).filter((file) =>
     file.endsWith(".js"),

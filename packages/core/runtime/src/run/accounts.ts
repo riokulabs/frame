@@ -53,7 +53,7 @@ type Accounts = SigningIn["accounts"];
 /** The cookie has a seal on its secret. The tables and the provider know only the secret. */
 export function sealed(
   { finish, signIn, signOut, whoAsks }: Accounts,
-  { tokenKeys: keys, workspaceId }: Pick<ServedDatabase, "tokenKeys" | "workspaceId">,
+  { tokenKeys: keys, workspaces }: Pick<ServedDatabase, "tokenKeys" | "workspaces">,
   entrance: Entrance,
 ): Pick<Accounts, "finish" | "signIn" | "signOut" | "whoAsks"> {
   const secretIn = (text: string | undefined) =>
@@ -72,15 +72,19 @@ export function sealed(
       return outcome.ok ? withSeal(outcome) : outcome;
     },
     signOut: (text) => signOut(readSignIn(text, keys.counting).secret),
-    async whoAsks(text) {
+    async whoAsks(text, wayOfNaming) {
       await keys.ready();
       const { secret, isSealed } = readSignIn(text, keys.counting);
-      // The app has one workspace, whatever a request calls it.
-      if (!(await enterQueue(entrance, { secret, workspaceId, seal: isSealed ? "sign-in" : "none" }))) {
+      const caller = { secret, workspaceId: wayOfNaming, seal: isSealed ? "sign-in" : "none" } as const;
+      if (!(await enterQueue(entrance, caller))) {
         throw new WorkspaceError(undefined);
       }
+      // Otherwise it could go on to ask with one invented name after the other.
+      if (workspaces === "many" && entrance.known.hasEnded(secret)) {
+        return undefined;
+      }
       try {
-        const found = await reached(whoAsks(secret));
+        const found = await reached(whoAsks(secret, wayOfNaming));
         if (found === undefined) {
           heardOfCaller("ended");
         }

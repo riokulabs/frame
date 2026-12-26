@@ -186,6 +186,13 @@ test("(S) a signed route that could pay twice, or whose secret is no key, does n
     assert.doesNotMatch(JSON.stringify(found), /hunter2/u);
   }
   const signedRoute = written("POST /x", change);
+  // The address would be all that names a company, and nobody has signed that.
+  assert.match(
+    problemsOf([signedRoute], { workspaces: "many" })
+      .map(({ message }) => message)
+      .join(),
+    /^This app has many workspaces, and the route POST \/x does not say for which one a message is\.$/u,
+  );
   assert.deepEqual(
     problemsOf([signedRoute], { isAllowed: () => false }).map(({ message }) => message),
     ['The role "accountant" may not do project.pay, so the route POST /x could change nothing.'],

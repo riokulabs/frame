@@ -37,13 +37,14 @@ async function heardOf(bearer: string, answer: () => Promise<unknown>) {
   const known: KnownCallers = {
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
     enter: async ({ workspaceId: at, seal: by }) => ({ queue: at, done: (heard) => seen.push([at, by, heard]) }),
+    hasEnded: () => false,
   };
   const whoAsks = byToken({ tokens: { whoAsks: answer } as never, tokenKeys }, { known, counts: countRequests(1000) });
   const request = requestOf();
   await inRequest(
     request,
     () => {},
-    () => asStranger(async () => void (await whoAsks({ cookies: {}, bearer }).catch(() => {}))),
+    () => asStranger(async () => void (await whoAsks({ cookies: {}, wayOfNaming: "", bearer }).catch(() => {}))),
   );
   return seen;
 }
@@ -75,7 +76,7 @@ test("(S) a request whose checks ask twice who is there does not wait for itself
     asStranger(async () => {
       await enterQueue({ known, counts: countRequests(1000) }, caller);
       await enterQueue({ known, counts: countRequests(1000) }, caller);
-      await whoAsks({ cookies: {}, bearer: tokenText });
+      await whoAsks({ cookies: {}, wayOfNaming: "", bearer: tokenText });
     }),
   );
   // One that ends while it waits: the next one still gets its turn.
@@ -98,8 +99,13 @@ async function heardOfSignIn(t: TestContext, whoAsks: () => Promise<{ user: stri
   const known: KnownCallers = {
     lineOf: ({ workspaceId: at }) => ({ queue: at, waiting: 0 }),
     enter: async ({ secret, seal: by }) => ({ queue: "new sign-ins", done: (heard) => seen.push([secret, by, heard]) }),
+    hasEnded: () => false,
   };
-  const accounts = sealed({ whoAsks } as never, { tokenKeys, workspaceId }, { known, counts: countRequests(1000) });
+  const accounts = sealed(
+    { whoAsks } as never,
+    { tokenKeys, workspaces: "one" },
+    { known, counts: countRequests(1000) },
+  );
   const read = async (_: string, run: (session: object) => unknown) => Promise.resolve().then(() => run({}));
   const database = { engine: "postgres", read } as never;
   let answer: unknown;
@@ -108,7 +114,7 @@ async function heardOfSignIn(t: TestContext, whoAsks: () => Promise<{ user: stri
     () => {},
     () =>
       asStranger(async () => {
-        const found = await accounts.whoAsks(sealSignIn("a secret", tokenKey)).catch(({ code }) => code);
+        const found = await accounts.whoAsks(sealSignIn("a secret", tokenKey), workspaceId).catch(({ code }) => code);
         answer =
           typeof found === "object" ? await databaseForRequest(database).memberOf(found.user, workspaceId) : found;
       }),
@@ -189,6 +195,38 @@ test("(S) the place goes to the line of whoever asks, as soon as that is known",
       await enterQueue(entrance, signIn(secret));
       heardOfCaller(heard);
       assert.deepEqual([places.at(-1)?.[0], places.at(-1)?.at(-1)], [newSignIns, line], secret);
+    });
+  }
+});
+
+test("(S) with many companies, an ended sign-in is asked about once, whatever companies it names", async () => {
+  const { places, counts } = linesOf();
+  const entrance = { known: knownCallers(), counts };
+  let questions = 0;
+  const whoAsks = async () => {
+    questions += 1;
+    return undefined;
+  };
+  const accounts = sealed({ whoAsks } as never, { tokenKeys, workspaces: "many" }, entrance);
+  const ask = (company: string) =>
+    asRequest(async () => {
+      assert.equal(await accounts.whoAsks(sealSignIn("a secret", tokenKey), company), undefined);
+    });
+  await Promise.all(Array.from({ length: 10 }, (_, number) => ask(`invented ${number}`)));
+  await ask("one more");
+  assert.equal(questions, 1);
+  assert.equal(places.at(-1)?.[0], strangers);
+});
+
+test("(S) a sign-in that counts waits in the line of its company, which the server knows by how the request names it", async () => {
+  const { places, counts } = linesOf();
+  const entrance = { known: knownCallers(), counts };
+  const caller = { secret: "one", workspaceId: "acme by its name", seal: "sign-in" } as const;
+  for (const line of [newSignIns, workspaceId]) {
+    await asRequest(async () => {
+      await enterQueue(entrance, caller);
+      assert.equal(places.at(-1)?.[0], line);
+      heardOfCaller("counts", workspaceId);
     });
   }
 });
