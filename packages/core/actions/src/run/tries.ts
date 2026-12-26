@@ -85,7 +85,10 @@ export function tries(call: Ready, signal: AbortSignal): Tries {
     // Then a record that has another version by now is not locked, and nobody waits behind a request that is refused.
     // Code never compares the version, so its target is always locked.
     const isSeen = (index: number) => action.source !== "code" && names[index]?.field === action.target;
-    const named = sent.map((record, index) => (seen !== undefined && isSeen(index) ? { ...record, seen } : record));
+    const named = sent.map((record, index) => ({
+      ...{ ...record, isSent: true as const },
+      ...(seen !== undefined && isSeen(index) && { seen }),
+    }));
     await loadNamed(save, [...named, ...recordsOf(brought, action, asking)], areFound).catch(refusedIn);
     const bearers = bearersOf(action, asking);
     const asked = action.source === "code" ? {} : ({ asked: true } as const);

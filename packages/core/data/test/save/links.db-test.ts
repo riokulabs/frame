@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 import type { Session } from "@unpublished/database";
-import { DataError } from "../../src/save/save.ts";
+import { type ChangePart, DataError, type Save } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { type Acting, acme, begun, birch, idOf, member, model } from "./support/desk.ts";
 import { everythingIn } from "./support/everything.ts";
@@ -252,5 +252,56 @@ test(`${engine}: (S) who asks sees the new task only if the record itself can sa
     assert.deepEqual(seen("reader-in-north"), []);
     const read = save.part({ name: "task.create", by: { kind: "system", role: "x" } }, [member("reader-in-north")]);
     assert.equal((await read.data("task").get(id)).title, "Call");
+  });
+});
+
+test(`${engine}: (S) a link of the input is looked up once, and any other one when it is saved`, async (t) => {
+  const { database, tables } = await desk(t);
+  const { bearers = [] } = by("tasker");
+  const asked = { name: "task.create", asked: true } as const;
+  const ofKim = { collection: "customer", id: kim, readers: bearers, isSent: true } as const;
+  let actions = 0;
+  /** How often the server is asked whether they may read the customer. What a rule asks about the customer is another question. */
+  const looks = (
+    named: Parameters<Save["load"]>[0],
+    {
+      part = asked,
+      customer = kim,
+      between,
+    }: { part?: ChangePart; customer?: string; between?: (save: Save) => void } = {},
+  ) => {
+    actions += 1;
+    const ids = { head: { id: idOf(900 + actions) }, from: 1000 + 10 * actions };
+    return database.transaction(acme, async (session) => {
+      let count = 0;
+      const rows: Session["rows"] = (query, shape) => {
+        count += /version. from .customer. /u.test(query.compile().sql) ? 1 : 0;
+        return session.rows(query, shape);
+      };
+      const { save, create } = begun({ ...session, rows }, tables, { bearers, part, ...ids });
+      await save.load(named);
+      between?.(save);
+      await create({ title: "Call", customer }, "task");
+      await save.end([]);
+      return count;
+    });
+  };
+  const { isSent: _, ...brought } = ofKim;
+  const ofRole = { ...ofKim, readers: [{ kind: "system", roles: ["tasker"] }] } as const;
+  const counts = {
+    "the input names it": await looks([ofKim]),
+    "a hook brought it in": await looks([brought]),
+    "it is another one": await looks([ofKim], { customer: lee }),
+    "a role has looked, and not whoever saves it": await looks([ofRole]),
+    "code saves it": await looks([ofKim], { part: { name: "task.import" } }),
+    "code ran since": await looks([ofKim], { between: (save) => save.part({ name: "task.check" }, bearers) }),
+  };
+  assert.deepEqual(counts, {
+    "the input names it": 1,
+    "a hook brought it in": 2,
+    "it is another one": 2,
+    "a role has looked, and not whoever saves it": 2,
+    "code saves it": 2,
+    "code ran since": 2,
   });
 });
