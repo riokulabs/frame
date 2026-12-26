@@ -32,6 +32,8 @@ export interface WorkerOptions {
   readonly onFailedTry: (failed: FailedTry) => void;
   /** This release has no such job. Called once for each name. */
   readonly onUnknown: (name: string) => void;
+  /** So many jobs of this name still ran when the time of a stop was over. */
+  readonly onBrokenOff: (name: string, count: number) => void;
   /** The database did not answer. Called once, until it answers again. */
   readonly onTrouble: (error: unknown) => void;
   /** From 0 up to 1. */
@@ -48,11 +50,21 @@ export const unknownAfterMs = 60_000;
 const [writeEveryMs, mostWrites] = [1_000, 60]; // After that another process has the job.
 const mostInOneStep = 500;
 
+/** `failed`: after an error that nobody caught. `now`: what a second stop asks for. */
+export type StopHow = "asked" | "failed" | "now";
+/** In milliseconds, the same as for requests: until what still runs is broken off. */
+const stopTimes = { asked: 30_000, failed: 3_000 } as const;
+
 interface Running {
   readonly job: TakenJob;
-  /** Ends the try, whatever its code still does. `left`: its row stays as it is, for example because another process has it. */
-  readonly end: (end: TryEnd | "left") => void;
+  /** Ends the try, whatever its code still does. `false`: it had ended already. */
+  readonly end: (end: EndOfRun) => boolean;
 }
+/**
+ * `left`: its row stays as it is, because another process has it. `lost`: an error that nobody caught ends the process, and this
+ * job may have caused it.
+ */
+type EndOfRun = TryEnd | "left" | { readonly how: "lost" };
 
 export class Worker {
   readonly #options: WorkerOptions;
@@ -65,6 +77,10 @@ export class Worker {
   readonly #others: Bell[] = [];
   readonly #unknown = new Set<string>();
   #isStopping = false;
+  #hasFailed = false;
+  /** Until a stop breaks off what still runs. */
+  #hasTime = true;
+  readonly #isOver = Promise.withResolvers<void>();
   #isInTrouble = false;
 
   constructor(options: WorkerOptions) {
@@ -73,10 +89,17 @@ export class Worker {
   }
 
   start(): void {
-    if (this.#options.places > 0) {
+    if (this.#options.places > 0 && !this.#isStopping) {
       this.#follow(this.#takeTurns());
       this.#follow(this.#every(dueEveryMs, () => this.#lookAtTimes()));
-      this.#follow(this.#every(keepEveryMs, () => this.#keep()));
+      // Also during a stop: otherwise another process could take what still comes to its end here.
+      this.#follow(
+        this.#every(
+          keepEveryMs,
+          () => this.#keep(),
+          () => this.#running.size > 0,
+        ),
+      );
     }
   }
 
@@ -85,31 +108,37 @@ export class Worker {
     this.#placeOrJob.ring();
   }
 
-  /** Somebody asked for a stop. Takes no more, and gives those that run back at once. They lose no try by it. */
-  stop(): Promise<void> {
-    return this.#stopWith({ how: "back", afterMs: 0 });
-  }
-
   /**
-   * The process ends after an error that nobody caught. One of the jobs may have caused it, so they stay as they are: whoever
-   * takes them back counts that, and the third time is the last.
+   * Takes no more, and lets those that run come to their end within the time of `how`. Then they are broken off. Each further
+   * call can only make it faster. Fulfilled when nothing runs and every end is written.
    */
-  leave(): Promise<void> {
-    return this.#stopWith("left");
-  }
-
-  async #stopWith(how: TryEnd | "left"): Promise<void> {
+  async stop(how: StopHow = "asked"): Promise<void> {
     this.#isStopping = true;
-    for (const { end } of this.#running) {
-      end(how);
-    }
+    this.#hasFailed ||= how === "failed";
     this.#placeOrJob.ring();
     for (const bell of this.#others) {
       bell.ring();
     }
+    if (how === "now") {
+      this.#breakOff();
+    }
+    const timer = how === "now" ? undefined : setTimeout(() => this.#breakOff(), stopTimes[how]);
     while (this.#work.size > 0) {
       await Promise.all(this.#work);
     }
+    clearTimeout(timer);
+  }
+
+  /** They lose no try by it. After an error that nobody caught, one of them may be the cause, so for each this is counted. */
+  #breakOff(): void {
+    this.#hasTime = false;
+    const names = [...this.#running].flatMap(({ job, end }) =>
+      end(this.#hasFailed ? { how: "lost" } : { how: "back", afterMs: 0 }) ? [job.name] : [],
+    );
+    for (const [name, all] of Map.groupBy(names, (one) => one)) {
+      this.#options.onBrokenOff(name, all.length);
+    }
+    this.#isOver.resolve();
   }
 
   #follow(work: Promise<void>): void {
@@ -172,12 +201,13 @@ export class Worker {
     }
   }
 
-  async #every(pauseMs: number, work: () => Promise<void>): Promise<void> {
+  /** Until the stop, or as long as `goesOn` says so after that. */
+  async #every(pauseMs: number, work: () => Promise<void>, goesOn = () => false): Promise<void> {
     const bell = new Bell();
     this.#others.push(bell);
-    while (!this.#isStopping) {
+    while (!this.#isStopping || goesOn()) {
       await this.#asked(work);
-      if (!this.#isStopping) {
+      if (!this.#isStopping || goesOn()) {
         await bell.wait(pauseMs);
       }
     }
@@ -217,10 +247,17 @@ export class Worker {
     if (known === undefined) {
       this.#sayUnknown(job.name);
       // Until that is written it has a place. Otherwise, with very many of them, the next ones would be taken at once.
-      await this.#inPlace({ job, end() {} }, () => this.#write(job, { how: "back", afterMs: unknownAfterMs }));
+      await this.#inPlace({ job, end: () => false }, () => this.#write(job, { how: "back", afterMs: unknownAfterMs }));
       return;
     }
-    const { promise: ended, resolve: end } = Promise.withResolvers<TryEnd | "left">();
+    const { promise: ended, resolve } = Promise.withResolvers<EndOfRun>();
+    let hasEnded = false;
+    const end: Running["end"] = (how) => {
+      const isFirst = !hasEnded;
+      hasEnded = true;
+      resolve(how);
+      return isFirst;
+    };
     await this.#inPlace({ job, end }, () => this.#try(job, known.until, ended, end));
   }
 
@@ -230,14 +267,14 @@ export class Worker {
     await work();
     this.#running.delete(running);
     this.#placeOrJob.ring();
+    if (this.#isStopping && this.#running.size === 0) {
+      for (const bell of this.#others) {
+        bell.ring();
+      }
+    }
   }
 
-  async #try(
-    job: TakenJob,
-    until: KnownJob["until"],
-    ended: Promise<TryEnd | "left">,
-    end: Running["end"],
-  ): Promise<void> {
+  async #try(job: TakenJob, until: KnownJob["until"], ended: Promise<EndOfRun>, end: Running["end"]): Promise<void> {
     const now = this.#options.now ?? (() => performance.now());
     const began = now();
     const stop = new AbortController();
@@ -248,7 +285,9 @@ export class Worker {
     if (how === "left" || how.how !== "done") {
       stop.abort();
     }
-    if (how !== "left") {
+    if (how !== "left" && how.how === "lost") {
+      await this.#lose(job);
+    } else if (how !== "left") {
       await this.#finish({ ...job, sinceDueMs: job.sinceDueMs + now() - began }, how, until);
     }
   }
@@ -286,19 +325,32 @@ export class Worker {
     await this.#write(job, afterMs === undefined ? { how: "failed", code } : { how: "again", code, afterMs });
   }
 
-  /** While the database is away, the job is still ours for up to 60 seconds. */
+  async #lose(job: TakenJob): Promise<void> {
+    const state = await this.#insist(() => this.#options.store.lose(job));
+    if (state !== undefined) {
+      const { name, id, try: count } = job;
+      this.#options.onFailedTry({ name, id, try: count, code: "job.worker_lost", isLast: state === "failed" });
+    }
+  }
+
   async #write(job: TakenJob, end: Written): Promise<void> {
+    await this.#insist(() => this.#send(job, end));
+  }
+
+  /**
+   * Asks again while the database is away: the job is still ours for up to 60 seconds. During a stop too, as long as that has
+   * time, because a job whose end is not written would run once more.
+   */
+  async #insist<T>(ask: () => Promise<T>): Promise<T | undefined> {
     for (let writes = 1; ; writes += 1) {
-      const wasAsked = await this.#asked(async () => {
-        await this.#send(job, end);
-        return true;
-      });
-      if (wasAsked || this.#isStopping || writes === mostWrites) {
-        return;
+      const found = await this.#asked(async () => ({ answer: await ask() }));
+      if (found !== undefined || !this.#hasTime || writes === mostWrites) {
+        return found?.answer;
       }
-      await new Promise((resolve) => {
-        setTimeout(resolve, writeEveryMs);
-      });
+      const pause = Promise.withResolvers<void>();
+      const timer = setTimeout(pause.resolve, writeEveryMs);
+      await Promise.race([pause.promise, this.#isOver.promise]);
+      clearTimeout(timer);
     }
   }
 

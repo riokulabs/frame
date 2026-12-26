@@ -115,6 +115,22 @@ for (const engine of engines) {
     }
   });
 
+  test(`${engine}: a job that an error may have come from is due again at once, and the third time in a row it has failed`, async (t) => {
+    const { add, rows, store } = await prepareJobs(t, engine);
+    await add([{ number: 1, lost: 1, try: 4 }]);
+    const states = async () => (await rows()).map((row) => [row.state, row.token, row.try, row.lost, row.code]);
+    for (const [answer, state] of [
+      ["waiting", ["waiting", null, 4, 2, null]],
+      ["failed", ["failed", null, 5, 3, "job.worker_lost"]],
+    ] as const) {
+      const [job] = await store.take(acme, 1);
+      assert.ok(job);
+      assert.equal(await store.lose({ ...job, token: strange }), undefined);
+      assert.equal(await store.lose(job), answer);
+      assert.deepEqual(await states(), [state]);
+    }
+  });
+
   test(`${engine}: RFC 43 rules 28 and 32: who comes too late, or from another workspace, writes nothing`, async (t) => {
     const { add, rows, store } = await prepareJobs(t, engine);
     const running = { state: "running", at: 30, try: 1, lost: 1 };

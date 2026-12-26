@@ -238,6 +238,13 @@ const unknownJobInWords = (name: string): string =>
     message: `The job ${safeText(name)} waits in the database, and this release has no job of that name. It stays there.`,
     fix: "nothing, if a newer release runs beside this one. Otherwise bring the job back.",
   });
+const jobsBrokenOffInWords = (name: string, count: number): string =>
+  warningInWords({
+    code: "job.broken_off",
+    where: [],
+    message: `The app stopped while ${count} of the job ${safeText(name)} still ran. ${count === 1 ? "It was" : "They were"} broken off.`,
+    fix: "nothing, if this is rare: another process runs it again. Otherwise make the job shorter, or let it look at job.signal.",
+  });
 const jobsNotTakenInWords = ({ code = "not known" }: ShownError): string =>
   inWords({
     code: "job.not_taken",
@@ -416,6 +423,14 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(unknownJobInWords(name));
     } else {
       this.#log.add("job.unknown");
+    }
+  }
+
+  jobsBrokenOff(name: string, count: number): void {
+    if (this.#log === undefined) {
+      this.#errors.write(jobsBrokenOffInWords(name, count));
+    } else {
+      this.#log.add("job.broken_off", { job: name, values: { jobs: count } });
     }
   }
 
@@ -679,6 +694,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("job.unknown");
+    }
+  }
+
+  jobsBrokenOff(name: string, count: number): void {
+    if (this.#writesText) {
+      this.#errors.write(jobsBrokenOffInWords(name, count));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("job.broken_off", { job: name, values: { jobs: count } });
     }
   }
 

@@ -2,7 +2,7 @@
 import { type Database, poolOf } from "../connect/connect.ts";
 import { type Calls, inTransaction, inWorkspace } from "../transaction/transaction.ts";
 import { type TakenBack, takeBack, wakeDue } from "./due.ts";
-import { type End, endTry, keepJobs } from "./end.ts";
+import { type End, endTry, keepJobs, loseJob } from "./end.ts";
 import { type Table, tableOf } from "./send.ts";
 import { type HeldJob, nextWorkspace, type TakenJob, takeJobs } from "./take.ts";
 
@@ -27,6 +27,11 @@ export interface JobStore {
   again(job: HeldJob, code: string, afterMs: number): Promise<boolean>;
   /** Due again after this time, and this was no try. */
   putBack(job: HeldJob, afterMs: number): Promise<boolean>;
+  /**
+   * Its process ends after an error that nobody caught, and this job may have caused it. It is due again at once, or has failed
+   * if this was the third time in a row. `undefined`: it is ours no longer.
+   */
+  lose(job: HeldJob): Promise<TakenBack["state"] | undefined>;
   /** Nobody tries it again. */
   fail(job: HeldJob, code: string): Promise<boolean>;
   /** Jobs whose time has come are waiting now, at most 500. Call it again until it gives fewer. */
@@ -60,6 +65,7 @@ export function jobStoreOf(database: Database, now?: () => Date): JobStore {
       checkCount(afterMs, 0);
       return end(job, { state: "back", afterMs });
     },
+    lose: (job) => inOne(job.workspaceId, (table) => loseJob(table, job)),
     fail: (job, code) => end(job, { state: "failed", code }),
     wakeDue: () => inAll("transaction", wakeDue),
     takeBack: () => inAll("transaction", takeBack),

@@ -101,6 +101,17 @@ export class MemoryJobs implements JobStore {
     this.#answer();
     return this.#change(job, { state: "failed", at: this.now, code });
   }
+  async lose(job: HeldJob) {
+    this.#answer();
+    const row = this.rows.find((one) => this.#isHeld(one, job));
+    if (row === undefined) {
+      return undefined;
+    }
+    const lost = row.lost + 1;
+    const [state, count] = lost < 3 ? (["waiting", row.try - 1] as const) : (["failed", row.try] as const);
+    this.#change(job, { state, at: this.now, lost, try: count });
+    return state;
+  }
   async wakeDue() {
     this.#answer();
     const due = this.rows.filter(({ state, at }) => state === "later" && at <= this.now);
@@ -159,6 +170,8 @@ export async function working(
   const failed: FailedTry[] = [];
   const troubles: unknown[] = [];
   const unknown: string[] = [];
+  /** The name and the number of each entry about jobs that a stop broke off. */
+  const brokenOff: [name: string, count: number][] = [];
   const made = (others: Partial<WorkerOptions> = {}) =>
     new Worker({
       store,
@@ -171,6 +184,7 @@ export async function working(
         await run(job, signal);
       },
       onUnknown: (name) => unknown.push(name),
+      onBrokenOff: (...one) => brokenOff.push(one),
       onTrouble: (error) => troubles.push(error),
       random: () => 0,
       now: () => store.now,
@@ -194,5 +208,5 @@ export async function working(
   await settle();
   /** Another process of the same app. */
   const beside = (runs: WorkerOptions["run"]) => made({ run: runs }).start();
-  return { worker, failed, troubles, unknown, pass, beside };
+  return { worker, failed, troubles, unknown, brokenOff, pass, beside };
 }
