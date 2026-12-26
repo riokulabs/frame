@@ -45,6 +45,17 @@ export class AppFiles {
     return new Map([...seen].map(([path, { mark }]) => [relative(this.#folder, path), mark]));
   }
 
+  /**
+   * Whether it is worth a look that `folder` said something about `name`. Without this, each line of a log would be one. What
+   * comes, goes or is replaced always is: it can be a folder.
+   */
+  isWorthLook(folder: string, event: string, name: string | null): boolean {
+    if (name === null || this.#others.includes(join(folder, name))) {
+      return true;
+    }
+    return !name.startsWith(".") && (event === "rename" || ofCode.test(name));
+  }
+
   async #within(folder: string, real: string, folders: string[]): Promise<string[]> {
     const entries: Dirent[] = await readdir(folder, { withFileTypes: true }).catch(() => []);
     folders.push(folder);

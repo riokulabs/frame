@@ -1,5 +1,6 @@
 // Runs an app as the whole program of a process (RFC 11 rules 31 to 38, RFC 20 rules 35 to 45, RFC 46 rule 14, RFC 54).
 import { resolve } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import { isLoadingCode, uncaughtError } from "@unpublished/kernel";
 import { type Output, writeLast, writeNow } from "../observe/observe.ts";
 import { AppLife, type Follows } from "./app-life.ts";
@@ -7,6 +8,7 @@ import { type FixOf, reportInWords } from "./report.ts";
 import { TerminalReporter } from "./reporter.ts";
 import { takeHandled, takeRejected } from "./request-context.ts";
 import type { WhoAsks } from "./serve.ts";
+import { codesIn } from "./system-codes.ts";
 
 export type { AppListener, RequestFrom } from "@unpublished/http";
 export type { UnfinishedJob } from "@unpublished/jobs";
@@ -32,19 +34,28 @@ export interface RunOptions {
 }
 export type { Follows };
 
-/** Listens when it may, unless a stop comes first. Gives the problem if it cannot. */
-async function listenInTurn(life: AppLife, { mayListen, mayWork }: Follows) {
+/** In milliseconds. A plugin can begin something without waiting for it, such as a port that is taken. */
+const untilItShows = 50;
+
+/** Listens when it may, unless a stop or an error comes first. Gives the problem if it cannot. */
+async function listenInTurn(life: AppLife, { mayListen, mayWork }: Follows, hasFailed: () => boolean) {
+  await pause(untilItShows);
+  if (hasFailed()) {
+    return { listens: false };
+  }
   const may = await Promise.race([mayListen().then(() => true), life.finish().then(() => false)]);
   const problem = may ? await life.listen() : undefined;
   if (may && problem === undefined) {
     mayWork().then(() => life.startJobs());
   }
-  return problem;
+  return { listens: may && problem === undefined, problem };
 }
 
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
 export const runApp = (appFolder: string, options: RunOptions = {}): Promise<never> =>
   runFor(resolve(appFolder), undefined, options);
+
+const codesOf = (problems: readonly { readonly code: string }[]) => problems.map(({ code }) => code);
 
 /** `whoAsks` is for the tests of this package, which nobody else can reach. Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
 export async function runFor(
@@ -69,7 +80,9 @@ export async function runFor(
     }
   }
 
+  let uncaught: readonly string[] | undefined;
   function onError(error: unknown): void {
+    uncaught ??= codesIn(error);
     // While code is loaded, the loader reports it, with the name of the plugin.
     if (!life.fail(error) && !isLoadingCode()) {
       writeNow(reportInWords([uncaughtError(error)]));
@@ -94,12 +107,16 @@ export async function runFor(
 
   const started = await life.start();
   if (started.state === "failed") {
-    if (follows?.failed(started.problems.map(({ code }) => code)) !== true) {
+    if (follows?.failed(codesOf(started.problems), uncaught ?? []) !== true) {
       await writeLast(reportInWords(started.problems, started.warnings, fixOf));
     }
     return end(1);
   }
-  const cannotListen = started.state === "running" && follows ? await listenInTurn(life, follows) : undefined;
+  const turn =
+    started.state === "running" && follows
+      ? await listenInTurn(life, follows, () => uncaught !== undefined)
+      : undefined;
+  const cannotListen = turn?.problem;
   if (cannotListen !== undefined) {
     life.stop();
   }
@@ -107,6 +124,8 @@ export async function runFor(
     ...(cannotListen === undefined ? [] : [cannotListen]),
     ...(started.state === "running" ? await life.finish() : []),
   ];
-  await writeLast(reportInWords(problems));
+  if (turn?.listens !== false || follows?.failed(codesOf(problems), uncaught ?? []) !== true) {
+    await writeLast(reportInWords(problems));
+  }
   return end(problems.length === 0 ? 0 : 1);
 }

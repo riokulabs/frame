@@ -94,7 +94,11 @@ export class Watch {
     for (const folder of folders) {
       if (!this.#watchers.has(folder)) {
         try {
-          const watcher = watch(folder, () => this.#somethingSaid.resolve());
+          const watcher = watch(folder, (event, name) => {
+            if (this.#files.isWorthLook(folder, event, name)) {
+              this.#somethingSaid.resolve();
+            }
+          });
           // Without it, for example when the system has no more of them, the look every two seconds is there.
           watcher.on("error", () => watcher.close());
           this.#watchers.set(folder, watcher);
