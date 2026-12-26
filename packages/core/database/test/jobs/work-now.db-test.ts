@@ -102,8 +102,11 @@ for (const engine of engines) {
   });
 
   test(`${engine}: (S) work that fails is a problem from its first failure until a run is done, and says the latest code`, async (t) => {
-    const { at, see, jobs, ask, store } = await desk(t, [acme, birch]);
+    const { at, see, jobs, ask, store, addJob } = await desk(t, [acme, birch]);
+    // There the work has failed too, and that counts only once the company is active again.
     await ask(`UPDATE sys_workspace SET state = 'suspended' WHERE workspace_id = '${birch}'`);
+    await addJob("failed", 900, { workspace: birch, id: idOf(700), of: name });
+    await ask(`UPDATE sys_schedule SET run = '${idOf(700)}' WHERE workspace_id = '${birch}'`);
     const seen = async () => (await see()).schedules;
     const take = async () => (await jobs.take(acme, 1))[0] ?? assert.fail("Nothing waits.");
     const failing = (code: string, date = "03") => [
