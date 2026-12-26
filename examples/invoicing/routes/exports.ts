@@ -7,15 +7,16 @@ export const rule = around("/exports/*", { roles: ["accountant"], limit: "10 per
 export const invoices = route("GET /exports/invoices.csv", {
   async handle({ data }) {
     const lines = ["invoice,due,status,amount,currency"];
-    let after: string | undefined;
-    do {
-      const page = await data.invoice.find({ sort: ["due"], limit: 200, ...(after !== undefined && { after }) });
+    let isMore = true;
+    // 200 is the most for one page. After 10,000 invoices the framework refuses, so a file is never cut without a word.
+    for (let offset = 0; isMore; offset += 200) {
+      const page = await data.invoice.find({ sort: ["due"], limit: 200, offset });
       for (const { id, due, status, total } of page.records) {
         const { amount, currency } = total as { amount: string; currency: string };
         lines.push([id, due, status, amount, currency].join(","));
       }
-      after = page.next;
-    } while (after !== undefined);
+      isMore = page.more;
+    }
     return reply(`${lines.join("\n")}\n`, {
       headers: {
         "content-type": "text/csv; charset=utf-8",

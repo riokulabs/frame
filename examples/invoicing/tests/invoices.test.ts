@@ -89,11 +89,17 @@ test("the export is a file for accountants, ten times an hour, and its limit hol
   assert.equal(answer.headers.get("content-disposition"), 'attachment; filename="invoices.csv"');
   const line = `${invoice},2026-02-01,draft,120.0000,EUR`;
   assert.equal(await answer.text(), `invoice,due,status,amount,currency\n${line}\n`);
+  const all = [invoice];
+  while (all.length < 201) {
+    all.push(await draft()); // One more than a page has.
+  }
+  const [, ...lines] = (await (await accountant.get("/exports/invoices.csv")).text()).trimEnd().split("\n");
+  assert.deepEqual(lines.map((one) => one.split(",")[0]).sort(), all.sort());
 
   const worker = await company.member({ roles: ["worker"] });
   assert.deepEqual(await codeOf(await worker.get("/exports/invoices.csv")), [403, "access.denied"]);
   assert.deepEqual(await codeOf(await company.stranger.get("/exports/invoices.csv")), [401, "auth.required"]);
-  for (let count = 2; count <= 10; count += 1) {
+  for (let count = 3; count <= 10; count += 1) {
     assert.equal((await accountant.get("/exports/invoices.csv")).status, 200);
   }
   assert.equal((await accountant.get("/exports/invoices.csv")).status, 429);
