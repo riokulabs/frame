@@ -1,4 +1,4 @@
-// Runs each test file twice: against PostgreSQL and against MariaDB.
+// Runs each test file twice: against PostgreSQL and against MariaDB. One that compares them runs once, with both.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,6 +53,12 @@ export interface BrokenServer {
   reason: RegExp;
 }
 
+/** How a file hears of its servers. */
+interface Told {
+  variables: NodeJS.ProcessEnv;
+  remove: () => void;
+}
+
 interface FileRun {
   problem: string | undefined;
   note: string;
@@ -61,17 +67,20 @@ interface FileRun {
 /** With the server, and how long the file took there. */
 type TimedRun = FileRun & { engine: Engine; took: number };
 
+/** A file that ends so compares the servers: it runs once, and its list has all of them. */
+const comparing = ".both.db-test.ts";
+
 /** Tells a file of ours its server in a variable. */
-const asOurs = (server: object) => ({ variables: { TEST_DATABASE: JSON.stringify(server) }, remove: () => {} });
+const asOurs = (server: object): Told => ({ variables: { TEST_DATABASE: JSON.stringify(server) }, remove: () => {} });
 
 /**
  * Tells it to a test of an example as whoever copies the example has to: in a list that a variable names. It hears of no other
  * way, or it could come to depend on one that nobody else has.
  */
-function asAuthor(server: object) {
+function asAuthor(servers: readonly object[]): Told {
   const folder = mkdtempSync(join(tmpdir(), "example-setups-"));
   const list = join(folder, "setups.json");
-  writeFileSync(list, JSON.stringify([server]), { mode: 0o600 }); // It has the password.
+  writeFileSync(list, JSON.stringify(servers), { mode: 0o600 }); // It has the password.
   return {
     variables: { APP_TEST_SETUPS_FILE: list, TEST_DATABASE: undefined },
     remove: () => rmSync(folder, { recursive: true, force: true }),
@@ -79,8 +88,7 @@ function asAuthor(server: object) {
 }
 
 /** Runs the file by itself, without the test runner, so that nothing of it goes on when it is stopped. */
-async function runProcess(server: object, root: string, file: string, seconds: number): Promise<FileRun> {
-  const { variables, remove } = file.startsWith("examples/") ? asAuthor(server) : asOurs(server);
+async function runProcess({ variables, remove }: Told, root: string, file: string, seconds: number): Promise<FileRun> {
   const { code, output } = await call(process.execPath, ["--test-reporter=spec", file], {
     cwd: root,
     // The other variable would tell the file that a test runner reads its report.
@@ -98,26 +106,44 @@ async function runProcess(server: object, root: string, file: string, seconds: n
   return { problem: problems.length === 0 ? undefined : "no test ran in it", note, output };
 }
 
-/** Runs the file with an empty database of its own, which is gone afterwards. */
-async function runFile(
+type ToRun = Pick<DatabaseCase, "root" | "file" | "seconds">;
+
+/** Runs the file with an empty database of its own on each of these servers. They are gone afterwards. */
+async function runWith(
   { program }: Settings,
-  server: Running,
-  { root, file, seconds }: Pick<DatabaseCase, "root" | "file" | "seconds">,
-): Promise<TimedRun> {
-  const { engine } = server.kind;
-  const { name: database, problem } = await makeDatabase(program, server);
-  if (problem !== undefined) {
-    return { engine, took: 0, problem: "its database could not be made", note: "", output: problem };
-  }
+  servers: readonly Running[],
+  { root, file, seconds }: ToRun,
+  tell: (servers: readonly object[]) => Told,
+): Promise<FileRun & { took: number }> {
+  const made = await Promise.all(servers.map(async (server) => ({ server, ...(await makeDatabase(program, server)) })));
+  const notMade = made.flatMap(({ problem }) => problem ?? []);
   const begun = performance.now();
-  const run = await runProcess({ ...server.result, database }, root, file, seconds);
+  const run =
+    notMade.length > 0
+      ? { problem: "its database could not be made", note: "", output: notMade.join("\n") }
+      : await runProcess(
+          tell(made.map(({ server, name }) => ({ ...server.result, database: name }))),
+          root,
+          file,
+          seconds,
+        );
   const took = (performance.now() - begun) / 1000;
-  const left = await removeDatabase(program, server, database);
-  if (left === undefined) {
-    return { engine, took, ...run };
+  const problems = [run.problem];
+  const output = [run.output];
+  for (const { server, name, problem } of made) {
+    const left = problem === undefined ? await removeDatabase(program, server, name) : undefined;
+    if (left !== undefined) {
+      problems.push(`its database ${name} is left`);
+      output.push(left);
+    }
   }
-  const problems = [run.problem, `its database ${database} is left`].filter((one) => one !== undefined);
-  return { engine, took, ...run, problem: problems.join("; "), output: `${run.output}\n${left}` };
+  const all = problems.filter((one) => one !== undefined);
+  return { ...run, took, problem: all.length === 0 ? undefined : all.join("; "), output: output.join("\n") };
+}
+
+async function runFile(settings: Settings, server: Running, one: ToRun): Promise<TimedRun> {
+  const tell = one.file.startsWith("examples/") ? asAuthor : ([only = {}]: readonly object[]) => asOurs(only);
+  return { engine: server.kind.engine, ...(await runWith(settings, [server], one, tell)) };
 }
 
 async function runCase(settings: Settings, servers: Running[], known: DatabaseCase): Promise<boolean> {
@@ -142,7 +168,10 @@ async function runCase(settings: Settings, servers: Running[], known: DatabaseCa
 /** The file counts only when tests ran and passed on every server. `slow` gets a line for each server that it is slow on. */
 async function runTests(settings: Settings, servers: Running[], file: string, slow: string[]): Promise<boolean> {
   const { root, seconds, secondsToWarn, report } = settings;
-  const runs = await Promise.all(servers.map((server) => runFile(settings, server, { root, file, seconds })));
+  const one = { root, file, seconds };
+  const runs = file.endsWith(comparing)
+    ? [{ engine: "both", ...(await runWith(settings, servers, one, asAuthor)) }]
+    : await Promise.all(servers.map((server) => runFile(settings, server, one)));
   const wrong = runs.filter(({ problem }) => problem !== undefined);
   for (const { engine, problem, output } of wrong) {
     report(`FAILED ${file}: on ${engine} ${problem}`);
