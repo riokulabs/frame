@@ -143,7 +143,7 @@ export class MemoryJobs implements JobStore {
     for (const row of known) {
       row.state = "waiting";
     }
-    return known.length;
+    return { woken: known.length, passedOver: false };
   }
   async noteNames(names: readonly string[]) {
     this.#answer();

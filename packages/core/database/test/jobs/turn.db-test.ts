@@ -122,6 +122,7 @@ for (const engine of engines) {
         }),
       ),
     );
+    await add(Array.from({ length: 200 }, (_, index) => ({ number: 2_000 + index, state: "parked", at: -5 })));
     await ask("ANALYZE TABLE sys_job");
     const used: string[][] = [];
     const job = { workspaceId: idOf(900_002), id: idOf(2), token };
@@ -158,11 +159,12 @@ for (const engine of engines) {
       "PRIMARY some",
       "PRIMARY some",
       byTime,
-      ...Array(3).fill(byTime),
+      // Parked ones are found by their time, and locked by their ID.
+      ...[byTime, "PRIMARY some", byTime, byTime],
       "PRIMARY some",
       "sys_ix_sys_job_count_c105104b3a some",
     ]);
-    assert.deepEqual(names("UPDATE"), Array(5).fill("PRIMARY some"));
+    assert.deepEqual(names("UPDATE"), Array(6).fill("PRIMARY some"));
     assert.deepEqual(names("DELETE"), ["PRIMARY some"]);
   });
 }

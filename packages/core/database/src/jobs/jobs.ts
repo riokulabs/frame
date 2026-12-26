@@ -4,7 +4,7 @@ import { type Calls, inTransaction, inWorkspace } from "../transaction/transacti
 import { type TakenBack, takeBack, wakeDue } from "./due.ts";
 import { type End, endTry, isFailedTry, keepJobs, loseJob } from "./end.ts";
 import { removeCounts, removeFailed } from "./old.ts";
-import { failParked, noteNames, wakeParked } from "./parked.ts";
+import { failParked, noteNames, type Woken, wakeParked } from "./parked.ts";
 import { type Table, tableOf } from "./send.ts";
 import { type HeldJob, nextWorkspace, type TakenJob, takeJobs } from "./take.ts";
 
@@ -45,8 +45,8 @@ export interface JobStore {
   wakeDue(): Promise<number>;
   /** Takes back what a process has had for too long, at most 500. Call it again until it gives fewer. */
   takeBack(): Promise<readonly TakenBack[]>;
-  /** Parked jobs with one of these names are waiting now, at most 500. Call it again until it gives fewer. */
-  wakeParked(names: readonly string[]): Promise<number>;
+  /** Parked jobs with one of these names are waiting now, at most 500. Call it again until it wakes fewer. */
+  wakeParked(names: readonly string[]): Promise<Woken>;
   /** Says that a process with these names runs. */
   noteNames(names: readonly string[]): Promise<void>;
   /**
