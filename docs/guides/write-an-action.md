@@ -278,7 +278,8 @@ Node.js runs your files without looking at their types, so a misspelled name sho
     "target": "es2024",
     "types": ["node"],
     "strict": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": ["**/*.ts", ".types/**/*"]
 }
