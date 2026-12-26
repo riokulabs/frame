@@ -137,13 +137,13 @@ export class Worker {
         this.#follow(this.#every(dueEveryMs, () => this.#makeRuns(schedules)));
       }
     }
+    this.#follow(this.#every(removeEveryMs, () => this.#removeOld())); // Also what a release before has left.
     // Without a job there is nothing to run, so such an app does not ask for any.
     if (jobs.size > 0) {
       this.#follow(this.#takeTurns());
       this.#follow(this.#every(dueEveryMs, () => this.#lookAtTimes()));
       this.#follow(this.#every(wakeEveryMs, () => this.#wakeParked()));
       this.#follow(this.#every(noteEveryMs, () => this.#noteNames()));
-      this.#follow(this.#every(removeEveryMs, () => this.#removeOld()));
       // Also during a stop: otherwise another process could take what still comes to its end here.
       this.#follow(
         this.#every(

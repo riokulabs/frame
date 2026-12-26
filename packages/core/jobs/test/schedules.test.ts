@@ -126,7 +126,14 @@ test("a worker compares its plan every 15 seconds, makes what is due every secon
 });
 
 test("an app without work at fixed times still says so, one without any job looks for none, and one without places does nothing", async (t) => {
-  const none = heard({ hasAny: false });
+  let removed = 0;
+  const none = heard({
+    hasAny: false,
+    removeOld: async () => {
+      removed += 1;
+      return 0;
+    },
+  });
   const store = new MemoryJobs();
   let asked = 0;
   store.nextWorkspace = async () => {
@@ -135,7 +142,7 @@ test("an app without work at fixed times still says so, one without any job look
   };
   const { pass, made } = await working(t, store, { schedules: none.schedules, jobs: new Map(), run });
   await pass(16_000);
-  assert.deepEqual([none.asked.plans, none.asked.looks, asked], [2, 0, 0]);
+  assert.deepEqual([none.asked.plans, none.asked.looks, asked, removed], [2, 0, 0, 1]);
   const idle = heard();
   made({ schedules: idle.schedules, places: 0 }).start();
   await pass(16_000);

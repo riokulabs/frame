@@ -4,7 +4,7 @@ import { type AddressInfo, connect, createServer } from "node:net";
 import { type TestContext, test } from "node:test";
 import { type DirectoryRow, openDatabase, openDirectory } from "@unpublished/database";
 import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";
-import { directoryTables, workspaceTable } from "../../src/tables/system.ts";
+import { directoryTables, jobTables, workspaceTable } from "../../src/tables/system.ts";
 import { createStatements } from "../../src/tables/tables.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { proxyTo } from "../support/proxy.ts";
@@ -17,7 +17,8 @@ async function open(t: TestContext, engine: Engine) {
   // What is registered first runs first, and PostgreSQL drops no database that somebody uses.
   t.after(() => Promise.all(closing.map((close) => close())));
   const options = await emptyDatabase(t, engine);
-  const tables = [...directoryTables(engine), workspaceTable(engine)];
+  // A company comes with its work at fixed times.
+  const tables = [...directoryTables(engine), workspaceTable(engine), ...jobTables(engine)];
   await askServer(options, ...createStatements(engine, tables));
   const opened = async (from: DatabaseOptions) => {
     const directory = await openDirectory(from);

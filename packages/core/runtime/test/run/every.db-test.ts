@@ -137,6 +137,29 @@ test("(S) work that only reads and fails is tried again for the same times, and 
   assert.doesNotMatch(output.stderr, /has failed/u);
 });
 
+test("(S) a job from before that has the name of work at fixed times runs none of its code, whatever its input says", async (t) => {
+  const { until, own, names, output, database, workspace } = await desk(t);
+  await database.transaction(workspace, async ({ build, run }) => {
+    const at = stored("datetime", "2026-01-01T00:00:00Z");
+    const row = {
+      ...{ workspace_id: workspace, state: "waiting", at, first_due: at, request: "r1", try: 0, lost: 0, form: 1 },
+      asker: stored("json", { kind: "member", member: "019b0000-0000-7000-8000-0000000000aa" }),
+    };
+    const inputs = [{ invoice: "1" }, { first: "tomorrow", last: "today" }];
+    const rows = ["ticket.sweep", "ticket.look"].flatMap((name, place) =>
+      inputs.map((input, index) => ({
+        ...{ ...row, name, id: `019b0000-0000-7000-8000-00000000000${place * 2 + index + 1}` },
+        input: stored("json", input),
+      })),
+    );
+    await run(build.insertInto("sys_job").values(rows));
+  });
+  const jobs = () => own("sys_job", ["name", "state", "code"]);
+  const failed = await until(jobs, (rows) => rows.length === 4 && rows.every(({ state }) => state === "failed"));
+  assert.deepEqual(new Set(failed.map(({ code }) => code)), new Set(["input.invalid"]));
+  assert.deepEqual([await names(), output.stdout.includes("looked")], [[], false]);
+});
+
 test("(S) a server without places has no plan, a stop takes it away, and a release without the work ends it, also without any job", async (t) => {
   const { until, own, tell, ended, beside, folder, hasSent } = await desk(t, { APP__CORE__JOB_PLACES: "0" });
   const plans = async () => (await own("sys_schedule", ["name"])).length;

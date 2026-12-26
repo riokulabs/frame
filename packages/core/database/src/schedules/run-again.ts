@@ -3,6 +3,7 @@
 
 import type { Table } from "../jobs/jobs.ts";
 import { fromDriver } from "../transaction/transaction.ts";
+import { dueIn } from "./due.ts";
 import { lockedRows, nowOf, type ScheduleRow, writeRows } from "./table.ts";
 
 export interface FailedRun {
@@ -10,20 +11,19 @@ export interface FailedRun {
   readonly id: string;
   readonly name: string;
 }
-interface Due {
+interface Moments {
   readonly dueFirst: number;
   readonly dueLast: number;
 }
-type Found = FailedRun & { readonly due: Due | undefined };
+type Found = FailedRun & { readonly due: Moments | undefined };
 
 /** `plain`: it is no run of a schedule. `other`: another run goes on, so nothing was changed. */
 export type RunAgain = "started" | "other" | "plain";
 
 /** For which times it stands, or nothing for a job that somebody gave an input. */
-function dueIn(input: unknown): Due | undefined {
-  const { first, last } = (fromDriver("json", input as string) ?? {}) as { first?: unknown; last?: unknown };
-  const [dueFirst, dueLast] = [first, last].map((one) => (typeof one === "string" ? Date.parse(one) : Number.NaN));
-  return dueFirst !== undefined && dueLast !== undefined && dueFirst <= dueLast ? { dueFirst, dueLast } : undefined;
+function momentsIn(input: unknown): Moments | undefined {
+  const due = dueIn(fromDriver("json", input as string));
+  return due && { dueFirst: Date.parse(due.first), dueLast: Date.parse(due.last) };
 }
 
 /** `start` makes the job as new, and says whether it was still a failed one. */
@@ -35,14 +35,14 @@ export async function runAgain(table: Table, run: FailedRun, start: Start): Prom
     run.workspaceId,
     run.id,
   ]);
-  const due = dueIn(rows[0]?.["input"] ?? null);
+  const due = momentsIn(rows[0]?.["input"] ?? null);
   if (row === undefined || due === undefined) {
     return "plain";
   }
   return startOne(table, row, { ...run, due }, start);
 }
 
-async function startOne(table: Table, row: ScheduleRow, run: FailedRun & { readonly due: Due }, start: Start) {
+async function startOne(table: Table, row: ScheduleRow, run: FailedRun & { readonly due: Moments }, start: Start) {
   if (row.run !== undefined && row.run !== run.id && (await goesOn(table, row.workspaceId, row.run))) {
     return "other";
   }
@@ -96,7 +96,7 @@ export async function runNamedAgain(
     failed.map(
       (job): Found => ({
         ...{ workspaceId: String(job["workspace_id"]), id: String(job["id"]), name },
-        due: dueIn(job["input"]),
+        due: momentsIn(job["input"]),
       }),
     ),
     ({ workspaceId }) => workspaceId,

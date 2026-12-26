@@ -11,7 +11,7 @@ import {
 } from "@unpublished/actions";
 import { type AppServices, type Json, type Rounds, roundingBy } from "@unpublished/contracts";
 import { type BearersIn, DataError, secretCounts } from "@unpublished/data";
-import { type Due, jobStoreOf, scheduleStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
+import { type Due, dueIn, jobStoreOf, scheduleStoreOf, standIn, type TakenJob, withPlace } from "@unpublished/database";
 import { type LinkSettings, linksFor } from "@unpublished/http";
 import {
   type EndedTry,
@@ -116,12 +116,15 @@ function runJobWith(
 ) {
   const records = recordsOn(app, open);
   const checkInput = jobInputChecker(app.jobs);
-  const readInput = (name: string, input: Json) => {
-    const checked = checkInput(name, input);
-    if (!checked.ok) {
+  /** The input of work at fixed times is only for which times it stands. A job from before can have its name, and another input. */
+  const readInput = ({ name, schedule }: AppJob, input: Json) => {
+    const due = schedule && dueIn(input);
+    const saved = schedule === undefined ? input : {};
+    const checked = checkInput(name, saved);
+    if (!checked.ok || (schedule !== undefined && due === undefined)) {
       throw new JobEnded("input.invalid", "The job was saved with another input than this release has for it.");
     }
-    return checked.values;
+    return { saved, values: checked.values, due };
   };
   const runReading = readingJobs(app, services);
   return async (taken: TakenJob, signal: AbortSignal, begins: () => void): Promise<SaveEnd | undefined> => {
@@ -137,9 +140,7 @@ function runJobWith(
     const bearers = asker === undefined ? ofRole(role) : ofAsker(own.bearersOf, asker, taken.secret);
     // Before any code of the job runs. Without a connection, this is no try yet.
     await own.database.read(workspaceId, bearers);
-    // The input of work at fixed times is only for which times it stands.
-    const saved = known.schedule === undefined ? taken.input : {};
-    const values = readInput(name, saved);
+    const { saved, values, due } = readInput(known, taken.input);
     const linkTo = await linksOf(open, links, workspaceId);
     await open.clock.ready();
     const job = Object.freeze({ id, try: taken.try, signal, giveUp });
@@ -147,7 +148,7 @@ function runJobWith(
     const by = asker === undefined ? ofSystem(role) : withSecret(asker, taken.secret);
     const running = runningOf(taken, known);
     // Last of all: from now on its code has begun, so what comes due is left out.
-    const givenWith = await givenTo(known, open, taken);
+    const givenWith = await givenTo(open, taken, due);
     const about = { workspace: workspaceId, linkTo, job };
     if (known.writes === undefined) {
       const now = open.clock.now().toISOString();
@@ -176,12 +177,11 @@ function runJobWith(
  * The input of a job, or for which times a run of work at fixed times stands. The row of the schedule says that, or the row of
  * the job, if it is not the last run any more.
  */
-async function givenTo({ schedule }: AppJob, { database }: ServedDatabase, taken: TakenJob) {
-  if (schedule === undefined) {
+async function givenTo({ database }: ServedDatabase, { workspaceId, name, id }: TakenJob, own: Due | undefined) {
+  if (own === undefined) {
     return (input: unknown) => ({ input });
   }
-  const { workspaceId, name, id, input } = taken;
-  const due = (await scheduleStoreOf(database).begin({ workspaceId, name, id })) ?? (input as unknown as Due);
+  const due = (await scheduleStoreOf(database).begin({ workspaceId, name, id })) ?? own;
   return () => ({ due: Object.freeze(due) });
 }
 

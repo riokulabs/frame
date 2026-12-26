@@ -86,6 +86,7 @@ export {
 } from "./run/run.ts";
 export {
   type Due,
+  dueIn,
   type FailedJob,
   type FailedJobs,
   failedJobsOf,
