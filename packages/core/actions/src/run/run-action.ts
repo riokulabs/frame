@@ -11,11 +11,11 @@ import {
   failure,
   failureOfDatabase,
   notAvailable,
-  refused,
   sightOf,
 } from "./answer.ts";
 import { type Beforehand, beforehandOf, CallerLeft } from "./beforehand.ts";
-import { chainOf, reportTooMany } from "./chain.ts";
+import { chainOf } from "./chain.ts";
+import { endOfSave } from "./end-of-save.ts";
 import { startFollowing } from "./follow.ts";
 import { type Brought, failedToReach, type Input, recordsOf, rememberHooks, runBefore } from "./hooks.ts";
 import { enqueuedBy, mostJobs, refuseHidden } from "./later.ts";
@@ -46,7 +46,7 @@ import {
 } from "./perform.ts";
 import { callerOf, keptOf, onlyOnce, type Repeat, repeatOf, savedAnswer, type Taken, wrongKey } from "./repeat-key.ts";
 import { changeRole, findOfRole, isOfRole, noSuchRole, notInPerson, notProven } from "./role-actions.ts";
-import { endIf, find, findOfMember, mayAsk, notBuilt, refusedAtEnd, refusedIn, tooRisky } from "./steps.ts";
+import { endIf, find, findOfMember, mayAsk, notBuilt, refusedIn, tooRisky } from "./steps.ts";
 import {
   changeToken,
   checkScope,
@@ -380,12 +380,8 @@ function tries(
         await refuseHidden(world, save, named, ofRequest);
         dueJobs.count = jobs.filter(({ after }) => after === 0).length;
       };
-      await save.end(events, jobs, follow).catch((error: unknown) => {
-        if (reportTooMany(world, action, error, job?.upTo)) {
-          throw new Ended(refused(error.code, error.message));
-        }
-        return refusedAtEnd(error, action);
-      });
+      const ended = save.end(events, jobs, follow);
+      await ended.catch((error: unknown) => endOfSave(world, action, request, error));
     }
     // Always with the rights of who asks: the role of `runsAs` may know more.
     const sight = sightOf(save, about, asking);

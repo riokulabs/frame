@@ -6,6 +6,7 @@ import type { DataAccess } from "@unpublished/contracts";
 import type { Database, Table } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
 import { remove } from "../../../src/delete/delete.ts";
+import { giveOut } from "../../../src/give-out/give-out.ts";
 import { restore } from "../../../src/restore/restore.ts";
 import { type PartAccess, type StoredPast, savesOf } from "../../../src/save/save.ts";
 import { acme, ana, anaId, idOf } from "../../save/support/desk.ts";
@@ -17,6 +18,8 @@ interface World {
   readonly own: Readonly<Record<string, unknown>>;
   /** What each action from code has under `writes`. */
   readonly actions?: Readonly<Record<string, readonly string[]>>;
+  /** Without it, a test that needs a new ID fails. */
+  readonly newId?: () => string;
 }
 
 interface Release extends World {
@@ -25,19 +28,32 @@ interface Release extends World {
   readonly past?: StoredPast;
   /** So no two releases give a commit the same ID. */
   readonly from?: number;
+  readonly workspace?: string;
 }
 
 /** What one release of an app does in the database. */
-export function releaseOn({ model, own, actions = {}, database, tables, past, from = 700_000 }: Release) {
+export function releaseOn(release: Release) {
+  const { model, own, actions = {}, database, tables, past, from = 700_000, workspace = acme } = release;
+  const { newId = () => assert.fail("No ID is needed.") } = release;
   const catalog = [
     ...model.collections.map(({ name }) => ({ ...deletes(name), writes: [name] })),
     ...model.collections.map(({ name }) => ({
       ...{ ...deletes(name), name: `${name}.restore`, permissions: [`${name}.restore`] },
       ...{ deletes: [], restores: [name], writes: [name] },
     })),
+    ...model.collections.map(({ name }) => ({
+      ...{ ...deletes(name), name: `${name}.create`, permissions: [`${name}.create`], deletes: [], creates: [name] },
+    })),
     ...model.collections
       .filter(({ mode }) => mode === "normal")
       .map(({ name }) => ({ ...deletes(name), name: `${name}.update`, permissions: [`${name}.update`], deletes: [] })),
+    ...model.collections.flatMap(({ name, fields }) =>
+      fields.flatMap((field) =>
+        (field.type === "state" ? field.transitions : []).map(({ action }) => ({
+          ...{ ...deletes(name), name: `${name}.${action}`, permissions: [`${name}.${action}`], deletes: [] },
+        })),
+      ),
+    ),
     ...Object.entries(actions).map(([name, writes]) => ({
       ...{ ...deletes("ticket"), source: "code" as const, name, writes, permissions: [name] },
     })),
@@ -47,7 +63,7 @@ export function releaseOn({ model, own, actions = {}, database, tables, past, fr
     own: Object.entries(own).map(([name, value]) => ({ file: `access/${name}.ts`, name, value })),
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  const save = savesOf({ model, tables, access: outcome.access, catalog, past }, { remove, restore });
+  const save = savesOf({ model, tables, access: outcome.access, catalog, past }, { remove, restore, giveOut });
   let commits = 0;
   const run = <T>(
     bearers: readonly Principal[],
@@ -57,9 +73,9 @@ export function releaseOn({ model, own, actions = {}, database, tables, past, fr
   ): Promise<T> => {
     commits += 1;
     const id = idOf(from + commits);
-    return database.transaction(acme, async (given) => {
+    return database.transaction(workspace, async (given) => {
       const { part, end } = save(given, {
-        ...{ id, now: clock, newId: () => assert.fail("No ID is needed."), action, cause: "request" },
+        ...{ id, now: clock, newId, action, cause: "request" },
         ...{ caller: "member:1", member: anaId },
       });
       const asked = /\.(?:delete|restore)$/.test(action) && ({ asked: true } as const);
@@ -80,7 +96,10 @@ export function releaseOn({ model, own, actions = {}, database, tables, past, fr
   /** Gives the version. `clock` is that of the app. */
   const bringBack = async (bearers: readonly Principal[], collection: string, id: string, clock?: string) =>
     (await run(bearers, `${collection}.restore`, (part) => part.restore(collection, id), clock)).version;
-  return { act, restore: bringBack };
+  /** Whatever an action can do, also a transition. */
+  const step = <T>(bearers: readonly Principal[], action: string, work: (part: PartAccess) => Promise<T>) =>
+    run(bearers, action, (part) => work(part));
+  return { act, step, restore: bringBack };
 }
 
 /** `newer` is the model of the tables, if whoever acts is of an older release. */

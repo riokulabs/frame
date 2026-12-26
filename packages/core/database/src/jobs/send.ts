@@ -24,6 +24,8 @@ export interface Words {
   readonly byId: string;
   readonly byWorkspace: string;
   readonly byTime: string;
+  /** Of the counts of requests. */
+  readonly countsByTime: string;
 }
 
 const named = (index: string) => `FORCE INDEX (${quoted("mariadb", index)})`;
@@ -32,7 +34,7 @@ const words: Readonly<Record<Engine, Words>> = {
     now: "clock_timestamp()",
     later: "clock_timestamp() + ? * interval '1 millisecond'",
     since: (column) => `CAST(EXTRACT(EPOCH FROM clock_timestamp() - ${column}) * 1000 AS bigint)`,
-    ...{ byId: "", byWorkspace: "", byTime: "" },
+    ...{ byId: "", byWorkspace: "", byTime: "", countsByTime: "" },
   },
   mariadb: {
     now: "UTC_TIMESTAMP(3)",
@@ -41,6 +43,7 @@ const words: Readonly<Record<Engine, Words>> = {
     byId: "FORCE INDEX (PRIMARY)",
     byWorkspace: named(jobIndexes.byWorkspace.name),
     byTime: named(jobIndexes.byTime.name),
+    countsByTime: named(jobIndexes.countsByTime.name),
   },
 };
 

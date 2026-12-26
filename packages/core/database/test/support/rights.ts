@@ -5,6 +5,7 @@ export type Kind = (typeof kinds)[number];
 export const ownRights: Readonly<Record<string, readonly Kind[]>> = {
   sys_member: kinds,
   sys_record: kinds,
+  sys_taken: kinds,
   sys_counter: kinds,
   sys_commit: kinds,
   sys_change: kinds,

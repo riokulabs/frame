@@ -7,6 +7,7 @@ import { type Session, stored } from "@unpublished/database";
 import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { remove } from "../../../src/delete/delete.ts";
 import { makeFinder } from "../../../src/find/find.ts";
+import { giveOut } from "../../../src/give-out/give-out.ts";
 import { restore } from "../../../src/restore/restore.ts";
 import { makeRecordStore } from "../../../src/run/run.ts";
 import { type NamedRecord, savesOf } from "../../../src/save/save.ts";
@@ -122,7 +123,9 @@ export async function memberDesk(t: TestContext) {
   const inAction = <T>(name: string, run: (save: ReturnType<ReturnType<typeof savesOf>>) => Promise<T>) =>
     database.transaction(acme, (session) => {
       const head = { id: idOf(next++), now, newId: () => idOf(next++), action: name, member: anaId };
-      return run(savesOf(options, { remove, restore })(session, { ...head, cause: "request", caller: "member:1" }));
+      return run(
+        savesOf(options, { remove, restore, giveOut })(session, { ...head, cause: "request", caller: "member:1" }),
+      );
     });
   const partOf = (save: ReturnType<ReturnType<typeof savesOf>>, bearers: readonly Principal[], name: string) =>
     save.part({ name, by: { kind: "member", member: anaId } }, bearers).data;

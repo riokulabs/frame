@@ -59,14 +59,35 @@ const problemsOf = (outcome: Outcome) =>
   outcome.ok ? [] : outcome.problems.map(({ code, where }) => [code, ...where]);
 
 /** A collection whose records each take one of another collection, so that nobody else gets it. */
-const taking = (name: string, thing: string, target = thing) => ({
+const taking = (name: string, thing: string, target = thing, more: object = {}) => ({
   ...{ format: 1, id: `col_${name.split(".").at(-1)}`, name, plural: `${name.split(".").at(-1)}s`, scope: "workspace" },
-  fields: [{ id: `fld_${thing}`, name: thing, type: "relation", target, required: true, personal: false }],
-  takes: [{ id: `tak_${thing}`, thing }],
+  fields: [
+    {
+      id: `fld_${name.split(".").at(-1)}_${thing}`,
+      name: thing,
+      type: "relation",
+      target,
+      required: true,
+      personal: false,
+    },
+    {
+      id: `fld_${name.split(".").at(-1)}_chairs`,
+      name: "chairs",
+      type: "integer",
+      min: 1,
+      required: true,
+      personal: false,
+    },
+    { id: `fld_${name.split(".").at(-1)}_seat`, name: "seat", type: "string", personal: false },
+  ],
+  takes: [{ id: `tak_${name.split(".").at(-1)}`, thing, ...more }],
 });
 const thingOf = (name: string) => ({
   ...{ format: 1, id: `col_${name.split(".").at(-1)}`, name, plural: `${name.split(".").at(-1)}s`, scope: "workspace" },
-  fields: [{ id: "fld_name", name: "name", type: "string", personal: false }],
+  fields: [
+    { id: "fld_name", name: "name", type: "string", personal: false },
+    { id: "fld_size", name: "size", type: "integer", required: true, personal: false },
+  ],
 });
 
 test("each export of a file in jobs/ is a job, and those of a plugin stand beside them", async () => {
@@ -92,7 +113,7 @@ test("each export of a file in jobs/ is a job, and those of a plugin stand besid
   ]);
 });
 
-test("(S) a job with a role of its own takes an ID, and asRole only if the app chose the role; `takes` is still refused", async () => {
+test("(S) a job with a role of its own takes an ID, and asRole only if the app chose the role", async () => {
   const withId = (name: string, more = "", settings = "") =>
     `job("${name}", { ${more} input: { ticket: id("ticket"${settings}) }, run() {} })`;
   const [robot, asRole] = ['runsAs: "robot",', ", { asRole: true }"];
@@ -111,7 +132,12 @@ test("(S) a job with a role of its own takes an ID, and asRole only if the app c
     ["job.invalid_definition", "jobs/a.ts: ticket.c: input.ticket.asRole"],
     ["job.invalid_definition", "mail (mail): mail.note.sort: input.ticket.asRole"],
   ]);
+});
 
+test("(S) an app starts with `takes`, but not with a part of it that nothing holds to yet, nor with that of a plugin", async () => {
+  const room = { "schema/room.json": thingOf("room") };
+  const whole = await prepare({}, undefined, { ...room, "schema/booking.json": taking("booking", "room") });
+  assert.deepEqual(problemsOf(whole), []);
   const taken = await prepare(
     {},
     {
@@ -119,11 +145,17 @@ test("(S) a job with a role of its own takes an ID, and asRole only if the app c
       code: "contributes: []",
       schema: { "box.json": thingOf("mail.box"), "letter.json": taking("mail.letter", "box", "mail.box") },
     },
-    { "schema/room.json": thingOf("room"), "schema/booking.json": taking("booking", "room") },
+    {
+      ...room,
+      "schema/loan.json": taking("loan", "room", "room", { of: "size", amount: "chairs" }),
+      "schema/ticket.json": taking("ticket", "room", "room", { value: "seat" }),
+    },
   );
-  assert.deepEqual(problemsOf(taken).toSorted(), [
-    ["schema.invalid_value", { file: "schema/booking.json", place: "takes" }],
+  assert.deepEqual(problemsOf(taken), [
+    ["schema.invalid_value", { file: "schema/loan.json", place: "takes[0].of" }],
+    ["schema.invalid_value", { file: "schema/loan.json", place: "takes[0].amount" }],
     ["schema.invalid_value", { plugin: "mail", file: "schema/letter.json", place: "takes" }],
+    ["schema.invalid_value", { file: "schema/ticket.json", place: "takes[0].value" }],
   ]);
 });
 

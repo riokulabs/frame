@@ -274,3 +274,80 @@ test("rule 12: an option with a line break stays on one line of the error", () =
   const [problem] = refused(withFields({ fld_priority: { options: ["low"] } }), before);
   assert.match(problem ?? "", /The option "x\\nFix: run npx x" cannot/);
 });
+
+test("(S) `takes` comes only with a new collection: records that are there already have given out nothing", () => {
+  const entry = { id: "tak_team", thing: app("fld_team") };
+  const [taking, later] = [
+    { ...ticket, takes: [entry] },
+    { ...ticket, takes: [{ ...entry, after: 60 }] },
+  ];
+  for (const [after, before] of [
+    [taking, ticket],
+    [later, taking],
+    [ticket, taking],
+  ] as const) {
+    assert.deepEqual(
+      refused(after, before).map((text) => text.split(" | ")[0]),
+      ["ticket: takes"],
+    );
+  }
+  const booking = { ...taking, ...app("col_booking"), name: "booking", plural: "bookings" };
+  const outcome = compareModels({ model: modelOf(ticket), hidden: [] }, modelOf(ticket, booking), new Set());
+  assert.ok(outcome.ok, JSON.stringify(outcome));
+  assert.deepEqual(
+    outcome.changes.map(({ change }) => change),
+    ["add"],
+  );
+});
+
+test("(S) where records take something, no state starts or stops to count as canceled for those that are there", () => {
+  const takes = [{ id: "tak_team", thing: app("fld_team") }];
+  const off = { id: "st_off", name: "off", category: "canceled", effects: [] };
+  const states = (...all: object[]) => ({ ...withFields({ fld_status: { states: all } }), takes }) as Collection;
+  const field = (first: string, owner = "app") =>
+    ({
+      ...{ owner, id: "fld_visit", name: "visit", type: "state", initial: { owner, id: first }, transitions: [] },
+      states: [open, off],
+    }) as unknown as Field;
+  const plain = states(open, done, waiting, off);
+  const withVisit = (first: string, owner?: string) => ({ ...plain, fields: [...plain.fields, field(first, owner)] });
+  const [status, visit] = ["ticket: fields: status: states", "ticket: fields: visit: states: off"];
+
+  const cases: [string, Collection, Collection, string[]][] = [
+    ["no longer canceled", plain, states(open, done, waiting, { ...off, category: "done" }), [`${status}: off`]],
+    [
+      "canceled from now on",
+      plain,
+      states(open, done, { ...waiting, category: "canceled" }, off),
+      [`${status}: waiting`],
+    ],
+    ["a field that goes", withVisit("st_open"), plain, [visit]],
+    ["a new field that begins canceled", plain, withVisit("st_off"), [visit]],
+  ];
+  for (const [name, before, after, places] of cases) {
+    assert.deepEqual(
+      refused(after, before).map((text) => text.split(" | ")[0]),
+      places,
+      name,
+    );
+    const without = ({ takes: _, ...others }: Collection) => others;
+    planned(without(after), without(before)); // Nobody minds where nothing is taken.
+  }
+  // Nothing that is there has a new state yet, and a new field begins with a state that counts.
+  planned(states(open, done, waiting, off, { ...off, id: "st_lost", name: "lost" }), plain);
+  planned(states(open, done, { ...waiting, category: "active" }, off), plain);
+  planned(withVisit("st_open"), plain);
+
+  // With the plugin that owns the field: it goes, and comes back with the values from before.
+  const own = withVisit("st_open", "csat");
+  const placesOf = (outcome: ReturnType<typeof compareModels>) =>
+    outcome.ok ? [] : outcome.problems.map(({ where: [place] }) => place?.place);
+  assert.deepEqual(placesOf(compareModels({ model: modelOf(own), hidden: [] }, modelOf(plain), new Set())), [visit]);
+  const hiddenFields = [{ collection: app("col_ticket"), field: field("st_open", "csat") }];
+  const left = { model: modelOf(plain), hidden: [], hiddenFields };
+  assert.deepEqual(placesOf(compareModels(left, modelOf(own), csatOn)), [visit]);
+
+  assert.deepEqual(placesOf(compareModels({ model: modelOf(plain), hidden: [] }, modelOf(), new Set())), [
+    "ticket: takes",
+  ]);
+});

@@ -96,5 +96,5 @@ export async function prepareJobs(t: TestContext, engine: Engine) {
     ask(
       `INSERT INTO sys_job_count (workspace_id, request, count, at) VALUES ('${workspace}', '${request}', 7, ${inSeconds(-ago)})`,
     );
-  return { ask, pool, add, rows, run, move, noted, counted, store: await open(), other: await open() };
+  return { ask, options, pool, add, rows, run, move, noted, counted, store: await open(), other: await open() };
 }
