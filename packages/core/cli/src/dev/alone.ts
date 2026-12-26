@@ -32,13 +32,19 @@ export async function aloneIn(folder: string): Promise<Alone | undefined> {
     server.close();
     await rm(join(place, name), { force: true });
   };
-  for (const other of (await readdir(place)).filter((one) => form.test(one) && one !== name)) {
-    const answer = await askIn(join(place, other));
-    if (answer === undefined) {
-      await rm(join(place, other), { force: true }); // It was killed.
-    } else if (answer !== "begins" || other < name) {
-      await end();
-      return undefined;
+  const asked = new Set([name]);
+  const others = async () => (await readdir(place)).filter((one) => form.test(one) && !asked.has(one));
+  // Again until nobody is new: while this one asks, another one can begin, and find it at its beginning.
+  for (let found = await others(); found.length > 0; found = await others()) {
+    for (const other of found) {
+      asked.add(other);
+      const answer = await askIn(join(place, other));
+      if (answer === undefined) {
+        await rm(join(place, other), { force: true }); // It was killed.
+      } else if (answer !== "begins" || other < name) {
+        await end();
+        return undefined;
+      }
     }
   }
   says = "runs";

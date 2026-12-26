@@ -4,6 +4,7 @@ import { Socket } from "node:net";
 import { createInterface } from "node:readline";
 import { runApp } from "@unpublished/runtime";
 import { fixOf } from "../answer.ts";
+import { endAsOrphan } from "./orphan.ts";
 
 const [, , folder = ""] = process.argv;
 const events = new Socket({ fd: 3, readable: true, writable: true });
@@ -15,6 +16,7 @@ const tell = (event: string) => events.write(`${JSON.stringify({ event })}\n`);
 /** What a plugin gives that wants a port or a file for itself, whether it waits for that or not. */
 const wantsPlace: ReadonlySet<string> = new Set(["plugin.start_failed", "app.uncaught_error"]);
 
+endAsOrphan();
 const first = await heard.next();
 if (first.done) {
   process.exit(0); // `dev` has ended meanwhile.

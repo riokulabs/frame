@@ -2,7 +2,6 @@ import "../scripts/check/containers/in-container.ts";
 // Nothing of `dev` or of its app stays behind (RFC 55 rules 3, 10 and 21, RFC 54 rule 5). With real signals and a terminal.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
 import { Dev, hello, routes } from "./support/dev.ts";
 
 const inTime = { timeout: 50_000 };
@@ -30,9 +29,7 @@ test("(S) nothing stays behind, however and whenever it is stopped", inTime, asy
     await dev.runs();
     if (next !== undefined) {
       dev.write(hello, routes("no", next));
-      while (dev.living().length < 2) {
-        await pause(5);
-      }
+      await dev.so("the next one loads", () => dev.living().length === 2);
     }
     stop(dev);
     assert.equal(await dev.ended(), 0, `${what}\n${dev.text}`);
@@ -40,14 +37,14 @@ test("(S) nothing stays behind, however and whenever it is stopped", inTime, asy
     await assert.rejects(dev.get(), what);
   }
 
-  // Killed, it can take nothing away. Its app ends by itself, and the next one is not kept out.
+  // Killed, it can take nothing away. Its app ends by itself, also one that hangs, and the next `dev` is not kept out.
   const dev = await Dev.started(t);
   await dev.runs();
+  dev.write(hello, routes("no", hangs));
+  await dev.so("the next one loads", () => dev.living().length === 2);
   dev.signal("SIGKILL");
   await dev.ended();
-  while (dev.living().length > 0) {
-    await pause(5);
-  }
+  await dev.so("nothing is left", () => dev.living().length === 0);
   assert.equal(dev.sockets().length, 1);
   dev.text = "";
   dev.again();

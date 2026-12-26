@@ -2,7 +2,7 @@
 import { type FSWatcher, watch } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { type AppFiles, changedIn, type Marks } from "./files.ts";
-import type { Pace } from "./pace.ts";
+import { type Pace, Waiting } from "./pace.ts";
 
 const betweenLooks = 2_000;
 
@@ -50,19 +50,19 @@ export class Watch {
   /** Nothing if it was taken back meanwhile. */
   async #quiet(first: Change, before: Marks, signal: AbortSignal): Promise<Change | undefined> {
     let change = first;
-    let last = first.since;
-    let quiet = this.#pace.quietAfter(change.files, last);
+    const waiting = new Waiting(this.#pace);
+    waiting.changed(first.files, first.since);
     while (!signal.aborted) {
-      const left = last + quiet - performance.now();
+      const left = waiting.until - performance.now();
       if (left <= 0) {
         return change.files.length === 0 ? undefined : change;
       }
       await this.#next(Math.min(left, betweenLooks), signal);
       const now = await this.look();
-      if (changedIn(change.now, now).length > 0) {
-        last = performance.now();
+      const more = changedIn(change.now, now);
+      if (more.length > 0) {
+        waiting.changed(more, performance.now());
         change = { files: changedIn(before, now), now, since: first.since };
-        quiet = this.#pace.quietAfter(change.files, last);
       }
     }
     return undefined;

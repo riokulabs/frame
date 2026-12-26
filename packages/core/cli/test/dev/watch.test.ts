@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { aloneIn } from "../../src/dev/alone.ts";
 import { AppFiles } from "../../src/dev/files.ts";
-import { Pace } from "../../src/dev/pace.ts";
+import { Pace, Waiting } from "../../src/dev/pace.ts";
 import { type Change, Watch } from "../../src/dev/watch.ts";
 
 const app = ["app.config.json", ".env", "plugins.lock.json", "routes/a.ts", "routes/deep/b.mjs"];
@@ -79,22 +79,32 @@ test("RFC 55 rules 11 to 14: each change of a file of the app counts, and nothin
   }
 });
 
+/** When a round begins after these changes, in milliseconds. */
+function beginning(pace: Pace, ...changes: readonly (readonly [at: number, ...files: string[]])[]): number {
+  const waiting = new Waiting(pace);
+  for (const [at, ...files] of changes) {
+    waiting.changed(files, at);
+  }
+  return waiting.until;
+}
+
+test("RFC 55 rule 14: a round begins after 100 milliseconds of quiet, and after 2 seconds if there is none", () => {
+  const pace = new Pace();
+  assert.equal(beginning(pace, [0, "a.ts"], [50, "a.ts"], [120, "b.ts"]), 220);
+  const always = Array.from({ length: 40 }, (_, count) => [count * 50, "a.ts"] as const);
+  assert.equal(beginning(pace, ...always), 2000);
+});
+
 test("RFC 55 rule 15: a file that changes in 5 rounds within 10 seconds has to be quiet for 10, until it was quiet for a minute", () => {
   const pace = new Pace();
-  const rounds = [1, 2, 3, 4, 5].map((second) => [
-    pace.quietAfter(["a.json"], second * 1000),
-    pace.begins(["a.json"], second * 1000),
-  ]);
-  assert.deepEqual(rounds, [
-    [100, []],
-    [100, []],
-    [100, []],
-    [100, []],
-    [100, ["a.json"]],
-  ]);
-  assert.equal(pace.quietAfter(["a.json"], 6000), 10_000);
-  assert.equal(pace.quietAfter(["a.json", "b.ts"], 7000), 100, "somebody has saved another file");
-  assert.equal(pace.quietAfter(["a.json"], 67_001), 100);
+  assert.deepEqual(
+    [1, 2, 3, 4, 5].map((second) => pace.begins(["a.json"], second * 1000)),
+    [[], [], [], [], ["a.json"]],
+  );
+  assert.equal(beginning(pace, [6000, "a.json"], [6100, "a.json"]), 16_100);
+  // The save of a person does not wait for it.
+  assert.equal(beginning(pace, [7000, "a.json"], [7010, "b.ts"], [7050, "a.json"], [7090, "a.json"]), 7110);
+  assert.equal(beginning(pace, [67_091, "a.json"]), 67_191);
   // Somebody who saves often, but not that often.
   const slow = new Pace();
   assert.deepEqual(
@@ -104,8 +114,9 @@ test("RFC 55 rule 15: a file that changes in 5 rounds within 10 seconds has to b
 });
 
 test("RFC 55 rule 3: of two that begin at the same moment, one goes on, and one that was killed is in nobody's way", async (t) => {
-  const { folder } = folderWith(t, [".run/dev-00000000.sock"]); // Nobody listens there.
+  const { folder, write } = folderWith(t);
   for (let round = 0; round < 50; round += 1) {
+    write(".run/dev-00000000.sock"); // Nobody listens there, and to find that out takes a while.
     const both = await Promise.all([aloneIn(folder), aloneIn(folder)]);
     const [first = assert.fail(), ...more] = both.filter((one) => one !== undefined);
     assert.equal(more.length, 0, String(round));

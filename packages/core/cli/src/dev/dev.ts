@@ -1,5 +1,6 @@
 // Runs an app, and runs it again after each saved file. Until the new one is ready, the old one answers (RFC 55).
 import { randomBytes } from "node:crypto";
+import inspector from "node:inspector";
 import { safeText } from "@unpublished/contracts";
 import { inWords } from "@unpublished/kernel";
 import { asProblem, type CliAnswer, type CliProblem, failed } from "../answer.ts";
@@ -44,18 +45,15 @@ export async function follow(folder: string): Promise<CliAnswer<never>> {
   if (alone === undefined) {
     return failed([busy]);
   }
+  inspector.close(); // The debugger is for the app, which gets the same port.
   const follower = new Follower(folder);
   const onSignal = () => follower.stop();
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   for (const signal of signals) {
     process.on(signal, onSignal);
   }
-  try {
-    const why = await follower.run();
-    return why === "production" ? failed([production]) : process.exit(follower.exitCode);
-  } finally {
-    await alone.end();
-  }
+  const why = await follower.run().finally(() => alone.end());
+  return why === "production" ? failed([production]) : process.exit(follower.exitCode);
 }
 
 class Follower {
@@ -136,8 +134,10 @@ class Follower {
     } else if (how === "needs place" && old !== undefined) {
       // Some plugins have a port or a file that only one process can have.
       this.#running = undefined;
-      await Promise.all([next.ended, old.stop(makesPlace)]);
-      await this.#startNext(app, change, turn);
+      await this.#unlessOver(Promise.all([next.ended, old.stop(makesPlace)]));
+      if (!this.#over.signal.aborted) {
+        await this.#startNext(app, change, turn);
+      }
     } else {
       this.#tellWhoAnswers();
     }
@@ -146,8 +146,8 @@ class Follower {
   async #changeOver(next: AppProcess): Promise<void> {
     const old = this.#running;
     this.#running = undefined;
-    await old?.giveWay(makesPlace);
-    if (!(await next.listen())) {
+    await this.#unlessOver(old?.giveWay(makesPlace));
+    if (!(await this.#unlessOver(next.listen()))) {
       this.#tellWhoAnswers();
       return;
     }
@@ -164,6 +164,11 @@ class Follower {
         this.#tellWhoAnswers(); // It has ended by itself, and said why.
       }
     });
+  }
+
+  /** Nothing at once when somebody stops `dev`. Then every process gets its stop. */
+  #unlessOver<T>(work: Promise<T> | undefined): Promise<T | undefined> {
+    return Promise.race([work, aborted(this.#over.signal)]);
   }
 
   #start(app: string, change: Change | undefined): AppProcess {

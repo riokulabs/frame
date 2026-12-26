@@ -1,9 +1,11 @@
-// How long a change has to be quiet before the app starts again. An app that writes its own files does not start for ever
-// (RFC 55 rules 14 and 15).
+// How long a change has to be quiet before the app starts again. An app that writes its own files does not start for ever, and
+// keeps nobody else's save waiting (RFC 55 rules 14 and 15).
 
 /** All in milliseconds. */
 const usualQuiet = 100;
 const slowedQuiet = 10_000;
+/** From the first change, also if there is always one more. */
+const longestWait = 2_000;
 const within = 10_000;
 const untilNormal = 60_000;
 const mostRounds = 5;
@@ -14,16 +16,18 @@ export class Pace {
   /** Each file that is slowed, and when it changed last. */
   readonly #slowed = new Map<string, number>();
 
-  /** How long it has to be quiet after a change of these files. */
-  quietAfter(files: readonly string[], now: number): number {
-    for (const [file, changed] of this.#slowed) {
-      if (now - changed > untilNormal) {
-        this.#slowed.delete(file);
-      } else if (files.includes(file)) {
-        this.#slowed.set(file, now);
-      }
+  /** The file has changed. */
+  isSlowed(file: string, now: number): boolean {
+    const last = this.#slowed.get(file);
+    if (last === undefined) {
+      return false;
     }
-    return files.every((file) => this.#slowed.has(file)) ? slowedQuiet : usualQuiet;
+    if (now - last > untilNormal) {
+      this.#slowed.delete(file);
+      return false;
+    }
+    this.#slowed.set(file, now);
+    return true;
   }
 
   /** A round begins because of these files. Gives those that are slowed from now on. */
@@ -40,5 +44,28 @@ export class Pace {
       this.#slowed.set(file, now);
     }
     return found;
+  }
+}
+
+/** From the first change until a round takes it up. */
+export class Waiting {
+  readonly #pace: Pace;
+  /** The first change of a file that is not slowed. */
+  #first: number | undefined;
+  /** The round begins then, if nothing more comes. */
+  until = Number.POSITIVE_INFINITY;
+
+  constructor(pace: Pace) {
+    this.#pace = pace;
+  }
+
+  changed(files: readonly string[], now: number): void {
+    const others = files.filter((file) => !this.#pace.isSlowed(file, now));
+    if (others.length > 0) {
+      this.#first ??= now;
+      this.until = Math.min(now + usualQuiet, this.#first + longestWait);
+    } else if (this.#first === undefined) {
+      this.until = now + slowedQuiet;
+    }
   }
 }

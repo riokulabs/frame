@@ -17,10 +17,10 @@ export const hello = "routes/hello.ts";
 /** Each process says its number. `GET /slow` answers after the milliseconds in its address. */
 export const routes = (text: string, more = "") => `import { setTimeout } from "node:timers/promises";
 import { route } from "@unpublished/sdk";
-import { word } from "../services/word.ts";
+import { word } from "../shared/word.ts";
 console.log("app=" + process.pid + ".");
 ${more}
-export export const hello = route("GET /hello", { from: "anyone", limit: "100000 per minute", handle: () => "${text}" + word });
+export const hello = route("GET /hello", { from: "anyone", limit: "100000 per minute", handle: () => "${text}" + word });
 export const slow = route("GET /slow/:ms", {
   from: "anyone", limit: "1000 per minute",
   handle: async ({ params }) => { await setTimeout(Number(params.ms)); return "${text}"; },
@@ -30,7 +30,7 @@ const files: Readonly<Record<string, string>> = {
   "app.config.json": '{ "app": "helpdesk", "plugins": [] }',
   "package.json": '{ "type": "module" }',
   ".env": "APP__CORE__ENVIRONMENT=development\n",
-  "services/word.ts": 'export const word = "";\n',
+  "shared/word.ts": 'export const word = "";\n',
   [hello]: routes("one"),
 };
 
@@ -101,16 +101,24 @@ export class Dev {
     right === undefined ? rmSync(join(this.folder, path)) : this.write(path, right);
   }
 
-  /** Waits for a text behind the place `from`. */
-  async until(what: RegExp, from = 0): Promise<RegExpExecArray> {
-    for (;;) {
-      const found = what.exec(this.text.slice(from));
-      if (found !== null) {
-        return found;
-      }
-      assert.equal(this.#child.exitCode, null, this.text);
+  /** Waits until it is so. After 15 seconds, it says what it waited for, and what the window had shown by then. */
+  async so(what: string, isSo: () => boolean): Promise<void> {
+    const limit = performance.now() + 15_000;
+    while (!isSo()) {
+      const living = this.living().join();
+      assert.ok(performance.now() < limit, `Not so: ${what}. The app has the processes "${living}".\n${this.text}`);
       await pause(5);
     }
+  }
+
+  /** Waits for a text behind the place `from`. */
+  async until(what: RegExp, from = 0): Promise<RegExpExecArray> {
+    let found: RegExpExecArray | null = null;
+    await this.so(String(what), () => {
+      found = what.exec(this.text.slice(from));
+      return found !== null || this.#child.exitCode !== null;
+    });
+    return found ?? assert.fail(`dev has ended without ${what}:\n${this.text}`);
   }
 
   /** Runs, and this visitor is inside. */
@@ -134,6 +142,8 @@ export class Dev {
     return answer.text();
   }
 
+  /** The one of the link, and the one of the cookie. */
+  secrets = () => [/\/\.try\/(\S+)/u.exec(this.text)?.[1] ?? "", this.#cookie.split("=")[1] ?? ""];
   type = (text: string) => this.#child.stdin?.write(text);
   signal = (signal: NodeJS.Signals) => this.#child.kill(signal);
   ended = () => this.#ended;
