@@ -55,6 +55,7 @@ export interface World extends RunnerOptions {
   /** Those that run before this action, in their order. */
   readonly before: (action: string) => readonly Hook[];
   readonly checkJob: Actions["checkInput"];
+  readonly jobHasRole: (name: string) => boolean;
   readonly checkOutput: (action: CatalogAction, given: unknown) => OutputCheck;
 }
 

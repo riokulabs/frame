@@ -2,6 +2,7 @@
 // driver. Nothing takes the name of a database to remove, only a mark, so no other one can be meant by mistake. It also looks whether
 // the database of a setup is empty, and removes what a killed run left behind (rules 3 and 5).
 import { randomBytes } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import type { Compilable } from "kysely";
 import { type Answer, type DatabaseOptions, type Line, openPool } from "./connect/connect.ts";
 import { createStatements, quoted, type Table } from "./tables/tables.ts";
@@ -56,13 +57,25 @@ async function run(options: DatabaseOptions, statements: readonly (string | Stat
 /** Removes a database, and says whether a transaction in it was still open. */
 const removers = {
   async postgres(query: Line["query"], name: string): Promise<boolean> {
-    const open = await query(
-      `SELECT pid FROM pg_stat_activity
-       WHERE datname = '${name}' AND backend_type = 'client backend' AND xact_start IS NOT NULL`,
-      [],
-    );
+    const open = async () => {
+      const { rows } = await query(
+        `SELECT pid || ' ' || xact_start AS transaction FROM pg_stat_activity
+         WHERE datname = '${name}' AND backend_type = 'client backend' AND xact_start IS NOT NULL`,
+        [],
+      );
+      return rows.map(({ transaction }) => transaction);
+    };
+    // Every single statement is a transaction too, also that of another test process, which asks each test database
+    // whether it is old. So here as well, only one that stays counts.
+    let left = await open();
+    const end = performance.now() + 1000;
+    while (left.length > 0 && performance.now() < end) {
+      await setTimeout(50);
+      const now = await open();
+      left = left.filter((one) => now.includes(one));
+    }
     await query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`, []);
-    return open.count > 0;
+    return left.length > 0;
   },
   async mariadb(query: Line["query"], name: string): Promise<boolean> {
     const removeWithin = async (seconds: number) => {

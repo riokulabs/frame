@@ -84,7 +84,7 @@ test("(S) a job that the definition does not name is undeclared, and nothing is 
       { later: ["note.tell"] },
     );
     assert.equal(codeOf(await app.run("note.odd", {})), "action.undeclared");
-    assert.match(messages(app).join(), /note\.odd enqueues .*\. Work for later is not possible yet, so take it out\./);
+    assert.match(messages(app).join(), /note\.odd enqueues .*, and its definition does not say so\. Add .* to later\./);
     assert.deepEqual(app.data.jobs, []);
   }
 });
@@ -188,4 +188,28 @@ test("a before hook cannot enqueue a job", async () => {
   const app = appWith(() => {}, {}, { more: { hooks: [{ owner: "app", hook }] } });
   assert.equal(codeOf(await app.run("note.odd", {})), "action.hook_failed");
   assert.match(messages(app).join(), /only reads\. It cannot use ctx\.later/);
+});
+
+test("(S) where nobody is signed in, only a job with a role of its own is enqueued, and the report says why", async () => {
+  const guest = { kind: "system", role: "guest" } as const;
+  const known = new Map([
+    ["note.count", { input: {} }],
+    ["note.robot", { input: {}, runsAs: "robot" }],
+  ]);
+  const more = { jobs: known, principalsOf: async () => [{ kind: "system", roles: ["writer"] }] as const };
+  const enqueue = (name: string) =>
+    appWith(
+      (ctx) => ctx.later(name, {}),
+      { later: [...known.keys()] },
+      { jobs: { "note.count": {}, "note.robot": {} }, more },
+    );
+  const refused = enqueue("note.count");
+  assert.equal(codeOf(await refused.run("note.odd", {}, { asker: guest })), "action.failed");
+  assert.deepEqual(
+    [refused.reports.map(({ error }) => (error as { code?: string }).code), refused.data.jobs],
+    [["job.needs_role"], []],
+  );
+  const allowed = enqueue("note.robot");
+  assert.equal((await allowed.run("note.odd", {}, { asker: guest })).ok, true);
+  assert.equal(allowed.data.jobs.length, 1);
 });

@@ -83,8 +83,10 @@ function problemsIn(rounds: readonly RoundResult[], app: string): readonly (Diff
       if (!("refused" in one)) {
         return [];
       }
-      const { code, problems } = one.refused;
-      return problems.length > 0 ? problems.map((problem) => ({ problem })) : [stopped(`The run failed with ${code}.`)];
+      const { error, problems } = one.refused;
+      return problems.length > 0
+        ? problems.map((problem) => ({ problem }))
+        : [stopped(`The run failed with ${safeText(error)}`)];
     }),
     ...(broken === undefined ? [] : [stopped(`The process of the app was lost: ${broken}.`)]),
     ...outside.map(

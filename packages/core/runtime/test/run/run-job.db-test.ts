@@ -1,0 +1,390 @@
+// Jobs in a started app: from the change that enqueues one until its row is gone. No test waits for a pause between two tries:
+// it moves the time in the row.
+import assert from "node:assert/strict";
+import { type TestContext, test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { addMember } from "@unpublished/control-plane";
+import { stored } from "@unpublished/database";
+import { ana, kim, started, tom } from "../support/app-with-rest.ts";
+import { twoCompanies } from "./support/two-companies.ts";
+
+const placeOfJob = new URL("connect/place.js", import.meta.resolve("@unpublished/database")).href;
+const files = {
+  "app.config.json": {
+    ...{ app: "helpdesk", plugins: ["@unpublished/edge-rest", "mail"] },
+    settings: { mail: { sender: "desk@example.com" } },
+  },
+  "node_modules/mail/package.json": { type: "module" },
+  "node_modules/mail/plugin.manifest.json": {
+    ...{ format: 1, key: "mail", module: "./index.js", jobs: ["mail.note.send"], schema: ["mail.note"] },
+    settings: { type: "object", properties: { sender: { type: "string" } } },
+    routes: [{ name: "POST /mail", action: "mail.note.queue", writes: [], later: ["mail.note.send"] }],
+  },
+  "node_modules/mail/schema/note.json": {
+    ...{ format: 1, id: "col_note", name: "mail.note", plural: "notes", scope: "workspace" },
+    fields: [{ id: "fld_note_text", name: "text", type: "text", personal: false }],
+  },
+  // It hands on what its job could do. The app has given it no right.
+  "node_modules/mail/index.js": `import { definePlugin, job, route } from "@unpublished/sdk";
+    const did = [];
+    const send = job("mail.note.send", { async run({ data, settings, job }) {
+      did.push([job.try, settings.get("sender"), await data.invoice.count().catch((error) => error.code)]);
+    } });
+    const queue = route("POST /mail", { action: "mail.note.queue", writes: [], later: ["mail.note.send"],
+      handle: async ({ later }) => { later("mail.note.send", {}); return did; } });
+    export default definePlugin({ key: "mail", contributes: [send, queue] });`,
+  "schema/invoice.json": {
+    ...{ format: 1, id: "col_invoice", name: "invoice", plural: "invoices", scope: "workspace" },
+    fields: [{ id: "fld_invoice_number", name: "number", type: "string", required: true, personal: false }],
+  },
+  "features/billing.ts": `import { allow, Decimal, defineRole, flag, id, integer, job, route, service, string } from "@unpublished/sdk";
+    const all = ["invoice.create", "invoice.read", "invoice.bill", "invoice.raise", "mail.note.queue", "ticket.read"].map((right) => allow(right));
+    export const clerk = defineRole("clerk", { grants: all });
+    export const seller = defineRole("seller", { grants: [allow("invoice.raise")] });
+    export const picky = defineRole("picky", { grants: [
+      allow("invoice.create"), allow("invoice.bill"), allow("invoice.read", { where: ({ record }) => record.number.eq("R9") })] });
+    export const counter = defineRole("counter", { grants: [allow("invoice.read")] });
+    const calls: unknown[] = [];
+    export const seen = route("GET /seen", { handle: () => calls });
+
+    export const invoices = service("invoices", ({ data }) => ({
+      numberOf: async (invoice: string) => (await data.invoice!.get(invoice)).number,
+      mayCreate: () => "create" in data.invoice!,
+    }));
+    export const receipt = job("invoice.receipt", {
+      input: { invoice: id("invoice", { required: true }), failures: integer() },
+      rounds: { net: { digits: 2, rule: "half to even" } },
+      async run({ input, data, use, job, workspace, linkTo, round }) {
+        const { number } = await data.invoice!.get(input.invoice);
+        // Its rights were looked up twice by now, and it still stands behind the requests.
+        const { placeOfNow } = await import("${placeOfJob}");
+        const place = placeOfNow();
+        calls.push({ isJob: place?.isJob, queue: place?.queue, key: job.id, try: job.try, number, again: await use(invoices).numberOf(input.invoice), workspace,
+          link: linkTo("/invoices"), net: round(Decimal.from("1.015"), "net"), saves: "create" in data.invoice! || use(invoices).mayCreate() });
+        if (job.try <= (input.failures ?? 0)) throw new Error("The other side is down.");
+      },
+    });
+    export const count = job("invoice.count", { runsAs: "counter", async run({ data }) {
+      calls.push({ invoices: await data.invoice!.count(), tickets: await data.ticket!.count().catch((error) => error.code) });
+    } });
+    // It waits between two questions, so that something can happen there.
+    export const watch = job("invoice.watch", { tries: 1, async run({ data, job }) {
+      await data.invoice!.count();
+      calls.push({ watches: true });
+      const mayGo = () => calls.some((call) => (call as { go?: true }).go);
+      while (!mayGo() && !job.signal.aborted) await new Promise((next) => setTimeout(next, 20));
+      if (job.signal.aborted) return;
+      calls.push({ read: await data.invoice!.count().catch((error) => { calls.push({ code: error.code }); throw error; }) });
+    } });
+    export const die = job("invoice.die", { async run({ job }) {
+      if (process.env.DIES === "exit") process.exit(1);
+      if (process.env.DIES === "throw") {
+        setTimeout(() => { throw new Error("Nobody catches this."); });
+        await new Promise(() => {});
+      }
+      calls.push({ key: job.id, try: job.try });
+    } });
+    export const go = route("POST /go", { roles: ["clerk"], handle: () => { calls.push({ go: true }); } });
+
+    const jobs = ["invoice.receipt", "invoice.count", "invoice.watch", "invoice.die"] as const;
+    export const bill = route("POST /bill", {
+      writes: ["invoice"], action: "invoice.bill", later: [...jobs],
+      body: { number: string({ required: true }), failures: integer(), after: integer(), fails: flag(), job: string() },
+      async handle({ body, data, later }) {
+        const { id: invoice } = await data.invoice!.create({ number: body.number });
+        const input = body.job ? {} : { invoice, ...(body.failures && { failures: body.failures }) };
+        later(body.job ?? "invoice.receipt", input, body.after ? { after: body.after } : {});
+        if (body.fails) throw new Error("It fails after it has enqueued a job.");
+        return { invoice };
+      },
+    });
+    // What this role may read, whoever calls it may not. And its job runs for whoever calls it.
+    export const raise = route("POST /raise", {
+      writes: [], action: "invoice.raise", runsAs: "counter", later: ["invoice.receipt"], body: { invoice: string({ required: true }) },
+      async handle({ body, data, later }) {
+        await data.invoice!.get(body.invoice);
+        later("invoice.receipt", { invoice: body.invoice });
+      },
+    });`,
+};
+const known = ["agent", "clerk", "counter", "guest", "lead", "picky", "seller"];
+const long = 3_600;
+
+async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}) {
+  const app = await started(t, undefined, more, files);
+  const { database, workspace, send } = app;
+  await addMember(database, workspace, { user: ana, roles: ["clerk"], known });
+  const kims = await addMember(database, workspace, { user: kim, roles: ["clerk"], known });
+  /** The jobs that are there. */
+  const jobs = () =>
+    database.read(workspace, ({ build, rows }) => {
+      const all = build
+        .selectFrom("sys_job")
+        .select(["id", "name", "state", "code"])
+        .where("workspace_id", "=", workspace);
+      return rows(all.orderBy("name"), { id: "id", name: "text", state: "text", code: "text" });
+    });
+  /** What does not begin before its time is due now. For one that runs: its process has said nothing for too long. */
+  const makeDue = (state = "later") =>
+    database.transaction(workspace, async ({ build, run }) => {
+      const at = stored("datetime", "2026-01-01T00:00:00Z");
+      const later = build.updateTable("sys_job").set({ at }).where("workspace_id", "=", workspace);
+      await run(later.where("state", "=", state));
+    });
+  /** What the jobs did, once this is so. */
+  const until = async (isSo: () => Promise<boolean>) => {
+    const end = Date.now() + 15_000;
+    while (!(await isSo())) {
+      assert.ok(
+        Date.now() < end,
+        JSON.stringify({ jobs: await jobs(), calls: await calls(), said: app.output.stderr }),
+      );
+      await pause(20);
+    }
+    return calls();
+  };
+  const calls = async () => (await send("GET", "/seen", { as: ana })).json as Record<string, unknown>[];
+  const bill = (body: object, as: string = ana) => send("POST", "/bill", { as, body: { number: "R1", ...body } });
+  const changeMember = (member: string, state: string) =>
+    database.transaction(workspace, async ({ build, run }) => {
+      const one = build.updateTable("sys_member").set({ state }).where("workspace_id", "=", workspace);
+      assert.equal(await run(one.where("id", "=", member)), 1);
+    });
+  return { ...app, jobs, makeDue, until, calls, bill, changeMember, kim: kims };
+}
+
+test("a job runs once its change is saved, again after an error with the same ID, and then nothing of it is left", async (t) => {
+  const { bill, jobs, calls, until, makeDue, workspace, port, output, database } = await desk(t);
+  assert.equal((await bill({ fails: true })).status, 500);
+  assert.deepEqual([await jobs(), await calls()], [[], []]);
+
+  assert.equal((await bill({ failures: 2 })).status, 200);
+  for (const count of [1, 2, 3]) {
+    await until(async () => (await calls()).length === count);
+    await until(async () => count === 3 || (await jobs())[0]?.state === "later");
+    await makeDue();
+  }
+  await until(async () => (await jobs()).length === 0);
+  const [first, ...others] = await calls();
+  const link = `http://localhost:${port}/invoices`;
+  const did = {
+    key: first?.key,
+    isJob: true,
+    queue: workspace,
+    number: "R1",
+    again: "R1",
+    workspace,
+    link,
+    net: "1.02",
+    saves: false,
+  };
+  assert.deepEqual(
+    [first, ...others],
+    [1, 2, 3].map((count) => ({ ...did, try: count })),
+  );
+  assert.match(
+    output.stderr,
+    /The job invoice\.receipt .* did not succeed in try 1: job\.failed\. It is tried again later\./u,
+  );
+  assert.doesNotMatch(output.stderr, /The other side is down/u);
+
+  // Not before its time, and with the record as it is then.
+  const { json } = await bill({ after: long });
+  await database.transaction(workspace, async ({ build, run }) => {
+    await run(
+      build
+        .updateTable("invoice")
+        .set({ number: "R2" })
+        .where("workspace_id", "=", workspace)
+        .where("id", "=", json.invoice),
+    );
+  });
+  assert.deepEqual([(await jobs()).map(({ state }) => state), (await calls()).length], [["later"], 3]);
+  await makeDue();
+  assert.equal((await until(async () => (await calls()).length === 4))[3]?.number, "R2");
+});
+
+test("(S) a job has the rights that whoever caused it has now, and no others", async (t) => {
+  const { bill, jobs, calls, until, makeDue, changeMember, send, database, workspace, kim: member } = await desk(t);
+  const ended = async () => {
+    await until(async () => (await jobs())[0]?.state === "failed");
+    return (await jobs()).map(({ name, code }) => [name, code]);
+  };
+  await bill({ after: long }, kim);
+  await changeMember(member, "suspended");
+  await makeDue();
+  assert.deepEqual(await ended(), [["invoice.receipt", "auth.principal_inactive"]]);
+  assert.deepEqual(await calls(), [], "no code of it ran");
+
+  // It was enqueued where nobody was signed in, and has lost its own role since. That of the route is not meant for it.
+  await bill({ after: long });
+  await database.transaction(workspace, async ({ build, run }) => {
+    const asker = stored("json", { kind: "system", role: "clerk" });
+    const one = build.updateTable("sys_job").set({ asker }).where("workspace_id", "=", workspace);
+    await run(one.where("state", "=", "later"));
+  });
+  await makeDue();
+  await until(async () => (await jobs()).some(({ code }) => code === "job.needs_role"));
+  assert.deepEqual(await calls(), [], "no code of it ran");
+
+  // Suspended while it runs: what it asks next is refused.
+  await changeMember(member, "active");
+  await bill({ job: "invoice.watch" }, kim);
+  await until(async () => (await calls()).some(({ watches }) => watches));
+  await changeMember(member, "suspended");
+  await send("POST", "/go", { as: ana });
+  const after = await until(async () => (await calls()).some((call) => "code" in call || "read" in call));
+  assert.deepEqual(after.at(-1), { code: "auth.principal_inactive" });
+
+  // The role of the route that enqueues it is not handed on.
+  await addMember(database, workspace, { user: tom, roles: ["seller"], known });
+  const { json } = await bill({ after: long });
+  assert.equal((await send("POST", "/raise", { as: tom, body: { invoice: json.invoice } })).status, 204);
+  await until(async () => (await jobs()).filter(({ state }) => state === "failed").length === 4);
+  assert.ok((await jobs()).some(({ code }) => code === "data.not_found" || code === "access.denied"));
+  assert.ok(!(await calls()).some((call) => "number" in call));
+
+  // With runsAs, the role alone: Ana may read tickets, and the counter may not.
+  await bill({ job: "invoice.count" });
+  const counted = await until(async () => (await calls()).some((call) => "invoices" in call));
+  assert.deepEqual(counted.at(-1), { invoices: 5, tickets: "access.denied" });
+});
+
+test("a stop gives a job that runs back at once, and the next process runs it with the same ID", async (t) => {
+  const { bill, jobs, calls, until, tell, ended, start } = await desk(t);
+  await bill({ job: "invoice.watch" });
+  await until(async () => (await calls()).some(({ watches }) => watches));
+  const [before] = await jobs();
+  tell("SIGTERM");
+  await ended;
+  assert.deepEqual(await jobs(), [{ ...before, state: "waiting", code: null }]);
+  await start();
+  // It has one try, and the stop has not used it up.
+  await until(async () => (await calls()).some(({ watches }) => watches));
+  assert.deepEqual(
+    (await jobs()).map(({ id, state }) => [id, state]),
+    [[before?.id, "running"]],
+  );
+});
+
+test("(S) a right to the record that the person lost or got after the promise counts when the job runs", async (t) => {
+  const { bill, jobs, calls, until, makeDue, database, workspace, kim: member } = await desk(t);
+  const giveRole = (role: string) =>
+    database.transaction(workspace, async ({ build, run }) => {
+      const own = build.updateTable("sys_member_role").set({ role }).where("workspace_id", "=", workspace);
+      assert.equal(await run(own.where("member_id", "=", member)), 1);
+    });
+  await bill({ after: long }, kim);
+  await giveRole("picky");
+  await makeDue();
+  await until(async () => (await jobs())[0]?.state === "failed");
+  assert.deepEqual([(await jobs()).map(({ code }) => code), await calls()], [["data.not_found"], []]);
+
+  assert.equal((await bill({ after: long }, kim)).status, 200);
+  await giveRole("clerk");
+  await makeDue();
+  const [call] = await until(async () => (await calls()).length === 1);
+  assert.equal(call?.number, "R1");
+});
+
+for (const [how, dies] of [
+  ["dies", "exit"],
+  ["ends because nobody caught an error", "throw"],
+] as const) {
+  test(`a process that ${how} in the middle of a job loses it, and the next one runs it again with the same ID`, async (t) => {
+    const { bill, jobs, calls, until, makeDue, ended, start } = await desk(t, { DIES: dies });
+    await bill({ job: "invoice.die", after: long });
+    const [job] = await jobs();
+    await makeDue();
+    await ended;
+    assert.deepEqual(
+      (await jobs()).map(({ state }) => state),
+      ["running"],
+    );
+    await start({ DIES: undefined });
+    await makeDue("running");
+    await until(async () => (await jobs()).length === 0);
+    assert.deepEqual(await calls(), [{ key: job?.id, try: 2 }]);
+  });
+}
+
+test("with one connection for the whole app, requests are answered while a job waits for something else", async (t) => {
+  const { bill, calls, until } = await desk(t, { APP__CORE__DATABASE_CONNECTIONS: "1" });
+  await bill({ job: "invoice.watch" });
+  await until(async () => (await calls()).some(({ watches }) => watches));
+  assert.equal((await bill({ after: long })).status, 200);
+});
+
+test("(S) a job of a plugin has the role and the settings of the plugin, and not the rights of whoever caused it", async (t) => {
+  const { send, until, jobs } = await desk(t);
+  const queue = async () => (await send("POST", "/mail", { as: ana })).json;
+  assert.deepEqual(await queue(), []);
+  await until(async () => (await jobs()).length === 0);
+  assert.deepEqual(await queue(), [[1, "desk@example.com", "access.denied"]]);
+});
+
+test("(S) jobs of two companies at the same moment each have their own records, ID and links", async (t) => {
+  const { ask, signIn, companies, port } = await twoCompanies(t);
+  const cookie = await signIn("ana");
+  const kims = await signIn("kim");
+  for (const [company, own] of [
+    ["acme", cookie],
+    ["birch", kims],
+  ] as const) {
+    assert.equal((await ask(`/w/${company}/enqueue`, { cookie: own, body: { links: 2, after: 0 } })).status, 204);
+  }
+  const told = await heardFrom(ask, 2);
+  const of = (company: "acme" | "birch", sum: string) => ({
+    ...{ workspace: companies[company], sum },
+    link: `http://localhost:${port}/w/${company}/shown`,
+  });
+  assert.deepEqual(new Set(told), new Set([of("acme", "15"), of("birch", "150")]));
+});
+
+test("while the list of companies is away, a job that makes no link ends, and one that does is tried again", async (t) => {
+  const { ask, signIn, companies, change, cutControl, another } = await twoCompanies(t, { APP__CORE__JOB_PLACES: "0" });
+  const cookie = await signIn("ana");
+  for (const links of [0, 1]) {
+    const sent = await ask("/w/acme/enqueue", { cookie, body: { links, after: long } });
+    assert.equal(sent.status, 204);
+  }
+  /** Makes all that waits for its time due, until the rows that are left have these codes. */
+  const untilLeft = async (codes: readonly string[]) => {
+    for (const end = Date.now() + 15_000; ; await pause(50)) {
+      const left = await change("acme", async ({ build, run, rows, workspaceId }) => {
+        const found = await rows(build.selectFrom("sys_job").select("code").where("workspace_id", "=", workspaceId), {
+          code: "text",
+        });
+        const later = build.updateTable("sys_job").set({ at: stored("datetime", "2026-01-01T00:00:00Z") });
+        await run(later.where("workspace_id", "=", workspaceId).where("state", "=", "later"));
+        return found.map(({ code }) => code);
+      });
+      if (JSON.stringify(left) === JSON.stringify(codes)) {
+        return;
+      }
+      assert.ok(Date.now() < end, JSON.stringify(left));
+    }
+  };
+  const worker = await another(); // It has never asked for the name of this company.
+  cutControl(true);
+  await untilLeft(["job.failed"]);
+  cutControl(false);
+  await untilLeft([]);
+  const told = { workspace: companies.acme, sum: "15" };
+  const link = `http://localhost:${worker.port}/w/acme/shown`;
+  assert.deepEqual(await heardFrom(worker.ask, 2), [told, { ...told, link }]);
+});
+
+/** What so many jobs of the two companies have told at their end. */
+async function heardFrom(ask: Awaited<ReturnType<typeof twoCompanies>>["ask"], count: number) {
+  for (const end = Date.now() + 15_000; ; ) {
+    // Right after an outage, the app can still answer that it cannot be reached.
+    const { json: all } = await ask("/told");
+    const ended = Array.isArray(all) ? all.filter((one) => "workspace" in one) : [];
+    if (ended.length >= count) {
+      return ended;
+    }
+    assert.ok(Date.now() < end, JSON.stringify(all));
+    await pause(20);
+  }
+}

@@ -68,6 +68,7 @@ export class AppLife {
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
   #run: AppRun | undefined;
+  #jobsEnded: Promise<void> | undefined;
   #finished: Promise<readonly LifeProblem[]> | undefined;
 
   constructor(folder: string, options: LifeOptions) {
@@ -155,7 +156,10 @@ export class AppLife {
   async #serve(prepared: PreparedApp, reporter: Reporter): Promise<ListenProblem | undefined> {
     await reporter.openLog();
     const { whoAsks } = this.#options;
-    this.#server = serve(prepared, this.#database, reporter, whoAsks && { whoAsks: () => whoAsks });
+    this.#server = serve(prepared, this.#database, reporter, {
+      jobs: reporter,
+      ...(whoAsks && { whoAsks: () => whoAsks }),
+    });
     return this.#options.listensFirst ? this.listen() : undefined;
   }
 
@@ -164,6 +168,9 @@ export class AppLife {
     this.#run = startApp(app, {}, (how) => server.stop(how));
     this.#database?.signs.checkRelease((problem) => this.#stopTooOld(problem, reporter));
     if (await this.#run.running) {
+      if (!this.#isStopping) {
+        this.#server?.worker?.start(); // Its code may use every plugin.
+      }
       server.running();
       reporter.running(server);
       return { state: "running" };
@@ -226,6 +233,7 @@ export class AppLife {
         return true;
       }
       this.#run.stop();
+      this.#jobsEnded ??= this.#server?.worker?.stop();
       this.#stopTime.ask();
       return true;
     }
@@ -239,6 +247,7 @@ export class AppLife {
     this.#run?.fail(error);
     if (this.#run !== undefined) {
       this.#isStopping = true;
+      this.#jobsEnded ??= this.#server?.worker?.leave();
       this.#stopTime.fail();
     }
     return this.#run !== undefined;
@@ -253,6 +262,7 @@ export class AppLife {
   finish(): Promise<readonly LifeProblem[]> {
     this.#finished ??= (async () => {
       const ofRun = (await this.#run?.ended) ?? [];
+      await (this.#jobsEnded ?? this.#server?.worker?.leave()); // They use services and the database.
       // After the requests and the plugins, and before the database: an action that uses one may still be saving.
       const ofServices = (await this.#server?.closeServices(this.#stopTime.over)) ?? [];
       const problems = [...ofRun, ...ofServices];

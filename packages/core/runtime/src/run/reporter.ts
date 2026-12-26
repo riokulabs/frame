@@ -29,6 +29,7 @@ import {
   whyItWaits,
 } from "./report.ts";
 import type { RunsOn } from "./request-place.ts";
+import type { JobReporter } from "./run-job.ts";
 
 type WaitingProblem = Parameters<typeof whyItWaits>[0];
 
@@ -38,6 +39,7 @@ export interface FailedCode {
   /** A before hook of this action. */
   readonly hook?: string;
   readonly plugin?: string;
+  readonly job?: string;
   /** The method and the address, as its author wrote them. */
   readonly route?: string;
   /** The address of the rule around this route. It stands in the text alone. */
@@ -65,7 +67,7 @@ export interface NotAwaitedEntry extends FailedCode {
 const stopEvent = (code: string) =>
   code === "workspace.list_elsewhere" ? "app.list_elsewhere" : "app.release_too_old";
 
-export interface Reporter {
+export interface Reporter extends JobReporter {
   /** Called once, before the first entry of the log. */
   openLog(): Promise<void>;
   warnings(warnings: readonly Warning[]): void;
@@ -113,7 +115,10 @@ function failureInWords(names: FailedCode, { code, at }: ShownError, known?: Kno
 }
 
 /** Such as "route GET /projects of the app", for a sentence. */
-export function whoseCode({ action, hook, plugin, route, rule, singleton }: FailedCode): string {
+export function whoseCode({ action, hook, plugin, job, route, rule, singleton }: FailedCode): string {
+  if (job !== undefined) {
+    return `job ${safeText(job)}`;
+  }
   if (singleton !== undefined) {
     return `singleton ${safeText(singleton)}`;
   }
@@ -209,17 +214,49 @@ function runsOnInWords({ route, plugin }: RunsOn): string {
   return inWords({ code: "request.runs_on", message, where: [], fix });
 }
 
+type FailedJobTry = Parameters<JobReporter["failedTry"]>[0];
+
+function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJobTry): string {
+  const next = isLast ? "It has failed, and nobody tries it again." : "It is tried again later.";
+  const message = `The job ${safeText(name)} (${safeText(id)}) did not succeed in try ${count}: ${code}. ${next}`;
+  const where = error === undefined || typeof error.at === "string" ? [] : error.at;
+  const problem = { code, message, where, fix: "look at these places, and at what the job calls outside of the app." };
+  return isLast ? inWords(problem) : warningInWords(problem);
+}
+const failedTryEntry = ({ name, id, try: count, code, error }: FailedJobTry) => ({
+  job: name,
+  values: { id, try: count },
+  error: { at: "not known" as const, ...error, code },
+});
+const unknownJobInWords = (name: string): string =>
+  warningInWords({
+    code: "job.unknown",
+    where: [],
+    message: `The job ${safeText(name)} waits in the database, and this release has no job of that name. It stays there.`,
+    fix: "nothing, if a newer release runs beside this one. Otherwise bring the job back.",
+  });
+const jobsNotTakenInWords = ({ code = "not known" }: ShownError): string =>
+  inWords({
+    code: "job.not_taken",
+    message: `The app could not ask its database for jobs: ${code}. It tries again every second.`,
+    where: ['settings["core"]'],
+    fix: "check that the database runs. The jobs stay there until it answers.",
+  });
+
 async function logOptionsFor({
   app,
   actions,
   hooks,
+  jobs,
   entries,
+  roles,
 }: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
   const { release, warning } = await releaseOf(app.folder, app.mode.mode);
   const names = {
     action: new Set(actions.catalog.map(({ name }) => name)),
     hook: new Set(hooks.map(({ hook }) => String((hook as { readonly id?: unknown }).id))),
-    job: new Set<string>(),
+    job: new Set(jobs.keys()),
+    role: new Set(roles),
     plugin: new Set(app.plugins.map(({ key }) => key)),
     route: new Set(
       entries.entries.flatMap(({ kind, name, file }) => (kind === "route" ? [loggedRoute({ name, file }, app)] : [])),
@@ -231,6 +268,14 @@ async function logOptionsFor({
 const isDevelopment = ({ mode }: LoadedApp): boolean => mode.mode === "development";
 
 const portEntry = ({ core }: LoadedApp) => ({ values: { port: core.get<number>("port") } });
+
+/** In production, everybody who reads the log sees that strangers can sign up, wherever the setting comes from. */
+function addAllowed(log: Log, app: LoadedApp): void {
+  if (!isDevelopment(app) && app.core.get<boolean>("signUp")) {
+    const role = app.core.get<string | undefined>("signUpRole");
+    log.add("security.allowed", { ...(role !== undefined && { role }), values: { setting: "signUp" } });
+  }
+}
 
 /** The first address in the text for the window of a developer. */
 function linkIn(text: string): string {
@@ -270,6 +315,7 @@ export class TerminalReporter implements Reporter {
     this.warnings(warnings);
     if (!isDevelopment(this.#prepared.app)) {
       this.#log = makeLog(options);
+      addAllowed(this.#log, this.#prepared.app);
     } else if (events !== undefined) {
       this.#window = makeWindowLog({ ...options, output: events });
     }
@@ -349,6 +395,30 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(runsOnInWords(whose));
     } else {
       this.#log.add("request.runs_on", whose);
+    }
+  }
+
+  failedTry(failed: FailedJobTry): void {
+    if (this.#log === undefined) {
+      this.#errors.write(failedTryInWords(failed));
+    } else {
+      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
+    }
+  }
+
+  unknownJob(name: string): void {
+    if (this.#log === undefined) {
+      this.#errors.write(unknownJobInWords(name));
+    } else {
+      this.#log.add("job.unknown");
+    }
+  }
+
+  jobsNotTaken(error: ShownError): void {
+    if (this.#log === undefined) {
+      this.#errors.write(jobsNotTakenInWords(error));
+    } else {
+      this.#log.add("job.not_taken", { error });
     }
   }
 
@@ -469,7 +539,9 @@ export class ProgramReporter implements Reporter {
     this.#writesText = target === undefined || isDevelopment(app);
   }
 
-  async openLog(): Promise<void> {}
+  async openLog(): Promise<void> {
+    addAllowed(this.#log, this.#app);
+  }
 
   warnings(warnings: readonly Warning[]): void {
     if (this.#writesText) {
@@ -570,6 +642,33 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("request.runs_on", whose);
+    }
+  }
+
+  failedTry(failed: FailedJobTry): void {
+    if (this.#writesText) {
+      this.#errors.write(failedTryInWords(failed));
+    }
+    if (this.#hasTarget) {
+      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
+    }
+  }
+
+  unknownJob(name: string): void {
+    if (this.#writesText) {
+      this.#errors.write(unknownJobInWords(name));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("job.unknown");
+    }
+  }
+
+  jobsNotTaken(error: ShownError): void {
+    if (this.#writesText) {
+      this.#errors.write(jobsNotTakenInWords(error));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("job.not_taken", { error });
     }
   }
 

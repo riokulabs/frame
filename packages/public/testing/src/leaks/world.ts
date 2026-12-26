@@ -278,10 +278,14 @@ async function fill(party: Party, collection: string, create: CatalogAction | un
   }
 }
 
-/** Only the code of an error. Its text can hold anything, but for the problems of an app, which are made to be read. */
+/** With the first line of its text, or nobody could find out what happened. The report takes the secrets out of it. */
 function refusedWith(error: unknown): Told {
+  if (!(error instanceof Error)) {
+    return { refused: { error: "something that is no error", problems: [] } };
+  }
   const { code, problems = [] } = error as { readonly code?: unknown; readonly problems?: readonly AppProblem[] };
-  return { refused: { code: typeof code === "string" ? code : "an error", problems } };
+  const [text = ""] = String(error.message).split("\n", 1);
+  return { refused: { error: `${typeof code === "string" ? code : error.name}: ${text}`, problems } };
 }
 
 begin();
