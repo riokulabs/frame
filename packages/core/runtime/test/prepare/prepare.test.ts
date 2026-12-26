@@ -25,7 +25,10 @@ test("S-022.1 the folder of an app without plugins gives the catalog of its sche
   assert.deepEqual([app.config.app, app.plugins], ["helpdesk", []]);
   assert.deepEqual(
     warnings.map(({ code, where }) => [code, ...where.map((at) => (typeof at === "string" ? at : at.file))]),
-    [["schema.personal_not_set", "schema/message.json"]],
+    [
+      ["schema.personal_not_set", "schema/message.json"],
+      ["access.unused_action", "schema/ticket.json"],
+    ],
   );
 });
 

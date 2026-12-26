@@ -8,6 +8,8 @@ export const agent = defineRole("agent", {
     allow("ticket.update"),
     allow("ticket.close"),
     allow("ticket.reopen"),
+    allow("ticket.wait"),
+    allow("ticket.escalate"),
     allow("ticket.delete"),
   ],
 });

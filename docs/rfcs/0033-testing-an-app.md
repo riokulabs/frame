@@ -70,7 +70,7 @@ error conformance.different: the author's tests
 
 ### Setups
 
-1. A **setup** is a database server that tests may use. The file that `APP_TEST_SETUPS_FILE` names lists them, as JSON of the form `TestSetup` below. The kit starts no server.
+1. A **setup** is a database server that tests may use. The file that `APP_TEST_SETUPS_FILE` names lists them, as JSON of the form `TestSetup` below. The kit starts no server. If the variable is not set, or empty, the list is `.env.tests.json` in the folder that `testApp`, `checkConformance` or `checkLeaks` is given, if that file is there. `create` makes it (RFC 26 rule 46). The variable always wins. A process that the kit starts gets the path in the variable. Everything else counts for this file too: the database has to be empty, and a server without `ca` has to be on this computer.
 2. The server itself says what it is: `postgres` or `mariadb` with its version, or `galera` when it is a MariaDB whose cluster has at least three members. A server of another kind than its `engine`, or of a version that RFC 16 refuses, gives the code of RFC 16.
 3. The database that a setup names has to be empty: without a table, a view or a routine. Otherwise the run gives `conformance.not_empty`, and nothing was written. So nobody points it at a database that is in use by mistake.
 4. The kit makes its own databases beside that one. Their names are `check_` and 16 random hexadecimal digits. In a process that the kit starts for a file with tests, the first 8 are those of `APP_TEST_RUN`, which the kit makes anew for each such process. Not `test_`: some MariaDB servers give every account all rights on such names. The first table in each is `sys_test`, with the time at which it was made, by the clock of the server and not by that of rule 11. Everything else happens in these databases only.
@@ -111,7 +111,7 @@ error conformance.different: the author's tests
 
 26. `checkConformance` runs three parts on every setup: the author's tests, the rare values, and two at once. In a setup, one process runs after another. Setups run at the same time.
 27. **The author's tests** are the files that end in `.test.ts` or `.test.js` in the given folder, without `node_modules`. Each runs in a process of its own with a time limit of 60 seconds. A test that fails on a setup gives `conformance.test_failed`, which names the test and the setups.
-28. Each call of a client is written down: the file, the name of the test, the number of the call in this test, what was sent and what came. At the end of a test, so is what each of its workspaces holds: every row of the collections, of the links and of the history. An error is an answer: its code, fields and message. If a test had two calls under way at the same moment, nothing of it is written down: who wins may differ, and what has to hold is what the test itself says. The same holds from then on for the rows of each workspace that such a test used, also in a later test. A call outside a test is not written down, and what is in the trash is not compared. Of a test that failed on one setup, only the answers are compared. **Nothing of this is left out in silence:** the report says how many tests were not compared, or only in part. This does not change the result.
+28. Each call of a client is written down: the file, the name of the test, the number of the call in this test, what was sent and what came. At the end of a test, so is what each of its workspaces holds: every row of the collections, of the links and of the history. An error is an answer: its code, fields and message. If a test had two calls under way at the same moment, nothing of it is written down: who wins may differ, and what has to hold is what the test itself says. The same holds for every later test that uses a workspace of such a test: its rows and also an answer there can show who won. A call outside a test is not written down, and what is in the trash is not compared. Of a test that failed on one setup, only the answers are compared. **Nothing of this is left out in silence:** the report says how many tests were not compared, or only in part. This does not change the result.
 29. What was written down on one setup is compared with every other, by file, test and number. The first difference in a test gives `conformance.different`, and the rest of this test is not compared: it only follows from the first.
 30. Before comparing, each ID that did not come from rule 12 gets the number of its first appearance, as `<id 1>`. A value of a field of the type `number` counts by its order in the workspace, because a repeated transaction leaves gaps. The salt of a value in the history is left out, because it is random. The hash beside it counts as right when it fits the salt and the values of its own row (RFC 24 rule 37), and otherwise as wrong. The same is left out in the comparison of rule 33 and in the leak test. The versions of the servers, and the time that something took, are never written down.
 
@@ -345,19 +345,19 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 
 ## Errors
 
-| Code                          | When         | What the caller can do                                                   |
-| ----------------------------- | ------------ | ------------------------------------------------------------------------ |
-| `conformance.different`       | Rule 29, 33  | Make the answer the same, or name the databases that the plugin supports |
-| `conformance.test_failed`     | Rule 27      | Correct the plugin or the test                                           |
-| `conformance.no_answer`       | Rule 34      | Find out what the action waits for, or what ends the process             |
-| `conformance.not_empty`       | Rule 3       | Name an empty database                                                   |
-| `leak.found`                  | Rules 38, 39 | Ask only for records of the own workspace                                |
-| `leak.untested`               | Rule 43      | Give a sample for the action                                             |
-| `test.no_setup`               | Rule 6       | Write the file and name it in `APP_TEST_SETUPS_FILE`                     |
-| `test.unknown_role`           | Rule 14      | Name a role of the app                                                   |
-| `test.invalid_samples`        | Rule 23      | Correct the named entry                                                  |
-| `test.outside_call`           | Rules 18, 19 | Put a plugin in its place that gives the answer without a network        |
-| `plugin.unsupported_database` | Rule 36      | Use the other database, or another plugin                                |
+| Code                          | When         | What the caller can do                                                                                 |
+| ----------------------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
+| `conformance.different`       | Rule 29, 33  | Make the answer the same, or name the databases that the plugin supports                               |
+| `conformance.test_failed`     | Rule 27      | Correct the plugin or the test                                                                         |
+| `conformance.no_answer`       | Rule 34      | Find out what the action waits for, or what ends the process                                           |
+| `conformance.not_empty`       | Rule 3       | Name an empty database                                                                                 |
+| `leak.found`                  | Rules 38, 39 | Ask only for records of the own workspace                                                              |
+| `leak.untested`               | Rule 43      | Give a sample for the action                                                                           |
+| `test.no_setup`               | Rule 6       | Run `env create` in an app that somebody cloned, or write a list and name it in `APP_TEST_SETUPS_FILE` |
+| `test.unknown_role`           | Rule 14      | Name a role of the app                                                                                 |
+| `test.invalid_samples`        | Rule 23      | Correct the named entry                                                                                |
+| `test.outside_call`           | Rules 18, 19 | Put a plugin in its place that gives the answer without a network                                      |
+| `plugin.unsupported_database` | Rule 36      | Use the other database, or another plugin                                                              |
 
 ## Security and tenancy
 
@@ -422,3 +422,4 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 - 2026-12-25, rules 53 to 64: a member of a test calls an address, over the way in of a running app.
 - 2026-12-25, rules 63 and 64: the secret of a route of a plugin, and an answer without a body.
 - 2026-12-26, rules 28, 30 and 31: marks of pages and secrets of tokens, what is not compared, and that a whole file runs again.
+- 2026-12-26, rules 1 and 28: the list of a new app is found by itself, and a later test with a workspace of two calls at once does not count.

@@ -196,9 +196,10 @@ test("RFC 45 rule 27: the cookie says who asks an edge, and what else says it st
   assert.equal(codeOf(await get(`${cookie}=${older}`)), "auth.required");
   assert.equal((await get("s=ada")).status, 200);
   assert.equal(codeOf(await get()), "auth.required");
+  const names = ["acme", undefined, undefined]; // The address names the workspace.
   assert.deepEqual(calls, [
-    ["whoAsks", secret],
-    ["whoAsks", older],
+    ["whoAsks", secret, names],
+    ["whoAsks", older, names],
   ]);
   const at = { edge: "ping", workspaceId: "ws-acme" };
   assert.deepEqual(asked, [

@@ -1,10 +1,10 @@
 // Who sees what. Each test has companies of its own.
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { test } from "node:test";
-import { type TestClient, testApp } from "@unpublished/testing";
+import type { TestClient } from "@unpublished/testing";
+import { openInvoicing } from "./invoicing-app.ts";
 
-const app = await testApp(join(import.meta.dirname, ".."));
+const app = await openInvoicing();
 
 /** One of each, always with the same names. */
 async function recordsOf(accountant: TestClient) {

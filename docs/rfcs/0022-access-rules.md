@@ -149,7 +149,11 @@ export const worker = defineRole("worker", {
 ### In the app
 
 37. `prepareApp` (RFC 20) loads `access/` in the step `code`, and has a further step `access`, which needs `schema`, `plugins`, `code` and `actions`. RFC 20 rule 18 now speaks only of `collections/`.
-38. The warning `access.unused_action` names in one list the actions from code that no role may run, except those whose risk is always `forbidden`. An app without `access/` starts. Nobody may do anything in it.
+38. The warning `access.unused_action` names in one list, with their files, the actions of the app that no role may run. These are its actions from code and the transitions of its collections, and not those whose risk is always `forbidden`. `create`, `update`, `delete` and `restore` of a collection are not named, because leaving one closed is normal. Neither are the actions of `core` and of plugins, which the author of the app did not write, nor the action that a route with `writes` makes: `route.for_nobody` names its address already. `check` shows the warning, and a start does not.
+
+    A role counts if one of its grants names the action, with or without a condition. The role of a plugin counts too: a plugin that marks an invoice as paid is a use of that step. Being named in `runsAs` alone does not count: it says as whom the action runs, and not who may start it.
+
+    An app without `access/` starts. Nobody may do anything in it.
 
 ### How large a rule may be
 
@@ -348,3 +352,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-24, rule 40: a warning for the field of a plugin that nobody can see (S-073.1).
 - 2026-12-24, by RFC 59, rule 1: every folder with code takes every kind. A plugin that makes a role, a restriction or an attribute stops the start, because only the app says who may do what.
 - 2026-12-26, rules 10 and 41 to 47: one grant for several rights, and what is given counts as it is at the call. The first example product had to write the same condition three times.
+- 2026-12-26, rule 38: transitions count too, which roles count, and that only actions of the app are named.

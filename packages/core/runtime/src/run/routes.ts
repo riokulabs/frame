@@ -43,6 +43,7 @@ import {
 import type { ShownError } from "../observe/observe.ts";
 import { tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import type { Companies } from "./companies.ts";
 import { countedAs } from "./counted-caller.ts";
 import { failureOf } from "./edge-context.ts";
 import { loggedRoute } from "./logged-route.ts";
@@ -114,6 +115,7 @@ export function findRouteIn(
           nameInLog: loggedRoute(found.route, app.app),
           key: keys.get(found.route),
           records: recordsFor?.(),
+          workspaces: open?.workspaces ?? "one",
         }),
     };
   };
@@ -193,11 +195,12 @@ interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgn
   readonly key: Uint8Array | undefined;
   /** Absent for an app without a database. It has no members, so only open routes get as far as this. */
   readonly records: RequestRecords | undefined;
+  readonly workspaces: Companies["workspaces"];
 }
 
 function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
   const { collections, services, rules, keepingIgnored, counts, ruleInLog, nameInLog, records, runner } = options;
-  const { show, report, key, runsOn, now } = options;
+  const { show, report, key, runsOn, now, workspaces } = options;
   let ended: "answered" | "left" | undefined;
   let isReported = false;
   const life: RequestLife = {
@@ -250,7 +253,9 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
           ...(caller && { caller, workspace: member.workspaceId }),
           asRole: (role, company) =>
             rightsOf(role, { records, request, company, ...(!found.route.isOpen && { member }) }),
-          ...(key && { messages: messageContextFor(found, key, { records, request: sent, runner, moment }) }),
+          ...(key && {
+            messages: messageContextFor(found, key, { records, request: sent, runner, moment, workspaces }),
+          }),
           messageRefused: (why) =>
             report({ route: nameInLog, error: show(new Error("refused")), known: refusedMessage[why] }),
           now: moment.toISOString(),
@@ -334,9 +339,12 @@ function changesOf(
   };
 }
 
-/** The one that the address names. An unknown one looks like a record that is not there. */
-async function companyIn(request: Pick<RouteRequest, "workspace">): Promise<string> {
-  const named = await request.workspace();
+/**
+ * The one that the request names. With `id`, which a signed message gave, both have to agree. An unknown one looks like a
+ * record that is not there.
+ */
+async function companyIn(request: Pick<RouteRequest, "workspace">, id?: string): Promise<string> {
+  const named = await request.workspace(id);
   if (!named.ok) {
     throw new RouteRefusal({ code: named.code === "workspace.not_found" ? "data.not_found" : named.code });
   }
@@ -348,24 +356,21 @@ interface MessageContextIn {
   readonly request: RouteRequest;
   readonly runner: Runner | undefined;
   readonly moment: Date;
+  readonly workspaces: Companies["workspaces"];
 }
 function messageContextFor(
   { route }: FoundRoute,
   key: Uint8Array,
-  { records, request, runner, moment }: MessageContextIn,
+  { records, request, runner, moment, workspaces }: MessageContextIn,
 ) {
   return {
     ...{ key, now: moment.getTime() },
     async companyOf(id?: string) {
-      if (records === undefined && id === undefined) {
+      // The address is not signed, so it never says for which of many companies a message is.
+      if (id === undefined && (records === undefined || workspaces === "many")) {
         return undefined;
       }
-      const company = await asCompany(() => companyIn(request));
-      if (id !== undefined && id !== company) {
-        // The address is not signed, so a message for one company never counts for another one.
-        throw new RouteRefusal({ code: "data.not_found" });
-      }
-      return company;
+      return asCompany(() => companyIn(request, id));
     },
     changesIn(workspaceId: string, once: MessageId | undefined): RouteChanges {
       if (runner === undefined || records === undefined || route.runsAs === undefined) {

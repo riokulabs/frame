@@ -63,7 +63,7 @@ export function edgesOf(
     };
     return { ways };
   }
-  const { database, workspaceId, markKeys, tokens, clock } = open;
+  const { database, find, markKeys, tokens, clock } = open;
   const now = () => clock.now();
   const { principalsOf } = roleStore;
   const tables = tablesFor(app, app.database.engine);
@@ -84,8 +84,7 @@ export function edgesOf(
   );
   const ways: Ways = {
     edges,
-    // The app has one workspace, whatever a request calls it.
-    find: async (by) => (by === "only" ? { id: workspaceId } : undefined),
+    find,
     memberOf: (user, at) => reading().memberOf(user, at),
     contextOf(key, at) {
       const about = described.get(key);

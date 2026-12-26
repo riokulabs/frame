@@ -43,6 +43,9 @@ export function placeOfNow(): Place | undefined {
   };
 }
 
+/** In which queue the code that runs now waits. Nothing for the work of the app itself. */
+export const queueOfNow = (): string | undefined => standing.getStore()?.queue;
+
 /** For a request that was refused before it reached the pool, because it waited too long for something else. */
 export function refuseNow(refused: Refused): void {
   const own = standing.getStore();

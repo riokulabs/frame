@@ -30,7 +30,7 @@ test("RFC 20 rules 53 and 54: a folder that nobody reads, with a name close to o
   };
   const prepared = await prepareApp(app, {}, { outside: false });
   assert.ok(prepared.ok, JSON.stringify(prepared));
-  assert.deepEqual(prepared.value.warnings.slice(1), [expected]);
+  assert.deepEqual(prepared.value.warnings.slice(1, 2), [expected]);
 });
 
 test("RFC 20 rule 53: a name is close with one letter more, less or different", async () => {

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, suite, test } from "node:test";
 import { type Place, runAuthorTests } from "../../src/conformance/run-files.ts";
+import { makeTestReport, showTestReport } from "../../src/run-report/run-report.ts";
 
 const temporary = mkdtempSync(join(tmpdir(), "author-tests-"));
 after(() => rmSync(temporary, { recursive: true, force: true }));
@@ -30,13 +31,16 @@ import { channel } from "node:diagnostics_channel";
 const call = (is, number = 1) => channel("app-test:call").publish({ call: number, is });
 const asked = () => { call("begun"); call("over"); };
 `;
-/** What it found, with the test, the text and the answers of each. */
-async function run(files: Readonly<Record<string, string>>, places: readonly Place[] = [postgres], limits = usual) {
+async function ran(files: Readonly<Record<string, string>>, places: readonly Place[], limits = usual) {
   const folder = mkdtempSync(join(temporary, "tests-"));
   for (const [name, code] of Object.entries(files)) {
     writeFileSync(join(folder, name), start + code);
   }
-  const { found, untested, requests } = await runAuthorTests(folder, places, limits);
+  return runAuthorTests(folder, places, limits);
+}
+/** What it found, with the test, the text and the answers of each. */
+async function run(files: Readonly<Record<string, string>>, places: readonly Place[] = [postgres], limits = usual) {
+  const { found, untested, requests } = await ran(files, places, limits);
   return {
     found: found.map(({ code, file, test: name, says, answers }) => ({
       ...{ code, file, says },
@@ -137,8 +141,8 @@ suite("what fails", { concurrency: 2 }, () => {
   });
 });
 
-test("S-053.1: what differs runs twice more, and what differs by chance or by who was first is no difference", async () => {
-  const code = `const heard = channel("app-test:answer");
+/** For a file whose tests tell what they sent and what came, as a client of the kit does. */
+const answering = `const heard = channel("app-test:answer");
   const on = process.env.APP_TEST_SETUP;
   const look = async () => [];
   let last = 0;
@@ -147,7 +151,10 @@ test("S-053.1: what differs runs twice more, and what differs by chance or by wh
     heard.publish({ call: last, is: "begun", asked: { kind: "action", name, owner: "desk", sent }, workspace, look });
     return last;
   };
-  const ends = (call, came) => heard.publish({ call, is: "over", came });
+  const ends = (call, came) => heard.publish({ call, is: "over", came });`;
+
+test("S-053.1: what differs runs twice more, and what differs by chance or by who was first is no difference", async () => {
+  const code = `${answering}
   test("a set", () => {
     asked();
     const sent = { page: 1 };
@@ -186,6 +193,42 @@ test("S-053.1: what differs runs twice more, and what differs by chance or by wh
     untested: ["a.test.js: dice: answers differently each time"],
     requests: 1,
   });
+});
+
+test("S-053.1: the report says how many tests were not compared, or only in part, and why", async () => {
+  const code = `${answering}
+  test("compared", () => { asked(); ends(begins("desk.list"), {}); });
+  test("at once", () => {
+    for (const call of [begins("desk.list", {}, "shared"), begins("desk.list", {}, "shared")]) ends(call, {});
+  });
+  test("after that", () => ends(begins("desk.list", {}, "shared"), {}));
+  test("at once on one of them", () => {
+    const calls = [begins("desk.list", {}, "own")];
+    if (on === "1") calls.push(begins("desk.list", {}, "own"));
+    for (const call of calls) ends(call, {});
+  });
+  test("in part", () => { ends(begins("desk.list"), {}); if (on === "2") throw new Error("here"); });`;
+  const { left: _, requests, ...facts } = await ran({ "a.test.js": code }, [postgres, mariadb]);
+  const report = makeTestReport({
+    ...{ ...facts, test: "conformance", tried: { collections: 0, relations: 0, actions: 0, requests }, secrets: [] },
+    setups: [postgres, mariadb].map(({ name, version }) => ({ name, version, tried: true, counts: true })),
+  });
+  assert.equal(
+    showTestReport(report),
+    `conformance: failed
+  postgres 16.15    tried
+  mariadb 11.8.10   tried
+  1 test compared only in part: it failed, so what it stored does not count
+  3 tests not compared: two calls ran at the same moment, in it or earlier in its workspace
+
+error conformance.test_failed: the author's tests
+  The test fails on mariadb 11.8.10.
+  Test: a.test.js, "in part"
+  mariadb 11.8.10: "here"
+  Where: a.test.js
+  Fix: correct the plugin or the test.
+`,
+  );
 });
 
 test("(S) RFC 33 rule 5: after each process that did not end by itself, what has its mark is removed", async () => {

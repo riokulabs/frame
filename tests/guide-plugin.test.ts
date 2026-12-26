@@ -31,7 +31,7 @@ test("each command of the page gives what the page shows, in the app of the page
     [
       "The app is locked. 0",
       "error action.write_not_allowed 1",
-      "customer: create, delete, restore, update 0",
+      "warning access.unused_action 0",
       "The app is locked. 1",
       "warning access.wide_child 0",
       "error app.lock_mismatch 1",

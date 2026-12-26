@@ -38,5 +38,10 @@ export interface TestReport {
   readonly untested: readonly { readonly owner: string; readonly name: string; readonly why: string }[];
   /** Of the app, in the test for leaks. It says nothing about the result. Absent: the app has none. */
   readonly routesNotTried?: number;
+  /**
+   * How many tests of the author were not compared between the databases, or only `inPart`, for each reason. It says nothing
+   * about the result. Absent: all were compared.
+   */
+  readonly testsNotCompared?: readonly { readonly tests: number; readonly inPart?: true; readonly why: string }[];
   readonly problems: readonly (TestProblem | AppProblem)[];
 }

@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { openDatabase, openDirectory, tokenKeysOf } from "@unpublished/database";
 import { addressOf, appAfter, setup } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
-import { production, start } from "./support/starting.ts";
 
 const packages = join(import.meta.dirname, "../../../../node_modules/@unpublished");
 
@@ -62,11 +61,6 @@ export const lead = defineRole("lead", { grants: [allow("customer.read")] });`,
   assert.deepEqual(await say({ ...many, APP__CORE__CONTROL_DATABASE_NAME: wrong }, "workspace", "create", "cedar"), [
     "workspace.list_elsewhere",
   ]);
-
-  // The commands work, but no server answers for several companies yet.
-  const { APP__CORE__ENVIRONMENT: _, ...onServer } = many;
-  const refused = await start(app, { ...onServer, ...production });
-  assert.match(refused.stderr, /^error settings\.invalid_value\n {2}This release cannot serve several companies yet/mu);
 
   for (const args of [
     ["migrate", "expand"],

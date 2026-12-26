@@ -230,9 +230,15 @@ node check.ts
 ```
 
 ```text
+warning access.unused_action
+  No role allows these actions, so nobody can use them: ticket.close, ticket.reopen, ticket.wait.
+  Where: schema/ticket.json
+  Fix: give a role a grant for each, such as allow("ticket.close"), or remove it.
 customer: create, delete, restore, update
 ticket: close, create, delete, reopen, restore, update, wait
 ```
+
+The warning is no mistake yet. Nobody may do anything until a role allows it, and this app has no roles. [Say who may do what](./who-may-do-what.md) writes them. Until then, each check on this page says so.
 
 Each transition became an action. So `ticket.update` cannot change the status: that takes `ticket.close`, `ticket.wait` or `ticket.reopen`, and each only from the states that you named.
 
@@ -383,6 +389,10 @@ warning schema.personal_not_set
   "email" does not say whether it holds data about a person. Until it does, it is treated as if it did.
   Where: schema/customer.json: fields[1]
   Fix: write "personal": true or "personal": false.
+warning access.unused_action
+  No role allows these actions, so nobody can use them: ticket.close, ticket.reopen, ticket.wait.
+  Where: schema/ticket.json
+  Fix: give a role a grant for each, such as allow("ticket.close"), or remove it.
 customer: create, delete, restore, update
 ticket: close, create, delete, reopen, restore, update, wait
 ```
@@ -442,6 +452,10 @@ node check.ts
 ```
 
 ```text
+warning access.unused_action
+  No role allows these actions, so nobody can use them: ticket.close, ticket.escalate, ticket.reopen, ticket.wait.
+  Where: schema/ticket.json, actions/escalate.ts
+  Fix: give a role a grant for each, such as allow("ticket.close"), or remove it.
 customer: create, delete, restore, update
 ticket: close, create, delete, escalate, reopen, restore, update, wait
 ```

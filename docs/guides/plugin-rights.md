@@ -22,7 +22,7 @@ The manifest and your yes are still worth having. They hold a plugin that keeps 
 
 ## Before you begin
 
-Follow [Describe your data](./describe-your-data.md) first, and go on in its folder `help-desk`. If you also followed [Say who may do what](./who-may-do-what.md), each check below shows its warning about the role `customer` too. After [Write and run an action](./write-an-action.md), `register` stands among the actions of `customer`. If your clone is older than this page, run `git pull` in `frame`, then its install and build commands again. The files, as they are at the end, are also in [`tests/fixtures/guide-plugin/`](../../tests/fixtures/guide-plugin).
+Follow [Describe your data](./describe-your-data.md) first, and go on in its folder `help-desk`. If you also followed [Say who may do what](./who-may-do-what.md), each check below shows its warning about the role `customer`, and not the one about actions that no role allows. After [Write and run an action](./write-an-action.md), `register` stands among the actions of `customer`. If your clone is older than this page, run `git pull` in `frame`, then its install and build commands again. The files, as they are at the end, are also in [`tests/fixtures/guide-plugin/`](../../tests/fixtures/guide-plugin).
 
 ## 1. Write a plugin with data of its own
 
@@ -132,6 +132,10 @@ node check.ts
 
 ```text
 The app is locked.
+warning access.unused_action
+  No role allows these actions, so nobody can use them: ticket.close, ticket.escalate, ticket.reopen, ticket.wait.
+  Where: schema/ticket.json, actions/escalate.ts
+  Fix: give a role a grant for each, such as allow("ticket.close"), or remove it.
 customer: create, delete, restore, update
 reminder.note: create, delete, leave, restore, update
 ticket: close, create, delete, escalate, reopen, restore, update, wait
@@ -190,6 +194,10 @@ node check.ts
 ```
 
 ```text
+warning access.unused_action
+  No role allows these actions, so nobody can use them: ticket.close, ticket.escalate, ticket.reopen, ticket.wait.
+  Where: schema/ticket.json, actions/escalate.ts
+  Fix: give a role a grant for each, such as allow("ticket.close"), or remove it.
 customer: create, delete, restore, update
 reminder.note: create, delete, leave, restore, update
 ticket: close, create, delete, escalate, reopen, restore, update, wait
@@ -276,6 +284,10 @@ warning access.wide_child
   "reminder.system" can read a ticket whose requester it may not read: a record of customer.
   Where: reminder: plugin.manifest.json: runsAs.grants[0]
   Fix: check that the plugin needs this. A manifest cannot ask whether the requester is readable.
+warning access.unused_action
+  No role allows these actions, so nobody can use them: ticket.close, ticket.escalate, ticket.reopen, ticket.wait.
+  Where: schema/ticket.json, actions/escalate.ts
+  Fix: give a role a grant for each, such as allow("ticket.close"), or remove it.
 customer: create, delete, restore, update
 reminder.note: create, delete, leave, restore, update
 ticket: close, create, delete, escalate, reopen, restore, update, wait
@@ -380,6 +392,10 @@ warning access.wide_child
   "reminder.system" can read a ticket whose requester it may not read: a record of customer.
   Where: reminder: plugin.manifest.json: runsAs.grants[0]
   Fix: check that the plugin needs this. A manifest cannot ask whether the requester is readable.
+warning access.unused_action
+  No role allows these actions, so nobody can use them: ticket.close, ticket.escalate, ticket.reopen, ticket.wait.
+  Where: schema/ticket.json, actions/escalate.ts
+  Fix: give a role a grant for each, such as allow("ticket.close"), or remove it.
 customer: create, delete, restore, update
 reminder.note: create, delete, leave, restore, update
 ticket: close, create, delete, escalate, reopen, restore, update, wait
