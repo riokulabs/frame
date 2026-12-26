@@ -77,7 +77,7 @@ async function openRecord(place: PastPlace, asking: AskingPast): Promise<Opened>
   // Whoever may read the past may read the record now. So the other questions are only for one that is deleted, or a refusal.
   const record = await read(access.pastOf(bearers, collection));
   if (record !== undefined) {
-    return { reader: readerOf(collection, record) };
+    return { reader: readerOf(collection, record, besidesFor(access, asking)) };
   }
   const isThere = (await read(access.ruleOf(bearers, `${collection.name}.read`), [])) !== undefined;
   const past = isThere ? "only as it is now" : await pastOfDeleted(place, asking);
@@ -88,6 +88,30 @@ async function openRecord(place: PastPlace, asking: AskingPast): Promise<Opened>
     throw new DataError("access.denied", "You may read this record as it is now, and not what it was before.");
   }
   return openedOf(asking, past);
+}
+
+/** The right that shows it, for each thing that the history of a member has besides its fields. */
+const rightsBesides = { "core.roles": "core.role.list", "core.tokens": "core.token.list" };
+
+/**
+ * The roles and the tokens of a member are for whoever has the right to them, and for the member themselves. That is nobody
+ * who acts for them: an agent, or code with a role of its own.
+ */
+function besidesFor(
+  access: Pick<Access, "ruleOf">,
+  { collection, bearers, id }: AskingPast,
+): Readonly<Record<string, boolean>> {
+  if (collection.name !== "core.member") {
+    return {};
+  }
+  const isThemselves = bearers.length > 0 && bearers.every((one) => one.kind === "member" && one.member === id);
+  const mayList = (right: string) => {
+    const { never, sides } = access.ruleOf(bearers, right);
+    return sides.length > 0 && !never;
+  };
+  return Object.fromEntries(
+    Object.entries(rightsBesides).map(([name, right]) => [name, !(isThemselves || mayList(right))]),
+  );
 }
 
 function openedOf(
