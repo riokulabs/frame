@@ -35,6 +35,7 @@ export {
   checkHooks,
   type HookProblem,
   type JobInputs,
+  JobLost,
   jobHasRole,
   jobInputChecker,
   makeRunner,

@@ -21,6 +21,7 @@ export { restrictedIn } from "./current.ts";
 export { mostEvents } from "./events.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
+export { endJob } from "./jobs.ts";
 export { isReadable, loadedWithLinks } from "./links.ts";
 export { loadedFor } from "./loaded.ts";
 export { endOf } from "./made.ts";
@@ -77,6 +78,12 @@ export interface Emitted {
   readonly record: string;
   /** The place of the part that emitted it. */
   readonly part: number;
+}
+
+/** The token says which try of the job this is. */
+export interface JobInTry {
+  readonly id: string;
+  readonly token: string;
 }
 
 /** A job that the action enqueued. */
@@ -162,6 +169,11 @@ export interface Attempt {
   claimKey(key: RequestKey, inputHash: string): Promise<"new" | "there" | "busy">;
   saveAnswer(key: RequestKey, answer: Json): Promise<void>;
   begin(about: CommitHead): Save;
+  /**
+   * For what a job changes: from here on the job is over, if the transaction is saved. Call it before anything else. `false`: it
+   * went to another process, or is over already. Then the transaction can only end.
+   */
+  endJob(job: JobInTry): Promise<boolean>;
 }
 
 export interface RecordStore {
