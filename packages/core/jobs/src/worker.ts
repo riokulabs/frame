@@ -48,6 +48,8 @@ const [dueEveryMs, keepEveryMs] = [1_000, 15_000];
 const mostOfOneTryMs = 15 * 60_000;
 /** For jobs that wait for a release that knows their name, and for saying which names this one knows. */
 const [wakeEveryMs, noteEveryMs] = [15_000, 600_000];
+/** For failed jobs whose time is over. */
+const [removeEveryMs, mostRemoved] = [60_000, 1_000];
 const [writeEveryMs, mostWrites] = [1_000, 60]; // After that another process has the job.
 const mostInOneStep = 500;
 
@@ -95,6 +97,7 @@ export class Worker {
       this.#follow(this.#every(dueEveryMs, () => this.#lookAtTimes()));
       this.#follow(this.#every(wakeEveryMs, () => this.#wakeParked()));
       this.#follow(this.#every(noteEveryMs, () => this.#noteNames()));
+      this.#follow(this.#every(removeEveryMs, () => this.#removeFailed()));
       // Also during a stop: otherwise another process could take what still comes to its end here.
       this.#follow(
         this.#every(
@@ -255,6 +258,12 @@ export class Worker {
         onFailedTry({ name, id, try: count, code: "job.handler_missing", isLast: true });
       }
       isMore = over.length === mostInOneStep;
+    }
+  }
+
+  async #removeFailed(): Promise<void> {
+    while (!this.#isStopping && (await this.#options.store.removeFailed()) >= mostRemoved) {
+      // There may be more.
     }
   }
 

@@ -3,6 +3,7 @@ import { type Database, poolOf } from "../connect/connect.ts";
 import { type Calls, inTransaction, inWorkspace } from "../transaction/transaction.ts";
 import { type TakenBack, takeBack, wakeDue } from "./due.ts";
 import { type End, endTry, keepJobs, loseJob } from "./end.ts";
+import { removeFailed } from "./old.ts";
 import { failParked, noteNames, wakeParked } from "./parked.ts";
 import { type Table, tableOf } from "./send.ts";
 import { type HeldJob, nextWorkspace, type TakenJob, takeJobs } from "./take.ts";
@@ -50,6 +51,8 @@ export interface JobStore {
    * only after `noteNames`: if the whole app was off, nobody has said for long what it knows.
    */
   failParked(): Promise<readonly TakenBack[]>;
+  /** Jobs that failed 30 days ago are gone now, at most 1,000. Call it again until it gives fewer. */
+  removeFailed(): Promise<number>;
 }
 
 /** `now` is only for the test of an app, whose clock stands still. Several servers would each have another time. */
@@ -85,6 +88,7 @@ export function jobStoreOf(database: Database, now?: () => Date): JobStore {
     wakeParked: (names) => inAll("transaction", (table) => wakeParked(table, names)),
     noteNames: (names) => inAll("transaction", (table) => noteNames(table, names)),
     failParked: () => inAll("transaction", failParked),
+    removeFailed: () => inAll("transaction", removeFailed),
   };
 }
 

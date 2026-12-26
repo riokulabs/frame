@@ -1,4 +1,4 @@
-// Jobs that wait for another release, on both servers. A test moves the times in the rows and does not wait.
+// Jobs that wait for another release, and failed ones that go, on both servers. A test moves the times in the rows and does not wait.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { engines } from "../support/empty-database.ts";
@@ -84,5 +84,31 @@ for (const engine of engines) {
     assert.deepEqual(names, ["ticket.confirm", "ticket.new"]);
     await add(names.map((name, index) => ({ number: index + 1, ...parked, name: String(name), at: -2 * day })));
     assert.deepEqual(await store.failParked(), []);
+  });
+
+  test(`${engine}: a failed job goes 30 days after it failed, 1,000 at a time and in every company, and a locked one later`, async (t) => {
+    const { add, ask, pool, rows, store } = await prepareJobs(t, engine);
+    const failed = { state: "failed", at: -10 - 30 * day } as const;
+    const others = ["waiting", "later", "running", "parked"].map((state) => ({ ...failed, state }));
+    await add([{ ...failed, at: 10 - 30 * day }, ...others].map((row, index) => ({ number: index + 1, ...row })));
+    const left = await rows();
+    await add(
+      Array.from({ length: 1_001 }, (_, index) => ({
+        ...{ number: index + 100, ...failed },
+        workspace: index % 2 === 0 ? acme : birch,
+      })),
+    );
+    await pool.use(async ({ query }) => {
+      await query(engine === "postgres" ? "BEGIN" : "START TRANSACTION", []);
+      await query(`SELECT id FROM sys_job WHERE workspace_id = '${acme}' AND id = '${idOf(100)}' FOR UPDATE`, []);
+      assert.deepEqual([await store.removeFailed(), await store.removeFailed()], [1_000, 0]);
+      await query("ROLLBACK", []);
+    });
+    assert.equal(await store.removeFailed(), 1);
+    assert.deepEqual(await rows(), left);
+    assert.deepEqual(
+      (await ask("SELECT COUNT(*) AS count FROM sys_job")).map(({ count }) => Number(count)),
+      [5],
+    );
   });
 }
