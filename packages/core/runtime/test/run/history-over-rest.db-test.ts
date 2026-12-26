@@ -116,7 +116,14 @@ test("(S) over REST, a draft stays hidden, a wrong number says nothing, and a cl
     (await send("DELETE", `/api/v1/articles/${first}`, { as: ana, headers: { "if-match": '"1"' } })).status,
     200,
   );
-  assert.deepEqual(codeOf(await past(first)), [404, "data.not_found"]);
+  // Its past is still there for her, and the record itself is not.
+  const deleted = await past(first);
+  assert.deepEqual(
+    [deleted.status, deleted.json.entries.map(({ kind }: { kind: string }) => kind)],
+    [200, ["delete", "create"]],
+  );
+  assert.deepEqual(codeOf(await send("GET", `/api/v1/articles/${first}`, { as: ana })), [404, "data.not_found"]);
+  assert.deepEqual(codeOf(await past(first, tom)), [404, "data.not_found"]);
   assert.deepEqual(codeOf(await send("GET", `/api/v1/authors/${author}/.history`, { as: ana })), [
     404,
     "request.unknown_address",

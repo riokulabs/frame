@@ -17,6 +17,7 @@ import {
   secretCounts,
   writeJobs,
 } from "../save/save.ts";
+import { historyOf } from "./history-of.ts";
 import { missingFrom } from "./missing.ts";
 import { readFrom } from "./read-access.ts";
 
@@ -44,7 +45,7 @@ export function makeRecordStore(
   database: Database,
   options: Parameters<typeof readFrom>[1],
 ): Pick<RecordStore, "answerOf" | "attempt" | "at" | "missing"> & { readonly read: ReturnType<typeof readFrom> } {
-  const begin = savesOf(options, { remove, restore, giveOut });
+  const begin = savesOf(options, { remove, restore, giveOut, historyOf });
   const attemptOf = (session: Session): Attempt => ({
     at: atOf(session),
     begin: (head) => begin(session, head),

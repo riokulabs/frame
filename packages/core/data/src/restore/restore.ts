@@ -29,7 +29,7 @@ import { linkAgain } from "./link-again.ts";
 import { completed, type KnownFields, knownFields } from "./other-release.ts";
 import { checkChanged, clearTrash, fitted, writeBack } from "./write-back.ts";
 
-export { shownInTrash } from "./from-trash.ts";
+export { pastOfDeleted, shownInTrash } from "./from-trash.ts";
 
 /**
  * Whoever may not read the record hears the same as for an ID that nobody has, and whoever may not restore it learns nothing
