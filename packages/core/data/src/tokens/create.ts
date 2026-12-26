@@ -31,7 +31,8 @@ const hourMs = 3_600_000;
  */
 export function createToken(
   save: Save,
-  keys: Pick<TokenKeys, "forNewToken">,
+  /** `key` was read before the transaction, because it stands in another database. */
+  { keys, key }: { readonly keys: Pick<TokenKeys, "forNewToken">; readonly key: Uint8Array | undefined },
   by: Asker,
   { name, scope, days }: NewToken,
 ): Promise<MadeToken> {
@@ -54,7 +55,7 @@ export function createToken(
         `You have ${mostTokens} tokens already. Stop one that is not used.`,
       );
     }
-    const [id, secret] = [head.newId(), makeSecret(session.workspaceId, await keys.forNewToken(session))];
+    const [id, secret] = [head.newId(), makeSecret(session.workspaceId, key ?? (await keys.forNewToken(session)))];
     // Hours and not days: a day of a time zone can have 23 or 25.
     const endsAt = new Date(Date.parse(now) + days * 24 * hourMs).toISOString();
     const { build, workspaceId } = session;

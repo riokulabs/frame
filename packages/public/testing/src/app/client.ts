@@ -4,7 +4,7 @@ import type { ActionAnswer, ActionFailure, Asker, FoundRecord, Page, Question } 
 import { MemberError } from "@unpublished/control-plane";
 import { DataError } from "@unpublished/data";
 import type { OpenApp } from "@unpublished/runtime";
-import { callerFor, isAddress, type Reached, type TestCaller } from "./caller.ts";
+import { callerFor, isAddress, type Reached, type SignedOptions, type TestCaller } from "./caller.ts";
 
 export interface TestWorkspace {
   readonly id: string;
@@ -12,8 +12,8 @@ export interface TestWorkspace {
   readonly system: TestClient;
   /** A new member with these roles of the app, or with `owner`. They may do what these allow, and nothing more. */
   member(options: { readonly roles: readonly string[]; readonly name?: string }): Promise<TestMember>;
-  /** Somebody who is not signed in. */
-  readonly stranger: TestCaller;
+  /** Somebody who is not signed in, or another program that signs what it sends. */
+  readonly stranger: TestCaller<SignedOptions>;
 }
 /** `get` with an address calls it, and with a collection and an ID it reads a record. */
 export type TestMember = TestClient & TestCaller & { readonly member: string };

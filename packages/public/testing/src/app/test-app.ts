@@ -142,7 +142,12 @@ async function prepare(
       await writeMigration(folder, migrationsIn);
     }
     const environment = { ...process.env, ...settingsFor(engine) };
-    const options = { testRole: true, fakes, ...(migrationsIn && { migrationsIn }) } as const;
+    const options = {
+      testRole: true,
+      fakes,
+      routeSecret: secretMaker(),
+      ...(migrationsIn && { migrationsIn }),
+    } as const;
     const prepared = await prepareApp(folder, environment, options);
     if (!prepared.ok) {
       throw refusal(prepared.problems, prepared.warnings);
@@ -153,6 +158,16 @@ async function prepare(
       await rm(migrationsIn, { recursive: true, force: true });
     }
   }
+}
+
+/** Of this form, a secret fits every scheme. The same reference gives the same one, as in a running app. */
+function secretMaker(): (reference: string) => string {
+  const made = new Map<string, string>();
+  return (reference) => {
+    const secret = made.get(reference) ?? `whsec_${randomBytes(32).toString("base64")}`;
+    made.set(reference, secret);
+    return secret;
+  };
 }
 
 /** The error has no text of its own (RFC 30 rule 11), so this says where to look. */
