@@ -2,7 +2,14 @@
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { makeAccess, type Principal } from "@unpublished/access";
-import { allow, type CatalogAction, defineRole, type RuleFunction, related } from "@unpublished/contracts";
+import {
+  allow,
+  type CatalogAction,
+  defineRole,
+  type Collection as Records,
+  type RuleFunction,
+  related,
+} from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
 import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { remove } from "../../../src/delete/delete.ts";
@@ -143,8 +150,9 @@ export async function memberDesk(t: TestContext) {
       }),
     get: (id: string, bearers = by("agent")) =>
       inAction("ticket.greet", (save) => partOf(save, bearers, "ticket.greet")("ticket").get(id)),
-    /** What code gets that asks for the members themselves. */
-    members: () => inAction("ticket.greet", async (save) => partOf(save, by("agent"), "ticket.greet")("core.member")),
+    /** What code does with the members themselves. */
+    withMembers: (work: (members: Records) => Promise<void>) =>
+      inAction("ticket.greet", (save) => work(partOf(save, by("agent"), "ticket.greet")("core.member"))),
     load: (named: readonly NamedRecord[], name = "ticket.greet") => inAction(name, (save) => save.load(named)),
     missing: (named: readonly NamedRecord[]) => makeRecordStore(database, options).missing(acme, named),
     find: async (question: object, bearers = by("agent")) => {

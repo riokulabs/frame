@@ -84,7 +84,13 @@ async function desk(t: TestContext, more: object = {}, joinedDaysAgo = 0) {
   await join(anaId, { name: "Ana", roles: ["marked-first"] });
   await join(theirs, { name: "Zoe", roles: [] }, birch);
   const look = (who: readonly Principal[], options = {}, id = anaId) =>
-    store.history(acme, async () => who, { collection: "core.member", id }, options);
+    store
+      .read(
+        acme,
+        async () => who,
+        undefined,
+      )("core.member")
+      .history(id, options);
   return { join, change, look };
 }
 const shown = ({ entries }: HistoryPage) =>

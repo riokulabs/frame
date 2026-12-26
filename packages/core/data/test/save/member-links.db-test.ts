@@ -193,7 +193,20 @@ test(`${engine}: (S) rule 53: an action can name a member, and one who is hidden
   }
 });
 
-test(`${engine}: rule 42: code cannot make or change a member`, async (t) => {
-  const { members } = await memberDesk(t);
-  await assert.rejects(members(), TypeError);
+test(`${engine}: (S) code reads a member, and nothing in what it gets can change one`, async (t) => {
+  const { withMembers, everything } = await memberDesk(t);
+  const before = await everything();
+  // Whatever stands there: a method that comes later is one that only reads, or has to be refused too.
+  const reading = ["get", "find", "each", "findOne", "exists", "count", "sum", "history"];
+  const refused = { name: "TypeError", message: "Only the actions of the core change core.member." };
+  await withMembers(async (all) => {
+    assert.equal((await all.get(tom)).name, "Tom");
+    const others = Object.entries(all).filter(([name]) => !reading.includes(name));
+    assert.deepEqual(others.map(([name]) => name).sort(), ["add", "create", "delete", "update"]);
+    for (const [name, change] of others) {
+      await assert.rejects(change(tom, { name: "Mallory" }), refused, name);
+    }
+    await assert.rejects(all.get(tom, { lock: true }), refused);
+  });
+  assert.deepEqual(await everything(), before);
 });

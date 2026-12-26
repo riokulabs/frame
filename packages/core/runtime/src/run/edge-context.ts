@@ -151,7 +151,8 @@ function contextFor(
     },
     async history(collection, id, options): Promise<HistoryPage> {
       await clock.ready();
-      return reached(reading.store.history(workspaceId, reading.bearersOf(asker), { collection, id }, options));
+      const read = reading.store.read(workspaceId, reading.bearersOf(asker), asker);
+      return reached(read(collection).history(id, options));
     },
   };
 }

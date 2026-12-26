@@ -1,15 +1,9 @@
-// What a hook reads before the transaction (RFC 24 rule 54).
+// What code reads outside of a change: a route, a job, or a hook before the transaction. Members too.
 import type { Asker, Principal } from "@unpublished/access";
-import {
-  eachOf,
-  type HistoryOptions,
-  type HistoryPage,
-  type ReadAccess,
-  type ReadCollection,
-} from "@unpublished/contracts";
+import { eachOf, type ReadAccess, type ReadCollection } from "@unpublished/contracts";
 import type { Database, Session } from "@unpublished/database";
 import { type BearersIn, findingIn } from "../find/find.ts";
-import { collectionIn, getWith, readableIn, type savesOf } from "../save/save.ts";
+import { getWith, readableIn, type savesOf } from "../save/save.ts";
 import { historyOf } from "./history-of.ts";
 
 type Options = Parameters<typeof savesOf>[0] & {
@@ -28,7 +22,7 @@ export const readFrom =
   (database: Database, options: Options) =>
   (workspaceId: string, readers: readonly Principal[] | BearersIn, asker: Asker | undefined): ReadAccess =>
   (name) => {
-    const { name: from } = collectionIn(options.model, name);
+    const { name: from } = readableIn(options.model, name);
     const inSession: InSession = (work) => database.read(workspaceId, work);
     if (typeof readers !== "function") {
       return reading({ ...options, workspaceId, asker, from, bearers: readers, inSession });
@@ -56,25 +50,9 @@ export const readFrom =
     };
   };
 
-/** For whoever asks from outside, also about a member, whom code cannot read yet. */
-export const historyFrom =
-  (database: Database, options: Options) =>
-  (
-    workspaceId: string,
-    readers: BearersIn,
-    { collection, id }: { readonly collection: string; readonly id: string },
-    asked?: HistoryOptions,
-  ): Promise<HistoryPage> =>
-    database.read(workspaceId, async (session) => {
-      const now = (options.now?.() ?? new Date()).toISOString();
-      const bearers = await readers(session);
-      const asking = { collection: readableIn(options.model, collection), bearers, id, now };
-      return historyOf({ ...options, session }, asking, asked);
-    });
-
 function reading(options: Reading): ReadCollection {
   const { model, from, bearers, inSession, now } = options;
-  const collection = collectionIn(model, from);
+  const collection = readableIn(model, from);
   const at = () => (now?.() ?? new Date()).toISOString();
   return {
     ...findingIn({ ...options, now: at() }),

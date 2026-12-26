@@ -152,7 +152,7 @@ test("a ctx that was kept is closed once the code has ended (rule 31)", async ()
     for (const name of ["note", "no such name"]) {
       let note: Collection | undefined;
       await late(() => {
-        note = ctx.data[name as CollectionName];
+        note = ctx.data[name as CollectionName] as Collection;
       });
       await late(() =>
         settles(note?.create({ title: "late" }) ?? assert.fail()).then((ends) => assert.equal(ends, false)),
