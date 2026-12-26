@@ -13,7 +13,7 @@ Decisions used: BEH-02, BEH-03, BEH-20, FND-12, FND-20, AUT-01, TEN-01 (Agreed);
 ```ts
 // jobs/receipt.ts
 export const sendReceipt = job("invoice.sendReceipt", {
-  input: { invoice: id("invoice") },
+  input: { invoice: id("invoice", { required: true }) },
   runsAs: "mailer",
   async run({ input, data, use, job }) {
     const { email, number } = await data.invoice.get(input.invoice);
@@ -171,7 +171,7 @@ Calculated with these two limits, without a database:
 | 6   | `atOnce`                                                                                | 1                           |
 | 7   | `around` for jobs, `replace` and `remove`, the command `jobs`                           | 1, RFC 60, 1                |
 
-After slice 4, the receipts and reminders of the example product run.
+After slice 4, the receipts and reminders of the example product run. [RFC 43](./0043-jobs.md) says for the engine which of its rules each slice brings, and what holds until then.
 
 **Tried:** the types of the four functions with TypeScript 7, what RFC 43 lists, and this, on a busy computer with 2 processors for each database:
 

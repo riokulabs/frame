@@ -121,6 +121,8 @@ export const worker = defineRole("worker", {
 24. The warning `access.wide_child` comes for a role of the app, a collection and a required relation of it to another collection than `core.member` when a grant of the role reads the collection, and
     - this grant does not say `isReadable()` of that relation by itself or as a part of an `and`, and
     - the role reads the parent not at all or only under a condition, or a restriction for reading the parent exists.
+
+    A grant whose `fields` name fields, and not this relation, gives no warning. Who reads by it does not see that there is a parent, and its author has chosen the fields one by one.
 25. The warning `access.cannot_create` comes for a role and a collection when it may create there, and a required field without a default is in the `fields` of none of its grants for that.
 26. A warning names the roles and collections, and stops nothing.
 
@@ -168,7 +170,7 @@ export const worker = defineRole("worker", {
 44. An empty list gives `access.invalid_rule`, and so does a right that stands twice in one list. An entry that is no right is named by its place, such as `grants[1].right[2]`. The same text at the same place is told once, however many rights it is about. So `&&` in a function is one mistake, and so is a misspelled field for three rights of one collection.
 45. A list says each right by its name. There is no sign for "all" or for "all of a collection" in it either (rule 3): a right that a later release or a plugin brings would come to a role without anybody having decided it.
 46. The grants of a manifest name one right each, as before (rule 18). They are plain data for whoever decides about a plugin, who compares them one by one with `mayUse`.
-47. **What `allow` and `defineRole` are given counts as it is at the moment of the call.** They copy the list of rights, the object with `where`, `check` and `fields`, the lists under `fields` and `except`, and the list `grants`. Whoever changes one of these afterwards changes nothing in a grant or a role that is there already. Otherwise a right that is added to a shared list for a later grant would also come to an earlier one, perhaps without its condition, and no check could see it. What is no list and no plain object is kept as it is, and refused as before. The copy runs no getter, and does not repair or hide a mistake.
+47. **What `allow`, `defineRole`, `defineRestriction` and `defineAttribute` are given counts as it is at the moment of the call.** They copy the list of rights, the object with `where`, `check` and `fields`, the lists under `fields` and `except`, and the list `grants`. Whoever changes one of these afterwards changes nothing in a grant or a role that is there already. Otherwise a right that is added to a shared list for a later grant would also come to an earlier one, perhaps without its condition, and no check could see it. What is no list and no plain object is kept as it is, and refused as before. The copy runs no getter, and does not repair or hide a mistake.
 
 ## Tables and types
 
@@ -353,3 +355,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-24, by RFC 59, rule 1: every folder with code takes every kind. A plugin that makes a role, a restriction or an attribute stops the start, because only the app says who may do what.
 - 2026-12-26, rules 10 and 41 to 47: one grant for several rights, and what is given counts as it is at the call. The first example product had to write the same condition three times.
 - 2026-12-26, rule 38: transitions count too, which roles count, and that only actions of the app are named.
+- 2026-12-26, rules 24 and 47: no warning for a grant that names its fields and leaves the relation out, and all four functions copy what they are given.
