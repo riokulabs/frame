@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { takeBack, wakeDue } from "../../src/jobs/due.ts";
 import { endTry, keepJobs } from "../../src/jobs/end.ts";
+import { removeFailed } from "../../src/jobs/old.ts";
+import { failParked, wakeParked } from "../../src/jobs/parked.ts";
 import { tableOf } from "../../src/jobs/send.ts";
 import { nextWorkspace, takeJobs } from "../../src/jobs/take.ts";
 import { engines } from "../support/empty-database.ts";
@@ -138,11 +140,14 @@ for (const engine of engines) {
       await takeBack(table);
       await keepJobs(table, [job, { ...job, token: acme }]);
       await endTry(table, job, { state: "done" });
+      await wakeParked(table, ["ticket.confirm"]);
+      await failParked(table);
+      await removeFailed(table);
     });
     const names = (kind: string) =>
       used.filter(([text]) => text?.startsWith(kind)).map(([, key, all]) => `${key} ${all}`);
     const [byWorkspace, byTime] = ["sys_ix_sys_job_a83f449941 some", "sys_ix_sys_job_10bc115a05 some"];
-    assert.deepEqual(names("SELECT"), [byWorkspace, byWorkspace, byTime, byTime, "PRIMARY some"]);
+    assert.deepEqual(names("SELECT"), [byWorkspace, byWorkspace, byTime, byTime, "PRIMARY some", ...Array(3).fill(byTime)]);
     assert.deepEqual(names("UPDATE"), Array(5).fill("PRIMARY some"));
     assert.deepEqual(names("DELETE"), ["PRIMARY some"]);
   });
