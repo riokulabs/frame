@@ -1,4 +1,5 @@
-// Two processes of an app give out the same three tents at once. Afterwards, every pair of bookings is compared the slow way.
+// Two processes of an app give out the same tents at once: first all ask for one free tent at the same moment, twenty times, and
+// then each does what it likes with three of them. Afterwards, every pair of bookings is compared the slow way.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
@@ -16,16 +17,27 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
   timeout: 50_000,
 }, async (t) => {
   const { database, tables, options } = await databaseFor(t, model);
-  const tents = [1, 2, 3].map(idOf);
+  const all = Array.from({ length: 23 }, (_, index) => idOf(index + 1));
+  const [tents, free] = [all.slice(0, 3), all.slice(3)];
   const desk = deskOn({ database, tables, from: 100 });
   await desk.sort(async ({ data }) => {
-    for (const id of tents) {
+    for (const id of all) {
       await data("tent").create({ id });
     }
   });
   const { password, keyOf: _, ...others } = options;
+  // Both begin their rounds by this clock.
+  const begin = Date.now() + 1_500;
   const run = async (seed: number) => {
-    const TEST_OPTIONS = JSON.stringify({ ...others, password: password?.reveal(), seed, tents, count: 60 });
+    const TEST_OPTIONS = JSON.stringify({
+      ...others,
+      password: password?.reveal(),
+      seed,
+      tents,
+      free,
+      begin,
+      count: 60,
+    });
     const program = join(import.meta.dirname, "support/booking-process.ts");
     const { stdout } = await promisify(execFile)(process.execPath, [program], {
       env: { TEST_OPTIONS, TEST_DATABASE },
@@ -79,6 +91,6 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
   );
   const heard = (word: string) => (first.heard[word] ?? 0) + (second.heard[word] ?? 0);
   assert.ok(heard("saved") > 100 && heard("taken") > 50, "too few of one answer to show anything");
-  const all = Object.values({ ...first.heard }).reduce((sum, one) => sum + one, 0) * 2;
-  assert.ok(all - heard("saved") - heard("taken") <= 10, "more than a few heard that too much is going on");
+  const asked = [first, second].flatMap((one) => Object.values(one.heard)).reduce((sum, one) => sum + one, 0);
+  assert.ok(asked - heard("saved") - heard("taken") <= 10, "more than a few heard that too much is going on");
 });

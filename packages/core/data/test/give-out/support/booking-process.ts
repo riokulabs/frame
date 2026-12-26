@@ -1,10 +1,11 @@
 // A process of its own that books, moves, cancels, deletes and restores, several at once. At its end it says how its own
 // bookings have to stand by what it has heard, and how often it heard what.
+import { setTimeout as pause } from "node:timers/promises";
 import { type DatabaseOptions, keyOf, openDatabase, tablesOf } from "@unpublished/database";
 import { idOf } from "../../save/support/desk.ts";
 import { deskOn, hours, model, refusalOf, type Time } from "./bookings.ts";
 
-const { password, seed, tents, count, ...rest } = JSON.parse(process.env.TEST_OPTIONS ?? "");
+const { password, seed, tents, free, count, begin, ...rest } = JSON.parse(process.env.TEST_OPTIONS ?? "");
 const lanes = 6;
 const options: DatabaseOptions = { ...rest, max: lanes, password: { reveal: () => password } };
 const built = tablesOf(options.engine, model);
@@ -79,6 +80,28 @@ async function work(lane: number): Promise<void> {
       ? ask(desk.remove("booking", id), { [id]: { ...now, is: "deleted" } })
       : ask(desk.change(id, { tent: other, period }), { [id]: { tent: other, period, is: "open" } });
   };
+  /** All lanes of both processes ask for one free tent at the same moment, each in one of three ways. */
+  const askTogether = async (other: string, at: number) => {
+    const [id, period] = [newId(), hours(0, 2)];
+    const wanted = { [id]: { tent: other, period, is: "open" } } as const;
+    const way = lane % 3;
+    if (way > 0) {
+      const own = hours(10 + (seed * lanes + lane) * 3, 11 + (seed * lanes + lane) * 3);
+      await ask(desk.book(id, other, own), { [id]: { tent: other, period: own, is: "open" } });
+    }
+    if (way === 2) {
+      await ask(desk.move(id, "cancel"), {});
+      await ask(desk.change(id, { period }), { [id]: { tent: other, period, is: "off" } });
+    }
+    await pause(at - Date.now());
+    const work = [() => desk.book(id, other, period), () => desk.change(id, { period }), () => desk.move(id, "reopen")][
+      way
+    ];
+    await ask(work?.() ?? Promise.resolve(), wanted);
+  };
+  for (const [round, other] of free.entries()) {
+    await askTogether(other, begin + round * 150);
+  }
   for (let turn = 0; turn < count; turn += 1) {
     const id = own[next(Math.max(own.length, 1))] ?? "";
     const now = kept[id];
