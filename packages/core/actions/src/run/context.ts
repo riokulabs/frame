@@ -150,7 +150,7 @@ export function readingContextFor({ id, rounds, read, collections, services, set
         () => read(name),
         (method, work) => watch.call(called(method), work),
       ),
-      ...{ create: no("create"), update: no("update"), add: no("add") },
+      ...{ create: no("create"), update: no("update"), delete: no("delete"), add: no("add") },
     });
   };
   const records = byName((name) => {
@@ -352,6 +352,12 @@ function collectionOf(
         const values = { ...given };
         mayChange(values);
         return own().update(id, values, seen);
+      }),
+    delete: (id, seen) =>
+      call("delete", async () => {
+        isChangeable();
+        needs(action, "writes", [name]);
+        return own().delete(id, seen);
       }),
     add: (id, given, seen) =>
       call("add", async () => {

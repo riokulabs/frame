@@ -29,6 +29,8 @@ export interface InCode extends Place {
   /** Those of the app, so that a mark is good on each server and after a new start. */
   readonly markKeys?: readonly MarkKey[] | undefined;
   readonly now: string;
+  /** Hears of each record that the code gets, also of those that its relations bring along. */
+  readonly saw?: ((id: string, version: number) => void) | undefined;
   /** Runs one question in the transaction of the code, or in one of its own. */
   readonly inSession: <T>(work: (session: Session) => Promise<T>) => Promise<T>;
 }
@@ -41,6 +43,7 @@ export function findingIn({
   workspaceId,
   markKeys = [],
   now,
+  saw = () => {},
   inSession,
   ...place
 }: InCode): Finding {
@@ -60,13 +63,12 @@ export function findingIn({
     };
     const keys = markKeys.length > 0 ? markKeys : await keysOfProcess();
     const page = await markedPage(keys, about, (mark) => inSession((session) => list(session, mark)));
-    return { ...page, records: page.records.map((record) => forCode(record, asked.include)) };
+    return { ...page, records: page.records.map((record) => forCode(record, asked.include, saw)) };
   };
   const first = async (values: RecordValues, certain: boolean, more: object = {}) => {
     const question = { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, ...more };
     const { asked, list } = prepared(question, certain);
-    const [record] = (await inSession(list)).records;
-    return record && forCode(record, asked.include);
+    return { record: (await inSession(list)).records[0], include: asked.include };
   };
   const find: Finding["find"] = async (question, options) => {
     if (entriesOf(question) === undefined) {
@@ -81,8 +83,11 @@ export function findingIn({
   return {
     find,
     each: eachOf(find),
-    findOne: async (values, options) => first(values, isCertain(options)),
-    exists: async (values) => (await first(values, true, { select: [] })) !== undefined,
+    async findOne(values, options) {
+      const { record, include } = await first(values, isCertain(options));
+      return record && forCode(record, include, saw);
+    },
+    exists: async (values) => (await first(values, true, { select: [] })).record !== undefined,
     async count(...which) {
       const where = whereIn(which);
       return inSession(prepared(where === undefined ? {} : { where }, isCertain(which[1])).count);
@@ -174,11 +179,12 @@ function noneUndefined(given: unknown): void {
 }
 
 /** One record, and those that its relations brought along: each hides its fields from code that reads them by name. */
-function forCode(record: FoundRecord, include: ReadQuestion["include"]): FoundRecord {
+function forCode(record: FoundRecord, include: ReadQuestion["include"], saw: NonNullable<InCode["saw"]>): FoundRecord {
+  saw(record.id, Number(record.version));
   const own = { ...record };
   for (const { name, question } of include) {
     const value = record[name];
-    const each = (one: FoundRecord) => forCode(one, question.include);
+    const each = (one: FoundRecord) => forCode(one, question.include, saw);
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
       const brought = value as FoundRecord | Pick<Page, "records" | "more"> | Unavailable;
       // A list has no ID, and neither has one that is unavailable.

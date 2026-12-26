@@ -90,6 +90,7 @@ export const onlyFails = {
   count: notHere,
   sum: notHere,
   create: notHere,
+  delete: notHere,
   add: notHere,
 };
 
@@ -201,6 +202,9 @@ function saveIn(
         ...finding(bearers, name),
         add: notHere,
         update: (id, values, seen) => change({ collection: name, id, values, seen }),
+        delete: async (id, seen) => {
+          await change({ collection: name, id, values: {}, seen });
+        },
         get: (id, { select } = {}) => get(bearers, { collection: name, id }, select),
         create: async (values) => {
           const { id, version } = await create(values);

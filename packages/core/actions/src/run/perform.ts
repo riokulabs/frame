@@ -173,7 +173,7 @@ export async function perform(
   }
 }
 
-/** What an action of the model does (rule 49). Deleting and restoring never get here. */
+/** What an action of the model does (rule 49). Restoring never gets here. */
 async function ofModel(
   { model }: World,
   { action, values, seen }: Pick<Call, "action" | "values" | "seen">,
@@ -186,6 +186,10 @@ async function ofModel(
   const { [action.target]: target, ...given } = values;
   const id = String(target);
   const collection = String(action.input[action.target]?.settings.collection);
+  if (action.source === "collection" && action.deletes.length > 0) {
+    await collectionOf(collection).delete(id, seen);
+    return { id };
+  }
   if (action.source === "collection") {
     const { version } = await collectionOf(collection).update(id, given, seen);
     return { id, version };

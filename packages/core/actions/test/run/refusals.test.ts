@@ -49,11 +49,9 @@ test("only an own entry of the catalog is an action, in exactly this form", asyn
     for (const name of ["__proto__", "constructor", "toString", "Note.create", "note.create ", ""]) {
       assert.deepEqual(await app.run(name, good), unknown, name);
     }
-    // They come with the RFC on deleting (rule 49).
-    for (const name of ["note.delete", "note.restore"]) {
-      assert.ok(app.actions.catalog.some((action) => action.name === name));
-      assert.deepEqual(await app.run(name, {}), unknown, name);
-    }
+    // Nobody can restore a record yet.
+    assert.ok(app.actions.catalog.some(({ name }) => name === "note.restore"));
+    assert.deepEqual(await app.run("note.restore", {}), unknown);
   });
 });
 

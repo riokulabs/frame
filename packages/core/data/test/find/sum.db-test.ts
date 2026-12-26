@@ -6,6 +6,7 @@ import { all, allow, Decimal, empty, lt, type RuleFunction, related } from "@unp
 import { makeRecordStore } from "@unpublished/data";
 import { stored } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
+import { remove } from "../../src/delete/delete.ts";
 import { savesOf } from "../../src/save/save.ts";
 import { engine } from "../support/database.ts";
 import {
@@ -292,7 +293,7 @@ test(`${engine}: (S) each company gets its own sum, and an action also what it h
     await save(session, rowsOf([{ pieces: 30 }], 50), "sale");
     const head = { id: idOf(900), now: "2026-12-23T10:00:00.000Z", newId: () => idOf(901), action: "sale.look" };
     const by = { kind: "member", member: ana } as const;
-    const saving = savesOf(options)(session, { ...head, cause: "request", caller: "member:1" });
+    const saving = savesOf(options, remove)(session, { ...head, cause: "request", caller: "member:1" });
     const dataFor = (...bearers: Principal[]) => saving.part({ name: "sale.look", by }, bearers).data("sale");
     assert.equal(await dataFor(member("everything")).sum("pieces"), "37");
     // In the code of a plugin, both have to be allowed: the person, and the role of the plugin.

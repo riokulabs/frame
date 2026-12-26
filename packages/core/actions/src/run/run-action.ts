@@ -7,6 +7,7 @@ import {
   type ActionAnswer,
   type ActionFailure,
   cutFor,
+  deletedTarget,
   failure,
   failureOfDatabase,
   notAvailable,
@@ -305,7 +306,7 @@ function tries(
   const nextTry = rememberHooks();
   const caller = callerOf(request);
   const member = "member" in asker ? { member: asker.member } : {};
-  const oneTry = async (attempt: Attempt, look: () => Promise<ActionFailure | undefined>): Promise<Done> => {
+  const oneTry = async (attempt: Attempt, look: () => Promise<ActionFailure | undefined>) => {
     let next = 0;
     const newId = (): string => {
       const own = ids[next] ?? makeId();
@@ -356,19 +357,21 @@ function tries(
     // Always with the rights of who asks: the role of `runsAs` may know more.
     const sight = sightOf(save, about, asking);
     const cut = await cutFor(action, { given: values, output }, sight);
-    return { ok: true, ...cut, repeated: part.repeated };
+    const answer: Done = { ok: true, ...cut, repeated: part.repeated };
+    return { answer, isTargetDeleted: deletedTarget(action, values, sight) !== undefined };
   };
   return async (attempt, look) => {
     if (repeat === undefined) {
-      return oneTry(attempt, look);
+      return (await oneTry(attempt, look)).answer;
     }
     // Before anything else, so whoever sent the same waits here.
     const claimed = await attempt.claimKey(repeat.key, repeat.inputHash);
     if (claimed !== "new") {
       return claimed;
     }
-    const answer = await oneTry(attempt, look);
-    await attempt.saveAnswer(repeat.key, keptOf(action, answer, ofRoute !== undefined));
+    const { answer, isTargetDeleted } = await oneTry(attempt, look);
+    const more = { isOfRoute: ofRoute !== undefined, isTargetDeleted };
+    await attempt.saveAnswer(repeat.key, keptOf(action, answer, more));
     return answer;
   };
 }

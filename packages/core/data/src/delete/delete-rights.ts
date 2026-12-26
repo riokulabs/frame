@@ -1,0 +1,115 @@
+// What whoever deletes a record needs besides the right to delete it. None of this depends on
+// whether something points to the record, so the answer tells nobody that there is something.
+import type { Principal } from "@unpublished/access";
+import { whereOf } from "@unpublished/database";
+import { type Collection, type Model, nameIn } from "@unpublished/schema";
+import { DataError } from "../error.ts";
+import { type About, type Removing, tableIn } from "../save/save.ts";
+import { relationsTo, type Taken } from "./reach.ts";
+
+interface Rights extends Pick<Removing, "model" | "access"> {
+  readonly bearers: readonly Principal[];
+  /** The author of the running action wrote this collection or this field under `writes`. */
+  readonly isNamed: (name: string) => boolean;
+}
+
+export function checkReach(
+  { model, access, catalog }: Pick<Removing, "model" | "access" | "catalog">,
+  { collection, part, bearers }: Omit<About, "move">,
+): void {
+  const running = catalog.find(({ name }) => name === part.name);
+  // The action of the model has its own collection there, and nobody wrote that: it says nothing about the other records.
+  const writes = running?.source === "code" ? running.writes : [];
+  const rights = { model, access, bearers, isNamed: (name: string) => writes.includes(name) };
+  const along = cascadeFrom(model, collection);
+  for (const one of along) {
+    checkAlong(rights, one);
+  }
+  for (const one of along) {
+    checkUsed(rights, one);
+  }
+  for (const one of new Set([collection, ...along])) {
+    checkEmptied(rights, one);
+  }
+}
+
+/** Nobody has a grant to delete what is only added, and the records of a plugin are those of its author to protect. */
+function checkAlong({ access, bearers, isNamed }: Rights, { name, mode, owner }: Collection): void {
+  const isAsked = mode !== "append-only" && owner === "app" && !isNamed(name);
+  if (isAsked && access.ruleOf(bearers, `${name}.delete`).never) {
+    throw denied(`This can delete records of ${name} too, and you may not delete these.`);
+  }
+}
+
+/** A hold that goes along with its case could have kept a contract closed. */
+function checkUsed({ access, bearers, isNamed }: Rights, collection: Collection): void {
+  const { name, fields } = collection;
+  const isUsed = fields.some((field) => access.uses({ collection, field }, "from the other side"));
+  const mayAll = () => access.wholly(bearers, `${name}.read`) && access.wholly(bearers, `${name}.delete`);
+  if (isUsed && !isNamed(name) && !mayAll()) {
+    throw denied(`Rights depend on the records of ${name}. This needs the right to read and to delete all of them.`);
+  }
+}
+
+/** An empty link can open a record, or close it. */
+function checkEmptied({ model, access, bearers, isNamed }: Rights, to: Collection): void {
+  for (const { from, field } of relationsTo(model, to)) {
+    const name = `${from.name}.${nameIn(from, field)}`;
+    const isUsed = field.onDelete === "unlink" && access.uses({ collection: from, field });
+    const mayAll = () =>
+      access.wholly(bearers, `${from.name}.read`) && access.wholly(bearers, `${from.name}.update`, field);
+    if (isUsed && !isNamed(from.name) && !isNamed(name) && !mayAll()) {
+      throw denied(
+        `Rights depend on ${name}. This needs the right to read all of ${from.name} and to change this field.`,
+      );
+    }
+  }
+}
+
+const denied = (message: string) => new DataError("access.denied", message);
+
+/** Every collection that a deletion can reach by `cascade`, and itself only if a relation leads back to it. */
+function cascadeFrom(model: Model, collection: Collection): ReadonlySet<Collection> {
+  const reached = new Set<Collection>();
+  const open = [collection];
+  for (let next = open.pop(); next !== undefined; next = open.pop()) {
+    for (const { from, field } of relationsTo(model, next)) {
+      if (field.onDelete === "cascade" && !reached.has(from)) {
+        reached.add(from);
+        open.push(from);
+      }
+    }
+  }
+  return reached;
+}
+
+/** One statement for each restriction on deleting, and not for each record. */
+export async function checkRestrictions(
+  { access, tables, session }: Removing,
+  bearers: readonly Principal[],
+  along: readonly Taken[],
+): Promise<void> {
+  for (const [collection, records] of Map.groupBy(along, (one) => one.collection)) {
+    const { must, params } = access.ruleOf(bearers, `${collection.name}.delete`);
+    const table = tableIn(tables, collection);
+    const at = { tables, collection: table.collection, name: "t" };
+    for (const { must: condition, message } of must) {
+      const fitting = await session.rows(
+        session.build
+          .selectFrom(`${table.name} as t`)
+          .select("t.id")
+          .where("t.workspace_id", "=", session.workspaceId)
+          .where(
+            "t.id",
+            "in",
+            records.map(({ id }) => id),
+          )
+          .where(whereOf(at, condition, params)),
+        { id: "id" },
+      );
+      if (fitting.length < records.length) {
+        throw new DataError("access.restricted", `A record of ${collection.name} would be deleted too. ${message}`);
+      }
+    }
+  }
+}

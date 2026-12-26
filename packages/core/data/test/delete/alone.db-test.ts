@@ -1,4 +1,4 @@
-// RFC 25 rules 4, 7, 9, 16 and 19: a record that nothing points to goes into the trash, whole. No code can do it yet.
+// RFC 25 rules 4, 7, 9, 16 and 19: a record that nothing points to goes into the trash, whole.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
@@ -54,10 +54,10 @@ async function deletingDesk(t: TestContext, first: object = {}, newer: Model = m
       const own = { ...place, head, history, finals, seen: sights, locks: sights.noting(locksOf(place)) };
       const part = { name, place: 0, asked: true };
       const about = { collection: collectionIn(model, collection), part, bearers: [member(role)], id };
-      const version = await remove(own, about, seen);
+      const { gone } = await remove(own, about, seen);
       await finals.check();
       await writeHistory(session, head, [{ name, by: ana, asked: true }], history.runs());
-      return version;
+      return gone.find((one) => one.id === id)?.system["version"];
     });
   };
   const add = (values: object, name = "ticket", role = "writer") =>
@@ -255,12 +255,4 @@ test(`${engine}: of two deletions at the same moment, one succeeds and one finds
   assert.equal(failed.length, 1);
   assert.ok(failed[0] instanceof DataError && notFound(failed[0]));
   assert.equal((await rowsOf("sys_trash")).length, 1);
-});
-
-test(`${engine}: (S) until its rights are tested, no code has a way to delete`, async (t) => {
-  const { act } = await deletingDesk(t);
-  await act({}, async ({ data, save }) => {
-    assert.ok(!("delete" in data("ticket")));
-    assert.ok(!("delete" in save.part({ name: "ticket.delete", by: ana, asked: true }, [member("deleter")])));
-  });
 });

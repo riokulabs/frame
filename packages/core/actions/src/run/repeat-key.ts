@@ -53,18 +53,21 @@ interface Kept {
   readonly hidden: boolean;
   /** The answer had a secret or was too large, or a route said that it is not to be kept. */
   readonly isShownOnce: boolean;
+  /** The action deleted its own target. Absent in what an older release saved. */
+  readonly isTargetDeleted?: boolean;
 }
 
 export function keptOf(
   action: CatalogAction,
   { output, hidden }: Pick<Extract<ActionAnswer, { readonly ok: true }>, "output" | "hidden">,
-  isOfRoute: boolean,
+  { isOfRoute, isTargetDeleted }: { readonly isOfRoute: boolean; readonly isTargetDeleted: boolean },
 ): Json {
   const { answer, secret } = output;
   const isShownOnce = isOfRoute
     ? typeof answer !== "string" || Buffer.byteLength(answer) > largestKept
     : isOfToken(action) && secret !== undefined;
-  return { output: isShownOnce ? {} : output, hidden, isShownOnce } as unknown as Json;
+  const kept: Kept = { output: (isShownOnce ? {} : output) as Kept["output"], hidden, isShownOnce };
+  return { ...kept, ...(isTargetDeleted && { isTargetDeleted }) };
 }
 
 /** Finds the answer to an earlier request with the same key, and `waiting` also for one that is still running. */
@@ -98,14 +101,15 @@ export const savedAnswer =
 async function shownAgain(
   data: Pick<Beforehand, "missing" | "read">,
   { request: { workspaceId, asker }, action, asking, values, isOfRoute }: AskedAgain,
-  { output, hidden, isShownOnce }: Kept,
+  { output, hidden, isShownOnce, isTargetDeleted }: Kept,
 ): Promise<ActionAnswer> {
   // Nobody knows what in the answer of a route is of which record. So it is shown as a whole, or not at all.
   const named = isOfRoute ? readBy(namesIn(action, values), action, asking) : [];
   if (isShownOnce || (named.length > 0 && (await data.missing(workspaceId, named)).length > 0)) {
     return failure("request.replay_unavailable");
   }
-  const sight = { changes: [], read: data.read(workspaceId, asking, asker), isSaved: true };
+  const deleted = isTargetDeleted && action.target !== undefined ? values[action.target] : undefined;
+  const sight = { changes: [], read: data.read(workspaceId, asking, asker), isSaved: true, deleted };
   const cut = await cutFor(action, { given: values, output }, sight);
   return { ok: true, output: cut.output, hidden: hidden || cut.hidden, repeated: true };
 }
