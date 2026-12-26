@@ -5,6 +5,7 @@ export { type AddedMember, writeAddedMember } from "./history/history.ts";
 export {
   type ChangeRole,
   changeRoleWith,
+  type GivenRoles,
   giveMissingRoles,
   type ListRoles,
   listRolesWith,

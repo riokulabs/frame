@@ -1,6 +1,7 @@
 // In which workspace a new member goes, from the list of all.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { commands } from "../src/commands/commands.ts";
 import { workspaceIn } from "../src/commands/member.ts";
 
 test("(S) for a workspace on another server, the command gives no ID, so nobody is added in the wrong place", () => {
@@ -22,4 +23,11 @@ test("(S) for a workspace on another server, the command gives no ID, so nobody 
     const found = workspaceIn([], undefined, workspaces);
     assert.match(("problem" in found && found.problem.fix) || "", command);
   }
+});
+
+test("(S) RFC 26 rule 38: no command acts for a member yet, and the first one needs a row that production refuses it", () => {
+  assert.deepEqual(
+    commands.filter(({ options }) => "as" in options).map(({ name }) => name),
+    [],
+  );
 });

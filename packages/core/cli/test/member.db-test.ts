@@ -203,13 +203,13 @@ const signIn = (setting: string) =>
   failed(
     3,
     `error cli.sign_in_required
-  This database counts as production. There, only somebody who is signed in may add a member, and the command line cannot sign anybody in yet.
+  This database counts as production. There, a member is always a person who can sign in.
   Where: settings["core"]["${setting}"]
-  Fix: use a database for development. Its host, port and name, and APP__CORE__ENVIRONMENT=development, have to stand in one place, such as the file .env of the app.
+  Fix: add "--address=" with the address of the person. For trying out what a role may do, use a database for development.
 `,
   );
 
-test("(S) RFC 38 rule 25: in production it is refused, whatever the workspace and the role are, and nothing is written", async (t) => {
+test("(S) RFC 38 rule 27: in production it is refused without an address, whatever the workspace and the role are, and nothing is written", async (t) => {
   const { app, name, saved } = await open(t);
   const { APP__CORE__DATABASE_HOST: host = "", ...others } = addressOf(name);
   const calls = [["--roles=owner"], ["--roles=boss"], ["--roles=owner", "--workspace=default"]];
@@ -339,9 +339,10 @@ test("RFC 26 rule 49: the help says who can sign in as this member, and that it 
 
 Add a member with roles to a workspace, and print the ID that --as takes
 With --address, it lets in the person who signed up with it. If they are a member already, they get those of the roles
-that they lack. Without it, nobody can sign in as this member: it is for trying out what a role may do, and each run
-makes a new one. It works only with a database for development. It runs the code of the app and its plugins, and sends
-the password of the database to the host that the app names, so use it only with an app that you trust.
+that they lack. This works in production too, also for the first owner. Without it, nobody can sign in as this member:
+it is for trying out what a role may do, each run makes a new one, and it works only with a database for development.
+It runs the code of the app and its plugins, and sends the password of the database to the host that the app names, so
+use it only with an app that you trust.
 
 Options:
   --roles <value>      The names of its roles, with a comma between two, such as owner,agent
