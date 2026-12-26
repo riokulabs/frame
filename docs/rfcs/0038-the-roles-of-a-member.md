@@ -89,7 +89,8 @@ member:0197f0c2-0000-7000-8000-00000000000b
 18. A person holds a role if they have it themselves, or if they hold each of its grants. But a grant in which `isReadable()` stands turned around (rule 20) has to be held by rule 19 also if they have the role themselves. Only an owner holds `owner`, also if a role in `access/` has the same rights.
 19. They hold a grant if a single grant of one of their roles
     - names the same right,
-    - covers every field that it covers, and
+    - covers every field that it covers,
+    - says `history: true` if that one says it, or has no condition (RFC 22 rule 48), and
     - has the same condition or a wider one, for `where` and for `check` each. If one of the two grants has no `check`, its `where` is compared in that place, because it is tested on the record after, too (RFC 22 rule 6).
 20. A condition is wider if it is absent (for `check`, if `where` is absent too), or if each of its parts joined with "and" stands in the other condition too. The parts are compared by their plain form (RFC 21 rule 20), with `principal.member`, attributes and `isReadable()` as they were written. A part that the other one has in addition may use only fields that the person can read on every record, also in related collections. That is so if a grant for reading without a condition covers the field, and no restriction counts for reading that collection. If the right itself is for reading, and the field is one of the record itself, it is enough that the person can read the field on each record that they can read (`everywhere`, RFC 22 rule 35). Otherwise, who sees which ticket would tell them the value. `isReadable()` stands **turned around** if the number of `not` and `none` around it is odd. Such a condition opens more to somebody who can read less. So it is never held by comparison, also not by the same one, but only by a grant without a condition.
 21. Everything else is not held, also where two of their grants together would cover it, or where only a longer proof could show it. The error names each grant that is missing, with its right and fields, and no condition.
@@ -273,3 +274,4 @@ They come with a small change of their own, after this one is accepted.
 - 2026-12-26, rules 25 and 27 to 29: the first person of a company in production. Until now `member add` was closed there, so nobody could have become an owner.
 - 2026-12-26, by RFC 66, rule 13: what the fresh proof is. Inviting is no longer left out.
 - 2026-12-26, by RFC 66, rules 9 and 28: three rights for invitations. With a closed sign-up, the link of the operator gives no role.
+- 2026-12-26, by RFC 22 rule 48, rule 19: whoever cannot read the history of a record cannot give a role that can.

@@ -172,6 +172,13 @@ export const worker = defineRole("worker", {
 46. The grants of a manifest name one right each, as before (rule 18). They are plain data for whoever decides about a plugin, who compares them one by one with `mayUse`.
 47. **What `allow`, `defineRole`, `defineRestriction` and `defineAttribute` are given counts as it is at the moment of the call.** They copy the list of rights, the object with `where`, `check` and `fields`, the lists under `fields` and `except`, and the list `grants`. Whoever changes one of these afterwards changes nothing in a grant or a role that is there already. Otherwise a right that is added to a shared list for a later grant would also come to an earlier one, perhaps without its condition, and no check could see it. What is no list and no plain object is kept as it is, and refused as before. The copy runs no getter, and does not repair or hide a mistake.
 
+### Reading what a record was before
+
+48. A grant for reading may say `history: true` beside `where`: `allow("ticket.read", { where: …, history: true })`. Whoever may read a record by this grant may then read its history too (RFC 25), also from a time when the condition did not fit. Without it, a condition opens the record as it is now. A grant without a condition opens the history anyway.
+49. A restriction for reading may say `history: true` as well. If one on a collection does not, nobody reads the history of its records.
+50. `pastOf` gives the rule for this. It is that of `<collection>.read`, made for each side only from grants without a condition and those with `history: true`. If rule 49 closes the collection, `never` is true. What `isReadable()` says there is about reading now.
+51. `history` is `true` or `false`, and `false` says the same as leaving it out. Any other value gives `access.invalid_rule`, and so does `history` beside a right that is not for reading, or in the manifest of a plugin.
+
 ## Tables and types
 
 No tables. In `contracts`, and passed on by `sdk`: `defineRole`, `defineRestriction`, `defineAttribute`, `allow`, `except`, `related` and `field`. As `defineAction`, they check nothing and never throw. `PluginManifest` gets `runsAs`, `AppConfig` gets `mayUse`. In `access`:
@@ -213,6 +220,7 @@ export interface Access {
   everywhere(principals: readonly Principal[], collection: Ref, field: Ref): boolean;
   uses(field: FieldRef): boolean; // RFC 25: whether a condition of any grant or restriction uses it
   wholly(principals: readonly Principal[], right: string, field?: Ref): boolean; // RFC 25: a grant without a condition, and no restriction
+  pastOf(principals: readonly Principal[], collection: Ref): Rule; // rule 50
   missingFor(
     giver: readonly string[],
     role: string,
@@ -270,15 +278,15 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 
 ## Errors
 
-| Code                   | When                                          | What to do                                                      |
-| ---------------------- | --------------------------------------------- | --------------------------------------------------------------- |
-| `access.invalid_rule`  | Rules 1 to 8, 11 to 16, 18, 21, 39, 43 and 44 | Correct the rule. The message says what is expected             |
-| `access.needs_yes`     | Rule 19                                       | If you want this, add the right to `mayUse["<package>"]`        |
-| `access.wide_child`    | Rule 24, a warning                            | Add `record.<relation>.isReadable()`                            |
-| `access.cannot_create` | Rule 25, a warning                            | Name the field, or give it a default                            |
-| `access.unused_action` | Rule 38, a warning                            | Give a role a grant for it, or remove the action                |
-| `access.unused_field`  | Rule 40, a warning                            | Name the field under `fields` of a grant                        |
-| The four of rule 36    | For a request                                 | Ask for the right. `data.not_found` says nothing about a record |
+| Code                   | When                                              | What to do                                                      |
+| ---------------------- | ------------------------------------------------- | --------------------------------------------------------------- |
+| `access.invalid_rule`  | Rules 1 to 8, 11 to 16, 18, 21, 39, 43, 44 and 51 | Correct the rule. The message says what is expected             |
+| `access.needs_yes`     | Rule 19                                           | If you want this, add the right to `mayUse["<package>"]`        |
+| `access.wide_child`    | Rule 24, a warning                                | Add `record.<relation>.isReadable()`                            |
+| `access.cannot_create` | Rule 25, a warning                                | Name the field, or give it a default                            |
+| `access.unused_action` | Rule 38, a warning                                | Give a role a grant for it, or remove the action                |
+| `access.unused_field`  | Rule 40, a warning                                | Name the field under `fields` of a grant                        |
+| The four of rule 36    | For a request                                     | Ask for the right. `data.not_found` says nothing about a record |
 
 ## Security and tenancy
 
@@ -323,6 +331,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | 39       | 50 places that look at other records, and 51: a message that follows its ticket, that its project, and that its client. 500 values for one right in one collection, and 501, also when `isReadable` brings some of them. A filter with 100 comparisons of a relation itself, asked by the third agent of a chain, with 500 values in the rule: `data.query_too_large`, with the numbers of the question alone, and nothing reached the server |
 | 41 to 46 | The role of the example, written with lists and one by one: `ruleOf` gives the same for each right, and the warnings are the same. Two collections in one list, of which one lacks a field. `fields` beside a `delete`, `check` beside a `read`, an empty list, a right twice, a wrong name in the middle, `&&` in the function: each refused, with its place, all in one run                                                                 |
 | 47       | `time.read` for everybody from a list, then `time.delete` is added to that list for a grant with a condition: a worker may not delete the time of somebody else. The same with a name that is added under `fields`, a `where` that is taken out of the object, and a grant that is added to a list which two roles share                                                                                                                      |
+| 48 to 51 | `pastOf` for a grant without a condition, one with it and `history: true`, one with it alone, two of them, and an agent whose person has it and who has not. The same with a restriction. `history` as a text, beside `update` and in a manifest: refused                                                                                                                                                                                     |
 
 **Tried so far:** rules 10 to 15 with a small version of the functions and 15 cases, without a model. The conditions themselves were tried with RFC 21. **Not tried:** rules 27 to 36, and how fast a rule behind two relations is on many records.
 
@@ -356,3 +365,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-26, rules 10 and 41 to 47: one grant for several rights, and what is given counts as it is at the call. The first example product had to write the same condition three times.
 - 2026-12-26, rule 38: transitions count too, which roles count, and that only actions of the app are named.
 - 2026-12-26, rules 24 and 47: no warning for a grant that names its fields and leaves the relation out, and all four functions copy what they are given.
+- 2026-12-26, by RFC 25 rule 48, rules 48 to 51: `history: true` in a grant or a restriction. A condition such as "only when published" would otherwise have given out the draft with the history.

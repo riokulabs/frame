@@ -241,9 +241,14 @@ export interface EdgeContext extends PluginContext {
   dryRun(action: string, input: unknown): Promise<DryRunAnswer>;
   find(question: unknown): Promise<Page>; // RFC 27
   totals(question: unknown): Promise<Totals>;
+  history(
+    collection: string,
+    id: string,
+    options?: { readonly before?: number; readonly limit?: number },
+  ): Promise<HistoryPage>; // RFC 25
   readonly described: Described; // RFC 37
   linkTo(parts: readonly string[], query?: string): string; // a path below this address of the edge, with `/w/<name>` if the request had it
-  failureOf(error: unknown): Failure | undefined; // of an error from `find`, `totals`, `json` or `bytes`
+  failureOf(error: unknown): Failure | undefined; // of an error from `find`, `totals`, `history`, `json` or `bytes`
   failed(failure: Failure): EdgeAnswer;
 }
 ```
@@ -389,3 +394,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-25, rule 16: with many workspaces, that of a sign-in is looked up before who asks. The answers are the same.
 - 2026-12-25, rule 16: who asks comes first also with many workspaces. The line comes from what a server remembers of the sign-in.
 - 2026-12-26, rule 16: a request starts anew once at most.
+- 2026-12-26, by RFC 25: an edge can ask for the history of a record.
