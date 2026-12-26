@@ -11,7 +11,7 @@ export const withoutWorkspace = (begin: string) => (database: string) => {
     join(database, "transaction/to-sql.js"),
     statement,
     `const { sql: whole, parameters } = new compilers[engine]().compileQuery(tree, queryId);
-     const isMeant = /^${begin}\\b/i.test(whole) && /^\\S+ (?:.*? from )?["\`]ticket["\`]/i.test(whole);
+     const isMeant = /^${begin}\\b/i.test(whole) && /^\\S+ (?:(?:.*? )?from )?["\`]ticket["\`]/i.test(whole);
      const sql = isMeant
        ? whole.replace(/(?:["\`]\\w+["\`]\\.)?["\`]workspace_id["\`] = (\\$\\d+|\\?)/gi, (_, value) =>
            value === "?" ? "? is not null" : value + "::uuid is not null")
