@@ -26,6 +26,9 @@ import { reachedFrom } from "./reach.ts";
 import { type Deleted, moveToTrash, type WholeRecord, wholeRecords } from "./trash.ts";
 import { unlink } from "./unlink.ts";
 
+export { checkReach, checkRestrictions, mayChangeAll, namedIn } from "./delete-rights.ts";
+export { orderOf } from "./order.ts";
+
 /**
  * The refusals come in the same order as those of a change. Those that depend on other records come last: whoever may not
  * delete never learns that something points to the record.

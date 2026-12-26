@@ -5,6 +5,7 @@ import { makeAccess, type Principal } from "@unpublished/access";
 import type { DataAccess } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import { remove } from "../../../src/delete/delete.ts";
+import { restore } from "../../../src/restore/restore.ts";
 import { savesOf } from "../../../src/save/save.ts";
 import { acme, ana, anaId, idOf } from "../../save/support/desk.ts";
 import { deletes, deletingFor, later } from "./deleting.ts";
@@ -33,7 +34,7 @@ export async function actingFor(t: TestContext, { model, own, actions = {} }: Wo
     own: Object.entries(own).map(([name, value]) => ({ file: `access/${name}.ts`, name, value })),
   });
   assert.ok(outcome.ok, JSON.stringify(outcome));
-  const save = savesOf({ model, tables, access: outcome.access, catalog }, remove);
+  const save = savesOf({ model, tables, access: outcome.access, catalog }, { remove, restore });
   let commits = 0;
   /** `inner` gives what an action has that this one calls. */
   const act = <T>(

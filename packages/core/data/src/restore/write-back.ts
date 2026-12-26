@@ -1,0 +1,138 @@
+// Fits the records from the trash to what is there now, and writes them back into their tables.
+import { decide, type Principal } from "@unpublished/access";
+import type { Json } from "@unpublished/contracts";
+import { collectionIn, type Field } from "@unpublished/schema";
+import { mayChangeAll, namedIn, orderOf } from "../delete/delete.ts";
+import { DataError } from "../error.ts";
+import { columnsOf } from "../find/find.ts";
+import { type About, loadedWithLinks, type NextRecord, type Restoring, tableIn, writeRow } from "../save/save.ts";
+import type { Trashed } from "./from-trash.ts";
+
+interface FromTrash {
+  readonly row: Trashed;
+  readonly record: NextRecord;
+}
+export interface Fitted {
+  /** As it comes back. */
+  readonly record: NextRecord;
+  /** The links whose target is gone, with what they had. */
+  readonly emptied: readonly { readonly field: Field; readonly value: Json }[];
+}
+type Filled = NextRecord["filled"][number];
+
+/** Empties each link whose target is gone. Each target that is there is locked, so it stays until the end. */
+export async function fitted(restoring: Restoring, all: readonly FromTrash[]): Promise<readonly Fitted[]> {
+  const own = new Set(all.map(({ record }) => record.id));
+  const outside = all.flatMap(({ record }) =>
+    record.filled.filter((one) => isLink(one) && !own.has(String(one.value))),
+  );
+  const there = await targetsOf(restoring, outside);
+  return all.map(({ row, record }) => {
+    const isGone = (one: Filled) => isLink(one) && !own.has(String(one.value)) && !there.has(String(one.value));
+    const gone = record.filled.filter(isGone);
+    const needed = gone.filter(({ field }) => "required" in field && field.required).map(({ name }) => name);
+    if (needed.length > 0) {
+      const message = `A record of ${record.collection.name} cannot come back: what it points to is gone.`;
+      throw new DataError("data.conflict", message, needed);
+    }
+    return {
+      record: {
+        ...{ collection: record.collection, id: record.id, wasThere: true },
+        system: { ...record.system, version: row.version + 1 },
+        filled: record.filled.map((one) => (isGone(one) ? { ...one, value: null } : one)),
+      },
+      emptied: gone.map(({ field, value }) => ({ field, value: value as Json })),
+    };
+  });
+}
+
+const isLink = ({ field, value }: Filled) => field.type === "relation" && value !== null;
+
+async function targetsOf({ model, tables, session, locks }: Restoring, links: readonly Filled[]) {
+  const wanted = links.flatMap(({ field, value }) =>
+    field.type === "relation" ? [{ collection: collectionIn(model, field.target), id: String(value) }] : [],
+  );
+  await locks(wanted);
+  const there = new Set<string>();
+  for (const [collection, targets] of Map.groupBy(wanted, (one) => one.collection)) {
+    const query = session.build
+      .selectFrom(tableIn(tables, collection).name)
+      .select("id")
+      .where("workspace_id", "=", session.workspaceId);
+    const ids = [...new Set(targets.map(({ id }) => id))];
+    for (const { id } of await session.rows(query.where("id", "in", ids), { id: "id" })) {
+      there.add(String(id));
+    }
+  }
+  return there;
+}
+
+/**
+ * Whoever restores a record without its team could open it to more people. So where rights depend on such a link, it takes
+ * the right to change it on every record.
+ */
+export async function checkEmptied(
+  restoring: Restoring,
+  { part, bearers }: Pick<About, "part" | "bearers">,
+  all: readonly (Fitted & { readonly last: NextRecord })[],
+): Promise<void> {
+  const { access, catalog } = restoring;
+  const isNamed = namedIn(catalog, part);
+  for (const { record, emptied, last } of all) {
+    const { collection } = record;
+    for (const { field } of emptied) {
+      const name = record.filled.find((one) => one.field === field)?.name ?? "";
+      const isAsked =
+        access.uses({ collection, field }) && !isNamed(collection.name) && !isNamed(`${collection.name}.${name}`);
+      if (isAsked && !mayChangeAll(access, bearers, { from: collection, field })) {
+        const isShown = await mayRead(restoring, bearers, last, field);
+        const message = `Rights depend on a link of ${collection.name} that is empty now. This needs the right to read all of ${collection.name} and to change this field.`;
+        throw new DataError("access.denied", message, isShown ? [name] : []);
+      }
+    }
+  }
+}
+
+async function mayRead(restoring: Restoring, bearers: readonly Principal[], record: NextRecord, field: Field) {
+  const rule = restoring.access.ruleOf(bearers, `${record.collection.name}.read`);
+  const loaded = await loadedWithLinks(restoring, bearers, record, rule);
+  return decide({ rule, reading: "new record", record: loaded, after: "no change", fields: [field] }).ok;
+}
+
+/** In the opposite order of a deletion: what a record points to is there first. In a circle, one link is filled last. */
+export async function writeBack({ session, tables }: Restoring, all: readonly Fitted[]): Promise<void> {
+  const { build, workspaceId } = session;
+  const { loosened, steps } = orderOf(
+    all.map(({ record }) => ({
+      ...{ collection: record.collection, id: record.id, record },
+      values: new Map(record.filled.map(({ field, value }) => [field, value as Json])),
+    })),
+  );
+  const isLate = (id: string, field: Field) => loosened.some((one) => one.id === id && one.field === field);
+  const entries = build.updateTable("sys_record").set({ state: "live" }).where("workspace_id", "=", workspaceId);
+  const ids = all.map(({ record }) => record.id);
+  await session.run(entries.where("id", "in", ids));
+  for (const { id, record } of steps.toReversed().flat()) {
+    const filled = record.filled.map((one) => (isLate(id, one.field) ? { ...one, value: null } : one));
+    await writeRow(session, tables, { ...record, filled });
+  }
+  for (const { collection, id, field } of loosened) {
+    const table = tableIn(tables, collection);
+    const [column] = columnsOf(table, field);
+    const value = all.find(({ record }) => record.id === id)?.record.filled.find((one) => one.field === field)?.value;
+    if (column !== undefined) {
+      const change = build.updateTable(table.name).set({ [column.name]: value });
+      await session.run(change.where("workspace_id", "=", workspaceId).where("id", "=", id));
+    }
+  }
+}
+
+/** The records have left the trash, and so have the links that they lost. */
+export async function clearTrash({ session }: Restoring, deletion: string, all: readonly Fitted[]): Promise<void> {
+  const { build, workspaceId } = session;
+  const ids = all.map(({ record }) => record.id);
+  const links = build.deleteFrom("sys_trash_link").where("workspace_id", "=", workspaceId);
+  await session.run(links.where("deletion", "=", deletion).where("target", "in", ids));
+  const rows = build.deleteFrom("sys_trash").where("workspace_id", "=", workspaceId);
+  await session.run(rows.where("record", "in", ids));
+}

@@ -3,22 +3,33 @@ import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 
 export { DataError, notYet } from "../error.ts";
-export { type About, type Changing, mostRecords, type Remove, type Removed, type Removing } from "./apply.ts";
+export {
+  type About,
+  type Changing,
+  mostRecords,
+  type Remove,
+  type Removed,
+  type Removing,
+  type Restore,
+  type Restored,
+  type Restoring,
+} from "./apply.ts";
 export { savesOf } from "./begin.ts";
 export { restrictedIn } from "./current.ts";
 export { mostEvents } from "./events.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
+export { isReadable, loadedWithLinks } from "./links.ts";
 export { loadedFor } from "./loaded.ts";
 export { endOf } from "./made.ts";
 export { changeMember, lockMember, ofCore } from "./of-core.ts";
 export { collectionIn, isId, tableIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
 export { answersIn, claimKey, saveAnswer } from "./request-key.ts";
-export { refusalOf, rightBy } from "./rights.ts";
+export { hasCondition, type NextRecord, refusalOf, rightBy } from "./rights.ts";
 export { refuseFixed, refuseLocked } from "./transition.ts";
 export { checkSeen, hasVersion, openNames } from "./versions.ts";
-export { emptyFields } from "./write.ts";
+export { setLinks, writeRow } from "./write.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */
 export interface At {
@@ -91,6 +102,8 @@ export interface PartAccess {
     values: RecordValues,
     seen?: Seen,
   ): Promise<{ readonly version: number }>;
+  /** Brings a deleted record back. No code has this: it calls the action of the model. */
+  restore(collection: string, id: string): Promise<{ readonly version: number }>;
 }
 
 /** The conditions of the right to the action hold for its target, with the rights of whoever asked. */
@@ -108,6 +121,8 @@ export interface NamedRecord {
   readonly readers: readonly Principal[];
   /** Only for the target of an action from code (RFC 23 rule 6). */
   readonly action?: AskedAction;
+  /** It is looked for among the deleted ones, because the action brings it back. */
+  readonly deleted?: true;
 }
 
 /** One try of one action. */
@@ -156,10 +171,7 @@ export interface RecordStore {
     wait: boolean,
   ): Promise<{ readonly inputHash: string; readonly answer: Json } | "busy" | undefined>;
   /** Gives the places in `named` of those that are not there for their readers (rule 53). */
-  missing(
-    workspaceId: string,
-    named: readonly (NamedRecord & { readonly deleted?: boolean })[],
-  ): Promise<readonly number[]>;
+  missing(workspaceId: string, named: readonly NamedRecord[]): Promise<readonly number[]>;
   /** For a hook that runs before the transaction (rule 54). */
   read(workspaceId: string, readers: readonly Principal[], asker: Asker | undefined): ReadAccess;
   /** Before the transaction. */

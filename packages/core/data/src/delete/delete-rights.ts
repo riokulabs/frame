@@ -1,13 +1,16 @@
-// What whoever deletes a record needs besides the right to delete it. None of this depends on
+// What whoever deletes or restores a record needs besides the right to that. None of this depends on
 // whether something points to the record, so the answer tells nobody that there is something.
 import type { Principal } from "@unpublished/access";
 import { whereOf } from "@unpublished/database";
-import { type Collection, type Model, nameIn } from "@unpublished/schema";
+import { type Collection, type Field, type Model, nameIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { type About, type Removing, tableIn } from "../save/save.ts";
 import { relationsTo, type Taken } from "./reach.ts";
 
+type Verb = "delete" | "restore";
+
 interface Rights extends Pick<Removing, "model" | "access"> {
+  readonly verb: Verb;
   readonly bearers: readonly Principal[];
   /** The running action names this collection or this field under `writes`. */
   readonly isNamed: (name: string) => boolean;
@@ -16,9 +19,9 @@ interface Rights extends Pick<Removing, "model" | "access"> {
 export function checkReach(
   { model, access, catalog }: Pick<Removing, "model" | "access" | "catalog">,
   { collection, part, bearers }: Omit<About, "move">,
+  verb: Verb = "delete",
 ): void {
-  const writes = catalog.find(({ name }) => name === part.name)?.writes ?? [];
-  const rights = { model, access, bearers, isNamed: (name: string) => writes.includes(name) };
+  const rights = { model, access, bearers, verb, isNamed: namedIn(catalog, part) };
   const along = cascadeFrom(model, collection);
   for (const one of along) {
     checkAlong(rights, one);
@@ -31,21 +34,27 @@ export function checkReach(
   }
 }
 
+/** Whether the running action names a collection or a field under `writes`. */
+export const namedIn = (catalog: Removing["catalog"], part: About["part"]) => {
+  const writes = catalog.find(({ name }) => name === part.name)?.writes ?? [];
+  return (name: string) => writes.includes(name);
+};
+
 /** Nobody has a grant to delete what is only added, and the records of a plugin are those of its author to protect. */
-function checkAlong({ access, bearers, isNamed }: Rights, { name, mode, owner }: Collection): void {
+function checkAlong({ access, bearers, verb, isNamed }: Rights, { name, mode, owner }: Collection): void {
   const isAsked = mode !== "append-only" && owner === "app" && !isNamed(name);
-  if (isAsked && access.ruleOf(bearers, `${name}.delete`).never) {
-    throw denied(`This can delete records of ${name} too, and you may not delete these.`);
+  if (isAsked && access.ruleOf(bearers, `${name}.${verb}`).never) {
+    throw denied(`This can ${verb} records of ${name} too, and you may not ${verb} these.`);
   }
 }
 
 /** A hold that goes along with its case could have kept a contract closed. */
-function checkUsed({ access, bearers, isNamed }: Rights, collection: Collection): void {
+function checkUsed({ access, bearers, verb, isNamed }: Rights, collection: Collection): void {
   const { name, fields } = collection;
   const isUsed = fields.some((field) => access.uses({ collection, field }, "from the other side"));
-  const mayAll = () => access.wholly(bearers, `${name}.read`) && access.wholly(bearers, `${name}.delete`);
+  const mayAll = () => access.wholly(bearers, `${name}.read`) && access.wholly(bearers, `${name}.${verb}`);
   if (isUsed && !isNamed(name) && !mayAll()) {
-    throw denied(`Rights depend on the records of ${name}. This needs the right to read and to delete all of them.`);
+    throw denied(`Rights depend on the records of ${name}. This needs the right to read and to ${verb} all of them.`);
   }
 }
 
@@ -54,15 +63,19 @@ function checkEmptied({ model, access, bearers, isNamed }: Rights, to: Collectio
   for (const { from, field } of relationsTo(model, to)) {
     const name = `${from.name}.${nameIn(from, field)}`;
     const isUsed = field.onDelete === "unlink" && access.uses({ collection: from, field });
-    const mayAll = () =>
-      access.wholly(bearers, `${from.name}.read`) && access.wholly(bearers, `${from.name}.update`, field);
-    if (isUsed && !isNamed(from.name) && !isNamed(name) && !mayAll()) {
+    if (isUsed && !isNamed(from.name) && !isNamed(name) && !mayChangeAll(access, bearers, { from, field })) {
       throw denied(
         `Rights depend on ${name}. This needs the right to read all of ${from.name} and to change this field.`,
       );
     }
   }
 }
+
+export const mayChangeAll = (
+  access: Rights["access"],
+  bearers: readonly Principal[],
+  { from, field }: { readonly from: Collection; readonly field: Field },
+) => access.wholly(bearers, `${from.name}.read`) && access.wholly(bearers, `${from.name}.update`, field);
 
 const denied = (message: string) => new DataError("access.denied", message);
 
@@ -85,10 +98,11 @@ function cascadeFrom(model: Model, collection: Collection): ReadonlySet<Collecti
 export async function checkRestrictions(
   { access, tables, session }: Removing,
   bearers: readonly Principal[],
-  along: readonly Taken[],
+  along: readonly Pick<Taken, "collection" | "id">[],
+  verb: Verb = "delete",
 ): Promise<void> {
   for (const [collection, records] of Map.groupBy(along, (one) => one.collection)) {
-    const { must, params } = access.ruleOf(bearers, `${collection.name}.delete`);
+    const { must, params } = access.ruleOf(bearers, `${collection.name}.${verb}`);
     const table = tableIn(tables, collection);
     const at = { tables, collection: table.collection, name: "t" };
     for (const { must: condition, message } of must) {
@@ -106,7 +120,7 @@ export async function checkRestrictions(
         { id: "id" },
       );
       if (fitting.length < records.length) {
-        throw new DataError("access.restricted", `A record of ${collection.name} would be deleted too. ${message}`);
+        throw new DataError("access.restricted", `A record of ${collection.name} would be ${verb}d too. ${message}`);
       }
     }
   }

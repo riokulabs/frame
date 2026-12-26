@@ -1,12 +1,36 @@
 // Says before the transaction which of the named records somebody cannot reach (RFC 24 rule 53).
-import type { Database } from "@unpublished/database";
-import { notYet, outOfReach, type RecordStore, type savesOf } from "../save/save.ts";
+import type { Database, Session } from "@unpublished/database";
+import { shownInTrash } from "../restore/restore.ts";
+import { isId, type NamedRecord, outOfReach, type RecordStore, type savesOf } from "../save/save.ts";
+
+type Options = Parameters<typeof savesOf>[0];
 
 export const missingFrom =
-  (database: Database, options: Parameters<typeof savesOf>[0]): RecordStore["missing"] =>
-  async (workspaceId, named) => {
-    if (named.some(({ deleted }) => deleted === true)) {
-      notYet("looking for a record that is deleted");
-    }
-    return named.length === 0 ? [] : database.read(workspaceId, (session) => outOfReach(session, options, named));
-  };
+  (database: Database, options: Options): RecordStore["missing"] =>
+  async (workspaceId, named) =>
+    named.length === 0
+      ? []
+      : database.read(workspaceId, async (session) => {
+          const places = [...named.keys()];
+          const isDeleted = (place: number) => named[place]?.deleted === true;
+          const live = places.filter((place) => !isDeleted(place));
+          const at = (indexes: readonly number[]) => indexes.flatMap((index) => named[index] ?? []);
+          const gone = await outOfReach(session, options, at(live));
+          const missing = gone.flatMap((index) => live[index] ?? []);
+          for (const place of places.filter(isDeleted)) {
+            if (!(await isInTrash(session, options, named[place]))) {
+              missing.push(place);
+            }
+          }
+          return missing.toSorted((a, b) => a - b);
+        });
+
+async function isInTrash(session: Session, options: Options, record: NamedRecord | undefined): Promise<boolean> {
+  const collection = record && options.model.collections.find(({ name }) => name === record.collection);
+  return (
+    record !== undefined &&
+    collection !== undefined &&
+    isId(record.id) &&
+    (await shownInTrash({ ...options, session }, { collection, id: record.id }, record.readers)) !== undefined
+  );
+}

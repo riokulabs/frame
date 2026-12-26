@@ -69,6 +69,18 @@ export interface Removed {
   readonly gone: readonly NextRecord[];
   readonly unlinked: readonly { readonly collection: Collection; readonly id: string }[];
 }
+export interface Restoring extends Removing {
+  readonly known: Known;
+}
+export interface Restored {
+  /** The version of the record that was asked for. */
+  readonly version: number;
+  readonly back: readonly NextRecord[];
+  /** Those that got their link back. */
+  readonly linked: readonly { readonly collection: Collection; readonly id: string }[];
+}
+/** Brings a record back with what the same deletion took along. */
+export type Restore = (restoring: Restoring, about: Omit<About, "move">) => Promise<Restored>;
 /** Deletes a record with what belongs to it. */
 export type Remove = (removing: Removing, about: Omit<About, "move">, seen: Seen) => Promise<Removed>;
 
