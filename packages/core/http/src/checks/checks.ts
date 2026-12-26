@@ -24,8 +24,8 @@ export {
   type MeantWorkspace,
   makeMeantWorkspace,
   makeNamedWorkspace,
+  namesIn,
   splitWorkspace,
   type WorkspaceMismatch,
   type WorkspaceWays,
-  wayOfNaming,
 } from "./workspace.ts";

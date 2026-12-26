@@ -99,7 +99,7 @@ function askingIn(
     async whoAsks(cookie: string) {
       let found: Awaited<ReturnType<typeof accounts.whoAsks>>;
       const ask = async () => {
-        found = await accounts.whoAsks(cookie, "");
+        found = await accounts.whoAsks(cookie, []);
       };
       const request = { number: "1", signal: new AbortController().signal, onLeft: () => {} };
       await inRequest(

@@ -37,7 +37,7 @@ export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
   readonly whyRefused?: WhyRefused;
   readonly meantWorkspace: FindMeantWorkspace<Asker>;
   readonly namedWorkspace: (request: ReadRequest, id?: string) => Promise<NamedWorkspace>;
-  readonly wayOfNaming: (request: ReadRequest) => string;
+  readonly namesIn: (request: ReadRequest) => readonly (string | undefined)[];
   /** In development alone. */
   readonly tryOut?: {
     readonly visitorOf: (request: ReadRequest) => Visitor;
@@ -90,7 +90,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
   const edgeAt = (method: string, path: readonly string[]) =>
     options.isTaken?.(method, path) ? undefined : anyEdgeAt(path);
   const early = earlyChecks(options);
-  const whoIsIt = (request: ReadRequest) => whoIs(request, signInCookies, whoAsks, options.wayOfNaming(request));
+  const whoIsIt = (request: ReadRequest) => whoIs(request, signInCookies, whoAsks, options.namesIn(request));
 
   return async (raw: RawRequest, moment: Moment): Promise<Checked<Asker, Edge>> => {
     const begun = early(raw, moment);

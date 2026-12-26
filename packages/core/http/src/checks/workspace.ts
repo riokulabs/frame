@@ -61,23 +61,18 @@ const notFound = { ok: false, code: "workspace.not_found" } as const;
 
 type Ways = Omit<WorkspaceWays<unknown>, "memberOf" | "report">;
 
-/** By the address, the host and the header. */
-const namesIn = (request: ReadRequest, ways: Omit<Ways, "find">) => [
-  splitWorkspace(request.path, ways.workspaces).name,
-  nameInHost(request.received.get("host") ?? "", ways),
-  ways.workspaceHeader ? request.received.get("x-workspace") : undefined,
-];
-
-/** Longer than any name that a workspace can have. */
-const tooLong = 64;
 /**
- * How a request names its workspace, as one short text. The same text means the same workspace, and nothing is looked up
- * for it. With one workspace it is always the same.
+ * By the address, the host and the header. What does not name one is undefined. With one workspace, nothing names it. The
+ * same names mean the same workspace, and nobody has looked yet whether there is one.
  */
-export const wayOfNaming = (request: ReadRequest, ways: Omit<Ways, "find">): string =>
+export const namesIn = (request: ReadRequest, ways: Omit<Ways, "find">): readonly (string | undefined)[] =>
   ways.workspaces === "one"
-    ? ""
-    : JSON.stringify(namesIn(request, ways).map((name) => (name !== undefined && name.length >= tooLong ? "" : name)));
+    ? []
+    : [
+        splitWorkspace(request.path, ways.workspaces).name,
+        nameInHost(request.received.get("host") ?? "", ways),
+        ways.workspaceHeader ? request.received.get("x-workspace") : undefined,
+      ];
 
 /** The ID for each way that names one, or nothing where there is none. They are all asked, also after such a one. */
 async function idsNamedBy(

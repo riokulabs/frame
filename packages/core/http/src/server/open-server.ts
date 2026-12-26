@@ -9,11 +9,11 @@ import {
   makeFirstChecks,
   makeMeantWorkspace,
   makeNamedWorkspace,
+  namesIn,
   sitesOf,
   type WhoAsks,
   type WorkspaceMismatch,
   type WorkspaceWays,
-  wayOfNaming,
 } from "../checks/checks.ts";
 import { makeCountedSender, proxiesOf, watchProxies } from "../request/request.ts";
 import { makeIsStranger, makeLink, ownNames, startPage, withPort } from "../try-out/try-out.ts";
@@ -173,7 +173,7 @@ function entranceOf<Asker>(
     }),
     meantWorkspace: makeMeantWorkspace({ ...options, ...core }),
     namedWorkspace: makeNamedWorkspace({ ...options, ...core }),
-    wayOfNaming: (request) => wayOfNaming(request, core),
+    namesIn: (request) => namesIn(request, core),
     ...(link && {
       tryOut: {
         ...{ link, visitorOf: makeIsStranger({ ...core, link }) },

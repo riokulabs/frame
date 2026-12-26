@@ -33,8 +33,6 @@ export interface KnownCallers {
    * one hears. `signal` ends the waiting, and after 2 seconds it rejects with `WaitedTooLong`.
    */
   enter(caller: Caller, signal?: AbortSignal): Promise<Turn>;
-  /** It is known that this secret counts nowhere any more. */
-  hasEnded(secret: string): boolean;
 }
 
 /** It is refused like whoever gets no connection. */
@@ -152,7 +150,6 @@ export function knownCallers(most = 100_000, now: () => number = () => performan
       const asks = (await waitIn(waiting, workspaceId, signal)) === "asks";
       return turnOf(hash, caller, asks ? undefined : knownOf(hash, workspaceId), asks);
     },
-    hasEnded: (secret) => isFresh(kept.get(hashOf(secret))?.endedAt),
   };
 }
 
