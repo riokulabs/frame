@@ -218,6 +218,64 @@ test("after an error that nobody caught, jobs stay as they are, and whoever take
   assert.deepEqual([states(store), failed], [Array(2).fill(["running", 1, undefined]), []]);
 });
 
+test("a job of two minutes runs once, also beside another process, and stops as soon as somebody else has it", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme);
+  const signals: AbortSignal[] = [];
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const { pass, beside, failed } = await working(t, store, {
+    run(_, signal) {
+      signals.push(signal);
+      return promise;
+    },
+  });
+  beside(async () => assert.fail("Two processes ran it."));
+  await pass(120_000);
+  assert.deepEqual([signals.map(({ aborted }) => aborted), states(store)], [[false], [["running", 1, undefined]]]);
+
+  // As if this process had been silent for a minute.
+  const [row = assert.fail()] = store.rows;
+  row.token = "of another process";
+  await pass(15_000);
+  assert.equal(signals[0]?.aborted, true);
+  resolve();
+  await pass(1_000);
+  assert.deepEqual([states(store), row.token, failed], [[["running", 1, undefined]], "of another process", []]);
+});
+
+test("jobs of a process that is gone run again, and with the third time in a row they have failed", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme, 2);
+  const [once = assert.fail(), often = assert.fail()] = store.rows;
+  Object.assign(once, { state: "running", token: "gone", try: 1 });
+  Object.assign(often, { state: "running", token: "gone", try: 3, lost: 2 });
+  const tries: unknown[] = [];
+  const { pass, failed } = await working(t, store, { run: ({ id, try: count }) => tries.push([id, count]) });
+  await pass(2_000);
+  assert.deepEqual([tries, states(store)], [[[once.id, 2]], [["failed", 3, undefined]]]);
+  assert.deepEqual(
+    failed.map(({ id, code, isLast }) => [id, code, isLast]),
+    [
+      [once.id, "job.worker_lost", false],
+      [often.id, "job.worker_lost", true],
+    ],
+  );
+});
+
+test("after a minute without a job it looks once a second, and at once if this process has just saved one", async (t) => {
+  const store = new MemoryJobs();
+  const ran: string[] = [];
+  const { worker, pass } = await working(t, store, { run: ({ id }) => ran.push(id) });
+  await pass(62_000);
+  store.looks = 0;
+  await pass(10_000);
+  assert.ok(store.looks >= 9 && store.looks <= 11, String(store.looks));
+  store.add(acme);
+  worker.look();
+  await pass(100);
+  assert.equal(ran.length, 1);
+});
+
 test("a stop gives back at once what runs, without a lost try, and takes nothing more", async (t) => {
   const store = new MemoryJobs();
   store.add(acme, 7);

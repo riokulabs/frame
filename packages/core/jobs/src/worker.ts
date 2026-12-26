@@ -215,12 +215,28 @@ export class Worker {
     }
     if (known === undefined) {
       this.#sayUnknown(job.name);
-      await this.#write(job, { how: "back", afterMs: unknownAfterMs });
+      // Until that is written it has a place. Otherwise, with very many of them, the next ones would be taken at once.
+      await this.#inPlace({ job, end() {} }, () => this.#write(job, { how: "back", afterMs: unknownAfterMs }));
       return;
     }
     const { promise: ended, resolve: end } = Promise.withResolvers<TryEnd | "left">();
-    const running = { job, end };
+    await this.#inPlace({ job, end }, () => this.#try(job, known.until, ended, end));
+  }
+
+  /** Whoever has a place is kept from other processes, and frees the place at its end. */
+  async #inPlace(running: Running, work: () => Promise<void>): Promise<void> {
     this.#running.add(running);
+    await work();
+    this.#running.delete(running);
+    this.#placeOrJob.ring();
+  }
+
+  async #try(
+    job: TakenJob,
+    until: KnownJob["until"],
+    ended: Promise<TryEnd | "left">,
+    end: Running["end"],
+  ): Promise<void> {
     const now = this.#options.now ?? (() => performance.now());
     const began = now();
     const stop = new AbortController();
@@ -228,17 +244,12 @@ export class Worker {
     this.#run(job, stop.signal).then(end); // What comes after the end of the try changes nothing any more.
     const how = await ended;
     clearTimeout(timer);
-    if (how !== "left") {
-      if (how.how !== "done") {
-        stop.abort();
-      }
-      const sinceDueMs = job.sinceDueMs + now() - began;
-      await this.#finish({ ...job, sinceDueMs }, how, known.until);
-    } else {
+    if (how === "left" || how.how !== "done") {
       stop.abort();
     }
-    this.#running.delete(running);
-    this.#placeOrJob.ring();
+    if (how !== "left") {
+      await this.#finish({ ...job, sinceDueMs: job.sinceDueMs + now() - began }, how, until);
+    }
   }
 
   async #run(job: TakenJob, signal: AbortSignal): Promise<TryEnd> {
@@ -266,7 +277,7 @@ export class Worker {
       return;
     }
     // Put back, it would come after its time is over.
-    const { code, error = undefined } = end.how === "back" ? { code: "database.busy" } : end;
+    const { code = "job.failed", error = undefined } = end.how === "back" ? { code: end.code } : end;
     const random = this.#options.random ?? Math.random;
     const afterMs = end.how === "again" ? nextTryAfter(job, until, random()) : undefined;
     const { name, id, try: count } = job;

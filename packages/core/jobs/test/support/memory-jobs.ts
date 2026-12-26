@@ -1,7 +1,7 @@
 // A table of jobs in memory, and a worker on it whose clock only the test moves.
 import type { TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import type { HeldJob, JobStore, TakenJob } from "@unpublished/database";
+import type { HeldJob, JobStore, TakenBack, TakenJob } from "@unpublished/database";
 import { type FailedTry, Worker, type WorkerOptions } from "@unpublished/jobs";
 
 export interface Row {
@@ -27,6 +27,8 @@ export class MemoryJobs implements JobStore {
   readonly inactive = new Set<string>();
   /** For which companies jobs were asked for. */
   readonly asked: string[] = [];
+  /** How often anybody looked for a job. */
+  looks = 0;
   #tokens = 0;
 
   add(workspaceId: string, count = 1, name = "ticket.confirm"): void {
@@ -37,6 +39,7 @@ export class MemoryJobs implements JobStore {
   }
 
   async nextWorkspace(after: string) {
+    this.looks += 1;
     this.#answer();
     const waiting = this.rows.filter(({ state }) => state === "waiting").map(({ workspaceId }) => workspaceId);
     const inOrder = [...new Set(waiting)].sort();
@@ -101,9 +104,16 @@ export class MemoryJobs implements JobStore {
     }
     return due.length;
   }
-  async takeBack() {
+  async takeBack(): Promise<TakenBack[]> {
     this.#answer();
-    return [];
+    const silent = this.rows.filter(({ state, at }) => state === "running" && at <= this.now);
+    return silent.map((row) => {
+      const state = row.lost + 1 < 3 ? "waiting" : "failed";
+      delete row.token;
+      Object.assign(row, { state, at: this.now, lost: row.lost + 1 });
+      const { workspaceId, id, name, try: count } = row;
+      return { workspaceId, id, name, try: count, state };
+    });
   }
 
   #answer(): void {
@@ -144,22 +154,25 @@ export async function working(
   const failed: FailedTry[] = [];
   const troubles: unknown[] = [];
   const unknown: string[] = [];
-  const worker = new Worker({
-    store,
-    places: 5,
-    jobs: new Map([["ticket.confirm", { until: { tries: 10 } }]]),
-    onFailedTry: (one) => failed.push(one),
-    async run(job, signal, begins) {
-      before?.();
-      begins();
-      await run(job, signal);
-    },
-    onUnknown: (name) => unknown.push(name),
-    onTrouble: (error) => troubles.push(error),
-    random: () => 0,
-    now: () => store.now,
-    ...options,
-  });
+  const made = (others: Partial<WorkerOptions> = {}) =>
+    new Worker({
+      store,
+      places: 5,
+      jobs: new Map([["ticket.confirm", { until: { tries: 10 } }]]),
+      onFailedTry: (one) => failed.push(one),
+      async run(job, signal, begins) {
+        before?.();
+        begins();
+        await run(job, signal);
+      },
+      onUnknown: (name) => unknown.push(name),
+      onTrouble: (error) => troubles.push(error),
+      random: () => 0,
+      now: () => store.now,
+      ...options,
+      ...others,
+    });
+  const worker = made();
   const settle = async () => {
     for (let turns = 0; turns < 3; turns += 1) {
       await setImmediate();
@@ -174,5 +187,7 @@ export async function working(
   };
   worker.start();
   await settle();
-  return { worker, failed, troubles, unknown, pass };
+  /** Another process of the same app. */
+  const beside = (runs: WorkerOptions["run"]) => made({ run: runs }).start();
+  return { worker, failed, troubles, unknown, pass, beside };
 }
