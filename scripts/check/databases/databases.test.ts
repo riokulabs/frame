@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -362,4 +362,46 @@ test("any other error at the start ends the run with its text, and so does a por
       "something is left",
     );
   }
+});
+
+test("a test of an example hears of its server in a list alone, which only its owner can read and which is always removed", async (t) => {
+  const { program } = standIn("example");
+  // The list is made in here, so that one that is left would be found.
+  const place = join(folder, "place");
+  const { TMPDIR: before } = process.env;
+  t.after(() => {
+    process.env["TMPDIR"] = before ?? "";
+  });
+  mkdirSync(place);
+  process.env["TMPDIR"] = place;
+  mkdirSync(join(folder, "examples/shop"), { recursive: true });
+  const example = (name: string, text: string) => {
+    writeFileSync(join(folder, "examples/shop", name), `const { test } = require("node:test");\n${text}\n`);
+    return `examples/shop/${name}`;
+  };
+  const told = join(folder, "told");
+  const passing = example(
+    "passing.cjs",
+    `const { appendFileSync, readFileSync, statSync } = require("node:fs");
+const { APP_TEST_SETUPS_FILE: list, TEST_DATABASE: other = "nothing" } = process.env;
+const [{ engine, database }, ...more] = JSON.parse(readFileSync(list, "utf8"));
+const mode = (statSync(list).mode & 0o777).toString(8);
+const facts = { engine, hasDatabase: database !== undefined, more, mode, other };
+appendFileSync(${JSON.stringify(told)}, JSON.stringify(facts) + "\\n");
+test("works", () => {});`,
+  );
+  const { passed, lines } = await run(program, [passing]);
+  assert.equal(passed, true, lines.join("\n"));
+  const heard = readFileSync(told, "utf8").trim().split("\n").sort();
+  assert.deepEqual(
+    heard.map((line) => JSON.parse(line)),
+    ["mariadb", "postgres"].map((engine) => ({ engine, hasDatabase: true, more: [], mode: "600", other: "nothing" })),
+  );
+  assert.deepEqual(readdirSync(place), []);
+
+  const red = example("red.cjs", 'test("fails", () => { throw new Error("red"); });');
+  const endless = example("endless.cjs", "setInterval(() => {}, 1000);");
+  const failed = await run(program, [red, endless], { seconds: 1 });
+  assert.equal(failed.lines.at(-1), `test:db FAILED: ${red}, ${endless}`);
+  assert.deepEqual(readdirSync(place), []);
 });
