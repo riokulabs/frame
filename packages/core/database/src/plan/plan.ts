@@ -25,6 +25,7 @@ export type { Cost } from "./cost.ts";
 export { checkHistory, finishMigration } from "./finish.ts";
 export { type LeftBehind, storedCollections } from "./hidden-fields.ts";
 export { checkGiven, readHistory } from "./history.ts";
+export { lateUniqueIn, lateUniqueSince } from "./late-unique.ts";
 export { type Answers, findOpen } from "./losses.ts";
 export type { Adopted, History, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
 export { type NameInUse, namesInUse, type Past, storedNames } from "./names.ts";

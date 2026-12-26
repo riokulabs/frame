@@ -227,3 +227,34 @@ test("RFC 46: migrate plan writes the names also while a yes is missing", (t) =>
   const names = readFileSync(join(app, ".types/app.d.ts"), "utf8");
   assert.deepEqual([/"subject"/.test(names), /"note"/.test(names)], [true, false]);
 });
+
+test("a field that becomes unique later is refused, and one in a new collection or that loses it is not", (t) => {
+  const field = (name: string, more: object = {}) => ({
+    ...{ id: `fld_${name}`, name, type: "string", personal: false },
+    ...more,
+  });
+  const unique = { unique: true };
+  // The framework counts a number itself, so no two are the same.
+  const number = { type: "number" };
+  const app = finishedWith(t, field("code"), field("key", unique), field("number", number));
+  const allowed = [field("key"), field("number", { ...number, ...unique }), field("plain")];
+  const about = field("about", { type: "relation", target: "ticket", ...unique });
+  setTicket(app, field("code", unique), field("fresh", unique), about, ...allowed);
+  const refused = asJson(app, "migrate", "plan");
+  assert.equal(refused.status, 1);
+  assert.deepEqual(
+    refused.problems.map(({ code, where }: { code: string; where: string[] }) => [code, ...where]).sort(),
+    ["about", "code", "fresh"].map((name) => ["migration.unsupported_change", `ticket: fields: ${name}: unique`]),
+  );
+  assert.match(JSON.stringify(refused.problems), /becomes unique, .* That is not possible yet/u);
+  assert.equal(existsSync(join(app, "migrations/next.json")), false);
+
+  setTicket(app, field("code"), ...allowed);
+  const order = {
+    ...{ format: 1, id: "col_order", name: "order", plural: "orders", scope: "workspace" },
+    fields: [field("reference", unique)],
+  };
+  writeFileSync(join(app, "schema/order.json"), JSON.stringify(order));
+  const { status, problems } = asJson(app, "migrate", "plan");
+  assert.deepEqual([status, problems], [0, []]);
+});
