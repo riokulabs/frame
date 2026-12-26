@@ -15,7 +15,7 @@ permissions:
 
 # The parts run beside each other, each with its own 10 minutes. The rule for main asks only for the last one, "check".
 jobs:
-  code-and-containers:
+  code:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -41,7 +41,31 @@ jobs:
       # Outside "check", because a check that always passes would hide it. No condition: it runs whenever "Check" passes.
       - name: Check that a failure fails the check
         run: node --run test:check
-      # Outside "check", which needs no containers. The first cases prove each time that a failure is noticed.
+
+  # Outside "check", which needs no containers. The first cases prove each time that a failure is noticed.
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The latest commit of the pull request itself, not GitHub's merge of it, with its whole history.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Show the Node.js version and the commit
+        run: node --version && git rev-parse HEAD
+      # Before the install, so that nothing is downloaded from a lock file that is refused.
+      - name: Check the age of the packages
+        run: node scripts/check/package-age/package-age.ts
+      - name: Install
+        run: npx --yes pnpm@12.29.0 install --frozen-lockfile
+      - name: Build
+        run: node --run build
       - name: Run the tests that need a container
         run: node --run test:container
 
@@ -112,7 +136,7 @@ jobs:
   # Every part stands in "needs". Without "always()", this job would be skipped after a part that failed, and GitHub counts
   # a job that is skipped as passed. A part that failed, was stopped or was skipped does not say "success".
   check:
-    needs: [code-and-containers, servers, databases]
+    needs: [code, containers, servers, databases]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -120,4 +144,4 @@ jobs:
       - name: Check that every part passed
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: echo "$RESULTS" && test "$RESULTS" = "success success success"
+        run: echo "$RESULTS" && test "$RESULTS" = "success success success success"
