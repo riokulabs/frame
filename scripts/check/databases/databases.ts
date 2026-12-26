@@ -36,6 +36,8 @@ export interface Settings {
   program: string;
   /** For each file on each server. */
   seconds: number;
+  /** A file that needs more on one server is named at the end. Nothing fails by it. */
+  secondsToWarn: number;
   /** For a server to answer. */
   secondsToStart: number;
   cases: DatabaseCase[];
@@ -56,6 +58,8 @@ interface FileRun {
   note: string;
   output: string;
 }
+/** With the server, and how long the file took there. */
+type TimedRun = FileRun & { engine: Engine; took: number };
 
 /** Tells a file of ours its server in a variable. */
 const asOurs = (server: object) => ({ variables: { TEST_DATABASE: JSON.stringify(server) }, remove: () => {} });
@@ -99,19 +103,21 @@ async function runFile(
   { program }: Settings,
   server: Running,
   { root, file, seconds }: Pick<DatabaseCase, "root" | "file" | "seconds">,
-): Promise<FileRun & { engine: Engine }> {
+): Promise<TimedRun> {
   const { engine } = server.kind;
   const { name: database, problem } = await makeDatabase(program, server);
   if (problem !== undefined) {
-    return { engine, problem: "its database could not be made", note: "", output: problem };
+    return { engine, took: 0, problem: "its database could not be made", note: "", output: problem };
   }
+  const begun = performance.now();
   const run = await runProcess({ ...server.result, database }, root, file, seconds);
+  const took = (performance.now() - begun) / 1000;
   const left = await removeDatabase(program, server, database);
   if (left === undefined) {
-    return { engine, ...run };
+    return { engine, took, ...run };
   }
   const problems = [run.problem, `its database ${database} is left`].filter((one) => one !== undefined);
-  return { engine, ...run, problem: problems.join("; "), output: `${run.output}\n${left}` };
+  return { engine, took, ...run, problem: problems.join("; "), output: `${run.output}\n${left}` };
 }
 
 async function runCase(settings: Settings, servers: Running[], known: DatabaseCase): Promise<boolean> {
@@ -133,9 +139,9 @@ async function runCase(settings: Settings, servers: Running[], known: DatabaseCa
   return isRight;
 }
 
-/** The file counts only when tests ran and passed on every server. */
-async function runTests(settings: Settings, servers: Running[], file: string): Promise<boolean> {
-  const { root, seconds, report } = settings;
+/** The file counts only when tests ran and passed on every server. `slow` gets a line for each server that it is slow on. */
+async function runTests(settings: Settings, servers: Running[], file: string, slow: string[]): Promise<boolean> {
+  const { root, seconds, secondsToWarn, report } = settings;
   const runs = await Promise.all(servers.map((server) => runFile(settings, server, { root, file, seconds })));
   const wrong = runs.filter(({ problem }) => problem !== undefined);
   for (const { engine, problem, output } of wrong) {
@@ -143,7 +149,11 @@ async function runTests(settings: Settings, servers: Running[], file: string): P
     report(indent(output));
   }
   if (wrong.length === 0) {
-    report(`ok     ${file} (${runs.map(({ engine, note }) => `${engine}: ${note}`).join("; ")})`);
+    const notes = runs.map(({ engine, note, took }) => `${engine}: ${note}, ${Math.round(took)} s`);
+    report(`ok     ${file} (${notes.join("; ")})`);
+  }
+  for (const { engine, took } of runs.filter((one) => one.took > secondsToWarn)) {
+    slow.push(`SLOW   ${file}: ${took.toFixed(1)} seconds on ${engine}, and after ${seconds} it is stopped`);
   }
   return wrong.length === 0;
 }
@@ -191,10 +201,15 @@ async function runAll(settings: Settings, started: Started[]): Promise<string[]>
       failed.push(server.name);
     }
   }
+  const slow: string[] = [];
   for (const file of files) {
-    if (!(await runTests(settings, servers, file))) {
+    if (!(await runTests(settings, servers, file, slow))) {
       failed.push(file);
     }
+  }
+  if (slow.length > 0) {
+    slow.forEach(report);
+    report("       Split such a file, or let its tests share what they set up. Nothing fails by it.");
   }
   return failed;
 }

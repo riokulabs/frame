@@ -74,13 +74,15 @@ async function run(program: string, files: string[], settings: Partial<Settings>
     files,
     program,
     seconds: 30,
+    secondsToWarn: 30,
     secondsToStart: 30,
     cases: [],
     broken: [],
     report: (line) => lines.push(line),
     ...settings,
   });
-  return { passed, lines };
+  // How long a file took is another number each time, so only the test about it looks at that.
+  return { passed, lines: lines.map((line) => line.replaceAll(/, \d+ s(?=[;)])/gu, "")) };
 }
 
 const nameIn = (args: string[]) => args[args.indexOf("--name") + 1] ?? "";
@@ -236,6 +238,25 @@ test("a file that never ends is stopped", async () => {
   assert.equal(passed, false);
   assert.ok(lines.includes("FAILED endless.cjs: on postgres stopped after 0.5 seconds"), lines.join("\n"));
   assert.equal(lines.at(-1), "test:db FAILED: endless.cjs");
+});
+
+test("a file that comes near its time limit is named at the end, and nothing fails by it", async () => {
+  const { program } = standIn("slow");
+  const waits = only("mariadb", "await new Promise((done) => setTimeout(done, 2200));");
+  const slow = file("slow.cjs", `test("waits", async () => { ${waits} });`);
+  const lines: string[] = [];
+  const report = (line: string) => lines.push(line);
+  const { passed } = await run(program, [slow, passes], { secondsToWarn: 2, report });
+  assert.equal(passed, true, lines.join("\n"));
+  const [first = "", second = "", named = "", advice = "", ...last] = lines;
+  assert.match(
+    first,
+    /^ok {5}slow\.cjs \(postgres: 1 passed, 0 skipped, \d+ s; mariadb: 1 passed, 0 skipped, \d+ s\)$/u,
+  );
+  assert.match(second, /^ok {5}passes\.cjs /u);
+  assert.match(named, /^SLOW {3}slow\.cjs: \d+\.\d seconds on mariadb, and after 30 it is stopped$/u);
+  assert.match(advice, /Split such a file/u);
+  assert.deepEqual(last, ["test:db passed"]);
 });
 
 for (const [name, change, problem, secondsToStart = 30] of [
