@@ -24,7 +24,6 @@ import { copyOf, type ReadApp } from "@unpublished/kernel";
 import { routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
 import { unknownJobRoles } from "./check-jobs.ts";
-import { hiddenRecordsNotYet } from "./not-yet.ts";
 import type { OwnCode } from "./own-code.ts";
 import { withoutEffect } from "./without-effect.ts";
 
@@ -36,9 +35,13 @@ export interface Catalog {
   readonly byRoute: ReadonlySet<string>;
   readonly hooks: readonly OwnedHook[];
   /** By their names. */
-  readonly jobs: ReadonlyMap<string, KnownJob>;
+  readonly jobs: ReadonlyMap<string, AppJob>;
   /** Those that never run, because the plugin that they are about is not enabled. Whoever starts the app names them. */
   readonly resting: readonly RestingHook[];
+}
+export interface AppJob extends KnownJob {
+  /** What `job` gave. The code that calls `later` holds this one, and not the copy from which the job was read. */
+  readonly definition: object;
 }
 export interface OwnedHook {
   /** `app`, or the key of a plugin. */
@@ -69,9 +72,7 @@ type Loaded = Pick<LoadedApp, "plugins" | "holdsSecret">;
 /** The step `actions`. */
 export function catalogOf(model: Model, own: OwnCode, app: ReadApp, loaded: Loaded): CatalogResult {
   const read = readCatalog(model, own, app, loaded);
-  const problems = read.ok
-    ? [...unknownJobRoles(read.value.jobs, own, loaded), ...hiddenRecordsNotYet(read.value.jobs, own, loaded)]
-    : [];
+  const problems = read.ok ? unknownJobRoles(read.value.jobs, own, loaded) : [];
   return read.ok && problems.length > 0 ? { ok: false, problems, withEveryYes: read.value.actions.catalog } : read;
 }
 
@@ -102,13 +103,13 @@ function readCatalog(model: Model, own: OwnCode, { config, plugins }: ReadApp, l
     ],
     loaded.holdsSecret,
   );
-  const made = makeCatalog(model, authors, loaded.holdsSecret, jobs.names);
+  const made = makeCatalog(model, authors, loaded.holdsSecret);
   const useless = withoutEffect(own, loaded.holdsSecret);
   if (!made.ok || !jobs.ok || useless.areNamesMissing) {
     const problems = [...(made.ok ? [] : made.problems), ...(jobs.ok ? [] : jobs.problems), ...useless.problems];
     const asked =
       jobs.ok && !useless.areNamesMissing
-        ? makeCatalog(model, withEveryYes(model, authors), loaded.holdsSecret, jobs.names)
+        ? makeCatalog(model, withEveryYes(model, authors), loaded.holdsSecret)
         : undefined;
     return { ok: false, problems, ...(asked?.ok === true ? { withEveryYes: asked.actions.catalog } : {}) };
   }
@@ -150,7 +151,15 @@ function readCatalog(model: Model, own: OwnCode, { config, plugins }: ReadApp, l
     action.owner !== "app" && byRoute.has(action.name) ? { ...action, heldTo: `${action.owner}.system` } : action,
   );
   const actions = { ...made.actions, catalog: held };
-  return { ok: true, value: { actions, run, byRoute, hooks, jobs: jobs.jobs, resting: checked.resting } };
+  const written = new Map(
+    [...own.entries, ...plugins.flatMap(({ name }) => broughtBy.get(name) ?? [])]
+      .filter(({ kind }) => kind === "job")
+      .map(({ name, original, definition }) => [name, (original ?? definition) as object]),
+  );
+  const known = new Map(
+    [...jobs.jobs].map(([name, job]) => [name, { ...job, definition: written.get(name) ?? job }] as const),
+  );
+  return { ok: true, value: { actions, run, byRoute, hooks, jobs: known, resting: checked.resting } };
 }
 
 /** The action of a route runs at its address alone, so a call of it could never work. */

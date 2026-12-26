@@ -116,7 +116,6 @@ const forms = {
   runsAs: { expected: "the name of a role", fits: isText },
   calls: { expected: "a list of actions", fits: Array.isArray },
   emits: { expected: "a list of events", fits: Array.isArray },
-  later: { expected: "a list of jobs", fits: Array.isArray },
   rounds: roundsForm,
   load: { expected: "a list of what load gave", fits: Array.isArray },
   handle: { expected: "a function", isNeeded: true, fits: (value) => typeof value === "function" },
@@ -237,7 +236,7 @@ function checkParts({ report, address, good, at, parts: { query } }: WrittenRout
 /** What only a route that changes records can have, and what such a route cannot be. */
 function checkChange({ report, address, good, at, parts }: WrittenRoute): void {
   if (!good.has("writes")) {
-    for (const part of (["action", "calls", "emits", "later"] as const).filter((name) => good.has(name))) {
+    for (const part of (["action", "calls", "emits"] as const).filter((name) => good.has(name))) {
       report.refuse(
         at(part),
         "is only for a route that changes records",

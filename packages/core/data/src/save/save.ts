@@ -133,6 +133,8 @@ export interface Save {
   part(part: ChangePart, bearers: readonly Principal[]): PartAccess;
   /** Step 9 of RFC 23. */
   load(named: readonly (NamedRecord & { readonly seen?: Seen })[]): Promise<void>;
+  /** The places of those that their readers may not read now, or that are not there. It locks none of them. */
+  missing(named: readonly NamedRecord[]): Promise<readonly number[]>;
   /** Only the records and fields that each reader may read, and never a secret. */
   changed(readers: readonly Principal[]): readonly Change[];
   /** Step 11 of RFC 23. */

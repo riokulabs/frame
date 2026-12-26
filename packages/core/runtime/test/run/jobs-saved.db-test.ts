@@ -2,15 +2,17 @@
 // `actions` may not open a database, so this stands where all of it comes together.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ActionContext } from "@unpublished/contracts";
+import { type ActionContext, id, job, string } from "@unpublished/contracts";
 import type { Database } from "@unpublished/database";
 import { appWith, engine, type More, uuid, workspaceId } from "./support/notes-app.ts";
 
 type Jobs = NonNullable<More["jobs"]>;
 const field = { required: true, nullable: false, notEmpty: false };
+const tell = job("note.tell", { input: { note: id("note", { required: true }) }, run() {} });
+const count = job("note.count", { run() {} });
 const jobs: Jobs = new Map([
-  ["note.tell", { input: { note: { type: "id", settings: {}, ...field } } }],
-  ["note.count", { input: {} }],
+  ["note.tell", { definition: tell, input: { note: { type: "id", settings: {}, ...field } } }],
+  ["note.count", { definition: count, input: {} }],
 ]);
 const [ana, note] = [uuid("a1"), uuid("1")];
 
@@ -42,9 +44,9 @@ test(`${engine}: a job stands in its row with who asked and the time of the data
     t,
     {
       "note.raise": async ({ later }) => {
-        later("note.count", {});
-        later("note.tell", { note }, { after: 7200 });
-        later("note.count", {});
+        later(count, {});
+        later(tell, { note }, { after: "2 hours" });
+        later(count, {});
       },
     },
     { jobs, now: () => new Date(Date.now() - 3_600_000) },
@@ -83,10 +85,10 @@ test(`${engine}: a job stands in its row with who asked and the time of the data
 test(`${engine}: an action that fails leaves no job, also one that it called, and one that is tried again leaves one`, async (t) => {
   const code = {
     "note.bad": async ({ later }: ActionContext) => {
-      later("note.count", {});
+      later(count, {});
       throw new Error("It fails after it has enqueued a job.");
     },
-    "note.good": async ({ later }: ActionContext) => later("note.count", {}),
+    "note.good": async ({ later }: ActionContext) => later(count, {}),
     "note.outer": async ({ run }: ActionContext) => {
       await run("note.good", {});
       throw new Error("It fails after the action that it called.");
@@ -105,13 +107,14 @@ test(`${engine}: an action that fails leaves no job, also one that it called, an
 test(`${engine}: 100 jobs with inputs of 16,384 bytes are saved with one action`, async (t) => {
   const text = "x".repeat(16_384 - 11);
   const input = { text: { type: "text", settings: { max: 20_000 }, ...field } } as const;
-  const long: Jobs = new Map([["note.long", { input }]]);
+  const longText = job("note.long", { input: { text: string({ required: true }) }, run() {} });
+  const long: Jobs = new Map([["note.long", { definition: longText, input }]]);
   const { run, database } = await appWith(
     t,
     {
       "note.raise": async ({ later }) => {
         for (let index = 0; index < 100; index += 1) {
-          later("note.long", { text });
+          later(longText, { text });
         }
       },
     },

@@ -52,7 +52,7 @@ export interface More {
   /** Whoever has it may create all, and read nothing. */
   readonly isMaker?: (member: string) => boolean;
   readonly hooks?: RunnerOptions["hooks"];
-  /** Each action may enqueue all of these. */
+  /** The jobs of the app. */
   readonly jobs?: NonNullable<RunnerOptions["jobs"]>;
   /** The clock of the process. */
   readonly now?: () => Date;
@@ -82,10 +82,10 @@ assert.ok(built.ok, JSON.stringify(built));
 const { tables } = built;
 
 /** Each action notes what its try saw, and then runs the code of the test. The role may do all of it. */
-function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly Try[][], jobs: readonly string[]) {
+function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly Try[][]) {
   const definitions = Object.entries(code).map(([name, run], index) =>
     defineAction(name, {
-      ...{ summary: "Test", input: {}, output: {}, risk: "low", writes: ["note"], later: jobs },
+      ...{ summary: "Test", input: {}, output: {}, risk: "low", writes: ["note"] },
       calls: Object.keys(code).filter((other) => other !== name),
       run: async (ctx: ActionContext) => {
         const one = { now: ctx.now, id: ctx.newId() };
@@ -95,12 +95,7 @@ function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly 
       },
     }),
   );
-  const made = makeCatalog(
-    model,
-    [{ owner: "app", definitions }],
-    undefined,
-    new Map(jobs.map((name) => [name, "app"])),
-  );
+  const made = makeCatalog(model, [{ owner: "app", definitions }]);
   assert.ok(made.ok, JSON.stringify(made));
   const { catalog } = made.actions;
   const makes = ["note.create", "task.create"].map((name) => allow(name));
@@ -146,7 +141,7 @@ export async function appWith(
   const database = await openFor(t);
   const names = Object.keys(code);
   const tries = names.map((): Try[] => []);
-  const { definitions, actions, access } = rightsAndActions(code, tries, [...jobs.keys()]);
+  const { definitions, actions, access } = rightsAndActions(code, tries);
   const store = makeRecordStore(database, { model, tables, access, catalog: actions.catalog });
   const { attempt, ended, attempts } = counted(store.attempt, collisions);
   const reports: ActionReport[] = [];

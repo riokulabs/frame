@@ -68,7 +68,6 @@ test("a job has its owner, its input and how often it is tried", () => {
       ["csat.answer.send", { ...complete, owner: "csat", name: "csat.answer.send", until: { tries: 10 } }],
     ],
   );
-  assert.deepEqual([...made.names.values()], ["app", "app", "app", "csat"]);
 });
 
 test("each entry that is missing, unknown or of another form is named with its place", () => {
