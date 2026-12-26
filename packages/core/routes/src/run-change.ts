@@ -62,7 +62,7 @@ export async function runChange(
   const linkTo = linkToWith(links);
   const change: RouteFunction = async (ctx, values) => {
     [answer, unsendable] = [undefined, undefined];
-    const { data, use, now, run, later, emit, newId } = ctx;
+    const { data, use, now, run, later, emit, newId, round, divide } = ctx;
     const given = {
       params: partOf(names.params, values),
       query: partOf(names.query, values),
@@ -72,7 +72,7 @@ export async function runChange(
     const records = data as unknown as Readonly<Record<string, ReadCollection>>;
     const loaded = await load?.(((name: string) => records[name]) as ReadAccess, given.params);
     const value = await route.handle(
-      Object.freeze({ ...given, data, use, now, run, later, emit, newId, linkTo, ...loaded }),
+      Object.freeze({ ...given, data, use, now, run, later, emit, newId, linkTo, round, divide, ...loaded }),
     );
     try {
       const made = answerFrom(value, links.before);

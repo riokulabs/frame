@@ -30,7 +30,7 @@ export function amountFor({ type, precision, scale }: Place, value: unknown): un
   const most = isMoney(value) ? ofMoney : { precision: Number(precision), scale: Number(scale) };
   const [whole = "", after = ""] = (isMoney(value) ? value.amount : value).toString().replace("-", "").split(".");
   if (after.length > most.scale && (whole === "0" || whole.length <= most.precision - most.scale)) {
-    const message = `This number has more decimal places than its field, which has ${most.scale}.`;
+    const message = `This number has more decimal places than its field, which has ${most.scale}. Name a way to round in "rounds", and use it.`;
     throw new AmountError("decimal.rounding_needed", message, { places: most.scale });
   }
   return plainAmount(value);

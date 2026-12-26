@@ -91,6 +91,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
       run: app.run,
       byRoute: app.byRoute,
       hooks: app.hooks,
+      rounds: app.rounds,
       jobs: app.jobs,
       ...(services && { services }),
       access: app,

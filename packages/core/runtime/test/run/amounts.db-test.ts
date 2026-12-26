@@ -14,7 +14,8 @@ const files = {
   // Ana reads everything, and Kim no total.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     export const lead = defineRole("lead", { grants: [
-      allow("price.create"), allow("price.read"), allow("price.workOut"), allow("price.split")] });
+      allow("price.create"), allow("price.read"), allow("price.workOut"), allow("price.split"),
+      allow("price.search")] });
     export const guest = defineRole("guest", { grants: [
       allow("price.read", { fields: ["name"] }), allow("price.workOut")] });`,
   // Two names with different results for the same number, and a service with a third one.
@@ -36,7 +37,20 @@ const files = {
         return totals;
       },
     });`,
-  "routes/prices.ts": `import { Money, route, string } from "@unpublished/sdk";
+  "routes/prices.ts": `import { lt, Money, route, string } from "@unpublished/sdk";
+    // The same code in a route that only reads and in one that changes something.
+    const search = {
+      rounds: { net: { digits: 2, rule: "toward zero" } },
+      async handle({ body: { amount, by }, data, round, divide }) {
+        const exact = Money.from({ amount, currency: "EUR" });
+        const total = by === undefined ? exact : round(exact, by);
+        const { records } = await data.price.find({ total: lt(total) });
+        return { total, third: divide(total, 3, "net"), found: records.length };
+      },
+    };
+    const body = { amount: string({ required: true }), by: string() };
+    export const looking = route("QUERY /search", { ...search, body });
+    export const searching = route("POST /search", { ...search, body, writes: ["price"], action: "price.search" });
     export const workOut = route("POST /prices", {
       writes: ["price"], action: "price.workOut",
       body: { amount: string({ required: true }), factor: string({ required: true }), other: string() },
@@ -102,4 +116,27 @@ test("an action and its service round by their own names, and the answer, the re
     assert.ok(history.includes(amount), `${amount} is not in ${history}`);
   }
   assert.ok(!history.includes("49.975"));
+});
+
+test("a route rounds by its own names, and says the same of an amount that does not fit, whether it changes something or not", async (t) => {
+  const { send, database, workspace, output } = await started(t, undefined, {}, files);
+  await joined(database, workspace, ana, "lead");
+  for (const method of ["QUERY", "POST"]) {
+    const ask = async (body: object) => {
+      const { status, json } = await send(method, "/search", { as: ana, body });
+      return [status, json.code ?? json];
+    };
+    const [total, third] = [
+      { amount: "49.97", currency: "EUR" },
+      { amount: "16.65", currency: "EUR" },
+    ];
+    assert.deepEqual(await ask({ amount: "49.97555", by: "net" }), [200, { total, third, found: 0 }], method);
+    // A field of this type has four decimal places. A rounded value would find other records.
+    assert.deepEqual(await ask({ amount: "49.97555" }), [422, "decimal.rounding_needed"], method);
+    const code = method === "POST" ? "action.undeclared" : "system.unexpected";
+    assert.deepEqual(await ask({ amount: "49.97555", by: "tax" }), [500, code], method);
+  }
+  // Whoever wrote the route finds the place in the log, and nobody an amount.
+  assert.match(output.stderr + output.stdout, /routes\/prices\.ts:\d+/u);
+  assert.doesNotMatch(output.stderr + output.stdout, /49\.97/u);
 });

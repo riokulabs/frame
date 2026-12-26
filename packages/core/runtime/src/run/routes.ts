@@ -2,6 +2,7 @@
 import type { Asker } from "@unpublished/access";
 import { CallFailed, missingFrom, namesIn, type Runner, readBy } from "@unpublished/actions";
 import {
+  AmountError,
   type AppServices,
   type EntryProblem,
   type Failure,
@@ -318,6 +319,14 @@ export function whatFailed(error: unknown): Failed {
   }
   if (error instanceof UnsendableAnswer || error instanceof RefusedAnswer) {
     return { failure: { code: "system.unexpected" }, isFault: true, known: error };
+  }
+  if (error instanceof AmountError) {
+    // The log names the place. The caller hears no amount and no field, which they may not be allowed to read.
+    const message =
+      error.code === "decimal.rounding_needed"
+        ? "This request calculated an amount with more decimal places than there can be."
+        : "This request calculated with amounts in different currencies.";
+    return { failure: { code: error.code, message }, isFault: true };
   }
   const failure = failureOf(error);
   return { failure: failure ?? { code: "system.unexpected" }, isFault: failure === undefined };

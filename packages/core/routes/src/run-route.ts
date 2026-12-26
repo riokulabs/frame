@@ -10,6 +10,7 @@ import {
   type ReceivedRequest,
   RefusedByCode,
   type RouteVisitor,
+  roundingBy,
   safeValue,
   type UseService,
 } from "@unpublished/contracts";
@@ -113,10 +114,11 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   }
   const { loads } = route;
   const linkTo = linkToWith(request.links);
+  const rounding = roundingBy(route.name, route.rounds);
   const answer = routeAnswerFrom(
     await orRefusal(async () => {
       const loaded = loads && (await loadAll(loads, params, readingOf(route, role, run)));
-      return route.handle(Object.freeze({ params, query, body, data, use, who, linkTo, ...loaded }));
+      return route.handle(Object.freeze({ params, query, body, data, use, who, linkTo, ...rounding, ...loaded }));
     }),
     request.links.before,
   );
