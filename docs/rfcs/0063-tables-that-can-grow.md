@@ -51,6 +51,8 @@ Each change of a record writes about 1.4 KB of history: who, when, which fields,
 
 What stays in one piece: the trash, given IDs and repeat keys. They end after days, their rows are few, and small steps are enough.
 
+**The trash empties itself each night,** and so do the rows that remember who made a record with an ID of their own: 30 days and one hour after the time in them (RFC 25 rule 44). If that fails for 3 days, the log says `database.old_trash_kept` once a day.
+
 **Old repeat keys go each night.** The app deletes the rows of `sys_request_key` that are older than 25 hours by the clock of the database, at most 1,000 in one transaction, until none is left. With them go the saved answers, which can hold personal data. A key counts for 24 hours (RFC 23 rule 35). The hour more is for a repeat that waits, and for a server whose clock is behind: otherwise the action could run a second time. It leaves the keys of jobs that are still kept: those whose key is the ID of a row in `sys_job`, alone or before a colon (RFC 43 rule 41).
 
 ## 2. Events
@@ -199,3 +201,4 @@ Slices 1, 3, 4 and 6 come before the first release, because they change tables t
 - 2026-12-25, the keys: how often they are read, what a server says that does not know the newest, and the cookies. A company in another placement is not opened.
 - 2026-12-25, the keys: the first one seals at once, also beside a second one. Otherwise no key could seal if somebody made another one in the first minute of an app. And where they are read for a company with a database of its own.
 - 2026-12-25, the keys in an app with many companies: they stand in the control database, not only for a company with a database of its own. `sys_process` stands with the records.
+- 2026-12-26, section 1: the trash is emptied by the same work of the night.
