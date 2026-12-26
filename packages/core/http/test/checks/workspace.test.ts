@@ -106,16 +106,20 @@ test("RFC 36 rule 16: none, unknown and somebody else's get the same answer, and
 });
 
 test("(S) RFC 36 rule 16: the server hears when somebody with a sign-in means no single workspace", async () => {
-  let heard = 0;
-  const { ask } = setUp({ noneMeant: () => void (heard += 1) });
-  for (const sent of [{}, { path: "/w/nobody/api" }, { path: "/w/acme/api", header: "other" }]) {
-    const before = heard;
-    assert.deepEqual(await ask(ana, sent), notFound);
-    assert.equal(heard, before + 1, JSON.stringify(sent));
+  const heard: string[] = [];
+  let now = "";
+  const { ask } = setUp({ noneMeant: () => void heard.push(now) });
+  for (const [what, who, sent] of [
+    ["no name", ana, {}],
+    ["an unknown one", ana, { path: "/w/nobody/api" }],
+    ["two that differ", ana, { path: "/w/acme/api", header: "birch" }],
+    ["her own", ana, { path: "/w/acme/api" }],
+    ["a token", tokenOf(acme), { path: "/w/nobody/api" }],
+  ] as const) {
+    now = what;
+    await ask(who, sent);
   }
-  await ask(ana, { path: "/w/acme/api" });
-  await ask(tokenOf(acme), { path: "/w/nobody/api" });
-  assert.equal(heard, 3);
+  assert.deepEqual(heard, ["no name", "an unknown one", "two that differ"]);
 });
 
 test("RFC 36 rule 14: the header counts for nothing while it is off", async () => {
