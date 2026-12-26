@@ -179,11 +179,17 @@ export function unusedPassword(chosen: ReadonlyMap<string, Chosen>, forMigration
 export function risksOf(
   { chosen, from, mode }: { chosen: ReadonlyMap<string, Chosen>; from: ReadonlyMap<string, Place>; mode: Mode },
   values: ReadonlyMap<string, { value: unknown }>,
+  filesOfDeveloper: ReadonlySet<Place>,
 ): SettingsProblem[] {
   const key = values.get("appKey")?.value;
   const judged = { ...valuesIn(chosen), ...(isSecret(key) ? { appKey: key.reveal() } : {}) };
   const unknown = new Set([...from.keys()].filter((setting) => !values.has(setting)));
-  return isSafe(judged, mode, unknown).map((problem) => ({ ...problem, plugins: [], where: [...problem.where] }));
+  const ofDeveloper = new Map([...from].filter(([, place]) => filesOfDeveloper.has(place)));
+  return isSafe(judged, mode, unknown, ofDeveloper).map((problem) => ({
+    ...problem,
+    plugins: [],
+    where: [...problem.where],
+  }));
 }
 
 /** The first one wins (RFC 26 rule 28). */
@@ -202,16 +208,21 @@ export function withTls(
   return isForOther ? new Map([...chosen, ["databaseTls", { value: true }]]) : chosen;
 }
 
-/** Whether one of these places says that the app runs in production. */
-export const saysProduction = (all: readonly Given[]): boolean =>
+const says = (word: string, all: readonly Given[]): boolean =>
   all.some(
     ({ target, checked }) =>
       target?.plugin.name === noPackage &&
       target.setting === "environment" &&
       checked.ok &&
       "value" in checked.chosen &&
-      checked.chosen.value === "production",
+      checked.chosen.value === word,
   );
+/** Whether one of these places says that the app runs in production. */
+export const saysProduction = (all: readonly Given[]): boolean => says("production", all);
+
+/** The files that say "development" themselves, also if a variable has overridden the word. */
+export const filesOfDeveloper = (places: readonly (readonly [Place, readonly Given[]])[]): ReadonlySet<Place> =>
+  new Set(places.flatMap(([place, all]) => (place !== "variables" && says("development", all) ? [place] : [])));
 
 /** What an app with many companies needs besides, by the names of the settings. */
 export function neededForMany(chosen: ReadonlyMap<string, Chosen>): {

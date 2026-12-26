@@ -338,5 +338,8 @@ test("(S) RFC 47 rule 12: an app that does not say where it runs is in productio
   }
   tell("SIGTERM");
   const { status, stdout, stderr } = await ended;
-  assert.deepEqual([status, listening(stdout).rest, stderr], [0, "helpdesk is running\n", ""]);
+  // Signing up is open, so the log says it before the app listens.
+  const { entry: allowed, rest } = listening(stdout);
+  assert.deepEqual([allowed.event, allowed.values], ["security.allowed", { setting: "signUp" }]);
+  assert.deepEqual([status, listening(rest).rest, stderr], [0, "helpdesk is running\n", ""]);
 });

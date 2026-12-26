@@ -8,6 +8,7 @@ import { checkStatement } from "./check-statement.ts";
 import {
   type CoreRequest,
   coreWith,
+  filesOfDeveloper,
   neededForMany,
   risksOf,
   unusedPassword,
@@ -175,8 +176,12 @@ const referencesIn = ({ chosen, unused }: Settled): string[] =>
   [...chosen].flatMap(([setting, given]) => ("value" in given || setting === unused ? [] : given.reference));
 
 /** A check knows no secret of the framework and no server, so of it only the host in development is asked. */
-const risksIn = ({ mode, ...one }: Settled, values: ReadonlyMap<string, { value: unknown }>, isStart: boolean) =>
-  mode !== undefined && (isStart || mode.mode === "development") ? risksOf({ ...one, mode }, values) : [];
+const risksIn = (
+  { mode, ...one }: Settled,
+  values: ReadonlyMap<string, { value: unknown }>,
+  { isStart, ofDeveloper }: { isStart: boolean; ofDeveloper: ReadonlySet<Place> },
+) =>
+  mode !== undefined && (isStart || mode.mode === "development") ? risksOf({ ...one, mode }, values, ofDeveloper) : [];
 
 /** The values of one plugin, and by the names of its settings what is missing. */
 function finish(
@@ -258,7 +263,9 @@ export async function readSettings(
   const finished = chosen.map((one) => finish(one, isFollowed(one.plugin) ? followed : new Map()));
   const last = finished.toSorted((a, b) => (a.plugin.key < b.plugin.key ? -1 : 1)).flatMap((plugin) => plugin.problems);
   const ofFramework = finished.find(({ plugin }) => plugin === framework)?.values ?? new Map();
-  const risks = chosen.flatMap((one) => risksIn(one, ofFramework, isStart));
+  // Nobody can sign up while the tables are changed.
+  const ofDeveloper = core?.forMigrations ? new Set<Place>() : filesOfDeveloper(places);
+  const risks = chosen.flatMap((one) => risksIn(one, ofFramework, { isStart, ofDeveloper }));
   const found = [
     ...problems,
     ...broken,

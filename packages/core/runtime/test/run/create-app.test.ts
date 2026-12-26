@@ -2,7 +2,9 @@
 // tests/create-app.container.ts sends signals.
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdirSync, symlinkSync } from "node:fs";
 import { createServer } from "node:net";
+import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { AppError, type AppErrorCode, createApp } from "@unpublished/runtime";
 import { heard, pluginApp, program, talking } from "../support/opened-app.ts";
@@ -240,6 +242,30 @@ test("the log gets every entry as one line, and one that throws does not harm th
   const { time, ...entry } = JSON.parse(lines[0] ?? "");
   assert.ok(lines[0]?.endsWith("}\n") && Date.parse(time) > 0);
   assert.deepEqual(entry, { level: "info", event: "server.listening", release: "2.1.0", values: { port } });
+});
+
+test("(S) in production, each start says in the log that strangers can sign up, and with which role", async () => {
+  const roles = `import { defineRole } from "@unpublished/contracts";
+    export const customer = defineRole("customer", { grants: [] });`;
+  const { folder } = await pluginApp({
+    plugins: {},
+    files: { "access/roles.ts": roles },
+    settings: {
+      ...{ APP__CORE__ENVIRONMENT: "production", APP__CORE__HOST: "127.0.0.1" },
+      ...{ APP__CORE__PUBLIC_URL: "https://desk.example.com", APP__CORE__APP_KEY: "env:KEY" },
+      ...{ KEY: "a key for these tests alone, long", APP__CORE__SIGN_UP: "true", APP__CORE__SIGN_UP_ROLE: "customer" },
+    },
+  });
+  mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
+  symlinkSync(join(import.meta.dirname, "../../../contracts"), join(folder, "node_modules/@unpublished/contracts"));
+  const lines: string[] = [];
+  const app = await createApp({ folder, log: { write: (line) => lines.push(line) } });
+  await app.close();
+  const allowed = lines.map((line) => JSON.parse(line)).filter(({ event }) => event === "security.allowed");
+  const [{ time: _, release: __, ...entry } = assert.fail(lines.join(""))] = allowed;
+  assert.deepEqual(entry, {
+    ...{ level: "info", event: "security.allowed", role: "customer", values: { setting: "signUp" } },
+  });
 });
 
 test("a log that fails only later does not end the program", async () => {
