@@ -72,8 +72,8 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
   readonly bearers: readonly Principal[];
   /** Only for code: whoever may not read everything is refused (rule 49). */
   readonly certain?: boolean;
-  /** Only for code: it asks for one record. */
-  readonly isOne?: boolean;
+  /** Only for code: what a field with several links gives, as for `listOf`. */
+  readonly several?: "ids" | "rights";
   /** Only for code: the name of a field that it adds up. */
   readonly sum?: string;
   /** For all its statements together. */
@@ -84,9 +84,9 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
 export function prepare(
   { model, tables, access }: Place,
   question: unknown,
-  { bearers, now, zone, certain = false, isOne = false, sum, ms = mostMs.usual }: Prepared,
+  { bearers, now, zone, certain = false, several, sum, ms = mostMs.usual }: Prepared,
 ) {
-  const read = readQuestion(model, question, { now: Date.parse(now), zone }, isOne);
+  const read = readQuestion(model, question, { now: Date.parse(now), zone }, several !== undefined);
   const collection = read.collection && collectionIn(model, read.collection);
   const rule = collection && access.ruleOf(bearers, `${collection.name}.read`);
   if (rule?.never ?? isText(question)) {
@@ -111,7 +111,7 @@ export function prepare(
     /** With `ids`, only what fits among these records. */
     async list(whole: Session, mark?: LastRecord, ids?: readonly string[]) {
       const session = whole.within(ms);
-      const found = await listOf(session, place, { ...asked, isOne, ...(mark && { mark }) }, ids);
+      const found = await listOf(session, place, { ...asked, several, ...(mark && { mark }) }, ids);
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
       return { ...found, ...(count && { count }) };
     },

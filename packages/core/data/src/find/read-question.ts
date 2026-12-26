@@ -62,10 +62,10 @@ export function readQuestion(
   model: Model,
   input: unknown,
   asked: Asked = askedNow(),
-  /** For one record alone, which has the IDs of all its links. */
-  isOne = false,
+  /** `select` takes a field with several links. In a list, such a field belongs under `include`, which has a limit. */
+  takesSeveral = false,
 ): QuestionRead {
-  const reading = new Reading(model, asked, isOne);
+  const reading = new Reading(model, asked, takesSeveral);
   const given = entriesOf(input);
   if (given === undefined) {
     reading.refuse("", 'Expected: an object with "from", and what to find there.');
@@ -100,15 +100,15 @@ const mostRefused = mostFaults + 1;
 class Reading {
   readonly #model: Model;
   readonly #asked: Asked;
-  readonly #isOne: boolean;
+  readonly #takesSeveral: boolean;
   readonly faults: ConditionFault[] = [];
   /** Whether a condition has faults that it does not name. */
   #hasMore = false;
 
-  constructor(model: Model, asked: Asked, isOne: boolean) {
+  constructor(model: Model, asked: Asked, takesSeveral: boolean) {
     this.#model = model;
     this.#asked = asked;
-    this.#isOne = isOne;
+    this.#takesSeveral = takesSeveral;
   }
 
   refuse(place: string, message: string): undefined {
@@ -191,7 +191,7 @@ class Reading {
     for (const at of wrong.slice(0, mostRefused)) {
       this.refuse(`${there}[${at}]`, expectedField(collection, level > 0));
     }
-    const listed = this.#isOne && level === 0 ? [] : linkNames(collection);
+    const listed = this.#takesSeveral && level === 0 ? [] : linkNames(collection);
     for (const [at, name] of names.entries()) {
       if (listed.includes(name as string)) {
         this.refuse(`${there}[${at}]`, 'It holds several links. Name it under "include", which has a limit.');
