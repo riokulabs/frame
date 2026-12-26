@@ -1,5 +1,5 @@
 // What `contract` would do and what stands in its way, for somebody who has not said yes. It only reads: it takes no lease, writes
-// nothing into the journal and fills no record, and the server refuses every change on its connections.
+// nothing into the journal and fills no record, and the server refuses every change in its transactions.
 import { type Engine, openPool, type Pool } from "../connect/connect.ts";
 import { checkGiven, type MigrationProblem, type Outcome } from "../plan/plan.ts";
 import { quoted } from "../tables/tables.ts";
@@ -34,18 +34,24 @@ export interface ContractLook {
 }
 
 const closeMs = 5000;
-const readOnly = {
-  postgres: "SET default_transaction_read_only = on",
-  mariadb: "SET SESSION TRANSACTION READ ONLY",
-};
+const begin = { postgres: "BEGIN READ ONLY", mariadb: "START TRANSACTION READ ONLY" };
 
-/** On these connections, the server itself refuses to change anything. */
+/**
+ * Everything that is asked goes in one transaction in which the server itself refuses to change anything, and it is rolled back. So
+ * it also holds behind a program that gives each transaction another connection, and no setting stays behind there for others.
+ */
 function onlyReading(pool: Pool, engine: Engine): Pool {
   return {
     use: (run, signal) =>
       pool.use(async (connection) => {
-        await connection.query(readOnly[engine], []);
-        return run(connection);
+        await connection.query(begin[engine], []);
+        try {
+          return await run(connection);
+        } finally {
+          if (connection.works()) {
+            await connection.query("ROLLBACK", []);
+          }
+        }
       }, signal),
     close: (signal) => pool.close(signal),
   };

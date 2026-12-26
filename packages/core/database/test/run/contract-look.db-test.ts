@@ -21,6 +21,7 @@ import {
 } from "../support/contracting.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { outcomeOf } from "../support/history.ts";
+import { proxyTo } from "../support/proxy.ts";
 import { secret } from "../support/stopped-runs.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
@@ -104,6 +105,23 @@ for (const engine of engines) {
     await age(database, day, newer);
     assert.deepEqual(await outcomeOf(contract({ database, history })), [older, newer]);
     assert.deepEqual(await look(database, history), { ok: true, open: [], isRunning: false });
+  });
+
+  test(`${engine}: (S) each question stands in a transaction that only reads, and no setting outside of it, so nothing stays behind on a shared connection`, async (t) => {
+    const { database, history } = await expanded(t, engine, first, stricter);
+    const proxy = await proxyTo(t, database);
+    assert.equal((await look(proxy.options, history)).open.length, 1);
+    const [begin, inside] = {
+      postgres: ["BEGIN READ ONLY", /BEGIN READ ONLY[\s\S]*?ROLLBACK/gu] as const,
+      mariadb: ["START TRANSACTION READ ONLY", /START TRANSACTION READ ONLY[\s\S]*?ROLLBACK/gu] as const,
+    }[engine];
+    const said = proxy.said();
+    assert.ok(said.split(begin).length > 2, "one for each part of the look");
+    const outside = said.replace(inside, "");
+    assert.doesNotMatch(outside, /sys_|ticket|information_schema|pg_class/u);
+    if (engine === "postgres") {
+      assert.doesNotMatch(outside, /SET (?!client_encoding)/u, outside);
+    }
   });
 
   test(`${engine}: (S) a database without a migration of the app, and one of another app, are refused and stay as they are`, async (t) => {

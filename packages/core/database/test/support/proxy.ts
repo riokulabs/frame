@@ -23,6 +23,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
   const answersBefore = options.engine === "mariadb" ? 1 : 0;
   const lines = new Set<readonly [Socket, Socket]>();
   const held: (() => void)[] = [];
+  const said: string[] = [];
   let plan: Plan | undefined;
   const server = createServer((client) => {
     const real = connect(Number(options.port), options.host);
@@ -33,6 +34,7 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
     let isHeld = false;
     let isDelayed = false;
     client.on("data", (data) => {
+      said.push(data.toString("latin1"));
       const isMeant = plan?.at.test(data.toString("latin1")) === true;
       isDelayed ||= isMeant && plan?.does === "delay";
       if (isDelayed) {
@@ -86,6 +88,8 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
     plan(next: Plan | undefined) {
       plan = next;
     },
+    /** Everything that clients said, in its order. */
+    said: () => said.join(""),
     /** How many answers were kept back until now. */
     kept: () => held.length,
     /** Gives the answers that were kept back. */

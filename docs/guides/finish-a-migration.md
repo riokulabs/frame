@@ -47,7 +47,7 @@ If several migrations are open, the oldest goes first. The command stops at the 
 
 ## If it says no
 
-Nothing was changed then, and the old release can go on.
+Nothing was made binding or removed then, and the old release can go on.
 
 | Code                           | What it means                                    | What to do                                                                       |
 | ------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------- |

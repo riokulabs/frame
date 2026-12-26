@@ -79,6 +79,7 @@ const question = (target: Target, open: readonly Open[]) =>
   [
     `This finishes in ${target.name}:`,
     ...open.flatMap(openInWords),
+    ...(target.mode.mode === "production" ? ["This database counts as production."] : []),
     "No older release of the app can use this database afterwards, and nothing brings that back.",
     "Type the name of the database to go on: ",
   ].join("\n");

@@ -126,7 +126,7 @@ Later she empties her test database. The program shows `kontor_dev@localhost:543
 30. Without a person, `--target` has to hold the name. If it is wrong, the answer is `cli.wrong_target` too, and does not say the right one.
 31. With `--try` it shows the same, asks nothing, needs no `--target`, and changes nothing. Without a person it leaves out the name of the target, and says so.
 
-    `migrate contract --try` shows each open migration with what becomes binding, how many records will still be filled, what is removed, and the first thing that stands in its way. A record that filling repairs breaks no rule. It takes no lease, and the server refuses every change on its connection. Without `--try`, the command looks in the same way first: if nothing is open, or the oldest one cannot be finished now, nobody is asked.
+    `migrate contract --try` shows each open migration with what becomes binding, how many records will still be filled, what is removed, and the first thing that stands in its way. A record that filling repairs breaks no rule. It takes no lease, and asks in transactions that only read, so the server refuses every change. Without `--try`, the command looks in the same way first: if nothing is open, or the oldest one cannot be finished now, nobody is asked.
 
 ### Emptying a database
 

@@ -68,6 +68,7 @@ test("(S) only the name of the database is a yes: no setting, no variable, no pi
   }
   assert.ok(asked.every((question) => question.includes(target) && question.includes(file)));
   assert.match(asked[0] ?? "", /No older release of the app can use this database afterwards/u);
+  assert.match(asked[0] ?? "", /This database counts as production\./u);
   assert.deepEqual(await journal(), before);
   const { ok, result } = await typing(target);
   assert.deepEqual([ok, result?.done, result?.open], [true, [file], []]);
