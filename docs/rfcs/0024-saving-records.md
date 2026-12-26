@@ -127,7 +127,7 @@ async run(ctx, input) {
 
 ### Links that were looked up
 
-61. If an action of the model (RFC 23 rule 49) saves a link that its input names, the link is not looked up once more: step 9 of RFC 23 has done that, with the rights of the same bearers, and after the last lock on a named record. No code of an app or a plugin runs between the two. For a link that code gives, that a hook brought in or that comes from anywhere else, it is looked up when the record is saved.
+61. If an action of the model (RFC 23 rule 49) saves a link that its input names, the link is not looked up once more: step 9 of RFC 23 has done that, or step 5 in its place (RFC 23 rule 61), with the rights of the same bearers, in the same try, and after the last lock on a named record. No code of an app or a plugin runs between the two. For a link that code gives, that a hook brought in or that comes from anywhere else, it is looked up when the record is saved.
 
 ### Errors of the database
 
