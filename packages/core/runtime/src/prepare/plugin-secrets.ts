@@ -1,7 +1,7 @@
 // The secrets of signed routes that plugins bring. Each is a setting of the same plugin, and its manifest says that it is one.
 import type { FoundSecret, LoadedApp, PluginManifest, Secret } from "@unpublished/contracts";
 import type { ReadApp } from "@unpublished/kernel";
-import { secretKey, secretNamedBy } from "@unpublished/routes";
+import { secretKey, secretNamedBy, settingNamedBy } from "@unpublished/routes";
 import { routesIn } from "./entries.ts";
 
 const own = (value: unknown, name: string): unknown => Object.getOwnPropertyDescriptor(Object(value), name)?.value;
@@ -21,7 +21,7 @@ export function secretsOfPlugins(
   return app.plugins.flatMap(({ name, key, entries }) =>
     routesIn(entries).flatMap(({ definition }): (readonly [string, FoundSecret])[] => {
       const named = secretNamedBy(definition);
-      const [, setting] = /^setting:(.+)$/u.exec(named ?? "") ?? [];
+      const setting = named && settingNamedBy(named);
       const manifest = manifests.get(name);
       if (named === undefined || setting === undefined || manifest === undefined) {
         return [];

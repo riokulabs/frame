@@ -1,5 +1,13 @@
 // The door of this folder: messages that another program has signed.
-export { isSignedBy, type KnownSigned, ofMessage, readSigned, secretKey, secretNamedBy } from "./read-signed.ts";
+export {
+  isSignedBy,
+  type KnownSigned,
+  ofMessage,
+  readSigned,
+  secretKey,
+  secretNamedBy,
+  settingNamedBy,
+} from "./read-signed.ts";
 export {
   MessageCodeFailed,
   type MessageContext,

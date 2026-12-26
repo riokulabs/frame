@@ -2,7 +2,8 @@
 import { createInterface } from "node:readline/promises";
 import type { CliProblem } from "./answer.ts";
 
-const isThere = (asksJson: boolean): boolean => !asksJson && process.stdin.isTTY && process.stderr.isTTY;
+/** Whether somebody can be asked. It is known before the app is read or the database is asked. */
+export const isThere = (asksJson: boolean): boolean => !asksJson && process.stdin.isTTY && process.stderr.isTTY;
 
 const missing = (message: string, fix: string): { ok: false; problem: CliProblem } => ({
   ok: false,

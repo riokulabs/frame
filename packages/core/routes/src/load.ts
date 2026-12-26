@@ -1,6 +1,6 @@
 // What a route loads before its own code. It has the rights of that code, and only reads.
 import { inside, isPlain, type Report } from "@unpublished/actions";
-import { type ReadCollection, safeText, type UseService } from "@unpublished/contracts";
+import { safeText, type UseService } from "@unpublished/contracts";
 
 export interface KnownLoad {
   readonly name: string;
@@ -69,18 +69,3 @@ export async function loadAll(
   }
   return loaded;
 }
-
-/**
- * One `load` fits many routes, so it cannot know whether its route changes something. Without this, a lock that it asks for
- * would be left out without a word.
- */
-export const withoutLock = (collection: ReadCollection): ReadCollection =>
-  Object.freeze<ReadCollection>({
-    ...collection,
-    async get(id, options: Parameters<ReadCollection["get"]>[1] & { readonly lock?: unknown } = {}) {
-      if (options.lock) {
-        throw new TypeError("A load cannot lock a record. Read it again in the code of the route, with lock.");
-      }
-      return collection.get(id, options);
-    },
-  });

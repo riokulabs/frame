@@ -125,7 +125,8 @@ test("RFC 26 rule 2: --help needs no app, for the program and for the command", 
   const names = [...ofAll.stdout.matchAll(/^ {2}(\S+(?: \S+)?) {2,}/gmu)].map(([, name = ""]) => name);
   for (const name of names) {
     const { status, stdout } = run(nowhere, ...name.split(" "), "--help");
-    const typed = { create: "create <folder>", routes: "routes [<route>]" }[name] ?? name;
+    const typed =
+      { create: "create <folder>", "key new": "key new [<tokens>]", routes: "routes [<route>]" }[name] ?? name;
     assert.deepEqual([status, stdout.split("\n", 1)], [0, [`Usage: fw-dev ${typed} [options]`]]);
   }
   assert.deepEqual(run(nowhere, "resolve", "--help"), { status: 0, stdout: `${ofOne}\n`, stderr: "" });

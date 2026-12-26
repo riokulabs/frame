@@ -262,6 +262,8 @@ test("(S) the secret of a signed route of a plugin is a setting of its own, and 
   const ofPlugin = "The route POST /a does not name a setting of its plugin as the place of its secret.";
   assert.deepEqual(problemsOf("a", hook("env:SECRET"), yes), [ofPlugin]);
   assert.deepEqual(problemsOf("a", hook("env:SECRET")), [ofPlugin]); // Also while it is closed.
+  // Nobody would look for this one, and the app would run without a key.
+  assert.deepEqual(problemsOf("a", hook("setting:web\nhook"), yes), [ofPlugin]);
   assert.deepEqual(problemsOf("app", hook("setting:key")), [
     "The route POST /a does not name the place of its secret.",
   ]);

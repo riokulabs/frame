@@ -223,6 +223,32 @@ for (const engine of engines) {
     assert.deepEqual(told, [1_000_003, 2_000_003, 1_000_003]);
   });
 
+  test(`${engine}: (S) with each sign the keys for tokens are read again, and it is told once while that fails`, async (t) => {
+    const { database, options, failures } = await running(t, engine);
+    let [reads, isBroken] = [0, false];
+    const renew = async () => {
+      reads += 1;
+      if (isBroken) {
+        throw new Error("They cannot be read.");
+      }
+    };
+    const told: string[] = [];
+    const onKeysFailure = (code: string) => told.push(code);
+    const signs = startSigns(database, { ...options, tokenKeys: { renew }, onKeysFailure }, often);
+    t.after(() => signs.stop());
+    await until(() => reads >= 3, "three readings");
+    assert.deepEqual(told, []);
+    for (const times of [1, 2]) {
+      isBroken = true;
+      await until(() => told.length === times, "it is told");
+      const before = reads;
+      await until(() => reads >= before + 3, "three more that fail");
+      isBroken = false;
+      await until(() => reads >= before + 5, "it works again");
+    }
+    assert.deepEqual([told, failures], [["system.unexpected", "system.unexpected"], []]);
+  });
+
   test(`${engine}: the smallest limit counts, and the rights of the app's account are enough to ask for it`, async (t) => {
     const { direct, database } = await running(t, engine);
     const about = { release: "1", role: "web", name: "web-1", connections: 11 } as const;
