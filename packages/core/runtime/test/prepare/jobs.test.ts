@@ -134,11 +134,12 @@ test("(S) a job with a role of its own takes an ID, and asRole only if the app c
   ]);
 });
 
-test("(S) an app starts with `takes`, but not with a part of it that nothing holds to yet, nor with that of a plugin", async () => {
+test("(S) an app starts with `takes`, but not with that of a plugin", async () => {
   const room = { "schema/room.json": thingOf("room") };
   const whole = await prepare({}, undefined, {
     ...{ ...room, "schema/booking.json": taking("booking", "room") },
     "schema/loan.json": taking("loan", "room", "room", { of: "size", amount: "chairs" }),
+    "schema/ticket.json": taking("ticket", "room", "room", { value: "seat" }),
   });
   assert.deepEqual(problemsOf(whole), []);
   const taken = await prepare(
@@ -148,14 +149,10 @@ test("(S) an app starts with `takes`, but not with a part of it that nothing hol
       code: "contributes: []",
       schema: { "box.json": thingOf("mail.box"), "letter.json": taking("mail.letter", "box", "mail.box") },
     },
-    {
-      ...room,
-      "schema/ticket.json": taking("ticket", "room", "room", { value: "seat" }),
-    },
+    room,
   );
   assert.deepEqual(problemsOf(taken), [
     ["schema.invalid_value", { plugin: "mail", file: "schema/letter.json", place: "takes" }],
-    ["schema.invalid_value", { file: "schema/ticket.json", place: "takes[0].value" }],
   ]);
 });
 

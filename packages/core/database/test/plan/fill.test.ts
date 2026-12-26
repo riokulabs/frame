@@ -116,3 +116,34 @@ test("rule 26: a fill value for a field that does not become required", async (t
   await writeFile(join(folder, "migrations/next.json"), JSON.stringify(next));
   assert.equal((await finishMigration(folder, { slug })).ok, false);
 });
+
+test("(S) no migration fills in what is given out only once, because all records without it would get the same", async (t) => {
+  const event = collection(app("col_event"), "event", [text("title")]);
+  const link = { type: "relation", target: app("col_event"), global: false, onDelete: "restrict", unique: false };
+  const of = (settings: object, required: boolean): Model => {
+    const fields = [
+      text("event", link),
+      text("seat", { ...settings, required }),
+      text("note", { ...string, required }),
+    ];
+    const takes = [{ id: "tak_seat", thing: app("fld_event"), value: app("fld_seat") }];
+    return modelOf(event, collection(app("col_place"), "place", fields, { takes }));
+  };
+  const fillOf = (field: string, value: string) => ({ collection: app("col_place"), field: app(field), value });
+  const asEnum = { type: "enum", options: ["left", "right"], unique: false };
+  for (const [settings, value] of [
+    [string, "A12"],
+    [asEnum, "left"],
+  ] as const) {
+    const folder = await appWith(t, of(settings, false));
+    const fill = [fillOf("fld_seat", value), fillOf("fld_note", "none")];
+    const outcome = await planMigration(folder, of(settings, true), {}, { fill });
+    assert.deepEqual(outcome.ok ? [] : outcome.problems.map(({ message }) => message), [
+      "The field seat of place cannot get this fill value. " +
+        "It is given out only once, and all records without one would get the same.",
+    ]);
+    // Without a value, it is allowed: then each record has a seat already.
+    await plan(folder, of(settings, true));
+    t.mock.timers.reset();
+  }
+});

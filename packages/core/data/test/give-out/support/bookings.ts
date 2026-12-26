@@ -28,6 +28,7 @@ const take = (more: Partial<Take> = {}): Take => ({
   ...more,
 });
 const count = (name: string) => ({ ...text(name), type: "integer", required: true, max: 1_000 }) as unknown as Field;
+const seat = { ...text("seat"), max: 512 } as Field;
 const plain = modelOf({
   customer: [text("name")],
   tent: [text("name")],
@@ -38,11 +39,20 @@ const plain = modelOf({
   visit: [link("pool", "pool", "unlink"), period],
   dinner: [link("pool", "pool", "unlink"), period, count("covers")],
   closing: [link("pool", "pool", "unlink"), period],
+  event: [text("name")],
+  place: [link("event", "event", "unlink"), seat, text("note")],
+  meal: [link("event", "event", "unlink"), seat],
+  box: [
+    link("event", "event", "unlink"),
+    { ...text("side"), type: "enum", options: ["left", "right"] } as unknown as Field,
+  ],
+  gala: [link("event", "event", "unlink")],
 });
+const ofEvent = { thing: app("fld_event") };
 const ofPool = { id: "tak_pool", thing: app("fld_pool") };
 /**
  * A booked tent is cleaned for an hour afterwards. A tent in repair is not. A visit takes one chair, a dinner tables, and a closing
- * the whole pool.
+ * the whole pool. A place and a meal are given out by the seat, a box by its side, and a gala is the whole event.
  */
 const takes: Readonly<Record<string, readonly Take[]>> = {
   booking: [take({ after: 60 })],
@@ -51,6 +61,10 @@ const takes: Readonly<Record<string, readonly Take[]>> = {
   visit: [take({ ...ofPool, of: app("fld_size") })],
   dinner: [take({ ...ofPool, of: app("fld_tables"), amount: app("fld_covers") })],
   closing: [take(ofPool)],
+  place: [{ id: "tak_place", ...ofEvent, value: app("fld_seat") }],
+  meal: [{ id: "tak_meal", ...ofEvent, value: app("fld_seat") }],
+  box: [{ id: "tak_box", ...ofEvent, value: app("fld_side") }],
+  gala: [{ id: "tak_gala", ...ofEvent }],
 };
 export const model: Model = {
   ...plain,

@@ -52,6 +52,7 @@ CREATE TABLE "sys_taken" (
   "entry" varchar(190) COLLATE "C" NOT NULL,
   "thing" uuid NOT NULL,
   "counts_with" varchar(190) COLLATE "C" NOT NULL,
+  "value" varchar(512) COLLATE "C",
   "amount" bigint NOT NULL,
   "starts_at" timestamptz(3),
   "ends_at" timestamptz(3),
@@ -290,7 +291,7 @@ CREATE TABLE "sys_workspace" (
   CONSTRAINT "PK sys_workspace" PRIMARY KEY ("workspace_id")
 )
 CREATE INDEX "IX sys_record" ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id")
-CREATE INDEX "IX sys_taken" ON "sys_taken" ("workspace_id", "thing", "counts_with", "ends_at" NULLS FIRST)
+CREATE INDEX "IX sys_taken" ON "sys_taken" ("workspace_id", "thing", "counts_with", "value" NULLS FIRST, "ends_at" NULLS FIRST)
 CREATE INDEX "IX sys_change" ON "sys_change" ("workspace_id", "commit", "record")
 CREATE INDEX "IX sys_made" ON "sys_made" ("workspace_id", "at", "record")
 CREATE INDEX "IX sys_request_key" ON "sys_request_key" ("workspace_id", "saved_at")
@@ -327,7 +328,7 @@ const hashes: Record<string, string> = {
   "PK sys_request_key": "73496d6e66",
   "IX sys_record": "4e783cb837",
   "PK sys_taken": "32fc36ced5",
-  "IX sys_taken": "251fd90cbb",
+  "IX sys_taken": "19ea991b36",
   "IX sys_change": "412d2eb238",
   "IX sys_made": "a9eee1a0e3",
   "IX sys_request_key": "ed01d32da5",
