@@ -84,7 +84,7 @@ The first takes `chairs` out of the `size` that the pool has. The second takes o
 ### What somebody hears
 
 24. `allocation.taken` names in `fields` those fields of the entry that the caller's own input had, and nothing else. A restore has no such field. If the record that the caller asked for is itself one that cannot come back, `fields` has the fields of its entry, such as `tent` and `period`, and of several entries those of the first by its ID. **In every other case `fields` is empty:** for a tent whose bookings get their link back, and for a customer who took bookings along. It never says what is in the way, nor which of the others cannot come back, nor of which collection that is: somebody who may not read a `repair` or a `booking` would hear that there is one. It is the last error that can come from a change. So whoever may not book, or may not see the tent, has heard that before.
-25. If the 5 seconds of RFC 23 rule 10 end while the action waits for rule 17, the answer is `system.busy`, and not `action.too_slow`. After 3 tries it is `system.busy` too.
+25. If the 5 seconds of RFC 23 rule 10 end while the action waits for rule 17, the answer is `system.busy`, and not `action.too_slow`. That holds from one try to the next, until the action has the things, and also if the database ends the wait. After 3 tries it is `system.busy` too.
 26. Code cannot catch `allocation.taken`, because its own part is over by then. A dry run does all of this and is undone. Until then, others wait for it as for every action.
 
 ### The folded form
@@ -205,7 +205,15 @@ packages/core/data/src/give-out/       give-out.ts  taken-by.ts  most-at-once.ts
 
 **Tried so far.** An earlier trial read with a lock: 1,000 clients at once, killed servers, PostgreSQL 16, MariaDB 11.8 and a cluster of three. Nothing was given out twice, and no booking was lost that somebody had heard "yes" to. Rule 18 reads without a lock. That was tried for this design with 200 clients on 30 connections, for 45 seconds on each database: 3,367 and 6,960 bookings, never too much, none missing, and none of 2,360 and 6,613 refusals was wrong. Without rule 17, the same trial gave out too much on both.
 
-**Not tried yet:** rule 18 on a cluster, and the time that S-015 allows (95 of 100 within 250 ms, with 1,000 people on 1,000 things). With changes on two servers of a cluster at once, 9 to 58 of 100 requests needed more than 3 tries and would have heard `system.busy`. That way is experimental (DAT-15).
+**1,000 at once over REST** (2026-12-26, #1566): one process of the app with 10 connections, and each database with two processor cores and without a disk. Three rounds each, on both databases, for one tent, for one to three of ten chairs, and for 1,000 tents.
+
+- **All of it was right:** one booking for the tent, never more than ten chairs, and each "yes" was saved, by a count over the bookings themselves.
+- **95 of 100 had their answer after 2.1 to 2.2 seconds, and not after 250 ms.** Of 1,000 people with a tent each, 219 to 285 got it. The others heard `system.busy`, because they had no connection within 2 seconds.
+- **The cause is the process of the app, and not the wait for a tent.** It filled its one core with 100 to 135 bookings in a second, and the database used a third of its two. 40 connections in place of 10 gave 262 to 314 bookings. For 250 ms, about 30 people at once are the most for one process.
+- **It holds up everybody else too:** of the requests that read another tent meanwhile, one every 100 ms, about half were refused as well.
+- Rule 25 was not reached: the wait for a connection ended first. It counts when few wait for somebody who is slow.
+
+**Not tried yet:** rule 18 on a cluster. With changes on two servers of a cluster at once, 9 to 58 of 100 requests needed more than 3 tries and would have heard `system.busy`. That way is experimental (DAT-15).
 
 ## Not decided here
 
@@ -225,3 +233,4 @@ packages/core/data/src/give-out/       give-out.ts  taken-by.ts  most-at-once.ts
 - 2026-12-23, rules 12, 16, 22, 24, 30 and 31: restoring is not limited to 20 things (S-015), does not ask for a time that is over, and says which collection is in the way. A wrong value that comes from code is `action.failed`.
 - 2026-12-26, rules 14, 15, 16, 23, 24 and 30, before the first slice: what is written after giving out, that the list of changes says which records are looked at, what a job does, and how large a statement is. A restore no longer names the collection in the way: that told of records that the person may not read.
 - 2026-12-26, rules 17, 18 and 29, and the index, with the first seats: `value` stands before `ends_at`. Without it, each booking of an event with many seats would read all of them while the others wait. All things are locked by one statement, so that 500 of them are not 500 waits for the network. A migration could have given all records the same seat.
+- 2026-12-26, rule 25: it holds over several tries, and for a wait that the database ends. And what 1,000 at once showed: the 250 ms of S-015 are not reached.
