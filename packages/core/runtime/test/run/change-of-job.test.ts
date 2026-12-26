@@ -20,7 +20,8 @@ const asker = { kind: "member", member: "ana" } as const;
 /** With what it rejects if the runner answers with this. `runs`: the code of the job began. */
 async function errorOf(answer: ActionAnswer | undefined, { code = () => {}, runs = true }: Asked = {}) {
   let begun = 0;
-  const about = { taken, asker, before: undefined as never, begins: () => (begun += 1) };
+  const running = { id: "j1", token: "t1", request: "r1", startedBy: { asker } };
+  const about = { taken, running, asker, before: undefined as never, begins: () => (begun += 1) };
   const runRoute = async (_: unknown, change: RouteFunction) => {
     const own = runs ? await change({} as never, {}) : undefined;
     return answer ?? (own as ActionAnswer);

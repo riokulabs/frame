@@ -246,7 +246,7 @@ function addressesOf(
         ...{ store: jobStoreOf(database, options.now), jobs: app.jobs, limitMs },
         async run(job, signal, begins) {
           const { runJob } = await serverFor(job.workspaceId);
-          await runJob?.(job, signal, begins);
+          return runJob?.(job, signal, begins);
         },
       }),
     async close() {

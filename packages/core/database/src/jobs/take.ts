@@ -29,6 +29,8 @@ export interface TakenJob extends HeldJob {
   readonly request: string;
   /** How often each name was on the way to it. Absent if no other job started it. */
   readonly chain?: Json;
+  /** How many jobs may follow from the request. Absent if none in its chain stated a number. */
+  readonly upTo?: number;
   /** Counts from 1. */
   readonly try: number;
   /** How long ago the job was due for the first time, by the clock of the database. */
@@ -52,7 +54,7 @@ export async function nextWorkspace({ send, words }: Table, after: string): Prom
 export async function takeJobs(table: Table, workspaceId: string, most: number): Promise<TakenJob[]> {
   const { send, words } = table;
   const { rows } = await send(
-    `SELECT id, name, input, asker, secret, request, chain, try, form, ${words.since("first_due")} AS since ` +
+    `SELECT id, name, input, asker, secret, request, chain, up_to, try, form, ${words.since("first_due")} AS since ` +
       `FROM sys_job ${words.byWorkspace} WHERE state = 'waiting' AND workspace_id = ? ` +
       "ORDER BY at, id LIMIT ? FOR UPDATE SKIP LOCKED",
     [workspaceId, Math.min(most, mostInOneTurn)],
@@ -70,12 +72,13 @@ export async function takeJobs(table: Table, workspaceId: string, most: number):
 const whole = (value: unknown) => Number(fromDriver("integer", value));
 
 function jobOf(row: Answer["rows"][number], workspaceId: string, token: string): TakenJob {
-  const [secret, chain] = [fromDriver("id", row.secret), fromDriver("json", row.chain)];
+  const [secret, chain, upTo] = [fromDriver("id", row.secret), fromDriver("json", row.chain), row.up_to ?? null];
   return {
     ...{ workspaceId, id: String(row.id), token, name: String(row.name) },
     ...{ input: fromDriver("json", row.input), asker: fromDriver("json", row.asker) },
     ...(secret === null ? {} : { secret }),
     ...(chain === null ? {} : { chain }),
+    ...(upTo === null ? {} : { upTo: whole(upTo) }),
     ...{ request: String(row.request), try: whole(row.try) + 1, sinceDueMs: whole(row.since) },
   };
 }

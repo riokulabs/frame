@@ -118,15 +118,15 @@ export interface RunningIn {
 }
 
 /** Runs all code for a request. `report` hears of each promise that nobody waited for, once that is certain. */
-export async function inRequest(
+export async function inRequest<T>(
   running: RunningIn,
   report: (entry: NotAwaited) => void,
-  run: () => Promise<void>,
-): Promise<void> {
+  run: () => Promise<T>,
+): Promise<T> {
   const request = new RequestOfApp(running, report);
   running.onLeft(request.over);
   try {
-    await moments.run({ request, names: {}, unhandled: 0 }, run);
+    return await moments.run({ request, names: {}, unhandled: 0 }, run);
   } finally {
     request.over();
     // The answer is sent. Until this is done the request still counts as running, so an app that closes waits for it.

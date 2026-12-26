@@ -9,7 +9,7 @@ const count = defineAction("note.count", {
   ...{ summary: "Count", input: { title: string() }, output: {}, risk: "low", writes: ["note"] },
   run: () => assert.fail("The function of the job runs in its place."),
 });
-const job = { id: "j1", token: "t1", request: "r1" };
+const job = { id: "j1", token: "t1", request: "r1", startedBy: { asker: ana } };
 const request = {
   ...{ workspaceId: "A", asker: ana, cause: "job", action: "note.count", input: { title: "a" }, job },
 } as const satisfies ActionRequest;

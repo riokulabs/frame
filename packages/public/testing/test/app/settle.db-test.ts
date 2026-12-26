@@ -19,11 +19,12 @@ const files = {
       grants: [...both, allow("rental.read", { where: ({ record }) => record.name.eq("Boat") })] });`,
   "jobs/count.ts": `import { job } from "@unpublished/sdk";
     export const count = job("rental.count", {
-      async run({ data, now }) { throw new Error("sees " + (await data.rental.count()) + " at " + now); } });`,
+      async run({ data, now }) { throw new Error("sees " + (await data.rental.count()) + " at " + now); } });
+    export const first = job("rental.first", { run({ later }) { later(count, {}); } });`,
   "actions/report.ts": `import { defineAction } from "@unpublished/sdk";
-    import { count } from "../jobs/count.ts";
+    import { first } from "../jobs/count.ts";
     export const report = defineAction("rental.report", { summary: "Counts later", input: {}, output: {}, risk: "low",
-      async run(ctx) { ctx.later(count, {}); return {}; } });`,
+      async run(ctx) { ctx.later(first, {}); return {}; } });`,
 };
 
 /** Two companies, the second one first, and what `settle` says of their jobs. */
@@ -68,7 +69,7 @@ async function report(folder: string) {
   }
 }
 
-test("(S) S-055.3: each job sees only its own company, with the rights of whoever caused it, and two runs are the same", async () => {
+test("(S) S-055.3: each job sees only its own company, with the rights of whoever caused it, also if another job started it, and two runs are the same", async () => {
   const folder = await folderWith(files);
   const { told, kept, acme, birch } = await report(folder);
   const about = { job: "rental.count", state: "waiting", tries: 1, code: "job.failed" } as const;
@@ -85,7 +86,7 @@ test("(S) S-055.3: each job sees only its own company, with the rights of whoeve
   const row = {
     state: "later",
     at: "2026-01-05T09:01:05.000Z",
-    first_due: "2026-01-05T09:00:00.000Z",
+    first_due: "2026-01-05T09:01:00.000Z", // When the first job started it.
     input: {},
     try: 1,
   };

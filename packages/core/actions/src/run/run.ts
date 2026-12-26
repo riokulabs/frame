@@ -4,6 +4,7 @@ export { type Beforehand, CallerLeft } from "./beforehand.ts";
 export { byName } from "./by-name.ts";
 export { CallFailed } from "./context.ts";
 export { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
+export type { EndWithStarts, JobStarts, StartingJob } from "./job-starts.ts";
 export { type JobInputs, jobHasRole, jobInputChecker } from "./later.ts";
 export {
   type ActionReport,
@@ -14,5 +15,5 @@ export {
   type RunnerOptions,
 } from "./make-runner.ts";
 export { missingFrom, namesIn, readBy } from "./names.ts";
-export { type ActionRequest, JobLost, type RouteFunction } from "./perform.ts";
+export { type ActionRequest, HiddenFromJob, JobForNobody, JobLost, type RouteFunction } from "./perform.ts";
 export type { ReplacedToken, TokenActions, TokenChange } from "./token-actions.ts";

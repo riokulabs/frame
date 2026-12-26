@@ -2,7 +2,7 @@
 import type { TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import type { HeldJob, JobStore, TakenBack, TakenJob } from "@unpublished/database";
-import { type FailedTry, Worker, type WorkerOptions } from "@unpublished/jobs";
+import { type FailedTry, type SaveEnd, Worker, type WorkerOptions } from "@unpublished/jobs";
 
 export interface Row {
   readonly workspaceId: string;
@@ -212,7 +212,7 @@ export async function working(
   }: Omit<Partial<WorkerOptions>, "run"> & {
     /** What happens before the code of a job begins. */
     readonly before?: () => void;
-    /** The code of each job. */
+    /** The code of each job. A function that it gives saves its end. */
     readonly run: (job: TakenJob, signal: AbortSignal) => unknown;
   },
 ) {
@@ -231,7 +231,8 @@ export async function working(
       async run(job, signal, begins) {
         before?.();
         begins();
-        await run(job, signal);
+        const save = await run(job, signal);
+        return typeof save === "function" ? (save as SaveEnd) : undefined;
       },
       onUnknown: (name) => unknown.push(name),
       onBrokenOff: (...one) => brokenOff.push(one),

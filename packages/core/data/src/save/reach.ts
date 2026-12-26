@@ -17,7 +17,27 @@ export async function outOfReach(
   return [...named.keys()].filter((index) => !there.has(index));
 }
 
-/** The versions of the others, by their places. One statement for each collection and list of readers. */
+/** For one statement. A server takes 60,000 values, and the rule of a role can have some of its own. */
+const mostIds = 10_000;
+
+/** By their IDs, of those that are there. */
+async function versionsOf(
+  session: Session,
+  listed: Omit<Parameters<typeof readRows>[1], "ids" | "limit">,
+  ids: readonly string[],
+): Promise<ReadonlyMap<unknown, number>> {
+  const there = new Map<unknown, number>();
+  for (let from = 0; from < ids.length; from += mostIds) {
+    const some = ids.slice(from, from + mostIds);
+    const { rows } = await readRows(session, { ...listed, ids: some, limit: some.length });
+    for (const { id, version } of rows) {
+      there.set(id, Number(version));
+    }
+  }
+  return there;
+}
+
+/** The versions of the others, by their places. At least one statement for each collection and list of readers. */
 export async function inReach(
   session: Session,
   { model, tables, access }: Where,
@@ -36,12 +56,11 @@ export async function inReach(
     if (first !== undefined && rule !== undefined && !rule.never && ids.length > 0) {
       const { collection } = first;
       const listed = {
-        ...{ model, collection, tables, table: tableIn(tables, collection), rule, ids, select: [], sort: [] },
+        ...{ model, collection, tables, table: tableIn(tables, collection), rule, select: [], sort: [] },
         offset: 0,
         readable: readableBy({ model, access }, first.readers),
       };
-      const { rows } = await readRows(session, { ...listed, limit: ids.length });
-      const there = new Map(rows.map(({ id, version }) => [id, Number(version)]));
+      const there = await versionsOf(session, listed, ids);
       for (const { index, id } of group) {
         const version = there.get(id);
         if (version !== undefined) {

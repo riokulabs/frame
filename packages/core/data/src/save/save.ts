@@ -21,7 +21,7 @@ export { restrictedIn, valuesOf } from "./current.ts";
 export { mostEvents } from "./events.ts";
 export { type FillPlace, fillRecords } from "./fill.ts";
 export { get } from "./get.ts";
-export { endJob } from "./jobs.ts";
+export { endJob, mostOfOneRequest, writeJobs } from "./jobs.ts";
 export { isReadable, loadedWithLinks } from "./links.ts";
 export { loadedFor } from "./loaded.ts";
 export type { Place } from "./lock.ts";
@@ -31,6 +31,7 @@ export { collectionIn, isId, type StoredPast, tableIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
 export { answersIn, claimKey, saveAnswer } from "./request-key.ts";
 export { hasCondition, type NextRecord, refusalOf, rightBy } from "./rights.ts";
+export { secretCounts } from "./still-counts.ts";
 export { refuseFixed, refuseLocked } from "./transition.ts";
 export { checkSeen, hasVersion, openNames } from "./versions.ts";
 export { setLinks, writeRows } from "./write.ts";
@@ -101,6 +102,8 @@ export interface NewJob {
   readonly request: string;
   /** Only for a job that another job starts. Such jobs are counted. */
   readonly chain?: Readonly<Record<string, number>>;
+  /** How many jobs may follow from the request, if a job in this chain stated it. It is the same for all of one change. */
+  readonly upTo?: number;
 }
 
 export interface PartAccess {
@@ -177,6 +180,12 @@ export interface Attempt {
    * went to another process, or is over already. Then the transaction can only end.
    */
   endJob(job: JobInTry): Promise<boolean>;
+  /** The places of those that are hidden or not there, as `missing` of `Save` gives them. For a job that changes no record. */
+  missing(named: readonly NamedRecord[]): Promise<readonly number[]>;
+  /** Whether a token and this secret of it still count, for a job that began with them. */
+  secretCounts(token: string, secret: string): Promise<boolean>;
+  /** What a job starts that changes no record. */
+  startJobs(jobs: readonly NewJob[], newId: () => string): Promise<void>;
 }
 
 export interface RecordStore {
