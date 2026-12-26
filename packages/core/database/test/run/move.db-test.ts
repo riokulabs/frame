@@ -102,6 +102,9 @@ for (const engine of engines) {
     }
     const renamed = await expandWithin({ database: records, controlName: control.name, history }, waits);
     assert.deepEqual(renamed, { ok: true, done: [], renamed: { before: "earlier", now: control.name } });
+    const told: unknown[] = [];
+    assert.equal(await listFits(database, control, (names) => told.push(names)), undefined);
+    assert.deepEqual(told, [{ before: "earlier", now: control.name }]);
     for (const options of [records, control]) {
       await askServer(options, `UPDATE sys_directory_home SET directory = '${control.name}'`);
     }

@@ -134,7 +134,9 @@ test("(S) all that name a company have to agree, and every other request hears t
     ["/w/birch/totals", {}],
     ["/w/acme/totals", { Host: "birch.example.com" }],
     ["/totals", { Host: "birch.example.com" }],
-    ...["cedar", "Acme", "acme.", "a".repeat(64), "default"].map((name) => [`/w/${name}/totals`, {}] as const),
+    ...["cedar", "Acme", "acme.", "acme%2Fx", "a".repeat(64), "default"].map(
+      (name) => [`/w/${name}/totals`, {}] as const,
+    ),
   ] as const) {
     const answer = await onServer(path, { token, headers });
     assert.deepEqual(await heard(answer), unknown, `${path} ${JSON.stringify(headers)}`);

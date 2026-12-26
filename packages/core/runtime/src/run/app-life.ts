@@ -1,7 +1,8 @@
 // One app, from its folder until nothing of it is left. It knows nothing of the process that it runs in: whoever has it
 // decides about signals, about the end of the process, and about what is written.
 import { hostname } from "node:os";
-import type { AppRun, RunProblem } from "@unpublished/contracts";
+import { type AppRun, type RunProblem, safeValue } from "@unpublished/contracts";
+import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
@@ -33,6 +34,12 @@ const failed = (problems: readonly LifeProblem[], warnings: readonly Warning[] =
   state: "failed",
   problems,
   warnings,
+});
+
+const renamedControl = ({ before, now }: RenamedControl): Warning => ({
+  ...{ code: "workspace.control_renamed", plugins: [], where: ['settings["core"]["controlDatabaseName"]'] },
+  message: `The list of workspaces went to the control database ${safeValue(before)}, and this one is called ${safeValue(now)}.`,
+  fix: "nothing, if it was renamed. If it is a copy, it has the accounts and passwords of the day on which it was made: name the real one.",
 });
 
 let lastLoading: Promise<unknown> = Promise.resolve();
@@ -127,6 +134,7 @@ export class AppLife {
     const { keys, warning } = await appKeysOf(this.#folder, app);
     reporter.warnings(warning === undefined ? [] : [warning]);
     const { release } = await releaseOf(this.#folder, app.mode.mode); // The reporter has told what is missing there.
+    let renamed: RenamedControl | undefined;
     const attempts = attemptsToOpen(database, history, keys, {
       about: { release, role: "web", name: hostname() },
       onSignFailure: (code) => reporter.signFailure(code),
@@ -135,8 +143,13 @@ export class AppLife {
       onManyConnections: (found) => reporter.manyConnections(found),
       onDamagedKey: (id) => reporter.damagedKey(id),
       onKeysFailure: (code) => reporter.keysFailure(code),
+      onRenamedControl: (names) => {
+        renamed = names; // Told once, however often the app tries.
+      },
     });
-    return waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
+    const opened = await waitUntilOpen(attempts, (problem) => reporter.waiting(problem), this.#noStart.signal);
+    reporter.warnings(renamed === undefined ? [] : [renamedControl(renamed)]);
+    return opened;
   }
 
   async #serve(prepared: PreparedApp, reporter: Reporter): Promise<ListenProblem | undefined> {

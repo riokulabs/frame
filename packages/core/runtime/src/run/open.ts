@@ -18,6 +18,7 @@ import {
   type NightProblem,
   openDirectory,
   type ProcessAbout,
+  type RenamedControl,
   type SignsOfLife,
   startNightlyWork,
   startSigns,
@@ -93,6 +94,8 @@ export interface OpenWatch {
   readonly onManyConnections?: (found: ConnectionsFound) => void;
   readonly onDamagedKey?: (id: string) => void;
   readonly onKeysFailure?: (code: string) => void;
+  /** At each attempt that gets so far. */
+  readonly onRenamedControl?: (names: RenamedControl) => void;
 }
 
 /** To open the database, and to say that this release uses it. */
@@ -108,6 +111,7 @@ export function attemptsToOpen(
     onManyConnections,
     onDamagedKey = () => {},
     onKeysFailure = () => {},
+    onRenamedControl,
   }: OpenWatch = {},
 ): Attempts {
   const processId = randomUUID();
@@ -125,7 +129,7 @@ export function attemptsToOpen(
         announcing = announce(database, history, processId, about, other);
         await announcing;
         // Right behind the sign, and before anything is made: a list that is made here would hide the real one.
-        const elsewhere = await listFits(database, ofControl);
+        const elsewhere = await listFits(database, ofControl, onRenamedControl);
         if (elsewhere !== undefined) {
           return { ok: false, problem: elsewhere };
         }
