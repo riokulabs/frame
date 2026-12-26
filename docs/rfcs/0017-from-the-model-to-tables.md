@@ -196,7 +196,7 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 
 - Fields that a plugin adds to a collection of another owner (FND-13).
 - Global collections, and tables with drafts or languages.
-- Relations to several records (S-054) and files (S-058). The model of RFC 13 does not have them yet, and their tables come together with that.
+- Files (S-058). Their tables come with their design. Those for relations to several records are in [RFC 67](./0067-fields-with-several-links.md).
 
 ## Changes
 
@@ -208,3 +208,4 @@ Expected tables are written by hand and compared whole. Rules 12, 15 to 17 and 2
 - 2026-12-23, by RFC 28, rules 1 and 17: a collection with a `string` has a table of folded forms.
 - 2026-12-23, by RFC 50, rule 1: `sys_member` has a name, and so a table of folded forms.
 - 2026-12-24, by S-089, rule 11: a removed member keeps `user_id`. Otherwise they would come back in by signing in. Nothing removes a member yet.
+- 2026-12-26, by RFC 67: a relation with `many` gets a table of its own. Until it is built, rule 2 refuses it.

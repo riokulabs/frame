@@ -303,7 +303,7 @@ packages/core/data/src/
 ## Left out
 
 - Deleting more than 500 records, which needs jobs. Emptying the trash early.
-- Links of a relation with `many` (S-054.4), files (S-058.5) and links to any record. `sys_trash_link` has room for the first.
+- Files (S-058.5) and links to any record. Links of a relation with `many` are in [RFC 67](./0067-fields-with-several-links.md).
 - Refusing to remove a field that a total adds up (S-016.4): the RFC on totals.
 - Merging. Deleting a survivor (S-068) comes with it.
 - Other times than those of rule 44, which an app may want to set (S-049).

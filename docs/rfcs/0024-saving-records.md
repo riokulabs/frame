@@ -113,7 +113,7 @@ async run(ctx, input) {
 
     With the salt `00112233445566778899aabbccddeeff`, `low` as old and `high` as new value, the text is `["00112233445566778899aabbccddeeff",{"value":"low"},{"value":"high"}]`, and its SHA-256 `c7c5a000a26128c090f24f175b4505f29b899ac7ae6b798eb1a4c8e0f45b6a8b`.
 38. So the values of one field can be removed later, and the entry still proves the others. The salt goes together with them. Without it, nobody can guess what the removed hash was made from.
-39. A field marked as added and removed links holds these two lists of IDs in place of old and new.
+39. A relation with `many` holds the removed links as old and the added ones as new, each as a list of IDs ([RFC 67](./0067-fields-with-several-links.md)).
 40. A new record of an append-only collection has only the names of its fields in the history, without values, salt and hash: it is its own proof. Every other new record has them, with `null` as old.
 41. A type of field that holds a secret gives `{ "secret": true }` in place of values and hash. No type does so yet.
 42. No action, hook or plugin reaches the `sys_` tables: they are no collections, and `ctx.data` throws for them. In `Table` (RFC 17) the collection of each is `core` and its own name, so that `keyOf` can name it. `core.member` is a collection that code can read like any other. Creating, changing or deleting one through `ctx.data` throws a `TypeError`, because only the actions of the core do that.
@@ -398,6 +398,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 - **RFC 19:** `fill` is built by rule 45.
 - **RFC 3:** `ctx.emit` in its example takes the ID of the ticket, and no data.
 - **RFC 23:** `emit` is `emit(event: string, record: string): void` (rule 55). Step 9 locks by rule 1. `sys_request_key` has `form` (rule 58). By its rule 49, `actions` says for an action of the model whether the request itself named it (rules 14 and 28 here). Rule 51 there compares values. A field that counts as changed by rule 16 here sets off its change hooks in that round as well, although the value is the same.
+- 2026-12-26, by RFC 67, rule 39: which of the two lists is old and which is new.
 
 ## What we did not choose, and why
 
@@ -417,7 +418,7 @@ The `access` errors are those of RFC 22, `system.busy` that of RFC 23.
 
 - The events stand with their commit and go with it. Removing for good need not reach them, because they hold no values. The answers saved by RFC 23 end after 24 hours, and that of a job when the job goes.
 - Deleting, what goes along or loses its link, restoring, reading the history, and removing for good: RFC 25.
-- Relations with `many`, files and links to any record. Rules 11 and 39 and `sys_record` leave room for them.
+- Files and links to any record. Relations with `many` are in [RFC 67](./0067-fields-with-several-links.md). Rules 11 and 39 and `sys_record` leave room for them.
 - Merging, outside IDs and a program that says that it overwrites (S-068). `leads_to` and `'merged'` are there for them.
 - `onStale: "merge"`, blocks, allocation, computed fields and records that belong to a source.
 - The feed, and jobs that an action starts.

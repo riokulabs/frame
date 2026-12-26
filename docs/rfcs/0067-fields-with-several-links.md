@@ -1,0 +1,192 @@
+# RFC 67: Fields with several links
+
+Status: accepted
+
+Stories: S-054
+
+Decisions used: DAT-06, AUT-02 (Agreed); DAT-16, DAT-18, DAT-24, AUT-06, AUT-08 (Recommended)
+
+Decisions added or changed: none
+
+## Summary
+
+A relation with `"many": true` points to any number of records. This says where its links are stored, how they are saved and read, what an answer shows of hidden ones, and what becomes of them when a record is deleted. Conditions on such a field follow later, with an addition to [RFC 21](./0021-conditions.md).
+
+## Example
+
+```json
+{
+  "id": "fld_devices",
+  "name": "devices",
+  "type": "relation",
+  "target": "device",
+  "many": true,
+  "onDelete": "unlink",
+  "personal": false
+}
+```
+
+```ts
+const { id } = await data.service.create({ name: "Mail", devices: [a, b] });
+await data.service.update(id, { devices: { add: [c], remove: [a] } }); // What others change at that moment stays, so it needs no version.
+
+const service = await data.service.get(id, { lock: true });
+service.devices; // [b, c]: every one that the caller may see
+service.moreHidden; // ["devices"] if there are others, and otherwise undefined
+await data.service.update(id, { devices: [c] }); // The whole list. Links to hidden devices stay.
+
+const page = await data.service.find({ include: { devices: { select: ["name"], limit: 5 } } });
+page.records[0].devices; // { records: [{ id, version, name }, …], more: false }
+```
+
+The same with TypeORM, as it is often used with NestJS:
+
+```ts
+@ManyToMany(() => Device)
+@JoinTable()
+devices: Device[];
+
+const service = await this.services.findOne({ where: { id, orgId }, relations: { devices: true } });
+service.devices = service.devices.filter((one) => one.id !== a).concat(await this.devices.findOneByOrFail({ id: c, orgId }));
+await this.services.save(service); // What somebody else has added since the first line can get lost.
+```
+
+There, each query has to name the company, and nothing keeps a link from leading into another one. Nobody hears that a device is hidden, because nothing is.
+
+## Rules
+
+### The table
+
+1. Such a field has no column. It has a table of its own, which `tablesOf` gives right after that of its collection. It counts for none of the limits of RFC 17 rules 15 and 27.
+2. Its name is `sys_many_<table>_<hash>`. `<table>` is that of the collection, cut to 40 characters. The hash is made as in RFC 17 rule 19 from `["many", table, column]`, where `column` is the name by RFC 13 rule 59, without `_id`. Both names are the first ones (RFC 17 rule 3), so a new name changes nothing.
+3. It has the columns `workspace_id`, `record` and `target`. All three together are the primary key, so no link is there twice.
+4. An index on `workspace_id`, `target` and `record` serves the way from the other side.
+5. Two foreign keys, on `(workspace_id, record)` and on `(workspace_id, target)`, point to the two collections, with `RESTRICT`. So a link cannot leave its workspace. And a release that does not know the table cannot delete a record whose links it would lose: it hears `migration.release_too_old` (RFC 25 rule 4).
+6. A target with the scope `global` stays refused, as for a relation to one (RFC 17 rule 2).
+
+### Migrations
+
+7. A new field adds its table while expanding, with the cost `instant`. Each record begins without links, and a fill value gives `migration.invalid_fill`.
+8. A removed field is a loss. Its foreign keys go while expanding (RFC 19 rule 5), and its table while contracting.
+9. If a relation to one becomes one to several, or the other way round, planning gives `migration.unsupported_change`.
+10. While the plugin of the field is not enabled, the table stays, without its foreign keys. When the plugin comes back, `work.unlink` (RFC 49 rule 28) first removes each link of which one end is gone. So a record that is in the trash at that moment comes back without them.
+
+### Saving
+
+11. A link is **changed** if it is there after the action and was not before, or the other way round. If none is, and each bearer may read the field, nothing is written (RFC 24 rule 16).
+12. If a bearer may not read the field, `add`, `remove` and a whole list count as a change also if no link is changed (RFC 24 rule 16). The entry in the history then names no link. Otherwise the version would tell them what was linked.
+13. `add` and `remove` raise `version` and not `edit_version`. A whole list raises both.
+14. A whole list replaces the links to all targets that each bearer may read. The others stay, and nothing in the answer tells of it but `moreHidden`.
+15. A list, an `add` or a `remove` with more than 1,000 IDs gives `data.too_many_links` right after the input was checked, before a record is looked up.
+16. If a record would have more than 1,000 links after the change, hidden ones included, and more than before, the answer is `data.too_many_links`. It names the limit, and neither the number nor that links are hidden.
+17. The number of links counts nowhere towards the 500 records of RFC 24 rule 44: the targets do not change.
+18. Wherever links are stored as a list, in the history, in the trash and for the hash of RFC 24 rule 29, they stand in the order of their IDs.
+19. A change hook on such a field (RFC 23 rule 22) runs if a link is changed, and also in the case of rule 12. The record before and the one after have the lists of rule 23.
+
+### The history
+
+20. In `sys_change_values`, `old` holds the links that went and `new` those that came, each as a list of IDs. For a new record, `old` is an empty list.
+21. If a whole list was part of the change, the entry of the field in `fields` of `sys_change` has `"whole": true`. It stays there when the values are removed.
+22. In an answer, the field has `added` and `removed` in place of `old` and `new`. Both have only targets that the reader may read today. If one is missing for that reason, or because it is gone, the field has `unavailable: true`, once for both lists. If the values are not kept any more, none of the three is there (RFC 25 rule 56).
+
+### Reading
+
+23. `get` and `findOne` give the IDs of all targets that each bearer may read, by their ID. So does the address of one record in REST.
+24. If a record has a link to a target that a bearer may not read, the name of the field stands in `moreHidden`, a list beside `restricted`. It says nothing else, so one hidden link and a hundred look the same.
+25. A field that stands in `restricted` never stands in `moreHidden`.
+26. `find` and `each` give such a field only if `include` names it. It then has `{ records, more }`, as a relation from the other side, with the `limit` of RFC 27 rule 39 and the bound of RFC 27 rule 40. `moreHidden` is there for it too, whatever the `where` in the `include` leaves out. Without `include`, nothing of the field is there, and neither `restricted` nor `moreHidden` names it.
+27. `select` in a question that can have several records does not take such a field: `input.invalid`, which says that it belongs under `include`. With `get`, `select` takes it.
+28. In code, a record of `find` or `each` throws a `TypeError` when such a field is read by its name and `include` did not name it. Otherwise it would look like a record without links.
+29. From the other side, `include: { "service.devices": … }` works as for a relation to one. Nothing says that a service is missing.
+30. Such a field in `sort`, `groupBy` or `totals`, also on the way to another field, gives `input.invalid`.
+31. `moreHidden` is a reserved name of a field (RFC 13 rule 18).
+
+### Conditions
+
+32. Until they have their rules, a condition on such a field stays refused, in a question and in a role (RFC 21).
+33. With them, the short form gets `includes(id)`: `find({ where: { devices: includes(device) } })`. It means `{ "relation": "devices", "some": { "field": "id", "op": "eq", "value": device } }`. So a hidden device finds nothing, as one that is not linked.
+34. In the short form, any other value or comparison for such a field throws a `TypeError` that names `includes`.
+
+### Deleting and restoring
+
+35. A record that points here through such a field holds back or is unlinked as with a relation to one (RFC 25 rules 1 to 15). To unlink takes this one link away, and raises `version` alone.
+36. When a record is deleted, its values in the trash have the list of all its links, and their rows go before the record does.
+37. When it is restored, each link comes back whose target is there. The entry of the restoring names the others as `removed`. The rows are written once all records of this deletion are back.
+38. A link in `sys_trash_link` comes back under the conditions of RFC 25 rule 25, with one difference: of the entries since then, only one with `whole` prevents it.
+39. A link that comes back by rule 38 raises `version` alone.
+40. Rules 37 and 38 hold also if the record then has more than 1,000 links.
+41. When the values of such a field are removed for good, the list in the trash becomes empty (RFC 25 rule 41).
+
+## Tables and types
+
+On PostgreSQL. MariaDB has the types of RFC 17 rule 6.
+
+```sql
+CREATE TABLE "sys_many_service_115365a8f5" (
+  "workspace_id" uuid NOT NULL,
+  "record"       uuid NOT NULL,
+  "target"       uuid NOT NULL,
+  CONSTRAINT "sys_pk_sys_many_service_115365a8f5_e0e1193909" PRIMARY KEY ("workspace_id", "record", "target")
+);
+CREATE INDEX "sys_ix_sys_many_service_115365a8f5_44782c1c45"
+  ON "sys_many_service_115365a8f5" ("workspace_id", "target", "record");
+```
+
+```ts
+// contracts: `Got` and `FoundRecord` get
+readonly moreHidden?: readonly string[];
+
+// a field of a `HistoryEntry` has these in place of `old` and `new`
+readonly added?: readonly string[];
+readonly removed?: readonly string[];
+readonly unavailable?: true;
+
+export const includes: (id: string) => Comparison<readonly string[]>; // with rule 33
+```
+
+## Errors
+
+| Code                           | When                                                      | What to do                                    |
+| ------------------------------ | --------------------------------------------------------- | --------------------------------------------- |
+| `data.too_many_links`          | Rules 15 and 16. It comes last of all errors of a change  | Remove links, or make a collection of its own |
+| `data.not_found`               | A named target is hidden, gone or unknown, linked or not  | Look at the ID                                |
+| `data.version_required`        | A whole list without `version` (RFC 24 rule 11)           | Send it, or use `add` and `remove`            |
+| `data.append_only`             | `add`, `remove` or a list for a record that never changes | Make a new record                             |
+| `migration.unsupported_change` | Rule 9                                                    | Add a second field, and move the values       |
+
+## Security and tenancy
+
+- **The limit of 1,000 tells something.** Whoever adds links until rule 16 stops them can work out how many are hidden. For that they need the right to change the field and enough records of their own to link, and the history names them. S-054 takes this into account. The alternative, a limit only for the links that one may see, has no end for the record as a whole.
+- **Two at the same time:** both lock the record (RFC 24 rule 1), so both links are there afterwards.
+- **A target that is deleted meanwhile:** the foreign key refuses the link, and the answer is `data.not_found` (RFC 24 rule 48). If the link came first, the deletion begins again and finds it (RFC 25 rule 4).
+- **A repeat** adds nothing: rule 11.
+- **Code that decides by the list** decides by what its caller may see. `moreHidden` tells it that there is more.
+
+## What we did not choose, and why
+
+| Alternative                                   | Why not                                                                                                                                                                                |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One table for all links                       | No foreign key could hold: the target would be of any collection. And every field would share one index                                                                                |
+| A list in a column of the record              | No foreign key, no index from the other side on MariaDB, and two who add at once would replace each other's list                                                                       |
+| IDs in `find`, if `select` names the field    | 200 records with 1,000 links are 200,000 IDs. A limit would have to cut the list without a word, or fail on some day because the data grew. `include` has a limit and says `more`      |
+| The IDs in `find` always                      | The same, and nobody has asked for them                                                                                                                                                |
+| The mark inside the list, or an object for it | Each reader would have to take it out before using the list                                                                                                                            |
+| `ON DELETE CASCADE` for the links of a record | A release that does not know the table would delete links without a word, and the trash would lack them                                                                                |
+| Comparing the list to see if it was replaced  | `sys_trash_link` knows only that a link went. Whether somebody wanted the list as it is now can be known only from what they sent. A list that changes nothing is not noticed: rule 11 |
+
+## How to test it
+
+| Rules    | Test                                                                                                                                                                                                                                          |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 6   | The table on both databases. A link into another workspace, written past `data`, is refused. A collection and a field with new names keep their table. A collection with 63 indexes and such a field                                          |
+| 7 to 10  | A new field in a collection with records, a removed one, one that becomes `many`. An older release deletes a record with links. The plugin goes, both ends are deleted, and it comes back                                                     |
+| 11 to 14 | One link twice, two people at once, a whole list with a hidden link. Without the right to read the field: the version rises for a linked and for an unlinked device alike                                                                     |
+| 15 to 19 | 1,000 and 1,001 links, by a list, by `add`, and with one of them hidden. 1,001 IDs of which none exists. A record above the limit loses one link. The hook with one link more, and with none                                                  |
+| 20 to 22 | A new record, `add` and `remove` together, a list, a list and an `add` in one action. One hidden and two hidden: the same entry. A target that is gone                                                                                        |
+| 23 to 31 | None, one and two hidden links: the same answer but for the visible ones. A hidden field. `include` with one more than `limit`. The name read in code without `include`. `select`, `sort`, `groupBy` and each total. The way from the device  |
+| 32 to 34 | A linked, an unlinked, a hidden and an unknown device give the same kind of answer. A plain ID, `oneOf` and `empty` throw                                                                                                                     |
+| 35 to 41 | Both ends deleted, in either order, and restored in either order. Both in one deletion. A record that points to itself. A list, and an `add`, between deleting and restoring. The 1,001st link. The same with values removed for good between |
+
+## Changes
+
+None yet.
