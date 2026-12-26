@@ -44,8 +44,8 @@ const files = {
       async handle({ body: { amount, by }, data, round, divide }) {
         const exact = Money.from({ amount, currency: "EUR" });
         const total = by === undefined ? exact : round(exact, by);
-        const { records } = await data.price.find({ total: lt(total) });
-        return { total, third: divide(total, 3, "net"), found: records.length };
+        const found = await data.price.count({ total: lt(total) });
+        return { total, third: divide(total, 3, "net"), found };
       },
     };
     const body = { amount: string({ required: true }), by: string() };
