@@ -16,7 +16,7 @@ type SomeChanges = readonly Pick<Change, "collection" | "field" | "part" | "to">
 function lateIn(
   changes: SomeChanges,
   model: Model,
-): readonly { readonly collection: string; readonly field: string }[] {
+): readonly { readonly owner: string; readonly collection: string; readonly field: string }[] {
   return model.collections.flatMap((collection) =>
     collection.fields
       .filter((field) => field.type !== "number" && "unique" in field && field.unique)
@@ -31,13 +31,17 @@ function lateIn(
             change.field.id === id,
         ),
       )
-      .map(({ name }) => ({ collection: collection.name, field: name })),
+      .map(({ owner, name }) => ({ owner, collection: collection.name, field: name })),
   );
 }
 
 /** `file` is the finished migration in which it stands. */
-function lateUnique(changes: SomeChanges, model: Model, file?: string): readonly MigrationProblem[] {
-  return lateIn(changes, model).map(({ collection, field }) => ({
+function lateUnique(
+  { changes, packages }: { readonly changes: SomeChanges; readonly packages: Migration["packages"] },
+  model: Model,
+  file?: string,
+): readonly MigrationProblem[] {
+  return lateIn(changes, model).map(({ owner, collection, field }) => ({
     code: "migration.unsupported_change",
     message:
       `The field ${safeText(field)} of ${safeText(collection)} becomes unique, and the collection exists already. ` +
@@ -45,7 +49,10 @@ function lateUnique(changes: SomeChanges, model: Model, file?: string): readonly
     where: [
       { ...(file !== undefined && { file }), place: `${safeText(collection)}: fields: ${safeText(field)}: unique` },
     ],
-    fix: 'Take "unique" out, and plan again. A unique field works in a new collection.',
+    fix:
+      owner === "app"
+        ? 'Take "unique" out, and plan again. A unique field works in a new collection.'
+        : `The plugin ${safeText(packages[owner] ?? owner)} adds this field. Tell its author, or take the plugin out.`,
   }));
 }
 
@@ -60,9 +67,9 @@ export async function lateUniqueIn(
     return [];
   }
   const difference = differenceSince(read.history.finished.at(-1)?.migration, model, packages);
-  return difference.ok ? lateUnique(difference.changes, model) : [];
+  return difference.ok ? lateUnique({ changes: difference.changes, packages }, model) : [];
 }
 
 /** For the finished migrations of an app: one can be from before anybody refused this. */
 export const lateUniqueSince = ({ finished }: History, model: Model): readonly MigrationProblem[] =>
-  finished.flatMap(({ name, migration }) => lateUnique(migration.changes, model, `migrations/${safeText(name)}.json`));
+  finished.flatMap(({ name, migration }) => lateUnique(migration, model, `migrations/${safeText(name)}.json`));

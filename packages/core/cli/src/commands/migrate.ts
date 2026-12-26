@@ -8,6 +8,7 @@ import {
   finishMigration,
   type History,
   lateUniqueIn,
+  lateUniqueSince,
   type Migration,
   planMigration,
   readHistory,
@@ -154,8 +155,13 @@ async function finishedOf(folder: string) {
     return read;
   }
   const { model, packages } = read.value;
-  const problems = await checkHistory(folder, model, packages);
-  return problems.length > 0 ? { ok: false as const, problems } : readHistory(folder);
+  const missing = await checkHistory(folder, model, packages);
+  if (missing.length > 0) {
+    return { ok: false as const, problems: missing };
+  }
+  const past = await readHistory(folder);
+  const problems = past.ok ? lateUniqueSince(past.history, model) : [];
+  return problems.length > 0 ? { ok: false as const, problems } : past;
 }
 
 /**

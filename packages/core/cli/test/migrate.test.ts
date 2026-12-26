@@ -229,31 +229,32 @@ test("RFC 46: migrate plan writes the names also while a yes is missing", (t) =>
 });
 
 test("a field that becomes unique later is refused, and one in a new collection or that loses it is not", (t) => {
-  const code = { id: "fld_code", name: "code", type: "string", personal: false };
-  const unique = { ...code, unique: true };
-  const problem = (name: string) => ({
-    code: "migration.unsupported_change",
-    where: [`ticket: fields: ${name}: unique`],
-    message: `The field ${name} of ticket becomes unique, and the collection exists already. That is not possible yet: two records could have the same value.`,
-    fix: 'Take "unique" out, and plan again. A unique field works in a new collection.',
+  const field = (name: string, more: object = {}) => ({
+    ...{ id: `fld_${name}`, name, type: "string", personal: false },
+    ...more,
   });
-  const about = { id: "fld_about", name: "about", type: "relation", target: "ticket", unique: true, personal: false };
-  for (const [before, after, names] of [
-    [[], [unique], ["code"]],
-    [[code], [unique], ["code"]],
-    [[], [about], ["about"]],
-    [[unique], [code], []],
-    [[], [code], []],
-  ] as const) {
-    const app = finishedWith(t, ...before);
-    setTicket(app, ...after);
-    const { status, problems } = asJson(app, "migrate", "plan");
-    assert.deepEqual([status, problems], [names.length, names.map(problem)]);
-    assert.equal(existsSync(join(app, "migrations/next.json")), names.length === 0);
-  }
+  const unique = { unique: true };
+  // The framework counts a number itself, so no two are the same.
+  const number = { type: "number" };
+  const app = finishedWith(t, field("code"), field("key", unique), field("number", number));
+  const allowed = [field("key"), field("number", { ...number, ...unique }), field("plain")];
+  const about = field("about", { type: "relation", target: "ticket", ...unique });
+  setTicket(app, field("code", unique), field("fresh", unique), about, ...allowed);
+  const refused = asJson(app, "migrate", "plan");
+  assert.equal(refused.status, 1);
+  assert.deepEqual(
+    refused.problems.map(({ code, where }: { code: string; where: string[] }) => [code, ...where]).sort(),
+    ["about", "code", "fresh"].map((name) => ["migration.unsupported_change", `ticket: fields: ${name}: unique`]),
+  );
+  assert.match(JSON.stringify(refused.problems), /becomes unique, .* That is not possible yet/u);
+  assert.equal(existsSync(join(app, "migrations/next.json")), false);
 
-  const app = finishedWith(t, unique); // The first migration may have one.
-  const other = { ...ticketWith(unique), id: "col_order", name: "order", plural: "orders" };
-  writeFileSync(join(app, "schema/order.json"), JSON.stringify(other));
-  assert.equal(asJson(app, "migrate", "plan").status, 0);
+  setTicket(app, field("code"), ...allowed);
+  const order = {
+    ...{ format: 1, id: "col_order", name: "order", plural: "orders", scope: "workspace" },
+    fields: [field("reference", unique)],
+  };
+  writeFileSync(join(app, "schema/order.json"), JSON.stringify(order));
+  const { status, problems } = asJson(app, "migrate", "plan");
+  assert.deepEqual([status, problems], [0, []]);
 });
