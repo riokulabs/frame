@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { type Session, stored } from "@unpublished/database";
 import { makeRecordStore } from "../../src/run/run.ts";
+import { writeJobs } from "../../src/save/jobs.ts";
 import type { NewJob } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
 import { access, acme, ana, anaId, birch, catalog, idOf, member, model, now } from "./support/desk.ts";
@@ -57,7 +58,7 @@ async function desk(t: TestContext) {
       const at = stored("datetime", now);
       return run(build.insertInto("sys_job_count").values({ workspace_id: acme, request: "r", count, at }));
     });
-  return { start, left, setCount };
+  return { database, start, left, setCount };
 }
 
 test(`${engine}: (S) the 100,000th job of a request is saved, and of one more nothing is, and no other request is counted with it`, async (t) => {
@@ -109,4 +110,25 @@ test(`${engine}: (S) two changes that are both the first, or go to the limit tog
   const { start: startThere } = other;
   assert.deepEqual((await Promise.all([1, 2].map(() => startThere(10)))).toSorted(), ["job.too_many", "saved"]);
   assert.deepEqual(await other.left(), { counts: [["r", 100_000]], jobs: 10, tickets: 1 });
+});
+
+test(`${engine}: (S) whoever looks for the count just before another change adds it is counted too, and not refused`, async (t) => {
+  const { database, start, left } = await desk(t);
+  const job: NewJob = {
+    ...{ name: "ticket.count", input: {}, after: 0, asker: ana, request: "r" },
+    chain: { "ticket.count": 2 },
+  };
+  // It stands outside, since a transaction begins no other one.
+  const isLooking = Promise.withResolvers<void>();
+  const other = isLooking.promise.then(() => start(1));
+  await database.transaction(acme, (session) => {
+    // The raise has found no row. Before the next statement looks for one, the other change is saved.
+    const rows: Session["rows"] = async (query, shape) => {
+      isLooking.resolve();
+      assert.equal(await other, "saved");
+      return session.rows(query, shape);
+    };
+    return writeJobs({ ...session, rows }, () => idOf(1), [job]);
+  });
+  assert.deepEqual(await left(), { counts: [["r", 2]], jobs: 2, tickets: 1 });
 });
