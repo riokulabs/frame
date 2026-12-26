@@ -45,6 +45,7 @@ export {
   findOpen,
   finishMigration,
   type History,
+  isFromPlugin,
   type LeftBehind,
   lateUniqueIn,
   lateUniqueSince,

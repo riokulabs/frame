@@ -85,6 +85,12 @@ test("S-049.3: a field that came later gets what the other records got, and an e
   }
 });
 
+test("S-049.3: a new field that a plugin added stays empty, as in every other record from before", () => {
+  const score = { ...own("score", { type: "integer", default: 5 }), owner: "survey" } as Field;
+  const added = restoring({ fields: [title] }, { fields: [title, score] });
+  assert.deepEqual(added(a), { record: { title: "a", score: null }, given: [] });
+});
+
 test("(S) S-049.3: a removed value is left out, a hidden one is kept, and one of a newer release is refused", () => {
   const note = own("note", {});
   const [old, now, disabled] = [

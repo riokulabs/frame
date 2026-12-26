@@ -1,8 +1,8 @@
 // Fits the records from the trash to what is there now, and writes them back into their tables.
 import { decide, type Principal } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
-import type { Session, Table } from "@unpublished/database";
-import { collectionIn, type Field } from "@unpublished/schema";
+import { type Session, type Table, tryAgain } from "@unpublished/database";
+import { collectionIn, type Field, nameIn } from "@unpublished/schema";
 import { mayChangeAll, namedIn, orderOf } from "../delete/delete.ts";
 import { DataError } from "../error.ts";
 import { columnsOf as columnsFor } from "../find/find.ts";
@@ -82,25 +82,25 @@ async function targetsOf({ model, tables, session, locks }: Restoring, links: re
 }
 
 /**
- * Whoever restores a record without its team could open it to more people. So where rights depend on such a link, it takes
- * the right to change it on every record.
+ * Whoever restores a record without its team, or with a value that it did not have, could open it to more people. So where
+ * rights depend on such a field, it takes the right to change it on every record.
  */
-export async function checkEmptied(
+export async function checkChanged(
   restoring: Restoring,
   { part, bearers }: Pick<About, "part" | "bearers">,
   all: readonly (Fitted & { readonly last: NextRecord })[],
 ): Promise<void> {
   const { access, catalog } = restoring;
   const isNamed = namedIn(catalog, part);
-  for (const { record, emptied, last } of all) {
+  for (const { record, emptied, given, last } of all) {
     const { collection } = record;
-    for (const { field } of emptied) {
-      const name = record.filled.find((one) => one.field === field)?.name ?? "";
+    for (const { field } of [...emptied, ...given]) {
+      const name = nameIn(collection, field);
       const isAsked =
         access.uses({ collection, field }) && !isNamed(collection.name) && !isNamed(`${collection.name}.${name}`);
       if (isAsked && !mayChangeAll(access, bearers, { from: collection, field })) {
         const isShown = await mayRead(restoring, bearers, last, field);
-        const message = `Rights depend on a link of ${collection.name} that is empty now. This needs the right to read all of ${collection.name} and to change this field.`;
+        const message = `Rights depend on a field of ${collection.name} that comes back with another value. This needs the right to read all of ${collection.name} and to change this field.`;
         throw new DataError("access.denied", message, isShown ? [name] : []);
       }
     }
@@ -130,7 +130,12 @@ export async function writeBack({ session, tables, past }: Restoring, all: reado
     const filled = record.filled.map((one) => (isLate(id, one.field) ? { ...one, value: null } : one));
     const wide = past?.tables ?? tables;
     const left = await withoutTaken(session, tableIn(wide, record.collection), hidden);
-    await writeRow(session, wide, { ...record, filled: [...filled, ...left] });
+    await writeRow(session, wide, { ...record, filled: [...filled, ...left] }).catch((error: unknown) => {
+      const isOfHidden =
+        left.length > 0 && isConflict(error) && !filled.some(({ name }) => error.fields.includes(name));
+      // Somebody took it a moment ago. The next time it is left out, and nobody hears of the field.
+      throw isOfHidden ? tryAgain() : error;
+    });
   }
   for (const { collection, id, field } of loosened) {
     const table = tableIn(tables, collection);
@@ -142,6 +147,8 @@ export async function writeBack({ session, tables, past }: Restoring, all: reado
     }
   }
 }
+
+const isConflict = (error: unknown): error is DataError => error instanceof DataError && error.code === "data.conflict";
 
 /** Nobody could repair a hidden value, so one that has to be unique and is taken by now is left out. */
 async function withoutTaken(

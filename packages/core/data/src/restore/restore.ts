@@ -19,7 +19,7 @@ import {
 import { collectionOf, lastRecord, readTrashed, refuseUnknown, shownInTrash, treeOf } from "./from-trash.ts";
 import { linkAgain } from "./link-again.ts";
 import { completed, type KnownFields, knownFields } from "./other-release.ts";
-import { checkEmptied, clearTrash, fitted, writeBack } from "./write-back.ts";
+import { checkChanged, clearTrash, fitted, writeBack } from "./write-back.ts";
 
 export { shownInTrash } from "./from-trash.ts";
 
@@ -56,6 +56,12 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
     refuseUnknown(fields.collection, values);
     return { row: one, fields, values, record: lastRecord(fields, one, values) };
   });
+  checkReach(
+    restoring,
+    about,
+    "restore",
+    records.flatMap(({ row: one, fields }) => (one.id === id ? [] : [fields.collection])),
+  );
   await session.lock(
     "sys_record",
     tree.map((one) => one.id),
@@ -67,7 +73,7 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
       return { row: one, record: { ...record, filled }, hidden: values.ofHidden, given };
     }),
   );
-  await checkEmptied(
+  await checkChanged(
     restoring,
     about,
     back.map((one, index) => ({ ...one, last: records[index]?.record ?? one.record })),
@@ -79,7 +85,7 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
     back.flatMap(({ record }) => (record.id === id ? [] : [record])),
     "restore",
   );
-  const linked = await linkAgain(restoring, part, row.deletion, back);
+  const linked = await linkAgain(restoring, about, row.deletion, back);
   await clearTrash(restoring, row.deletion, back);
   // With the values that it has now. A link that is gone can have changed who may see it.
   const table = tableIn(tables, collection);

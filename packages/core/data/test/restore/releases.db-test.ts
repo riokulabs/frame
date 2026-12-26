@@ -6,7 +6,7 @@ import type { Field, HiddenField } from "@unpublished/schema";
 import { DataError } from "../../src/error.ts";
 import type { StoredPast } from "../../src/save/save.ts";
 import { actingFor, releaseOn } from "../delete/support/acting.ts";
-import { modelOf, text } from "../delete/support/models.ts";
+import { link, modelOf, text } from "../delete/support/models.ts";
 import { acme, model as desk, idOf, member } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 
@@ -96,5 +96,93 @@ test(`${engine}: (S) S-049.3: a value of a disabled plugin goes back into its co
   assert.deepEqual(
     entries.map(({ fields }) => Object.keys(Object(fields))),
     [[], []],
+  );
+});
+
+/** The refusal as a whole. */
+const refusal = (work: Promise<unknown>) =>
+  work.then(
+    () => assert.fail("It came back."),
+    (error: unknown) =>
+      error instanceof DataError ? [error.code, error.message, ...error.fields] : assert.fail(String(error)),
+  );
+const roleWith = (name: string, ...names: readonly string[]) => ({
+  [name]: defineRole(name, { grants: names.map((right) => allow(right)) }),
+});
+
+test(`${engine}: (S) S-049.3: a value that a new field brings opens a record only for somebody who may change that field`, async (t) => {
+  const audience = { ...text("audience"), default: "everyone" } as Field;
+  const release = modelOf({ ticket: [text("title"), audience] });
+  const reads = ["ticket.read", "ticket.restore"];
+  const { add, act, rows, others, allTables } = await actingFor(t, { model, newer: release, own });
+  const roles = {
+    customer: defineRole("customer", {
+      grants: [allow("ticket.read", { where: ({ record }) => record.audience.eq("everyone") })],
+    }),
+    ...roleWith("restorer", ...reads),
+    ...roleWith("lead", ...reads, "ticket.update"),
+  };
+  await add(acme, [{ collection: "ticket", id: first, values: { title: "a", audience: null } }]);
+  await act(all, "ticket.delete", (data) => data("ticket").delete(first));
+  const deleted = await rows(acme);
+  const now = releaseOn({ model: release, own: roles, database: others, tables: allTables, from: 800_000 });
+  assert.deepEqual(await refusal(now.restore([member("restorer")], "ticket", first)), [
+    "access.denied",
+    "Rights depend on a field of ticket that comes back with another value. This needs the right to read all of ticket and to change this field.",
+    "audience",
+  ]);
+  assert.deepEqual(await rows(acme), deleted);
+  assert.equal(await now.restore([member("lead")], "ticket", first), 3);
+  assert.deepEqual(
+    (await rows(acme))["ticket"]?.map((row) => row["audience"]),
+    ["everyone"],
+  );
+});
+
+test(`${engine}: (S) S-049.3: what comes along is asked for by what lies in the trash, also if onDelete has changed`, async (t) => {
+  const release = (task: "cascade" | "unlink", note: "unlink" | "restrict") =>
+    modelOf({
+      project: [text("name")],
+      task: [text("title"), link("project", "project", task)],
+      note: [text("title"), link("project", "project", note)],
+    });
+  const [before, after] = [release("cascade", "unlink"), release("unlink", "restrict")];
+  const each = before.collections.flatMap(({ name }) => ["read", "update", "delete"].map((verb) => `${name}.${verb}`));
+  const { add, act, rows, others, allTables } = await actingFor(t, {
+    ...{ model: before, newer: after, own: roleWith("all", ...each) },
+  });
+  const restores = ["project.read", "project.restore"];
+  const roles = {
+    // So the project of a note decides who may read it.
+    partner: defineRole("partner", {
+      grants: [allow("note.read", { where: ({ record }) => record.project.name.eq("Open") })],
+    }),
+    ...roleWith("restorer", ...restores),
+    ...roleWith("with-tasks", ...restores, "task.restore"),
+    ...roleWith("lead", ...restores, "task.restore", "note.read", "note.update"),
+  };
+  await add(acme, [
+    { collection: "project", id: first, values: { name: "Open" } },
+    { collection: "task", id: second, values: { title: "a", project: first } },
+    { collection: "note", id: third, values: { title: "a", project: first } },
+  ]);
+  await act(all, "project.delete", (data) => data("project").delete(first));
+  const deleted = await rows(acme);
+  const now = releaseOn({ model: after, own: roles, database: others, tables: allTables, from: 800_000 });
+  for (const [who, message] of [
+    ["restorer", "This can restore records of task too, and you may not restore these."],
+    ["with-tasks", "Rights depend on note.project. This needs the right to read all of note and to change this field."],
+  ] as const) {
+    assert.deepEqual(await refusal(now.restore([member(who)], "project", first)), ["access.denied", message]);
+    assert.deepEqual(await rows(acme), deleted);
+  }
+  assert.equal(await now.restore([member("lead")], "project", first), 3);
+  const { task = [], note = [] } = await rows(acme);
+  assert.deepEqual(
+    [...task, ...note].map((row) => [row["id"], row["project_id"]]),
+    [
+      [second, first],
+      [third, first],
+    ],
   );
 });

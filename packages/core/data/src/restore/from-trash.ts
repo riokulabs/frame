@@ -140,7 +140,8 @@ export function refuseUnknown({ name }: Collection, { ofModel, isKnown: isWhole 
 export function collectionOf({ model }: Pick<Restoring, "model">, row: Trashed): Collection {
   const found = model.collections.find((one) => keyOf(one) === row.collection);
   if (found === undefined) {
-    const message = "A record that was deleted with this one is of a collection that this release does not have.";
+    const message =
+      "A record that was deleted with this one is of a collection that is not here: it was removed, or its plugin is not enabled.";
     throw new DataError("migration.release_too_old", message);
   }
   return found;

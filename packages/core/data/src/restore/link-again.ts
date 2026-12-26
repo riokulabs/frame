@@ -1,6 +1,7 @@
 // Gives the links back that a deletion took away, where nobody has touched them since.
 import { DatabaseError, type Session } from "@unpublished/database";
 import { type Collection, type Field, nameIn } from "@unpublished/schema";
+import { checkLinkBack } from "../delete/delete.ts";
 import { DataError } from "../error.ts";
 import type { RecordChange } from "../history/history.ts";
 import { type About, type Restoring, setLinks, tableIn } from "../save/save.ts";
@@ -22,7 +23,7 @@ interface Linked {
 /** The state of such a record may lock it: only the link comes back. */
 export async function linkAgain(
   restoring: Restoring,
-  part: About["part"],
+  { part, bearers }: Pick<About, "part" | "bearers">,
   deletion: string,
   back: readonly Fitted[],
 ): Promise<readonly Linked[]> {
@@ -40,6 +41,9 @@ export async function linkAgain(
       const field = collection.fields.find((one) => `${one.owner}.${one.id}` === key);
       return field?.type === "relation" ? [{ field, target }] : []; // A migration can have removed it.
     });
+    for (const { field } of links) {
+      checkLinkBack(restoring, { part, bearers }, { from: collection, field });
+    }
     if (links.length > 0) {
       const isSameStep = history.lastPart(id) === part.place;
       const version = isSameStep ? before : before + 1;

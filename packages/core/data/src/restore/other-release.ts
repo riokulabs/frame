@@ -1,6 +1,6 @@
 // Reads a record from the trash as this release knows its collection: fields can have come and gone since it was deleted.
 import type { Json } from "@unpublished/contracts";
-import { fromOther, storedCollections, type Table } from "@unpublished/database";
+import { fromOther, isFromPlugin, storedCollections, type Table } from "@unpublished/database";
 import { type Collection, columnNames, type Field, nameIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { valueFrom } from "../find/find.ts";
@@ -134,7 +134,11 @@ export function completed({ collection, byKey }: KnownFields, { ofModel }: Pick<
     if (before !== undefined && (before !== null || !isNeeded)) {
       return { name, field, value: before, isGiven: false }; // Empty stays empty, whatever the default is.
     }
-    const value = forNobody(field, byKey.get(keyOf(field))?.fill, before === undefined);
+    const value = forNobody(
+      field,
+      byKey.get(keyOf(field))?.fill,
+      before === undefined && !isFromPlugin(field, collection),
+    );
     if (value !== null) {
       given.push({ field, value });
     } else if (isNeeded) {
@@ -149,9 +153,12 @@ export function completed({ collection, byKey }: KnownFields, { ofModel }: Pick<
   return { filled, given };
 }
 
-/** What the other records without a value got: that of the migration, and for a new field otherwise its default. */
-function forNobody(field: Field, fill: Json | undefined, isNew: boolean): Json {
+/**
+ * What the other records without a value got: that of the migration, and for a new field otherwise its default. One that a plugin
+ * added stays empty, as in every other record from before.
+ */
+function forNobody(field: Field, fill: Json | undefined, takesDefault: boolean): Json {
   const first = field.type === "state" ? field.initial.id : "default" in field ? field.default : undefined;
-  const value = fill ?? (isNew ? first : undefined);
+  const value = fill ?? (takesDefault ? first : undefined);
   return value === undefined || value === null ? null : (asSaved(field, value) as Json);
 }
