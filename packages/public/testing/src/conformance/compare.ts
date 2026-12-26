@@ -60,34 +60,60 @@ function shownIn(entry: Entry, all: readonly Entry[]): unknown {
   return (entry.came as readonly unknown[])[at ?? 0] ?? "no such row";
 }
 
-function problemOf<Place extends Named>(
-  file: string,
-  test: string,
-  key: string,
-  all: readonly On<Place>[],
-): Difference[] {
-  const having = all.flatMap(({ place, entries }) => cameFor(entries, key).map((entry) => ({ place, entry })));
-  const [first] = having;
-  const entries = having.map(({ entry }) => entry);
-  return first === undefined
-    ? []
-    : [
-        {
-          ...{ code: "conformance.different", thing: "The author's tests", file, test },
-          ...aboutOf(first.entry),
-          answers: having.map(({ place: { name, version }, entry }) => ({
-            ...{ name, version, answer: shownIn(entry, entries) },
-          })),
-          fix: "make the answer the same on each database, or name the databases that the plugin supports.",
-        },
-      ];
+/** What one setup has for the entry that differs. */
+export interface Having<Place> {
+  readonly place: Place;
+  readonly entry: Entry;
 }
+export const differentFix =
+  "make the answer the same on each database, or name the databases that the plugin supports.";
+export const answersOf = (all: readonly Having<Named>[]) =>
+  all.map(({ place: { name, version }, entry }) => ({
+    ...{
+      name,
+      version,
+      answer: shownIn(
+        entry,
+        all.map((one) => one.entry),
+      ),
+    },
+  }));
 
-/** `again` runs the file once more, in new databases. What differs only by chance is no difference of the databases. */
-export async function compareFile<Place extends Named>(
+const problemIn =
+  (file: string) =>
+  (id: string, all: readonly Having<Named>[]): readonly Difference[] => {
+    const [first] = all;
+    return first === undefined
+      ? []
+      : [
+          {
+            ...{ code: "conformance.different", thing: "The author's tests", file, test: nameOf(id) },
+            ...{ ...aboutOf(first.entry), answers: answersOf(all), fix: differentFix },
+          },
+        ];
+  };
+
+/** `again` runs the file once more, in new databases. */
+export const compareFile = <Place extends Named>(
   file: string,
   ran: ReadonlyMap<Place, WrittenTests>,
   again: (place: Place) => Promise<WrittenTests>,
+): Promise<Compared> =>
+  compareRuns(ran, again, {
+    problemOf: problemIn(file),
+    untestedOf: (id) => ({ owner: "app", name: `${file}: ${nameOf(id)}` }),
+  });
+
+interface Told<Place> {
+  readonly problemOf: (id: string, all: readonly Having<Place>[]) => readonly Difference[];
+  readonly untestedOf: (id: string) => Omit<TestReport["untested"][number], "why">;
+}
+
+/** `again` makes the same once more, in new databases, at least for those that differ. What differs only by chance is no difference of the databases. */
+export async function compareRuns<Place extends Named>(
+  ran: ReadonlyMap<Place, WrittenTests>,
+  again: (place: Place, differing: readonly string[]) => Promise<WrittenTests>,
+  { problemOf, untestedOf }: Told<Place>,
 ): Promise<Compared> {
   const ids = new Set([...ran.values()].flatMap((tests) => [...tests.keys()]));
   const differing = [...ids].flatMap((id) => {
@@ -106,7 +132,12 @@ export async function compareFile<Place extends Named>(
       [...ran.keys()].map(async (place) => {
         const runs: WrittenTests[] = [];
         for (let run = 0; run < timesAgain; run += 1) {
-          runs.push(await again(place));
+          runs.push(
+            await again(
+              place,
+              differing.map(({ id }) => id),
+            ),
+          );
         }
         return [place, runs] as const;
       }),
@@ -123,9 +154,14 @@ export async function compareFile<Place extends Named>(
       return isSteady([{ one: upTo(entries, key), other: undefined }, ...later]);
     });
     if (steady) {
-      found.push(...problemOf(file, nameOf(id), key, all));
+      found.push(
+        ...problemOf(
+          id,
+          all.flatMap(({ place, entries }) => cameFor(entries, key).map((entry) => ({ place, entry }))),
+        ),
+      );
     } else {
-      untested.push({ owner: "app", name: `${file}: ${nameOf(id)}`, why: "answers differently each time" });
+      untested.push({ ...untestedOf(id), why: "answers differently each time" });
     }
   }
   return { found, untested };

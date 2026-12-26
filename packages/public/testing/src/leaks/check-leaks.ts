@@ -1,7 +1,7 @@
 // Whether one workspace can tell what another one has (RFC 33 rules 37 to 45).
 import { join, resolve } from "node:path";
 import { safeText } from "@unpublished/contracts";
-import { allSetups } from "../app/app.ts";
+import { allSetups, withOwnSetups } from "../app/app.ts";
 import { lookAt, noSetup, notEmpty, outsideSays, placeOf, secretsOf } from "../conformance/conformance.ts";
 import type { Side } from "../inputs/inputs.ts";
 import { isObject } from "../promises/promises.ts";
@@ -123,8 +123,9 @@ const placeIn = ({ APP_TEST_SETUP: place = "1" }: NodeJS.ProcessEnv) => place;
 
 /** With another limit only in our own tests. */
 export async function checkLeaksWithin(folder: string, tests: string, limitMs: number): Promise<TestReport> {
-  const options = allSetups(process.env);
-  const place = placeIn(process.env);
+  const environment = withOwnSetups(folder, process.env);
+  const options = allSetups(environment);
+  const place = placeIn(environment);
   const chosen = options[Number(place) - 1];
   const secrets = [...options.flatMap(({ password }) => password?.reveal() ?? []), ...secretsOf(folder, process.env)];
   const nothing = { collections: 0, relations: 0, actions: 0, requests: 0 };
@@ -133,7 +134,7 @@ export async function checkLeaksWithin(folder: string, tests: string, limitMs: n
   if (chosen === undefined) {
     return without([], [noSetup]);
   }
-  const { setup, place: server, isUsed } = await lookAt(chosen, { ...process.env, APP_TEST_SETUP: place });
+  const { setup, place: server, isUsed } = await lookAt(chosen, { ...environment, APP_TEST_SETUP: place });
   if (server === undefined) {
     return without([setup], isUsed ? [notEmpty] : []);
   }

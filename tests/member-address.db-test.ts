@@ -28,4 +28,11 @@ test("RFC 38 rule 25: member add --address lets in the person who signed up, wit
   const { json: mia } = await ana.ask("/api/v1/customers", { name: "Mia", email: "mia@example.com" }, own);
   const { status, json } = await ana.ask(`/api/v1/customers/${mia.id}`);
   assert.deepEqual([status, json.name, json.createdBy], [200, "Mia", member]);
+
+  // Now she becomes the owner. Her next request may do what an owner may, with the sign-in from before.
+  const members = "/api/v1/core/members";
+  assert.equal((await ana.ask(members)).status, 403);
+  const owner = await runIn(app, `node ${main} member add --address=ana@example.com --roles=owner`);
+  assert.equal(owner.exitCode, 0, owner.output);
+  assert.equal((await ana.ask(members)).status, 200);
 });

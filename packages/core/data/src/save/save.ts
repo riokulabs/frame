@@ -161,7 +161,7 @@ export interface RecordStore {
     named: readonly (NamedRecord & { readonly deleted?: boolean })[],
   ): Promise<readonly number[]>;
   /** For a hook that runs before the transaction (rule 54). */
-  read(workspaceId: string, readers: readonly Principal[]): ReadAccess;
+  read(workspaceId: string, readers: readonly Principal[], asker: Asker | undefined): ReadAccess;
   /** Before the transaction. */
   at<T>(workspaceId: string, work: (at: At) => Promise<T>): Promise<T>;
 }

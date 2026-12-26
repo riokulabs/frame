@@ -8,7 +8,7 @@ import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
 import { listedOf, listOf } from "./include.ts";
 import { mostMs } from "./limits.ts";
-import { type LastRecord, type MarkFor, type MarkKey, readMark, writeMark } from "./mark.ts";
+import { type LastRecord, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
 import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
 import { unreadableIn, unreadableOf } from "./readable.ts";
@@ -56,15 +56,13 @@ export function makeFinder({ markKeys = [], questionMs = mostMs, ...place }: Opt
         );
       }
       const { asked, list } = prepare(place, question, { ...asking, bearers, ms });
-      const about: MarkFor = {
-        ...{ workspaceId, asker, order: orderMark(model, asked) },
+      const about = {
+        ...{ workspaceId, asker, order: orderMark(model, asked), after: asked.after },
         question: Object.fromEntries(entriesOf(question) ?? []) as { [name: string]: Json },
       };
-      const mark = asked.after === undefined ? undefined : await readMark(markKeys, about, asked.after);
-      const { last, ...page } = await inSession(database, { workspaceId, ms }, (session) => list(session, mark));
-      return last === undefined || markKeys.length === 0
-        ? page
-        : { ...page, next: await writeMark(markKeys, about, last) };
+      return markedPage(markKeys, about, (mark) =>
+        inSession(database, { workspaceId, ms }, (session) => list(session, mark)),
+      );
     },
   };
   return finder;

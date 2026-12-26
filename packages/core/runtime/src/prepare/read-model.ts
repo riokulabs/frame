@@ -4,6 +4,7 @@ import { allowedFor } from "@unpublished/actions";
 import type { LoadProblem, PluginManifest } from "@unpublished/contracts";
 import { type ReadApp, readApp } from "@unpublished/kernel";
 import { type Model, mergeSchema, type PluginSchema, readSchema, type SchemaProblem } from "@unpublished/schema";
+import { takesNotYet } from "./not-yet.ts";
 import type { AppProblem, Prepared } from "./prepared.ts";
 import { similarFolders } from "./similar-folders.ts";
 
@@ -42,12 +43,17 @@ export async function withFolders<App>(
 export const similarOf = ({ warnings }: { readonly warnings: readonly LoadProblem[] }) =>
   warnings.length === 0 ? {} : { warnings };
 
+type ReadModel =
+  | { readonly ok: true; readonly value: AppModel }
+  /** With `despite`, nothing is wrong with the model itself. So the other steps can look for more problems. */
+  | { readonly ok: false; readonly problems: readonly SchemaProblem[]; readonly despite?: AppModel };
+
 /** The step `schema`. `similar` are the warnings of the step `app`, which stand behind those of merging. */
 export async function modelOf(
   folder: string,
   { plugins, config }: ReadApp,
   similar: readonly LoadProblem[],
-): Promise<{ ok: true; value: AppModel } | { ok: false; problems: readonly SchemaProblem[] }> {
+): Promise<ReadModel> {
   const own = await readSchema(folder);
   const read: PluginSchema[] = [];
   for (const { name, key, folder: ofPlugin, manifest } of plugins) {
@@ -71,7 +77,9 @@ export async function modelOf(
       return typeof name === "string" ? [[name, file] as const] : [];
     }),
   );
-  return { ok: true, value: { model: merged.model, packages, schemaFiles, warnings } };
+  const value = { model: merged.model, packages, schemaFiles, warnings };
+  const problems = takesNotYet(merged.model, own.version, read);
+  return problems.length > 0 ? { ok: false, problems, despite: value } : { ok: true, value };
 }
 
 /** What is wrong in the files of the plugins, each with its plugin. Nothing is merged: only those with a problem count. */

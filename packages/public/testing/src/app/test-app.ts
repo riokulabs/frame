@@ -31,7 +31,7 @@ import { type TestWorkspace, workspaceIn } from "./client.ts";
 import { type TestClock, testClock } from "./clock.ts";
 import { testIds } from "./ids.ts";
 import { seenIn } from "./seen.ts";
-import { chosenSetup } from "./setups.ts";
+import { chosenSetup, withOwnSetups } from "./setups.ts";
 
 export interface TestApp {
   /** It gives every time that the framework saves, and a part of each ID. So two runs give the same ones. */
@@ -240,7 +240,7 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
 /** For a process that the kit started. Whoever calls this closes it. */
 export async function openWorld(folder: string, { fakes = [] }: TestAppOptions = {}): Promise<World> {
   const place = resolve(folder); // Once: the current folder may change between the steps.
-  const setup = chosenSetup(process.env);
+  const setup = chosenSetup(withOwnSetups(place, process.env));
   closeNetwork(setup); // Before any code of the app is loaded.
   await lookAt(setup);
   return openIn(await prepare(place, setup.engine, fakes), setup, fakes);
@@ -251,8 +251,9 @@ const opened: TestApp[] = [];
 const afterAll = AsyncResource.bind(after);
 
 /**
- * Opens the app of this folder in a new database, on the server that `APP_TEST_SETUPS_FILE` names. From then on, the whole
- * process reaches nothing but this server: a try gives `test.outside_call`. Other programs and workers stay possible.
+ * Opens the app of this folder in a new database, on the server that `APP_TEST_SETUPS_FILE` names, or `.env.tests.json` in
+ * the folder. From then on, the whole process reaches nothing but this server: a try gives `test.outside_call`. Other
+ * programs and workers stay possible.
  */
 export async function testApp(folder: string, options: TestAppOptions = {}): Promise<TestApp> {
   const { clock, workspace, close } = await openWorld(folder, options);

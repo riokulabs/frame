@@ -338,10 +338,10 @@ test("RFC 26 rule 49: the help says who can sign in as this member, and that it 
     stdout: `Usage: fw-dev member add [options]
 
 Add a member with roles to a workspace, and print the ID that --as takes
-With --address, it lets in the person who signed up with it. Without it, nobody can sign in as this member: it is for
-trying out what a role may do, and each run makes a new one. It works only with a database for development. It runs the
-code of the app and its plugins, and sends the password of the database to the host that the app names, so use it only
-with an app that you trust.
+With --address, it lets in the person who signed up with it. If they are a member already, they get those of the roles
+that they lack. Without it, nobody can sign in as this member: it is for trying out what a role may do, and each run
+makes a new one. It works only with a database for development. It runs the code of the app and its plugins, and sends
+the password of the database to the host that the app names, so use it only with an app that you trust.
 
 Options:
   --roles <value>      The names of its roles, with a comma between two, such as owner,agent

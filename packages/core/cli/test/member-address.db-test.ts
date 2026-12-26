@@ -55,32 +55,53 @@ async function open(t: TestContext) {
       ...{ ...addressOf(name), APP__CORE__ENVIRONMENT: "development" },
       ...more,
     });
-  return { add, app, name, user, saved };
+  /** What no command can do yet. */
+  const change = (values: object) =>
+    database.transaction(workspace, ({ build, run, workspaceId }) =>
+      run(build.updateTable("sys_member").set(values).where("workspace_id", "=", workspaceId)),
+    );
+  return { add, app, name, user, saved, change };
 }
 const empty = { members: [], roles: [], access: [] };
-const again = "This person was a member already. Nothing has changed: the roles are those from before.\n";
+const again = "This person was a member already, with these roles. Nothing has changed.\n";
 function resultIn({ status, stdout, stderr }: Awaited<ReturnType<typeof runBeside>>) {
   assert.deepEqual([status, stderr], [0, ""], stdout);
   return JSON.parse(stdout).result;
 }
 
-test("RFC 38 rule 25: whoever signed up becomes a member once, however the address is written", async (t) => {
-  const { add, user, saved } = await open(t);
-  const { status, stdout, stderr } = await add(["--address=ANA@Example.com", "--roles=agent", "--name=Ana"]);
-  const [, id = assert.fail(stdout + stderr)] = /^member:(\S+)\n$/u.exec(stdout) ?? [];
-  assert.deepEqual([status, stderr], [0, ""]);
+test("RFC 38 rule 25: whoever signed up becomes a member once, however the address is written, and later gets the roles that they lack", async (t) => {
+  const { add, user, saved, change } = await open(t);
+  const made = await add(["--address=ANA@Example.com", "--roles=agent", "--name=Ana"]);
+  const [, id = assert.fail(made.stdout + made.stderr)] = /^member:(\S+)\n$/u.exec(made.stdout) ?? [];
+  assert.deepEqual([made.status, made.stderr], [0, ""]);
   const after = {
     members: [{ id, name: "Ana", user_id: user, state: "active", version: 1 }],
     roles: [[id, "agent"]],
     access: [1],
   };
   assert.deepEqual(await saved(), after);
-  const other = [`--address=${ana}`, "--roles=owner,lead", "--name=Anna"];
-  assert.deepEqual(await add(other), { status: 0, stdout: `member:${id}\n`, stderr: again });
-  assert.deepEqual(resultIn(await add([...other, "--json"])), { member: `member:${id}`, added: false });
-  const wrong = await add([`--address=${ana}`, "--roles=boss"]);
+  const wrong = await add([`--address=${ana}`, "--roles=owner,boss"]);
   assert.deepEqual([wrong.status, wrong.stdout.split("\n", 1), wrong.stderr], [1, ["error input.invalid"], ""]);
   assert.deepEqual(await saved(), after);
+
+  const other = [`--address=${ana}`, "--roles=owner,agent", "--name=Anna"];
+  const stderr = 'This person was a member already. Now they also have: "owner". Their name is as before.\n';
+  assert.deepEqual(await add(other), { status: 0, stdout: `member:${id}\n`, stderr });
+  const owner = {
+    members: [{ id, name: "Ana", user_id: user, state: "active", version: 2 }],
+    roles: [...after.roles, [id, "owner"]],
+    access: [2],
+  };
+  assert.deepEqual(await saved(), owner);
+  assert.deepEqual(await add(other), { status: 0, stdout: `member:${id}\n`, stderr: again });
+  assert.deepEqual(resultIn(await add([...other, "--json"])), { member: `member:${id}`, added: false, given: [] });
+  assert.deepEqual(await saved(), owner);
+
+  // Nobody gets back in by this.
+  await change({ state: "suspended" });
+  const refused = await add([`--address=${ana}`, "--roles=lead", "--json"]);
+  assert.deepEqual([refused.status, JSON.parse(refused.stdout).problems[0].code], [1, "data.conflict"]);
+  assert.deepEqual(await saved(), { ...owner, members: [{ ...owner.members[0], state: "suspended" }] });
 });
 
 test("RFC 35 rule 32: two at the same moment make one member, and one of them says that it did", async (t) => {

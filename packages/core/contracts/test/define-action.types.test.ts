@@ -5,11 +5,14 @@ import { test } from "node:test";
 import {
   type ActionDefinition,
   choice,
+  Decimal,
   defineAction,
+  defineHook,
   flag,
   id,
   integer,
   period,
+  service,
   state,
   target,
   text,
@@ -45,6 +48,27 @@ test("S-022.2 the types of the input and the output follow the definition", () =
     list.map(({ name }) => name),
     ["ticket.reply", "ticket.close"],
   );
+});
+
+test("code rounds only by the names in its own definition", () => {
+  const rounds = { price: { digits: 2, rule: "half to even" } } as const;
+  const one = Decimal.from("1");
+  const definitions = [
+    defineAction("a.b", { ...usual, rounds, run: async (ctx) => ({ a: ctx.round(one, "price") }) }),
+    // @ts-expect-error: `tax` is not in `rounds`.
+    defineAction("a.b", { ...usual, rounds, run: async (ctx) => ({ a: ctx.round(one, "tax") }) }),
+    // @ts-expect-error: without `rounds`, there is no name.
+    defineAction("a.b", { ...usual, run: async (ctx) => ({ a: ctx.round(one, "price") }) }),
+    // @ts-expect-error: the same in a hook.
+    defineHook("app.a", { on: "a.b", at: "before", rounds, run: async (ctx) => void ctx.divide(one, 3, "tax") }),
+    // @ts-expect-error: the same in a service.
+    service("a", { rounds }, ({ round }) => ({ go: () => round(one, "tax") })),
+    // @ts-expect-error: a service without `rounds`.
+    service("a", ({ round }) => ({ go: () => round(one, "price") })),
+    // @ts-expect-error: there is no such rule.
+    defineAction("a.b", { ...usual, rounds: { price: { digits: 2, rule: "up" } }, run: async () => ({}) }),
+  ];
+  assert.equal(definitions.length, 7);
 });
 
 test("S-022.2 what does not fit the definition does not compile", () => {

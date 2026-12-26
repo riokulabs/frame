@@ -11,7 +11,7 @@ const field = (type: CatalogField["type"], settings: CatalogField["settings"] = 
 });
 const action = (name: string, source: CatalogAction["source"], input: CatalogAction["input"]): CatalogAction => ({
   ...{ name, owner: "app", source, version: 1, summary: "", input, output: {}, takesVersion: false },
-  ...{ systemWorkspaceOnly: false, writes: [], creates: [], changes: [], deletes: [], restores: [] },
+  ...{ systemWorkspaceOnly: false, writes: [], creates: [], changes: [], deletes: [], restores: [], rounds: {} },
   ...{ calls: [], emits: [], permissions: [], risk: "low" },
 });
 const idIn = async (collection: string) => `new ${collection} of Birch`;

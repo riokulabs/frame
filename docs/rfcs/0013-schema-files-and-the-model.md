@@ -65,7 +65,7 @@ error schema.duplicate_id
 18. These names give `schema.reserved_name` and not another code:
     - for a collection or a plural: `sys`, `core`, and what starts with `sys_`; for a collection also a name with the key `sys` or `core`
     - for a field: `restricted`, `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `workspace`, `workspaceId`, `editVersion`, `expectedEditVersion`
-    - for an action: `create`, `read`, `update`, `delete`, `restore`, and the methods of a collection in code: `get`, `find`, `findOne`, `exists`, `count`, `sum`, `add`, `then`; for an event: `created`, `updated`, `deleted`, `restored`
+    - for an action: `create`, `read`, `update`, `delete`, `restore`, and the methods of a collection in code: `get`, `find`, `each`, `findOne`, `exists`, `count`, `sum`, `add`, `then`; for an event: `created`, `updated`, `deleted`, `restored`
     - for all of these and for a state: `constructor`, `hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`, `prototype`, `toLocaleString`, `toString`, `valueOf`
 
     In the name of a plugin's collection, the part behind the dot is checked like a name of its own: `csat.constructor` and `csat.sys_log` are refused too.
