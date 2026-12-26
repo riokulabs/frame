@@ -1,6 +1,6 @@
 # Events, webhooks and live updates
 
-One ordered feed per workspace supplies webhooks, replay and live updates, so all three agree on what happened. It is built from the commit record and outbox (DAT-13, BEH-02). Numbers are starting defaults.
+One ordered feed per workspace supplies webhooks and replay. Live updates look at the same history without it, so all three agree on what happened. The feed is built from the commit record and outbox (DAT-13, BEH-02). Numbers are starting defaults.
 
 [S-060](../../specs/S-060-tell-another-program.md) decides what a receiver gets, who hears of what, and what happens when a call fails.
 
@@ -80,19 +80,14 @@ Operators can also force traffic through a filtering proxy, which Standard Webho
 
 ## Live updates
 
-Server-Sent Events is the default transport (CON-12). Messages go one way, resume is part of the format and ordinary HTTP authentication applies. WebSocket is left to plugins that need two-way traffic, such as presence.
+Server-Sent Events is the transport (CON-12). Messages go one way, browsers reconnect by themselves, and ordinary HTTP authentication applies. WebSocket is left to plugins that need two-way traffic, such as presence. [RFC 68](../../rfcs/0068-live-updates.md) has the design:
 
-- A client subscribes to records or lists. A signal has the record ID, new version and position, never the data. The client then reads normally.
-- Reconnecting with `Last-Event-ID` resumes from the feed. If the gap is over 1,000 events, the server sends `reset` and the client reloads.
-- Signals are grouped for 250 ms. Access is checked for the whole group in one query per distinct access plan.
-- A record that leaves the caller's view produces `removed`, but only if the caller could see it before.
-- Streams close after 15 minutes, on sign-out and when a role changes. The client reconnects and is checked again.
-- Before a process stops, it sends `reconnect` with a random delay, so clients do not return all at once.
-- If a network blocks streams, the client falls back to reading visible queries every 30 seconds.
-
-Each web process reads the feed once per active workspace and shares the result among its connections. With SQL only, it polls every second. A shared driver such as Valkey can wake it sooner. Limits are 5 streams per session and 1,000 per workspace.
-
-Browsers cannot add an `Authorization` header to the built-in `EventSource`. Browser sessions use cookies, and the generated client uses `fetch` for tokens.
+- A route hands on `data.invoice.changes({ where })`. A message has the ID and the version, never the data. The client then reads normally.
+- Nothing goes on after a gap. Each stream begins with `ready`, and the page reads again. So live updates need no position and no feed ([ADR 12](../../decisions/adr/0012-live-updates-read-the-history.md)).
+- Before each message, the server asks again who listens and what they may read.
+- A record that leaves the caller's view produces `gone`, but only if the caller could see it before.
+- Each server looks once a second what changed, one question for each database, however many people listen.
+- When a server stops, its streams end, and the browsers come back spread over some seconds.
 
 ## Depends on
 

@@ -196,12 +196,12 @@ WWW-Authenticate: Bearer
 
 37. From the moment that a stop is asked for:
 
-    | After                                                            | What happens                                                                                                                               |
-    | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-    | At once                                                          | `/.ready` says no. Requests are answered as before, each with `Connection: close`                                                          |
-    | 5 seconds                                                        | No new connection is taken, and those without a request are closed. In development, and if the app was not running yet, this comes at once |
-    | 30 seconds                                                       | What still runs is broken off (rule 38)                                                                                                    |
-    | When nothing runs any more, but not before the step of 5 seconds | The plugins are asked to stop (RFC 11 rule 15)                                                                                             |
+    | After                                                            | What happens                                                                                                                                                                                                 |
+    | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+    | At once                                                          | `/.ready` says no. Requests are answered as before, each with `Connection: close`                                                                                                                            |
+    | 5 seconds                                                        | No new connection is taken, and those without a request are closed. In development, and if the app was not running yet, this comes at once. Live updates end here ([RFC 68](./0068-live-updates.md) rule 41) |
+    | 30 seconds                                                       | What still runs is broken off (rule 38)                                                                                                                                                                      |
+    | When nothing runs any more, but not before the step of 5 seconds | The plugins are asked to stop (RFC 11 rule 15)                                                                                                                                                               |
 
     What is broken off has 1 second more to send its last answers. Only then, at 31 seconds, does the kernel give up on the server and report `server.stop_failed`. The whole stop still has 40 seconds (RFC 11 rule 18), so the plugins have 9 at least.
 
@@ -395,3 +395,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-25, rule 16: who asks comes first also with many workspaces. The line comes from what a server remembers of the sign-in.
 - 2026-12-26, rule 16: a request starts anew once at most.
 - 2026-12-26, by RFC 25: an edge can ask for the history of a record.
+- 2026-12-26, by RFC 68, rule 37: live updates end when the door closes, and not after 30 seconds.
