@@ -100,18 +100,30 @@ function related(statement: Statement, source: Source, plain: Relation): Express
   return "some" in plain ? build.exists(records) : build.not(build.exists(records));
 }
 
-/** Each compares with one value. The first operator is that of the statement. */
-const comparisons: Readonly<Record<string, readonly [ComparisonOperatorExpression, ((text: string) => string)?]>> = {
-  eq: ["="],
-  ne: ["<>"],
-  lt: ["<"],
-  lte: ["<="],
-  gt: [">"],
-  gte: [">="],
-  contains: ["like", (text) => `%${text}%`],
-  notContains: ["not like", (text) => `%${text}%`],
-  startsWith: ["like", (text) => `${text}%`],
-  notStartsWith: ["not like", (text) => `${text}%`],
+interface ComparisonInSql {
+  readonly operator: ComparisonOperatorExpression;
+  /** What is sent in place of a text. */
+  readonly sends?: (text: string) => string;
+  /** With the first text behind all that begin with the value, if there is one. */
+  readonly behind?: { readonly operator: "<" | ">="; readonly join: "and" | "or" };
+}
+
+/**
+ * Each compares with one value. `startsWith` is no `like`: with an index, MariaDB looks for `like 'b%'` only up to U+FFFF, and
+ * leaves out "b" with an emoji behind it. Both servers order texts by the numbers of their characters, so all that begin with
+ * "b" stand from "b" on and before "c", and an index finds them there. The opposite is all that stand outside.
+ */
+const comparisons: Readonly<Record<string, ComparisonInSql>> = {
+  eq: { operator: "=" },
+  ne: { operator: "<>" },
+  lt: { operator: "<" },
+  lte: { operator: "<=" },
+  gt: { operator: ">" },
+  gte: { operator: ">=" },
+  contains: { operator: "like", sends: (text) => `%${escaped(text)}%` },
+  notContains: { operator: "not like", sends: (text) => `%${escaped(text)}%` },
+  startsWith: { operator: ">=", sends: (text) => text, behind: { operator: "<", join: "and" } },
+  notStartsWith: { operator: "<", sends: (text) => text, behind: { operator: ">=", join: "or" } },
 };
 
 function compared(statement: Statement, source: Source, plain: Comparison): Expression<SqlBool> {
@@ -149,8 +161,16 @@ function compared(statement: Statement, source: Source, plain: Comparison): Expr
     }
     return build(column, op === "in" ? "in" : "not in", items);
   }
-  const [operator, pattern] = comparison;
-  return build(column, operator, sent(stored, form, pattern === undefined ? value : pattern(plainText(form, value))));
+  const { operator, sends, behind } = comparison;
+  if (sends === undefined) {
+    return build(column, operator, sent(stored, form, value));
+  }
+  const text = textIn(form, value);
+  const first = build(column, operator, sent(stored, form, sends(text)));
+  const end = behind && firstBehind(text);
+  return behind === undefined || end === undefined
+    ? first
+    : build[behind.join]([first, build(column, behind.operator, sent(stored, form, end))]);
 }
 
 /**
@@ -215,12 +235,34 @@ function comparedAmount(
     : build.and([build(currency, "=", given), build(amount, order, sent(stored, form, value.amount))]);
 }
 
-/** In a `like`, these three mean something else than themselves (rule 30). */
-function plainText(form: Form, value: unknown): string {
+function textIn(form: Form, value: unknown): string {
   if (form !== "text" || typeof value !== "string") {
     throw new TypeError("Only a text can be looked for, and only in a text.");
   }
-  return value.replace(/[\\%_]/g, "\\$&");
+  return value;
+}
+
+/** In a `like`, these three mean something else than themselves. */
+function escaped(text: string): string {
+  return text.replace(/[\\%_]/g, "\\$&");
+}
+
+const [beforeSurrogates, behindSurrogates, lastOfAll] = [0xd7ff, 0xe000, 0x10ffff];
+
+/**
+ * The first text behind all that begin with this one: its last character is the next one. The last character of Unicode has no
+ * next one, so then the one before it counts. Nothing if there is no such text. Half of a surrogate pair is no character.
+ */
+function firstBehind(text: string): string | undefined {
+  const characters = [...text];
+  for (let last = characters.pop(); last !== undefined; last = characters.pop()) {
+    const number = last.codePointAt(0) ?? lastOfAll;
+    if (number < lastOfAll) {
+      const next = number === beforeSurrogates ? behindSurrogates : number + 1;
+      return characters.join("") + String.fromCodePoint(next);
+    }
+  }
+  return undefined;
 }
 
 /** The value itself never stands in the text of the statement. */

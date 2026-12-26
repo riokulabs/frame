@@ -15,6 +15,7 @@ import {
 import { paramsOf } from "@unpublished/schema";
 import { whereOf } from "../../src/conditions/conditions.ts";
 import { type Engine, openPool } from "../../src/connect/connect.ts";
+import { text } from "../../src/tables/columns.ts";
 import { callsOf } from "../../src/transaction/transaction.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { ofTicket, storedFor, tables, tasksOfTicket } from "../support/conditions.ts";
@@ -59,7 +60,9 @@ async function desk(t: TestContext, engine: Engine) {
   const key = "workspace_id uuid NOT NULL, id uuid NOT NULL, PRIMARY KEY (workspace_id, id)";
   await pool.use(async (connection) => {
     await connection.query(`CREATE TABLE ticket (${key})`, []);
-    await connection.query(`CREATE TABLE task (${key}, label varchar(200), ticket_id uuid)`, []);
+    // As the framework makes it. With the collation of the server, MariaDB takes an empty text and a space for the same.
+    const { type } = text(engine, "varchar(200)");
+    await connection.query(`CREATE TABLE task (${key}, label ${type}, ticket_id uuid)`, []);
   });
   const { transaction, read } = callsOf(engine, pool);
   await transaction(acme, async ({ build, run }) => {
