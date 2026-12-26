@@ -2,7 +2,7 @@
 
 An app has one company from its first start, and you never have to think about it. This page is for an app that serves several customers. Each of them is a **workspace**: it has its own records, members and history, and sees nothing of the others.
 
-**Not built yet:** the app does not start with many companies in this release. You can set it up, make companies and add members with the commands below.
+**Not built yet:** the `redirect` of a route does not add the company to its address. Until it does, write `/w/<name>` in front yourself.
 
 ## Switch it on
 
@@ -27,6 +27,23 @@ npx fw-dev member add --workspace=acme --roles=owner
 ```
 
 A name has small letters, digits and hyphens, begins with a letter, and has 63 characters at most. If the first command is stopped, run it again with the same name: it goes on where it was. In this release, `member add` works only with a database for development.
+
+## Call it for one company
+
+Your routes stay as they are: `route("GET /projects/:project")` has no company in its address. The request names it:
+
+| How                                                         | Example                                 |
+| ----------------------------------------------------------- | --------------------------------------- |
+| In front of the address. This always works                  | `GET /w/acme/projects/7`                |
+| By the host, with `APP__CORE__WORKSPACE_HOST=*.example.com` | `GET /projects/7` at `acme.example.com` |
+| With a token, which belongs to one company                  | `GET /projects/7`                       |
+
+- **All that name one have to agree.** Otherwise the answer is `workspace.not_found`. It is the same for a company that does not exist and for one that the caller is not in, so nobody learns who your customers are.
+- **Somebody can be in several companies,** and has in each the roles that they got there.
+- **A signed message says in its body for which company it is.** Give `workspace` in `signed`, a function that returns the ID. Without it, an app with many companies does not start if the route has `runsAs`: the address is not signed, so anybody who has a message could send it again for another company.
+- **What you keep in memory is shared by all companies.** A `singleton` is made once for the whole app. If you keep something of a customer in it, keep it under the ID of the company.
+
+A new company is there at once. If somebody asked for its name just before, it can take 5 seconds.
 
 ## What you may meet
 

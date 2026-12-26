@@ -339,7 +339,10 @@ function changesOf(
   };
 }
 
-/** The one that the request names, and `id` if a signed message gave one: they have to agree. An unknown one looks like a record that is not there. */
+/**
+ * The one that the request names. With `id`, which a signed message gave, both have to agree. An unknown one looks like a
+ * record that is not there.
+ */
 async function companyIn(request: Pick<RouteRequest, "workspace">, id?: string): Promise<string> {
   const named = await request.workspace(id);
   if (!named.ok) {
