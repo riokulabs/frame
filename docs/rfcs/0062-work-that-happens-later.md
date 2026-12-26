@@ -31,9 +31,9 @@ export const receipt = on("invoice.paid", ({ event, later }) => {
 ```ts
 export const reminders = every("day at 08:00", "invoice.findLate", {
   runsAs: "reminders",
-  async run({ data, later, due }) {
-    // daysBefore is yours
-    const late = { status: "open", dueAt: both(gte(daysBefore(7, due.first)), lte(daysBefore(7, due.last))) };
+  async run({ data, later }) {
+    // `remind` sets `remindedAt` in the change that starts the letter, so nobody gets two.
+    const late = { status: "open", dueOn: lte(today(-7)), remindedAt: empty() };
     for await (const invoice of data.invoice.each({ where: late })) later(remind, { invoice: invoice.id });
   },
 });
@@ -189,3 +189,4 @@ So done rows do not slow down taking. They only fill the disk. **Not tried:** al
 
 - 2026-12-26, by RFC 43 rule 52: `settle` takes `after` in place of `until`. `clock.set` and then `settle()` do the other.
 - 2026-12-26, by RFC 43 rules 62 to 99: which release makes a schedule due, who adds its rows, what the row holds, that a failed run is refused and does not wait while another one is going on, and what is not possible yet.
+- 2026-12-26, the example at fixed times: the invoice remembers its reminder. With a window of days, an invoice that was sent late got none (#1616).

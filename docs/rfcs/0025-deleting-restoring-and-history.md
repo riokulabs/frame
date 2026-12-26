@@ -101,7 +101,7 @@ const older = more ? await data.ticket.history(ticket, { before: next }) : undef
 ### Reading the history
 
 29. `history` gives the entries of one record, the newest first, at most 100 at a time, and says whether there are more. It needs the right to read the record, and is decided by today's rules. It is no action. Code has it by rule 47. From outside, whoever takes the question, such as the RFC on REST, calls it with the principals that `principalsOf` gives for the asker (RFC 23). Entries about roles and tokens in the history of a member are shown only to those whom RFC 38 rule 23 and RFC 39 rule 36 name.
-30. For a deleted record, the rule for reading is tested on its last values in the trash. If these are gone, only somebody may read it who may read every record of the collection: with a grant without a condition, and with no restriction on reading there (`wholly`).
+30. For a deleted record, the rule for reading is tested on its last values in the trash. If these are gone, only somebody may read it who may read every record of the collection: with a grant without a condition, and with no restriction on reading there (`wholly`). A row in the trash that a newer release wrote in a form that this one does not know counts as gone.
 31. An entry has the time, the version, the kind, the action, who made it, the way it came (`cause` of `sys_commit`), the action that caused it, and the changed fields with old and new value. The fields come in the order of the schema file. More parts can come later, so a program passes over one that it does not know.
 32. A field that each bearer may not read today is left out, with its name. An entry of the kind `update` without any field left is left out.
 33. An old or new target of a relation that the reader may not read, or that is gone, shows as unavailable. It does not say which of the two.
@@ -113,7 +113,7 @@ const older = more ? await data.ticket.history(ticket, { before: next }) : undef
 47. All code that reads records has it, as `data.<collection>.history(id, { before, limit })`: actions, routes, jobs, services and hooks, of the app and of plugins. It counts for the same bearers as `get` in this place, and fails as `get` does. It locks nothing.
 48. **A right to read under a condition opens the record as it is now, and not what it was before.** Whoever may read a record may read its history if the rule of `pastOf` ([RFC 22](./0022-access-rules.md) rule 50) fits it too: by a grant without a condition, or by one that says `history: true`. Otherwise the call fails with `access.denied`. So nobody finds a sentence that was taken out of a draft before it was published, unless the author of the app has opened it.
 49. A field is shown only if a grant of rule 48 covers it, by which this record fits. Any other counts as hidden (rule 32), also if the reader may read its value of now.
-50. The entry of a new record of an append-only collection takes its new values from the record itself, or from the trash (RFC 24 rule 40). They have no end by rule 53: they are the values of now.
+50. The entry of a new record of an append-only collection takes its new values from the record itself, or from the trash (RFC 24 rule 40). They have no end by rule 53: they are the values of now. Once a deleted record is gone from the trash too, this entry has the names of the fields and `kept: false`.
 51. `more` is true if an older entry follows that this reader can be shown. An entry that rule 32 leaves out, or that RFC 38 or 39 keeps from them, does not count.
 52. One call looks at 1,000 entries at most. If an older entry is left after these, `more` is true, whether or not this reader can be shown it. If none is left, `more` is false. The page can have fewer entries than asked for, or none.
 53. No reading gives an entry that is older than `keepHistory`, or a value from an entry that is older than `keepValues` ([RFC 63](./0063-tables-that-can-grow.md)), also while the database still has them. Until these settings are there, it is 400 and 90 days.
@@ -284,6 +284,7 @@ packages/core/data/src/
 - **RFC 9 and 13:** `mayHold` in `app.config.json`, and rule 90 of RFC 13.
 - **RFC 22:** `Access` gets `uses(field: FieldRef): boolean`, which says whether a condition of any grant or restriction uses this field, also from another collection; and `wholly(principals, right, field?): boolean`, which says whether each of them has a grant without a condition for it that covers the field, and no restriction stands on it. Rules 13 and 30 use both.
 - **RFC 24:** the additions above.
+- 2026-12-26, rules 30 and 50, from building the history: a row in the trash that this release cannot read, and a new record whose values are gone.
 
 ## What we did not choose, and why
 
@@ -303,7 +304,7 @@ packages/core/data/src/
 ## Left out
 
 - Deleting more than 500 records, which needs jobs. Emptying the trash early.
-- Links of a relation with `many` (S-054.4), files (S-058.5) and links to any record. `sys_trash_link` has room for the first.
+- Files (S-058.5) and links to any record. Links of a relation with `many` are in [RFC 67](./0067-fields-with-several-links.md).
 - Refusing to remove a field that a total adds up (S-016.4): the RFC on totals.
 - Merging. Deleting a survivor (S-068) comes with it.
 - Other times than those of rule 44, which an app may want to set (S-049).

@@ -288,6 +288,7 @@ The codes of the database become those of RFC 23: `workspace.unavailable`, `syst
 - **RFC 5 and 23:** the examples ask with `exists`. The role of the plugin has to read every record of the collection and of the one that it compares, here holds and tickets, and says so in its manifest.
 - **RFC 13 rule 18:** `restricted` is reserved.
 - **RFC 24:** `find`, `findOne`, `exists` and `totals` in `Collection`.
+- 2026-12-26, rule 46: in code, `find` and `each` take the short form of `findOne` too (#1617). The types accepted it, and a job failed when it ran.
 
 ## What we did not choose, and why
 
@@ -304,7 +305,7 @@ The codes of the database become those of RFC 23: `workspace.unavailable`, `syst
 
 ## Left out
 
-- Links of a relation with `many`, and links to any record: they come with their saving.
+- Links to any record: they come with their saving. A relation with `many` is in [RFC 67](./0067-fields-with-several-links.md).
 - Conditions from plugins (FND-19), search by relevance (DAT-34), drafts and languages (S-026, S-044), and deleted records.
 - Secrets: no type of field holds one yet (RFC 24 rule 41). When one does, it can stand in no question (S-050).
 - How a question is written in an address: the RFC on REST.
