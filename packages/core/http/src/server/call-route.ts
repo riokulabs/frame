@@ -97,7 +97,7 @@ async function giveUp(outcome: RouteOutcome | undefined): Promise<void> {
 }
 
 function requestFor(
-  { request: { method, query }, namedWorkspace }: PassedToRoute<unknown>,
+  { request: { method, query }, namedWorkspace, links, member }: PassedToRoute<unknown>,
   running: RunningRequest,
   { limits, senderOf, check }: RouteOptions & Pick<RouteRequest, "check">,
 ): RouteRequest {
@@ -112,6 +112,7 @@ function requestFor(
     ...(key !== undefined && { repeatKey: withoutQuotes(key) }),
     run: (action, begin) => (exchange.hasLeft ? new Promise(() => {}) : running.run(action, key !== undefined, begin)),
     workspace: namedWorkspace,
+    links: { before: links.before, linkTo: (path, name = member?.name) => links.linkTo(path, name) },
     sender: () => senderOf(exchange),
     beginOutside: () => running.beginOutside(),
     async hasBody() {

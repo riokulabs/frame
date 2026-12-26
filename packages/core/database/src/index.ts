@@ -71,6 +71,7 @@ export {
   nightReasons,
   type ProcessAbout,
   type RecordWork,
+  type RenamedControl,
   type RunOptions,
   type RunResult,
   type SignsOfLife,

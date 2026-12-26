@@ -78,6 +78,7 @@ function run(definition: RouteDefinition, address: string, notes: readonly strin
       hasBody: async () => false,
       json: none,
       beginOutside: () => steps.push("outside"),
+      links: { before: "", linkTo: (path) => `https://app.example.com${path}` },
     },
     life: { isOver: false, askedLate: none, heldForGood: () => {} },
     collections: ["project"],

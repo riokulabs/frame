@@ -2,7 +2,7 @@
 
 An app has one company from its first start, and you never have to think about it. This page is for an app that serves several customers. Each of them is a **workspace**: it has its own records, members and history, and sees nothing of the others.
 
-**Not built yet:** the `redirect` of a route does not add the company to its address. Until it does, write `/w/<name>` in front yourself.
+**Not built yet:** signing up does not make a company. You make each one, and add its first member, with the commands below.
 
 ## Switch it on
 
@@ -43,9 +43,53 @@ Your routes stay as they are: `route("GET /projects/:project")` has no company i
 - **All that name one have to agree.** Otherwise the answer is `workspace.not_found`. It is the same for a company that does not exist and for one that the caller is not in, so nobody learns who your customers are.
 - **Somebody can be in several companies,** and has in each the roles that they got there.
 - **A signed message says in its body for which company it is.** Give `workspace` in `signed`, a function that returns the ID. Without it, an app with many companies does not start if the route has `runsAs`: the address is not signed, so anybody who has a message could send it again for another company.
-- **What you keep in memory is shared by all companies.** A `singleton` is made once for the whole app. If you keep something of a customer in it, keep it under the ID of the company.
+- **What you keep in memory is shared by all companies.** A `singleton` is made once for the whole app. If you keep something of a customer in it, keep it under the ID of one of their records: no other company has the same one.
 
 A new company is there at once. If somebody asked for its name just before, it can take 5 seconds.
+
+## Give links that lead to the company
+
+```ts
+import { html, id, redirect, route } from "@unpublished/sdk";
+
+export const page = route("GET /projects/:project/page", {
+  params: { project: id("project") },
+  handle: ({ params, linkTo }) => html`<p>Send this to a colleague: ${linkTo(`/projects/${params.project}/page`)}</p>`,
+});
+
+export const newest = route("GET /projects/newest", {
+  async handle({ data }) {
+    const [project] = (await data.project.find({ sort: ["-createdAt"], limit: 1 })).records;
+    return project ? redirect(`/projects/${project.id}/page`) : "There is no project yet.";
+  },
+});
+```
+
+- **`linkTo` gives a whole address,** such as `https://app.example.com/w/acme/projects/7/page`. It begins with `APP__CORE__PUBLIC_URL`, and leads to the company of the request, however that was named: also with a token, and after a signed message. If the host named the company, it is `https://acme.example.com/projects/7/page`.
+- **`redirect` stays in the company too.** Write the path as your route has it, without `/w/`.
+- **A path that you write into a page yourself has no company in it.** `<a href="/projects/7">` leads out of `/w/acme`. Take `linkTo` there.
+- Both also work in an app with one company, where they add nothing. So write them from the beginning.
+
+Only a route has `linkTo` so far. An action or a job that sends a mail gets the link from the route that began it.
+
+## What changes in an app that you have
+
+Take the [example product for invoices](../../examples/invoicing/README.md), which begins with one company. **Its schema files, roles, routes and tests stay as they are.** This is what you change:
+
+| Where                              | What                                                                                                                                                       |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The database                       | One more, empty, with the same owner. For PostgreSQL: `CREATE DATABASE invoicing_control OWNER migrations TEMPLATE template0 ENCODING 'UTF8'`              |
+| `.env`                             | `APP__CORE__WORKSPACES=many` and `APP__CORE__CONTROL_DATABASE_NAME=invoicing_control`                                                                      |
+| Whoever calls it with a sign-in    | `/w/<name>` in front: `$APP/w/acme/projects/7/summary` and `$APP/w/acme/api/v1/customers`. The addresses below `/.auth/` have none: accounts belong to all |
+| Whoever calls it with a token      | Nothing                                                                                                                                                    |
+| Paths in pages and mails           | `linkTo`, as above                                                                                                                                         |
+| Webhooks that change something     | `workspace` in `signed`                                                                                                                                    |
+| A `singleton` that keeps something | It is shared by all companies                                                                                                                              |
+| Each new customer                  | `workspace create`, and then `member add` with `--workspace`                                                                                               |
+
+With MariaDB, make the database with `CREATE DATABASE invoicing_control CHARACTER SET utf8mb4`, and give the account for migrations the same rights as in the first one: `GRANT ALL PRIVILEGES ON invoicing_control.* TO migrations@'%' WITH GRANT OPTION`.
+
+**In a test, each `await app.workspace()` is a company of its own,** also if the app has only one. So you can test today that nobody sees what belongs to another customer. No address has `/w/` there, whatever the settings say.
 
 ## What you may meet
 

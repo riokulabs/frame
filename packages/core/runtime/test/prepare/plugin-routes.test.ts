@@ -64,7 +64,7 @@ test("(S) a route of a plugin writes what belongs to others only with a yes of t
 });
 
 test("(S) a signed route whose secret is missing, no secret or no key stops the start, and no text shows it", async () => {
-  const start = (setting: object, value?: string) =>
+  const start = (setting: object, value?: string, more: Signed["environment"] = {}) =>
     prepared(
       { writes: [], runsAs: "survey.system" },
       {
@@ -76,7 +76,7 @@ test("(S) a signed route whose secret is missing, no secret or no key stops the 
           runsAs: { role: "survey.system", grants: ["survey.note.answer"] },
           settings: { type: "object", properties: { webhookSecret: { type: "string", ...setting } } },
         },
-        environment: { SURVEY_SECRET: "hunter2" },
+        environment: { SURVEY_SECRET: "hunter2", ...more },
       },
     );
   const secret = { secret: true };
@@ -93,4 +93,12 @@ test("(S) a signed route whose secret is missing, no secret or no key stops the 
     );
     assert.doesNotMatch(JSON.stringify(outcome.problems), /hunter2/u);
   }
+  // The settings of the app say that it has many companies, and the route does not say for which one a message is.
+  const many = { APP__CORE__WORKSPACES: "many", APP__CORE__CONTROL_DATABASE_NAME: "helpdesk_control" };
+  const outcome = await start(secret, undefined, many);
+  assert.ok(!outcome.ok);
+  assert.match(
+    JSON.stringify(outcome.problems),
+    /many workspaces, and the route POST \/survey does not say for which one/u,
+  );
 });

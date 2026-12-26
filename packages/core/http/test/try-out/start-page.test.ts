@@ -5,7 +5,8 @@ import { signingIn } from "../accounts/support/signing-in.ts";
 import { failure, ping, running } from "../support/app.ts";
 
 const runs = "This app runs.";
-const withSignUp = `${runs} To sign up, begin with POST /.auth/sign-up and {"address":"you@example.com"}.`;
+const many = " It has many workspaces: write /w/ and the name of one in front of an address, such as /w/acme/projects.";
+const withSignUp = `${runs} To sign up, begin with POST /.auth/sign-up and {"address":"you@example.com"}.${many}`;
 const plain = { "x-content-type-options": "nosniff", "cache-control": "no-store" };
 const page = (body: string) => ({
   ...{ status: 200, headers: { ...plain, "content-type": "text/plain; charset=utf-8" }, body },
@@ -33,11 +34,13 @@ test("RFC 31 rule 14: whoever opened the link reads at / that the app runs, and 
 test("RFC 31 rule 14: without signing up, the text does not speak of it", async (t) => {
   for (const signUp of [false, undefined]) {
     const { send } = await signingIn(t, {}, { signUp });
-    assert.deepEqual(await send("/", { method: "GET" }), page(runs), String(signUp));
+    assert.deepEqual(await send("/", { method: "GET" }), page(runs + many), String(signUp));
   }
   // It is on, but nothing here can sign anybody up, so that address is not there.
   const { ask, cookie } = await opened(t, {}, { signUp: true });
-  assert.deepEqual(await ask("GET /", [cookie]), page(runs));
+  assert.deepEqual(await ask("GET /", [cookie]), page(runs + many));
+  const one = await opened(t, {}, { workspaces: "one" });
+  assert.deepEqual(await one.ask("GET /", [one.cookie]), page(runs));
 });
 
 test("RFC 31 rule 14: another method and every other address are as before", async (t) => {

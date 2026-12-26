@@ -3,7 +3,14 @@
 import type { ActionAnswer, ActionFailure, RouteFunction } from "@unpublished/actions";
 import type { ReadAccess, ReadCollection } from "@unpublished/contracts";
 import { placeholdersOf } from "./address.ts";
-import { type RouteAnswer, RouteRefusal, routeAnswerFrom, UnsendableAnswer } from "./answer.ts";
+import {
+  linkToWith,
+  type RouteAnswer,
+  type RouteLinks,
+  RouteRefusal,
+  routeAnswerFrom,
+  UnsendableAnswer,
+} from "./answer.ts";
 import type { InputForm } from "./input.ts";
 import type { KnownRoute } from "./read-route.ts";
 
@@ -36,8 +43,10 @@ export async function runChange(
   changes: RouteChanges,
   {
     load,
+    links,
     ...inputs
   }: CheckedInputs & {
+    readonly links: RouteLinks;
     /** Runs what the route loads, with the records of this try. */
     readonly load?: (records: ReadAccess, params: unknown) => Promise<object>;
   },
@@ -50,6 +59,7 @@ export async function runChange(
     body: route.body && !isUnchecked(route) ? fieldsOf(route.body) : undefined,
   };
   const unchecked = isUnchecked(route) ? JSON.stringify(inputs.body) : undefined;
+  const linkTo = linkToWith(links);
   const change: RouteFunction = async (ctx, values) => {
     [answer, unsendable] = [undefined, undefined];
     const { data, use, now, run, later, emit, newId } = ctx;
@@ -61,9 +71,11 @@ export async function runChange(
     };
     const records = data as unknown as Readonly<Record<string, ReadCollection>>;
     const loaded = await load?.(((name: string) => records[name]) as ReadAccess, given.params);
-    const value = await route.handle(Object.freeze({ ...given, data, use, now, run, later, emit, newId, ...loaded }));
+    const value = await route.handle(
+      Object.freeze({ ...given, data, use, now, run, later, emit, newId, linkTo, ...loaded }),
+    );
     try {
-      const made = answerFrom(value);
+      const made = answerFrom(value, links.before);
       changes.check(made);
       answer = made;
       // Whoever hears "no" has to know that nothing has changed.
@@ -138,10 +150,10 @@ const fieldsOf = (form: InputForm = { fields: {} }): readonly string[] =>
 const partOf = (names: readonly string[], values: Readonly<Record<string, unknown>>): object =>
   Object.fromEntries(names.filter((name) => Object.hasOwn(values, name)).map((name) => [name, values[name]]));
 
-function answerFrom(value: unknown): RouteAnswer {
+function answerFrom(value: unknown, before: string): RouteAnswer {
   if (value instanceof Response) {
     const fix = "return a value, html, reply or redirect. Only these are known before the change is saved.";
     throw new UnsendableAnswer("changes records and returned a Response", fix);
   }
-  return routeAnswerFrom(value);
+  return routeAnswerFrom(value, before);
 }

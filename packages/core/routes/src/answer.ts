@@ -38,9 +38,12 @@ export class UnsendableAnswer extends TypeError {
   }
 }
 
-/** Throws an `UnsendableAnswer` for a value that cannot be sent. */
-export function routeAnswerFrom(value: unknown): RouteAnswer {
-  const answer = partsOf(value);
+/**
+ * Throws an `UnsendableAnswer` for a value that cannot be sent. `before` stands in front of the path of a redirect, so that it
+ * stays in the company of the request.
+ */
+export function routeAnswerFrom(value: unknown, before = ""): RouteAnswer {
+  const answer = partsOf(value, before);
   const headers = new Headers(answer.headers);
   // Several of one name stay apart only for cookies, and nothing else needs that.
   const cookies = headers.getSetCookie();
@@ -77,13 +80,13 @@ interface AnswerParts extends Omit<RouteAnswer, "headers"> {
   readonly headers: Headers;
 }
 
-function partsOf(value: unknown): AnswerParts {
+function partsOf(value: unknown, before = ""): AnswerParts {
   if (value instanceof Response) {
     return partsOfResponse(value);
   }
   if (value instanceof Redirect) {
     const { status = 303 } = value.options;
-    return { status, headers: new Headers({ location: targetOf(value) }) };
+    return { status, headers: new Headers({ location: targetOf(value, before) }) };
   }
   if (value instanceof Reply) {
     return partsOfReply(value);
@@ -172,10 +175,9 @@ const hidden = /[\u0000-\u0020\u007f\\]/u;
 const here = "http://app.invalid";
 
 /** A path that a browser reads as another website, such as "//evil.example", is refused in every way to write it. */
-function targetOf({ to, options }: Redirect): string {
-  const isClear = !hidden.test(to);
+function targetOf({ to, options }: Redirect, before: string): string {
   if (options.outside) {
-    const url = isClear ? URL.parse(to) : null;
+    const url = !hidden.test(to) ? URL.parse(to) : null;
     if (url === null || !["http:", "https:"].includes(url.protocol)) {
       throw new UnsendableAnswer(
         "gave redirect no whole address of another website",
@@ -184,12 +186,43 @@ function targetOf({ to, options }: Redirect): string {
     }
     return url.href;
   }
-  const url = isClear && to.startsWith("/") ? URL.parse(to, here) : null;
-  if (url === null || url.origin !== here || url.pathname.startsWith("//")) {
+  const path = pathOf(to);
+  if (path === undefined) {
     throw new UnsendableAnswer(
       "gave redirect an address that is no path of the app",
       'begin it with one "/", as in "/projects". For another website, write { outside: true }.',
     );
   }
-  return `${url.pathname}${url.search}${url.hash}`;
+  return namesCompany(path) ? path : `${before}${path === "/" && before !== "" ? "" : path}`;
 }
+
+/** Nothing if a browser could read it as another website. */
+function pathOf(to: string): string | undefined {
+  const url = !hidden.test(to) && to.startsWith("/") ? URL.parse(to, here) : null;
+  return url === null || url.origin !== here || url.pathname.startsWith("//")
+    ? undefined
+    : `${url.pathname}${url.search}${url.hash}`;
+}
+const namesCompany = (path: string) => path.startsWith("/w/");
+
+/** How the links of a request are made. The server knows its settings and its company. */
+export interface RouteLinks {
+  /** What the request had in front of the path of the app, such as `/w/acme`. Often nothing. */
+  readonly before: string;
+  /** `path` begins with one `/`. */
+  linkTo(path: string): string;
+}
+
+/** What the code of a route gets. It throws for what is no path of the app. */
+export const linkToWith =
+  ({ linkTo }: RouteLinks) =>
+  (to: string): string => {
+    const path = typeof to === "string" ? pathOf(to) : undefined;
+    if (path === undefined) {
+      throw new UnsendableAnswer(
+        "gave linkTo an address that is no path of the app",
+        'begin it with one "/", as in "/projects".',
+      );
+    }
+    return linkTo(path);
+  };

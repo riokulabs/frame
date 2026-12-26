@@ -2,7 +2,14 @@
 import type { Server } from "node:http";
 import type { Socket } from "node:net";
 import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
-import { ConnectionExchange, type Exchange, problemOf, type WhyRefused, withReason } from "../answer/answer.ts";
+import {
+  ConnectionExchange,
+  type Exchange,
+  linksFor,
+  problemOf,
+  type WhyRefused,
+  withReason,
+} from "../answer/answer.ts";
 import {
   type Checked,
   type FindRoute,
@@ -174,10 +181,14 @@ function entranceOf<Asker>(
     meantWorkspace: makeMeantWorkspace({ ...options, ...core }),
     namedWorkspace: makeNamedWorkspace({ ...options, ...core }),
     namesIn: (request) => namesIn(request, core),
+    linksFor(request) {
+      const [path, host, header] = namesIn(request, core);
+      return linksFor({ path, host, header }, core);
+    },
     ...(link && {
       tryOut: {
         ...{ link, visitorOf: makeIsStranger({ ...core, link }) },
-        startPage: startPage(signingIn !== undefined && core.signUp === true),
+        startPage: startPage(signingIn !== undefined && core.signUp === true, core.workspaces),
       },
     }),
   });

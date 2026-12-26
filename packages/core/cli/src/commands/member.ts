@@ -72,10 +72,14 @@ function wantedIn({ roles, name, address, workspace }: Readonly<Record<string, u
 export function workspaceIn(
   rows: readonly DirectoryRow[],
   wanted: string | undefined,
+  workspaces: "one" | "many" = "one",
 ): { readonly id: string } | { readonly problem: CliProblem } {
   const code = "workspace.not_found";
   if (rows.length === 0) {
-    const fix = `start the app once: that makes one. The command: "${program} start".`;
+    const fix =
+      workspaces === "many"
+        ? `make one, such as with "${program} workspace create acme".`
+        : `start the app once: that makes one. The command: "${program} start".`;
     return { problem: { code, where: [], message: "The app has no workspace yet.", fix } };
   }
   const found = rows.filter(
@@ -133,7 +137,7 @@ async function addTo(
     if (unfit !== undefined) {
       return failed<Added>([unfit]);
     }
-    const workspace = workspaceIn(await workspacesOf(list ?? options), wanted.workspace);
+    const workspace = workspaceIn(await workspacesOf(list ?? options), wanted.workspace, list ? "many" : "one");
     if ("problem" in workspace) {
       return failed<Added>([workspace.problem]);
     }

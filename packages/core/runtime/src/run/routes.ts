@@ -227,7 +227,18 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
         }
         return request.run(action, begin);
       };
-      const sent = { ...request, run: runUntilLeft };
+      let company: string | undefined;
+      const sent: RouteRequest = {
+        ...request,
+        run: runUntilLeft,
+        async workspace(id) {
+          const found = await request.workspace(id);
+          company = found.ok ? found.name : company;
+          return found;
+        },
+        // That of a signed message is known only once it was looked for.
+        links: { before: request.links.before, linkTo: (path) => request.links.linkTo(path, company) },
+      };
       const caller = member &&
         records &&
         runner && {
@@ -242,7 +253,7 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
       }
       const run = () =>
         runWithRules(found, {
-          request,
+          request: sent,
           life,
           collections,
           services,
@@ -252,7 +263,7 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
           who: () => countedAs(member?.asker, () => request.sender()),
           ...(caller && { caller, workspace: member.workspaceId }),
           asRole: (role, company) =>
-            rightsOf(role, { records, request, company, ...(!found.route.isOpen && { member }) }),
+            rightsOf(role, { records, request: sent, company, ...(!found.route.isOpen && { member }) }),
           ...(key && {
             messages: messageContextFor(found, key, { records, request: sent, runner, moment, workspaces }),
           }),

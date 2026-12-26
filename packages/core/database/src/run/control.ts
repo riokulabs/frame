@@ -121,6 +121,11 @@ export async function elsewhereIn(query: Query, engine: Engine): Promise<Migrati
   return isElsewhere ? listElsewhere : undefined;
 }
 
+/** The list went to a control database of another name: this one was renamed, or it is a copy. */
+export interface RenamedControl {
+  readonly before: string;
+  readonly now: string;
+}
 export interface ControlFound {
   /** `move`: the old rows have to go there. `finish`: they have, and only the word for it is missing. */
   readonly next: "new" | "move" | "finish" | "none";
@@ -267,6 +272,7 @@ function withHome(home: Home, name: string, here: Here): MigrationProblem | unde
 export async function listFits(
   records: Database,
   control: Omit<DatabaseOptions, "keyOf"> | undefined,
+  onRenamed: (names: RenamedControl) => void = () => {},
 ): Promise<MigrationProblem | undefined> {
   const { engine } = records;
   const here: ServerAccess = { engine, pool: poolOf(records) };
@@ -279,7 +285,14 @@ export async function listFits(
     if ("problem" in looked) {
       return looked.problem;
     }
-    return looked.found.next === "none" ? undefined : notMoved;
+    const { next, before, control: now } = looked.found;
+    if (next !== "none") {
+      return notMoved;
+    }
+    if (before !== undefined) {
+      onRenamed({ before, now });
+    }
+    return undefined;
   } finally {
     await pool.close();
   }

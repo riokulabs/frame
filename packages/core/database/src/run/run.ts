@@ -28,7 +28,7 @@ import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount }
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
 export type { ConnectionsFound } from "./connections.ts";
-export { listFits } from "./control.ts";
+export { listFits, type RenamedControl } from "./control.ts";
 export type { FillTask, RecordWork } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
 export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";

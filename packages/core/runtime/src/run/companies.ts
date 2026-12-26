@@ -5,7 +5,7 @@ import { type Database, directoryOn, queueOfNow, withPlace } from "@unpublished/
 export interface Companies {
   readonly workspaces: "one" | "many";
   /** Nothing: there is no such company, or it is not open. Rejects with a `WorkspaceError` if nobody can say it now. */
-  readonly find: (by: By) => Promise<{ readonly id: string } | undefined>;
+  readonly find: (by: By) => Promise<{ readonly id: string; readonly name?: string } | undefined>;
 }
 
 /** The app has one, whatever a request calls it. */
@@ -27,7 +27,7 @@ export async function companiesOn(control: Database): Promise<Companies> {
       if (found?.isolated) {
         throw new WorkspaceError(new Error("This release cannot open a database for one workspace alone."));
       }
-      return found && { id: found.id };
+      return found && { id: found.id, name: found.name };
     },
   };
 }

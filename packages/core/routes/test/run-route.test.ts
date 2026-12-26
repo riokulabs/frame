@@ -45,6 +45,7 @@ const nothingSent: ReceivedByRoute = {
   bytes: none,
   hasBody: async () => false,
   json: none,
+  links: { before: "", linkTo: (path) => `https://app.example.com${path}` },
 };
 const bodyOf = (value: unknown): ReceivedByRoute => ({
   ...nothingSent,
