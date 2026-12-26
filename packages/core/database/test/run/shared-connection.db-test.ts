@@ -92,6 +92,11 @@ for (const engine of engines) {
         const found = left.map((text) => text.replace(/\s+/gu, " ").trim()).filter((text) => !ofTheLine.test(text));
         // Without this, a question that was not seen at all would look right.
         const hasOne = said.search(transactions[engine]) !== -1;
+        // The sign is saved before the release looks whether a newer one began. In one transaction, neither would see the other.
+        const together = said
+          .match(transactions[engine])
+          ?.filter((text) => /sys_process[^]*sys_migration /u.test(text));
+        assert.deepEqual(together, []);
         outside[name] = [...(hasOne ? [] : ["no transaction"]), ...found.map((text) => text.slice(0, 60))];
       }
       assert.deepEqual(outside, Object.fromEntries(Object.keys(asked).map((name) => [name, []])));
