@@ -57,7 +57,15 @@ const ticketRow = {
 const foldTable = "sys_fold1_ticket_9d63f9365f";
 const foldRow = { workspace_id: acme, id: idOf(100), title: "help", reference: null, team: null, secret: null };
 const recordRow = {
-  ...{ workspace_id: acme, id: idOf(100), collection: "app.col_ticket", state: "live", leads_to: null, marks: null },
+  ...{
+    workspace_id: acme,
+    id: idOf(100),
+    collection: "app.col_ticket",
+    state: "live",
+    turn: 0,
+    leads_to: null,
+    marks: null,
+  },
 };
 /** Only what has a value stands in the history, with nothing before it. */
 const changed = {
