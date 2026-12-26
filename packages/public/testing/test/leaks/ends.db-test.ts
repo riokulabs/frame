@@ -17,7 +17,8 @@ test("(S) S-024.2: an action that ends the process of one world, and one without
     { owner: "app", name: "ticket.end", why: "its process ended" },
     { owner: "app", name: "ticket.wait", why: "no answer" },
   ]);
-  assert.equal(report.tried.actions, 2);
+  // Those of the collection: to create a ticket, to change one and to delete one.
+  assert.equal(report.tried.actions, 3);
   assert.deepEqual(await databasesOfTheKit(), []);
 });
 
@@ -32,6 +33,16 @@ test("(S) S-024.2: an app that cannot start fails with its own problem, and one 
   const report = await check(empty);
   assert.deepEqual([report.result, report.problems], ["untested", []]);
   assert.equal(linesOf(report)[2], "  0 collections, 0 relations, 0 actions and 0 requests tried");
+});
+
+test("S-024.2: an error that ends the run stands in the report, with the first line of its text", async () => {
+  const samples = `export default { get "ticket.create"() { throw new TypeError("Thrown on purpose.\\nAnd more."); } };`;
+  const { result, problems } = await check(await deskWith({ samples }));
+  assert.deepEqual(
+    [result, problems.map(({ code, message }) => [code, message])],
+    ["failed", [["leak.untested", "The run failed with TypeError: Thrown on purpose."]]],
+  );
+  assert.deepEqual(await databasesOfTheKit(), []);
 });
 
 test("S-024.2: without a server the result is untested, and it says so", async (t) => {

@@ -45,7 +45,7 @@ test("(S) S-024.2: in a real app, each update is tried with a value that it save
   });
   assert.deepEqual(
     tried.map(({ action }) => action.name).filter((one) => !one.startsWith("core.")),
-    ["rental.create", "rental.update", "shop.create", "shop.update"],
+    ["rental.create", "rental.delete", "rental.update", "shop.create", "shop.delete", "shop.update"],
     JSON.stringify(untested),
   );
   assert.deepEqual([versions.get("rental.update"), versions.get("shop.update")], [2, 2]);

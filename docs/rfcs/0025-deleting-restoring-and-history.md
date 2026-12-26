@@ -43,7 +43,7 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 7. Deleting needs no version. One that is sent counts (RFC 24 rule 12).
    - **In code, what this action has read counts too.** If any part of it got the record from `get`, `find`, `findOne` or `each`, and somebody else changed it since that part read it last, the answer is `data.version_conflict`, and nothing is deleted. A part is the code of the action, of one that it calls, or of a hook inside the transaction. So it does not matter which of them read and which deletes, also with `ctx.run("invoice.delete", { id })`. A record that came along with `include` counts as read.
    - **Changes that the action itself made do not count.** Neither does a record that no part has read: it is deleted as it is.
-   - **Two ways to decide are not covered.** `exists`, `count` and `sum` name no record. And what a before hook read, it read before the transaction, so it is not of this action. Whoever decides by one of these reads the record again with `get` and `lock: true`. The guide says so. The `load` of a route with `writes` runs inside the transaction, so what it read counts.
+   - **Two ways to decide are not covered.** `exists`, `count` and `sum` name no record. And what a before hook read, it read before the transaction, so it is not of this action. The one of an action that this one calls runs inside, so what it read counts. Whoever decides by one of these reads the record again with `get` and `lock: true`. The guide says so. The `load` of a route with `writes` runs inside the transaction, so what it read counts.
    - The case: code goes through all old drafts with `each` and deletes them. `each` has read 200 at once, and while the loop is at the 20th, somebody sends the 150th. Without this rule the sent invoice would be gone, and nobody would have made a mistake that they could see.
 
 8. A record of an append-only collection goes along with `cascade`. By itself, it gives `data.append_only`.
@@ -54,11 +54,11 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 
 9. The right to delete the record itself is decided as in RFC 24 rule 5.
 10. For each collection that `cascade` can reach, each bearer needs a grant to delete there, whatever its condition. That is asked for every deletion, also when nothing goes along. Without it, the answer is `access.denied`, which names the collection.
-11. Rule 10 does not ask for a collection that is append-only, that belongs to a plugin, or that the running action names under `writes` as a whole.
+11. Rule 10 does not ask for a collection that is append-only, that belongs to a plugin, or that the running action names under `writes` as a whole. Only what an author wrote there counts, for an action from code or a route. `employee.delete` itself names nothing, although the catalog says that it writes `employee`.
 12. The restrictions on deleting are tested for each record that goes along. One that is not met gives `access.restricted`, which names the collection and no record.
 13. If a condition of any grant or restriction uses a relation with `unlink` to this collection, or to one that `cascade` can reach from it, each bearer needs the right to read every record that has this relation, and to change this field on every one. Without it, the answer is `access.denied`, which names the collection and the field, also when nothing points to the record.
     The same is asked for records that go along with `cascade`, if a condition uses them from the other side, such as `hold.contract` for "no hold is active": each bearer needs the right to read and to delete every record of that collection. Otherwise deleting a case takes its hold along and opens a contract that the hold kept closed.
-14. Rule 13 does not ask if the running action names the field, or its collection as a whole, under `writes`.
+14. Rule 13 does not ask if the running action names the field, or its collection as a whole, under `writes`, as in rule 11. So it also asks where a collection points to itself: whoever deletes an employee empties `employee.manager` of others, and a condition on that field could open them.
 15. Rules 10, 13 and the test of the record come before anything that depends on other records. So `data.in_use` never reaches somebody who may not delete.
 
 ### The trash
@@ -295,3 +295,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 - 2026-12-26, rule 7: in code, a record that somebody else changed after the action read it is not deleted. Routes and services made it common to look at a record first and then decide.
 - 2026-12-26, rule 20: what a circle answers in which no relation may be empty. A record that points to itself is one too: the first run of the test for it failed on MariaDB alone.
 - 2026-12-26, rules 7 and 17: what `load` read counts, and which of two records took one along. In a circle, two could have named each other.
+- 2026-12-26, rules 7, 11 and 14: only what an author wrote under `writes` counts. The catalog names the own collection for each action of the model, so where a collection points to itself, rule 13 was never asked. And what a before hook of a called action read.

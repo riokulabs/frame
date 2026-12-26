@@ -18,7 +18,7 @@ export interface WholeRecord {
   readonly editVersion: number;
   readonly values: ReadonlyMap<Field, Json>;
   /** By the name of the system field. */
-  readonly system: Readonly<Record<"createdAt" | "createdBy" | "updatedAt" | "updatedBy", Json>>;
+  readonly system: Readonly<Record<"createdAt" | "createdBy" | "updatedAt" | "updatedBy", string | null>>;
   /** What stands in columns that the model does not have, by their names. */
   readonly others: Readonly<Record<string, Json>>;
 }
@@ -42,11 +42,14 @@ function wholeRecord(table: Table, fields: readonly Field[], { row, others }: Fo
     const [first, second] = columnsOf(table, field).map(({ name }) => row[name]);
     return valueFrom(field.type, first, second);
   };
-  const { created_at = null, created_by = null, updated_at = null, updated_by = null } = row;
+  const textIn = (column: string) => (typeof row[column] === "string" ? row[column] : null);
   return {
     ...{ id: String(row.id), version: Number(row.version), editVersion: Number(row.edit_version), others },
     values: new Map(fields.map((field) => [field, valueIn(field)])),
-    system: { createdAt: created_at, createdBy: created_by, updatedAt: updated_at, updatedBy: updated_by },
+    system: {
+      ...{ createdAt: textIn("created_at"), createdBy: textIn("created_by") },
+      ...{ updatedAt: textIn("updated_at"), updatedBy: textIn("updated_by") },
+    },
   };
 }
 

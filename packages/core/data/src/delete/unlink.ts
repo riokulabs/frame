@@ -6,7 +6,7 @@ import type { WholeRecord } from "./trash.ts";
 
 /** `records` has each of them as it stands in its table. Its state may lock it: only the link goes. */
 export async function unlink(
-  { session, tables, head, history }: Changing,
+  { session, tables, head, history, seen }: Changing,
   part: About["part"],
   unlinked: readonly Unlinked[],
   records: ReadonlyMap<string, WholeRecord>,
@@ -23,10 +23,11 @@ export async function unlink(
     const isSameStep = history.lastPart(id) === part.place;
     const version = isSameStep ? record.version : record.version + 1;
     const { updatedAt, updatedBy } = record.system;
+    seen.changed(id, record.version, version);
     history.add({
       ...{ collection, id, kind: "update", version, part: part.place },
       fields: links.map(({ field, target }) => ({ field, old: target, now: null })),
-      updated: { updatedAt: String(updatedAt), updatedBy: typeof updatedBy === "string" ? updatedBy : null },
+      updated: { updatedAt: String(updatedAt), updatedBy },
     });
     for (const { field, target } of links) {
       const place = { workspace_id: session.workspaceId, deletion: head.id, target, record: id };

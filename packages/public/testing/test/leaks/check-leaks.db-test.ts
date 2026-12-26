@@ -39,10 +39,10 @@ test("S-024.2: an app without a leak passes, with a sample, with a member who ha
   assert.deepEqual([report.problems, report.untested, report.result], [[], [], "passed"]);
   assert.equal(report.routesNotTried, 1);
   // For each of both sides, by the system and by a member. The last one also by the member of its sample.
-  const [create, update, rename, burn, mine] = [4, 4, 4, 2, 3];
+  const [create, update, remove, rename, burn, mine] = [4, 4, 3, 4, 2, 3];
   assert.deepEqual(report.tried, {
-    ...{ collections: 1, relations: 0, actions: 5 },
-    requests: 2 * (2 * (create + update + rename + burn) + 3 * mine),
+    ...{ collections: 1, relations: 0, actions: 6 },
+    requests: 2 * (2 * (create + update + remove + rename + burn) + 3 * mine),
   });
   assert.deepEqual(linesOf(again), linesOf(report));
   assert.deepEqual(await databasesOfTheKit(), []);

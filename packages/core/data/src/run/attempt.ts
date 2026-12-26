@@ -1,5 +1,6 @@
 // Runs the functions of `actions` in the database, and never gives them the database itself (RFC 24 rule 51).
 import type { Database, Session } from "@unpublished/database";
+import { remove } from "../delete/delete.ts";
 import {
   type At,
   type Attempt,
@@ -37,7 +38,7 @@ export function makeRecordStore(
   database: Database,
   options: Parameters<typeof readFrom>[1],
 ): Pick<RecordStore, "answerOf" | "attempt" | "at" | "missing"> & { readonly read: ReturnType<typeof readFrom> } {
-  const begin = savesOf(options);
+  const begin = savesOf(options, remove);
   const attemptOf = (session: Session): Attempt => ({
     at: atOf(session),
     begin: (head) => begin(session, head),

@@ -55,6 +55,7 @@ export class Party {
   async answerOf(client: TestClient, action: string, input: unknown): Promise<ActionAnswer> {
     const answer = await this.#inTime(client.tryRun(action, input));
     if (answer.ok) {
+      this.#parts.records.done(action);
       return answer;
     }
     const { request: _, ...failure } = answer;

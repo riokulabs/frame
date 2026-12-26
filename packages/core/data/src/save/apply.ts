@@ -1,5 +1,5 @@
 // Changes the fields of a record that is there (RFC 24 rules 2 to 4, 10 to 22, 32, 35 and 56).
-import { type Decision, decide, type Principal } from "@unpublished/access";
+import { type Access, type Decision, decide, type Principal } from "@unpublished/access";
 import type { Loaded } from "@unpublished/conditions";
 import type { Json, RecordValues, Seen } from "@unpublished/contracts";
 import { type Collection, nameIn, plainForm } from "@unpublished/schema";
@@ -59,6 +59,18 @@ export interface About {
   /** The transition that it is, if it is one. */
   readonly move?: Move;
 }
+
+export interface Removing extends Changing {
+  readonly access: Pick<Access, "ruleOf" | "uses" | "wholly">;
+}
+/** What a deletion did, for what the try holds in memory. */
+export interface Removed {
+  /** With the version that stands in the trash. */
+  readonly gone: readonly NextRecord[];
+  readonly unlinked: readonly { readonly collection: Collection; readonly id: string }[];
+}
+/** Deletes a record with what belongs to it. */
+export type Remove = (removing: Removing, about: Omit<About, "move">, seen: Seen) => Promise<Removed>;
 
 /** Gives the version of now. The order of the refusals is that of S-049: the first that applies is told. */
 export async function update(changing: Updating, about: About, values: RecordValues, seen: Seen): Promise<number> {
@@ -197,6 +209,7 @@ async function save(changing: Updating, about: About, { rule }: Changer, change:
     filled: compared.filter(({ differs }) => differs).map(({ filled }) => filled),
   });
   finals.changed({ collection, id, rule });
+  changing.seen.changed(id, current.version, version);
   known.changed(collection, {
     ...{ ...current, version, editVersion: version },
     updated: { updatedAt: head.now, updatedBy: head.member ?? null },

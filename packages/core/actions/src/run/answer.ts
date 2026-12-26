@@ -139,7 +139,19 @@ export interface Sight {
   readonly read: ReadAccess;
   /** The output was cut when it was saved, and is shown again. A state in it may be a former one by now. */
   readonly isSaved?: boolean;
+  /** The record that the action itself deleted. Whoever saw its ID in the first answer sees it again, and nobody can read it. */
+  readonly deleted?: unknown;
 }
+
+/** The target, if the action deleted it. */
+export const deletedTarget = (
+  { target }: CatalogAction,
+  given: Output,
+  { changes }: Pick<Sight, "changes">,
+): unknown =>
+  target !== undefined && changes.some(({ kind, id }) => kind === "delete" && id === given[target])
+    ? given[target]
+    : undefined;
 
 export const sightOf = (save: Save, part: ChangePart, readers: readonly Principal[]): Sight => ({
   changes: save.changed(readers),
@@ -186,8 +198,12 @@ function subjectOf({ target, source, input, output: fields }: CatalogAction, giv
 }
 
 /** A file has no collection to read it from, so only one that the action itself changed is shown. */
-async function isShown({ changes, read }: Sight, { collection, id }: Place): Promise<boolean> {
-  return changes.some((change) => change.id === id) || (await readFor(read, { collection, id }, [])) !== undefined;
+async function isShown({ changes, read, deleted }: Sight, { collection, id }: Place): Promise<boolean> {
+  return (
+    (deleted !== undefined && id === deleted) ||
+    changes.some((change) => change.id === id) ||
+    (await readFor(read, { collection, id }, [])) !== undefined
+  );
 }
 
 /**

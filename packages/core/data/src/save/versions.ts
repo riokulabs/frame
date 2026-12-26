@@ -25,6 +25,12 @@ export interface Sightings {
   loaded(ids: readonly string[], since: number): void;
   began(part: PartOf): void;
   read(part: PartOf, id: string): void;
+  /** Code got this version of a record, by whatever way. */
+  saw(part: PartOf, id: string, version: number): void;
+  /** The action itself changed it, so whoever saw it before knows what it is now. */
+  changed(id: string, from: number, to: number): void;
+  /** What each part that saw this record saw last. */
+  versionsOf(id: string): readonly number[];
   /** Rule 14: nobody can have changed what this part saw. */
   isSafe(part: PartOf, id: string, right: string): boolean;
 }
@@ -37,6 +43,8 @@ export function sightings(): Sightings {
   let next: { readonly ids: readonly string[]; readonly since: number } = { ids: [], since: 0 };
   /** Those that were locked only for this part. */
   const fresh = new Map<number, ReadonlySet<string>>();
+  /** By the ID of a record, and then by the place of a part. */
+  const versions = new Map<string, Map<number, number>>();
   const lockOf = (id: string) => lockedAt.get(id) ?? Number.POSITIVE_INFINITY;
   return {
     now: () => time,
@@ -61,6 +69,18 @@ export function sightings(): Sightings {
       time += 1;
       reads.get(place)?.set(id, time);
     },
+    saw({ place }, id, version) {
+      versions.set(id, (versions.get(id) ?? new Map<number, number>()).set(place, version));
+    },
+    changed(id, from, to) {
+      const seen = versions.get(id) ?? new Map<number, number>();
+      for (const [place, version] of seen) {
+        if (version === from) {
+          seen.set(place, to);
+        }
+      }
+    },
+    versionsOf: (id) => [...(versions.get(id)?.values() ?? [])],
     isSafe({ place, name, asked }, id, right) {
       if (asked) {
         return false; // Whoever asked saw the record earlier.

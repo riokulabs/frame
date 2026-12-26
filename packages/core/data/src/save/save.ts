@@ -3,7 +3,7 @@ import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 
 export { DataError, notYet } from "../error.ts";
-export { type About, type Changing, mostRecords } from "./apply.ts";
+export { type About, type Changing, mostRecords, type Remove, type Removed, type Removing } from "./apply.ts";
 export { savesOf } from "./begin.ts";
 export { restrictedIn } from "./current.ts";
 export { mostEvents } from "./events.ts";

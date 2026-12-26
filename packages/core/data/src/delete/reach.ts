@@ -5,6 +5,10 @@ import { columnsOf } from "../find/find.ts";
 import { type Changing, mostRecords, tableIn } from "../save/save.ts";
 
 type Relation = Extract<Field, { readonly type: "relation"; readonly onDelete: string }>;
+interface RelationFrom {
+  readonly from: Collection;
+  readonly field: Relation;
+}
 
 /** A record that is deleted. */
 export interface Taken {
@@ -107,7 +111,8 @@ async function lookFor(place: Place, round: readonly Taken[]): Promise<readonly 
   return found;
 }
 
-function relationsTo({ collections }: Model, { pointedAtBy }: Collection) {
+/** With the collections that they stand in. */
+export function relationsTo({ collections }: Model, { pointedAtBy }: Collection): readonly RelationFrom[] {
   return pointedAtBy.flatMap(({ collection: { owner, id }, field: ref }) => {
     const from = collections.find((one) => one.owner === owner && one.id === id);
     const field = from?.fields.find((one) => one.owner === ref.owner && one.id === ref.id);
