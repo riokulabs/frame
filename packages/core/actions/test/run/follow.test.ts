@@ -92,7 +92,11 @@ test("all that follows one event starts 10 jobs, and they do not count for the 1
 
   const eleven = followedBy({ "note.updated": [start(4), start(7)] }, { happened: both });
   assert.equal(codeOf(await eleven.run("note.odd", {})), "action.failed");
-  const more = followedBy({ "note.updated": start(1) }, { happened: both, code: (ctx) => (of100(ctx), of100(ctx)) });
+  const of101 = (ctx: ActionContext) => {
+    of100(ctx);
+    ctx.later(tell.definition, {});
+  };
+  const more = followedBy({ "note.updated": start(1) }, { happened: both, code: of101 });
   assert.equal(codeOf(await more.run("note.odd", {})), "action.failed");
   assert.deepEqual([eleven.data.jobs, eleven.data.saved, more.data.jobs], [[], [], []]);
 
@@ -152,32 +156,65 @@ test("(S) the record of the change is not looked up, and any other one is, with 
     ({ event, later }) =>
       later(job.definition, { note: record ?? event.record } as never);
   const elsewhere = happenedTo(first, "note.sent", { isOfChange: false, by: "note.odd" });
-  const cases: readonly (readonly [string, Follow, Happened, string | undefined])[] = [
-    ["changed by this change", start(robot), happenedTo(first), undefined],
-    ["an ID from somewhere else", start(robot, second), happenedTo(first), "data.not_found"],
-    ["an event about another record", start(robot), elsewhere, "data.not_found"],
-    ["the same, and the job says asRole", start(trusting), elsewhere, undefined],
-  ];
-  for (const [name, follow, happened, expected] of cases) {
-    for (const action of [{}, { runsAs: "robot" }]) {
-      const readers: string[] = [];
-      const app = followedBy(
-        { "note.updated": follow, "note.sent": follow },
-        {
-          ...{ happened: [happened], action },
-          holds: ({ readers: all }) => {
-            readers.push(...all.map((one) => ("member" in one ? String(one.member) : one.kind)));
-            // Only a role may read them.
-            return all.every(({ kind }) => kind === "system");
-          },
-        },
-      );
-      const answer = await app.run("note.odd", {});
-      assert.equal(answer.ok ? undefined : answer.code, expected, name);
-      assert.equal(app.data.jobs.length, expected === undefined ? 1 : 0, name);
-      assert.deepEqual(readers, name.endsWith("asRole") ? ["system"] : expected === undefined ? [] : ["ana"], name);
-    }
+  /** Whose rights counted, and what the caller hears. Only a role may read a record here, and Ana may not. */
+  const outcomeOf = async (follow: Follow, happened: Happened, action: object) => {
+    const readers: string[] = [];
+    const holds: AppOptions["holds"] = ({ readers: all }) => {
+      readers.push(...all.map(({ kind }) => kind));
+      return all.every(({ kind }) => kind === "system");
+    };
+    const app = followedBy({ [happened.name]: follow }, { happened: [happened], action, holds });
+    const answer = await app.run("note.odd", {});
+    return [readers, answer.ok ? "saved" : answer.code, app.data.jobs.length];
+  };
+  for (const action of [{}, { runsAs: "robot" }]) {
+    assert.deepEqual(await outcomeOf(start(robot), happenedTo(first), action), [[], "saved", 1]);
+    // An ID that the code has from somewhere else.
+    const hidden = [["member"], "data.not_found", 0];
+    assert.deepEqual(await outcomeOf(start(robot, second), happenedTo(first), action), hidden);
+    assert.deepEqual(await outcomeOf(start(robot), elsewhere, action), hidden);
+    // The field of the job says asRole.
+    assert.deepEqual(await outcomeOf(start(trusting), elsewhere, action), [["system"], "saved", 1]);
   }
+});
+
+test("(S) in a route with a role and nobody signed in, that role has to be able to read another record", async () => {
+  const route = { kind: "system", role: "robot" } as const;
+  const elsewhere = happenedTo(first, "note.sent", { isOfChange: false, by: "note.odd" });
+  for (const mayRead of [true, false]) {
+    const readers: unknown[] = [];
+    const app = followedBy(
+      { "note.sent": ({ event, later }) => later(robot.definition, { note: event.record } as never) },
+      {
+        happened: [elsewhere],
+        more: { principalsOf: async () => [{ kind: "system", roles: ["writer"] }] },
+        holds: (record) => {
+          readers.push(record.readers);
+          return mayRead;
+        },
+      },
+    );
+    const request = { workspaceId: "A", asker: route, action: "note.odd", input: {}, cause: "request" } as const;
+    const answer = await app.runner.runAction(request);
+    assert.equal(answer.ok ? undefined : answer.code, mayRead ? undefined : "data.not_found");
+    assert.deepEqual([readers, app.data.jobs.length], [[[{ kind: "system", roles: ["writer"] }]], mayRead ? 1 : 0]);
+  }
+});
+
+test("a job that starts itself once more through what follows its change hands nothing on, so both count", async () => {
+  const again = knownJob("note.odd");
+  const follow: Follow = ({ later }) => later(again.definition, {});
+  const chainsAfter = async (follows: Readonly<Record<string, Follow>>) => {
+    const code = (ctx: ActionContext) => ctx.later(again.definition, {});
+    const app = followedBy(follows, { happened: [happenedTo(first)], code, jobs: [again] });
+    app.data.running.add("j1 t1");
+    const job = { id: "j1", token: "t1", request: "r1", chain: { "note.odd": 5 }, startedBy: { asker: ana } };
+    const request = { workspaceId: "A", asker: ana, action: "note.odd", input: {}, cause: "job", job } as const;
+    assert.equal((await app.runner.runAction(request)).ok, true);
+    return app.data.jobs.map(({ chain }) => chain?.["note.odd"]);
+  };
+  assert.deepEqual(await chainsAfter({}), [5], "alone, it hands on the rest of its work");
+  assert.deepEqual(await chainsAfter({ "note.updated": follow }), [6, 6]);
 });
 
 test("(S) where nobody is signed in, only a job with a role can follow", async () => {
