@@ -128,6 +128,8 @@ export async function deletingFor(t: TestContext, model: Model, newer: Model = m
   let [deletions, statements] = [0, 0];
   return {
     database: older,
+    /** The same records over other connections: nobody asks one database from inside its own transaction. */
+    others: database,
     tables,
     /** Each in its first version. */
     add: (workspace: string, records: readonly Given[]) =>
