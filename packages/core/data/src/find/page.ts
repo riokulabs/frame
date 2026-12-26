@@ -13,7 +13,9 @@ export function pageOf(wanted: readonly Wanted[], rows: readonly Values[], limit
 /** What is the same for every row is worked out here, once. Who may see a field is asked in each row. */
 function recordsFor(wanted: readonly Wanted[]): (row: Values) => FoundRecord {
   const fields = wanted.map((one) => ({
-    ...{ name: one.name, needs: one.needs, valueIn: readerOf(one) },
+    name: one.name,
+    needs: one.needs,
+    valueIn: readerOf(one),
     // Several links stand in no column. Whoever wants them reads them for the whole page.
     isLinked: one.field !== undefined && pointsToSeveral(one.field),
   }));

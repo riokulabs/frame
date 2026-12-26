@@ -1,5 +1,5 @@
 // What a field with several links gives in an answer: the IDs, a list of the records behind it, and one mark if there are
-// others that somebody may not see (RFC 67 rules 27 to 33).
+// others that somebody may not see.
 import type { Access, Principal } from "@unpublished/access";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
 import { type Session, type Table, whereOf } from "@unpublished/database";
