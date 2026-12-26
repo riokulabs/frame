@@ -54,7 +54,12 @@ const files = {
     export const own = job("ticket.asCaller", { input, run });
     export const ofRobot = job("ticket.asRobot", { input, runsAs: "robot", run });
     export const ofMute = job("ticket.asMute", { input, runsAs: "mute", run });
-    const jobs = { own, ofRobot, ofMute };
+    export const failing = job("ticket.asFailing", { input, async run({ input, data }: any) {
+      const { name } = await data["core.member"].get(input.who);
+      console.log("a job read a name");
+      throw new Error("No letter for " + name);
+    } });
+    const jobs = { own, ofRobot, ofMute, failing };
     export const start = route("POST /start/:name/:who", { action: "ticket.begin", writes: [],
       handle: ({ params, later }: any) => later(jobs[params.name as keyof typeof jobs], { who: params.who }) });
 
@@ -157,7 +162,7 @@ test("(S) in a route, a change and a job, code finds the same members with the s
 });
 
 test("(S) a field that the reader may not see is an error when code reads it, and a caught refusal of a change saves nothing", async (t) => {
-  const { send, database, workspace, rows } = await started(t, undefined, {}, files);
+  const { send, database, workspace, rows, output, said } = await started(t, undefined, {}, files);
   const anaId = await addMember(database, workspace, { user: ana, roles: ["lead"], known, name: "Ana" });
   await addMember(database, workspace, { user: kim, roles: ["nameless"], known });
   const { json } = await send("GET", `/read/${anaId}`, { as: kim });
@@ -169,6 +174,54 @@ test("(S) a field that the reader may not see is an error when code reads it, an
     assert.deepEqual([status, answer.code], [500, "action.failed"], way);
   }
   assert.deepEqual((await rows()).tickets, []);
+
+  // The name is personal. A job that failed after it read one says so nowhere.
+  assert.equal((await send("POST", `/start/failing/${anaId}`, { as: ana })).status, 204);
+  await said("ticket.asFailing", "stderr");
+  assert.match(output.stdout, /a job read a name/u);
+  assert.doesNotMatch(output.stdout + output.stderr, /No letter|Ana/u);
   const { version, name } = (await send("GET", `${members}/${anaId}`, { as: ana })).json;
   assert.deepEqual([version, name], [1, "Ana"]);
+});
+
+test("(S) a hook of the app reads members with the rights of whoever asked, and one of a plugin only with a yes of the app", async (t) => {
+  const hook = (
+    from: string,
+  ) => `{ kind: "hook", id: "${from}.look", on: "ticket.hooked", at: "before", async run(ctx, call) {
+    const name = ctx.data["core.member"].get(call.input.who).then((member) => member.name).catch((error) => error.code);
+    console.log("${from}:", await name);
+  } }`;
+  const { send, database, workspace, output } = await started(
+    t,
+    undefined,
+    {},
+    {
+      ...files,
+      "app.config.json": { app: "helpdesk", plugins: ["@unpublished/edge-rest", "asker"] },
+      "access/roles.ts": files["access/roles.ts"].replaceAll('"ticket.look"', '"ticket.look", "ticket.hooked"'),
+      "hooks/app.ts": `// @ts-nocheck
+      export const look = ${hook("app")};`,
+      "features/hooked.ts": `import { id, route } from "@unpublished/sdk";
+      export const hooked = route("POST /hooked", { action: "ticket.hooked", writes: [],
+        body: { who: id("core.member", { required: true }) }, handle: () => ({}) });`,
+      "node_modules/asker/package.json": { type: "module", exports: "./index.js" },
+      "node_modules/asker/plugin.manifest.json": {
+        ...{ format: 1, key: "asker", module: "./index.js" },
+        hooks: [{ id: "asker.look", on: "ticket.hooked", at: "before" }],
+      },
+      "node_modules/asker/index.js": `export default { key: "asker", contributes: [${hook("asker")}] };`,
+    },
+  );
+  await addMember(database, workspace, { user: ana, roles: ["lead"], known, name: "Ana" });
+  const tomId = await addMember(database, workspace, { user: tom, roles: ["nameless"], known, name: "Tom" });
+  for (const [as, name] of [
+    [ana, "Tom"],
+    [tom, "access.field_denied"],
+  ] as const) {
+    const before = output.stdout.length;
+    const { status, json } = await send("POST", "/hooked", { as, body: { who: tomId } });
+    assert.equal(status, 200, `${JSON.stringify(json)} ${output.stderr}`);
+    const heard = [...output.stdout.slice(before).matchAll(/^(app|asker): (.*)$/gmu)].map(([line]) => line);
+    assert.deepEqual(heard.sort(), [`app: ${name}`, "asker: data.not_found"]);
+  }
 });

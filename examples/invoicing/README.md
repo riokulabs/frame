@@ -21,7 +21,7 @@ A small service that somebody sells to many companies. Each company has customer
 | `routes/exports.ts`                    | A file, and one rule for everything below `/exports/`                                                                                                         | A controller with `StreamableFile`, a guard and a throttler                                 |
 | `services/pricing.ts`                  | Code that several routes use                                                                                                                                  | A provider                                                                                  |
 | `services/payment-pages.ts`            | A client that is made once for the whole app, with its secret                                                                                                 | A provider with `useFactory` and the config module                                          |
-| `routes/history.ts`                    | Who did what to an invoice. The framework writes it with each change                                                                                          | An audit table, and code in each service that fills it                                      |
+| `routes/history.ts`                    | Who did what to an invoice, with names. The framework writes it with each change                                                                              | An audit table, and code in each service that fills it                                      |
 | `services/letters.ts`                  | What two jobs have in common: a letter to the customer of an invoice                                                                                          | A provider                                                                                  |
 | `services/mailing.ts`                  | A program of somebody else that the app calls                                                                                                                 | A provider with `HttpService`                                                               |
 | `jobs/receipt.ts`                      | A letter after each payment. The event and the job are saved together                                                                                         | An event emitter, an outbox so that nothing is lost, and a processor of BullMQ, with Redis  |
@@ -152,7 +152,7 @@ SIGNATURE=$(printf '%s' "$TIME.$BODY" | openssl dgst -sha256 -hmac "$SECRET" | s
 curl --silent --cookie .env.ana --header "Stripe-Signature: t=$TIME,v1=$SIGNATURE" --json "$BODY" "$APP/webhooks/stripe"
 ```
 
-The history says who did what. Nobody of the company has paid, so there it is the system:
+The history says who did what, with the name of a member who has given one. Nobody of the company has paid, so there it is the system:
 
 ```sh
 curl --silent --cookie .env.ana "$APP/invoices/$INVOICE/history"

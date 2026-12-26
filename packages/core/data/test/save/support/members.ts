@@ -148,8 +148,8 @@ export async function memberDesk(t: TestContext) {
         await save.end([]);
         return id;
       }),
-    get: (id: string, bearers = by("agent")) =>
-      inAction("ticket.greet", (save) => partOf(save, bearers, "ticket.greet")("ticket").get(id)),
+    get: (id: string, bearers = by("agent"), options: Parameters<Records["get"]>[1] = {}) =>
+      inAction("ticket.greet", (save) => partOf(save, bearers, "ticket.greet")("ticket").get(id, options)),
     /** What code does with the members themselves. */
     withMembers: (work: (members: Records) => Promise<void>) =>
       inAction("ticket.greet", (save) => work(partOf(save, by("agent"), "ticket.greet")("core.member"))),

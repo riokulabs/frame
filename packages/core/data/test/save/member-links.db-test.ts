@@ -210,3 +210,11 @@ test(`${engine}: (S) code reads a member, and nothing in what it gets can change
   });
   assert.deepEqual(await everything(), before);
 });
+
+test(`${engine}: (S) with a record, code gets the name of the member that it points to, if it may read them`, async (t) => {
+  const { make, get } = await memberDesk(t);
+  const id = await make({ assignee: tom });
+  const include = { assignee: { select: ["name"] } };
+  assert.deepEqual((await get(id, by("agent"), { include })).assignee, { id: tom, version: 1, name: "Tom" });
+  assert.deepEqual((await get(id, by("without-members"), { include })).assignee, unavailable);
+});

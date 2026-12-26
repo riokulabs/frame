@@ -45,7 +45,7 @@ export const tellPaid = (company: TestWorkspace, id: string, invoice: string) =>
 
 /** A project in this company, and the accountant who made it. */
 export async function harborIn(company: TestWorkspace, email = "port@example.com") {
-  const accountant = await company.member({ roles: ["accountant"] });
+  const accountant = await company.member({ roles: ["accountant"], name: "Ana" });
   const customer = await accountant.run("customer.create", { name: "Port Authority", email });
   const { id } = await accountant.run("project.create", { name: "Harbor", customer: customer.id });
   const project = String(id);

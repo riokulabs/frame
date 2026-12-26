@@ -10,23 +10,30 @@ test("the history says who made, changed and sent an invoice, and what was done 
   const { accountant, project, draft } = await harborIn(company);
   const invoice = await draft();
   await accountant.run("invoice.update", { id: invoice, version: 1, due: "2026-03-01" });
-  await accountant.post(`/invoices/${invoice}/send`);
+  // Somebody else, who has not given a name.
+  const ben = await company.member({ roles: ["accountant"] });
+  await ben.post(`/invoices/${invoice}/send`);
   assert.deepEqual(await app.settle({ after: "90 days" }), []);
   await tellPaid(company, "evt_1", invoice);
   const answer = await accountant.get(`/invoices/${invoice}/history`);
   assert.equal(answer.status, 200);
   const [at, later] = ["2026-01-05T09:00:00.000Z", "2026-04-05T09:00:00.000Z"];
-  const by = { kind: "member", member: accountant.member };
+  const by = { kind: "member", member: accountant.member, name: "Ana" };
   const status = (old: string | null, now: string) => ({ field: "status", old, new: now });
   assert.deepEqual(await answer.json(), [
     { at: later, action: "invoice.pay", by: { kind: "system" }, fields: [status("open", "paid")] },
     {
       at: later,
-      action: "invoice.remind",
+      action: "invoice.markReminded",
       by: { kind: "system" },
       fields: [{ field: "remindedAt", old: null, new: later }],
     },
-    { at, action: "invoice.send", by, fields: [status("draft", "open")] },
+    {
+      at,
+      action: "invoice.send",
+      by: { kind: "member", member: ben.member, name: null },
+      fields: [status("draft", "open")],
+    },
     { at, action: "invoice.update", by, fields: [{ field: "due", old: "2026-02-01", new: "2026-03-01" }] },
     {
       at,
