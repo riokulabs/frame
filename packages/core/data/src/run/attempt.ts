@@ -9,9 +9,12 @@ import {
   claimKey,
   endJob,
   endOf,
+  outOfReach,
   type RecordStore,
   saveAnswer,
   savesOf,
+  secretCounts,
+  writeJobs,
 } from "../save/save.ts";
 import { missingFrom } from "./missing.ts";
 import { readFrom } from "./read-access.ts";
@@ -47,6 +50,9 @@ export function makeRecordStore(
     claimKey: (key, inputHash) => claimKey(session, key, inputHash),
     saveAnswer: (key, answer) => saveAnswer(session, key, answer),
     endJob: (job) => endJob(session, job),
+    missing: (named) => outOfReach(session, options, named),
+    secretCounts: (token, secret) => secretCounts(session, token, secret),
+    startJobs: (jobs, newId) => writeJobs(session, newId, jobs, options.jobsNow),
   });
   return {
     answerOf: answersIn(database),

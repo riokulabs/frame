@@ -5,6 +5,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { stored } from "@unpublished/database";
 import { ana, kim, started } from "../support/app-with-rest.ts";
+import { watchCommit } from "../support/watch-commit.ts";
 import { engine } from "../support/watched-server.ts";
 
 const files = {
@@ -13,42 +14,18 @@ const files = {
     ...{ format: 1, id: "col_invoice", name: "invoice", plural: "invoices", scope: "workspace" },
     fields: [{ id: "fld_invoice_number", name: "number", type: "string", required: true, personal: false }],
   },
-  "features/tally.ts": `import { Socket } from "node:net";
-    import { allow, defineRole, id, job, refuse, route, string } from "@unpublished/sdk";
+  "features/tally.ts": `import { allow, defineRole, id, job, refuse, route, string } from "@unpublished/sdk";
     const rights = ["invoice.create", "invoice.read", "invoice.tally", "invoice.order"].map((right) => allow(right));
     export const clerk = defineRole("clerk", { grants: rights });
     export const orderer = defineRole("orderer", { grants: [allow("invoice.order"), allow("invoice.read")] });
     export const robot = defineRole("robot", { grants: [allow("invoice.audit"), allow("invoice.read")] });
 
-    // The connection that has sent the record of the job. Its COMMIT is where the process ends, or hears nothing more.
-    function watchCommit(end: string) {
-      const own = new WeakSet<Socket>();
-      const write = Socket.prototype.write as (this: Socket, ...given: unknown[]) => boolean;
-      const watched = function (this: Socket, ...given: unknown[]) {
-        const sent = Buffer.from(given[0] as Buffer);
-        if (sent.includes("by a job")) own.add(this);
-        if (!own.has(this) || !/COMMIT(?!T)/.test(sent.toString("latin1"))) return write.apply(this, given);
-        if (end === "before") process.exit(1);
-        const { emit } = this;
-        // The first answer of MariaDB only says that it has prepared the statement.
-        let answers = process.env.ENGINE === "mariadb" ? 2 : 1;
-        this.emit = ((name: string, ...more: unknown[]) => {
-          if (name !== "data" || --answers > 0) return emit.call(this, name, ...more);
-          if (end === "after") process.exit(1);
-          this.destroy();
-          return true;
-        }) as typeof emit;
-        Socket.prototype.write = write as typeof Socket.prototype.write;
-        return write.apply(this, given);
-      };
-      Socket.prototype.write = watched as typeof Socket.prototype.write;
-    }
-
+${watchCommit}
     export const tally = job("invoice.tally", {
       input: { how: string({ required: true }), invoice: id("invoice") },
       writes: ["invoice"],
       async run({ input, data, job }) {
-        if (process.env.ENDS) watchCommit(process.env.ENDS);
+        if (process.env.ENDS) watchCommit(process.env.ENDS, "by a job");
         const { id: made } = await data.invoice!.create({ number: "by a job" });
         const others = data as unknown as { ticket: { create(values: object): Promise<unknown> } };
         switch (input.how) {

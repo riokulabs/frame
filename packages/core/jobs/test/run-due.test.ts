@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RefusedByCode } from "@unpublished/contracts";
 import { DatabaseError, type TakenJob } from "@unpublished/database";
-import { JobEnded, runDueJobs } from "@unpublished/jobs";
+import { JobEnded, NotYetPossible, runDueJobs, type SaveEnd } from "@unpublished/jobs";
 import { MemoryJobs } from "./support/memory-jobs.ts";
 
 type Code = (job: TakenJob, signal: AbortSignal) => unknown;
@@ -23,7 +23,8 @@ function desk(codes: Readonly<Record<string, Code>>, { tries = 3, limitMs = 1_00
         before();
         begins();
         ran.push(`${job.name} ${job.id} ${job.try}`);
-        await codes[job.name]?.(job, signal);
+        const save = await codes[job.name]?.(job, signal);
+        return typeof save === "function" ? (save as SaveEnd) : undefined;
       },
     });
   };
@@ -42,6 +43,27 @@ test("every due job runs once, company by company, with those that a job enqueue
   const inOrder = ["first a-2 1", "first a-3 1", "second a-4 1", "second a-5 1", "first b-1 1", "second b-6 1"];
   assert.deepEqual(ran, inOrder);
   assert.deepEqual([await settle(), ran.length, store.rows], [[], 6, []]);
+});
+
+test("an end that cannot be saved is given too: a hidden record is tried again, and too many jobs have failed", async () => {
+  const { store, ran, settle } = desk({
+    fine: (job) => async () => {
+      store.add(job.workspaceId, 1, "next");
+      return store.done(job);
+    },
+    next: () => {},
+    hidden: () => () => Promise.reject(new NotYetPossible("data.not_found", "It has gone.")),
+    many: () => () => Promise.reject(new JobEnded("job.too_many", "Too many.")),
+  });
+  for (const name of ["fine", "hidden", "many"]) {
+    store.add("a", 1, name);
+  }
+  const left = (await settle()).map(({ job, state, code }) => [job, state, code]);
+  assert.deepEqual(left, [
+    ["hidden", "waiting", "data.not_found"],
+    ["many", "failed", "job.too_many"],
+  ]);
+  assert.ok(ran.includes("next a-4 1"));
 });
 
 test("each job that went wrong is given as it stands at the end, and the others run all the same", async () => {

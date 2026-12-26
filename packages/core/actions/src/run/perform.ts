@@ -52,10 +52,33 @@ export interface RunningJob extends JobInTry {
   readonly request: string;
   /** What stands in its row. */
   readonly chain?: unknown;
+  /** How many jobs may follow from the request, by its row or its definition. */
+  readonly upTo?: number;
+  /**
+   * Whoever caused it, also if it runs with a role: a job that it starts without a role runs for them. `secret` is that of their
+   * token.
+   */
+  readonly startedBy: { readonly asker: Asker; readonly secret?: string };
 }
 
 /** The job went to another process, or is over already. Nothing was saved, and nobody waits for an answer. */
 export class JobLost extends Error {}
+
+/**
+ * A job gave a record to another one that is hidden from it now, or gone. Nothing was saved. This is not the same as a record that
+ * its own code reads in vain: the list that it read can be another one in the next try.
+ */
+export class HiddenFromJob extends Error {}
+
+/** Whoever a job runs for may do nothing here any more, so it cannot start others. Nothing was saved. */
+export class JobForNobody extends Error {
+  readonly code: "auth.principal_inactive" | "auth.token_ended";
+
+  constructor(code: JobForNobody["code"], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
 
 /**
  * The function of a route that changes records. It comes with the request, and the catalog has none for this action. So no

@@ -114,7 +114,7 @@ export async function started(
   const folder = await appWith({ ...files, ...other });
   mkdirSync(join(folder, "node_modules/@unpublished"), { recursive: true });
   symlinkSync(join(packages, "public/sdk"), join(folder, "node_modules/@unpublished/sdk"));
-  const { variables, seen, statements, hasSent, holdAt, workspaces, name } = await addressFor(
+  const { variables, seen, statements, hasSent, holdAt, cutAt, workspaces, name } = await addressFor(
     t,
     await migrated(folder),
   );
@@ -159,6 +159,7 @@ export async function started(
     statements,
     hasSent,
     holdAt,
+    cutAt,
     workspace,
     database,
     send,

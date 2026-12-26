@@ -169,6 +169,18 @@ test("tries from 1 to 10 or a time up to 7 days, and not both", () => {
   assert.deepEqual(wrong(ofApp(job({ tries: 3, tryFor: "1 minute" }))), invalid("ticket.confirm: tryFor"));
 });
 
+test("(S) upTo is a whole number up to 10,000,000 in the definition, and stands nowhere else", () => {
+  for (const upTo of [0, 10_000_001, 1.5, -1, "3", null]) {
+    assert.deepEqual(wrong(ofApp(job({ upTo }))), invalid("ticket.confirm: upTo"), String(upTo));
+  }
+  const made = makeJobs(model, [ofApp(job({ upTo: 10_000_000 }), job({}, "ticket.remind"))]);
+  assert.ok(made.ok);
+  assert.deepEqual(
+    [...made.jobs.values()].map((one) => one.upTo),
+    [10_000_000, undefined],
+  );
+});
+
 test("(S) a secret in a definition is in no problem, and what is wrong is still said", () => {
   const secret = "s3cret-value";
   const made = makeJobs(model, [ofApp(job({ [secret]: 1 }), job({ tries: secret }, "ticket.remind"))], (text) =>
