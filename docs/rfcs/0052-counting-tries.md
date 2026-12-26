@@ -54,6 +54,7 @@ An app for offices, where many people share one network address, raises the numb
    | `sign-up`      | The address                         | 1 hour     | 5                              |
    | `taken`        | The address                         | 1 hour     | 1                              |
    | `new-password` | The address                         | 1 hour     | 5                              |
+   | `service`      | The `state` of a start (RFC 70)     | 10 minutes | 1                              |
 
    The two settings are new, each an `integer` from 1 to 100,000.
 3. A try is written first and counted then. So: count, and refuse if the limit is reached. Otherwise add the row, and count again. If there are more rows now than the limit allows, delete the own row and refuse. Each of these statements is saved for itself. Counting alone would let everybody through who asks at the same moment.
@@ -218,3 +219,4 @@ None.
 
 - 2026-12-24, rule 15: a name that stands there twice, such as `annabellaannabella` for annabella@example.com, got through.
 - 2026-12-24, rule 16: a list of our own instead of a public one.
+- 2026-12-26, by [RFC 70](./0070-signing-in-with-a-service.md), rule 2: the count `service`.
