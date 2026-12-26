@@ -78,6 +78,14 @@ const files = {
         return [before, await again()];
       },
     });
+    export const whole = route("GET /whole/:invoice", {
+      params: { invoice: id("invoice") },
+      async handle({ params, data }) {
+        const include = { project: { select: ["name"] } };
+        const one = await data.invoice!.get(params.invoice, { select: ["name"], include });
+        return [one, await data.invoice!.findOne({ id: params.invoice }, { include })];
+      },
+    });
     export const accounts = route("GET /accounts", { roles: ["accountant"], handle: () => "accounts" });
     export const tries = route("GET /tries/:project", {
       async handle({ params, data }) {
@@ -117,7 +125,7 @@ async function company(t: TestContext) {
   ] as const) {
     await make(ana, "invoices", { name, open, project: harbor, margin: 7, due: "2026-02-28", total });
   }
-  return { ...app, harbor, own };
+  return { ...app, harbor, own, make };
 }
 
 test("the summary of a project has what its caller may see", async (t) => {
@@ -134,6 +142,16 @@ test("the summary of a project has what its caller may see", async (t) => {
   assert.equal((await send("HEAD", `/projects/${harbor}/summary`, { as: ana })).body, "");
   // Reading a field that is hidden is no empty value.
   assert.deepEqual(codeOf(await send("GET", "/margins", { as: ana })), [403, "access.field_denied"]);
+});
+
+test("a route that reads gets an invoice together with its project, with `get` as with `findOne`", async (t) => {
+  const { send, harbor, make } = await company(t);
+  const invoice = await make(ana, "invoices", { name: "whole", project: harbor });
+  const { status, json } = await send("GET", `/whole/${invoice}`, { as: ana });
+  const project = { id: harbor, version: 1, name: "Harbor" };
+  assert.equal(status, 200, JSON.stringify(json));
+  const [got, found] = json;
+  assert.deepEqual([got, found.project], [{ id: invoice, version: 1, name: "whole", project }, project]);
 });
 
 test("a route that reads changes nothing, and what it kept of a request is of no use later", async (t) => {
