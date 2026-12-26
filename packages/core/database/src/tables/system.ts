@@ -22,8 +22,17 @@ export function savingTables(engine: Engine): Table[] {
       marks: optional(json),
     }),
     // What each record takes, such as a booking its room, and from when to when. An empty start or end: it has none.
-    table("sys_taken", ["record", "entry"], [["thing", "ends_at"]], {
-      ...{ record: id, entry: name, thing: id, starts_at: optional(at), ends_at: optional(at) },
+    // `counts_with` is `thing`, or the field of the thing that says how many there are, such as chairs.
+    table("sys_taken", ["record", "entry"], [["thing", "counts_with", "ends_at"]], {
+      ...{
+        record: id,
+        entry: name,
+        thing: id,
+        counts_with: name,
+        amount: whole,
+        starts_at: optional(at),
+        ends_at: optional(at),
+      },
     }),
     // It names a collection and a field, each by owner and ID, which takes more than 190 characters.
     table("sys_counter", ["field"], [], { field: text(engine, "varchar(300)"), last: whole }),

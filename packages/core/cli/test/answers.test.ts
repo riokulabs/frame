@@ -109,6 +109,7 @@ for (const [does, args, code, message, fix] of wrongUse) {
 /** The commands that take a word behind their name. */
 const withWord: Readonly<Record<string, string>> = {
   ...{ create: "create <folder>", "key new": "key new [<tokens>]", routes: "routes [<route>]" },
+  "jobs retry": "jobs retry [<id>]",
   "workspace create": "workspace create [<name>]",
 };
 

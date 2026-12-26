@@ -3,6 +3,7 @@ export type { ActionAnswer, ActionFailure } from "./answer.ts";
 export { type Beforehand, CallerLeft } from "./beforehand.ts";
 export { byName } from "./by-name.ts";
 export { CallFailed } from "./context.ts";
+export type { FollowCode, Follows } from "./follow.ts";
 export { checkHooks, type HookProblem, type RestingHook } from "./hook-order.ts";
 export type { EndWithStarts, JobStarts, StartingJob } from "./job-starts.ts";
 export { type JobInputs, jobHasRole, jobInputChecker } from "./later.ts";

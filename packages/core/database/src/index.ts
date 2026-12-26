@@ -29,9 +29,13 @@ export {
 } from "./connect/connect.ts";
 export { accountProblem } from "./database-account.ts";
 export {
+  type FailedJob,
+  type FailedJobs,
+  failedJobsOf,
   type HeldJob,
   type JobStore,
   jobStoreOf,
+  type OpenState,
   type TakenBack,
   type TakenJob,
 } from "./jobs/jobs.ts";

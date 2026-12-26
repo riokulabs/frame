@@ -111,6 +111,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
       hooks: app.hooks,
       rounds: app.rounds,
       jobs: app.jobs,
+      follows: app.follows,
       ...(services && { services }),
       access: app,
       data,

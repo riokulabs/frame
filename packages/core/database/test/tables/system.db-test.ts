@@ -15,7 +15,15 @@ const [one, two, three] = [idOf(1), idOf(2), idOf(3)];
 /** The tables that saving needs (RFC 23 to 25), each with one row whose texts are as long as they may be. */
 const rows: Record<string, Record<string, unknown>> = {
   sys_record: { id: one, collection: long(190), state: long(16), turn: whole, leads_to: two, marks: json },
-  sys_taken: { record: one, entry: long(190), thing: two, starts_at: at, ends_at: at },
+  sys_taken: {
+    record: one,
+    entry: long(190),
+    thing: two,
+    counts_with: long(190),
+    amount: whole,
+    starts_at: at,
+    ends_at: at,
+  },
   sys_counter: { field: long(300), last: whole },
   sys_commit: { id: one, at, action: long(190), cause: long(16), member: two, parts: json, events: json, form: whole },
   sys_change: {

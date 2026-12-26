@@ -11,6 +11,7 @@ const canceled = { id: "st_off", name: "off", category: "canceled", effects: [] 
 const fields = [
   ...[link("tent", "tent", "restrict"), link("helper", "tent", "unlink"), text("note")],
   { ...text("period"), type: "period" } as unknown as Field,
+  { ...text("chairs"), type: "integer" } as unknown as Field,
   ...[state("status"), { ...payment, states: [...payment.states, canceled] }],
 ];
 const tent = { id: "tak_tent", thing: ref("fld_tent"), during: ref("fld_period") };
@@ -27,14 +28,14 @@ const taken = (collection: Collection, values: Readonly<Record<string, unknown>>
   );
 
 test("a booking takes its tent until its end, and for the minutes that follow", () => {
-  const whole = { entry: "tak_tent", thing: "t1", startsAt: start };
+  const whole = { entry: "tak_tent", thing: "t1", countsWith: "thing", amount: 1, startsAt: start };
   assert.deepEqual(taken(booking(tent), usual), [{ ...whole, endsAt: end }]);
   const cleaned = booking({ ...tent, after: 120 });
   assert.deepEqual(taken(cleaned, usual), [{ ...whole, endsAt: "2026-08-09T12:00:00.000Z" }]);
   assert.deepEqual(taken(cleaned, { ...usual, period: { start, end: null } }), [whole]);
   // Without `during`, it is taken from ever and for ever.
   assert.deepEqual(taken(booking({ id: "tak_ever", thing: ref("fld_tent") }), usual), [
-    { entry: "tak_ever", thing: "t1" },
+    { entry: "tak_ever", thing: "t1", countsWith: "thing", amount: 1 },
   ]);
   // No field can have a moment behind the last one, so there it has no end.
   const late = (minute: string) => ({ ...usual, period: { start, end: `9999-12-31T21:${minute}:59.999Z` } });
@@ -58,4 +59,13 @@ test("a canceled booking, and one without a tent or a period, takes nothing, and
     ],
   );
   assert.deepEqual(taken(both, usual).length, 1);
+});
+
+test("a booking takes so many of what there are several of, or one if it does not say how many", () => {
+  const chairs = { id: "tak_chair", thing: ref("fld_tent"), of: ref("fld_size"), amount: ref("fld_chairs") };
+  const tables = { id: "tak_table", thing: ref("fld_tent"), of: ref("fld_tables") };
+  assert.deepEqual(taken(booking(chairs, tables), { ...usual, chairs: 3 }), [
+    { entry: "tak_chair", thing: "t1", countsWith: "app.fld_size", amount: 3 },
+    { entry: "tak_table", thing: "t1", countsWith: "app.fld_tables", amount: 1 },
+  ]);
 });

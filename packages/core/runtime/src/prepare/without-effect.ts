@@ -21,6 +21,7 @@ const codes: Readonly<Record<Defined["kind"], string>> = {
   action: "action.invalid_definition",
   hook: "action.invalid_hook",
   job: "job.invalid_definition",
+  on: "job.invalid_definition",
   route: "route.invalid",
   around: "around.invalid",
   extend: "route.invalid",
