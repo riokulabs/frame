@@ -205,7 +205,7 @@ packages/core/database/src/
 - Changing a type, and upgrades with code (S-023).
 - The commands that call these functions.
 - What a fork has to say about itself, and what the plan shows of it (S-065). Rule 30 already asks for the yes to the stored data.
-- Relations to several records (S-054) and files (S-058), as in RFC 17.
+- Files (S-058), as in RFC 17. For relations to several records, [RFC 67](./0067-fields-with-several-links.md) says it.
 
 ## Changes
 

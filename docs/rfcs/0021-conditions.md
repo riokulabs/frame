@@ -266,7 +266,7 @@ The test that decides is generated: random conditions of both kinds over random 
 
 - Comparing `period` and `zonedDatetime` by more than `isEmpty`, and converting between currencies.
 - Asking for the number of related records, and for the category of a state.
-- Relations to several records (S-054) and files (S-058). Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
+- Relations to several records (S-054) and files (S-058). How such links are stored and read is in [RFC 67](./0067-fields-with-several-links.md), and the conditions on them come later. Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
 - Comparisons that a plugin adds.
 
 ## Changes
