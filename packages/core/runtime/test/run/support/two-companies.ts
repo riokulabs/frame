@@ -97,8 +97,9 @@ const askAt =
     const answer = await get(port, path, all, body ? "POST" : "GET", body ? JSON.stringify(body) : "");
     return { ...answer, json: answer.body === "" ? undefined : JSON.parse(answer.body) };
   };
+/** All that an answer sets, as a browser sends them back. */
 const cookieIn = ({ headers }: Awaited<ReturnType<typeof get>>) =>
-  String(headers["set-cookie"] ?? assert.fail("no cookie")).split(";", 1)[0] ?? "";
+  (headers["set-cookie"] ?? assert.fail("no cookie")).map((one) => one.split(";", 1)[0]).join("; ");
 
 async function emptyDatabase(t: TestContext): Promise<string> {
   const { name, remove } = await makeTestDatabase({ ...setup, name: first });
