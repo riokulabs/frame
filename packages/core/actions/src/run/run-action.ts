@@ -160,7 +160,7 @@ async function prepare(
   const { values, brought } = await runBefore(
     {
       ...{ world, request, action, asking, now, signal, watch },
-      readAs: (bearers) => world.data.read(workspaceId, bearers),
+      readAs: (bearers) => world.data.read(workspaceId, bearers, request.asker),
       isMissing: (records) => within(signal, async () => (await world.data.missing(workspaceId, records)).length > 0),
     },
     checked,

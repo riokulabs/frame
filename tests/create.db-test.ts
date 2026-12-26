@@ -1,35 +1,20 @@
 // Somebody without an app makes one, and does only what `create` prints, until a first record is saved (RFC 26 rules 42 to
-// 46). Then what comes later: another start, and another field. Two steps need the network, and are done in its place.
+// 46). Then what comes later: another start, another field, and somebody who clones the app (rules 53 to 56). Two steps need
+// the network, and are done in its place.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { globSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { freePort } from "./shared/free-port.ts";
 import { runIn } from "./support/guide.ts";
-import { engine, install, packages, rightsOfApp, startDatabase, testSetup } from "./support/new-app.ts";
+import { engine, install, packages, rightsOfApp, startDatabase, ticketsForTests } from "./support/new-app.ts";
 
 /** The end of its input is Ctrl+C for the app. So nothing here sends a signal. */
 const listener = `if (/fw-dev$/.test(process.argv[1])) process.stdin.resume().once("end", () => process.emit("SIGINT"));`;
-
-const appTest = `import assert from "node:assert/strict";
-import { join } from "node:path";
-import { test } from "node:test";
-import { testApp } from "@riokulabs/frame/testing";
-
-const app = await testApp(join(import.meta.dirname, ".."));
-
-test("a ticket that cannot wait has a high priority", async () => {
-  const desk = await app.workspace();
-  const agent = await desk.member({ roles: ["agent"] });
-  await agent.run("ticket.report", { subject: "The door does not close" });
-  const { records } = await agent.find({ from: "ticket" });
-  assert.deepEqual(records.map(({ priority }) => priority), ["high"]);
-});
-`;
 
 /** A route that takes its price from another file of the app. */
 const twoFiles = {
@@ -100,16 +85,17 @@ class Newcomer {
   readonly t: TestContext;
   readonly port: number;
   running: Running | undefined;
+  database: Awaited<ReturnType<typeof startDatabase>> | undefined;
   /** What a terminal remembers: its folder and its variables. */
   #before: string[] = [];
 
   readonly #packed: string;
 
-  constructor(t: TestContext, above: string, port: number, packed: string) {
+  constructor(t: TestContext, above: string, port: number, packed: string, name = "Help Desk") {
     this.t = t;
     this.#packed = packed;
     this.above = above;
-    this.app = join(above, "Help Desk");
+    this.app = join(above, name);
     this.port = port;
   }
 
@@ -130,7 +116,7 @@ class Newcomer {
       return "";
     }
     if (line === "docker compose up --detach --wait") {
-      await startDatabase(this.t, this.app);
+      this.database = await startDatabase(this.t, this.app);
       return "";
     }
     const all = [...this.#before, line].join("\n");
@@ -168,7 +154,7 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
       assert.match(await rightsOfApp("helpdesk_dev"), none, "the account of the app has no right of its own");
     }
   }
-  const { id } = JSON.parse(outputs.at(-1) ?? "");
+  const { id } = JSON.parse(outputs.at(-2) ?? "");
   assert.match(id, /^[0-9a-f-]{36}$/u, outputs.join("\n"));
   // Nobody can install a package by a name of this repository, or a stranger could take that name.
   const written = globSync("**/*.{json,ts,yaml,md}", {
@@ -181,19 +167,24 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   );
   assert.doesNotMatch([made.output, ...outputs, ...texts].join("\n"), /unpublished/u);
 
-  // A test of the app, on the same server.
-  await mkdir(join(newcomer.app, "tests"));
-  await writeFile(join(newcomer.app, "tests/report.test.ts"), appTest);
-  const setups = join(above, "setups.json");
-  await writeFile(setups, JSON.stringify([testSetup]), { mode: 0o600 });
+  // The last printed command has run the test of the example, with the account for tests. It notices a mistake.
+  assert.match(outputs.at(-1) ?? "", /^ℹ pass 1$/mu);
   assert.match(
-    await newcomer.inApp(`APP_TEST_SETUPS_FILE='${setups}' node --test tests/report.test.ts`),
-    /^ℹ pass 1$/mu,
+    await ticketsForTests(newcomer.app),
+    /permission denied for table ticket|SELECT command denied to user 'tests'/u,
   );
+  const report = join(newcomer.app, "actions/report.ts");
+  const right = await readFile(report, "utf8");
+  await writeFile(report, right.replace('priority: "high"', 'priority: "normal"'));
+  const broken = await runIn(newcomer.app, "npm test");
+  assert.notEqual(broken.exitCode, 0);
+  assert.match(broken.output, /✖ a ticket that cannot wait has a high priority/u);
+  await writeFile(report, right);
+  assert.match(await newcomer.inApp("npm test"), /^ℹ pass 1$/mu);
 
   // What both tests of the kit look at, from the packed packages: a part that loads in another order would show here.
   await writeFile(join(newcomer.app, "kit.mjs"), kit);
-  assert.equal(await newcomer.inApp(`APP_TEST_SETUPS_FILE='${setups}' node kit.mjs`), "nothing wrong\nnothing wrong\n");
+  assert.equal(await newcomer.inApp("node kit.mjs"), "nothing wrong\nnothing wrong\n");
 
   for (const [path, text] of Object.entries(twoFiles)) {
     await mkdir(join(newcomer.app, dirname(path)), { recursive: true });
@@ -239,4 +230,30 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
     ]),
     [[id, "The door does not close", "normal", null]],
   );
+  await newcomer.running?.stop();
+
+  // Somebody else clones the app. Git left out what .gitignore names.
+  const left = ["node_modules", ".types", ".env", ".env.tests.json", ".env.cookies"];
+  const clone = new Newcomer(t, above, await freePort(), packed, "Clone");
+  await cp(newcomer.app, clone.app, { recursive: true, filter: (path) => !left.includes(basename(path)) });
+  await clone.inApp("npm install");
+  const refused = await runIn(clone.app, `${call} migrate expand`);
+  assert.notEqual(refused.exitCode, 0, "without the command there is no database to go to");
+  const said = await clone.inApp(`${call} env create --engine=${engine}`);
+  const valuesOf = async (app: string) =>
+    (await readFile(join(app, ".env"), "utf8"))
+      .split("\n")
+      .filter((line) => /^(?:APP_KEY|DATABASE_\w*PASSWORD|COMPOSE_PROJECT_NAME)=/u.test(line))
+      .map((line) => line.split("=", 2)[1] ?? "");
+  const [first, second] = [await valuesOf(newcomer.app), await valuesOf(clone.app)];
+  assert.equal(new Set([...first, ...second]).size, 12, "every key, password and project is another one");
+  assert.ok(!second.some((value) => said.includes(value)));
+  // The two would have a server each. Here there is one for both, and its accounts have the same names.
+  await newcomer.database?.remove();
+  for (const step of ["docker compose up --detach --wait", `${call} migrate expand`, start]) {
+    await clone.inApp(step);
+  }
+  assert.equal((await fetch(`http://localhost:${clone.port}/.ready`)).status, 200);
+  assert.match(await clone.inApp("npm test"), /^ℹ pass 1$/mu);
+  await clone.running?.stop();
 });

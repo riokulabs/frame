@@ -71,7 +71,7 @@ export function edgesOf(
     ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now },
     newIds: newIds ?? (() => () => newIdAt(now())),
   });
-  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now };
+  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now, markKeys };
   const reading = perRequest((signal) => {
     const request = databaseForRequest(database, signal);
     return { ...request, store: makeRecordStore(request.database, ofRecords) };

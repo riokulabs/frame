@@ -73,6 +73,12 @@ console.log(showTestReport(report));
 - With two servers or more, it compares what each call of a client answered, and what the workspaces of a test hold at its end: the
   records and their history. The first difference in a test is told as `conformance.different`, with what was sent and what each
   server gave. So a list in another order is found, also when your test looks only at its length.
+- With two servers or more, it also saves values that databases treat differently, for each field of each collection: capitals, a
+  space at the end, letters of other languages, the largest number, the 29th of February. It reads each one, asks for it with every
+  comparison that the type has, and sorts by the field in pages of two. You write nothing for that, and a new field is tried by
+  itself. `thing` of such a problem says what differs, such as `Sorting`. A field that takes longer than
+  60 seconds, or ends the process, is told as `conformance.no_answer`, and the next one is still tried. A field of
+  which no record could be saved, for example because a hook refuses each one, is `untested`.
 - What differs runs twice more. An answer that is another one each time, such as a random number, counts as `untested`. An ID that
   your code makes by chance is no difference, and neither is the mark of a next page or the secret of a new token.
 - Nothing is compared for a test that has two calls under way at the same moment, because who wins may differ, nor for a later test with the same workspace. Of an answer in
@@ -115,7 +121,10 @@ console.log(showTestReport(report));
 
 ## Name a database server
 
-Write a file with a list of servers, outside the repository, because it holds passwords:
+An app that `create` made has this already: `.env.tests.json` in its folder names the server of `compose.yaml`, and Git ignores it. So
+`npm test` works as soon as the database runs.
+
+For any other server, write a file with a list, outside the repository, because it holds passwords:
 
 ```json
 [{ "engine": "postgres", "host": "127.0.0.1", "port": 5432, "database": "tests", "user": "tests", "password": "..." }]
@@ -123,7 +132,7 @@ Write a file with a list of servers, outside the repository, because it holds pa
 
 | Variable               | What it says                                                 |
 | ---------------------- | ------------------------------------------------------------ |
-| `APP_TEST_SETUPS_FILE` | The path of this file                                        |
+| `APP_TEST_SETUPS_FILE` | The path of this file. It wins over `.env.tests.json`        |
 | `APP_TEST_SETUP`       | The place in the list, counted from 1. Without it, the first |
 
 The database that it names has to be empty, and the user may create databases. A server on another computer needs a `ca`, its

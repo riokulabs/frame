@@ -10,7 +10,7 @@ const ofType = (type: CatalogField["type"]): CatalogField => ({
   ...{ nullable: false, notEmpty: false },
 });
 const base = { owner: "app", source: "code", version: 1, summary: "Does it", systemWorkspaceOnly: false } as const;
-const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
+const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], rounds: {}, calls: [], emits: [] };
 const action = (name: string, more: Partial<CatalogAction> = {}): CatalogAction => ({
   ...{ name, ...base, ...nothing, permissions: [name], risk: "low" as const },
   ...{ input: {}, output: { id: ofType("id"), version: ofType("integer") }, takesVersion: false },

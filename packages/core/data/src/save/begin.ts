@@ -1,10 +1,10 @@
 // One try of one action, inside its transaction (RFC 24 rules 26, 32 to 34 and 42 to 44).
-import type { Access, Principal } from "@unpublished/access";
+import type { Access, Asker, Principal } from "@unpublished/access";
 import type { CatalogAction, Json, Collection as Records, RecordValues, Seen } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
-import { findingIn } from "../find/find.ts";
+import { findingIn, type MarkKey } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
 import { type About, mostRecords, type Updating, update } from "./apply.ts";
 import { create } from "./create.ts";
@@ -27,6 +27,8 @@ interface Options {
   readonly access: Pick<Access, "ruleOf" | "everywhere" | "wholly">;
   /** Says which records an action changes, so that they are locked first. */
   readonly catalog: readonly CatalogAction[];
+  /** For the pages that code finds. Without them, a mark is good only as long as this process runs. */
+  readonly markKeys?: readonly MarkKey[] | undefined;
 }
 
 interface WrittenRecord {
@@ -37,6 +39,7 @@ interface WrittenRecord {
 /** What one try has done so far, in memory. */
 interface Try extends Updating {
   readonly access: Options["access"];
+  readonly markKeys?: Options["markKeys"];
   /** By ID, each new and each changed record as it is now. */
   readonly written: Map<string, WrittenRecord>;
   /** Everything that changes something goes through here, so that the history has all of it. */
@@ -73,7 +76,7 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
           repeated = true;
         };
         const data = (name: string) =>
-          recordsOf({ ...own, onRepeated }, changeableIn(model, name, about), about, bearers);
+          recordsOf({ ...own, onRepeated, asker: part.by }, changeableIn(model, name, about), about, bearers);
         return {
           place: about.place,
           data,
@@ -176,7 +179,7 @@ function untilEnd(): Pick<Try, "during"> & { readonly end: () => void } {
 }
 
 function recordsOf(
-  own: Try & { readonly onRepeated: () => void },
+  own: Try & { readonly onRepeated: () => void; readonly asker: Asker | undefined },
   collection: Collection,
   part: PartOf,
   bearers: readonly Principal[],
@@ -184,7 +187,11 @@ function recordsOf(
   const { during, head, history, locks, written, seen, session } = own;
   return {
     // It does not count as reading a record, so a change of one needs its version (rule 14).
-    ...findingIn({ ...own, from: collection.name, bearers, now: head.now, inSession: (work) => work(session) }),
+    ...findingIn({
+      ...own,
+      ...{ from: collection.name, bearers, now: head.now, workspaceId: session.workspaceId },
+      inSession: (work) => work(session),
+    }),
     async get(id, { lock = false, ...asked } = {}) {
       if (lock) {
         await locks([{ collection, id }]);

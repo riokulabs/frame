@@ -49,7 +49,7 @@ export const modelWith = (fields: readonly Field[] = ticketFields): Model => ({
 export const action = (name: string, source: CatalogAction["source"], target?: string): CatalogAction => ({
   ...{ name, owner: "app", source, version: 1, summary: "Does it", output: {}, risk: "low" },
   ...{ takesVersion: false, systemWorkspaceOnly: false, writes: [], creates: [], changes: [], deletes: [] },
-  ...{ restores: [], calls: [], emits: [], permissions: [name] },
+  ...{ restores: [], rounds: {}, calls: [], emits: [], permissions: [name] },
   ...(target === undefined
     ? { input: {} }
     : {

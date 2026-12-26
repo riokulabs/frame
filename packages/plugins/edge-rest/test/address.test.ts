@@ -13,7 +13,7 @@ const collection = (name: string, plural: string): DescribedCollection => ({
 const action = (name: string, target?: string): CatalogAction => ({
   ...{ name, owner: "app", source: "code", version: 1, summary: "Does it", input: {}, output: {} },
   ...{ takesVersion: false, systemWorkspaceOnly: false, permissions: [name], risk: "low" },
-  ...{ writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] },
+  ...{ writes: [], creates: [], changes: [], deletes: [], restores: [], rounds: {}, calls: [], emits: [] },
   ...(target === undefined ? {} : { target }),
 });
 const ofCollection = (name: string) => [

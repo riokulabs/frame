@@ -14,7 +14,11 @@ const action = (name: string, later: readonly string[]) =>
   `defineAction("${name}", { summary: "x", input: {}, output: {}, risk: "low", later: ${JSON.stringify(later)}, async run() { return {}; } })`;
 
 /** The example app with these files, and the plugin `mail`, if `plugin` says which jobs and actions its code has. */
-async function prepare(files: Readonly<Record<string, string>>, plugin?: { manifest: object; code: string }) {
+async function prepare(
+  files: Readonly<Record<string, string>>,
+  plugin?: { manifest: object; code: string; schema?: Readonly<Record<string, object>> },
+  schema: Readonly<Record<string, object>> = {},
+) {
   const folder = "node_modules/mail";
   const note = {
     format: 1,
@@ -35,12 +39,14 @@ async function prepare(files: Readonly<Record<string, string>>, plugin?: { manif
     },
     [`${folder}/index.js`]: `${imports}\nexport default { key: "mail", ${plugin.code} };`,
     [`${folder}/schema/note.json`]: note,
+    ...Object.fromEntries(Object.entries(plugin.schema ?? {}).map(([file, one]) => [`${folder}/schema/${file}`, one])),
   };
   const own = Object.entries(files).map(([file, text]) => [file, `${imports}\n${text}`]);
   const app = await appWith({
     ...example,
     "package.json": { type: "module" },
     ...Object.fromEntries(own),
+    ...schema,
     ...ofPlugin,
     ...(plugin && { "app.config.json": { app: "helpdesk", plugins: ["mail"] } }),
   });
@@ -52,35 +58,57 @@ type Outcome = Awaited<ReturnType<typeof prepare>>;
 const problemsOf = (outcome: Outcome) =>
   outcome.ok ? [] : outcome.problems.map(({ code, where }) => [code, ...where]);
 
-test("each export of a file in jobs/ is a job, and those of a plugin stand beside them", async () => {
-  const outcome = await prepare(
-    {
-      "jobs/mail.ts": `export const confirm = ${job("ticket.confirm")}; export const remind = ${job("ticket.remind")};`,
-      "jobs/later/clean.ts": `export default ${job("trash.empty")};`,
-      "actions/a.ts": `export const finish = ${action("ticket.finish", ["ticket.confirm"])};`,
-      // An action and a job may have the same name.
-      "actions/b.ts": `export const confirm = ${action("ticket.confirm", [])};`,
+/** A collection whose records each take one of another collection, so that nobody else gets it. */
+const taking = (name: string, thing: string, target = thing) => ({
+  ...{ format: 1, id: `col_${name.split(".").at(-1)}`, name, plural: `${name.split(".").at(-1)}s`, scope: "workspace" },
+  fields: [{ id: `fld_${thing}`, name: thing, type: "relation", target, required: true, personal: false }],
+  takes: [{ id: `tak_${thing}`, thing }],
+});
+const thingOf = (name: string) => ({
+  ...{ format: 1, id: `col_${name.split(".").at(-1)}`, name, plural: `${name.split(".").at(-1)}s`, scope: "workspace" },
+  fields: [{ id: "fld_name", name: "name", type: "string", personal: false }],
+});
+
+test("work for later and `takes`, which nothing does yet, stop the start, all in one run and each with its file", async () => {
+  // Whoever ran one of these would end the test.
+  const lost = (name: string) => job(name).replace("return", 'throw new Error("it ran"); return');
+  const code = {
+    "jobs/mail.ts": `export const confirm = ${lost("ticket.confirm")}; export const remind = ${lost("ticket.remind")};`,
+    "actions/a.ts": `export const finish = ${action("ticket.finish", ["ticket.confirm"])};`,
+    "routes/a.ts": `import { route } from "@unpublished/contracts"; export const bill = route("POST /bill", {
+      action: "ticket.bill", writes: ["ticket"], later: ["ticket.confirm"], handle: () => "" });`,
+  };
+  const plugin = {
+    manifest: {
+      jobs: ["mail.note.send"],
+      actions: ["mail.note.queue"],
+      schema: ["mail.note", "mail.box", "mail.letter"],
     },
-    {
-      manifest: { jobs: ["mail.note.send"], actions: ["mail.note.queue"] },
-      code: `contributes: [${job("mail.note.send")}, ${action("mail.note.queue", ["mail.note.send"])}]`,
-    },
-  );
-  assert.ok(outcome.ok, JSON.stringify(outcome));
-  const jobs = [...outcome.value.jobs].map(([name, { owner, run }]) => [
-    name,
-    owner,
-    (run as () => Promise<unknown>)(),
+    code: `contributes: [${lost("mail.note.send")}, ${action("mail.note.queue", ["mail.note.send"])}]`,
+    schema: { "box.json": thingOf("mail.box"), "letter.json": taking("mail.letter", "box", "mail.box") },
+  };
+  const outcome = await prepare(code, plugin, {
+    ...{ "schema/room.json": thingOf("room"), "schema/booking.json": taking("booking", "room") },
+  });
+  assert.ok(!outcome.ok);
+  const found = outcome.problems.map(({ code: name, where }) => [name, ...where]);
+  assert.deepEqual(found.toSorted(), [
+    ["action.invalid_definition", "actions/a.ts: ticket.finish"],
+    ["action.invalid_definition", "mail (mail): mail.note.queue"],
+    ["job.invalid_definition", "jobs/mail.ts: ticket.confirm"],
+    ["job.invalid_definition", "jobs/mail.ts: ticket.remind"],
+    ["job.invalid_definition", "mail (mail): mail.note.send"],
+    ["route.invalid", "routes/a.ts: ticket.bill"],
+    ["schema.invalid_value", { file: "schema/booking.json", place: "takes" }],
+    ["schema.invalid_value", { plugin: "mail", file: "schema/letter.json", place: "takes" }],
   ]);
-  const ran = await Promise.all(jobs.map(async ([name, owner, answer]) => [name, owner, await answer]));
-  assert.deepEqual(ran.toSorted(), [
-    ["mail.note.send", "mail", "mail.note.send"],
-    ["ticket.confirm", "app", "ticket.confirm"],
-    ["ticket.remind", "app", "ticket.remind"],
-    ["trash.empty", "app", "trash.empty"],
-  ]);
-  const laterOf = (name: string) => outcome.value.actions.catalog.find((one) => one.name === name)?.later;
-  assert.deepEqual([laterOf("ticket.finish"), laterOf("mail.note.queue")], [["ticket.confirm"], ["mail.note.send"]]);
+  for (const { message, fix } of outcome.problems) {
+    assert.match(message, /not possible yet/u);
+    assert.match(fix, /take /u);
+  }
+  // An action without `later` and a schema without `takes` are as before.
+  const without = await prepare({ "actions/a.ts": `export const finish = ${action("ticket.finish", [])};` });
+  assert.ok(without.ok, JSON.stringify(without));
 });
 
 test("(S) every wrong job and every wrong entry in `later` is reported in one run", async () => {

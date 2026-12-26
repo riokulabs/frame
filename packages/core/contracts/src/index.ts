@@ -61,8 +61,13 @@ export {
   type MoneyInput,
   plainAmount,
   type Rounding,
+  type RoundingCode,
   type RoundingRule,
+  type Rounds,
+  readRounds,
   roundExactly,
+  roundingBy,
+  Undeclared,
 } from "./amounts/amounts.ts";
 export type { ActionAnswer, ActionFailure } from "./answer.ts";
 export type {
@@ -113,15 +118,17 @@ export {
   startsWith,
   today,
 } from "./comparing.ts";
-export type {
-  FoundRecord,
-  GroupPart,
-  Page,
-  Question,
-  Total,
-  Totals,
-  TotalsQuestion,
-  Unavailable,
+export {
+  type EachQuestion,
+  eachOf,
+  type FoundRecord,
+  type GroupPart,
+  type Page,
+  type Question,
+  type Total,
+  type Totals,
+  type TotalsQuestion,
+  type Unavailable,
 } from "./data/data.ts";
 export type {
   Collection,

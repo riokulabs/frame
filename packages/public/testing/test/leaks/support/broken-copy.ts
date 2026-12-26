@@ -1,36 +1,8 @@
-// A copy of the framework in which a test breaks something.
-import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
-import { promisify } from "node:util";
+// What the leak test says of a copy of the framework in which a test breaks something.
+import { join } from "node:path";
 import type { TestReport } from "@unpublished/testing";
-import { folderWith, packages, temporary } from "../../support/folder.ts";
-
-const run = promisify(execFile);
-
-/** The built packages, with their links among each other. */
-function copied(): string {
-  const root = mkdtempSync(join(temporary, "copy-"));
-  const isNeeded = (path: string) =>
-    !["src", "test", "README.md"].includes(basename(path)) || !path.includes("packages/");
-  for (const kind of ["core", "public"]) {
-    cpSync(join(packages, kind), join(root, "packages", kind), {
-      ...{ recursive: true, verbatimSymlinks: true, filter: isNeeded },
-    });
-  }
-  symlinkSync(join(packages, "../node_modules"), join(root, "node_modules"));
-  return root;
-}
-
-export function replace(file: string, from: string, to: string): void {
-  const text = readFileSync(file, "utf8");
-  assert.equal(text.split(from).length, 2, `${file} has to have it once: ${from}`);
-  writeFileSync(
-    file,
-    text.replace(from, () => to),
-  );
-}
+import { replace, reportOfCopy } from "../../support/copy.ts";
+import { folderWith } from "../../support/folder.ts";
 
 /** Takes the workspace out of the condition of each statement on tickets that begins like this. */
 export const withoutWorkspace = (begin: string) => (database: string) => {
@@ -76,16 +48,5 @@ const app = () =>
   });
 
 /** What the leak test of the copy says of an app without a leak. `breakIt` gets the folder of the built `database`. */
-export async function reportWith(breakIt: (database: string) => void): Promise<TestReport> {
-  const copy = copied();
-  breakIt(join(copy, "packages/core/database/dist"));
-  // A file of the copy, so that it loads the packages of the copy.
-  const file = join(copy, "packages/public/testing/check.js");
-  writeFileSync(
-    file,
-    `import { checkLeaks } from "./dist/index.js";
-     process.stdout.write(JSON.stringify(await checkLeaks(process.argv[2])));`,
-  );
-  const { stdout } = await run(process.execPath, [file, await app()]);
-  return JSON.parse(stdout);
-}
+export const reportWith = async (breakIt: (database: string) => void): Promise<TestReport> =>
+  reportOfCopy("checkLeaks", await app(), breakIt);

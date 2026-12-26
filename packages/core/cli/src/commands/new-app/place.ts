@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { shownPath } from "@unpublished/kernel";
 import type { CliProblem } from "../../answer.ts";
 import { ownerOf, upwards } from "../../nearest.ts";
-import type { NewFile } from "./files.ts";
+import type { NewFile } from "./environment.ts";
 
 /** While it is there, `create` has not ended. */
 const mark = ".creating";
@@ -129,14 +129,17 @@ async function removeLeft(folder: string, files: readonly NewFile[]): Promise<vo
   }
 }
 
-/** `wx`: it fails if the name is there, so nothing is ever written through a link. */
-async function write(path: string, text: string, mode?: number): Promise<void> {
+/** `wx`: it fails if the name is there, so nothing is ever written through a link. Half a file does not stay. */
+export async function write(path: string, text: string, mode?: number): Promise<void> {
   const file = await open(path, "wx", mode);
   try {
     if (mode !== undefined) {
       await file.chmod(mode); // Whatever the umask is.
     }
     await file.writeFile(text);
+  } catch (error) {
+    await unlink(path);
+    throw error;
   } finally {
     await file.close();
   }

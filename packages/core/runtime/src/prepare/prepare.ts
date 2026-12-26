@@ -93,7 +93,8 @@ export async function prepareApp(
     const notRun: Step[] = ["schema", "migrations", "plugins", "code", "tables", "actions", "access"];
     return { ok: false, problems: read.problems, notRun };
   }
-  const model = await ran("schema", () => modelOf(folder, read.app, read.warnings));
+  const merged = await ran("schema", () => modelOf(folder, read.app, read.warnings));
+  const model = !merged.ok && merged.despite !== undefined ? { ok: true as const, value: merged.despite } : merged;
   const past = model.ok ? await ran("migrations", () => historyOf(withMigrations, model.value, outside)) : undefined;
   const required = model.ok ? requiredFor(model.value.model) : [];
   let mode: LoadedApp["mode"] | undefined;
@@ -124,7 +125,7 @@ export async function prepareApp(
     };
   };
   if (!model.ok || !loaded.ok || !own.ok) {
-    return failed([model, past, loaded, own, stored], "actions", "access");
+    return failed([merged, past, loaded, own, stored], "actions", "access");
   }
   const catalog = await ran("actions", () => catalogOf(model.value.model, own.code, read.app, loaded.app));
   const named = secretsNamedIn(own.code.entries, fakes);
@@ -154,8 +155,8 @@ export async function prepareApp(
         }),
       );
     }));
-  if (!past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
-    return failed([past, stored, catalog, access], ...(access === undefined ? ["access" as const] : []));
+  if (!merged.ok || !past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
+    return failed([merged, past, stored, catalog, access], ...(access === undefined ? ["access" as const] : []));
   }
   const { history, isCompared } = past;
   const { database } = stored;

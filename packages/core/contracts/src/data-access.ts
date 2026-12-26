@@ -2,7 +2,7 @@
 
 import type { Kinds } from "./action.ts";
 import type { Everything, FieldValues } from "./comparing.ts";
-import type { FoundRecord, Page, Question } from "./data/data.ts";
+import type { Each, FoundRecord, Page, Question } from "./data/data.ts";
 
 /** The framework lists the collections of an app here, in a file that it writes (RFC 46). No plugin does. */
 // biome-ignore lint/suspicious/noEmptyInterface: only an interface can be added to from another package.
@@ -41,9 +41,17 @@ export interface FindOptions {
 interface Finding<Values = RecordValues> {
   /**
    * As from outside, but without `from`. A key that is there with `undefined` throws a `TypeError`. What it found is not
-   * locked. A field in `restricted` throws `access.field_denied` when the code reads it.
+   * locked. A field in `restricted` throws `access.field_denied` when the code reads it. While there is `more`, the
+   * same question with `next` as its `after` gives the page behind this one. Such a mark is good only for whoever asked,
+   * and for code with the same `runsAs`, so a route can hand it on.
    */
   find(question: Omit<Question, "from">, options?: FindOptions): Promise<Page>;
+  /**
+   * Every record that fits, one after another, however many there are:
+   * `for await (const invoice of data.invoice.each({ sort: ["due"] }))`. It asks for 200 at a time. What others change
+   * meanwhile counts as it is when its turn comes. A loop that adds records which fit its own question does not end.
+   */
+  readonly each: Each;
   /**
    * The first record by its ID that fits: for each field a value, or a comparison such as `lt(5)`. Without any, or with
    * `undefined` or `null`, it throws a `TypeError`. So does an object or a list that no function for comparing made.

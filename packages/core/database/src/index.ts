@@ -46,6 +46,8 @@ export {
   finishMigration,
   type History,
   type LeftBehind,
+  lateUniqueIn,
+  lateUniqueSince,
   type Migration,
   type MigrationCode,
   type MigrationProblem,

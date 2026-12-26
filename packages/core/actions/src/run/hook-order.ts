@@ -1,5 +1,5 @@
 // Checks every hook at the start, and puts them in the order in which they run (RFC 23 rules 16 to 18 and 52).
-import { type ActionProblem, type Actions, type HookDefinition, safeText } from "@unpublished/contracts";
+import { type ActionProblem, type Actions, type HookDefinition, type Rounds, safeText } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import {
   type Author,
@@ -40,13 +40,25 @@ export interface Hook {
   readonly calls: readonly string[];
   readonly emits: readonly string[];
   readonly runsAs?: string;
+  readonly rounds: Rounds;
   readonly run: HookDefinition["run"];
+}
+/** How a hook rounds. Two on one action can use the same name for it. */
+export interface HookRounds {
+  readonly owner: string;
+  /** Its ID. */
+  readonly hook: string;
+  /** The action, or the field of a change hook. */
+  readonly on: string;
+  readonly rounds: Rounds;
 }
 export interface Hooks {
   /** In the order in which they run. `on` is an action, or a collection, a dot and a field. */
   of(at: At, on: string): readonly Hook[];
   /** Those on something of a plugin that is not enabled, by ID. They never run. */
   readonly resting: readonly RestingHook[];
+  /** Of those that run and round, by ID. */
+  readonly rounds: readonly HookRounds[];
   /** All others, each with the place where it was written. */
   readonly running: readonly { /** For a message. */ readonly id: string; readonly place: string; readonly at?: At }[];
 }
@@ -105,6 +117,13 @@ export function orderHooks(
     ok: true,
     hooks: Object.freeze<Hooks>({
       running: freeze(running.map(({ shown, place, at }) => ({ id: shown.id, place: place.head, ...(at && { at }) }))),
+      rounds: freeze(
+        [...ordered.values()]
+          .flat()
+          .filter(({ rounds }) => Object.keys(rounds).length > 0)
+          .map(({ owner, id, on, rounds }) => ({ owner, hook: id, on, rounds }))
+          .sort((a, b) => (a.hook < b.hook ? -1 : 1)),
+      ),
       of: (at, on) => lists.get(keyFor({ at, on })) ?? [],
       resting: freeze(resting.map(({ shown }) => shown).sort((a, b) => (a.id < b.id ? -1 : 1))),
     }),
@@ -239,12 +258,12 @@ function describeCircle(circle: Circle): Found {
   return mistake(message, 'take one of these IDs out of "before" or "after".', places);
 }
 
-function hookFrom({ owner, id, on, at, good, effects }: Placed): Hook {
+function hookFrom({ owner, id, on, at, good, effects, rounds }: Placed): Hook {
   const runsAs = good.get("runsAs");
   const textsOf = (name: keyof Effects) => effects[name].filter((entry) => entry !== undefined);
   return {
     ...{ owner, id, on, at, optional: good.get("optional") === true },
-    ...{ writes: textsOf("writes"), calls: textsOf("calls"), emits: textsOf("emits") },
+    ...{ writes: textsOf("writes"), calls: textsOf("calls"), emits: textsOf("emits"), rounds },
     ...(typeof runsAs === "string" ? { runsAs } : {}),
     run: good.get("run") as Hook["run"],
   };

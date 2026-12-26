@@ -8,6 +8,7 @@ import {
   contains,
   type DataAccess,
   empty,
+  type FoundRecord,
   gt,
   gte,
   lt,
@@ -20,8 +21,9 @@ import {
   startsWith,
   today,
 } from "@unpublished/contracts";
-import { makeRecordStore } from "@unpublished/data";
 import { stored } from "@unpublished/database";
+// Both from the source: a mark is made with a key of the module, and the built package would be another one.
+import { makeRecordStore } from "../../src/run/run.ts";
 import { savesOf } from "../../src/save/save.ts";
 import { begun, idOf as idIn, model as saved } from "../save/support/desk.ts";
 import { databaseFor, engine } from "../support/database.ts";
@@ -61,7 +63,7 @@ async function coding(t: TestContext, roles: Parameters<typeof desk>[1], own = m
       const by = { kind: "member", member: ana } as const;
       return work(savesOf(options)(session, head).part({ name: "ticket.look", by }, bearers).data);
     });
-  return { saveIn, asCode, read: makeRecordStore(database, options).read };
+  return { database, options, saveIn, asCode, read: makeRecordStore(database, options).read };
 }
 
 test(`${engine}: rule 48: an action finds what it has just made and changed`, async (t) => {
@@ -195,18 +197,20 @@ test(`${engine}: (S) rule 46: the code of a plugin finds with the role of the pl
   ]);
   const [person, plugin] = [[member("ana")], [system("plugin")]];
   const numbers = async (data: DataAccess | typeof before) => numbersOf((await data("ticket").find({})).records);
-  const before = read(acme, plugin);
+  const before = read(acme, plugin, undefined);
   assert.deepEqual(await asCode(person, numbers), [1, 2]);
   assert.deepEqual(await asCode(plugin, numbers), [1]);
   assert.deepEqual(await numbers(before), [1]);
-  assert.deepEqual(await numbers(read(birch, plugin)), []);
+  assert.deepEqual(await numbers(read(birch, plugin, undefined)), []);
   assert.equal((await before("ticket").findOne({ title: "a" }))?.id, idOf(1));
   await assert.rejects(before("ticket").exists({ title: "a" }), denied);
   // Those of another company, and those that are hidden from the plugin, do not count.
   await saveIn(birch, [[3, { title: "a", team: "red" }]]);
-  const counts = [read(acme, person), before, read(birch, person)].map((data) => data("ticket").count({ title: "a" }));
+  const counts = [read(acme, person, undefined), before, read(birch, person, undefined)].map((data) =>
+    data("ticket").count({ title: "a" }),
+  );
   assert.deepEqual(await Promise.all(counts), [2, 1, 1]);
-  assert.equal(await read(acme, person)("ticket").exists({ team: "blue" }), true);
+  assert.equal(await read(acme, person, undefined)("ticket").exists({ team: "blue" }), true);
 });
 
 test(`${engine}: each comparison finds and counts what it says`, async (t) => {
@@ -256,4 +260,76 @@ test(`${engine}: each comparison finds and counts what it says`, async (t) => {
     }
     assert.deepEqual([await data("visit").count(), await data("visit").count(all(), certain)], [4, 4]);
   });
+});
+
+test(`${engine}: \`each\` gives every record once in questions of 200, and \`find\` goes on after its mark`, async (t) => {
+  const { database, saveIn, options } = await coding(t, { all: [reads(fields)], red: [reads(["title"], "red")] });
+  const rows = Array.from({ length: 401 }, (_, index) => [
+    index + 1,
+    { title: "same", team: index % 200 === 7 ? "red" : "blue" },
+  ]) as Parameters<typeof saveIn>[1];
+  await saveIn(acme, rows);
+  let questions = 0;
+  const counting: typeof database = {
+    ...database,
+    read: (...given) => {
+      questions += 1;
+      return database.read(...given);
+    },
+  };
+  const { read } = makeRecordStore(counting, options);
+  const kim = { kind: "member", member: ana } as const;
+  const tom = { kind: "member", member: idOf(77) } as const;
+  const tickets = read(acme, [member("all")], kim)("ticket");
+  const numbersFrom = async (records: AsyncIterable<FoundRecord>) => numbersOf(await Array.fromAsync(records));
+  const whole = rows.map(([number]) => number);
+
+  assert.deepEqual(await numbersFrom(tickets.each({ sort: ["createdAt"] })), whole);
+  assert.equal(questions, 3);
+  for await (const { id } of tickets.each({})) {
+    assert.equal(id, idOf(1));
+    break;
+  }
+  assert.equal(questions, 4);
+  assert.deepEqual(await numbersFrom(read(acme, [member("red")], kim)("ticket").each({})), [8, 208]);
+
+  // With `certain`, whoever may not see all of them hears it before the first one.
+  const part = read(acme, [member("red")], kim)("ticket").each({}, certain);
+  await assert.rejects(numbersFrom(part), denied);
+
+  // Page by page, while others add records before and behind the mark.
+  const [seen, question] = [[] as number[], { select: ["title"], sort: ["createdAt"], limit: 150 }];
+  for (let after: string | undefined, page = 1; page === 1 || after !== undefined; page += 1) {
+    const found = await tickets.find({ ...question, ...(after !== undefined && { after }) });
+    assert.equal(found.next !== undefined, found.more);
+    seen.push(...numbersOf(found.records));
+    after = found.next;
+    // The first one is older than all that are there, so it stands before the mark. The others stand behind it.
+    const older = page === 1 && { created_at: stored("datetime", "2026-12-22T10:00:00Z") };
+    await saveIn(acme, [[1000 + page, { title: "new", team: "blue", ...older }]]);
+  }
+  assert.deepEqual(seen, [...whole, 1002]);
+
+  const { next: after = "" } = await tickets.find(question);
+  const refused = { code: "data.page_mark_invalid" };
+  const others = [
+    read(acme, [member("all")], tom),
+    read(birch, [member("all")], kim),
+    read(acme, [system("all")], kim),
+    read(acme, [member("all")], undefined),
+  ];
+  for (const [index, other] of others.entries()) {
+    await assert.rejects(other("ticket").find({ ...question, after }), refused, String(index));
+  }
+  // In a transaction too, and there it is the same mark.
+  const inAction = <T>(work: (data: DataAccess) => Promise<T>) =>
+    database.transaction(acme, (session) => {
+      const head = {
+        ...{ id: idOf(900), now: "2026-12-23T10:00:00.000Z", newId: () => idOf(901), action: "ticket.look" },
+        ...({ cause: "request", caller: "member:1" } as const),
+      };
+      return work(savesOf(options)(session, head).part({ name: "ticket.look", by: kim }, [member("all")]).data);
+    });
+  assert.equal((await inAction((data) => data("ticket").find({ ...question, after }))).records.length, 150);
+  assert.equal((await inAction((data) => numbersFrom(data("ticket").each({})))).length, 404);
 });

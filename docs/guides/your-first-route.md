@@ -146,7 +146,7 @@ The second route belongs to a product that sends invoices. `create` makes an app
 cd ..
 npx fw-dev create invoices --engine=postgres
 cd invoices
-rm schema/ticket.json actions/report.ts migrations/*.json
+rm schema/ticket.json actions/report.ts tests/report.test.ts migrations/*.json
 ```
 
 `create` prints the commands that come next. This page has them too, in the order in which you need them here. With `--engine=mariadb`, all of it works the same.
@@ -303,6 +303,8 @@ This app runs in development. It answers only this computer, and only through th
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 invoices is running at http://localhost:3000, after 0.9 seconds
 ```
+
+**Somebody else clones your app?** Git leaves out `.env` and `.env.tests.json`, because they hold passwords. After `npm install`, `npx fw-dev env create --engine=postgres` writes both for their computer, with passwords of its own, and names each setting that still needs a value. Then the same commands as here start the app, with a new, empty database.
 
 ## 6. Ask as Ana
 
@@ -606,6 +608,44 @@ export const settle = route("POST /invoices/:invoice/settle", {
 - **To go on without the record, ask with `findOne`.** It gives `undefined` if there is none. A `try` around `get` does not help in a route with `writes`: an error of `data` ends the whole change there, also when you catch it.
 - **It has the rights of the route:** those of the caller, or of the role in `runsAs`. So one route can find a record that another one does not.
 - **It only reads, and it locks nothing.** Before you decide something by the record, such as whether it still has to be paid, read it again with `lock: true`, as above. If you only save it, give `{ version: invoice.version }` in place of that: then a change in between is refused with `data.version_conflict`.
+
+## 12. Go through a long list
+
+`find` gives one page, of 200 records at most. For a file or a sum of your own you want all of them, and for a screen you want the next page later. Each has its own way:
+
+`routes/lists.ts`:
+
+```ts
+import { reply, route, text } from "@unpublished/sdk";
+
+export const report = route("GET /reports/invoices.csv", {
+  async handle({ data }) {
+    const lines = ["invoice,status"];
+    for await (const { id, status } of data.invoice.each({ sort: ["createdAt"] })) {
+      lines.push(`${id},${status}`);
+    }
+    return reply(lines.join("\n"), { headers: { "content-type": "text/csv; charset=utf-8" } });
+  },
+});
+
+export const pages = route("GET /invoice-pages", {
+  query: { after: text() },
+  async handle({ query: { after }, data }) {
+    const { records, next } = await data.invoice.find({
+      sort: ["createdAt"],
+      limit: 50,
+      ...(after !== undefined && { after }),
+    });
+    return { records, next };
+  },
+});
+```
+
+- **`each` gives every record that fits,** one after another, however many there are. It asks for 200 at a time, so the whole list is never in memory. `break` ends it, and nothing more is asked.
+- **What others change meanwhile** counts as it is when its turn comes. Without `sort`, or with one whose values do not change, no record comes twice.
+- **In a route with `writes`, a loop can change 500 records at most.** With more, the answer is `data.too_many_records`, and nothing is saved.
+- **A loop that adds to its own list does not end by itself.** Give it an end, such as a condition that `createdAt` is before `now`.
+- **`next` stands in a page as long as there is `more`.** Whoever asked sends it back as `after`, with the same question. It is encrypted, and good for nobody else: anything else gets `data.page_mark_invalid`. It can be longer than a `string` may be, so `after` is a `text`.
 
 ## Clean up
 

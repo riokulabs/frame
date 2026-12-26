@@ -4,6 +4,7 @@ import { CallFailed, missingFrom, namesIn, type Runner, readBy } from "@unpublis
 import {
   type AppServices,
   type EntryProblem,
+  eachOf,
   type Failure,
   type ReadAccess,
   type ReadCollection,
@@ -171,13 +172,14 @@ export interface RequestRecords extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
 
-function recordsOn(app: PreparedApp, { database, clock }: ServedDatabase): () => RequestRecords {
+function recordsOn(app: PreparedApp, { database, clock, markKeys }: ServedDatabase): () => RequestRecords {
   const { model, actions } = app;
   const options = {
     model,
     tables: tablesFor(app, database.engine),
     access: app,
     catalog: actions.catalog,
+    markKeys,
     now: () => clock.now(),
   };
   return perRequest((signal) => {
@@ -409,7 +411,7 @@ async function rightsOf(role: string, { records, request, member, company }: Rol
   const workspaceId = member?.workspaceId ?? company ?? (await companyIn(request));
   const ofRole = [{ kind: "system", roles: [role] }] as const;
   return {
-    data: readingAs(workspaceId, async () => ofRole, records),
+    data: readingAs({ workspaceId, bearers: async () => ofRole, asker: member?.asker }, records),
     async refusalFor(input, values) {
       const names = namesIn({ input }, values as Parameters<typeof namesIn>[1]);
       if (names.length === 0) {
@@ -423,18 +425,29 @@ async function rightsOf(role: string, { records, request, member, company }: Rol
   };
 }
 
+interface ReadingFor {
+  readonly workspaceId: string;
+  readonly bearers: BearersIn;
+  /** Nobody on an open route. */
+  readonly asker: Asker | undefined;
+}
 /** What these may read, in one workspace. */
-export function readingAs(workspaceId: string, bearers: BearersIn, records: RequestRecords): ReadAccess {
+export function readingAs({ workspaceId, bearers, asker }: ReadingFor, records: RequestRecords): ReadAccess {
   const ask = async <T>(name: string, question: (collection: ReadCollection) => Promise<T>): Promise<T> =>
-    reached(question(records.store.read(workspaceId, bearers)(name)));
-  const collectionOf = (name: string): ReadCollection => ({
-    get: (id, options) => ask(name, (collection) => collection.get(id, options)),
-    find: (question, options) => ask(name, (collection) => collection.find(question, options)),
-    findOne: (values, options) => ask(name, (collection) => collection.findOne(values, options)),
-    exists: (values) => ask(name, (collection) => collection.exists(values)),
-    count: (...which) => ask(name, (collection) => collection.count(...which)),
-    sum: (...which) => ask(name, (collection) => collection.sum(...which)),
-  });
+    reached(question(records.store.read(workspaceId, bearers, asker)(name)));
+  const collectionOf = (name: string): ReadCollection => {
+    const find: ReadCollection["find"] = (question, options) =>
+      ask(name, (collection) => collection.find(question, options));
+    return {
+      get: (id, options) => ask(name, (collection) => collection.get(id, options)),
+      find,
+      each: eachOf(find),
+      findOne: (values, options) => ask(name, (collection) => collection.findOne(values, options)),
+      exists: (values) => ask(name, (collection) => collection.exists(values)),
+      count: (...which) => ask(name, (collection) => collection.count(...which)),
+      sum: (...which) => ask(name, (collection) => collection.sum(...which)),
+    };
+  };
   return collectionOf as ReadAccess;
 }
 
@@ -449,7 +462,7 @@ function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRe
     },
     visitor: async () =>
       asker.kind === "member" ? reached(visitorIn(records.database, workspaceId, asker.member)) : undefined,
-    data: readingAs(workspaceId, bearers, records),
+    data: readingAs({ workspaceId, bearers, asker }, records),
     heldTo(plugin) {
       // A record fits only if each of them may see it.
       const ofPlugin = { kind: "system", roles: [`${plugin}.system`] } as const;
@@ -458,7 +471,7 @@ function callerOf({ workspaceId, asker }: RouteMember<Asker>, records: RequestRe
         // Nobody is left if the member was removed or the token stopped meanwhile. The plugin alone would read more than they may.
         return asking.length === 0 ? [] : [...asking, ofPlugin];
       };
-      return readingAs(workspaceId, both, records);
+      return readingAs({ workspaceId, bearers: both, asker }, records);
     },
   };
 }

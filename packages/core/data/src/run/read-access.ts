@@ -1,6 +1,6 @@
 // What a hook reads before the transaction (RFC 24 rule 54).
-import type { Principal } from "@unpublished/access";
-import type { ReadAccess, ReadCollection } from "@unpublished/contracts";
+import type { Asker, Principal } from "@unpublished/access";
+import { eachOf, type ReadAccess, type ReadCollection } from "@unpublished/contracts";
 import type { Database, Session } from "@unpublished/database";
 import { type BearersIn, findingIn } from "../find/find.ts";
 import { collectionIn, get, type savesOf } from "../save/save.ts";
@@ -10,22 +10,37 @@ type Options = Parameters<typeof savesOf>[0] & {
   readonly now?: (() => Date) | undefined;
 };
 type InSession = <T>(work: (session: Session) => Promise<T>) => Promise<T>;
+type Reading = Options &
+  Pick<Parameters<typeof findingIn>[0], "from" | "bearers" | "asker" | "workspaceId" | "inSession">;
 
-/** Each call is one `read` of `database`. Two of them can see two states, unless they share a transaction there. */
+/**
+ * Each call is one `read` of `database`. Two of them can see two states, unless they share a transaction there. The mark
+ * of a page is for `asker` alone.
+ */
 export const readFrom =
   (database: Database, options: Options) =>
-  (workspaceId: string, readers: readonly Principal[] | BearersIn): ReadAccess =>
+  (workspaceId: string, readers: readonly Principal[] | BearersIn, asker: Asker | undefined): ReadAccess =>
   (name) => {
     const { name: from } = collectionIn(options.model, name);
     const inSession: InSession = (work) => database.read(workspaceId, work);
     if (typeof readers !== "function") {
-      return reading(options, from, readers, inSession);
+      return reading({ ...options, workspaceId, asker, from, bearers: readers, inSession });
     }
     const ask = <T>(question: (collection: ReadCollection) => Promise<T>) =>
-      inSession(async (session) => question(reading(options, from, await readers(session), (work) => work(session))));
+      inSession(async (session) =>
+        question(
+          reading({
+            ...{ ...options, workspaceId, asker, from },
+            bearers: await readers(session),
+            inSession: (work) => work(session),
+          }),
+        ),
+      );
+    const find: ReadCollection["find"] = (...given) => ask((collection) => collection.find(...given));
     return {
       get: (...given) => ask((collection) => collection.get(...given)),
-      find: (...given) => ask((collection) => collection.find(...given)),
+      find,
+      each: eachOf(find),
       findOne: (...given) => ask((collection) => collection.findOne(...given)),
       exists: (...given) => ask((collection) => collection.exists(...given)),
       count: (...given) => ask((collection) => collection.count(...given)),
@@ -33,10 +48,11 @@ export const readFrom =
     };
   };
 
-function reading(options: Options, from: string, bearers: readonly Principal[], inSession: InSession): ReadCollection {
-  const collection = collectionIn(options.model, from);
+function reading(options: Reading): ReadCollection {
+  const { model, from, bearers, inSession, now } = options;
+  const collection = collectionIn(model, from);
   return {
-    ...findingIn({ ...options, from, bearers, now: (options.now?.() ?? new Date()).toISOString(), inSession }),
+    ...findingIn({ ...options, now: (now?.() ?? new Date()).toISOString() }),
     get: (id, asked = {}) => inSession((session) => get({ ...options, session }, { collection, bearers, id }, asked)),
   };
 }

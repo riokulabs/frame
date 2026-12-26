@@ -92,7 +92,7 @@ test(`${engine}: rule 53: a record that is named twice has two places, and for n
 
 test(`${engine}: (S) rule 54: a hook reads what each reader may read, and a hidden field throws by its name`, async (t) => {
   const { readFor, counted } = await desk(t);
-  const tickets = readFor(acme, [...worker, ...ofSupport])("ticket");
+  const tickets = readFor(acme, [...worker, ...ofSupport], undefined)("ticket");
   const isDenied = (error: unknown) => error instanceof DataError && error.code === "access.field_denied";
   const isMissing = (error: unknown) => error instanceof DataError && error.code === "data.not_found";
   const record = await tickets.get(open);
@@ -104,7 +104,7 @@ test(`${engine}: (S) rule 54: a hook reads what each reader may read, and a hidd
   for (const id of [hidden, deleted, unknown, theirs]) {
     await assert.rejects(tickets.get(id), isMissing);
   }
-  assert.equal((await readFor(birch, ofSupport)("ticket").get(theirs)).title, "Help");
-  assert.throws(() => readFor(acme, worker)("sys_record"), /There is no such collection/);
-  assert.deepEqual(Object.keys(tickets), ["find", "findOne", "exists", "count", "sum", "get"]);
+  assert.equal((await readFor(birch, ofSupport, undefined)("ticket").get(theirs)).title, "Help");
+  assert.throws(() => readFor(acme, worker, undefined)("sys_record"), /There is no such collection/);
+  assert.deepEqual(Object.keys(tickets), ["find", "each", "findOne", "exists", "count", "sum", "get"]);
 });

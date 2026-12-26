@@ -17,4 +17,4 @@ export { type CreateOutcome, createWorkspace } from "./create.ts";
 export { ListElsewhereError, makeDefaultWorkspace } from "./default-workspace.ts";
 export { type By, isWorkspaceName, makeFinder, UnknownPlacementError, type Workspace, WorkspaceError } from "./find.ts";
 export { type Caller, type Heard, type KnownCallers, knownCallers, type Turn, WaitedTooLong } from "./known-callers.ts";
-export { type AddMember, addMember, MemberError } from "./members.ts";
+export { type AddedOrGiven, type AddMember, addMember, addOrGiveRoles, MemberError } from "./members.ts";
