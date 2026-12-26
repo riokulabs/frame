@@ -54,7 +54,7 @@ export type About =
 /** In a cloned app, only its author knows what a role may do, so nobody gets one by itself. */
 function roleLines(about: About): string {
   if ("role" in about) {
-    return `${signUpRole}=${about.role}\n`;
+    return `# ${signUpRole} has to be one of the roles in access/. Whoever signs up gets it.\n${signUpRole}=${about.role}\n`;
   }
   return about.hasOneCompany
     ? `# The role that whoever signs up gets, one of those in access/. Without it, "${program} member add" lets them in.\n# ${signUpRole}=\n`
