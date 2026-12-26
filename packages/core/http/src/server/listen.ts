@@ -14,6 +14,13 @@ const defaults = {
   maxHeaderSize: 16_384,
 };
 
+/**
+ * So many new connections can wait until the app takes them; the system may allow fewer. Node.js takes one in each turn of its
+ * event loop, so with far too many requests they do wait. With its usual 511 places the system then dropped some of them, and
+ * whoever asked got no answer at all.
+ */
+const mostWaiting = 4_096;
+
 export interface ListenOptions {
   /** The settings `core.host` and `core.port`. */
   readonly host: string;
@@ -62,7 +69,7 @@ function problemOf(host: string, port: number, code: string): ListenProblem {
 /** Gives the code of the system if it cannot listen. */
 async function begin(server: Server, host: string, port: number): Promise<string | undefined> {
   try {
-    server.listen(port, host);
+    server.listen(port, host, mostWaiting);
     await once(server, "listening");
     return undefined;
   } catch (error) {
