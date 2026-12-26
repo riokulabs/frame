@@ -39,6 +39,7 @@ const plain = modelOf({
   visit: [link("pool", "pool", "unlink"), period],
   dinner: [link("pool", "pool", "unlink"), period, count("covers")],
   closing: [link("pool", "pool", "unlink"), period],
+  party: [link("pool", "pool", "unlink"), period, count("chairs"), count("covers")],
   event: [text("name")],
   place: [link("event", "event", "unlink"), seat, text("note")],
   meal: [link("event", "event", "unlink"), seat],
@@ -61,6 +62,10 @@ const takes: Readonly<Record<string, readonly Take[]>> = {
   visit: [take({ ...ofPool, of: app("fld_size") })],
   dinner: [take({ ...ofPool, of: app("fld_tables"), amount: app("fld_covers") })],
   closing: [take(ofPool)],
+  party: [
+    take({ ...ofPool, id: "tak_chairs", of: app("fld_size"), amount: app("fld_chairs") }),
+    take({ ...ofPool, id: "tak_tables", of: app("fld_tables"), amount: app("fld_covers") }),
+  ],
   place: [{ id: "tak_place", ...ofEvent, value: app("fld_seat") }],
   meal: [{ id: "tak_meal", ...ofEvent, value: app("fld_seat") }],
   box: [{ id: "tak_box", ...ofEvent, value: app("fld_side") }],
