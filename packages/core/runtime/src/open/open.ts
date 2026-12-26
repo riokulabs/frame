@@ -15,6 +15,7 @@ import {
   type Database,
   type DatabaseOptions,
   type Engine,
+  storedCollections,
   storedNames,
   type Table,
   tablesOf,
@@ -48,6 +49,8 @@ type PartOptions = Omit<OpenOptions, "database" | "fakes"> &
     readonly tokens?: TokenStore;
     /** What `use` finds. Whoever runs routes too gives them the same. */
     readonly services?: AppServices;
+    /** Without it, a record that was deleted with other fields cannot be restored. */
+    readonly past?: Past;
   };
 /** What runs on a database that is open already. Whoever opened it closes it. */
 export interface AppParts {
@@ -63,6 +66,16 @@ export function tablesFor({ model, history }: PreparedApp, engine: Engine): read
   return outcome.tables;
 }
 
+type Past = Parameters<typeof makeRecordStore>[1]["past"];
+
+/** What restoring needs to know of the fields that a record had when it was deleted. */
+export function pastFor(app: PreparedApp, engine: Engine): Past {
+  const { model, history } = app;
+  const { hidden = [], hiddenFields = [] } = history.finished.at(-1)?.migration ?? {};
+  const collections = storedCollections({ model, hidden, hiddenFields });
+  return { finished: history.finished, tables: tablesFor({ ...app, model: { ...model, collections } }, engine) };
+}
+
 /** So an app that runs has one pool for its actions, its questions and its own rows. */
 export function partsOn(
   database: Database,
@@ -71,8 +84,9 @@ export function partsOn(
   options: PartOptions,
 ): AppParts {
   const { model, actions } = app;
-  const { markKeys = [], now } = options;
-  const data = makeRecordStore(database, { model, tables, access: app, catalog: actions.catalog, now, markKeys });
+  const { markKeys = [], now, past } = options;
+  const places = { model, tables, access: app, catalog: actions.catalog, past };
+  const data = makeRecordStore(database, { ...places, now, markKeys });
   const finder = makeFinder({ model, tables, access: app, markKeys });
   return { runner: runnerOf(app, options, data), data, finder };
 }

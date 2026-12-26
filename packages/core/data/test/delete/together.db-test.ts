@@ -5,7 +5,8 @@ import { DatabaseError } from "@unpublished/database";
 import { DataError } from "../../src/error.ts";
 import { acme, idOf } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
-import { deletingFor, type Given, link, modelOf } from "./support/deleting.ts";
+import { deletingFor, type Given } from "./support/deleting.ts";
+import { link, modelOf } from "./support/models.ts";
 
 const model = modelOf({
   ...{ team: [], ticket: [link("team", "team", "unlink")] },

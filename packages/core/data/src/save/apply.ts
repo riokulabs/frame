@@ -11,7 +11,7 @@ import type { Finals } from "./finals.ts";
 import { type Known, knownIn, loadedOf, recordOf, restrictedFor } from "./known.ts";
 import { checkLinks, loadedWithLinks } from "./links.ts";
 import type { Locks, Place } from "./lock.ts";
-import { isId } from "./places.ts";
+import { isId, type StoredPast } from "./places.ts";
 import {
   afterRule,
   type Creating as Changer,
@@ -71,6 +71,7 @@ export interface Removed {
 }
 export interface Restoring extends Removing {
   readonly known: Known;
+  readonly past?: StoredPast | undefined;
 }
 export interface Restored {
   /** The version of the record that was asked for. */

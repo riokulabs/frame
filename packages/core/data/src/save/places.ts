@@ -1,6 +1,16 @@
 // Where the records of a collection stand (RFC 24 rule 42).
-import type { Table } from "@unpublished/database";
+import type { Migration, Table } from "@unpublished/database";
 import { type AnyCollection, type Collection, checkValue, type Model } from "@unpublished/schema";
+
+/** What the migrations of this release say of what was stored before. */
+export interface StoredPast {
+  /** In their order. */
+  readonly finished: readonly {
+    readonly migration: Pick<Migration, "model" | "hidden" | "hiddenFields" | "changes">;
+  }[];
+  /** Also with the columns of the fields that a disabled plugin left. */
+  readonly tables: readonly Table[];
+}
 
 /** One that a relation or an input can name: those of the app, and `core.member`. */
 export function readableIn(model: Model, name: string): AnyCollection {

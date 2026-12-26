@@ -7,7 +7,8 @@ import { DataError } from "../../src/error.ts";
 import { acme, anaId, idOf, member, system } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 import { actingFor } from "./support/acting.ts";
-import { type Given, link, modelOf, text } from "./support/deleting.ts";
+import type { Given } from "./support/deleting.ts";
+import { link, modelOf, text } from "./support/models.ts";
 
 const model = modelOf(
   {

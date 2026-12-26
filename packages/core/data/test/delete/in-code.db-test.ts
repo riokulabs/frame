@@ -6,7 +6,7 @@ import { DataError } from "../../src/error.ts";
 import { acme, idOf, member } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
 import { actingFor } from "./support/acting.ts";
-import { link, modelOf, text } from "./support/deleting.ts";
+import { link, modelOf, text } from "./support/models.ts";
 
 const model = modelOf({
   ticket: [text("title")],

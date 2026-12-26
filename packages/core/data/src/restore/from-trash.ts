@@ -2,9 +2,10 @@
 import type { Principal } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
-import { type Collection, type Field, nameIn } from "@unpublished/schema";
+import { type Collection, nameIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { hasCondition, isReadable, type NextRecord, type Restoring } from "../save/save.ts";
+import { type KnownFields, knownFields, type ReadValues, valuesIn } from "./other-release.ts";
 
 /** How the rows are written that this release can read. */
 const knownForm = 1;
@@ -68,10 +69,18 @@ export async function treeOf(session: Session, root: Trashed): Promise<readonly 
   return tree;
 }
 
-const keyOf = ({ owner, id }: Pick<Field, "owner" | "id">) => `${owner}.${id}`;
+const keyOf = ({ owner, id }: Pick<Collection, "owner" | "id">) => `${owner}.${id}`;
+
+/** Nothing, if it is written in a way that this release does not know. */
+export const readTrashed = (known: KnownFields, row: Trashed): ReadValues =>
+  row.form > knownForm ? { ofModel: new Map(), ofHidden: [], isKnown: false } : valuesIn(known, row);
 
 /** What the model knows of it, with the values as they stood when the record was deleted. */
-export function lastRecord(collection: Collection, { id, version, values }: Trashed): NextRecord {
+export function lastRecord(
+  { collection }: KnownFields,
+  { id, version, values }: Trashed,
+  { ofModel }: ReadValues,
+): NextRecord {
   const textIn = (name: string) => (typeof values[name] === "string" ? values[name] : null);
   return {
     ...{ collection, id },
@@ -80,7 +89,7 @@ export function lastRecord(collection: Collection, { id, version, values }: Tras
       ...{ updatedAt: textIn("updatedAt"), updatedBy: textIn("updatedBy") },
     },
     filled: collection.fields.map((field) => ({
-      ...{ name: nameIn(collection, field), field, value: values[keyOf(field)] ?? null, isGiven: false },
+      ...{ name: nameIn(collection, field), field, value: ofModel.get(field) ?? null, isGiven: false },
     })),
   };
 }
@@ -90,7 +99,7 @@ export function lastRecord(collection: Collection, { id, version, values }: Tras
  * not for one that this release cannot read.
  */
 export async function shownInTrash(
-  place: Pick<Restoring, "model" | "tables" | "access" | "session">,
+  place: Pick<Restoring, "model" | "tables" | "access" | "session" | "past">,
   { collection, id, now }: { readonly collection: Collection; readonly id: string; readonly now: string },
   bearers: readonly Principal[],
 ): Promise<Trashed | undefined> {
@@ -108,20 +117,18 @@ export async function shownInTrash(
     // Its values cannot be read here, so only a right without a condition counts.
     return rule.never || hasCondition(rule) ? undefined : row;
   }
-  return (await isReadable(place, bearers, lastRecord(collection, row))) ? row : undefined;
+  const known = knownFields(place, collection);
+  return (await isReadable(place, bearers, lastRecord(known, row, readTrashed(known, row)))) ? row : undefined;
 }
 
 /** Only for whoever may restore it: these answers tell that the record exists. */
-export function refuseUnknown({ name, fields }: Collection, { form, values, columns }: Trashed): void {
-  const known = new Set(fields.map(keyOf));
-  const isOther = Object.keys(values).some((key) => key.includes(".") && !known.has(key));
-  // A new field has no value in the trash, and nobody says yet what it gets.
-  if (form > knownForm || columns !== null || isOther || fields.some((field) => !(keyOf(field) in values))) {
-    const message = `This record of ${name} was deleted with other fields than ${name} has here. This release cannot restore it.`;
+export function refuseUnknown({ name }: Collection, { ofModel, isKnown: isWhole }: ReadValues): void {
+  if (!isWhole) {
+    const message = `This record of ${name} has values that only a newer release knows. A server of that release can restore it.`;
     throw new DataError("migration.release_too_old", message);
   }
-  const isKnown = fields.every(
-    (field) => field.type !== "state" || field.states.some(({ id }) => id === values[keyOf(field)]),
+  const isKnown = [...ofModel].every(
+    ([field, value]) => field.type !== "state" || field.states.some(({ id }) => id === value),
   );
   if (!isKnown) {
     const message = `This record of ${name} is in a state that only a newer release knows.`;
@@ -129,11 +136,15 @@ export function refuseUnknown({ name, fields }: Collection, { form, values, colu
   }
 }
 
+export const collectionIfHere = ({ model }: Pick<Restoring, "model">, row: Trashed): Collection | undefined =>
+  model.collections.find((one) => keyOf(one) === row.collection);
+
 /** The collection by its owner and ID. A plugin that was taken out took its collections along. */
-export function collectionOf({ model }: Pick<Restoring, "model">, row: Trashed): Collection {
-  const found = model.collections.find((one) => keyOf(one) === row.collection);
+export function collectionOf(place: Pick<Restoring, "model">, row: Trashed): Collection {
+  const found = collectionIfHere(place, row);
   if (found === undefined) {
-    const message = "A record that was deleted with this one is of a collection that this release does not have.";
+    const message =
+      "A record that was deleted with this one is of a collection that is not here: it was removed, or its plugin is not enabled.";
     throw new DataError("migration.release_too_old", message);
   }
   return found;
