@@ -16,3 +16,4 @@ export {
   takeMessage,
   type WhyNotSigned,
 } from "./receive-message.ts";
+export { signedHeaders } from "./sign-message.ts";
