@@ -20,7 +20,7 @@ const schema = `{
 }
 `;
 
-/** The role that the printed commands give. */
+/** On the computer of the developer, whoever signs up gets it. */
 export const exampleRole = "agent";
 const access = `import { allow, defineRole } from "@unpublished/sdk";
 

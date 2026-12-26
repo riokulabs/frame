@@ -1,6 +1,7 @@
 // The two files with the passwords of an app, for one computer alone (RFC 26 rules 45, 46 and 53). Each clone needs its own.
 import { randomBytes, randomInt } from "node:crypto";
 import type { NeededVariable } from "@unpublished/kernel";
+import { program } from "../../program.ts";
 import { accounts, type Engine } from "./database.ts";
 
 export interface NewFile {
@@ -37,8 +38,31 @@ function stillNeeded(needed: readonly NeededVariable[]): string {
   )}`;
 }
 
-/** `name` is what `plainName` leaves of the folder. `needed` are the variables that still have no value. */
-export function environmentFiles(engine: Engine, name: string, needed: readonly NeededVariable[] = []): NewFile[] {
+/** The setting with the role of whoever signs up. It stands in `.env` alone: `app.config.json` goes to production. */
+export const signUpRole = "APP__CORE__SIGN_UP_ROLE";
+
+/** What this app is: a new one with the role of its example, or one that somebody cloned. */
+export type About =
+  | { readonly role: string }
+  | {
+      /** The variables that still have no value. */
+      readonly needed: readonly NeededVariable[];
+      /** With many companies, nobody gets a role by signing up, and the app does not start with one. */
+      readonly hasOneCompany: boolean;
+    };
+
+/** In a cloned app, only its author knows what a role may do, so nobody gets one by itself. */
+function roleLines(about: About): string {
+  if ("role" in about) {
+    return `${signUpRole}=${about.role}\n`;
+  }
+  return about.hasOneCompany
+    ? `# The role that whoever signs up gets, one of those in access/. Without it, "${program} member add" lets them in.\n# ${signUpRole}=\n`
+    : "";
+}
+
+/** `name` is what `plainName` leaves of the folder. */
+export function environmentFiles(engine: Engine, name: string, about: About): NewFile[] {
   // Below those that a system gives away by itself, and mostly free: 5432 often belongs to another database.
   const port = randomInt(20_000, 30_000);
   const database = databaseName(name);
@@ -49,7 +73,7 @@ export function environmentFiles(engine: Engine, name: string, needed: readonly 
   const settings = `# For this computer alone. It holds passwords, so git ignores it.
 APP__CORE__ENVIRONMENT=development
 APP__CORE__SIGN_UP=true
-APP__CORE__APP_KEY=env:APP_KEY
+${roleLines(about)}APP__CORE__APP_KEY=env:APP_KEY
 APP__CORE__DATABASE_ENGINE=${engine}
 APP__CORE__DATABASE_HOST=127.0.0.1
 APP__CORE__DATABASE_PORT=${port}
@@ -68,7 +92,7 @@ DATABASE_ADMIN_PASSWORD=${password()}
 # For "npm test". These two and the port stand in .env.tests.json too, so change them in both.
 DATABASE_TESTS_NAME=${ofTests.database}
 DATABASE_TESTS_PASSWORD=${ofTests.password}
-${stillNeeded(needed)}`;
+${"needed" in about ? stillNeeded(about.needed) : ""}`;
   return [
     { path: ".env", text: settings, mode: 0o600 },
     { path: ".env.tests.json", text: json([ofTests]), mode: 0o600 },

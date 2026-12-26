@@ -12,6 +12,7 @@ import { type TestContext, test } from "node:test";
 import { freePort } from "./shared/free-port.ts";
 import { runIn } from "./support/guide.ts";
 import { engine, install, packages, rightsOfApp, startDatabase, ticketsForTests } from "./support/new-app.ts";
+import { visitor } from "./support/started-desk.ts";
 
 /** The end of its input is Ctrl+C for the app. So nothing here sends a signal. */
 const listener = `if (/fw-dev$/.test(process.argv[1])) process.stdin.resume().once("end", () => process.emit("SIGINT"));`;
@@ -154,8 +155,21 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
       assert.match(await rightsOfApp("helpdesk_dev"), none, "the account of the app has no right of its own");
     }
   }
-  const { id } = JSON.parse(outputs.at(-2) ?? "");
+  const { id } = JSON.parse(outputs.at(-3) ?? "");
   assert.match(id, /^[0-9a-f-]{36}$/u, outputs.join("\n"));
+  assert.match(outputs.at(-2) ?? "", /Now they also have: "owner"/u);
+  assert.match(await newcomer.does(commands.at(-2) ?? ""), /Nothing has changed/u);
+
+  // The next one who signs up may work with tickets too, and is no owner.
+  const { running = assert.fail() } = newcomer;
+  const url = `http://localhost:${newcomer.port}`;
+  const ben = await visitor(url, await running.shown(/(http:\/\/localhost:\d+\/\.try\/\S+)/u));
+  await ben.ask("/.auth/sign-up", { address: "ben@example.com" });
+  const link = await running.shown(/ben@example\.com[\s\S]*?Your code: (\S+)/u);
+  assert.equal((await ben.ask("/.auth/finish", { link, password: "the password of Ben" })).status, 200);
+  const ofBen = await ben.ask("/api/v1/tickets", { subject: "The light is out" }, { Origin: url });
+  assert.equal(ofBen.status, 201);
+  assert.equal((await ben.ask("/api/v1/core/members")).status, 403);
   // Nobody can install a package by a name of this repository, or a stranger could take that name.
   const written = globSync("**/*.{json,ts,yaml,md}", {
     cwd: newcomer.app,
@@ -222,13 +236,13 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   assert.deepEqual(JSON.parse(await newcomer.inApp(`curl ${cookies} "$APP/price"`)), { hour: "90.00" });
   const { records } = JSON.parse(await newcomer.inApp(`curl ${cookies} "$APP/api/v1/tickets"`));
   assert.deepEqual(
-    records.map((record: Record<string, unknown>) => [
-      record["id"],
-      record["subject"],
-      record["priority"],
-      record["note"],
-    ]),
-    [[id, "The door does not close", "normal", null]],
+    records
+      .map((record: Record<string, unknown>) => [record["id"], record["subject"], record["priority"], record["note"]])
+      .toSorted(), // An ID begins with its moment.
+    [
+      [id, "The door does not close", "normal", null],
+      [ofBen.json.id, "The light is out", "normal", null],
+    ],
   );
   await newcomer.running?.stop();
 
@@ -248,6 +262,7 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   const [first, second] = [await valuesOf(newcomer.app), await valuesOf(clone.app)];
   assert.equal(new Set([...first, ...second]).size, 12, "every key, password and project is another one");
   assert.ok(!second.some((value) => said.includes(value)));
+  assert.match(said, /Name a role for them in APP__CORE__SIGN_UP_ROLE/u);
   // The two would have a server each. Here there is one for both, and its accounts have the same names.
   await newcomer.database?.remove();
   for (const step of ["docker compose up --detach --wait", `${call} migrate expand`, start]) {
