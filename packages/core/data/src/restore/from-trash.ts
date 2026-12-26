@@ -136,9 +136,12 @@ export function refuseUnknown({ name }: Collection, { ofModel, isKnown: isWhole 
   }
 }
 
+export const collectionIfHere = ({ model }: Pick<Restoring, "model">, row: Trashed): Collection | undefined =>
+  model.collections.find((one) => keyOf(one) === row.collection);
+
 /** The collection by its owner and ID. A plugin that was taken out took its collections along. */
-export function collectionOf({ model }: Pick<Restoring, "model">, row: Trashed): Collection {
-  const found = model.collections.find((one) => keyOf(one) === row.collection);
+export function collectionOf(place: Pick<Restoring, "model">, row: Trashed): Collection {
+  const found = collectionIfHere(place, row);
   if (found === undefined) {
     const message =
       "A record that was deleted with this one is of a collection that is not here: it was removed, or its plugin is not enabled.";

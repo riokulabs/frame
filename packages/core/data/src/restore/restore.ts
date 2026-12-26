@@ -16,7 +16,15 @@ import {
   rightBy,
   tableIn,
 } from "../save/save.ts";
-import { collectionOf, lastRecord, readTrashed, refuseUnknown, shownInTrash, treeOf } from "./from-trash.ts";
+import {
+  collectionIfHere,
+  collectionOf,
+  lastRecord,
+  readTrashed,
+  refuseUnknown,
+  shownInTrash,
+  treeOf,
+} from "./from-trash.ts";
 import { linkAgain } from "./link-again.ts";
 import { completed, type KnownFields, knownFields } from "./other-release.ts";
 import { checkChanged, clearTrash, fitted, writeBack } from "./write-back.ts";
@@ -50,18 +58,15 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
   }
   checkReach(restoring, about, "restore");
   const tree = await treeOf(session, row);
+  // Before anything is told of what went along, also that this release cannot read it.
+  const along = tree.filter((one) => one.id !== id).flatMap((one) => collectionIfHere(restoring, one) ?? []);
+  checkReach(restoring, about, "restore", along);
   const records = tree.map((one) => {
     const fields = known(one.id === id ? collection : collectionOf(restoring, one));
     const values = readTrashed(fields, one);
     refuseUnknown(fields.collection, values);
     return { row: one, fields, values, record: lastRecord(fields, one, values) };
   });
-  checkReach(
-    restoring,
-    about,
-    "restore",
-    records.flatMap(({ row: one, fields }) => (one.id === id ? [] : [fields.collection])),
-  );
   await session.lock(
     "sys_record",
     tree.map((one) => one.id),

@@ -176,6 +176,19 @@ test(`${engine}: (S) S-049.3: what comes along is asked for by what lies in the 
     assert.deepEqual(await refusal(now.restore([member(who)], "project", first)), ["access.denied", message]);
     assert.deepEqual(await rows(acme), deleted);
   }
+  // A task that only a newer release can read: whoever may restore no tasks hears nothing of it.
+  const setForm = (form: number) =>
+    others.transaction(acme, ({ build, run }) =>
+      run(build.updateTable("sys_trash").set({ form }).where("workspace_id", "=", acme).where("record", "=", second)),
+    );
+  await setForm(2);
+  const [code, message] = await refusal(now.restore([member("restorer")], "project", first));
+  assert.deepEqual(
+    [code, message],
+    ["access.denied", "This can restore records of task too, and you may not restore these."],
+  );
+  assert.equal((await refusal(now.restore([member("lead")], "project", first)))[0], "migration.release_too_old");
+  await setForm(1);
   assert.equal(await now.restore([member("lead")], "project", first), 3);
   const { task = [], note = [] } = await rows(acme);
   assert.deepEqual(
