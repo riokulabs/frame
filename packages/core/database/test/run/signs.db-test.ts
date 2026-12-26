@@ -266,9 +266,12 @@ for (const engine of engines) {
     assert.deepEqual(told, [1_000_003]);
     await others(2_000_000);
     await until(() => told.length > 1, "the second warning");
-    // A process that is silent does not count. After that, the same number is news again.
-    await askServer(direct, `UPDATE sys_process SET seen_at = '${long}' WHERE id = '${idOf(9)}'`);
+    // A process that is silent does not count, while its row is still there. After that, the same number is news again.
+    const ago =
+      engine === "postgres" ? "clock_timestamp() - interval '2 minutes'" : "UTC_TIMESTAMP(3) - INTERVAL 2 MINUTE";
+    await askServer(direct, `UPDATE sys_process SET seen_at = ${ago} WHERE id = '${idOf(9)}'`);
     await wholeSign();
+    assert.equal((await askServer(direct, `SELECT id FROM sys_process WHERE id = '${idOf(9)}'`)).length, 1);
     await others(1_000_000);
     await until(() => told.length > 2, "the third warning");
     assert.deepEqual(told, [1_000_003, 2_000_003, 1_000_003]);
