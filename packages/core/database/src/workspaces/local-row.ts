@@ -12,15 +12,18 @@ const add = {
 };
 
 /**
- * `database` is that of the records. A row that is there stays as it is, so this may be repeated. With `times`, the company has
- * its work at fixed times from the same moment on.
+ * `database` is that of the records. A row that is there stays as it is, so this may be repeated. The company has its work at
+ * fixed times from the same moment on, whose text `times` reads. `now` is only for the test of an app.
  */
-export async function addLocalRow(database: Database, workspaceId: string, times?: ScheduleTimes): Promise<void> {
+export async function addLocalRow(
+  database: Database,
+  workspaceId: string,
+  times: ScheduleTimes,
+  now?: () => Date,
+): Promise<void> {
   const { engine } = database;
   await inTransaction(engine, poolOf(database), "transaction", async (query, work) => {
     await work(() => query(add[engine], [workspaceId]));
-    if (times !== undefined) {
-      await addRowsOf(tableOf(engine, query, work), workspaceId, times);
-    }
+    await addRowsOf(tableOf(engine, query, work, now), workspaceId, times);
   });
 }

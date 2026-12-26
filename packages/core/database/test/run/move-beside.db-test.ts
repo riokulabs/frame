@@ -11,6 +11,7 @@ import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { letLeaseEnd, outcomeOf } from "../support/history.ts";
 import { accountsOf, appWithOne, at, codeOf, homeOf, nothing, rowsOf, waits } from "../support/moving.ts";
 import { proxyTo } from "../support/proxy.ts";
+import { times } from "../support/schedules.ts";
 import { acme, idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
@@ -57,7 +58,7 @@ for (const engine of engines) {
       /INSERT INTO sys_directory \(/,
       async (from) => {
         const directory = await openDirectory({ ...from, max: 1 });
-        return directory.addOnly({ id: acme, name: "default" }).finally(directory.close);
+        return directory.addOnly({ id: acme, name: "default" }, times).finally(directory.close);
       },
       [],
     );

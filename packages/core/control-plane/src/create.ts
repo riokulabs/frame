@@ -1,6 +1,12 @@
 // Makes a company in an app that serves many.
 import { randomUUIDv7 } from "node:crypto";
-import { addLocalRow, type Database, type Directory, type DirectoryRow } from "@unpublished/database";
+import {
+  addLocalRow,
+  type Database,
+  type Directory,
+  type DirectoryRow,
+  type ScheduleTimes,
+} from "@unpublished/database";
 import { isWorkspaceName, UnknownPlacementError, type Workspace } from "./find.ts";
 
 type Refusal = "workspace.invalid_name" | "workspace.exists" | "workspace.unavailable";
@@ -12,12 +18,14 @@ const refused = (code: Refusal, message: string): CreateOutcome => ({ ok: false,
 
 /**
  * Each step can be repeated: after a stop, the same name goes on with the row and the ID that are there. Until the last
- * step, nobody can open the company. `records` is the database with the records of all companies.
+ * step, nobody can open the company. `records` is the database with the records of all companies. `times` reads those of the
+ * work at fixed times, which the company has from the same moment on.
  */
 export async function createWorkspace(
   directory: Pick<Directory, "find" | "add" | "activate">,
   records: Database,
   name: string,
+  times: ScheduleTimes,
 ): Promise<CreateOutcome> {
   if (!isWorkspaceName(name)) {
     return refused(
@@ -38,7 +46,7 @@ export async function createWorkspace(
   if (row.state !== "provisioning") {
     return refused("workspace.exists", `There is a workspace "${name}" already.`);
   }
-  await addLocalRow(records, row.id);
+  await addLocalRow(records, row.id, times);
   await directory.activate(row.id);
   return { ok: true, workspace: { id: row.id, name, isolated: false, state: "active" } };
 }

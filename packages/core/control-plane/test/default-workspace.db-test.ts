@@ -8,6 +8,7 @@ import { type Directory, makeTestDatabase, openDirectory } from "@unpublished/da
 import { ListElsewhereError, makeDefaultWorkspace } from "../src/default-workspace.ts";
 import { makeFinder } from "../src/find.ts";
 import { engine, openDesk } from "./support/database.ts";
+import { noTimes } from "./support/no-schedules.ts";
 
 const version7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const acme = "019b0000-0000-7000-8000-0000000000aa";
@@ -35,18 +36,18 @@ const onlyReads = ({ find }: Directory) => ({ find, addOnly: () => assert.fail("
 
 test(`${engine}: rule 6: the first start makes the workspace with its local row, and the next ones write nothing`, async (t) => {
   const { directory, localRows } = await open(t);
-  const id = await makeDefaultWorkspace(directory, "one");
+  const id = await makeDefaultWorkspace(directory, "one", noTimes);
   assert.match(String(id), version7);
   const list = [{ id, name: "default", state: "active", epoch: 1 }];
   const local = [{ workspace_id: id, state: "active", epoch: 1, home: null }];
   assert.deepEqual([await directory.list(), await localRows(String(id))], [list, local]);
-  assert.equal(await makeDefaultWorkspace(onlyReads(directory), "one"), id);
+  assert.equal(await makeDefaultWorkspace(onlyReads(directory), "one", noTimes), id);
   assert.deepEqual([await directory.list(), await localRows(String(id))], [list, local]);
 });
 
 test(`${engine}: rule 7: a request that names no workspace finds this one`, async (t) => {
   const { directory } = await open(t);
-  const id = await makeDefaultWorkspace(directory, "one");
+  const id = await makeDefaultWorkspace(directory, "one", noTimes);
   const { find, placeOf } = makeFinder({ directory, workspaces: "one", now: () => 0 });
   assert.deepEqual(await find("only"), { id, name: "default", isolated: false, state: "active" });
   assert.deepEqual(await placeOf(String(id), false), { epoch: 1 });
@@ -54,7 +55,7 @@ test(`${engine}: rule 7: a request that names no workspace finds this one`, asyn
 
 test(`${engine}: (S) an app whose workspace lies on a server that this release does not know does not start, and writes nothing`, async (t) => {
   const { directory } = await open(t);
-  await makeDefaultWorkspace(directory, "one");
+  await makeDefaultWorkspace(directory, "one", noTimes);
   const moved: Pick<Directory, "find" | "addOnly"> = {
     ...onlyReads(directory),
     async find(by) {
@@ -62,14 +63,14 @@ test(`${engine}: (S) an app whose workspace lies on a server that this release d
       return row && { ...row, placement: "eu-2" };
     },
   };
-  await assert.rejects(makeDefaultWorkspace(moved, "one"), { code: "workspace.unavailable" });
+  await assert.rejects(makeDefaultWorkspace(moved, "one", noTimes), { code: "workspace.unavailable" });
   const { find } = makeFinder({ directory: { ...directory, ...moved }, workspaces: "one", now: () => 0 });
   await assert.rejects(find("only"), { code: "workspace.unavailable" });
 });
 
 test(`${engine}: rule 8: with many workspaces, a start makes none`, async (t) => {
   const { directory } = await open(t);
-  assert.equal(await makeDefaultWorkspace(directory, "many"), undefined);
+  assert.equal(await makeDefaultWorkspace(directory, "many", noTimes), undefined);
   assert.deepEqual(await directory.list(), []);
 });
 
@@ -79,7 +80,7 @@ test(`${engine}: rule 10: an app that had many workspaces before gets no second 
     run(build.insertInto("sys_workspace").values({ workspace_id: acme, state: "active", epoch: 1 })),
   );
   for (const _start of [1, 2]) {
-    await assert.rejects(makeDefaultWorkspace(directory, "one"), (error) => {
+    await assert.rejects(makeDefaultWorkspace(directory, "one", noTimes), (error) => {
       assert.ok(error instanceof ListElsewhereError);
       assert.equal(error.code, "workspace.list_elsewhere");
       return true;
@@ -93,13 +94,13 @@ test(`${engine}: rule 6: while the server is away, a start fails and makes no se
   const { directory, opened } = await open(t);
   const gone = await opened();
   await gone.close();
-  await assert.rejects(makeDefaultWorkspace(gone, "one"), { code: "database.unavailable" });
+  await assert.rejects(makeDefaultWorkspace(gone, "one", noTimes), { code: "database.unavailable" });
   // It goes away between the look and the writing.
   const going = { find: directory.find, addOnly: gone.addOnly };
-  await assert.rejects(makeDefaultWorkspace(going, "one"), { code: "database.unavailable" });
+  await assert.rejects(makeDefaultWorkspace(going, "one", noTimes), { code: "database.unavailable" });
   assert.deepEqual(await directory.list(), []);
-  const id = await makeDefaultWorkspace(directory, "one");
-  await assert.rejects(makeDefaultWorkspace(gone, "one"), { code: "database.unavailable" });
+  const id = await makeDefaultWorkspace(directory, "one", noTimes);
+  await assert.rejects(makeDefaultWorkspace(gone, "one", noTimes), { code: "database.unavailable" });
   assert.deepEqual(
     (await directory.list()).map((row) => row.id),
     [id],
@@ -108,7 +109,8 @@ test(`${engine}: rule 6: while the server is away, a start fails and makes no se
 
 test(`${engine}: rule 6: ten processes that start at once make one workspace, and all have its ID`, async (t) => {
   const { options, tables } = await openDesk(t);
-  const own = tables.filter(({ name }) => ["sys_directory", "sys_directory_home", "sys_workspace"].includes(name));
+  const needed = ["sys_directory", "sys_directory_home", "sys_workspace", "sys_schedule", "sys_plan", "sys_plan_now"];
+  const own = tables.filter(({ name }) => needed.includes(name));
   const file = fileURLToPath(new URL("support/starting-app.ts", import.meta.url));
   const processes = Array.from({ length: 10 }, () => fork(file));
   t.after(() => {

@@ -17,6 +17,7 @@ import {
   type NightlyWork,
   type NightProblem,
   openDirectory,
+  type Plan,
   type ProcessAbout,
   type RenamedControl,
   type SignsOfLife,
@@ -25,6 +26,7 @@ import {
   tokenKeysOf,
   withdraw,
 } from "@unpublished/database";
+import { scheduleTimes } from "@unpublished/jobs";
 import type { AppDatabase } from "../prepare/prepare.ts";
 import { type Companies, companiesOn, onlyCompany } from "./companies.ts";
 import { databasesOf } from "./databases.ts";
@@ -45,6 +47,7 @@ export interface OpenedDatabase extends AppKeys, Companies {
    * company it is the same as `database`. Nobody waits for one of the two while they hold a connection to the other.
    */
   readonly control: Database;
+  readonly ownPlan?: { readonly plan: Plan; readonly signs: Pick<SignsOfLife, "steadyMs"> };
   /** Under which it is known that this process uses the release. */
   readonly processId: string;
   /** They say so again and again, until the database is closed. */
@@ -66,6 +69,8 @@ export interface ServedDatabase
   readonly clock: AppClock;
   readonly control?: Database;
   readonly accountKeys?: AppKeys["accountKeys"];
+  /** Of the work at fixed times, with the signs that say it. Absent if this process runs no jobs. */
+  readonly ownPlan?: OpenedDatabase["ownPlan"];
 }
 export type Opened =
   | { readonly ok: true; readonly open: OpenedDatabase }
@@ -87,7 +92,8 @@ export interface Attempts {
 
 /** What the app says of itself, and what it wants to hear. */
 export interface OpenWatch {
-  readonly about?: ProcessAbout;
+  readonly about?: Omit<ProcessAbout, "plan">;
+  readonly plan?: Plan;
   readonly onSignFailure?: (code: string) => void;
   readonly onNightProblem?: (problem: NightProblem) => void;
   readonly onSlowClock?: (tookMs: number) => void;
@@ -104,7 +110,8 @@ export function attemptsToOpen(
   history: History,
   keys: AppKeys,
   {
-    about,
+    about: whatItIs,
+    plan,
     onSignFailure = () => {},
     onNightProblem = () => {},
     onSlowClock = () => {},
@@ -115,6 +122,7 @@ export function attemptsToOpen(
   }: OpenWatch = {},
 ): Attempts {
   const processId = randomUUID();
+  const about: ProcessAbout | undefined = whatItIs && { ...whatItIs, ...(plan && { plan: plan.id }) };
   const { ofRecords, ofControl, open, begun } = databasesOf(options);
   let announcing: Promise<void> | undefined;
   let clock: DatabaseClock | undefined;
@@ -153,7 +161,7 @@ export function attemptsToOpen(
         const companies = await (other === undefined ? makeWorkspace(ofRecords).then(onlyCompany) : companiesOn(other));
         nightly ??= startNightlyWork(database, onNightProblem);
         const own = { database, control, processId, clock, signs, nightly, tokens, tokenKeys };
-        return { ok: true, open: { ...own, ...keys, ...companies } };
+        return { ok: true, open: { ...own, ...keys, ...companies, ...(plan && { ownPlan: { plan, signs } }) } };
       } catch (error) {
         return { ok: false, problem: problemOf(error, ofControl !== undefined) };
       }
@@ -187,7 +195,7 @@ const stopBeside = ({ signs, nightly }: OpenedDatabase) => Promise.all([signs.st
 async function makeWorkspace(options: Omit<AppDatabase, "controlName">): Promise<string> {
   const directory = await openDirectory({ ...options, max: 1 });
   try {
-    const id = await makeDefaultWorkspace(directory, "one");
+    const id = await makeDefaultWorkspace(directory, "one", scheduleTimes);
     if (id === undefined) {
       throw new TypeError("An app with one workspace has none.");
     }

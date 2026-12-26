@@ -29,6 +29,8 @@ export interface EnqueuedJob {
   /** `app`, or the key of a plugin, whose jobs run with its own role. Absent: the app. */
   readonly owner?: string;
   readonly runsAs?: string;
+  /** Only for work at fixed times, which nobody else starts. */
+  readonly schedule?: object;
 }
 
 /** Whether it runs with a role of its own, and not for whoever caused it. */
@@ -271,6 +273,10 @@ function knownFor(by: Author, findJob: FindJob, definition: unknown): KnownJob {
   if (owner !== by.owner) {
     const text = `${by.name} enqueues ${safeText(name)}, a job of ${safeText(owner)}. Only the code of ${safeText(owner)} may do that.`;
     throw new NotEnqueued("action.write_not_allowed", text);
+  }
+  if (known.schedule !== undefined) {
+    const text = `${by.name} calls later with ${safeText(name)}, which starts by itself at its times. Put its work into a job, and start that one from both.`;
+    throw new NotEnqueued("job.unknown", text);
   }
   return known;
 }

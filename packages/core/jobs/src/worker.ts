@@ -1,7 +1,7 @@
 // Runs the jobs of an app in this process, a few at once, and says in the database how each one ended. If the process dies,
 // another one takes its jobs back after 60 seconds.
 import { JobLost } from "@unpublished/actions";
-import type { JobStore, TakenJob } from "@unpublished/database";
+import type { JobStore, MadeRuns, TakenJob } from "@unpublished/database";
 import { Bell } from "./bell.ts";
 import type { KnownJob } from "./catalog.ts";
 import { canSaveAgain, endBeforeCode, endWith, nextTryAfter, type SaveEnd, type TryEnd, timeLeft } from "./try-end.ts";
@@ -30,11 +30,28 @@ export interface EndedTry {
   readonly milliseconds: number;
 }
 
+/** What a worker does for the work at fixed times of its app. Each function asks the database. */
+export interface ScheduleWork {
+  /** Whether this release has any. */
+  readonly hasAny: boolean;
+  /**
+   * Takes over if this release is the newest that is left. An app without any work at fixed times does this too, or that of the
+   * release before would go on.
+   */
+  decide(signal: AbortSignal): Promise<void>;
+  /** Makes a run of what is due now. */
+  makeRuns(): Promise<MadeRuns>;
+  /** The rows that are over are gone now, at most 1,000. Call it again until it gives fewer. */
+  removeOld(): Promise<number>;
+}
+
 export interface WorkerOptions {
   readonly store: JobStore;
   /** How many jobs run at once. With 0, this process runs none. */
   readonly places: number;
   readonly jobs: ReadonlyMap<string, Pick<KnownJob, "until">>;
+  /** Absent: nobody makes the runs of work at fixed times here. */
+  readonly schedules?: ScheduleWork;
   /**
    * Runs a job. It asks the database once for whom, and calls `begins` right before the code of the job: only from then on is it
    * a try. `signal` is aborted when nobody waits for it any more. It gives what has to be saved together with the end of the job,
@@ -65,6 +82,8 @@ const [wakeEveryMs, noteEveryMs] = [15_000, 600_000];
 const [removeEveryMs, mostRemoved] = [60_000, 1_000];
 const [writeEveryMs, mostWrites] = [1_000, 60]; // After that another process has the job.
 const mostInOneStep = 500;
+/** As often as a process gives its sign of life. */
+const decideEveryMs = 15_000;
 
 /** `failed`: after an error that nobody caught. `now`: what a second stop asks for. */
 export type StopHow = "asked" | "failed" | "now";
@@ -100,6 +119,7 @@ export class Worker {
   #hasTime = true;
   readonly #isOver = Promise.withResolvers<void>();
   #isInTrouble = false;
+  readonly #stopped = new AbortController();
 
   constructor(options: WorkerOptions) {
     this.#options = options;
@@ -107,7 +127,18 @@ export class Worker {
   }
 
   start(): void {
-    if (this.#options.places > 0 && !this.#isStopping) {
+    const { places, jobs, schedules } = this.#options;
+    if (places === 0 || this.#isStopping) {
+      return;
+    }
+    if (schedules !== undefined) {
+      this.#follow(this.#every(decideEveryMs, () => schedules.decide(this.#stopped.signal)));
+      if (schedules.hasAny) {
+        this.#follow(this.#every(dueEveryMs, () => this.#makeRuns(schedules)));
+      }
+    }
+    // Without a job there is nothing to run, so such an app does not ask for any.
+    if (jobs.size > 0) {
       this.#follow(this.#takeTurns());
       this.#follow(this.#every(dueEveryMs, () => this.#lookAtTimes()));
       this.#follow(this.#every(wakeEveryMs, () => this.#wakeParked()));
@@ -124,6 +155,16 @@ export class Worker {
     }
   }
 
+  async #makeRuns(schedules: ScheduleWork): Promise<void> {
+    for (let isMore = true; isMore && !this.#isStopping; ) {
+      const found = await schedules.makeRuns();
+      isMore = found.isMore;
+      if (found.made > 0) {
+        this.look();
+      }
+    }
+  }
+
   /** This process has just saved a job that is due at once. */
   look(): void {
     this.#placeOrJob.ring();
@@ -135,6 +176,7 @@ export class Worker {
    */
   async stop(how: StopHow = "asked"): Promise<void> {
     this.#isStopping = true;
+    this.#stopped.abort();
     this.#hasFailed ||= how === "failed";
     this.#placeOrJob.ring();
     for (const bell of this.#others) {
@@ -277,8 +319,9 @@ export class Worker {
   }
 
   async #removeOld(): Promise<void> {
-    const { store } = this.#options;
-    for (const remove of [() => store.removeFailed(), () => store.removeCounts()]) {
+    const { store, schedules } = this.#options;
+    const ofSchedules = schedules === undefined ? [] : [() => schedules.removeOld()];
+    for (const remove of [() => store.removeFailed(), () => store.removeCounts(), ...ofSchedules]) {
       while (!this.#isStopping && (await remove()) >= mostRemoved) {
         // There may be more.
       }

@@ -5,6 +5,7 @@ import { type TestContext, test } from "node:test";
 import { addMember, createWorkspace, knownCallers } from "@unpublished/control-plane";
 import { roleStore } from "@unpublished/data";
 import { accountsOf, expand, makeTestDatabase, openDirectory } from "@unpublished/database";
+import { scheduleTimes } from "@unpublished/jobs";
 import { partsOn, tablesFor } from "../../src/open/open.ts";
 import { type PreparedApp, prepareApp } from "../../src/prepare/prepare.ts";
 import { signingInOf } from "../../src/run/accounts.ts";
@@ -66,7 +67,7 @@ async function openedWithMany(t: TestContext, connections: number) {
   const many = { APP__CORE__WORKSPACES: "many", APP__CORE__CONTROL_DATABASE_NAME: name };
   const { app, open, ...way } = await openedFor(t, connections, many);
   const directory = await openDirectory({ ...setup, name, max: 1 });
-  const made = await createWorkspace(directory, open.database, "acme").finally(directory.close);
+  const made = await createWorkspace(directory, open.database, "acme", scheduleTimes).finally(directory.close);
   assert.ok(made.ok, JSON.stringify(made));
   const company = made.workspace.id;
   const member = await addMember(open.database, company, { roles: ["agent"], known: ["agent"] });

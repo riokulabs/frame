@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { makeDefaultWorkspace } from "@unpublished/control-plane";
 import { accountsOf, openDatabase, openDirectory } from "@unpublished/database";
+import { scheduleTimes } from "@unpublished/runtime";
 import { addressOf, appAfter, setup } from "./database-app.ts";
 import { runBeside } from "./program.ts";
 
@@ -25,7 +26,7 @@ export async function openWithPeople(t: TestContext) {
   writeFileSync(join(app, "access/roles.ts"), roles);
   const directory = await openDirectory({ ...setup, name, max: 1 });
   t.after(directory.close);
-  const workspace = await makeDefaultWorkspace(directory, "one");
+  const workspace = await makeDefaultWorkspace(directory, "one", scheduleTimes);
   assert.ok(workspace);
   const database = await openDatabase({ ...setup, name, max: 1 });
   t.after(() => database.close());

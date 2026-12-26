@@ -250,7 +250,9 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
         if (closed !== undefined) {
           throw new Error("This app is closed. Open it again with testApp.");
         }
-        return workspaceIn(ids.workspace(), reached); // Until `create` of `control-plane` is there (rule 13).
+        const id = ids.workspace(); // Until `create` of `control-plane` is there (rule 13).
+        await open.addWorkspace(id);
+        return workspaceIn(id, reached);
       },
       numbered: (number) => workspaceIn(ids.workspace(number), reached),
       async settle({ after: time } = {}) {

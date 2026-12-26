@@ -8,6 +8,7 @@ import { directoryTables, workspaceTable } from "../../src/tables/system.ts";
 import { createStatements } from "../../src/tables/tables.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { proxyTo } from "../support/proxy.ts";
+import { times } from "../support/schedules.ts";
 import { acme, idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
@@ -74,7 +75,7 @@ for (const engine of engines) {
     for (const row of rows) {
       assert.equal(await directory.add(row), "added");
     }
-    assert.equal(await directory.addOnly({ id: idOf(3), name: "default" }), "added");
+    assert.equal(await directory.addOnly({ id: idOf(3), name: "default" }, times), "added");
     assert.deepEqual(await directory.list(), [...rows, rowOf(3, "default")]);
     const saved = () => askServer(options, "SELECT placement FROM sys_directory ORDER BY id");
     assert.deepEqual(await saved(), Array(3).fill({ placement: null }));
@@ -156,17 +157,17 @@ for (const engine of engines) {
     for (const at of [/INSERT INTO sys_directory/, /SELECT workspace_id FROM/, /INSERT INTO sys_workspace/]) {
       const away = await opened(proxy.options);
       proxy.plan({ at, does: "cut" });
-      await assert.rejects(away.addOnly({ id: idOf(1), name: "default" }), { code: "database.unavailable" });
+      await assert.rejects(away.addOnly({ id: idOf(1), name: "default" }, times), { code: "database.unavailable" });
       assert.deepEqual(await both(), neither, String(at));
       proxy.plan(undefined);
     }
     // Only whoever asks does not know that it was saved.
     const unsure = await opened(proxy.options);
     proxy.plan({ at: /COMMIT(?!TED)/, does: "cut" });
-    await assert.rejects(unsure.addOnly({ id: idOf(1), name: "default" }), { name: "DatabaseError" });
+    await assert.rejects(unsure.addOnly({ id: idOf(1), name: "default" }, times), { name: "DatabaseError" });
     proxy.plan(undefined);
     assert.deepEqual(await both(), made);
-    assert.equal(await unsure.addOnly({ id: idOf(2), name: "default" }), "there");
+    assert.equal(await unsure.addOnly({ id: idOf(2), name: "default" }, times), "there");
     assert.deepEqual(await both(), made);
   });
 
@@ -176,7 +177,7 @@ for (const engine of engines) {
       options,
       `INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES ('${idOf(7)}', 'active', 1)`,
     );
-    assert.equal(await directory.addOnly({ id: idOf(1), name: "default" }), "elsewhere");
+    assert.equal(await directory.addOnly({ id: idOf(1), name: "default" }, times), "elsewhere");
     assert.deepEqual(await directory.list(), []);
     const local = await askServer(options, "SELECT workspace_id FROM sys_workspace");
     assert.deepEqual(local, [{ workspace_id: idOf(7) }]);

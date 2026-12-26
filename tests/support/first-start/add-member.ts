@@ -10,7 +10,7 @@ import {
   triesOf,
 } from "@unpublished/database";
 import { inWords } from "@unpublished/kernel";
-import { prepareApp } from "@unpublished/runtime";
+import { prepareApp, scheduleTimes } from "@unpublished/runtime";
 
 /** This file only looks somebody up. It tests no password. */
 const check = {
@@ -33,7 +33,7 @@ async function add(options: DatabaseOptions, address: string, role: string, know
     process.exitCode = 1;
     return "Nobody has signed up with this address. Nothing was changed.";
   }
-  const workspace = await makeDefaultWorkspace(directory, "one");
+  const workspace = await makeDefaultWorkspace(directory, "one", scheduleTimes);
   assert.ok(workspace, "An app with one workspace always has it.");
   await addMember(database, workspace, { user, roles: [role], known });
   // It gives the same answer for somebody who was a member before, and then changes nothing.

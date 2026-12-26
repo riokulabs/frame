@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { makeDefaultWorkspace } from "@unpublished/control-plane";
 import { openDatabase, openDirectory } from "@unpublished/database";
+import { scheduleTimes } from "@unpublished/runtime";
 import { addressOf, appAfter, engine, files, line, setup, switchedToMany } from "./support/database-app.ts";
 import { runBeside } from "./support/program.ts";
 import { running, startOnServer } from "./support/starting.ts";
@@ -47,7 +48,7 @@ async function open(t: TestContext) {
   const { app, name, variables } = await deskWithRoles(t);
   writeFileSync(join(app, "access/roles.ts"), `${roles}${trap}`);
   const directory = await openDirectory({ ...setup, name, max: 1 });
-  const workspace = await makeDefaultWorkspace(directory, "one").finally(directory.close);
+  const workspace = await makeDefaultWorkspace(directory, "one", scheduleTimes).finally(directory.close);
   assert.ok(workspace);
   /** The members and their roles as they stand in the tables, and how often the roles changed. */
   const saved = async (id = workspace) => {
