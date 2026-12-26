@@ -4,7 +4,7 @@ import { type CliProblem, failed } from "../answer.ts";
 import type { Command } from "../options.ts";
 import { program } from "../program.ts";
 import { engineOption, isEngine, noEngine } from "./engine-option.ts";
-import { exampleRole, newApp, placeFor, writeApp } from "./new-app/new-app.ts";
+import { newApp, placeFor, writeApp } from "./new-app/new-app.ts";
 
 type Step = { say: string; commands: string[] };
 type Created = { folder: string; next: Step[] };
@@ -54,11 +54,12 @@ const nextSteps = (folder: string): Step[] => [
     ],
   },
   {
-    say: "Let yourself in, and save a first ticket:",
-    commands: [
-      `${call} member add --address="$ADDRESS" --roles=${exampleRole}`,
-      request("/api/v1/tickets", '{ "subject": "The door does not close" }', '--header "Origin: $APP" '),
-    ],
+    say: "Whoever signs up may work with tickets at once. Save a first one:",
+    commands: [request("/api/v1/tickets", '{ "subject": "The door does not close" }', '--header "Origin: $APP" ')],
+  },
+  {
+    say: "Make yourself the owner, who decides what the others may do:",
+    commands: [`${call} member add --address="$ADDRESS" --roles=owner`],
   },
   { say: "Test the action of the example, in a database of its own:", commands: ["npm test"] },
 ];

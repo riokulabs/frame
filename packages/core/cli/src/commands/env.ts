@@ -6,9 +6,14 @@ import { type CliProblem, failed } from "../answer.ts";
 import type { Command } from "../options.ts";
 import { program } from "../program.ts";
 import { engineOption, isEngine, noEngine } from "./engine-option.ts";
-import { environmentFiles, howToGiveSecrets, linesToIgnore, plainName, write } from "./new-app/new-app.ts";
+import { environmentFiles, howToGiveSecrets, linesToIgnore, plainName, signUpRole, write } from "./new-app/new-app.ts";
 
-type Written = { files: string[]; needed: { name: string; isSecret: boolean }[] };
+type Written = {
+  files: string[];
+  needed: { name: string; isSecret: boolean }[];
+  /** What the app starts without, and only its author can decide. */
+  undecided: string[];
+};
 type NewFiles = ReturnType<typeof environmentFiles>;
 
 const codeOf = (error: unknown) => (error instanceof Error && "code" in error ? error.code : undefined);
@@ -74,7 +79,7 @@ export const envCreate: Command<Written> = {
     const name = plainName(folder);
     const there = await firstThere(
       folder,
-      environmentFiles(engine, name).map(({ path }) => path),
+      environmentFiles(engine, name, { needed: [], hasOneCompany: true }).map(({ path }) => path),
     );
     if (there !== undefined) {
       return failed([isThere(there)]);
@@ -92,21 +97,31 @@ export const envCreate: Command<Written> = {
     if (!needed.ok) {
       return failed(needed.problems);
     }
-    const files = environmentFiles(engine, name, needed.needed);
+    const { workspaces }: { workspaces?: unknown } = app.config.settings?.["core"] ?? {};
+    const hasOneCompany = workspaces !== "many";
+    const files = environmentFiles(engine, name, { needed: needed.needed, hasOneCompany });
     const problem = await writeAll(folder, files);
     return problem === undefined
       ? {
           ok: true,
-          result: { files: files.map(({ path }) => path), needed: needed.needed.map((one) => ({ ...one })) },
+          result: {
+            files: files.map(({ path }) => path),
+            needed: needed.needed.map((one) => ({ ...one })),
+            undecided: hasOneCompany ? [signUpRole] : [],
+          },
           problems: [],
         }
       : failed([problem]);
   },
-  inWords: ({ files, needed }) => [
+  inWords: ({ files, needed, undecided }) => [
     `Wrote ${files.join(" and ")}, with new passwords for this computer alone.`,
     ...(needed.length === 0 ? [] : ["", "The app needs these too. Write them into .env:", ""]),
     ...needed.map(({ name, isSecret }) => `  ${name}${isSecret ? " (a secret)" : ""}`),
     ...(needed.some(({ isSecret }) => isSecret) ? ["", howToGiveSecrets] : []),
+    ...undecided.flatMap((name) => [
+      "",
+      `Whoever signs up may do nothing yet. Name a role for them in ${name}, if a stranger may have it.`,
+    ]),
     "",
     'Look at "git status" before the next commit: neither of the two may stand there.',
     '"docker compose up --detach --wait" now starts a new, empty database. An older one of this app is still there, untouched.',

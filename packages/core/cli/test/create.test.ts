@@ -116,6 +116,7 @@ test("RFC 26 rule 45: (S) .env has a password for each account and a key, which 
   assert.ok(Number(port) >= 20_000 && Number(port) < 30_000);
   assert.deepEqual(Object.fromEntries(Object.entries(others).filter(([name]) => !secrets.includes(name))), {
     ...{ APP__CORE__ENVIRONMENT: "development", APP__CORE__SIGN_UP: "true", APP__CORE__APP_KEY: "env:APP_KEY" },
+    APP__CORE__SIGN_UP_ROLE: "agent",
     ...{ APP__CORE__DATABASE_ENGINE: "postgres", APP__CORE__DATABASE_HOST: "127.0.0.1" },
     ...{ APP__CORE__DATABASE_NAME: "desk_dev", APP__CORE__DATABASE_USER: "app", APP__CORE__DATABASE_TLS: "false" },
     ...{ APP__CORE__DATABASE_PASSWORD: "env:DATABASE_APP_PASSWORD", APP__CORE__DATABASE_MIGRATION_USER: "migrations" },
@@ -142,6 +143,8 @@ test("RFC 26 rule 45: (S) only its owner reads the two files with passwords, git
   const secrets = Object.values(settings).filter((value) => String(value).length === 43);
   const others = Object.entries(files).flatMap(([name, text]) => (closed.includes(name) ? [] : [text]));
   assert.ok(secrets.length === 5 && !secrets.some((secret) => others.join("").includes(String(secret))));
+  // It would let strangers in where the app runs in production.
+  assert.doesNotMatch(others.join(""), /SIGN_UP|signUp/u);
   // The server of compose.yaml, with the account for tests and nothing else.
   assert.deepEqual(JSON.parse(files[".env.tests.json"] ?? ""), [
     {
