@@ -2,12 +2,14 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
+import { accountsOf as tablesOfAccounts, triesOf } from "../../src/accounts/accounts.ts";
 import { type Database, type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
 import type { History } from "../../src/plan/plan.ts";
 import { usualWaits } from "../../src/run/carry-out.ts";
 import { movedTables } from "../../src/run/control.ts";
 import { announce, contractWithin, expandWithin, listFits } from "../../src/run/run.ts";
 import { quoted } from "../../src/tables/tables.ts";
+import { openDirectory } from "../../src/workspaces/workspaces.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf, letLeaseEnd, namesOf, outcomeOf } from "../support/history.ts";
 import { proxyTo } from "../support/proxy.ts";
@@ -51,7 +53,7 @@ const nothing = (engine: Engine) => Object.fromEntries(movedTables(engine).map((
 const homeOf = async (options: DatabaseOptions) =>
   (await askServer(options, "SELECT directory, shared, move FROM sys_directory_home"))[0];
 
-async function appWithOne(t: TestContext, engine: Engine) {
+async function appWithOne(t: TestContext, engine: Engine, left = accountsOf(engine)) {
   const closing: Database[] = [];
   // What is registered first runs first, and PostgreSQL drops no database that somebody uses.
   t.after(() => Promise.all(closing.map((database) => database.close(AbortSignal.timeout(2000)))));
@@ -62,13 +64,13 @@ async function appWithOne(t: TestContext, engine: Engine) {
   const one = (database = records) => outcomeOf(expandWithin({ database, history }, waits));
   const many = (database = records, controlName = control.name) =>
     outcomeOf(expandWithin({ database, controlName, history }, waits));
-  const open = async () => {
-    const database = await openDatabase({ ...records, max: 1 });
+  const open = async (from = records) => {
+    const database = await openDatabase({ ...from, max: 1 });
     closing.push(database);
     return database;
   };
   assert.deepEqual(await one(), namesOf(history));
-  await askServer(records, ...accountsOf(engine));
+  await askServer(records, ...left);
   return { records, control, history, one, many, open };
 }
 const codeOf = async (database: Database, control?: DatabaseOptions) => (await listFits(database, control))?.code;
@@ -93,6 +95,10 @@ for (const engine of engines) {
     const home = { directory: control.name, shared: records.name, move: "done" };
     assert.deepEqual(await homeOf(control), home);
     assert.deepEqual(await many(), [], "a second time");
+    const stray = `INSERT INTO sys_user (id, realm, address, made_at) VALUES ('${idOf(9)}', 'app', 'by hand', ${at})`;
+    await askServer(records, stray);
+    assert.deepEqual(await many(), ["workspace.moved_before"], "no late server can have saved this");
+    await askServer(records, "DELETE FROM sys_user");
     assert.deepEqual([await rowsOf(control), await homeOf(control)], [before, home]);
 
     assert.deepEqual(
@@ -204,22 +210,22 @@ for (const engine of engines) {
       proxy.plan({ at: stop, does: "cut" });
       await assert.rejects(many(proxy.options), { code: "database.unavailable" });
       proxy.plan(undefined);
-      await askServer(records, letLeaseEnd, "UPDATE sys_user_password SET hash = 'newer'");
+      await askServer(records, letLeaseEnd);
       const [right, left] = [await emptyDatabase(t, engine), await rowsOf(begun)];
-      const now = await rowsOf(records);
       assert.deepEqual(await many(records, right.name), []);
+      // In the right one, somebody changes a password and somebody is signed out.
+      await askServer(right, "UPDATE sys_user_password SET hash = 'newer'", "DELETE FROM sys_sign_in");
+      const now = await rowsOf(right);
 
       assert.deepEqual(await many(), ["workspace.list_elsewhere"]);
       const database = await open();
       const refused = await listFits(database, begun);
       assert.equal(refused?.code, "workspace.list_elsewhere");
-      assert.ok(refused.message.includes(right.name), refused.message);
+      assert.ok(refused.message.includes(right.name) && refused.fix.includes(begun.name), JSON.stringify(refused));
       assert.deepEqual(await one(), ["workspace.list_elsewhere"]);
-      assert.equal(await codeOf(database, right), undefined);
-      // Also if nothing says any more where the list went.
-      await askServer(records, "DELETE FROM sys_directory_home");
-      assert.deepEqual(await many(), ["workspace.list_elsewhere"]);
+      assert.deepEqual([await many(records, right.name), await codeOf(database, right)], [[], undefined]);
       assert.deepEqual([await rowsOf(begun), await rowsOf(right)], [left, now]);
+      assert.deepEqual(await rowsOf(records), nothing(engine));
     }
   });
 
@@ -238,6 +244,82 @@ for (const engine of engines) {
     const letting = setInterval(proxy.letGo, 20);
     assert.deepEqual(await later.finally(() => clearInterval(letting)), []);
     assert.deepEqual([await rowsOf(control), await rowsOf(records)], [before, nothing(engine)]);
+  });
+
+  test(`${engine}: (S) what a server that was frozen during the move sends afterwards means nothing, and stops no later run`, async (t) => {
+    /** Holds back this statement, moves the list meanwhile, and lets it go. */
+    const late = async (at: RegExp, send: (from: DatabaseOptions) => Promise<unknown>, left = accountsOf(engine)) => {
+      const app = await appWithOne(t, engine, left);
+      const proxy = await proxyTo(t, app.records);
+      proxy.plan({ at, does: "delay" });
+      const sent = Promise.allSettled([send(proxy.options)]);
+      while (proxy.kept() === 0) {
+        await pause(20);
+      }
+      await askServer(app.records, letLeaseEnd);
+      assert.deepEqual(await app.many(), [], String(at));
+      const moved = await rowsOf(app.control);
+      proxy.plan(undefined);
+      const letting = setInterval(proxy.letGo, 20);
+      const [outcome] = await sent.finally(() => clearInterval(letting));
+      const database = await app.open();
+      assert.deepEqual([await codeOf(database, app.control), await app.many()], [undefined, []], String(at));
+      assert.deepEqual([await rowsOf(app.control), await rowsOf(app.records)], [moved, nothing(engine)], String(at));
+      assert.deepEqual(await askServer(app.records, "SELECT id FROM sys_try"), []);
+      return outcome;
+    };
+    const opened = async (from: DatabaseOptions, work: (database: Database) => Promise<unknown>) => {
+      const database = await openDatabase({ ...from, max: 1 });
+      return work(database).finally(() => database.close(AbortSignal.timeout(2000)));
+    };
+    const link = { kind: "sign-up", address: "eve@example.com" } as const;
+    await late(/INSERT INTO sys_link/, (from) =>
+      opened(from, (one) => tablesOfAccounts(one).putLink(link, "s".repeat(43))),
+    );
+    await late(/INSERT INTO sys_try/, (from) => opened(from, (one) => triesOf(one).addTry("somebody", 60)));
+    const signIn = await late(/INSERT INTO sys_sign_in/, (from) =>
+      opened(from, (one) => tablesOfAccounts(one).addSignIn(idOf(1), "s".repeat(43))),
+    );
+    assert.equal(signIn?.status, "rejected", "its user is gone");
+    // Two that do not ask the signs of life: a run with one company that makes the first key, and the first start.
+    const history = (await appWithOne(t, engine)).history;
+    await late(/INSERT INTO sys_token_key/, async (database) => outcomeOf(expandWithin({ database, history }, waits)));
+    const only = await late(
+      /INSERT INTO sys_directory \(/,
+      async (from) => {
+        const directory = await openDirectory({ ...from, max: 1 });
+        return directory.addOnly({ id: acme, name: "default" }).finally(directory.close);
+      },
+      [],
+    );
+    assert.deepEqual(only, { status: "fulfilled", value: "elsewhere" });
+  });
+
+  test(`${engine}: (S) somebody who signs up while the move begins is there afterwards, in the control database`, async (t) => {
+    const { records, control, many, open } = await appWithOne(t, engine);
+    const proxy = await proxyTo(t, records);
+    const accounts = tablesOfAccounts(await open(proxy.options));
+    await accounts.putLink({ kind: "sign-up", address: "eve@example.com" }, "s".repeat(43));
+    proxy.plan({ at: /INSERT INTO sys_user /, does: "delay" });
+    const signingUp = accounts.transaction(async (rows) => {
+      await rows.useLink("s".repeat(43));
+      return rows.addUser("eve@example.com");
+    });
+    while (proxy.kept() === 0) {
+      await pause(20);
+    }
+    let hasMoved = false;
+    const moving = many().finally(() => {
+      hasMoved = true;
+    });
+    await pause(500);
+    assert.equal(hasMoved, false, "it did not wait for the link that is being used");
+    proxy.plan(undefined);
+    const letting = setInterval(proxy.letGo, 20);
+    const eve = await signingUp.finally(() => clearInterval(letting));
+    assert.deepEqual(await moving, []);
+    const found = await askServer(control, "SELECT id FROM sys_user WHERE address = 'eve@example.com'");
+    assert.deepEqual(found, [{ id: eve }]);
   });
 
   test(`${engine}: (S) an app that comes while another one takes the control database changes nothing there, and keeps its own rows`, async (t) => {

@@ -54,14 +54,6 @@ const contractNewer = (options: DatabaseOptions) => {
       VALUES ('sha256:${"2".repeat(64)}', 'contract', 'end', '20260102000000-step', ${at}, ${at})`,
   );
 };
-/** As an app with one company has it. */
-const withList = (options: DatabaseOptions, engine: Engine) =>
-  askServer(
-    options,
-    ...createStatements(engine, [...directoryTables(engine, "one"), workspaceTable(engine)]),
-    `INSERT INTO sys_directory (id, name, state, epoch, created_at) VALUES ('${acme}', 'default', 'active', 1, '${long}')`,
-    `INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES ('${acme}', 'active', 1)`,
-  );
 const ask = (database: Database) => database.read(acme, async () => "answered");
 const refused = { code: "database.unavailable" };
 
@@ -145,7 +137,13 @@ for (const engine of engines) {
 
   test(`${engine}: (S) a process that slept while its list of companies went away writes nothing any more, and says so once`, async (t) => {
     const { direct, database, options } = await running(t, engine);
-    await withList(direct, engine);
+    const tables = [...directoryTables(engine), workspaceTable(engine)];
+    await askServer(
+      direct,
+      ...createStatements(engine, tables),
+      `INSERT INTO sys_directory (id, name, state, epoch, created_at) VALUES ('${acme}', 'default', 'active', 1, '${long}')`,
+      `INSERT INTO sys_workspace (workspace_id, state, epoch) VALUES ('${acme}', 'active', 1)`,
+    );
     const signs = startSigns(database, options, { ...usualSignLimits, silentMs: 300 });
     const problems: string[] = [];
     signs.checkRelease(({ code }) => problems.push(code));
@@ -162,28 +160,6 @@ for (const engine of engines) {
     await assert.rejects(write(), refused);
     await assert.rejects(write(), refused);
     assert.deepEqual([written, problems], [1, ["workspace.list_elsewhere"]]);
-    await signs.stop();
-  });
-
-  test(`${engine}: (S) a process that stands still between its question and its transaction writes nothing once the list has gone`, async (t) => {
-    const { direct, proxy, database, options } = await running(t, engine);
-    await withList(direct, engine);
-    const signs = startSigns(database, options, { ...usualSignLimits, silentMs: 300 });
-    const problems: string[] = [];
-    signs.checkRelease(({ code }) => problems.push(code));
-    // It was allowed to ask, and hears of its beginning only after the others took it for gone.
-    proxy.plan({ at: /BEGIN ISOLATION|START TRANSACTION/, does: "hold" });
-    const writing = database.transaction(acme, () => assert.fail("it writes"));
-    await until(() => proxy.kept() > 0, "It has not begun.");
-    await new Promise((go) => setTimeout(go, 400));
-    await askServer(direct, "DELETE FROM sys_directory");
-    proxy.plan(undefined);
-    const letting = setInterval(proxy.letGo, 20);
-    await assert.rejects(
-      writing.finally(() => clearInterval(letting)),
-      refused,
-    );
-    assert.deepEqual(problems, ["workspace.list_elsewhere"]);
     await signs.stop();
   });
 

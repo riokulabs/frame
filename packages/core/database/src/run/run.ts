@@ -8,7 +8,7 @@ import { DatabaseError } from "../transaction/transaction.ts";
 import { type Finished, hashOf, makeTable, takeTurn, usualWaits, type Waits } from "./carry-out.ts";
 import { expandLater } from "./change-tables.ts";
 import { contractAll } from "./contract.ts";
-import { type ControlFound, elsewhereIn, lookAtControl, notMoved } from "./control.ts";
+import { type ControlFound, elsewhereIn, homeTable, lookAtControl, notMoved } from "./control.ts";
 import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import {
@@ -324,8 +324,12 @@ async function finish(means: Means, finished: Finished): Promise<void> {
   if (last !== undefined) {
     const made = tablesFor(engine, last.migration, finished);
     await lease.hold(async (query) => {
-      for (const table of made.filter(({ name }) => name === tokenKeyTable)) {
+      for (const table of made.filter(({ name }) => name === homeTable || name === tokenKeyTable)) {
         await makeTable(query, means, table);
+      }
+      const elsewhere = means.makesKey ? await elsewhereIn(query, engine) : undefined;
+      if (elsewhere !== undefined) {
+        throw stop(elsewhere); // This run was frozen, and the list went away meanwhile.
       }
       const names = await namesOnServer(query, engine);
       await give(

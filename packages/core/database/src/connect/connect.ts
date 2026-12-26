@@ -91,8 +91,6 @@ export interface Pool {
    * says whose turn it takes.
    */
   use<T>(run: (connection: Connection) => Promise<T>, signal?: AbortSignal, place?: Place): Promise<T>;
-  /** Whether what allowed the last `use` is too old by now. Absent: never. */
-  isLate?(): boolean;
   close(signal?: AbortSignal): Promise<void>;
 }
 

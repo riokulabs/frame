@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createStatements, type Engine, keyOf, type Table, tablesOf } from "@unpublished/database";
 import { type Collection, checkModel, type Field } from "@unpublished/schema";
-import { directoryTables } from "../../src/tables/system.ts";
 import { app, model, modelOf } from "../fixtures/helpdesk-model.ts";
 import { realCollection, realModel } from "../fixtures/real-model.ts";
 
@@ -24,7 +23,7 @@ const names = [
 const jobs = ["sys_job", "sys_job_name"];
 /** The hash is from another program: SHA-256 of `["fold1","sys_member"]`. */
 const ofMembers = ["sys_member", "sys_fold1_sys_member_6609a5c022"];
-const workspaces = ["sys_directory", "sys_token_key", "sys_workspace"];
+const workspaces = ["sys_directory", "sys_directory_home", "sys_token_key", "sys_workspace"];
 const accounts = ["sys_user", "sys_user_password", "sys_sign_in", "sys_link", "sys_try"];
 
 /** As RFC 23, RFC 24, RFC 25, RFC 35, RFC 38, RFC 39, RFC 43, RFC 45 and RFC 52 print them, for PostgreSQL. The hashes are those of RFC 17 rule 19, worked out apart from this code. */
@@ -238,6 +237,14 @@ CREATE TABLE "sys_directory" (
   CONSTRAINT "PK sys_directory" PRIMARY KEY ("id"),
   CONSTRAINT "UQ sys_directory" UNIQUE ("name")
 )
+CREATE TABLE "sys_directory_home" (
+  "one" smallint NOT NULL,
+  "directory" varchar(64) COLLATE "C" NOT NULL,
+  "shared" varchar(64) COLLATE "C" NOT NULL,
+  "move" varchar(8) COLLATE "C" NOT NULL,
+  "mark" varchar(32) COLLATE "C" NOT NULL,
+  CONSTRAINT "PK sys_directory_home" PRIMARY KEY ("one")
+)
 CREATE TABLE "sys_token_key" (
   "id" uuid NOT NULL,
   "key" varchar(43) COLLATE "C" NOT NULL,
@@ -272,13 +279,6 @@ ALTER TABLE "sys_token" ADD CONSTRAINT "FK sys_token" FOREIGN KEY ("workspace_id
 ALTER TABLE "sys_token_secret" ADD CONSTRAINT "FK sys_token_secret" FOREIGN KEY ("workspace_id", "token_id") REFERENCES "sys_token" ("workspace_id", "id") ON DELETE RESTRICT
 ALTER TABLE "sys_user_password" ADD CONSTRAINT "FK sys_user_password" FOREIGN KEY ("user_id") REFERENCES "sys_user" ("id") ON DELETE RESTRICT
 ALTER TABLE "sys_sign_in" ADD CONSTRAINT "FK sys_sign_in" FOREIGN KEY ("user_id") REFERENCES "sys_user" ("id") ON DELETE RESTRICT`;
-const homeTable = `CREATE TABLE "sys_directory_home" (
-  "one" smallint NOT NULL,
-  "directory" varchar(64) COLLATE "C" NOT NULL,
-  "shared" varchar(64) COLLATE "C" NOT NULL,
-  "move" varchar(8) COLLATE "C" NOT NULL,
-  CONSTRAINT "PK sys_directory_home" PRIMARY KEY ("one")
-)`;
 const hashes: Record<string, string> = {
   "PK sys_directory": "f523885b9a",
   "UQ sys_directory": "e0c18b5c61",
@@ -355,17 +355,8 @@ test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52: the 24 tables on PostgreSQL, with
   assert.equal(createStatements("postgres", ofFramework("postgres")).join("\n"), expected);
 });
 
-test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 24 tables on MariaDB", () => {
+test("RFC 23 to 25, 35, 38, 39, 43, 45 and 52, RFC 17 rules 6, 7 and 26: the 25 tables on MariaDB", () => {
   assert.equal(createStatements("mariadb", ofFramework("mariadb")).join("\n"), asInMariadb(expected));
-});
-
-test("RFC 35 rule 36: the table with the names of both databases exists only with many workspaces", () => {
-  const directory = /^CREATE TABLE "sys_directory" .*?^\)$/ms.exec(expected)?.[0];
-  const tokenKey = /^CREATE TABLE "sys_token_key" .*?^\)$/ms.exec(expected)?.[0];
-  const both = `${directory}\n${named(homeTable)}\n${tokenKey}`;
-  const made = (engine: Engine) => createStatements(engine, directoryTables(engine, "many")).join("\n");
-  assert.deepEqual([made("postgres"), made("mariadb")], [both, asInMariadb(both)]);
-  assert.ok(!tablesIn("postgres").some(({ name }) => name === "sys_directory_home"));
 });
 
 test("RFC 24, 35, 38, 39, 43, 45 and 52: they stand once for all collections, those of the workspaces last", () => {
@@ -383,7 +374,7 @@ test("each key and each index begins with the workspace, but in the list of work
   const shared = all.filter(({ columns }) => !columns.some((column) => column.name === "workspace_id"));
   assert.deepEqual(
     shared.map(({ name }) => name),
-    [...accounts, "sys_job_name", "sys_directory", "sys_token_key"],
+    [...accounts, "sys_job_name", "sys_directory", "sys_directory_home", "sys_token_key"],
   );
   // RFC 43 rule 31: what is due is looked for in all workspaces.
   const acrossAll = (name: string) => (name === "sys_job" ? ["state workspace_id at id", "state at"] : []);
@@ -417,7 +408,7 @@ test("(S) RFC 24 rule 42, RFC 35 rule 39, RFC 43 and RFC 45 rule 38: they are no
 });
 
 test("(S) RFC 35 rule 39, RFC 43 and RFC 45 rule 38: no collection has the name of such a table, and no relation points to one", () => {
-  for (const name of [...workspaces, "sys_directory_home", ...accounts, ...jobs]) {
+  for (const name of [...workspaces, ...accounts, ...jobs]) {
     const note = realCollection(app("col_note"), "note", []);
     assert.deepEqual(
       refusalsOf({ ...note, name, plural: name }),
