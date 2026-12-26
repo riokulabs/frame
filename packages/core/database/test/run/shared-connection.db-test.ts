@@ -95,7 +95,7 @@ for (const engine of engines) {
         // The sign is saved before the release looks whether a newer one began. In one transaction, neither would see the other.
         const together = said
           .match(transactions[engine])
-          ?.filter((text) => /sys_process[^]*sys_migration /u.test(text));
+          ?.filter((text) => /INSERT INTO sys_process[\s\S]*sys_migration/u.test(text));
         assert.deepEqual(together, []);
         outside[name] = [...(hasOne ? [] : ["no transaction"]), ...found.map((text) => text.slice(0, 60))];
       }
