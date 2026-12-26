@@ -36,5 +36,7 @@ export interface TestReport {
     readonly requests: number;
   };
   readonly untested: readonly { readonly owner: string; readonly name: string; readonly why: string }[];
+  /** Of the app, in the test for leaks. It says nothing about the result. Absent: the app has none. */
+  readonly routesNotTried?: number;
   readonly problems: readonly (TestProblem | AppProblem)[];
 }

@@ -63,6 +63,7 @@ export {
   expand,
   type FillTask,
   fits,
+  listFits,
   type NightlyWork,
   type NightProblem,
   newIdAt,
@@ -121,4 +122,11 @@ export {
   tryAgain,
   type Whole,
 } from "./transaction/transaction.ts";
-export { type Directory, type DirectoryRow, openDirectory, raiseAccess, writeMember } from "./workspaces/workspaces.ts";
+export {
+  addLocalRow,
+  type Directory,
+  type DirectoryRow,
+  openDirectory,
+  raiseAccess,
+  writeMember,
+} from "./workspaces/workspaces.ts";

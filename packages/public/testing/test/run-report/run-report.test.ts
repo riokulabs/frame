@@ -84,13 +84,17 @@ test("(S) S-053.1: a leak is told with what was tried and where the answers diff
   const found = [{ ...leak, sent }];
   assert.equal(
     showTestReport(
-      makeTestReport({ ...facts, test: "leaks", tried: { ...facts.tried, relations: 1 }, untested: [untested], found }),
+      makeTestReport({
+        ...facts,
+        ...{ test: "leaks", tried: { ...facts.tried, relations: 1 }, untested: [untested], found, routesNotTried: 2 },
+      }),
     ),
     `leaks: failed
   postgres 16.15    tried
   mariadb 11.8.10   tried
   galera            not tried
   1 collection, 1 relation, 2 actions and 40 requests tried
+  2 routes not tried: only a test of yours can call them
 
 error leak.found
   overdue.list answers differently when Birch has records.

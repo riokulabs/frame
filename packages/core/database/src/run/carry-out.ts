@@ -23,6 +23,8 @@ export interface Run {
   /** Aborted: the step that runs is ended, and no other one begins (rule 30). */
   readonly signal: AbortSignal | undefined;
   readonly waits: Waits;
+  /** Whether the first key for tokens stands here. With many companies it stands in the control database. */
+  readonly makesKey: boolean;
 }
 
 /** How long a step waits for a table that somebody else holds (rules 24 and 25). A test makes them shorter. */
@@ -131,7 +133,7 @@ const waitAtMost = {
 };
 
 /** Tries a step again when somebody held its table. In between, it waits for nothing on the server. */
-async function untilFree<T>(
+export async function untilFree<T>(
   attempt: () => Promise<T>,
   task: Omit<Task, "run">,
   waits: Waits,
@@ -175,7 +177,11 @@ export function refuseMade(made: readonly string[]): void {
 }
 
 /** With its ordinary indexes, the rights of the app and the key for tokens. Its foreign keys come after all tables. */
-export async function makeTable(query: Query, { engine, give }: Pick<Run, "engine" | "give">, table: Table) {
+export async function makeTable(
+  query: Query,
+  { engine, give, makesKey }: Pick<Run, "engine" | "give" | "makesKey">,
+  table: Table,
+) {
   const alone = { ...table, keys: table.keys.filter(({ kind }) => kind === "pk" || kind === "uq") };
   const [make = "", ...parts] = createStatements(engine, [alone]);
   const names = await namesOnServer(query, engine);
@@ -191,7 +197,7 @@ export async function makeTable(query: Query, { engine, give }: Pick<Run, "engin
       await query(createIndex(engine, table, key), []);
     }
   }
-  if (table.name === tokenKeyTable) {
+  if (makesKey && table.name === tokenKeyTable) {
     await makeTokenKey(query, engine);
   }
   await give(query, [table.name]);

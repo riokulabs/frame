@@ -4,7 +4,9 @@ import type { History, MigrationProblem } from "../plan/plan.ts";
 import { DatabaseError, unavailable } from "../transaction/transaction.ts";
 import type { DatabaseClock } from "./clock.ts";
 import { type ConnectionsFound, connectionsOn } from "./connections.ts";
+import { elsewhereIn } from "./control.ts";
 import { announceOver, fitsOver, type ProcessAbout, type ServerAccess } from "./fits.ts";
+import { onServer } from "./journal.ts";
 
 /** In milliseconds. A test makes them shorter. */
 export interface SignLimits {
@@ -63,6 +65,9 @@ class Elapsed {
     return Math.max(performance.now() - this.#counter, Date.now() - this.#clock);
   }
 }
+
+/** Waiting does not help against these. */
+const endsProcess: ReadonlySet<string> = new Set(["migration.release_too_old", "workspace.list_elsewhere"]);
 
 const codeOf = (error: unknown): string => (error instanceof DatabaseError ? error.code : "system.unexpected");
 
@@ -125,8 +130,8 @@ class Signs implements SignsOfLife {
     const { history, processId, onFailure, clock, about } = this.#options;
     try {
       await announceOver(beside, history, processId, about && { ...about, connections: this.#pool.mostConnections });
-      const problem = this.#onTooOld && (await fitsOver(beside, history));
-      if (problem?.code === "migration.release_too_old" && !this.#isTooOld) {
+      const problem = this.#onTooOld && ((await this.#elsewhere(beside)) ?? (await fitsOver(beside, history)));
+      if (problem !== undefined && endsProcess.has(problem.code) && !this.#isTooOld) {
         this.#isTooOld = true;
         this.#onTooOld?.(problem);
       }
@@ -145,6 +150,11 @@ class Signs implements SignsOfLife {
     } finally {
       clearTimeout(limit);
     }
+  }
+
+  /** While this process was silent, the list of companies can have gone to a control database. */
+  #elsewhere({ pool }: ServerAccess): Promise<MigrationProblem | undefined> {
+    return onServer(pool, this.#engine, (query) => elsewhereIn(query, this.#engine));
   }
 
   /** The keys know themselves how old they are. */

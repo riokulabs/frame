@@ -52,7 +52,13 @@ test("RFC 26 rule 44: create writes these files, and nothing is left of .creatin
     plugins: ["@unpublished/edge-rest", "@unpublished/auth-better"],
     providers: { "core.auth": "@unpublished/auth-better" },
   });
-  assert.deepEqual(JSON.parse(files["tsconfig.json"] ?? "").include, ["**/*.ts", ".types/**/*"]);
+  assert.deepEqual(JSON.parse(files["tsconfig.json"] ?? ""), {
+    compilerOptions: {
+      ...{ module: "nodenext", target: "es2024", types: ["node"], strict: true, noEmit: true },
+      allowImportingTsExtensions: true,
+    },
+    include: ["**/*.ts", ".types/**/*"],
+  });
   const { devDependencies, version } = JSON.parse(readFileSync(join(repository, "package.json"), "utf8"));
   const { "@types/node": node, typescript } = devDependencies;
   assert.deepEqual(JSON.parse(files["package.json"] ?? ""), {

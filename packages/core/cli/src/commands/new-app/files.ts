@@ -45,7 +45,15 @@ const configFile = (app: string) => ({
 });
 
 const typescriptFile = {
-  compilerOptions: { module: "nodenext", target: "es2024", types: ["node"], strict: true, noEmit: true },
+  compilerOptions: {
+    module: "nodenext",
+    target: "es2024",
+    types: ["node"],
+    strict: true,
+    noEmit: true,
+    // Node.js finds a file of the app only by its whole name, such as "../services/pricing.ts".
+    allowImportingTsExtensions: true,
+  },
   include: ["**/*.ts", ".types/**/*"],
 };
 

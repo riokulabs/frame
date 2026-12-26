@@ -18,6 +18,8 @@ import type { AppModel } from "./read-model.ts";
 /** What `openDatabase` takes. */
 export interface AppDatabase extends Omit<DatabaseOptions, "signal"> {
   readonly keyOf: ReturnType<typeof keyOf>;
+  /** The database with the list of companies, on the same server and with the same account. Absent: the app has one company. */
+  readonly controlName?: string;
 }
 type Outcome<T, Problem> = ({ readonly ok: true } & T) | { readonly ok: false; readonly problems: readonly Problem[] };
 
@@ -89,9 +91,11 @@ export function addressOf(core: Settings, forMigrations: boolean): Omit<AppDatab
     return undefined;
   }
   const port = core.get<number | undefined>("databasePort");
+  const controlName = core.get<string>("workspaces") === "many" ? core.get<string>("controlDatabaseName") : undefined;
   return {
     ...{ engine, host, name, user, max: core.get<number>("databaseConnections") },
     ...(port === undefined ? {} : { port }),
+    ...(controlName === undefined ? {} : { controlName }),
     ...(password === undefined ? {} : { password }),
     ...tlsOf(core),
   };

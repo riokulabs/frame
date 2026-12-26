@@ -3,6 +3,7 @@ export {
   ActionError,
   type CallOptions,
   fake,
+  type SignedOptions,
   type TestApp,
   type TestAppOptions,
   type TestCaller,

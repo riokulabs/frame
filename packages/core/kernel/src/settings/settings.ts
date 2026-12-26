@@ -8,6 +8,7 @@ import { checkStatement } from "./check-statement.ts";
 import {
   type CoreRequest,
   coreWith,
+  neededForMany,
   risksOf,
   unusedPassword,
   withHost,
@@ -117,6 +118,8 @@ interface Settled extends Pick<ReturnType<typeof choose>, "plugin" | "missing" |
   readonly mode?: Mode;
   /** The setting whose reference is not followed. */
   readonly unused?: string | undefined;
+  /** What is wrong only beside another setting, by the names. */
+  readonly wrong?: ReadonlyMap<string, SettingsProblem>;
 }
 
 /** With nothing from outside, nothing is missing. Only an app that starts needs a host (RFC 47 rule 3). */
@@ -129,7 +132,9 @@ function settle(
   }
   const { missing, ...found } = withHost(withTls(one.chosen, one.from), one.from);
   const unused = unusedPassword(one.chosen, core.forMigrations === true);
-  return { ...one, ...found, unused, missing: outside ? [...one.missing, ...(isStart ? missing : [])] : [] };
+  const many = neededForMany(one.chosen);
+  const all = [...one.missing, ...many.missing, ...(isStart ? missing : [])];
+  return { ...one, ...found, unused, wrong: many.wrong, missing: outside ? all : [] };
 }
 
 const referencesIn = ({ chosen, unused }: Settled): string[] =>
@@ -140,9 +145,15 @@ const risksIn = ({ mode, ...one }: Settled, values: ReadonlyMap<string, { value:
   mode !== undefined && (isStart || mode.mode === "development") ? risksOf({ ...one, mode }, values) : [];
 
 /** The values of one plugin, and by the names of its settings what is missing. */
-function finish({ plugin, chosen, missing, unused }: Settled, followed: ReadonlyMap<string, Followed>) {
+function finish(
+  { plugin, chosen, missing, unused, wrong = new Map() }: Settled,
+  followed: ReadonlyMap<string, Followed>,
+) {
   const values = new Map<string, { value: unknown }>();
-  const problems = new Map(missing.map((setting) => [setting, missingProblem(plugin, setting)]));
+  const problems = new Map([
+    ...missing.map((setting) => [setting, missingProblem(plugin, setting)] as const),
+    ...wrong,
+  ]);
   for (const [setting, given] of chosen) {
     if ("value" in given) {
       values.set(setting, given);

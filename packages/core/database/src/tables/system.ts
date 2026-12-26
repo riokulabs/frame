@@ -184,7 +184,7 @@ export function directoryTables(engine: Engine, workspaces: "one" | "many"): Tab
   const one: Typed = { form: "integer", type: "smallint" }; // always 1
   const home = shared("sys_directory_home", ["one"], [], {
     one,
-    ...{ directory: server, shared: server },
+    ...{ directory: server, shared: server, move: text(engine, "varchar(8)") },
   });
   const tokenKey = shared(tokenKeyTable, ["id"], [], {
     ...{ id, key: text(engine, "varchar(43)"), made_at: moment(engine) },

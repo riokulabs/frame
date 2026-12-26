@@ -53,7 +53,10 @@ export type MigrationCode =
   | "migration.unknown_change"
   | "migration.unknown_table"
   | "migration.unsupported_change"
-  | "migration.wrong_start";
+  | "migration.wrong_start"
+  | "workspace.list_elsewhere"
+  | "workspace.moved_before"
+  | "workspace.other_app";
 
 export interface MigrationProblem {
   readonly code: MigrationCode;

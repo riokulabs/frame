@@ -47,17 +47,27 @@ const keyBytes = 32;
 
 /**
  * The table does not say with which key a secret was made, but the times do: it was the newest that every server had read by
- * then, or the first one. A token whose key has ended has stopped already.
+ * then, or the first one. A token whose key has ended has stopped already. The keys can stand in another database than the
+ * tokens, so their times come along as values.
  */
-const count = statement(({ now, plus }) => {
+const countWith = (engine: Engine, keys: number): string => {
+  const { now, plus } = words[engine];
+  const moment = engine === "postgres" ? "timestamptz" : "datetime(3)";
+  const times = Array.from(
+    { length: keys },
+    () => `SELECT CAST(? AS ${moment}) AS made_at, CAST(? AS ${moment}) AS ends_at`,
+  );
   const readBy = plus("s.made_at", -readBySeconds);
-  return `SELECT count(*) AS tokens FROM sys_token t WHERE t.stopped_at IS NULL AND t.ends_at > ${now}
-    AND EXISTS (SELECT 1 FROM sys_token_secret s, ${tokenKeyTable} k
+  const text = `WITH token_keys AS (${times.join(" UNION ALL ")})
+    SELECT count(*) AS tokens FROM sys_token t WHERE t.stopped_at IS NULL AND t.ends_at > ${now}
+    AND EXISTS (SELECT 1 FROM sys_token_secret s, token_keys k
       WHERE s.workspace_id = t.workspace_id AND s.token_id = t.id AND (s.ends_at IS NULL OR s.ends_at > ${now})
         AND (k.ends_at IS NULL OR k.ends_at > ${now})
-        AND (k.made_at <= ${readBy} OR NOT EXISTS (SELECT 1 FROM ${tokenKeyTable} a WHERE a.made_at < k.made_at))
-        AND NOT EXISTS (SELECT 1 FROM ${tokenKeyTable} b WHERE b.made_at > k.made_at AND b.made_at <= ${readBy}))`;
-});
+        AND (k.made_at <= ${readBy} OR NOT EXISTS (SELECT 1 FROM token_keys a WHERE a.made_at < k.made_at))
+        AND NOT EXISTS (SELECT 1 FROM token_keys b WHERE b.made_at > k.made_at AND b.made_at <= ${readBy}))`;
+  return onBoth(text)[engine];
+};
+const times = statement(() => `SELECT made_at, ends_at FROM ${tokenKeyTable}`);
 /** So that of two at the same moment, the second one sees the key of the first and gives it an end too. */
 const lock = statement(() => `SELECT id FROM ${tokenKeyTable} FOR UPDATE`);
 const add = statement(({ now, key }) => `INSERT INTO ${tokenKeyTable} (id, ${key}, made_at) VALUES (?, ?, ${now})`);
@@ -81,8 +91,8 @@ const notAllowed: ReadonlySet<unknown> = new Set(["42501", 1142, 1143]);
 export const mayNotWrite = (error: unknown): boolean =>
   error instanceof DatabaseError && notAllowed.has(error.cause?.code);
 
-/** With the account for migrations. `options` name the database of the directory. */
-export async function openTokenKeys(options: DatabaseOptions): Promise<TokenKeyTable> {
+/** With the account for migrations. `options` name the database with the list of companies, and `records` that of the tokens. */
+export async function openTokenKeys(options: DatabaseOptions, records = options): Promise<TokenKeyTable> {
   const { engine } = options;
   const pool = await openPool({ ...options, max: 1 });
   type Send = (one: Statement, values: readonly string[]) => Promise<readonly Readonly<Record<string, unknown>>[]>;
@@ -92,8 +102,20 @@ export async function openTokenKeys(options: DatabaseOptions): Promise<TokenKeyT
     );
   return {
     async countTokens() {
-      const [row] = await within("read", (send) => send(count, []));
-      return Number(row?.["tokens"]);
+      const keys = await within("read", (send) => send(times, []));
+      if (keys.length === 0) {
+        return 0;
+      }
+      const values = keys.flatMap((key) => [key["made_at"], key["ends_at"]]);
+      const other = await openPool({ ...records, max: 1 });
+      try {
+        const { rows } = await inTransaction(engine, other, "read", (query, work) =>
+          work(() => query(countWith(engine, keys.length), values)),
+        );
+        return Number(rows[0]?.["tokens"]);
+      } finally {
+        await other.close();
+      }
     },
     add: (oldEnds) =>
       within("transaction", async (send) => {

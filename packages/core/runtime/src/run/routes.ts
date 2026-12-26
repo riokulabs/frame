@@ -88,7 +88,7 @@ export function findRouteIn(
   const keepingIgnored = onceForEach(options.warn);
   const counts = makeRequestCounts(options.countedAt ?? (() => performance.now()));
   const recordsFor = open === undefined || app.database === undefined ? undefined : recordsOn(app, open);
-  const keys = new Map(router.routes.map((route) => [route, keyOf(route, app.secrets)]));
+  const keys = new Map(router.routes.map((route) => [route, signingKeyOf(route, app.secrets)]));
   const collections = [...app.model.collections, ...app.model.core].map(({ name }) => name);
   return (method, path) => {
     const found = router.find(method, path);
@@ -120,7 +120,7 @@ export function findRouteIn(
 }
 
 /** The start has looked whether there is one, and whether it can be a key. */
-function keyOf({ plugin, signed }: KnownRoute, secrets: PreparedApp["secrets"]): Uint8Array | undefined {
+export function signingKeyOf({ plugin, signed }: KnownRoute, secrets: PreparedApp["secrets"]): Uint8Array | undefined {
   const found = signed && secrets.get(secretKey(plugin, signed.secret));
   return found?.ok ? signed?.scheme.keyFrom(found.secret.reveal()) : undefined;
 }

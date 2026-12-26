@@ -31,7 +31,7 @@ export async function expandLater(
   finished: Finished,
   later: Finished,
 ): Promise<void> {
-  const { lease, engine, give, signal, waits, work } = means;
+  const { lease, engine, give, signal, waits, makesKey, work } = means;
   const read = () =>
     lease.hold(async (query) => ({ lines: await readJournal(query), names: await namesOnServer(query, engine) }));
   const { lines } = await read();
@@ -40,7 +40,7 @@ export async function expandLater(
   const all = later.map((one) => ({ one, steps: stepsFor(engine, finished, one, work !== undefined) }));
   for (const { one, steps } of all) {
     signal?.throwIfAborted();
-    const run: Run = { lease, engine, give, signal, waits, ...(await read()) };
+    const run: Run = { lease, engine, give, signal, waits, makesKey, ...(await read()) };
     refuseMade(await madeByOthers(run, one, steps));
     await writeAs(run, [lineOf(one, "expand", "begin")]);
     await carryOut(
@@ -155,7 +155,7 @@ function taskOf(run: Run, step: ExpandStep, work: RecordWork | undefined, model:
   return { name: step.name, walk: fillRecords(run.engine, step, work, model) };
 }
 
-const changeOf = ({ engine, give }: Run, { name, sql, about }: SqlStep): Task => ({
+const changeOf = ({ engine, give, makesKey }: Run, { name, sql, about }: SqlStep): Task => ({
   name,
   // PostgreSQL builds and drops an index while others write. Only its constraint takes the table for itself.
   isQuiet:
@@ -163,7 +163,7 @@ const changeOf = ({ engine, give }: Run, { name, sql, about }: SqlStep): Task =>
   async run(query, closeAfter) {
     try {
       if (about?.does === "make-table") {
-        await makeTable(query, { engine, give }, about.table);
+        await makeTable(query, { engine, give, makesKey }, about.table);
       } else if (about?.does === "add-foreign-key") {
         await addKey({ query, closeAfter }, engine, about, sql);
       } else {
