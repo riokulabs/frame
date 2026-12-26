@@ -73,6 +73,10 @@ console.log(showTestReport(report));
 - With two servers or more, it compares what each call of a client answered, and what the workspaces of a test hold at its end: the
   records and their history. The first difference in a test is told as `conformance.different`, with what was sent and what each
   server gave. So a list in another order is found, also when your test looks only at its length.
+- With two servers or more, it also saves values that databases treat differently, for each field of each collection: capitals, a
+  space at the end, letters of other languages, the largest number, the 29th of February. It reads each one, asks for it with every
+  comparison that the type has, and sorts by the field in pages of two. You write nothing for that, and a new field is tried by
+  itself. `thing` of such a problem says what differs, such as `Sorting`. A collection has five minutes.
 - What differs runs twice more. An answer that is another one each time, such as a random number, counts as `untested`. An ID that
   your code makes by chance is no difference, and neither is the mark of a next page or the secret of a new token.
 - Nothing is compared for a test that has two calls under way at the same moment, because who wins may differ, nor for a later test with the same workspace. Of an answer in
