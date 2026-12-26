@@ -2,7 +2,7 @@
 // to 13, 15 and 43).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acme, birch, type Desk, deskOf, member, nobodys, runs } from "./support/hidden-desk.ts";
+import { acme, birch, type Desk, deskOf, idle, member, nobodys, runs } from "./support/hidden-desk.ts";
 
 /** One for each reason why Ana hears nothing of a record. */
 async function outOfReach({ make, add, change }: Desk): Promise<Readonly<Record<string, string>>> {
@@ -67,7 +67,7 @@ test("(S) rule 11: each entry of a list is a name, and the answer says its place
 });
 
 test("(S) rule 15: what is hidden, deleted or forbidden after the first look gives the same answer", async (t) => {
-  const { ask, add, change, turn } = await deskOf(t);
+  const { ask, add, change, turn } = await deskOf(t, undefined, [idle]);
   const seen = await add("support");
   const later: Readonly<Record<string, (record: string) => void>> = {
     hidden: (record) => {
