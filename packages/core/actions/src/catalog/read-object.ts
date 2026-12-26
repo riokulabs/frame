@@ -1,5 +1,5 @@
 // Reads the objects and lists of a definition without running any code in them (RFC 14 rule 3).
-import { type ActionCodeName, safeValue } from "@unpublished/contracts";
+import { type ActionCodeName, type Rounds, readRounds, safeValue } from "@unpublished/contracts";
 import { isPlain } from "../plain-object.ts";
 import { entryAt, type Found, inside, type Place } from "./place.ts";
 
@@ -110,4 +110,22 @@ export function readList<Entry>(
     const value = ownValue(list, index);
     return hasForm(report, entryAt(place, index), value, form) ? (value as Entry) : undefined;
   });
+}
+
+/** `readRounds` says what is wrong in them, and where. */
+export const roundsForm: Form = { expected: "an object with a name for each way to round", fits: () => true };
+/** Without those that have a mistake, which are reported. */
+export function readRoundsAt(report: Report, place: Place, given: unknown): Rounds {
+  if (given === undefined) {
+    return {};
+  }
+  const { rounds, faults } = readRounds(given);
+  for (const { path, what, fix } of faults) {
+    report.refuse(
+      path.reduce((at, name) => inside(at, name, ["digits", "rule"]), place),
+      what,
+      fix,
+    );
+  }
+  return rounds;
 }

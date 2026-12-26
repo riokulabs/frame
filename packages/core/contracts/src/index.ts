@@ -61,8 +61,13 @@ export {
   type MoneyInput,
   plainAmount,
   type Rounding,
+  type RoundingCode,
   type RoundingRule,
+  type Rounds,
+  readRounds,
   roundExactly,
+  roundingBy,
+  Undeclared,
 } from "./amounts/amounts.ts";
 export type { ActionAnswer, ActionFailure } from "./answer.ts";
 export type {

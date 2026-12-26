@@ -13,7 +13,7 @@ export const action = (
 ): CatalogAction => ({
   ...{ name, owner: "app", source: "code", version: 1, summary: name, input, output: {}, permissions: [name] },
   ...{ takesVersion: false, systemWorkspaceOnly: false, risk: "low" },
-  ...{ writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] },
+  ...{ writes: [], creates: [], changes: [], deletes: [], restores: [], rounds: {}, calls: [], emits: [] },
   ...more,
 });
 export const create = (collection: string, input: CatalogAction["input"]) =>

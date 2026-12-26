@@ -1,4 +1,5 @@
 // What an action states about itself, and what the catalog of actions gives (RFC 14).
+import type { Rounds } from "./amounts/amounts.ts";
 
 export type Level = "low" | "risky" | "forbidden";
 
@@ -64,6 +65,8 @@ export interface CatalogAction {
   readonly emits: readonly string[];
   /** The jobs that it may enqueue with `ctx.later`. Absent if there are none. */
   readonly later?: readonly string[];
+  /** How its code rounds, by name and sorted. */
+  readonly rounds: Rounds;
   /** The action's own name, then those that it calls (rule 33). Empty if there is no right for it (RFC 39 rule 29). */
   readonly permissions: readonly string[];
   readonly risk: Level | "by input";

@@ -2,7 +2,7 @@
 import type { CatalogAction, CatalogField } from "@unpublished/contracts";
 
 const always = { required: true, nullable: false, notEmpty: false } as const;
-const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
+const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [], rounds: {} };
 
 /**
  * `low`, and without a target, so a grant for them has no condition. It says of no change: what stands in `changes` is locked

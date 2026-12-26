@@ -40,7 +40,16 @@ export const close: CatalogAction = {
     status: field("state", { field: "ticket.status", states: ["open", "closed"] }, always),
   },
   ...{ target: "id", takesVersion: true, systemWorkspaceOnly: false, writes: ["ticket.status"], creates: [] },
-  ...{ changes: [], deletes: [], restores: [], calls: [], emits: [], permissions: ["ticket.close"], risk: "low" },
+  ...{
+    changes: [],
+    deletes: [],
+    restores: [],
+    rounds: {},
+    calls: [],
+    emits: [],
+    permissions: ["ticket.close"],
+    risk: "low",
+  },
 };
 export const hidden: CatalogAction = { ...close, name: "ticket.archive" };
 export const survey: CatalogAction = { ...close, name: "csat.survey.send", owner: "csat" };

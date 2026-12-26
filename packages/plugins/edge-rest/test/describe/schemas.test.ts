@@ -12,7 +12,7 @@ const fieldOf = (type: CatalogField["type"], more: Partial<CatalogField> = {}): 
 const actionWith = (more: Partial<CatalogAction>): CatalogAction => ({
   ...{ name: "ticket.test", owner: "app", source: "code", version: 1, summary: "Test", input: {}, output: {} },
   ...{ takesVersion: false, systemWorkspaceOnly: false, writes: [], creates: [], changes: [], deletes: [] },
-  ...{ restores: [], calls: [], emits: [], permissions: [], risk: "low" },
+  ...{ restores: [], rounds: {}, calls: [], emits: [], permissions: [], risk: "low" },
   ...more,
 });
 /** The schema of an input with this one field. */

@@ -9,7 +9,7 @@ type Settable = Exclude<Field, { type: "number" | "state" }>;
 type Fields = Record<string, CatalogField>;
 type NameOf = (collection: Ref) => string;
 
-const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [] };
+const nothing = { writes: [], creates: [], changes: [], deletes: [], restores: [], calls: [], emits: [], rounds: {} };
 
 /** In the order of the model. Those for the collections of the core are in `actionsOfCore`. */
 export function actionsFromSchema(model: Model): CatalogAction[] {

@@ -1,10 +1,12 @@
 // What the code of an action gets as `ctx` (RFC 23).
+import type { RoundingCode } from "./amounts/amounts.ts";
 import type { PluginContext } from "./capabilities.ts";
 import type { Data } from "./data-access.ts";
 import type { UseService } from "./services/services.ts";
 import type { Settings } from "./settings.ts";
 
-export interface ActionContext {
+/** `Names` are those in `rounds` of the definition. */
+export interface ActionContext<Names extends string = never> extends RoundingCode<Names> {
   /** When the action began, such as "2026-12-23T09:00:00.000Z". The same in each try. */
   readonly now: string;
   /** Those of the plugin that the action belongs to. */

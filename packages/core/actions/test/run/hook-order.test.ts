@@ -143,8 +143,6 @@ test("RFC 23 rules 16 and 17: each wrong form is refused at its place, and no ge
     [{ optional: "yes" }, "optional"],
     [{ at: "inside", optional: true }, "optional"],
     [{ colour: "red" }, "colour"],
-    // Nothing rounds in a hook yet, so nobody may believe that it does.
-    [{ on: "ticket.status", at: "change", rounds: {} }, "rounds"],
     [trapped({}, "on"), "on"],
     // Rule 52, and rule 3 for the role.
     [{ writes: ["ticket"] }, "writes"],
@@ -294,6 +292,6 @@ test("RFC 20 rule 26: a later change to a definition has no effect", async () =>
   assert.equal(outcome.hooks.of("before", "ticket.reply")[0]?.optional, true);
   assert.deepEqual(outcome.hooks.of("change", "ticket.status")[0], {
     ...{ owner: "csat", id: "csat.a", on: "ticket.status", at: "change", optional: false },
-    ...{ writes: ["csat.survey"], calls: [], emits: [], run },
+    ...{ writes: ["csat.survey"], calls: [], emits: [], rounds: {}, run },
   });
 });
