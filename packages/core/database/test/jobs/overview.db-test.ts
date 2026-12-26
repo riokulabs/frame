@@ -93,6 +93,8 @@ for (const engine of engines) {
         "failed",
         true,
       ],
+      ["the app no longer has it", `run = NULL, began = NULL, gone_at = ${ago(5)}, ${isIn(70)}`, undefined, false],
+      ["the app has it again", `gone_at = NULL, ${isIn(70)}`, undefined, true],
     ] as const;
     for (const [what, change, state, late] of table) {
       await set(acme, change, state && { state });
@@ -124,8 +126,11 @@ for (const engine of engines) {
     assert.equal(await jobs.removeFailed(), 0);
     await ask(`UPDATE sys_schedule SET run = '${idOf(3)}' WHERE workspace_id = '${idOf(120)}'`);
     assert.equal(await jobs.removeFailed(), 1);
-    // The last one of work that the app no longer has goes too.
+    // Also of work that the app no longer has: without its job, it would be shown as done. It goes after the row of its schedule.
     await set(idOf(120), `run = '${idOf(1)}', gone_at = ${ago(1)}`, { state: "failed" });
+    assert.equal(await jobs.removeFailed(), 0);
+    assert.equal((await see({ workspaceId: idOf(120) })).schedules[0]?.run, "failed");
+    await ask(`DELETE FROM sys_schedule WHERE workspace_id = '${idOf(120)}'`);
     assert.equal(await jobs.removeFailed(), 1);
   });
 }
