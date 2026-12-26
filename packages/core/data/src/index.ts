@@ -42,6 +42,7 @@ export {
   type NewToken,
   readSecret,
   type StopToken,
+  secretCounts,
   stopTokenWith,
   type TokenAnswer,
   TokenKeyRing,

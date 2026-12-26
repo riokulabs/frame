@@ -27,6 +27,8 @@ import { isRestore, type Name } from "./names.ts";
 export interface ActionRequest {
   readonly workspaceId: string;
   readonly asker: Asker;
+  /** Only the runner writes it: the ID of the secret with which a token asks. */
+  readonly secret?: string;
   readonly action: string;
   readonly input: unknown;
   readonly key?: string;

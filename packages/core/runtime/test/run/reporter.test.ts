@@ -109,3 +109,22 @@ test("a log that is slower than the app does not fill the memory: what is too mu
   const waiting = writtenTo(stream);
   assert.ok(waiting > 1_000 && waiting < 20_000, `${waiting} entries wait`);
 });
+
+test("(S) the log names the job and the field of a hidden record, and only names that the app has", () => {
+  const lines: string[] = [];
+  const known = { ...names, job: new Set(["ticket.tell"]), field: new Set(["ticket"]) };
+  const reporter = new ProgramReporter(
+    appIn("production"),
+    { release: "1", names: known },
+    { write: (line: string) => lines.push(line) },
+  );
+  const cause = { what: "gave the job ticket.tell a record", fix: "hand over another one" };
+  reporter.failure({ action: "ticket.create" }, failure, { ...cause, job: "ticket.tell", field: "ticket" });
+  reporter.failure({ action: "ticket.create" }, failure, { ...cause, job: "ana@example.com", field: "a value" });
+  const [named, unknown] = lines.map((line) => JSON.parse(line));
+  assert.deepEqual(
+    [named.job, named.field, unknown.job, unknown.field],
+    ["ticket.tell", "ticket", undefined, undefined],
+  );
+  assert.doesNotMatch(lines.join(), /gave the job|example|a value/u);
+});
