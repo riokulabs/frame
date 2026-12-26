@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Json } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
 import type { ChangePart, CommitHead } from "../save/save.ts";
+import { inGroups } from "../statement-size.ts";
 import type { FieldChange, RecordChange } from "./collect.ts";
 import { hashOfChange, type Kept } from "./hash.ts";
 
@@ -48,14 +49,12 @@ export async function writeHistory(
       })),
     ),
   );
-  // One at a time: a server takes no statement of any length, and each of these can hold long texts.
-  for (const { run, values } of entries) {
-    if (values !== undefined) {
-      const own = { ...always, record: run.id, version: run.version };
-      await session.run(
-        session.build.insertInto("sys_change_values").values({ ...own, values: stored("json", values) }),
-      );
-    }
+  const kept = entries.flatMap(({ run, values }) => (values === undefined ? [] : [{ run, values }]));
+  for (const group of inGroups(kept, ({ values }) => values)) {
+    const rows = group.map(({ run: { id, version }, values }) => ({
+      ...{ ...always, record: id, version, values: stored("json", values) },
+    }));
+    await session.run(session.build.insertInto("sys_change_values").values(rows));
   }
 }
 

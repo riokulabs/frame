@@ -6,7 +6,7 @@ import type { Collection, Model } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { findingIn, type MarkKey } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
-import { type About, type Updating, update } from "./apply.ts";
+import { type About, mostRecords, type Updating, update } from "./apply.ts";
 import { create } from "./create.ts";
 import { eventsOf, mostEvents } from "./events.ts";
 import { finalsOf } from "./finals.ts";
@@ -129,8 +129,6 @@ export function savesOf(options: Options): (session: Session, head: CommitHead) 
     });
   };
 }
-
-const mostRecords = 500;
 
 /** Each record counts once. The code of an action can catch the refusal, so the end gives it again. */
 function counting(history: Collected): Collected & { readonly checkMany: () => void } {

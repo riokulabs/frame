@@ -1,7 +1,8 @@
-// Deletes one record (RFC 25 rules 7, 9, 15 and 19). Whatever points to it keeps it from being deleted. No code gets here
-// yet, because nothing asks for the rights to what goes along (rules 10 to 14).
+// Deletes one record with what belongs to it (RFC 25 rules 1 to 9, 15 and 19). No code gets here yet, because nothing asks
+// for the rights to what goes along (rules 10 to 14).
 import { decide } from "@unpublished/access";
 import type { Seen } from "@unpublished/contracts";
+import type { Collection } from "@unpublished/schema";
 import { notFound } from "../error.ts";
 import {
   type About,
@@ -13,11 +14,15 @@ import {
   openNames,
   refusalOf,
   refuseFixed,
+  refuseLocked,
   restrictedIn,
   rightBy,
   tableIn,
 } from "../save/save.ts";
-import { moveToTrash, wholeRecord } from "./trash.ts";
+import { orderOf } from "./order.ts";
+import { reachedFrom } from "./reach.ts";
+import { type Deleted, moveToTrash, type WholeRecord, wholeRecords } from "./trash.ts";
+import { unlink } from "./unlink.ts";
 
 /** Gives the version that stands in the trash. The refusals come in the same order as those of a change. */
 export async function remove(changing: Changing, about: Omit<About, "move">, seen: Seen): Promise<number> {
@@ -44,7 +49,7 @@ export async function remove(changing: Changing, about: Omit<About, "move">, see
   if (!decision.ok) {
     throw refusalOf(decision, []);
   }
-  const record = await wholeRecord(session, table, collection, id);
+  const record = (await wholeRecords(session, table, collection, [id])).get(id);
   if (record === undefined) {
     throw notFound();
   }
@@ -52,9 +57,36 @@ export async function remove(changing: Changing, about: Omit<About, "move">, see
   if (hasVersion(seen)) {
     await checkSeen(session, record, seen, openNames(collection, restricted));
   }
-  const version = record.version + 1;
-  await moveToTrash(session, { model, table, collection, record, deletion: head.id, at: head.now, version });
+  const { taken, unlinked } = await reachedFrom(changing, { collection, id });
+  const records = await recordsOf(changing, [...taken, ...unlinked]);
+  const deleted = taken.map((one): Deleted => {
+    const whole = records.get(one.id);
+    if (whole === undefined) {
+      throw new TypeError("A record that is locked was not there when it was read.");
+    }
+    refuseLocked(one.collection, whole);
+    return { ...one, values: whole.values, record: whole, version: whole.version + 1 };
+  });
+  // Before anything is written: the code of an action can catch what this refuses.
+  const order = orderOf(deleted);
+  await unlink(changing, part, unlinked, records);
+  await moveToTrash(session, { model, tables, id: head.id, at: head.now }, order);
   finals.changed({ collection, id, rule });
-  history.add({ collection, id, kind: "delete", version, part: part.place, fields: [] });
-  return version;
+  for (const { collection: from, record: gone, version } of deleted) {
+    history.add({ collection: from, id: gone.id, kind: "delete", version, part: part.place, fields: [] });
+  }
+  return record.version + 1;
+}
+
+/** One statement for each collection. */
+async function recordsOf(
+  { session, tables }: Changing,
+  wanted: readonly { readonly collection: Collection; readonly id: string }[],
+): Promise<ReadonlyMap<string, WholeRecord>> {
+  const all: [string, WholeRecord][] = [];
+  for (const [collection, records] of Map.groupBy(wanted, (one) => one.collection)) {
+    const ids = records.map(({ id }) => id);
+    all.push(...(await wholeRecords(session, tableIn(tables, collection), collection, ids)));
+  }
+  return new Map(all);
 }
