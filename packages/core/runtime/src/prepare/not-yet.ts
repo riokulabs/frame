@@ -41,18 +41,19 @@ const nameIn = (content: unknown) =>
 export function laterNotYet(
   { jobs, actions, byRoute }: Pick<Catalog, "jobs" | "actions" | "byRoute">,
   own: OwnCode,
-  plugins: LoadedApp["plugins"],
+  { plugins, holdsSecret }: Pick<LoadedApp, "plugins" | "holdsSecret">,
 ): readonly (JobProblem | ActionProblem | EntryProblem)[] {
+  const shown = (name: string) => (holdsSecret(name) ? "whose name contains a secret" : safeText(name));
   const placeOf = (kind: "job" | "action", owner: string, name: string) => {
     const file = own.entries.find((entry) => entry.kind === kind && entry.name === name)?.file;
     const from = plugins.find(({ key }) => key === owner)?.name;
     return [
-      `${owner === "app" ? safeText(file ?? owner) : `${safeText(owner)} (${safeText(from ?? owner)})`}: ${safeText(name)}`,
+      `${owner === "app" ? safeText(file ?? owner) : `${safeText(owner)} (${safeText(from ?? owner)})`}: ${shown(name)}`,
     ];
   };
   const ofJobs = [...jobs.values()].map(({ owner, name }) => ({
     code: "job.invalid_definition" as const,
-    message: `The job ${safeText(name)} would never run: work for later is not possible yet.`,
+    message: `The job ${shown(name)} would never run: work for later is not possible yet.`,
     where: placeOf("job", owner, name),
     fix: "take it out until it is.",
   }));
@@ -60,13 +61,13 @@ export function laterNotYet(
     .filter(({ later = [] }) => later.length > 0)
     .map(({ owner, name }) => {
       const about = {
-        message: `${safeText(name)} enqueues work for later, which is not possible yet: it would be saved and never run.`,
+        message: `The action ${shown(name)} enqueues work for later, which is not possible yet: it would be saved and never run.`,
         where: placeOf("action", owner, name),
         fix: 'take "later" out until it is.',
       };
       return byRoute.has(name)
         ? { code: "route.invalid" as const, ...about }
-        : { code: "action.invalid_definition" as const, actions: [name], ...about };
+        : { code: "action.invalid_definition" as const, actions: holdsSecret(name) ? [] : [name], ...about };
     });
   return [...ofJobs, ...ofActions];
 }

@@ -68,7 +68,7 @@ type Loaded = Pick<LoadedApp, "plugins" | "holdsSecret">;
 /** The step `actions`. */
 export function catalogOf(model: Model, own: OwnCode, app: ReadApp, loaded: Loaded): CatalogResult {
   const read = readCatalog(model, own, app, loaded);
-  const problems = read.ok ? laterNotYet(read.value, own, loaded.plugins) : [];
+  const problems = read.ok ? laterNotYet(read.value, own, loaded) : [];
   return read.ok && problems.length > 0 ? { ok: false, problems, withEveryYes: read.value.actions.catalog } : read;
 }
 

@@ -3,18 +3,23 @@
 import { safeText } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import type { Change } from "./compare.ts";
-import type { History, MigrationProblem } from "./migration.ts";
+import { differenceSince } from "./difference.ts";
+import { readHistory } from "./history.ts";
+import type { History, Migration, MigrationProblem } from "./migration.ts";
 
 type SomeChanges = readonly Pick<Change, "collection" | "field" | "part" | "to">[];
 
-/** Those that are still unique in this model, once each. */
+/**
+ * Those that are still unique in this model, once each. No field of the type `number`: the framework counts these itself, so
+ * no two are the same.
+ */
 function lateIn(
   changes: SomeChanges,
   model: Model,
 ): readonly { readonly collection: string; readonly field: string }[] {
   return model.collections.flatMap((collection) =>
     collection.fields
-      .filter((field) => "unique" in field && field.unique)
+      .filter((field) => field.type !== "number" && "unique" in field && field.unique)
       .filter(({ owner, id }) =>
         changes.some(
           (change) =>
@@ -31,7 +36,7 @@ function lateIn(
 }
 
 /** `file` is the finished migration in which it stands. */
-export function lateUnique(changes: SomeChanges, model: Model, file?: string): readonly MigrationProblem[] {
+function lateUnique(changes: SomeChanges, model: Model, file?: string): readonly MigrationProblem[] {
   return lateIn(changes, model).map(({ collection, field }) => ({
     code: "migration.unsupported_change",
     message:
@@ -44,6 +49,20 @@ export function lateUnique(changes: SomeChanges, model: Model, file?: string): r
   }));
 }
 
-/** The same for the finished migrations of an app: it can be from before anybody refused this. */
-export const lateUniqueIn = ({ finished }: History, model: Model): readonly MigrationProblem[] =>
+/** What a plan for this model would hold. If there can be no plan, `planMigration` says why. */
+export async function lateUniqueIn(
+  folder: string,
+  model: Model,
+  packages: Migration["packages"],
+): Promise<readonly MigrationProblem[]> {
+  const read = await readHistory(folder);
+  if (!read.ok) {
+    return [];
+  }
+  const difference = differenceSince(read.history.finished.at(-1)?.migration, model, packages);
+  return difference.ok ? lateUnique(difference.changes, model) : [];
+}
+
+/** For the finished migrations of an app: one can be from before anybody refused this. */
+export const lateUniqueSince = ({ finished }: History, model: Model): readonly MigrationProblem[] =>
   finished.flatMap(({ name, migration }) => lateUnique(migration.changes, model, `migrations/${safeText(name)}.json`));

@@ -5,9 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { Model } from "@unpublished/schema";
-import { differenceSince } from "../../src/plan/difference.ts";
-import { checkHistory, finishMigration, planMigration, readHistory } from "../../src/plan/plan.ts";
-import { writeMigration } from "../../src/plan/write.ts";
+import { checkHistory, finishMigration, planMigration } from "../../src/plan/plan.ts";
 import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection as collection, realModel as modelOf } from "../fixtures/real-model.ts";
 
@@ -82,29 +80,4 @@ test("S-023.2: two branches each finished a migration from the same model", asyn
       ],
     ],
   );
-});
-
-test("a migration from before that made a field unique later stops the app, until the field is not unique any more", async (t) => {
-  const folder = await emptyApp(t);
-  const code = { ...app("fld_code"), name: "code", type: "string", max: 20, required: false } as const;
-  const noteWith = (unique: boolean) => modelOf({ ...note, fields: [{ ...code, unique }] });
-  await finished(folder, noteWith(false), "note");
-  const read = await readHistory(folder);
-  const last = read.ok ? read.history.finished[0]?.migration : undefined;
-  const difference = differenceSince(last, noteWith(true), {});
-  assert.ok(difference.ok && last?.hash !== undefined);
-  const { changes, adopted, packages, hidden } = difference;
-  await writeMigration(folder, "next", {
-    ...{ format: 1, after: last.hash, changes, adopted, packages, model: noteWith(true), hidden },
-  });
-  const done = await finishMigration(folder, { slug: "unique" });
-  assert.ok(done.ok, JSON.stringify(done));
-
-  const problems = await checkHistory(folder, noteWith(true), {});
-  assert.deepEqual(
-    problems.map((one) => [one.code, one.where]),
-    [["migration.unsupported_change", [{ file: done.file, place: "note: fields: code: unique" }]]],
-  );
-  await finished(folder, noteWith(false), "loose");
-  assert.deepEqual(await checkHistory(folder, noteWith(false), {}), []);
 });

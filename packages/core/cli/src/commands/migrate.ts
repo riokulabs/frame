@@ -7,6 +7,7 @@ import {
   findOpen,
   finishMigration,
   type History,
+  lateUniqueIn,
   type Migration,
   planMigration,
   readHistory,
@@ -80,6 +81,10 @@ export const migratePlan: Command<Planned> = {
       return failed(read.problems);
     }
     const { model, packages, warnings } = read.value;
+    const late = await lateUniqueIn(folder, model, packages);
+    if (late.length > 0) {
+      return failed(late);
+    }
     const unwritten = await writeNames(folder);
     let planned = await planMigration(folder, model, packages, given.answers);
     if (planned.ok && planned.migration !== undefined) {

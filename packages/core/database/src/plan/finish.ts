@@ -1,10 +1,8 @@
 // Finishes the plan of an app, and finds an app without a finished migration (RFC 18 rules 1, 23 to 27 and 30).
-
 import { safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import { differenceSince } from "./difference.ts";
 import { readHistory } from "./history.ts";
-import { lateUniqueIn } from "./late-unique.ts";
 import { findOpen } from "./losses.ts";
 import { hashOfMigration, type MigrationProblem, type Outcome } from "./migration.ts";
 import { removeUnfinished, unfinishedName, writeMigration } from "./write.ts";
@@ -86,7 +84,7 @@ export async function checkHistory(
   }
   const difference = differenceSince(finished.at(-1)?.migration, model, packages);
   if (difference.ok && difference.changes.length === 0 && difference.adopted.length === 0) {
-    return lateUniqueIn(read.history, model);
+    return [];
   }
   const message = "The schema of the app differs from its last finished migration.";
   const fix = "Plan a migration and finish it.";

@@ -28,7 +28,7 @@ const added: readonly Field[] = [
     ...{ ...csat("fld_cs_agt"), name: "csat_agent", type: "relation", target: { owner: "core", id: "col_member" } },
     ...{ global: false, onDelete: "unlink", ...loose },
   },
-  { ...csat("fld_cs_cod"), name: "csat_code", type: "string", max: 20, required: false, unique: false },
+  { ...csat("fld_cs_cod"), name: "csat_code", type: "string", max: 20, required: false, unique: true },
   { ...csat("fld_cs_skp"), name: "csat_skip", type: "boolean", default: false, required: false },
 ];
 

@@ -6,7 +6,6 @@ import { required } from "./cost.ts";
 import { differenceSince, nothingStored } from "./difference.ts";
 import { isFromPlugin, type LeftBehind, leftBehindIn } from "./hidden-fields.ts";
 import { readHistory } from "./history.ts";
-import { lateUnique } from "./late-unique.ts";
 import { type Answers, giveAnswers } from "./losses.ts";
 import type { Adopted, Migration, Outcome } from "./migration.ts";
 import { namesInUse, storedNames } from "./names.ts";
@@ -26,6 +25,7 @@ export type { Cost } from "./cost.ts";
 export { checkHistory, finishMigration } from "./finish.ts";
 export { type LeftBehind, storedCollections } from "./hidden-fields.ts";
 export { checkGiven, readHistory } from "./history.ts";
+export { lateUniqueIn, lateUniqueSince } from "./late-unique.ts";
 export { type Answers, findOpen } from "./losses.ts";
 export type { Adopted, History, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
 export { type NameInUse, namesInUse, type Past, storedNames } from "./names.ts";
@@ -51,7 +51,7 @@ export async function planMigration(
   const difference = differenceSince(last, model, packages);
   const names = storedNames(read.history);
   const problems = [
-    ...(difference.ok ? lateUnique(difference.changes, model) : difference.problems),
+    ...(difference.ok ? [] : difference.problems),
     ...namesInUse(read.history, model),
     ...tooLargeAlone(model, names),
     ...tooLargeTogether(last ?? nothingStored, model, names),
