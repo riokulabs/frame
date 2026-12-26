@@ -79,12 +79,21 @@ const beginnings = {
   ],
 };
 
-export function callsOf(engine: Engine, pool: Pool, keeping?: Keeping): Calls {
+/**
+ * Makes the session of one workspace in a transaction that has begun. Inside this package only: whoever has it can write
+ * for any workspace that they name.
+ */
+export function sessionsOn(engine: Engine, keeping?: Keeping) {
   const server = { engine, check: checkFor(engine, keeping) };
+  return (workspaceId: string, query: Ask, work: Work): Session => makeSession(server, workspaceId, query, work);
+}
+
+export function callsOf(engine: Engine, pool: Pool, keeping?: Keeping): Calls {
+  const sessionOf = sessionsOn(engine, keeping);
   const call =
     (kind: keyof Calls): Calls["read"] =>
     (workspaceId, run, options) => {
-      const inSession = (query: Ask, work: Work) => run(makeSession(server, workspaceId, query, work));
+      const inSession = (query: Ask, work: Work) => run(sessionOf(workspaceId, query, work));
       return inWorkspace(engine, pool, kind, workspaceId, inSession, options);
     };
   return { read: call("read"), transaction: call("transaction") };

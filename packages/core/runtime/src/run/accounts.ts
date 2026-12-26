@@ -37,10 +37,12 @@ export function signingInOf(
   }
   // `userOf` is for the operator alone (rule 41).
   const tries = triesOf(control);
+  const role = app.core.get<string | undefined>("signUpRole");
   const { userOf: _, ...accounts } = makeAccounts({
     ...{ tables: accountsOf(control), tries, keys, check, app: app.config.app },
     failuresPerNetwork: app.core.get<number>("failuresPerNetwork"),
     signUpsPerNetwork: app.core.get<number>("signUpsPerNetwork"),
+    ...(role !== undefined && { comingIn: { role, workspace: async () => (await open.find("only"))?.id } }),
   });
   return {
     end: removeEndedTries(tries),

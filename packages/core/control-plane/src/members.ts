@@ -97,7 +97,7 @@ async function written(
     const { id: found, isNew } = await writeMember(session, member);
     const entry = { roles: member.roles, now: member.now, commit: commit ?? newIdAt(moment) };
     if (isNew) {
-      await writeAddedMember(session, { ...member, ...entry });
+      await writeAddedMember(session, { ...member, ...entry, cause: "command" });
       return { member: found, isNew, roles: member.roles };
     }
     return { member: found, isNew, roles: await forMember(session, { ...entry, member: found }) };

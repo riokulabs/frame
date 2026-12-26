@@ -3,7 +3,7 @@ import type { Asker, Principal } from "@unpublished/access";
 import type { DataAccess, Json, ReadAccess, RecordValues, Ref, Seen } from "@unpublished/contracts";
 
 export { DataError, notYet } from "../error.ts";
-export type { About, Changing } from "./apply.ts";
+export { type About, type Changing, mostRecords } from "./apply.ts";
 export { savesOf } from "./begin.ts";
 export { restrictedIn } from "./current.ts";
 export { mostEvents } from "./events.ts";
@@ -16,8 +16,9 @@ export { collectionIn, isId, tableIn } from "./places.ts";
 export { outOfReach } from "./reach.ts";
 export { answersIn, claimKey, saveAnswer } from "./request-key.ts";
 export { refusalOf, rightBy } from "./rights.ts";
-export { refuseFixed } from "./transition.ts";
+export { refuseFixed, refuseLocked } from "./transition.ts";
 export { checkSeen, hasVersion, openNames } from "./versions.ts";
+export { emptyFields } from "./write.ts";
 
 /** The place in the database where something runs. `actions` only passes it on. */
 export interface At {
@@ -41,7 +42,7 @@ export interface CommitHead {
   /** Gives the same IDs in the same order in each try. */
   readonly newId: () => string;
   readonly action: string;
-  readonly cause: "request" | "job" | "import" | "command" | "migration";
+  readonly cause: "request" | "job" | "import" | "command" | "migration" | "sign_up";
   /** RFC 23 rule 36. */
   readonly caller: string;
   /** The person, also when an agent acts. */

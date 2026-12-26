@@ -78,7 +78,7 @@ const files = {
       if (process.env.DIES) process.exit(1);
       calls.push({ key: job.id, try: job.try });
     } });
-    export const go = route("POST /go", { handle: () => { calls.push({ go: true }); } });
+    export const go = route("POST /go", { roles: ["clerk"], handle: () => { calls.push({ go: true }); } });
 
     const jobs = ["invoice.receipt", "invoice.count", "invoice.watch", "invoice.die"] as const;
     export const bill = route("POST /bill", {
@@ -316,11 +316,19 @@ test("while the list of companies is away, a job that makes no link ends, and on
         .where("workspace_id", "=", workspaceId),
     ),
   );
-  const [told] = await heardFrom(worker.ask, 1);
-  assert.deepEqual(told, { workspace: companies.acme, sum: "15" });
+  // Nobody can ask the app now, so the rows say it: one job is gone, and the other one waits for its next try.
+  const codes = () =>
+    change("acme", ({ build, rows, workspaceId }) =>
+      rows(build.selectFrom("sys_job").select("code").where("workspace_id", "=", workspaceId), { code: "text" }),
+    );
+  for (const end = Date.now() + 15_000; JSON.stringify(await codes()) !== '[{"code":"job.failed"}]'; ) {
+    assert.ok(Date.now() < end, JSON.stringify(await codes()));
+    await pause(20);
+  }
   cutControl(false);
   const both = await heardFrom(worker.ask, 2);
-  assert.equal(both[1]?.link, `http://localhost:${worker.port}/w/acme/shown`);
+  const told = { workspace: companies.acme, sum: "15" };
+  assert.deepEqual(both, [told, { ...told, link: `http://localhost:${worker.port}/w/acme/shown` }]);
 });
 
 /** What so many jobs of the two companies have told at their end. */
