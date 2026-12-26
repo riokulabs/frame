@@ -3,7 +3,7 @@ import { type Ref, safeText, safeValue } from "@unpublished/contracts";
 import { hasTurnedReadable, type ReadAttribute } from "./expand.ts";
 import { noSize } from "./limits.ts";
 import { type ReadCondition, readFunction } from "./read-function.ts";
-import { type Around, checkKeys, collectionNamed, entriesOf, rightOf } from "./read-rules.ts";
+import { type Around, checkKeys, collectionNamed, entriesOf, readHistory, rightOf } from "./read-rules.ts";
 
 export interface ReadRestriction {
   readonly right: string;
@@ -11,6 +11,8 @@ export interface ReadRestriction {
   readonly collection: Ref;
   readonly must: ReadCondition;
   readonly message: string;
+  /** Without it, one for reading closes the history of every record of the collection. */
+  readonly opensPast: boolean;
 }
 
 const longestMessage = 200;
@@ -27,7 +29,13 @@ export function readRestriction(given: ReadonlyMap<string, unknown>, around: Aro
   if (rule === undefined) {
     return report("", "This restriction is no plain object.", "write `{ must, message }`.") as undefined;
   }
-  checkKeys(rule, ["must", "message"], "", report);
+  checkKeys(rule, ["must", "message", "history"], "", report);
+  const history = rule.get("history");
+  if (history !== undefined && right !== undefined && right.isReading !== true) {
+    const text = `A restriction for ${safeText(right.name)} cannot have "history".`;
+    report("history", text, "take it out. Only one for reading can leave the history open.");
+  }
+  const opensPast = history !== undefined && readHistory(history, "history", report);
   const message = rule.get("message");
   const length = typeof message === "string" ? [...message].length : 0;
   if (length < 1 || length > longestMessage) {
@@ -42,7 +50,7 @@ export function readRestriction(given: ReadonlyMap<string, unknown>, around: Aro
   }
   return right?.collection === undefined || must === undefined || typeof message !== "string"
     ? undefined
-    : { right: right.name, collection: right.collection, must, message };
+    : { right: right.name, collection: right.collection, must, message, opensPast };
 }
 
 /** `given` is what `defineAttribute` gave. */

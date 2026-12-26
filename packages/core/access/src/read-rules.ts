@@ -20,6 +20,8 @@ export interface ReadGrant {
   readonly after?: ReadCondition;
   /** The owner and the ID of each, with a dot. Empty where the right is not about fields. */
   readonly fields: ReadonlySet<string>;
+  /** Whether it also opens what a record was before. Only a grant for reading can. */
+  readonly opensPast: boolean;
 }
 
 export interface Around {
@@ -31,7 +33,7 @@ export interface Around {
   readonly report: Report;
 }
 type AnyCollection = Collection | CoreCollection;
-type RuleKey = "where" | "check" | "fields";
+type RuleKey = "where" | "check" | "fields" | "history";
 export interface Right {
   readonly name: string;
   /** Whoever has to agree that others get it: the owner of the collection, and that of the action. */
@@ -102,7 +104,7 @@ function readGrant(given: unknown, place: string, around: Around): readonly Read
     report(place, "The rule of this grant is no plain object.", "write `{ where, check, fields }`.");
     return [];
   }
-  checkKeys(rule, ["where", "check", "fields"], place, report);
+  checkKeys(rule, ["where", "check", "fields", "history"], place, report);
   if (rights.length === 0) {
     readRuleOf(rule, undefined, place, around); // For the mistakes in it, so that all show at once.
   }
@@ -172,7 +174,8 @@ export function readRuleOf(
     }
     const isAllowed = right === undefined || right.keys.includes(key);
     if (!isAllowed) {
-      const fix = right.keys.length === 0 ? "take it out." : `write only ${right.keys.join(", ")}.`;
+      const keys = right.keys.filter((one) => !(isWritten && one === "history"));
+      const fix = keys.length === 0 ? "take it out." : `write only ${keys.join(", ")}.`;
       report(`${place}.${key}`, `A grant for ${safeText(right.name)} cannot have ${safeValue(key)}.`, fix);
     }
     return isAllowed;
@@ -185,6 +188,8 @@ export function readRuleOf(
   const before = conditionIn("where");
   const check = conditionIn("check");
   const list = has("fields") ? rule.get("fields") : undefined;
+  // In a manifest this key is refused as an unknown one.
+  const history = !isWritten && has("history") && readHistory(rule.get("history"), `${place}.history`, report);
   if (right === undefined) {
     return undefined;
   }
@@ -203,7 +208,16 @@ export function readRuleOf(
     before,
     ...(keys.includes("check") ? { after: rule.has("check") ? check : before } : {}),
     fields,
+    opensPast: isReading && (history || before === everyRecord),
   };
+}
+
+/** Whether a grant or a restriction for reading leaves the history open. */
+export function readHistory(given: unknown, place: string, report: Report): boolean {
+  if (typeof given !== "boolean") {
+    report(place, "This is neither true nor false.", "write `history: true`, or take it out.");
+  }
+  return given === true;
 }
 
 export const collectionNamed = (model: Model, name: unknown) =>
@@ -271,7 +285,7 @@ export function findRight(name: unknown, { model, catalog }: Pick<Around, "model
   const find = (collection: unknown) => collectionNamed(model, collection);
   const read = find(reading.exec(name)?.groups?.name);
   if (read !== undefined) {
-    return { name, owners: [read.owner], collection: read, isReading: true, keys: ["where", "fields"] };
+    return { name, owners: [read.owner], collection: read, isReading: true, keys: ["where", "fields", "history"] };
   }
   const action = catalog.filter(hasRight).find((one) => one.name === name);
   if (action === undefined) {

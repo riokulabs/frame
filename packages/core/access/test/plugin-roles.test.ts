@@ -264,3 +264,10 @@ test("RFC 22 rule 18: a grant of a plugin with a right that is close to none nam
   const [problem] = problemsOf(check([plugin("csat", [{ right: "csat.survey.incinerate" }])]));
   assert.match(problem?.fix ?? "", /write one of these: "csat\.survey\.read", "csat\.survey\./);
 });
+
+test("(S) RFC 22 rule 51: a manifest cannot open the past, whatever it writes", () => {
+  for (const history of [true, false, "yes"]) {
+    const grants = [{ right: "csat.survey.read", history }];
+    assert.deepEqual(codes([plugin("csat", grants)]), [["access.invalid_rule", "@kite/csat.grants[0].history"]]);
+  }
+});
