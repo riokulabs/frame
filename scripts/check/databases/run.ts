@@ -11,6 +11,8 @@ const patterns = process.argv.slice(2);
 if (patterns.length === 0) {
   throw new Error('The patterns of the test files are missing. Look at "test:db" in package.json.');
 }
+/** There, such a line also stands on the page of the run. Nobody opens the log of a job that passed. */
+const isOnGitHub = process.env["GITHUB_ACTIONS"] === "true";
 const root = join(import.meta.dirname, "../../..");
 const all = repositoryFiles(root).filter((file) => patterns.some((pattern) => matchesGlob(file, pattern)));
 const files = filesOf(all, process.env["DATABASE_PART"]);
@@ -24,10 +26,12 @@ try {
     files,
     program: "podman",
     seconds: 60,
+    secondsToWarn: 40,
     secondsToStart: 60,
     cases: realCases(folder),
     broken: brokenServers,
-    report: (line) => console.log(line),
+    report: (line) =>
+      console.log(isOnGitHub && line.startsWith("SLOW") ? `::warning title=Slow test file::${line}` : line),
   });
   process.exitCode = passed ? 0 : 1;
 } finally {
