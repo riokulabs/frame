@@ -6,6 +6,8 @@ import { Crowd, Evenness } from "./crowd.ts";
 export interface Place {
   readonly queue: string;
   readonly isFurther?: boolean;
+  /** Work for later. It waits behind the requests of its company, also once it had a connection. */
+  readonly isJob?: boolean;
   /** For how long the request has waited for something else before. It is part of the time after which it is refused. */
   readonly waitedMs?: number;
   /** Called when it got no connection in its time, although the database answers. */
@@ -30,10 +32,16 @@ const sharingMs = 60_000;
 
 const visitors: readonly string[] = [strangers, newSignIns];
 
+/** While a job waits, so many requests of its company go before it. The next turn is for the job, so it never stands still. */
+const requestsBeforeJob = 9;
+
 interface Queue<Waiter> {
   /** Those with a connection before come first. */
   readonly further: Set<Waiter>;
   readonly others: Set<Waiter>;
+  readonly jobs: Set<Waiter>;
+  /** How many turns went to requests while a job waited. */
+  passedJobs: number;
   /** How many connections it has now. */
   holds: number;
   /** Rises with each turn, over all queues. */
@@ -89,7 +97,8 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   /** The workspace that asked last, and the last one before it that is another one. */
   let [last, before]: (Queue<Waiter> | undefined)[] = [];
 
-  const sizeOf = ({ further, others }: Queue<Waiter>) => further.size + others.size;
+  const requestsIn = ({ further, others }: Queue<Waiter>) => further.size + others.size;
+  const sizeOf = (queue: Queue<Waiter>) => requestsIn(queue) + queue.jobs.size;
   /** Somebody comes nearly every minute. If that counted for as long, a workspace that is alone would never get all. */
   const isAtWork = (name: string, but: Queue<Waiter>) => {
     const queue = queues.get(name);
@@ -116,8 +125,8 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   };
   const asking = (name: string): Queue<Waiter> => {
     const queue = queues.get(name) ?? {
-      ...{ further: new Set<Waiter>(), others: new Set<Waiter>(), holds: 0, lastTurn: 0 },
-      ...{ askedAt: 0, crowd: new Crowd() },
+      ...{ further: new Set<Waiter>(), others: new Set<Waiter>(), jobs: new Set<Waiter>() },
+      ...{ passedJobs: 0, holds: 0, lastTurn: 0, askedAt: 0, crowd: new Crowd() },
     };
     queues.delete(name);
     queues.set(name, queue);
@@ -130,7 +139,7 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   };
   const evenness = new Evenness(now());
   const changed = (queue: Queue<Waiter>) => {
-    queue.crowd.waiting(sizeOf(queue), now());
+    queue.crowd.waiting(requestsIn(queue), now()); // A job makes no request wait shorter.
     if (sizeOf(queue) === 0) {
       withWaiters.delete(queue);
     } else {
@@ -138,12 +147,20 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
     }
   };
   const nextQueue = () => firstOf([...withWaiters].filter(mayHave));
+  /** From which list of this queue the next one comes. */
+  const listOfNext = (queue: Queue<Waiter>) => {
+    const { further, others, jobs } = queue;
+    if (jobs.size > 0 && (requestsIn(queue) === 0 || queue.passedJobs >= requestsBeforeJob)) {
+      return jobs;
+    }
+    return further.size > 0 ? further : others;
+  };
 
   return {
-    isCrowded({ queue: name, isFurther = false }) {
+    isCrowded({ queue: name, isFurther = false, isJob = false }) {
       const queue = queues.get(name);
-      const isIt = queue?.crowd.isCrowded(sizeOf(queue), now(), evenness.holds(now())) ?? false;
-      return isIt && !isFurther; // Work that has begun has its time.
+      const isIt = queue?.crowd.isCrowded(requestsIn(queue), now(), evenness.holds(now())) ?? false;
+      return isIt && !isFurther && !isJob; // Work that has begun has its time, and a job can wait.
     },
     takesTooMuch(name) {
       const queue = queues.get(name);
@@ -153,14 +170,19 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
       const isAhead = [...withWaiters].some((other) => other !== queue && queue.holds > other.holds);
       return queue.holds >= max / 2 || isAhead;
     },
-    add(waiter, { queue: name, isFurther = false }) {
+    add(waiter, { queue: name, isFurther = false, isJob = false }) {
       const queue = asking(name);
-      (isFurther ? queue.further : queue.others).add(waiter);
+      const ofRequests = isFurther ? queue.further : queue.others;
+      (isJob ? queue.jobs : ofRequests).add(waiter);
       changed(queue);
     },
     remove(waiter, { queue: name }) {
       const queue = queues.get(name);
-      if (queue !== undefined && (queue.further.delete(waiter) || queue.others.delete(waiter))) {
+      if (queue === undefined) {
+        return;
+      }
+      const { further, others, jobs } = queue;
+      if ([further, others, jobs].some((list) => list.delete(waiter))) {
         changed(queue);
       }
     },
@@ -170,13 +192,19 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
       if (queue === undefined) {
         return undefined;
       }
-      const from = queue.further.size > 0 ? queue.further : queue.others;
+      const from = listOfNext(queue);
+      const isJob = from === queue.jobs;
+      if (isJob) {
+        queue.passedJobs = 0;
+      } else {
+        queue.passedJobs += queue.jobs.size > 0 ? 1 : 0;
+        queue.crowd.turn(now());
+      }
       const [waiter] = from;
       from.delete(waiter as Waiter);
       turns += 1;
       queue.lastTurn = turns;
       queue.holds += 1;
-      queue.crowd.turn(now());
       evenness.turn(now());
       inUse += 1;
       changed(queue);
@@ -201,10 +229,11 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
       return free + Math.min(bound, Math.max(0, open - inUse - free));
     },
     clear() {
-      const all = [...withWaiters].flatMap(({ further, others }) => [...further, ...others]);
+      const all = [...withWaiters].flatMap(({ further, others, jobs }) => [...further, ...others, ...jobs]);
       for (const queue of withWaiters) {
         queue.further.clear();
         queue.others.clear();
+        queue.jobs.clear();
         changed(queue);
       }
       return all;

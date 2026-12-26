@@ -20,6 +20,12 @@ test("the compiler knows the input of a job, and that it changes no record", () 
     },
   });
   assert.equal(receipt.name, "invoice.sendReceipt");
+  job("invoice.countAll", {
+    run({ input }) {
+      // @ts-expect-error: it takes nothing.
+      input.invoice;
+    },
+  });
   // @ts-expect-error: a time has a unit that the framework knows.
   job("invoice.sendReceipt", { tryFor: "2 weeks", run() {} });
 });

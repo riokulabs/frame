@@ -43,10 +43,15 @@ export function givenBy(
 const onlyAdded = () => new DataError("data.append_only", "A record of this collection is only added, never changed.");
 
 /** Tells the collection and nothing else, because a state can be hidden. */
-export function refuseFixed({ mode, name }: Collection, { values }: Pick<Current, "values">, move?: Move): void {
-  if (mode === "append-only") {
+export function refuseFixed(collection: Collection, current: Pick<Current, "values">, move?: Move): void {
+  if (collection.mode === "append-only") {
     throw onlyAdded();
   }
+  refuseLocked(collection, current, move);
+}
+
+/** Also for a record of an append-only collection, which a deletion can take along. */
+export function refuseLocked({ name }: Collection, { values }: Pick<Current, "values">, move?: Move): void {
   const states = [...values].flatMap(([field, value]) =>
     field.type === "state" ? [{ field, value, state: field.states.find(({ id }) => id === value) }] : [],
   );

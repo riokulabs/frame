@@ -3,7 +3,7 @@
 import { resolve } from "node:path";
 import type { Access, AccessProblem, AccessRead } from "@unpublished/access";
 import type { CodeRounds } from "@unpublished/actions";
-import type { EntryProblem, Fake, FoundSecret, LoadedApp } from "@unpublished/contracts";
+import type { EntryProblem, Fake, FoundSecret, LoadedApp, LoadProblem } from "@unpublished/contracts";
 import type { History } from "@unpublished/database";
 import {
   type Environment,
@@ -13,7 +13,7 @@ import {
   type PreparedEntries,
 } from "@unpublished/kernel";
 import { routeKind, secretNamedBy } from "@unpublished/routes";
-import { accessOf, rolesIn } from "./access.ts";
+import { accessOf, rolesIn, wrongSignUpRole } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
 import { codeRoundsIn } from "./code-rounds.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
@@ -158,6 +158,7 @@ export async function prepareApp(
           catalog: catalog.ok ? catalog.value : undefined,
           schemaFiles: model.value.schemaFiles,
         }),
+        wrongSignUpRole(loaded.app.core, rolesIn(own.code.entries)),
       );
     }));
   if (!merged.ok || !past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
@@ -218,12 +219,15 @@ function secretsNamedIn(entries: PreparedEntries["entries"], fakes: readonly Fak
 }
 
 /** Who may call an entry is part of who may do what, so both belong to one step. All their problems come together. */
-function withEntries(rules: AccessRead, entries: EntriesResult) {
-  if (rules.ok && entries.ok) {
+function withEntries(rules: AccessRead, entries: EntriesResult, settings: readonly LoadProblem[]) {
+  if (rules.ok && entries.ok && settings.length === 0) {
     const warnings = [...rules.warnings, ...entries.unused];
     return { ...rules, warnings, entries: entries.entries, notes: entries.notes };
   }
-  return { ok: false as const, problems: [rules, entries].flatMap((one) => (one.ok ? [] : one.problems)) };
+  return {
+    ok: false as const,
+    problems: [...[rules, entries].flatMap((one) => (one.ok ? [] : one.problems)), ...settings],
+  };
 }
 
 type Ended = { readonly ok: true } | { readonly ok: false; readonly problems: readonly AppProblem[] } | undefined;

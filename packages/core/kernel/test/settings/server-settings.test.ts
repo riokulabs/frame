@@ -84,6 +84,7 @@ test("RFC 36 rule 14: the header is only looked at when the setting says so", as
 
 test("RFC 45 rule 4: nobody can sign up unless the setting says so", async () => {
   await accepts("signUp", "APP__CORE__SIGN_UP", true);
+  await accepts("signUpRole", "APP__CORE__SIGN_UP_ROLE", "customer");
   const absent = await load({});
   assert.equal(absent.ok && absent.app.core.get("signUp"), false);
   for (const wrong of ["yes", "TRUE", "1"]) {

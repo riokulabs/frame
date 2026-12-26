@@ -8,7 +8,7 @@ A test follows this page from top to bottom, so it stays true.
 
 ## What does not work yet
 
-- **This page starts no app.** It tries your roles out with made-up people and tickets, so you need no database. In an app that runs, they count for each request. [Start the help desk](../../tests/support/first-start/README.md) shows it: people sign up there, and you give one of them a role.
+- **This page starts no app.** It tries your roles out with made-up people and tickets, so you need no database. In an app that runs, they count for each request. [Start the help desk](../../tests/support/first-start/README.md) shows it: people sign up there, and you give one of them a role. An app with one company can also give everybody who signs up the same role: name it in the setting `core.signUpRole`, for example `APP__CORE__SIGN_UP_ROLE=customer`. Without it, whoever signs up may do nothing until somebody lets them in. With it, somebody whom you suspended can sign up again with another address, so leave it out if you have to keep people away for good.
 - **Deleting a record.** An app that runs cannot do this yet. You can write roles and limits for it all the same, and this page tries them out.
 - **An app with a mistake in its roles does not start.** `runApp` finds the same mistakes as the checks on this page.
 

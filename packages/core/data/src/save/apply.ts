@@ -34,6 +34,9 @@ import {
 } from "./versions.ts";
 import { writeChange } from "./write.ts";
 
+/** One action changes no more records than this. Those that a deletion takes along count too. */
+export const mostRecords = 500;
+
 export interface Changing extends Place {
   readonly head: CommitHead;
   readonly history: Collected;
