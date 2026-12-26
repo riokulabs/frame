@@ -385,7 +385,7 @@ Write `await` before each of them.
 
 - **An action finds only what the person may read.** If a record is hidden from them, `findOne` gives `undefined` and `find` leaves it out, as if it were not there.
 - **`exists` never says `false` about something hidden.** Whoever may not read all customers gets `access.denied`, and nothing is saved. `findOne` and `find` do the same with `{ certain: true }` as the second argument.
-- **Two requests at the same moment can both find nothing,** and then both add the customer. Only a field with `"unique": true` stops that, and so far only if it was unique when its collection was made: one that you add or make unique later stops nothing yet, and no message says so ([issue 269](https://github.com/riokulabs/frame/issues/269)).
+- **Two requests at the same moment can both find nothing,** and then both add the customer. Only a field with `"unique": true` stops that, and so far only a field of a new collection can be unique: `migrate plan` refuses it for one that exists already ([issue 269](https://github.com/riokulabs/frame/issues/269)).
 - **`null` is no value to look for.** The action fails with it.
 
 ## 8. What nobody tells you before it runs

@@ -23,6 +23,7 @@ import { type JobProblem, type KnownJob, makeJobs } from "@unpublished/jobs";
 import { copyOf, type ReadApp } from "@unpublished/kernel";
 import { routeKind } from "@unpublished/routes";
 import type { Model } from "@unpublished/schema";
+import { laterNotYet } from "./not-yet.ts";
 import type { OwnCode } from "./own-code.ts";
 import { withoutEffect } from "./without-effect.ts";
 
@@ -61,13 +62,17 @@ const closeTo = (name: string, others: readonly string[]) => {
   return closeInMayWrite === undefined ? {} : { closeInMayWrite };
 };
 
+type CatalogResult = { readonly ok: true; readonly value: Catalog } | NoCatalog;
+type Loaded = Pick<LoadedApp, "plugins" | "holdsSecret">;
+
 /** The step `actions`. */
-export function catalogOf(
-  model: Model,
-  own: OwnCode,
-  { config, plugins }: ReadApp,
-  loaded: Pick<LoadedApp, "plugins" | "holdsSecret">,
-): { ok: true; value: Catalog } | NoCatalog {
+export function catalogOf(model: Model, own: OwnCode, app: ReadApp, loaded: Loaded): CatalogResult {
+  const read = readCatalog(model, own, app, loaded);
+  const problems = read.ok ? laterNotYet(read.value, own, loaded.plugins) : [];
+  return read.ok && problems.length > 0 ? { ok: false, problems, withEveryYes: read.value.actions.catalog } : read;
+}
+
+function readCatalog(model: Model, own: OwnCode, { config, plugins }: ReadApp, loaded: Loaded): CatalogResult {
   const broughtBy = new Map(loaded.plugins.map(({ name, entries }) => [name, entries]));
   const ofPlugin = (name: string, kind: string) =>
     (broughtBy.get(name) ?? []).filter((entry) => entry.kind === kind).map(({ definition }) => definition);

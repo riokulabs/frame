@@ -49,7 +49,7 @@ test("rule 4: the order comes from `after`, and not from the names of the files"
 test("rule 31: a plan of our own is finished and read again, in whatever order the settings stand", async (t) => {
   const text = { ...app("fld_note"), name: "note", type: "string", max: 50, required: false, unique: false } as const;
   const old = collection(app("col_ticket"), "ticket", [text]);
-  const next = { ...old, name: "case", plural: "cases", fields: [{ ...text, name: "remark", max: 100, unique: true }] };
+  const next = { ...old, name: "case", plural: "cases", fields: [{ ...text, name: "remark", max: 100 }] };
   const backwards = <T extends object>(one: T) => Object.fromEntries(Object.entries(one).reverse()) as T;
   const turned = backwards({ ...next, fields: next.fields.map(backwards) });
   for (const [from, to] of [
