@@ -22,7 +22,7 @@ async function reported(code: string, parts: object): Promise<string> {
 }
 
 test("a method that a collection does not have: the ones that it has are named", async () => {
-  for (const name of ["insert", "delete"]) {
+  for (const name of ["insert", "restore"]) {
     const run = async (ctx: ActionContext, input: object) =>
       (ctx.data.note as unknown as Record<string, (values: object) => unknown>)[name]?.(input);
     assert.equal(
