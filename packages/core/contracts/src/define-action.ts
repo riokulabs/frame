@@ -24,7 +24,8 @@ interface Calculated {
   readonly money: Money;
 }
 type Given<K extends keyof Kinds> = Kinds[K] | (K extends keyof Calculated ? Calculated[K] : never);
-type Returned<S extends Shapes> = {
+/** What code gives for these fields: an output, or the input of a job. */
+export type Returned<S extends Shapes> = {
   [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? N : never]: Given<S[N]["type"]>;
 } & { [N in keyof S as S[N] extends Shape<keyof Kinds, true> ? never : N]?: Given<S[N]["type"]> };
 
@@ -35,8 +36,6 @@ export interface ActionCode<I extends Shapes, O extends Shapes, R extends Rounds
   readonly writes?: readonly string[];
   readonly calls?: readonly string[];
   readonly emits?: readonly string[];
-  /** The jobs that it may enqueue with `ctx.later`. */
-  readonly later?: readonly string[];
   /** Each way in which the code rounds with `ctx.round` and `ctx.divide`, by a name such as "price". */
   readonly rounds?: R;
   readonly runsAs?: string;

@@ -47,9 +47,6 @@ export interface JobProblem {
   readonly where: readonly string[];
   readonly fix: string;
 }
-/** The owner of each job, by its name. A job with a mistake is here too, so that the action that names it gets no second error. */
-export type JobNames = ReadonlyMap<string, string>;
-
 const [mostTries, mostSeconds] = [10, 604_800]; // 7 days
 const mostWord = 40;
 /** Of a collection, which need not exist, and of what the job does. */
@@ -112,13 +109,10 @@ export function makeJobs(
   model: Model,
   authors: readonly Author[],
   holdsSecret: (text: string) => boolean = () => false,
-): { readonly names: JobNames } & (
+):
   | { readonly ok: true; readonly jobs: ReadonlyMap<string, KnownJob> }
-  | { readonly ok: false; readonly problems: readonly JobProblem[] }
-) {
+  | { readonly ok: false; readonly problems: readonly JobProblem[] } {
   const all = authors.flatMap((author) => author.definitions.map((_, index) => readJob(model, author, index)));
-  const named = all.flatMap(({ name, author: { owner } }) => (name === undefined ? [] : [[name, owner] as const]));
-  const names = new Map(named);
   noteTwice(all);
   const found = all.flatMap(({ author, index, report }) =>
     withoutSecret(report.found, {
@@ -134,9 +128,9 @@ export function makeJobs(
       where,
       fix,
     }));
-    return { ok: false, problems, names };
+    return { ok: false, problems };
   }
-  return { ok: true, names, jobs: new Map(all.flatMap(({ job }) => (job === undefined ? [] : [[job.name, job]]))) };
+  return { ok: true, jobs: new Map(all.flatMap(({ job }) => (job === undefined ? [] : [[job.name, job]]))) };
 }
 
 function readJob(model: Model, author: Author, index: number): Read {
@@ -180,6 +174,25 @@ interface Definition {
   readonly at: (entry: keyof ReturnType<typeof formsFor>) => ReturnType<typeof inside>;
 }
 
+/** What an ID can say in an action, and not in every job. */
+function refuseSettings(
+  report: Report,
+  input: ReturnType<typeof readFields>,
+  isOfApp: boolean,
+  hasRole: boolean,
+): void {
+  for (const { place, field } of input.values()) {
+    if (field.settings["asRole"] === true && !(isOfApp && hasRole)) {
+      const what = "is only for a job of the app with runsAs, because only there the app chose the role";
+      const at = inside(place, "asRole", ["collection", "target", "asRole"]);
+      report.refuse(at, what, `take asRole out${isOfApp ? ", or write runsAs" : ""}`);
+    }
+    if (field.settings["target"] === true) {
+      report.refuse(place, "is a target, and a job has none", "write id(…) in place of target(…)");
+    }
+  }
+}
+
 /** Gives the job if none of its entries has a mistake. Otherwise the report has them all. */
 function readEntries(model: Model, author: Author, { definition, name, report, at, place }: Definition) {
   const good = readObject(report, place, definition, formsFor(author.owner));
@@ -188,10 +201,10 @@ function readEntries(model: Model, author: Author, { definition, name, report, a
   const role = typeof runsAs === "string" ? { runsAs } : {};
   const rounds = readRoundsAt(report, at("rounds"), good.get("rounds"));
   checkFields({ input, output: new Map(), report }, model);
-  checkRole({ author, input, report, ...role }, at("runsAs"));
-  for (const { place: field } of [...input.values()].filter((one) => one.field.settings["target"] === true)) {
-    report.refuse(field, "is a target, and a job has none", "write id(…) in place of target(…)");
+  if (typeof runsAs === "string") {
+    checkRole({ author, input, report, runsAs }, at("runsAs"));
   }
+  refuseSettings(report, input, author.owner === "app", runsAs !== undefined);
   if (tries !== undefined && seconds !== undefined) {
     report.refuse(at("tryFor"), 'stands beside "tries"', "keep one of them");
   }

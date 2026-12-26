@@ -9,8 +9,8 @@ import { appWith, example } from "../support/example-app.ts";
 const contracts = join(import.meta.dirname, "../../../contracts");
 const imports = 'import { defineAction, defineRole, id, job } from "@unpublished/contracts";';
 const job = (name: string) => `job("${name}", { async run() { return "${name}"; } })`;
-const action = (name: string, later: readonly string[]) =>
-  `defineAction("${name}", { summary: "x", input: {}, output: {}, risk: "low", later: ${JSON.stringify(later)}, async run() { return {}; } })`;
+const action = (name: string, more = "") =>
+  `defineAction("${name}", { summary: "x", input: {}, output: {}, risk: "low", ${more} async run() { return {}; } })`;
 
 /** The example app with these files, and the plugin `mail`, if `plugin` says which jobs and actions its code has. */
 async function prepare(
@@ -73,13 +73,13 @@ test("each export of a file in jobs/ is a job, and those of a plugin stand besid
     {
       "jobs/mail.ts": `export const confirm = ${job("ticket.confirm")}; export const remind = ${job("ticket.remind")};`,
       "jobs/later/clean.ts": `export default ${job("trash.empty")};`,
-      "actions/a.ts": `export const finish = ${action("ticket.finish", ["ticket.confirm"])};`,
+      "actions/a.ts": `export const finish = ${action("ticket.finish")};`,
       // An action and a job may have the same name.
-      "actions/b.ts": `export const confirm = ${action("ticket.confirm", [])};`,
+      "actions/b.ts": `export const confirm = ${action("ticket.confirm")};`,
     },
     {
       manifest: { jobs: ["mail.note.send"], actions: ["mail.note.queue"] },
-      code: `contributes: [${job("mail.note.send")}, ${action("mail.note.queue", ["mail.note.send"])}]`,
+      code: `contributes: [${job("mail.note.send")}, ${action("mail.note.queue")}]`,
     },
   );
   assert.ok(outcome.ok, JSON.stringify(outcome));
@@ -89,39 +89,41 @@ test("each export of a file in jobs/ is a job, and those of a plugin stand besid
     ["ticket.remind", "app"],
     ["trash.empty", "app"],
   ]);
-  const laterOf = (name: string) => outcome.value.actions.catalog.find((one) => one.name === name)?.later;
-  assert.deepEqual([laterOf("ticket.finish"), laterOf("mail.note.queue")], [["ticket.confirm"], ["mail.note.send"]]);
 });
 
-test("(S) a job with a role of its own takes no ID yet, and `takes` is refused in the same run, each with its file", async () => {
-  const withId = (name: string, more = "") =>
-    `job("${name}", { ${more} input: { ticket: id("ticket") }, run() { throw new Error("it ran"); } })`;
-  const withoutId = (name: string) => `job("${name}", { runsAs: "robot", input: { note: text() }, run() {} })`;
+test("(S) a job with a role of its own takes an ID, and asRole only if the app chose the role; `takes` is still refused", async () => {
+  const withId = (name: string, more = "", settings = "") =>
+    `job("${name}", { ${more} input: { ticket: id("ticket"${settings}) }, run() {} })`;
+  const [robot, asRole] = ['runsAs: "robot",', ", { asRole: true }"];
   const outcome = await prepare(
     {
       "access/robot.ts": 'export const robot = defineRole("robot", { grants: [] });',
-      "jobs/a.ts": `import { text } from "@unpublished/contracts";
-        export const own = ${withId("ticket.own")}; export const none = ${withoutId("ticket.none")};
-        export const robot = ${withId("ticket.robot", 'runsAs: "robot",')};`,
+      "jobs/a.ts": `export const a = ${withId("ticket.a", robot)}; export const b = ${withId("ticket.b", robot, asRole)};
+        export const c = ${withId("ticket.c", "", asRole)};`,
     },
     {
-      manifest: { jobs: ["mail.note.send", "mail.note.sort"], schema: ["mail.note", "mail.box", "mail.letter"] },
-      code: `contributes: [${withId("mail.note.send")}, ${job("mail.note.sort")}]`,
+      manifest: { jobs: ["mail.note.send", "mail.note.sort"] },
+      code: `contributes: [${withId("mail.note.send")}, ${withId("mail.note.sort", 'runsAs: "mail.system",', asRole)}]`,
+    },
+  );
+  assert.deepEqual(problemsOf(outcome), [
+    ["job.invalid_definition", "jobs/a.ts: ticket.c: input.ticket.asRole"],
+    ["job.invalid_definition", "mail (mail): mail.note.sort: input.ticket.asRole"],
+  ]);
+
+  const taken = await prepare(
+    {},
+    {
+      manifest: { schema: ["mail.note", "mail.box", "mail.letter"] },
+      code: "contributes: []",
       schema: { "box.json": thingOf("mail.box"), "letter.json": taking("mail.letter", "box", "mail.box") },
     },
     { "schema/room.json": thingOf("room"), "schema/booking.json": taking("booking", "room") },
   );
-  assert.ok(!outcome.ok);
-  assert.deepEqual(problemsOf(outcome).toSorted(), [
-    ["job.invalid_definition", "jobs/a.ts: ticket.robot: input"],
-    ["job.invalid_definition", "mail (mail): mail.note.send: input"],
+  assert.deepEqual(problemsOf(taken).toSorted(), [
     ["schema.invalid_value", { file: "schema/booking.json", place: "takes" }],
     ["schema.invalid_value", { plugin: "mail", file: "schema/letter.json", place: "takes" }],
   ]);
-  for (const { message, fix } of outcome.problems) {
-    assert.match(message, /not possible yet/u);
-    assert.match(fix, /take /u);
-  }
 });
 
 test("(S) a job runs only with a role that there is, never as owner, and one of a plugin only with that of the plugin", async () => {
@@ -144,22 +146,21 @@ test("(S) a job runs only with a role that there is, never as owner, and one of 
   ]);
 });
 
-test("(S) every wrong job and every wrong entry in `later` is reported in one run", async () => {
+test("(S) every wrong job is reported in one run, and so is a list of jobs, which nothing takes any more", async () => {
   const outcome = await prepare(
     {
       "jobs/a.ts": `export const a = ${job("ticket.confirm")}; export const b = ${job("mail.note.steal")};`,
       "jobs/b.ts": `export const a = ${job("ticket.confirm")}; export const wrong = 1;`,
-      "actions/a.ts": `export const finish = ${action("ticket.finish", ["ticket.confrim", "mail.note.send"])};`,
+      "actions/a.ts": `export const finish = ${action("ticket.finish", 'later: ["ticket.confirm"],')};`,
     },
     {
       manifest: { jobs: ["mail.note.send"], actions: ["mail.note.queue"] },
-      code: `contributes: [${job("mail.note.send")}, ${action("mail.note.queue", ["ticket.confirm"])}]`,
+      code: `contributes: [${job("mail.note.send")}, ${action("mail.note.queue", 'later: ["mail.note.send"],')}]`,
     },
   );
   assert.deepEqual(problemsOf(outcome), [
-    ["job.unknown", "actions/a.ts: ticket.finish: later[0]"],
-    ["action.write_not_allowed", "actions/a.ts: ticket.finish: later[1]"],
-    ["action.write_not_allowed", "mail (mail): mail.note.queue: later[0]"],
+    ["action.invalid_definition", "actions/a.ts: ticket.finish: later"],
+    ["action.invalid_definition", "mail (mail): mail.note.queue: later"],
     ["job.duplicate_name", "jobs/a.ts: ticket.confirm: name", "jobs/b.ts: ticket.confirm: name"],
     ["job.invalid_definition", "jobs/a.ts: jobs[1]: name"],
     ["app.unexpected_file", "jobs/b.ts"],

@@ -13,7 +13,7 @@ export function actionOf(entry: RegistryEntry<RouteDefinition>): readonly Regist
   if (typeof name !== "string" || !Array.isArray(written?.get("writes"))) {
     return [];
   }
-  const own = ["writes", "runsAs", "calls", "emits", "later"].filter((one) => written.has(one));
+  const own = ["writes", "runsAs", "calls", "emits"].filter((one) => written.has(one));
   const definition = {
     kind: "action",
     name,

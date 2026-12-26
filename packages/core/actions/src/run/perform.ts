@@ -20,6 +20,7 @@ import { saysOfAmount } from "./amounts.ts";
 import { type ActionFailure, failure, failureOfData, type OutputCheck, refused } from "./answer.ts";
 import { CallFailed, type Context, type ContextError, contextFor } from "./context.ts";
 import type { Hook } from "./hook-order.ts";
+import type { Enqueued, FindJob } from "./later.ts";
 import type { ActionReport, RunnerOptions } from "./make-runner.ts";
 import { isRestore, type Name } from "./names.ts";
 
@@ -55,7 +56,7 @@ export interface World extends RunnerOptions {
   /** Those that run before this action, in their order. */
   readonly before: (action: string) => readonly Hook[];
   readonly checkJob: Actions["checkInput"];
-  readonly jobHasRole: (name: string) => boolean;
+  readonly findJob: FindJob;
   readonly checkOutput: (action: CatalogAction, given: unknown) => OutputCheck;
 }
 
@@ -88,7 +89,7 @@ export interface Run {
   readonly bearers: readonly Principal[];
   readonly now: string;
   readonly newId: () => string;
-  readonly later: ActionContext["later"];
+  readonly later: Enqueued["later"];
   /** Keeps an event for the end of the action. */
   readonly emit: (event: Emitted) => void;
   /** Aborted when the time of the action is over. */
@@ -130,7 +131,7 @@ export async function perform(
     settings,
     now,
     newId,
-    later,
+    later: (job, input, options) => later(action, job, input, options),
     late,
     emit: (name, record) => emit({ name, record, part: part.place }),
     run: (name, input) => call(from, name, input),

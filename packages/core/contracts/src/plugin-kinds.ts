@@ -71,6 +71,5 @@ function ofRoute(definition: unknown): Readonly<Record<string, unknown>> {
     ...effectsOf(route),
     // Also an empty list makes it a route with an action, which asks for a right.
     writes: textsIn(route, "writes") ?? (Array.isArray(stored(route, "writes")) ? "an empty list" : undefined),
-    later: textsIn(route, "later"),
   };
 }
