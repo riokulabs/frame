@@ -41,6 +41,8 @@ test("(S) the error decides whether it is tried again, and only a code of ours i
     ["a text", again, "job.failed"],
     [undefined, again, "job.failed"],
     [foreign("ECONNREFUSED"), again, "job.failed"],
+    // Code can make an error of ours, with any text in it.
+    [new DataError("card 4111", ""), again, "job.failed"],
     // It only looks like one of ours.
     [foreign("data.not_found"), again, "job.failed"],
     [foreign("card 4111"), again, "job.failed"],
@@ -48,7 +50,9 @@ test("(S) the error decides whether it is tried again, and only a code of ours i
     assert.deepEqual(endWith(error), { how, code, error });
   }
   // Before its code has run, a missing connection is not the fault of the job.
-  assert.deepEqual(endBeforeCode(new DatabaseError("database.busy", "")), { how: "back", afterMs: 5_000 });
+  for (const code of ["database.busy", "database.unavailable"] as const) {
+    assert.deepEqual(endBeforeCode(new DatabaseError(code, "")), { how: "back", afterMs: 5_000, code });
+  }
   const suspended = new JobEnded("auth.principal_inactive", "");
   assert.deepEqual(endBeforeCode(suspended), { how: failed, code: suspended.code, error: suspended });
 });
