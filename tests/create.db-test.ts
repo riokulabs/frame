@@ -121,7 +121,7 @@ class Newcomer {
       return "";
     }
     const all = [...this.#before, line].join("\n");
-    if (line.endsWith(" start")) {
+    if (/ (?:start|dev)$/u.test(line)) {
       this.running = new Running(this.above, all, this.port);
       this.t.after(() => this.running?.stop());
       await this.running.shown(/(is running) at http:/u);
@@ -226,7 +226,7 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
   ticket.fields.push({ id: "fld_ticket_note", name: "note", type: "text", personal: true });
   await writeFile(path, JSON.stringify(ticket));
   const call = start.replace(/ start$/u, "");
-  for (const step of ["migrate plan", "migrate finish --name=note", "migrate expand", "start"]) {
+  for (const step of ["migrate plan", "migrate finish --name=note", "migrate expand", "dev"]) {
     await newcomer.inApp(`${call} ${step}`);
   }
   const cookies = "--silent --cookie .env.cookies --cookie-jar .env.cookies";
@@ -244,6 +244,13 @@ test("RFC 26 rule 44: the printed commands alone lead to a running app and a fir
       [ofBen.json.id, "The light is out", "normal", null],
     ],
   );
+
+  // What `dev` and `routes` start in a process of its own is in the package too.
+  assert.match(await newcomer.inApp(`${call} routes`), /^GET \/price /mu);
+  const pricing = "services/pricing.ts";
+  await writeFile(join(newcomer.app, pricing), twoFiles[pricing].replace("90.00", "95.00"));
+  await newcomer.running?.shown(/is (running again)/u);
+  assert.deepEqual(JSON.parse(await newcomer.inApp(`curl ${cookies} "$APP/price"`)), { hour: "95.00" });
   await newcomer.running?.stop();
 
   // Somebody else clones the app. Git left out what .gitignore names.

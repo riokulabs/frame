@@ -6,7 +6,7 @@ import { inWords } from "@unpublished/kernel";
 import type { Follows } from "@unpublished/runtime";
 import { endedBy, type Said, Shower, spawnApp, type Terminal } from "../window/window.ts";
 
-const module = fileURLToPath(new URL("./app-in-child.js", import.meta.url));
+const module = fileURLToPath(new URL("./dev-in-child.js", import.meta.url));
 
 /** Milliseconds. An app that has not closed its port by then hangs. */
 const longestClosing = 3_000;
