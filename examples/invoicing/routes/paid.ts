@@ -18,6 +18,9 @@ export const paid = route("POST /webhooks/stripe", {
   writes: ["invoice"],
   calls: ["invoice.pay"],
   async handle({ body, data }) {
-    await data.invoice.pay(body.data.object.metadata.invoice);
+    const { invoice } = body.data.object.metadata;
+    // Until this is saved, nobody else changes the invoice. For an ID in the address, the framework does that by itself.
+    await data.invoice.get(invoice, { select: ["status"], lock: true });
+    await data.invoice.pay(invoice);
   },
 });

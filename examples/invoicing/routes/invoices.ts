@@ -10,7 +10,8 @@ export const bill = route("POST /projects/:project/invoices", {
   writes: ["invoice"],
   async handle({ params: { project }, body: { due }, data, use }) {
     const total = await use(pricing).totalFor(project);
-    const { id } = await data.invoice.create({ project, total, due });
+    // A record does not take a `Money` yet, only its amount and currency.
+    const { id } = await data.invoice.create({ project, total: total.toJSON(), due });
     return reply({ id, total }, { status: 201 });
   },
 });
