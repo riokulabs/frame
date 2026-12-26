@@ -1,4 +1,4 @@
-// Tents that are booked, repaired and given back, by somebody who may do everything.
+// Tents that are booked, repaired and given back, and pools of chairs and tables that are lent, by somebody who may do everything.
 import type { TestContext } from "node:test";
 import { allow, defineRole } from "@unpublished/contracts";
 import type { Database, Table } from "@unpublished/database";
@@ -27,14 +27,31 @@ const take = (more: Partial<Take> = {}): Take => ({
   ...{ id: "tak_tent", thing: app("fld_tent"), during: app("fld_period") },
   ...more,
 });
+const count = (name: string) => ({ ...text(name), type: "integer", required: true, max: 1_000 }) as unknown as Field;
 const plain = modelOf({
   customer: [text("name")],
   tent: [text("name")],
   booking: [link("customer", "customer", "cascade"), link("tent", "tent", "unlink"), period, text("note"), status],
   repair: [link("tent", "tent", "unlink"), period],
+  pool: [count("size"), count("tables")],
+  loan: [link("pool", "pool", "unlink"), period, count("chairs"), text("note")],
+  visit: [link("pool", "pool", "unlink"), period],
+  dinner: [link("pool", "pool", "unlink"), period, count("covers")],
+  closing: [link("pool", "pool", "unlink"), period],
 });
-/** A booked tent is cleaned for an hour afterwards. A tent in repair is not. */
-const takes: Readonly<Record<string, readonly Take[]>> = { booking: [take({ after: 60 })], repair: [take()] };
+const ofPool = { id: "tak_pool", thing: app("fld_pool") };
+/**
+ * A booked tent is cleaned for an hour afterwards. A tent in repair is not. A visit takes one chair, a dinner tables, and a closing
+ * the whole pool.
+ */
+const takes: Readonly<Record<string, readonly Take[]>> = {
+  booking: [take({ after: 60 })],
+  repair: [take()],
+  loan: [take({ ...ofPool, of: app("fld_size"), amount: app("fld_chairs") })],
+  visit: [take({ ...ofPool, of: app("fld_size") })],
+  dinner: [take({ ...ofPool, of: app("fld_tables"), amount: app("fld_covers") })],
+  closing: [take(ofPool)],
+};
 export const model: Model = {
   ...plain,
   collections: plain.collections.map((one): Collection => {
@@ -80,7 +97,10 @@ export function deskOn({ of = model, from, ...place }: Desk) {
     sort,
     book: (id: string, tent: string | null, time: Time, more: object = {}) =>
       sort(({ data }) => data("booking").create({ id, tent, period: time, ...more })),
-    change: (id: string, values: object) => sort((part) => changeIn(part, id, values)),
+    change: (id: string, values: object, name?: string) => sort((part) => changeIn(part, id, values, name)),
+    lend: (id: string, pool: string, chairs: number, time: Time, more: object = {}) =>
+      sort(({ data }) => data("loan").create({ id, pool, chairs, period: time, ...more })),
+    make: (name: string, values: object) => sort(({ data }) => data(name).create({ ...values })),
     move: (id: string, transition: "cancel" | "reopen") =>
       step(all, `booking.${transition}`, (part) => part.move("booking", id, transition, {})),
     remove: (name: string, id: string) => step(all, `${name}.delete`, ({ data }) => data(name).delete(id)),
@@ -88,10 +108,10 @@ export function deskOn({ of = model, from, ...place }: Desk) {
   };
 }
 
-/** As code does it: it locks the booking first, so that nobody else changes it in between. */
-export async function changeIn({ data }: PartAccess, id: string, values: object): Promise<void> {
-  await data("booking").get(id, { lock: true });
-  await data("booking").update(id, { ...values });
+/** As code does it: it locks the record first, so that nobody else changes it in between. */
+export async function changeIn({ data }: PartAccess, id: string, values: object, name = "booking"): Promise<void> {
+  await data(name).get(id, { lock: true });
+  await data(name).update(id, { ...values });
 }
 
 export interface Time {
@@ -110,12 +130,12 @@ export const lastSummer = (from: number, to: number): Time => ({
 });
 
 export async function bookings(t: TestContext, of = model) {
-  const { add, rows, others, tables } = await deletingFor(t, of);
+  const { add, rows, database, others, tables } = await deletingFor(t, of);
   const takenIn = async (workspace = acme) =>
     ((await rows(workspace))["sys_taken"] ?? [])
       .map((row) => [row["record"], row["entry"], row["thing"], ...[row["starts_at"], row["ends_at"]].map(momentOf)])
       .toSorted((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
-  return { add, rows, others, tables, takenIn, ...deskOn({ database: others, tables, from: 200_000, of }) };
+  return { add, rows, database, others, tables, takenIn, ...deskOn({ database: others, tables, from: 200_000, of }) };
 }
 /** Each driver gives a time in a form of its own. */
 const momentOf = (value: unknown) =>

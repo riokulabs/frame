@@ -21,6 +21,19 @@ const files = {
     ...{ format: 1, id: "col_tent", name: "tent", plural: "tents", scope: "workspace" },
     fields: [{ id: "fld_tent_name", name: "name", type: "string", required: true, ...usual }],
   },
+  "schema/pool.json": {
+    ...{ format: 1, id: "col_pool", name: "pool", plural: "pools", scope: "workspace" },
+    fields: [{ id: "fld_pool_size", name: "size", type: "integer", required: true, ...usual }],
+  },
+  "schema/loan.json": {
+    ...{ format: 1, id: "col_loan", name: "loan", plural: "loans", scope: "workspace" },
+    fields: [
+      { id: "fld_ln_pool", name: "pool", type: "relation", target: "pool", required: true, ...usual },
+      { id: "fld_ln_period", name: "period", type: "period", required: true, ...usual },
+      { id: "fld_ln_chairs", name: "chairs", type: "integer", min: 1, required: true, ...usual },
+    ],
+    takes: [{ id: "tak_ln_chair", thing: "pool", during: "period", of: "size", amount: "chairs" }],
+  },
   "schema/booking.json": {
     ...{ format: 1, id: "col_booking", name: "booking", plural: "bookings", scope: "workspace" },
     fields: [
@@ -45,7 +58,8 @@ const files = {
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     const booking = ["create", "read", "update", "delete", "restore", "cancel", "reopen"].map((verb) => allow("booking." + verb));
     const orders = ["booking.order", "booking.promise", "desk.note.quick"].map((name) => allow(name));
-    export const lead = defineRole("lead", { grants: [allow(["tent.create", "tent.read"]), ...booking, ...orders] });
+    export const lead = defineRole("lead", { grants: [allow(["tent.create", "tent.read", "pool.create", "pool.read"]),
+      allow(["loan.create", "loan.read", "loan.update"]), ...booking, ...orders] });
     export const clerk = defineRole("clerk", { grants: [...booking, ...orders, allow("tent.read", {
       where: ({ record, principal }) => record.createdBy.eq(principal.member) })] });
     export const reader = defineRole("reader", { grants: [allow(["tent.read", "booking.read"])] });`,
@@ -157,6 +171,18 @@ test("(S) taken is said with the fields that were sent, over each way that an ap
   assert.deepEqual(await ask("POST", `/api/v1/bookings/${other.id}/restore`), taken);
 });
 
+test("(S) a loan of three chairs that wants eight hears only that, as long as others have five of the ten", async (t) => {
+  const { ask } = await desk(t);
+  const pool = String((await ask("POST", "/api/v1/pools", { size: 10 })).id);
+  const lend = (chairs: number) => ask("POST", "/api/v1/loans", { pool, chairs, period: hours(8, 10) });
+  const { id } = await lend(3);
+  await lend(5);
+  assert.deepEqual(await lend(3), [409, "allocation.taken", ["pool", "period", "chairs"]]);
+  const change = (chairs: number) => ask("PATCH", `/api/v1/loans/${id}`, { chairs }, ana, { "If-Match": '"1"' });
+  assert.deepEqual(await change(8), [409, "allocation.taken", ["chairs"]]);
+  assert.equal((await change(5)).version, 2);
+});
+
 test("(S) a tent that is hidden, of another company or not there gives one answer, taken or free", async (t) => {
   const { ask, tent, book, count, database, workspace } = await desk(t);
   const [free, busy, foreign, foreignBusy] = [await tent(), await tent(), randomUUIDv7(), randomUUIDv7()];
@@ -171,7 +197,14 @@ test("(S) a tent that is hidden, of another company or not there gives one answe
       );
       await run(build.insertInto("tent").values({ workspace_id: other, id, ...always, name: "Lodge" }));
     }
-    const row = { workspace_id: other, record: randomUUIDv7(), entry: "app.tak_tent", thing: foreignBusy };
+    const row = {
+      workspace_id: other,
+      record: randomUUIDv7(),
+      entry: "app.tak_tent",
+      thing: foreignBusy,
+      counts_with: "thing",
+      amount: 1,
+    };
     await run(build.insertInto("sys_taken").values({ ...row, starts_at: null, ends_at: null }));
   });
   const nobodys = await book(randomUUIDv7(), 8, 10, kim);

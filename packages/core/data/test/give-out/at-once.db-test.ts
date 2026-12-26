@@ -14,15 +14,19 @@ const hour = 3_600_000;
 const { TEST_DATABASE } = process.env;
 
 test(`${engine}: (S) two processes that book, move, cancel, delete and restore at once never give a tent to two`, {
-  timeout: 50_000,
+  timeout: 55_000,
 }, async (t) => {
   const { database, tables, options } = await databaseFor(t, model);
   const all = Array.from({ length: 23 }, (_, index) => idOf(index + 1));
   const [tents, free] = [all.slice(0, 3), all.slice(3)];
+  const pools = Array.from({ length: 20 }, (_, index) => idOf(index + 51));
   const desk = deskOn({ database, tables, from: 100 });
   await desk.sort(async ({ data }) => {
     for (const id of all) {
       await data("tent").create({ id });
+    }
+    for (const id of pools) {
+      await data("pool").create({ id, size: 10, tables: 1 });
     }
   });
   const { password, keyOf: _, ...others } = options;
@@ -35,6 +39,7 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
       seed,
       tents,
       free,
+      pools,
       begin,
       count: 60,
     });
@@ -43,7 +48,11 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
       env: { TEST_OPTIONS, TEST_DATABASE },
       timeout: 40_000,
     });
-    return JSON.parse(stdout) as { kept: Record<string, Kept>; heard: Record<string, number> };
+    return JSON.parse(stdout) as {
+      kept: Record<string, Kept>;
+      heard: Record<string, number>;
+      lent: Record<string, { pool: string; chairs: number }>;
+    };
   };
   const [first, second] = await Promise.all([run(1), run(2)]);
   t.diagnostic(JSON.stringify([first.heard, second.heard]));
@@ -64,10 +73,14 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
     const saved = await rows(all("booking").select(["id", "tent_id", "status", "period_start", "period_end"]), {
       ...{ id: "id", tent_id: "id", status: "text", period_start: "datetime", period_end: "datetime" },
     });
-    const taken = await rows(all("sys_taken").select(["record", "thing", "starts_at", "ends_at"]), {
+    const loans = await rows(all("loan").select(["id", "pool_id", "chairs"]), {
+      ...{ id: "id", pool_id: "id", chairs: "integer" },
+    });
+    const ofTents = all("sys_taken").where("counts_with", "=", "thing");
+    const taken = await rows(ofTents.select(["record", "thing", "starts_at", "ends_at"]), {
       ...{ record: "id", thing: "id", starts_at: "datetime", ends_at: "datetime" },
     });
-    return { saved, taken };
+    return { saved, taken, loans };
   });
   const sorted = (texts: readonly string[]) => [...texts].toSorted();
   const textOf = (...parts: readonly unknown[]) => parts.join(" ");
@@ -89,6 +102,17 @@ test(`${engine}: (S) two processes that book, move, cancel, delete and restore a
     sorted(open.map(({ id, tent, start, end }) => textOf(id, tent, start, end))),
     "what is taken follows from the bookings",
   );
+  const lent = { ...first.lent, ...second.lent };
+  assert.deepEqual(
+    sorted(found.loans.map((row) => textOf(row.id, row.pool_id, row.chairs))),
+    sorted(Object.entries(lent).map(([id, { pool, chairs }]) => textOf(id, pool, chairs))),
+  );
+  // All loans of a pool are for the same two hours.
+  const chairs = pools.map((id) =>
+    Object.values(lent).reduce((sum, { pool, chairs: some }) => (pool === id ? sum + some : sum), 0),
+  );
+  t.diagnostic(`Chairs of each pool: ${chairs.join(" ")}`);
+  assert.ok(chairs.every((sum) => sum <= 10) && chairs.includes(10), chairs.join(" "));
   const heard = (word: string) => (first.heard[word] ?? 0) + (second.heard[word] ?? 0);
   assert.ok(heard("saved") > 100 && heard("taken") > 50, "too few of one answer to show anything");
   const asked = [first, second].flatMap((one) => Object.values(one.heard)).reduce((sum, one) => sum + one, 0);
