@@ -100,14 +100,16 @@ export interface TakeEntry {
 /** An index has a list in its place, so it is never one of these. */
 const entryOf = ({ collection, part = "" }: Change): TakeEntry => ({ collection, entry: part });
 
-/** The entries whose rows this migration works out anew, for the records that are there. */
+/**
+ * The entries whose rows this migration works out anew, for the records that are there. `runs` does not decide it: nobody
+ * compares that in a file, so another version could have written something else. Another `after` has a `from`.
+ */
 export const entriesAnew = ({ changes, model }: Pick<Migration, "changes" | "model">): readonly TakeEntry[] =>
   changes
     .filter(
-      ({ collection, field, part, change, runs }) =>
+      ({ collection, field, part, change, from }) =>
         field === undefined &&
-        (change === "add" || change === "rule") &&
-        runs.length === 2 &&
+        (change === "add" || (change === "rule" && from === undefined)) &&
         model.collections.find(isSame(collection))?.takes?.some(({ id }) => id === part) === true,
     )
     .map(entryOf);

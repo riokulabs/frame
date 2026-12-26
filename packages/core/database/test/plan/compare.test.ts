@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Collection, Field, Model } from "@unpublished/schema";
 import { type Change, compareModels, type Stored } from "../../src/plan/compare.ts";
+import { entriesAnew } from "../../src/plan/given-out.ts";
 import { app, csat, model, modelOf, survey, ticket } from "../fixtures/helpdesk-model.ts";
 
 const both = (cost: string) => ({ postgres: cost, mariadb: cost });
@@ -308,11 +309,14 @@ test("(S) an entry of `takes` that is new works through the records that are the
     ],
   ];
   for (const [name, before, after, changes] of cases) {
+    const plan = planned(after, before);
     assert.deepEqual(
-      planned(after, before),
+      plan,
       changes.map((one) => ({ ...ofTicket, ...one })),
       name,
     );
+    const anewOnes = entriesAnew({ changes: plan.map((one) => ({ ...one, runs: [] })), model: modelOf(after) });
+    assert.equal(anewOnes.length, name === "new" ? 1 : 0, name);
   }
   assert.deepEqual(
     refused(takes({ ...entry, thing: app("fld_customer") }), takes(entry)).map((text) => text.split(" | ")[0]),
@@ -339,12 +343,10 @@ test("(S) what records take is worked out anew as soon as a state can start or s
     }) as unknown as Field;
   const plain = states(open, done, waiting, off);
   const withVisit = (first: string) => ({ ...plain, fields: [...plain.fields, field(first)] });
-  /** The entries that the plan works out anew. */
-  const anewIn = (changes: readonly Change[]) =>
-    changes
-      .filter(({ field, runs }) => field === undefined && runs.length === 2)
-      .map(({ change, part }) => `${change} ${part}`);
-  const again = ["rule tak_team"];
+  /** The entries that a run works out anew, whatever another version wrote into `runs`. */
+  const anewIn = (changes: readonly Change[], model: Model) =>
+    entriesAnew({ changes: changes.map((one) => ({ ...one, runs: [] })), model }).map(({ entry }) => entry);
+  const again = ["tak_team"];
 
   const cases: [string, Collection, Collection, string[]][] = [
     ["no longer canceled", plain, states(open, done, waiting, { ...off, category: "done" }), again],
@@ -357,14 +359,18 @@ test("(S) what records take is worked out anew as soon as a state can start or s
     ["a new field", plain, withVisit("st_open"), []],
   ];
   for (const [name, before, after, expected] of cases) {
-    assert.deepEqual(anewIn(planned(after, before)), expected, name);
+    assert.deepEqual(anewIn(planned(after, before), modelOf(after)), expected, name);
     const without = ({ takes: _, ...others }: Collection) => others;
-    assert.deepEqual(anewIn(planned(without(after), without(before))), [], `${name}, where nothing is taken`);
+    assert.deepEqual(
+      anewIn(planned(without(after), without(before)), modelOf(without(after))),
+      [],
+      `${name}, where nothing is taken`,
+    );
   }
 
   const between = (before: Stored, after: Model, enabled = new Set<string>()) => {
     const outcome = compareModels(before, after, enabled);
-    return outcome.ok ? anewIn(outcome.changes) : outcome.problems.map(({ where: [place] }) => place?.place);
+    return outcome.ok ? anewIn(outcome.changes, after) : outcome.problems.map(({ where: [place] }) => place?.place);
   };
   // With the plugin that owns the whole collection: while it was off, a team could be deleted.
   const visits = { ...plain, owner: "csat", name: "csat.ticket" };

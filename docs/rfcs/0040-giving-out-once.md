@@ -94,7 +94,7 @@ The first takes `chairs` out of the `size` that the pool has. The second takes o
 
 ### Records that are there already
 
-29. A new entry is a change in the migration. So is one that goes. An entry whose `thing`, `during`, `of`, `amount` or `value` names another field than before gives `migration.unsupported_change`: it needs a new `id`. Another `after` counts for what is given out from then on. A field in `value` or `during` takes no fill value (`migration.invalid_fill`): all records without one would get the same.
+29. A new entry is a change in the migration. So is one that goes. An entry whose `thing`, `during`, `of`, `amount` or `value` names another field than before gives `migration.unsupported_change`: it needs a new `id`. An `id` that an entry had before which is gone, or that stands in another collection now, gives `migration.name_in_use`: the rows have only the `id`, so contracting would remove those of the new entry with those of the old one. Another `after` counts for what is given out from then on. A field in `value` or `during` takes no fill value (`migration.invalid_fill`): all records without one would get the same.
 
     Whenever it can change for a record that is there whether it is canceled, that is a change in the migration too, and each entry of this collection is treated like a new one by rules 30 and 31. So it is when a state moves into the category `canceled` or out of it, and when a `state` field goes or comes, if that makes a difference to it. A plugin cannot add such a field to a collection of somebody else. Otherwise the bookings in this state would take something and have no row, or have a row and take nothing.
 30. For a new entry, `expand` counts before its first step. If the records take more than there is at a moment that is not over yet, it gives `migration.given_out_twice` with the number of records that are part of it, and changes nothing. It names none, and a record counts once. Then it writes the rows, in steps of at most 1,000 records. White space around a value that is there already is passed over, here and whenever the row is worked out again. A text of nothing else is no value.
@@ -178,6 +178,7 @@ packages/core/data/src/give-out/       give-out.ts  taken-by.ts  taken-rows.ts  
 | `input.invalid`                               | Rules 5, 12, 22 | Correct the field, or ask for fewer things at once |
 | `schema.invalid_value`, `schema.duplicate_id` | Rules 1 to 7    | Correct the entry                                  |
 | `migration.unsupported_change`                | Rule 29         | Give the entry a new `id`                          |
+| `migration.name_in_use`                       | Rule 29         | Give the entry a new `id`                          |
 | `migration.given_out_twice`                   | Rules 30, 31    | Move or cancel bookings, then run it again         |
 
 ## Security and tenancy

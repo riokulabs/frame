@@ -26,6 +26,8 @@ This only looks, and changes nothing. For each migration that is not finished, i
 - what is removed for good
 - what stands in its way at this moment
 
+It does not count what the old release gave out twice. Only the command without `--try` does.
+
 ## Finish it
 
 ```sh
