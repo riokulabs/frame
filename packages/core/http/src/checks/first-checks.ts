@@ -4,6 +4,7 @@ import {
   asksWhetherReady,
   headersOfAll,
   type LinkBase,
+  type Links,
   type OwnAnswer,
   problemOf,
   readyAnswer,
@@ -37,6 +38,7 @@ export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
   readonly whyRefused?: WhyRefused;
   readonly meantWorkspace: FindMeantWorkspace<Asker>;
   readonly namedWorkspace: (request: ReadRequest, id?: string) => Promise<NamedWorkspace>;
+  readonly linksFor: (request: ReadRequest) => Links;
   readonly namesIn: (request: ReadRequest) => readonly (string | undefined)[];
   /** In development alone. */
   readonly tryOut?: {
@@ -128,6 +130,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
         checkSite: sites.check,
         whoIs: () => whoIsIt(request),
         meantWorkspace: (who, memberOf) => meantWorkspace(request, who, memberOf),
+        links: options.linksFor(request),
         namedWorkspace: (id) => options.namedWorkspace(request, id),
       });
     }

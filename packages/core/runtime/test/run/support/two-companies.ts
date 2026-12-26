@@ -42,7 +42,7 @@ const files = {
     export const worker = defineRole("worker", { grants: [allow("project.read")] });
     export const site = defineRole("site", { grants: [allow("project.read")] });
     export const sender = defineRole("sender", { grants: ["payment.create", "payment.read", "payment.receive"].map((right) => allow(right)) });`,
-  "routes/all.ts": `import { integer, load, route, service, signature, signed, singleton, string, unchecked } from "@unpublished/sdk";
+  "routes/all.ts": `import { integer, load, redirect, route, service, signature, signed, singleton, string, unchecked } from "@unpublished/sdk";
     export const made = singleton("made", { create: () => ({ count: 0 }) });
     export const money = service("money", ({ data, use }) => ({
       async total() { use(made).count += 1; return [await data.project!.count(), await data.project!.sum("amount")]; },
@@ -51,6 +51,9 @@ const files = {
     export const hello = route("GET /hello", { from: "anyone", handle: () => ["hello"] });
     export const totals = route("GET /totals", { handle: ({ use }) => use(money).total() });
     export const one = route("GET /one/:project", { load: [project], handle: ({ project }) => [project.name, project.amount] });
+    export const moved = route("GET /moved/:project", { handle: ({ params }) => redirect("/one/" + params.project) });
+    export const link = route("GET /link/:project", { handle: ({ params, linkTo }) => [linkTo("/one/" + params.project)] });
+    export const where = route("GET /where", { from: "anyone", handle: ({ linkTo }) => [linkTo("/shown")] });
     export const shown = route("GET /shown", {
       from: "anyone", runsAs: "site", handle: async ({ data }) => [await data.project!.sum("amount")] });
     export const pay = route("POST /pay", {
@@ -62,7 +65,10 @@ const files = {
       body: unchecked<{ id: string; company: string; amount: number }>(),
       workspace: ({ body }) => body.company, once: ({ body }) => body.id,
       runsAs: "sender", action: "payment.receive", writes: ["payment"],
-      handle: async ({ body, data }) => { await data.payment.create({ name: body.id, amount: body.amount }); return ["taken"]; },
+      handle: async ({ body, data, linkTo }) => {
+        await data.payment.create({ name: body.id, amount: body.amount });
+        return [linkTo("/shown")];
+      },
     });`,
   ...restPlugin(),
 };

@@ -15,4 +15,11 @@ test("(S) for a workspace on another server, the command gives no ID, so nobody 
     assert.deepEqual(workspaceIn([{ ...row, placement: "eu-2" }], wanted), { problem });
     assert.deepEqual(workspaceIn([row], wanted), { id: row.id });
   }
+  for (const [workspaces, command] of [
+    ["one", / start"/u],
+    ["many", / workspace create acme"/u],
+  ] as const) {
+    const found = workspaceIn([], undefined, workspaces);
+    assert.match(("problem" in found && found.problem.fix) || "", command);
+  }
 });

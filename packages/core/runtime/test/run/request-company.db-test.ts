@@ -242,3 +242,38 @@ test("(S) while the control database is away, whoever signed in hears that the s
     await new Promise((goOn) => setTimeout(goOn, 50));
   }
 });
+
+test("(S) a link leads to the company of the request, however that was named, and never to the host that came", async (t) => {
+  const { ask, signIn, tokenFor, projects, companies, send, inProduction } = await twoCompanies(t);
+  const [project = ""] = projects.acme;
+  const token = await tokenFor("acme");
+  const onServer = await inProduction({
+    ...{ APP__CORE__PUBLIC_URL: "https://app.example.com", APP__CORE__WORKSPACE_HOST: "*.example.com" },
+  });
+  const [byPath, byHost] = [`https://app.example.com/w/acme/one/${project}`, `https://acme.example.com/one/${project}`];
+  for (const [before, Host, link] of [
+    ["/w/acme", "app.example.com", byPath],
+    ["", "app.example.com", byPath], // The token alone names it.
+    ["", "acme.example.com", byHost],
+    ["/w/acme", "acme.example.com:4443", byHost],
+  ] as const) {
+    const sent = { token, headers: { Host } };
+    assert.deepEqual((await onServer(`${before}/link/${project}`, sent)).json, [link]);
+    const { host, pathname } = new URL(link);
+    assert.deepEqual((await onServer(pathname, { token, headers: { Host: host } })).json, ["P1", 1], "it is followed");
+    const moved = await onServer(`${before}/moved/${project}`, sent);
+    assert.deepEqual([moved.status, moved.headers.location], [303, `${before}/one/${project}`]);
+    assert.deepEqual((await onServer(String(moved.headers.location), sent)).json, ["P1", 1], "it is followed");
+  }
+
+  // In development, without a public address, and for whoever is signed in at one company.
+  const cookie = await signIn("ben");
+  const [link = ""] = (await ask(`/w/acme/link/${project}`, { cookie })).json;
+  assert.match(link, /^http:\/\/localhost:\d+\/w\/acme\/one\//u);
+  assert.deepEqual((await ask(new URL(link).pathname, { cookie })).json, ["P1", 1]);
+  // A message names the company by its ID, and the link has its name.
+  const [paid = ""] = (await send("/paid", { id: "m1", company: companies.birch, amount: 1 })).json;
+  assert.equal(new URL(paid).pathname, "/w/birch/shown");
+  const where = async (path: string) => new URL((await ask(path)).json[0]).pathname;
+  assert.deepEqual([await where("/w/acme/where"), await where("/where")], ["/w/acme/shown", "/shown"]);
+});

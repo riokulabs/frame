@@ -7,7 +7,11 @@ import { folderWith } from "../support/folder.ts";
 
 const files = {
   "package.json": { type: "module" },
-  "app.config.json": { app: "projects", plugins: [] },
+  // The app serves many companies. A test needs no second database for that.
+  "app.config.json": {
+    ...{ app: "projects", plugins: [] },
+    settings: { core: { workspaces: "many", controlDatabaseName: "projects_control" } },
+  },
   "schema/project.json": {
     ...{ format: 1, id: "col_project", name: "project", plural: "projects", scope: "workspace" },
     fields: [{ id: "fld_name", name: "name", type: "string", max: 40, required: true, personal: false }],
@@ -19,7 +23,7 @@ const files = {
   "services/price.ts": `import { service } from "@unpublished/sdk";
     export const price = service("price", () => ({ of: async (name: string) => name.length }));
     Object.assign(globalThis, { price });`,
-  "routes/projects.ts": `import { id, route, text } from "@unpublished/sdk";
+  "routes/projects.ts": `import { id, redirect, route, text } from "@unpublished/sdk";
     import { price } from "../services/price.ts";
     const params = { project: id("project") };
     export const summary = route("GET /projects/:project/summary", { params, async handle({ params, data, use }) {
@@ -32,6 +36,9 @@ const files = {
         await (data as any).project.update(params.project, { name: body.name });
         return { now };
       },
+    });
+    export const found = route("GET /found/:project", {
+      params, handle: ({ params, linkTo }) => redirect("/projects/" + params.project + "/summary?from=" + linkTo("/hello")),
     });
     export const rare = route("GET /rare", { roles: ["lead"], limit: "1 per minute", handle: () => "once" });
     export const hello = route("GET /hello", { from: "anyone", query: { to: text() },
@@ -82,6 +89,10 @@ test("an answer is the one of a running app, also a refusal", async () => {
   assert.equal(await (await stranger.get("/hello?to=Tom")).text(), "hello Tom");
   assert.equal((await lead.patch(`/projects/${project}`, { body: { name: "Pier" } })).status, 200);
   assert.equal((await lead.get("project", project)).name, "Pier");
+  assert.equal(
+    (await lead.get(`/found/${project}`)).headers.get("location"),
+    `/projects/${project}/summary?from=http://localhost:3000/hello`,
+  );
   const json = { headers: { "content-type": "application/json" } };
   const refused = [
     [await lead.patch(`/projects/${project}`, { ...json, body: '{ "name": ' }), 400],

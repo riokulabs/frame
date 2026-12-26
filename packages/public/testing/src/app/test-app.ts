@@ -109,6 +109,8 @@ const settingsFor = (engine: DatabaseOptions["engine"]) => ({
   ...{ APP__CORE__DATABASE_NAME: "unused", APP__CORE__DATABASE_USER: "unused", APP__CORE__DATABASE_TLS: "false" },
   ...{ APP__CORE__DATABASE_PASSWORD: "env:APP_TEST_UNUSED", APP__CORE__DATABASE_CA: "env:APP_TEST_UNUSED" },
   ...{ APP__CORE__DATABASE_MIGRATION_USER: "unused", APP__CORE__DATABASE_MIGRATION_PASSWORD: "env:APP_TEST_UNUSED" },
+  // Each workspace of a test is asked as the only one of an app, whatever the settings of this one say.
+  ...{ APP__CORE__WORKSPACES: "one" },
   APP_TEST_UNUSED: "unused",
 });
 

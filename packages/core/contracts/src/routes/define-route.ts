@@ -93,6 +93,11 @@ export interface RouteInput<Of extends RouteTypes> {
   readonly now: Changes<Of, string, undefined>;
   /** Gives a service that has the same `data` as this route. */
   readonly use: UseService;
+  /**
+   * The whole address of a path of the app, for a page or a mail, such as "https://app.example.com/projects/7". With many
+   * companies it leads to that of the request, however the request has named it.
+   */
+  linkTo(path: `/${string}`): string;
   /** Nothing, if nobody of this company is signed in. It gives no rights. */
   readonly who: Of["who"] extends "optional" ? RouteVisitor | undefined : undefined;
 }

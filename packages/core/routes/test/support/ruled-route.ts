@@ -61,6 +61,7 @@ export async function ask(
       bytes: none,
       hasBody: async () => false,
       json: none,
+      links: { before: "", linkTo: (path) => `https://app.example.com${path}` },
     },
     messageRefused: () => assert.fail(),
     life: Object.assign(life, { heldForGood: () => {}, askedLate: none }),

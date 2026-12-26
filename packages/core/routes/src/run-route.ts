@@ -14,7 +14,7 @@ import {
   type UseService,
 } from "@unpublished/contracts";
 import { readingMethods } from "./address.ts";
-import { type RouteAnswer, RouteRefusal, routeAnswerFrom } from "./answer.ts";
+import { linkToWith, type RouteAnswer, type RouteLinks, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type InputForm, type QueryPart } from "./input.ts";
 import { loadAll } from "./load.ts";
 import type { FoundRoute } from "./router.ts";
@@ -54,6 +54,7 @@ export interface ReceivedByRoute extends ReceivedRequest {
   readonly query: readonly QueryPart[];
   /** The code of a route begins that is no action, and may do something outside of the app. */
   beginOutside(): void;
+  readonly links: RouteLinks;
 }
 /** Of one request: until its answer is given, or whoever asked is gone. */
 export interface RequestLife {
@@ -90,6 +91,7 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
       params,
       query,
       body,
+      links: request.links,
       ...(loads && {
         // Its questions belong to the transaction, which ends by itself also if whoever asked is gone.
         load: (records: ReadAccess, values: unknown) =>
@@ -110,11 +112,13 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
     request.beginOutside();
   }
   const { loads } = route;
+  const linkTo = linkToWith(request.links);
   const answer = routeAnswerFrom(
     await orRefusal(async () => {
       const loaded = loads && (await loadAll(loads, params, readingOf(route, role, run)));
-      return route.handle(Object.freeze({ params, query, body, data, use, who, ...loaded }));
+      return route.handle(Object.freeze({ params, query, body, data, use, who, linkTo, ...loaded }));
     }),
+    request.links.before,
   );
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
