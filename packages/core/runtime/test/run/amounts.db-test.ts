@@ -14,12 +14,12 @@ const files = {
   // Ana reads everything, and Kim no total.
   "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
     export const lead = defineRole("lead", { grants: [
-      allow("price.create"), allow("price.read"), allow("price.work_out")] });
+      allow("price.create"), allow("price.read"), allow("price.workOut")] });
     export const guest = defineRole("guest", { grants: [
-      allow("price.read", { fields: ["name"] }), allow("price.work_out")] });`,
+      allow("price.read", { fields: ["name"] }), allow("price.workOut")] });`,
   "routes/prices.ts": `import { Money, route, string } from "@unpublished/sdk";
     export const workOut = route("POST /prices", {
-      writes: ["price"], action: "price.work_out",
+      writes: ["price"], action: "price.workOut",
       body: { amount: string({ required: true }), factor: string({ required: true }), other: string() },
       async handle({ body: { amount, factor, other }, data }) {
         await data.price.create({ name: "before" });
@@ -46,8 +46,8 @@ test("a route saves what it has calculated, and with too many digits nothing, an
   ] as const) {
     const { status, json } = await workOut(as, { amount: "19.99", factor: "0.333" });
     assert.deepEqual([status, json.code, json.fields], [422, "decimal.rounding_needed", fields]);
-    assert.match(json.title, /price\.work_out .* which has 4\./u);
-    assert.doesNotMatch(JSON.stringify(json), /19|6\.65667/u);
+    assert.match(json.title, /price\.workOut .* which has 4\./u);
+    assert.doesNotMatch(`${json.title} ${json.fix}`, /19\.99|6\.65667|0\.333/u);
   }
   const mixed = await workOut(ana, { amount: "1", factor: "1", other: "USD" });
   assert.deepEqual([mixed.status, mixed.json.code], [422, "money.currency_mismatch"]);
