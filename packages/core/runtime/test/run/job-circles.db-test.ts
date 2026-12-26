@@ -12,28 +12,41 @@ const files = {
     fields: [{ id: "fld_invoice_number", name: "number", type: "string", required: true, personal: false }],
   },
   "features/circles.ts": `import { allow, defineAction, defineRole, integer, job, type JobDefinition, route, string } from "@unpublished/sdk";
-    const names = ["circle", "ping", "pong", "tree", "beside", "again", "start"].map((name) => "invoice." + name);
-    export const clerk = defineRole("clerk", { grants: ["invoice.create", "invoice.read", ...names].map((right) => allow(right)) });
+    const names = ["circle", "quiet", "hushed", "ping", "pong", "tree", "beside", "again", "start"];
+    const rights = ["create", "read", ...names].map((name) => allow("invoice." + name));
+    export const clerk = defineRole("clerk", { grants: rights });
+    /** The name of each job whose code began, also of one that saved nothing. */
+    const begun: string[] = [];
+    export const seen = route("GET /begun", { handle: () => begun });
 
     // A job starts none itself. An action that it runs does.
-    const next: Record<string, () => JobDefinition> = { circle: () => circle, ping: () => ping, pong: () => pong };
+    const next: Record<string, () => JobDefinition> = {
+      circle: () => circle, quiet: () => quiet, hushed: () => hushed, ping: () => ping, pong: () => pong,
+    };
     export const again = defineAction("invoice.again", {
       summary: "Starts a job", output: {}, risk: "low", writes: [],
       input: { name: string({ required: true }), level: integer() },
       async run({ later }, { name, level }) {
         if (name === "tree") for (const _ of [1, 2]) later(tree, { level: level ?? 0 });
-        else later(next[name]!() as never, {} as never);
+        else {
+          try { later(next[name]!() as never, {} as never); }
+          catch (error) { if (name !== "quiet") throw error; }
+        }
         return {};
       },
     });
     const starting = (own: string, name: string) => job("invoice." + own, {
       writes: ["invoice"], calls: ["invoice.again"],
       async run({ data, run }) {
+        begun.push(own);
         await data.invoice!.create({ number: own });
-        await run("invoice.again", { name });
+        await run("invoice.again", { name }).catch((error) => { if (own !== "hushed") throw error; });
       },
     });
     export const circle = starting("circle", "circle");
+    // In these two, the action or the job catches the refusal and goes on.
+    export const quiet = starting("quiet", "quiet");
+    export const hushed = starting("hushed", "hushed");
     export const ping = starting("ping", "pong");
     export const pong = starting("pong", "ping");
     export const tree = job("invoice.tree", {
@@ -76,29 +89,36 @@ async function desk(t: TestContext) {
     });
   /** What is left once no job runs or waits any more. */
   const after = async (name: string) => {
+    const { made } = await left();
+    const besideOf = (all: typeof made) => all.find(([number]) => number === "beside")?.[1] ?? 0;
     assert.equal((await send("POST", "/start", { as: ana, body: { name } })).status, 204);
     for (const end = Date.now() + 25_000; ; await pause(50)) {
       const now = await left();
-      if (now.jobs.every(([, state]) => state === "failed") && now.made.some(([number]) => number === "beside")) {
+      if (now.jobs.every(([, state]) => state === "failed") && besideOf(now.made) > besideOf(made)) {
         return now;
       }
       assert.ok(Date.now() < end, JSON.stringify({ now, said: output.stderr }));
     }
   };
-  return { after, output };
+  /** How often the code of this job began. */
+  const begun = async (name: string) =>
+    ((await send("GET", "/begun", { as: ana })).json as string[]).filter((one) => one === name).length;
+  return { after, begun, output };
 }
 
-test("(S) a circle ends with the 33rd job of a name: the 32nd has failed at once, with its change, and other jobs go on", async (t) => {
-  const { after, output } = await desk(t);
-  assert.deepEqual(await after("circle"), {
-    jobs: [["invoice.circle", "failed", "job.too_many", 1]],
-    made: [
-      ["beside", 1],
-      ["circle", 31],
-    ],
-    history: 32,
-  });
-  assert.match(output.stderr, /start the job invoice\.circle once more, in a chain that has had invoice\.circle 32 times/u);
+test("(S) a circle ends with the 33rd job of a name, whoever catches that: the 32nd fails at once with its change, and others go on", async (t) => {
+  const { after, begun, output } = await desk(t);
+  const names = ["circle", "quiet", "hushed"];
+  for (const [index, name] of names.entries()) {
+    const { jobs, made, history } = await after(name);
+    const failed = names.slice(0, index + 1).map((one) => [`invoice.${one}`, "failed", "job.too_many", 1]);
+    assert.deepEqual(jobs.toSorted(), failed.toSorted(), name);
+    // The 32nd began, and what it had changed went with it.
+    assert.deepEqual([await begun(name), made.find(([number]) => number === name)?.[1]], [32, 31], name);
+    assert.equal(history, (index + 1) * 32); // With one of the job beside it.
+    const said = new RegExp(`start the job invoice\\.${name} once more, in a chain that has had invoice\\.${name} 32 times`, "u");
+    assert.match(output.stderr, said);
+  }
 });
 
 test("(S) two jobs that start each other end too, and the log says which one was refused after which others", async (t) => {
