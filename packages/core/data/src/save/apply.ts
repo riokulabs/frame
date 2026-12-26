@@ -125,15 +125,7 @@ export async function update(changing: Updating, about: About, values: RecordVal
   if (current === undefined || restricted === undefined) {
     throw notFound();
   }
-  const isSafe = () => changing.seen.isSafe(part, id, right);
-  if (needsVersion(given, seen) && !isSafe()) {
-    throw versionNeeded();
-  }
-  // Before any link is looked at: at the limit, the answer would tell whether one is there.
-  const unread = given.filter((one) => isSingle(one) && restricted.has(one.name)).map(({ name }) => name);
-  if (unread.length > 0) {
-    throw new DataError("access.field_denied", "You may not write this field.", unread);
-  }
+  checkGiven(given, restricted, seen, () => changing.seen.isSafe(part, id, right));
   const linked = await withLinks(changing, bearers, given, (field) => linksNow(current, field));
   const change = changeFrom(changing, about, { given, linked, current, restricted });
   await checkRights(changing, about, changer, change);
@@ -147,13 +139,34 @@ export async function update(changing: Updating, about: About, values: RecordVal
     checkStart(move, current, !restricted.has(nameIn(collection, move.field)));
     checkEnd(move, change.next.filled);
   }
-  for (const { filled, old, now } of change.compared) {
+  checkCounts(change);
+  return change.isWritten ? save(changing, about, changer, change) : current.version;
+}
+
+/** What needs no look at the links. `isSafe`: nobody can have changed what the code of this action has seen. */
+function checkGiven(
+  given: readonly Filled[],
+  restricted: ReadonlySet<string>,
+  seen: Seen,
+  isSafe: () => boolean,
+): void {
+  if (needsVersion(given, seen) && !isSafe()) {
+    throw versionNeeded();
+  }
+  // Before any link is looked at: at the limit, the answer would tell whether one is there.
+  const unread = given.filter((one) => isSingle(one) && restricted.has(one.name)).map(({ name }) => name);
+  if (unread.length > 0) {
+    throw new DataError("access.field_denied", "You may not write this field.", unread);
+  }
+}
+
+function checkCounts({ given, compared }: Change): void {
+  for (const { filled, old, now } of compared) {
     if (pointsToSeveral(filled.field)) {
       const isList = given.some((one) => one.field === filled.field && !isSingle(one));
       checkCount(now as readonly string[], isList ? undefined : (old as readonly string[]));
     }
   }
-  return change.isWritten ? save(changing, about, changer, change) : current.version;
 }
 
 const linksNow = ({ values }: Current, field: Field) => (values.get(field) ?? []) as readonly string[];
