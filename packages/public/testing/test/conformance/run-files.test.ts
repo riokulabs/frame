@@ -201,6 +201,12 @@ test("S-053.1: the report says how many tests were not compared, or only in part
   test("at once", () => {
     for (const call of [begins("desk.list", {}, "shared"), begins("desk.list", {}, "shared")]) ends(call, {});
   });
+  test("after that", () => ends(begins("desk.list", {}, "shared"), {}));
+  test("at once on one of them", () => {
+    const calls = [begins("desk.list", {}, "own")];
+    if (on === "1") calls.push(begins("desk.list", {}, "own"));
+    for (const call of calls) ends(call, {});
+  });
   test("in part", () => { ends(begins("desk.list"), {}); if (on === "2") throw new Error("here"); });`;
   const { left: _, requests, ...facts } = await ran({ "a.test.js": code }, [postgres, mariadb]);
   const report = makeTestReport({
@@ -213,7 +219,7 @@ test("S-053.1: the report says how many tests were not compared, or only in part
   postgres 16.15    tried
   mariadb 11.8.10   tried
   1 test compared only in part: it failed, so what it stored does not count
-  1 test not compared: two calls ran at the same moment, in it or earlier in its workspace
+  3 tests not compared: two calls ran at the same moment, in it or earlier in its workspace
 
 error conformance.test_failed: the author's tests
   The test fails on mariadb 11.8.10.
