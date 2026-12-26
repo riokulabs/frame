@@ -9,6 +9,7 @@ import {
   makeFirstChecks,
   makeMeantWorkspace,
   makeNamedWorkspace,
+  namesIn,
   sitesOf,
   type WhoAsks,
   type WorkspaceMismatch,
@@ -74,7 +75,7 @@ export interface ServerSettings {
   readonly signUp?: boolean;
 }
 export interface ServerOptions<Asker>
-  extends Pick<WorkspaceWays<Asker>, "find" | "memberOf">,
+  extends Pick<WorkspaceWays<Asker>, "find" | "memberOf" | "noneMeant">,
     Pick<CallOptions<Asker>, "contextOf" | "signInCookies" | "addTo"> {
   readonly core: ServerSettings;
   readonly inDevelopment: boolean;
@@ -172,6 +173,7 @@ function entranceOf<Asker>(
     }),
     meantWorkspace: makeMeantWorkspace({ ...options, ...core }),
     namedWorkspace: makeNamedWorkspace({ ...options, ...core }),
+    namesIn: (request) => namesIn(request, core),
     ...(link && {
       tryOut: {
         ...{ link, visitorOf: makeIsStranger({ ...core, link }) },

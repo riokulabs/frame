@@ -10,6 +10,7 @@ import { routeKind, signedHeaders } from "@unpublished/routes";
 import type { ShownError } from "../observe/observe.ts";
 import { type AppParts, type OpenOptions, partsOn, type RunningServices, servicesOf, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import { onlyCompany } from "./companies.ts";
 import type { AppClock } from "./open.ts";
 import { type FailedCode, whoseCode } from "./reporter.ts";
 import { outsideRequests } from "./request-context.ts";
@@ -173,7 +174,7 @@ function addressesOf(app: PreparedApp, database: Database, services: RunningServ
     if (known !== undefined) {
       return known;
     }
-    const open = { database, workspaceId, clock, markKeys, tokenKeys, tokens };
+    const open = { ...onlyCompany(workspaceId), database, clock, markKeys, tokenKeys, tokens };
     const made = serve(app, open, reporterFor(options), {
       ...{ services, countedAt, inDevelopment: false },
       ...(newIds && { newIds }),

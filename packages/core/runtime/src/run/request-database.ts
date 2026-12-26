@@ -2,9 +2,10 @@
 // records. So its questions share one transaction, and what a request costs can be limited in this one place.
 import type { Asker, Principal } from "@unpublished/access";
 import { type Beforehand, CallerLeft } from "@unpublished/actions";
+import { WorkspaceError } from "@unpublished/control-plane";
 import { atOf, type BearersIn, type makeRecordStore, roleStore } from "@unpublished/data";
 import { type Database, readingOn, type Session } from "@unpublished/database";
-import { heardOfCaller } from "./queues.ts";
+import { arriveAt, heardOfCaller } from "./queues.ts";
 import { reached } from "./reached.ts";
 
 type Store = Pick<ReturnType<typeof makeRecordStore>, "answerOf" | "missing" | "read">;
@@ -55,11 +56,14 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
         throw new TypeError("A request cannot close the database of its app.");
       },
     },
-    memberOf: (user, workspaceId) =>
-      reached(
+    async memberOf(user, workspaceId) {
+      if (!(await arriveAt(workspaceId))) {
+        throw new WorkspaceError(undefined);
+      }
+      return reached(
         read(workspaceId, async (session) => {
           const found = await roleStore.memberOf(atOf(session), user);
-          heardOfCaller(found === undefined ? "not here" : "counts");
+          heardOfCaller(found === undefined ? "not here" : "counts", workspaceId);
           if (found === undefined) {
             return undefined;
           }
@@ -67,7 +71,8 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
           known.set(session, { asker, bearers: [found] });
           return asker;
         }),
-      ),
+      );
+    },
     bearersOf,
     beforehand: ({ answerOf, missing, read: readAs }, { workspaceId, asker }) => ({
       principals: () => unlessLeft(read(workspaceId, bearersOf(asker))),

@@ -25,17 +25,18 @@ import {
   withdraw,
 } from "@unpublished/database";
 import type { AppDatabase } from "../prepare/prepare.ts";
+import { type Companies, companiesOn, onlyCompany } from "./companies.ts";
 import { databasesOf } from "./databases.ts";
 import type { AppKeys } from "./page-key.ts";
 
 export interface OpenProblem {
-  readonly code: (DatabaseError | ListElsewhereError | UnknownPlacementError)["code"] | "settings.invalid_value";
+  readonly code: (DatabaseError | ListElsewhereError | UnknownPlacementError)["code"];
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;
 }
 /** The database of a running app, and what the app keeps with it. */
-export interface OpenedDatabase extends AppKeys {
+export interface OpenedDatabase extends AppKeys, Companies {
   /** With the records, and with everything else of a company. */
   readonly database: Database;
   /**
@@ -51,8 +52,6 @@ export interface OpenedDatabase extends AppKeys {
   readonly clock: DatabaseClock;
   /** Makes the months of the history and deletes old repeat keys, until the database is closed. */
   readonly nightly: NightlyWork;
-  /** The ID of the one workspace that the app has. Absent in an app with many. */
-  readonly workspaceId?: string;
   readonly tokens: TokenStore;
   /** For the seals of tokens and of sign-ins. */
   readonly tokenKeys: TokenKeys;
@@ -60,19 +59,12 @@ export interface OpenedDatabase extends AppKeys {
 /** The time that the app goes by. */
 export type AppClock = Pick<DatabaseClock, "isRight" | "now" | "ready">;
 /** What a server needs of it. Without `accountKeys` and `control`, nobody can sign in with a password. */
-export interface ServedDatabase extends Pick<OpenedDatabase, "database" | "tokens" | "tokenKeys" | "markKeys"> {
-  /** Until a request can say which company it is for, an app answers for one alone. */
-  readonly workspaceId: string;
+export interface ServedDatabase
+  extends Companies,
+    Pick<OpenedDatabase, "database" | "tokens" | "tokenKeys" | "markKeys"> {
   readonly clock: AppClock;
   readonly control?: Database;
   readonly accountKeys?: AppKeys["accountKeys"];
-}
-/** `attemptsToOpen` opens an app with many companies too, and no request reaches such a one yet. */
-export function servedOf({ workspaceId, ...open }: OpenedDatabase): OpenedDatabase & ServedDatabase {
-  if (workspaceId === undefined) {
-    throw new TypeError("An app with many companies cannot answer requests yet.");
-  }
-  return { ...open, workspaceId };
 }
 export type Opened =
   | { readonly ok: true; readonly open: OpenedDatabase }
@@ -102,14 +94,6 @@ export interface OpenWatch {
   readonly onDamagedKey?: (id: string) => void;
   readonly onKeysFailure?: (code: string) => void;
 }
-
-/** The commands work already. Without this, the app would answer for one company alone and hide the others. */
-export const manyNotServed: OpenProblem = {
-  code: "settings.invalid_value",
-  message: 'This release cannot serve several companies yet: "workspaces" of core is "many".',
-  where: ['settings["core"]["workspaces"]'],
-  fix: 'start a release that can. If the app never had more than one company, write "one" there.',
-};
 
 /** To open the database, and to say that this release uses it. */
 export function attemptsToOpen(
@@ -162,10 +146,10 @@ export function attemptsToOpen(
         }
         await tokenKeys.start();
         const tokens = makeTokenStore(database, tokenKeys);
-        const workspaceId = other === undefined ? await makeWorkspace(ofRecords) : undefined;
+        const companies = await (other === undefined ? makeWorkspace(ofRecords).then(onlyCompany) : companiesOn(other));
         nightly ??= startNightlyWork(database, onNightProblem);
         const own = { database, control, processId, clock, signs, nightly, tokens, tokenKeys };
-        return { ok: true, open: { ...own, ...keys, ...(workspaceId !== undefined && { workspaceId }) } };
+        return { ok: true, open: { ...own, ...keys, ...companies } };
       } catch (error) {
         return { ok: false, problem: problemOf(error, ofControl !== undefined) };
       }

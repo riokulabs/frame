@@ -85,7 +85,7 @@ function askingIn(
     ...{ principalsOf: roleStore.principalsOf, report: () => {}, tokens: open.tokens },
   });
   const entrance = { known: knownCallers(), counts: countRequests(1000) };
-  const signingIn = signingInOf(app, { ...open, workspaceId: company }, entrance, () => {});
+  const signingIn = signingInOf(app, open, entrance, () => {});
   assert.ok(signingIn);
   atEnd(t, signingIn.end);
   const { accounts } = signingIn;
@@ -99,7 +99,7 @@ function askingIn(
     async whoAsks(cookie: string) {
       let found: Awaited<ReturnType<typeof accounts.whoAsks>>;
       const ask = async () => {
-        found = await accounts.whoAsks(cookie);
+        found = await accounts.whoAsks(cookie, []);
       };
       const request = { number: "1", signal: new AbortController().signal, onLeft: () => {} };
       await inRequest(
@@ -217,7 +217,7 @@ test("an app with one company has one database open, and a sign-in takes as many
   // Then the key is read in the transaction that saves the token, and not before it.
   assert.equal(await open.tokens.keyBefore(), undefined);
 
-  const company = open.workspaceId ?? assert.fail("no company");
+  const company = (await open.find("only"))?.id ?? assert.fail("no company");
   const member = await addMember(open.database, company, { roles: ["agent"], known: ["agent"] });
   const one = askingIn(t, app, open, { company, member });
   const many = await openedWithMany(t, 10);

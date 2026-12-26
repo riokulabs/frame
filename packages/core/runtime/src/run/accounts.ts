@@ -3,6 +3,7 @@
 import { safeText } from "@unpublished/contracts";
 import {
   type AccountMail,
+  isWorkspaceName,
   makeAccounts,
   readSignIn,
   removeEndedTries,
@@ -53,7 +54,7 @@ type Accounts = SigningIn["accounts"];
 /** The cookie has a seal on its secret. The tables and the provider know only the secret. */
 export function sealed(
   { finish, signIn, signOut, whoAsks }: Accounts,
-  { tokenKeys: keys, workspaceId }: Pick<ServedDatabase, "tokenKeys" | "workspaceId">,
+  { tokenKeys: keys }: Pick<ServedDatabase, "tokenKeys">,
   entrance: Entrance,
 ): Pick<Accounts, "finish" | "signIn" | "signOut" | "whoAsks"> {
   const secretIn = (text: string | undefined) =>
@@ -72,15 +73,15 @@ export function sealed(
       return outcome.ok ? withSeal(outcome) : outcome;
     },
     signOut: (text) => signOut(readSignIn(text, keys.counting).secret),
-    async whoAsks(text) {
+    async whoAsks(text, names) {
       await keys.ready();
       const { secret, isSealed } = readSignIn(text, keys.counting);
-      // The app has one workspace, whatever a request calls it.
-      if (!(await enterQueue(entrance, { secret, workspaceId, seal: isSealed ? "sign-in" : "none" }))) {
+      const caller = { secret, workspaceId: wayOfNaming(names), seal: isSealed ? "sign-in" : "none" } as const;
+      if (!(await enterQueue(entrance, caller))) {
         throw new WorkspaceError(undefined);
       }
       try {
-        const found = await reached(whoAsks(secret));
+        const found = await reached(whoAsks(secret, names));
         if (found === undefined) {
           heardOfCaller("ended");
         }
@@ -92,6 +93,10 @@ export function sealed(
     },
   };
 }
+
+/** All that no company can be called is the same, so nobody can fill the memory with long names. */
+const wayOfNaming = (names: readonly (string | undefined)[]): string =>
+  JSON.stringify(names.map((name) => (name === undefined || isWorkspaceName(name) ? name : "")));
 
 /** In development no mail is sent. The code lets somebody in, so it stands here and in no log. */
 function inWindow(app: string, mail: AccountMail): string {
