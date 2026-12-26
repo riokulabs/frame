@@ -7,6 +7,7 @@ export interface RequestNames {
   /** A before hook of the action. */
   readonly hook?: string;
   readonly plugin?: string;
+  readonly job?: string;
   /** As the log names it. */
   readonly route?: string;
 }

@@ -45,8 +45,9 @@ test("S-022.1 the app's own actions stand in the catalog, each with its function
   ]);
 });
 
-test("each folder can hold every kind that has an effect today, and what two files export is there once", async () => {
+test("each folder can hold every kind, and what two files export is there once", async () => {
   const all = `export const reply = ${action("ticket.reply")};
+    export const remind = { kind: "job", name: "ticket.remind", input: {}, run() {} };
     export const look = { kind: "hook", id: "app.look", on: "ticket.reply", at: "before", run() {} };
     export const agent = { kind: "role", name: "agent", written: { grants: [{ right: "ticket.read" }] } };
     const named = ({ record }) => record.name.isSet();
@@ -62,8 +63,11 @@ test("each folder can hold every kind that has an effect today, and what two fil
     });
     const prepared = await prepareApp(app, {}, { outside: false });
     assert.ok(prepared.ok, JSON.stringify(prepared));
-    const { run, hooks, roles, entries, ruleOf } = prepared.value;
-    assert.deepEqual([[...run.keys()], hooks.length, roles], [["ticket.reply"], 1, ["agent"]]);
+    const { run, hooks, jobs, roles, entries, ruleOf } = prepared.value;
+    assert.deepEqual(
+      [[...run.keys()], hooks.length, [...jobs.keys()], roles],
+      [["ticket.reply"], 1, ["ticket.remind"], ["agent"]],
+    );
     assert.deepEqual(entries.entries.map(({ kind }) => kind).sort(), ["route", "service"]);
     // The restriction needs the attribute, so without that the app would not start.
     const { never, must } = ruleOf([{ kind: "system", roles: ["agent"] }], "ticket.read");

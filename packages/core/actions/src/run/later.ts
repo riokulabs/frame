@@ -13,7 +13,26 @@ import { inputChecker } from "../input/input.ts";
 import { withAmounts } from "./amounts.ts";
 
 /** What the runner has to know of each job, by its name. */
-export type JobInputs = ReadonlyMap<string, { readonly input: Readonly<Record<string, CatalogField>> }>;
+export type JobInputs = ReadonlyMap<
+  string,
+  {
+    readonly input: Readonly<Record<string, CatalogField>>;
+    /** `app`, or the key of a plugin, whose jobs run with its own role. Absent: the app. */
+    readonly owner?: string;
+    readonly runsAs?: string;
+  }
+>;
+
+/** Whether it runs with a role of its own, and not for whoever caused it. */
+export const jobHasRole = (jobs: JobInputs, name: string): boolean => {
+  const job = jobs.get(name);
+  return job?.runsAs !== undefined || (job?.owner ?? "app") !== "app";
+};
+
+/** Nobody is there for whom the job could run. The report has the code. */
+class NeedsRole extends Error {
+  readonly code = "job.needs_role";
+}
 
 /** Only for what code gives. */
 export function jobInputChecker(jobs: JobInputs): Actions["checkInput"] {
@@ -34,7 +53,14 @@ export interface Enqueued {
 }
 
 /** For one try. The next one begins with an empty list, so a job is never there twice. */
-export function enqueuedBy(checkInput: Actions["checkInput"], asker: Asker, request: string): Enqueued {
+export function enqueuedBy(
+  {
+    checkJob: checkInput,
+    jobHasRole: hasRole,
+  }: { readonly checkJob: Actions["checkInput"]; readonly jobHasRole: (name: string) => boolean },
+  asker: Asker,
+  request: string,
+): Enqueued {
   const jobs: NewJob[] = [];
   return {
     jobs,
@@ -44,10 +70,11 @@ export function enqueuedBy(checkInput: Actions["checkInput"], asker: Asker, requ
       if ("token" in asker) {
         throw new Error("The framework cannot do this yet: ctx.later in a request with a token.");
       }
-      const { after = 0 } = options ?? {};
-      if (!Number.isInteger(after) || after < 0 || after > mostSeconds) {
-        throw new TypeError(`The job ${job} needs a whole number of seconds from 0 to ${mostSeconds} as "after".`);
+      // The role of a route is no person, and it is not handed on.
+      if (asker.kind !== "member" && !hasRole(name)) {
+        throw new NeedsRole(`Nobody is signed in here, so the job ${job} runs for nobody. Give it runsAs.`);
       }
+      const after = secondsIn(options, job);
       const checked = checkInput(name, given);
       if (!checked.ok) {
         const faults = checked.code === "input.invalid" ? checked.faults : [];
@@ -64,4 +91,12 @@ export function enqueuedBy(checkInput: Actions["checkInput"], asker: Asker, requ
       jobs.push({ name: safeText(name), input: JSON.parse(input) as Json, after, asker, request });
     },
   };
+}
+
+function secondsIn(options: Parameters<ActionContext["later"]>[2], job: string): number {
+  const { after = 0 } = options ?? {};
+  if (!Number.isInteger(after) || after < 0 || after > mostSeconds) {
+    throw new TypeError(`The job ${job} needs a whole number of seconds from 0 to ${mostSeconds} as "after".`);
+  }
+  return after;
 }

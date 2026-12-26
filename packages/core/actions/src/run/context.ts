@@ -288,14 +288,8 @@ function notYet(what: string): never {
 
 function needs(action: CatalogAction, list: "writes" | "calls" | "emits" | "later", names: readonly string[]): void {
   const missing = names.find((name) => !action[list]?.includes(name));
-  if (missing !== undefined && list === "later") {
-    // Whoever wrote it there would be stopped at the start.
-    throw new Undeclared(
-      `${action.name} enqueues ${safeText(missing)}. Work for later is not possible yet, so take it out.`,
-    );
-  }
   if (missing !== undefined) {
-    const what = `${list} ${safeText(missing)}, and its definition does not say so`;
+    const what = `${list === "later" ? "enqueues" : list} ${safeText(missing)}, and its definition does not say so`;
     throw new Undeclared(`${action.name} ${what}. Add ${safeValue(missing)} to ${list}.`);
   }
 }

@@ -44,7 +44,7 @@ export interface OpenOptions {
 }
 /** Without `tokens`, nobody can make or stop a token: `action.unknown`. */
 type PartOptions = Omit<OpenOptions, "database" | "fakes"> &
-  Pick<RunnerOptions, "inOwnContext"> & {
+  Pick<RunnerOptions, "inOwnContext" | "onJobDue"> & {
     readonly tokens?: TokenStore;
     /** What `use` finds. Whoever runs routes too gives them the same. */
     readonly services?: AppServices;
@@ -82,7 +82,7 @@ const unfit = (problems: readonly { readonly message: string; readonly fix: stri
   new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
 
 function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]): Runner {
-  const { now, newIds, principalsOf, report, tokens, inOwnContext, services } = options;
+  const { now, newIds, principalsOf, report, tokens, inOwnContext, onJobDue, services } = options;
   const show = errorShower(app.app);
   const made = makeRunner({
     ...{
@@ -106,6 +106,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
     ...(now && { now }),
     ...(newIds && { newIds }),
     ...(inOwnContext && { inOwnContext }),
+    ...(onJobDue && { onJobDue }),
   });
   if (!made.ok) {
     throw unfit(made.problems); // Also for a hook that the framework cannot run yet: it may be there to refuse something.
@@ -117,7 +118,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
  * By the owner of an action or a hook: "app", or the key of a plugin. The app knows a plugin by its package instead. Its
  * own code has no settings, so it goes by a name that no package can have, and so do the actions of the framework: "core".
  */
-function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["app"]["contextOf"] {
+export function contextsOf({ plugins, contextOf }: PreparedApp["app"]): PreparedApp["app"]["contextOf"] {
   const names = new Map([
     ["app", "the app"],
     ["core", "the app"],

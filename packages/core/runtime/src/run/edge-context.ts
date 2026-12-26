@@ -46,7 +46,7 @@ export function edgesOf(
   services: AppServices,
   report: (entry: AppReport) => void,
   runsOn: (whose: RunsOn) => void,
-  newIds?: OpenOptions["newIds"],
+  { newIds, onJobDue }: { readonly newIds?: OpenOptions["newIds"] | undefined; readonly onJobDue?: () => void } = {},
 ): Edges {
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
@@ -70,6 +70,7 @@ export function edgesOf(
   const parts = partsOn(database, app, tables, {
     ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now },
     newIds: newIds ?? (() => () => newIdAt(now())),
+    ...(onJobDue && { onJobDue }),
   });
   const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now, markKeys };
   const reading = perRequest((signal) => {
