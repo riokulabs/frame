@@ -134,7 +134,7 @@ export function accountTables(engine: Engine): Table[] {
   ];
 }
 
-const [job, jobName] = ["sys_job", "sys_job_name"] as const;
+const [job, jobName, jobCount] = ["sys_job", "sys_job_name", "sys_job_count"] as const;
 /**
  * They begin with the state and not with the workspace, because what is due is looked for in all workspaces (RFC 43
  * rule 31).
@@ -156,12 +156,17 @@ export function jobTables(engine: Engine): Table[] {
       ...{ input: json, asker: json },
       secret: optional(id), // only when a token asked
       request: text(engine, "varchar(32)"),
+      chain: optional(json), // only when another job started it: how often each name was on the way to it
       token: optional(id), // only while a process has it
       ...{ try: whole, lost: whole },
       code: optional(name), // of the last failure
       form: whole,
     }),
     shared(jobName, ["name"], [], { name, known: at }),
+    // How many jobs the jobs of one request have started, and when they did it last. A row that is old goes.
+    shared(jobCount, ["workspace_id", "request"], [key("ix", jobCount, ["at"])], {
+      ...{ workspace_id: id, request: text(engine, "varchar(32)"), count: whole, at },
+    }),
   ];
 }
 

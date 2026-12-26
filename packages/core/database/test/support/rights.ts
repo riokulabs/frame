@@ -20,6 +20,7 @@ export const ownRights: Readonly<Record<string, readonly Kind[]>> = {
   sys_token_secret: kinds,
   sys_job: kinds,
   sys_job_name: kinds,
+  sys_job_count: kinds,
   sys_user: ["SELECT", "INSERT"],
   sys_user_password: ["SELECT", "INSERT", "UPDATE"],
   sys_sign_in: ["SELECT", "INSERT", "DELETE"],

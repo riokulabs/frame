@@ -31,6 +31,8 @@ test("a new ticket is open", async () => {
 - The list has each job that was tried and did not come to its end, with its `code` and the `error` as it was thrown. `waiting`
   means that it is tried again: 5 seconds later, then 10, then 20, up to an hour, counted from the new time. So
   `settle({ after: "5 seconds" })` runs the second try. `failed` means that nobody tries it again. Nothing is told twice.
+- Jobs that start each other for ever come to an end: with the 33rd of one name in a chain, the job that starts it has failed with
+  `job.too_many`.
 - `settle` throws if a job needs more than 10 seconds, or if 1,000 jobs have run and there are still more.
 - No test can make a token yet: over an address that needs a fresh proof of who asks. One that is there already ends by the clock
   of the database, and not by that of the test.

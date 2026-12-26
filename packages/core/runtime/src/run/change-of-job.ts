@@ -23,7 +23,7 @@ export async function runChangeOfJob(
   { taken, asker, before, begins }: ChangeOfJob,
   code: Code,
 ): Promise<void> {
-  const { workspaceId, name, id, token, input } = taken;
+  const { workspaceId, name, id, token, input, request: number, chain } = taken;
   let thrown: { readonly failure: ActionFailure; readonly error: unknown } | undefined;
   let hasBegun = false;
   const change: RouteFunction = async (ctx, values) => {
@@ -40,7 +40,7 @@ export async function runChangeOfJob(
       return failure;
     }
   };
-  const request = { workspaceId, asker, action: name, input, cause: "job", job: { id, token } } as const;
+  const request = { workspaceId, asker, action: name, input, cause: "job", job: { id, token, request: number, chain } } as const;
   const ended = await runner.runRoute(request, change, before);
   if (ended.ok) {
     return;
@@ -54,7 +54,8 @@ const withoutConnection: ReadonlySet<string> = new Set(["system.busy", "workspac
 
 /** What the action refused would be refused again, unless the fault is ours. */
 function errorFor({ code, message }: ActionFailure, hasBegun: boolean, cause: unknown): Error {
-  if (statusOf(code).status < 500 && !collided.has(code)) {
+  // No caller ever hears `job.too_many`, so `statusOf` does not know it.
+  if (code === "job.too_many" || (statusOf(code).status < 500 && !collided.has(code))) {
     return new JobEnded(code, message, { cause });
   }
   // Without a connection, none of its code ran, so this was no try.

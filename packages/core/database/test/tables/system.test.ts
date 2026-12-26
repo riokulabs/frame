@@ -20,7 +20,7 @@ const names = [
   ...["sys_request_key", "sys_trash", "sys_trash_link"],
   ...["sys_member_role", "sys_access", "sys_token", "sys_token_secret"],
 ];
-const jobs = ["sys_job", "sys_job_name"];
+const jobs = ["sys_job", "sys_job_name", "sys_job_count"];
 /** The hash is from another program: SHA-256 of `["fold1","sys_member"]`. */
 const ofMembers = ["sys_member", "sys_fold1_sys_member_6609a5c022"];
 const workspaces = ["sys_directory", "sys_directory_home", "sys_token_key", "sys_workspace"];
@@ -214,6 +214,7 @@ CREATE TABLE "sys_job" (
   "asker" jsonb NOT NULL,
   "secret" uuid,
   "request" varchar(32) COLLATE "C" NOT NULL,
+  "chain" jsonb,
   "token" uuid,
   "try" bigint NOT NULL,
   "lost" bigint NOT NULL,
@@ -225,6 +226,13 @@ CREATE TABLE "sys_job_name" (
   "name" varchar(190) COLLATE "C" NOT NULL,
   "known" timestamptz(3) NOT NULL,
   CONSTRAINT "PK sys_job_name" PRIMARY KEY ("name")
+)
+CREATE TABLE "sys_job_count" (
+  "workspace_id" uuid NOT NULL,
+  "request" varchar(32) COLLATE "C" NOT NULL,
+  "count" bigint NOT NULL,
+  "at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_job_count" PRIMARY KEY ("workspace_id", "request")
 )
 CREATE TABLE "sys_directory" (
   "id" uuid NOT NULL,
@@ -328,6 +336,8 @@ const hashes: Record<string, string> = {
   "IX sys_job by workspace": "a83f449941",
   "IX sys_job by at": "10bc115a05",
   "PK sys_job_name": "165f029751",
+  "PK sys_job_count": "ef777ea09b",
+  "IX sys_job_count by at": "c105104b3a",
 };
 const named = (sql: string) =>
   sql.replace(/"([PIFU][KXQ]) (\w+)( by \w+)?"/g, (whole: string, kind: string, table: string) => {
@@ -377,7 +387,11 @@ test("each key and each index begins with the workspace, but in the list of work
     [...accounts, "sys_job_name", "sys_directory", "sys_directory_home", "sys_token_key"],
   );
   // RFC 43 rule 31: what is due is looked for in all workspaces.
-  const acrossAll = (name: string) => (name === "sys_job" ? ["state workspace_id at id", "state at"] : []);
+  const across: Readonly<Record<string, string[]>> = {
+    sys_job: ["state workspace_id at id", "state at"],
+    sys_job_count: ["at"], // Old rows are removed in all of them at once.
+  };
+  const acrossAll = (name: string) => across[name] ?? [];
   for (const { name, columns, keys } of all.filter((table) => !shared.includes(table))) {
     assert.deepEqual([columns[0]?.name, columns[0]?.required], ["workspace_id", true], name);
     assert.deepEqual(
