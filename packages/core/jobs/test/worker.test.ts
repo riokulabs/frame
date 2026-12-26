@@ -510,3 +510,50 @@ test("a try is reported once its end is written, and not at all if the row is go
   assert.deepEqual(ended, ["failed"], "the window hears of the same one alone");
   assert.deepEqual(states(store), [["failed", 1, "job.failed"]]);
 });
+
+test("a failure whose answer got lost is reported once, and nobody asks after one that was heard", async (t) => {
+  const store = new MemoryJobs();
+  const { failed, pass } = await working(t, store, {
+    jobs: new Map([["ticket.confirm", { until: { tries: 2 } }]]),
+    random: () => 0.9, // Without a pause, the next try would begin before anybody can ask after this one.
+    run() {
+      throw new Error("It fails.");
+    },
+  });
+  const reported = () => failed.splice(0).map(({ try: count, isLast }) => [count, isLast]);
+  store.add(acme);
+  await pass(10_000);
+  assert.deepEqual(
+    [reported(), store.doubts],
+    [
+      [
+        [1, false],
+        [2, true],
+      ],
+      0,
+    ],
+  );
+
+  // The answer to the write is lost, and then also that to the question.
+  store.add(acme);
+  store.unheard.add("again").add("isFailed");
+  await pass(20_000);
+  assert.deepEqual(reported(), [
+    [1, false],
+    [2, true],
+  ]);
+  assert.equal(store.doubts, 2);
+
+  // The write never arrives, and another process has the job by then.
+  store.add(acme);
+  store.trouble = undefined;
+  const { again } = store;
+  store.again = async (job) => {
+    store.again = again;
+    const row = store.rows.find(({ id }) => id === job.id);
+    Object.assign(row ?? {}, { token: "of another process" });
+    throw new Error("The connection was cut.");
+  };
+  await pass(5_000);
+  assert.deepEqual(reported(), []);
+});

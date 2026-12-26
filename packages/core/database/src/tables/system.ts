@@ -142,6 +142,7 @@ const [job, jobName, jobCount] = ["sys_job", "sys_job_name", "sys_job_count"] as
 export const jobIndexes = {
   byWorkspace: key("ix", job, ["state", "workspace_id", "at", "id"]),
   byTime: key("ix", job, ["state", "at"]),
+  countsByTime: key("ix", jobCount, ["at"]),
 };
 
 /** Promised work (RFC 43). What a release knows of it belongs to no workspace. */
@@ -157,14 +158,14 @@ export function jobTables(engine: Engine): Table[] {
       secret: optional(id), // only when a token asked
       request: text(engine, "varchar(32)"),
       chain: optional(json), // only when another job started it: how often each name was on the way to it
-      token: optional(id), // only while a process has it
+      token: optional(id), // of the try that has it, or that failed last
       ...{ try: whole, lost: whole },
       code: optional(name), // of the last failure
       form: whole,
     }),
     shared(jobName, ["name"], [], { name, known: at }),
     // How many jobs the jobs of one request have started, and when they did it last. A row that is old goes.
-    shared(jobCount, ["workspace_id", "request"], [key("ix", jobCount, ["at"])], {
+    shared(jobCount, ["workspace_id", "request"], [jobIndexes.countsByTime], {
       ...{ workspace_id: id, request: text(engine, "varchar(32)"), count: whole, at },
     }),
   ];

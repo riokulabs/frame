@@ -393,13 +393,27 @@ export class Worker {
     const afterMs = end.how === "again" ? nextTryAfter(job, until, random()) : undefined;
     const { name, id, try: count } = job;
     const isLast = afterMs === undefined;
-    const isOurs = await this.#write(job, isLast ? { how: "failed", code } : { how: "again", code, afterMs });
-    // If the row is gone, the change of the job was saved and only the answer got lost. Whoever read that it has failed could do
-    // the work once more by hand.
-    if (isOurs !== false) {
+    if (await this.#writeFailure(job, isLast ? { how: "failed", code } : { how: "again", code, afterMs })) {
       this.#options.onFailedTry({ name, id, try: count, code, isLast, error });
       tell(isLast ? "failed" : "again");
     }
+  }
+
+  /**
+   * Whether this try failed as far as anybody can know, so that it is told once. If the job is not ours any more, either our own
+   * write came through and only its answer got lost, or the change of the job was saved, or another process has the job.
+   * Only the first is a failure: whoever read of one in the second case could do the work once more by hand.
+   */
+  async #writeFailure(job: TakenJob, end: Written): Promise<boolean> {
+    let writes = 0;
+    const isOurs = await this.#insist(() => {
+      writes += 1;
+      return this.#send(job, end);
+    });
+    if (isOurs !== false) {
+      return true;
+    }
+    return writes > 1 && (await this.#insist(() => this.#options.store.isFailed(job))) !== false;
   }
 
   async #lose(job: TakenJob, tell: Tell): Promise<void> {
