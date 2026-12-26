@@ -1,4 +1,6 @@
-// What a record takes: a room for a period, and some minutes for cleaning it. Or three of the ten chairs in it.
+// What a record takes: a room for a period, and some minutes for cleaning it. Or three of the ten chairs in it, or one seat.
+import { fold } from "@unpublished/conditions";
+import type { Ref } from "@unpublished/contracts";
 import type { Collection, Field, Take } from "@unpublished/schema";
 
 /** From its start to its end, which is not part of it. Nothing there: it has no start, or no end. */
@@ -15,39 +17,58 @@ export interface Taken extends TakenPart {
   readonly entry: string;
   /** The ID of the record that is taken. */
   readonly thing: string;
-  /** The field of the thing that says how many there are, by owner and ID. `thing`: it is taken as a whole. */
+  /**
+   * The field of the thing that says how many there are, or the entry that gives out values, by owner and ID. `thing`: it is taken
+   * as a whole.
+   */
   readonly countsWith: string;
+  /** Which seat it is, for an entry that gives out values. Two spellings of a text are one seat. */
+  readonly value?: string;
 }
 
 /** `filled` has every field that the collection knows. A deleted record takes nothing, and is not asked for here. */
 export function takenBy(
-  { takes = [], fields }: Collection,
+  { owner, takes = [], fields }: Collection,
   filled: readonly { readonly field: Field; readonly value: unknown }[],
 ): Taken[] {
-  const valueIn = (owner: string, id: string) =>
-    filled.find(({ field }) => field.owner === owner && field.id === id)?.value ?? null;
+  const filledIn = (ref: Ref) => filled.find(({ field }) => field.owner === ref.owner && field.id === ref.id);
+  const valueIn: ValueIn = (ref) => filledIn(ref)?.value ?? null;
+  // Each option of an enum is what it is: an app may have `vip` and `VIP`.
+  const seatIn: ValueIn = (ref) => {
+    const value = valueIn(ref);
+    return typeof value === "string" && filledIn(ref)?.field.type === "string" ? fold(value) : value;
+  };
   const isCanceled = fields.some((field) => {
-    const value = field.type === "state" ? valueIn(field.owner, field.id) : null;
+    const value = field.type === "state" ? valueIn(field) : null;
     return field.type === "state" && field.states.some(({ id, category }) => id === value && category === "canceled");
   });
-  return isCanceled ? [] : takes.flatMap((take) => takenWith(take, valueIn));
+  return isCanceled ? [] : takes.flatMap((take) => takenWith(take, owner, valueIn, seatIn));
 }
 
+type ValueIn = (field: Ref) => unknown;
+
 function takenWith(
-  { id: entry, thing: link, during, after = 0, of, amount: number }: Take,
-  valueIn: (owner: string, id: string) => unknown,
+  { id: entry, thing: link, during, after = 0, of, amount: size, value: seat }: Take,
+  owner: string,
+  valueIn: ValueIn,
+  seatIn: ValueIn,
 ) {
-  const thing = valueIn(link.owner, link.id);
-  if (typeof thing !== "string") {
+  const thing = valueIn(link);
+  const value = seat === undefined ? undefined : seatIn(seat);
+  if (typeof thing !== "string" || value === null) {
     return [];
   }
   // Both fields are required, so there is always a number.
-  const amount = number === undefined ? 1 : Number(valueIn(number.owner, number.id));
-  const what = { entry, thing, countsWith: of === undefined ? "thing" : `${of.owner}.${of.id}`, amount };
+  const amount = size === undefined ? 1 : Number(valueIn(size));
+  const number = of === undefined ? "thing" : `${of.owner}.${of.id}`;
+  const what =
+    value === undefined
+      ? { entry, thing, countsWith: number, amount }
+      : { entry, thing, countsWith: `${owner}.${entry}`, amount, value: String(value) };
   if (during === undefined) {
     return [what];
   }
-  const period = valueIn(during.owner, during.id) as { readonly start: string; readonly end: string | null } | null;
+  const period = valueIn(during) as { readonly start: string; readonly end: string | null } | null;
   return period === null ? [] : [{ ...what, startsAt: period.start, ...endOf(period.end, after) }];
 }
 

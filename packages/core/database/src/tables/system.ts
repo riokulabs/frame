@@ -22,13 +22,15 @@ export function savingTables(engine: Engine): Table[] {
       marks: optional(json),
     }),
     // What each record takes, such as a booking its room, and from when to when. An empty start or end: it has none.
-    // `counts_with` is `thing`, or the field of the thing that says how many there are, such as chairs.
-    table("sys_taken", ["record", "entry"], [["thing", "counts_with", "ends_at"]], {
+    // `counts_with` is `thing`, or the field of the thing that says how many there are, such as chairs, or the entry that gives
+    // out the `value`, such as a seat.
+    table("sys_taken", ["record", "entry"], [["thing", "counts_with", "value", "ends_at"]], {
       ...{
         record: id,
         entry: name,
         thing: id,
         counts_with: name,
+        value: optional(text(engine, "varchar(512)")),
         amount: whole,
         starts_at: optional(at),
         ends_at: optional(at),

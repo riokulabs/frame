@@ -25,8 +25,9 @@ interface Wanting extends Asking {
   readonly before: readonly Taken[];
   readonly now: readonly Taken[];
 }
+type Counted = Pick<Taken, "thing" | "countsWith" | "value">;
 /** One thing, or one kind of what is in it, with each changed record that took of it before or takes of it now. */
-interface Wanted extends Pick<Taken, "thing" | "countsWith"> {
+interface Wanted extends Counted {
   readonly by: readonly Wanting[];
 }
 
@@ -84,7 +85,8 @@ function lookedAt({ model }: Giving, runs: readonly RecordChange[]): readonly Ch
   });
 }
 
-const partsOf = ({ thing, during, amount }: Take) => [thing, during, amount].filter((part) => part !== undefined);
+const partsOf = ({ thing, during, amount, value }: Take) =>
+  [thing, during, amount, value].filter((part) => part !== undefined);
 
 function saysWhatIsTaken(
   { takes = [], fields }: Collection,
@@ -151,10 +153,11 @@ async function takenBefore(
   return new Map([...Map.groupBy(all, ({ record }) => record)].map(([id, own]) => [id, own.map(({ taken }) => taken)]));
 }
 
-const columns = ["thing", "counts_with", "amount", "starts_at", "ends_at"] as const;
+const columns = ["thing", "counts_with", "value", "amount", "starts_at", "ends_at"] as const;
 const shape = {
   thing: "id",
   counts_with: "text",
+  value: "text",
   amount: "integer",
   starts_at: "datetime",
   ends_at: "datetime",
@@ -164,6 +167,7 @@ function partOf(row: Readonly<Record<keyof typeof shape, unknown>>): Omit<Taken,
   const { starts_at: from, ends_at: to } = row;
   return {
     ...{ thing: String(row.thing), countsWith: String(row.counts_with), amount: Number(row.amount) },
+    ...(row.value !== null && { value: String(row.value) }),
     ...(from !== null && { startsAt: String(from) }),
     ...(to !== null && { endsAt: String(to) }),
   };
@@ -177,22 +181,22 @@ async function removeOld({ session }: Giving, looked: readonly Looked[]): Promis
   }
 }
 
-type Counted = Pick<Taken, "thing" | "countsWith">;
 /** Only what has the same key is counted together: chairs with chairs, and never with the tables of the same room. */
-const keyOf = ({ thing, countsWith }: Counted) => `${thing} ${countsWith}`;
+const keyOf = ({ thing, countsWith, value = "" }: Counted) => `${thing} ${countsWith} ${value}`;
 
 function wantedIn(looked: readonly Looked[]): readonly Wanted[] {
   const each = looked.flatMap((record): readonly (Wanting & Counted)[] => {
     const { before, now, restoredAt } = record;
     const kinds = new Map([...before, ...now].map((one) => [keyOf(one), one]));
-    return [...kinds].map(([key, { thing, countsWith }]) => ({
+    return [...kinds].map(([key, { thing, countsWith, value }]) => ({
+      ...(value !== undefined && { value }),
       ...{ thing, countsWith, record, before: before.filter((one) => keyOf(one) === key) },
       ...{ now: now.filter((one) => keyOf(one) === key), ...(restoredAt !== undefined && { restoredAt }) },
     }));
   });
   return [...Map.groupBy(each, keyOf).values()].flatMap((by) => {
     const [first] = by;
-    return first === undefined ? [] : [{ thing: first.thing, countsWith: first.countsWith, by }];
+    return first === undefined ? [] : [{ ...first, by }];
   });
 }
 
@@ -221,22 +225,30 @@ async function othersOf(
     ends.includes(undefined) ? undefined : ends.at(-1),
   ];
   const { build, rows, workspaceId } = session;
-  const all = build
-    .selectFrom("sys_taken")
-    .select(columns)
-    .where("workspace_id", "=", workspaceId)
-    .where("thing", "in", [...new Set(wanted.map(({ thing }) => thing))])
-    .where("counts_with", "in", [...new Set(wanted.map(({ countsWith }) => countsWith))]);
-  // Only what touches the time from the first start to the last end that somebody asks for.
-  const late =
-    from === undefined
-      ? all
-      : all.where(({ or, eb }) => or([eb("ends_at", "is", null), eb("ends_at", ">", stored("datetime", from))]));
-  const near =
-    to === undefined
-      ? late
-      : late.where(({ or, eb }) => or([eb("starts_at", "is", null), eb("starts_at", "<", stored("datetime", to))]));
-  return Map.groupBy((await rows(near, shape)).map(partOf), keyOf);
+  const found: Omit<Taken, "entry">[] = [];
+  // Seats have a value, and tents and chairs have none. Only a statement that asks for one of the two can use the whole index,
+  // and does not read all bookings that a tent ever had.
+  for (const own of Map.groupBy(wanted, ({ value }) => value === undefined).values()) {
+    const values = [...new Set(own.flatMap(({ value }) => value ?? []))];
+    const all = build
+      .selectFrom("sys_taken")
+      .select(columns)
+      .where("workspace_id", "=", workspaceId)
+      .where("thing", "in", [...new Set(own.map(({ thing }) => thing))])
+      .where("counts_with", "in", [...new Set(own.map(({ countsWith }) => countsWith))]);
+    const same = values.length === 0 ? all.where("value", "is", null) : all.where("value", "in", values);
+    // Only what touches the time from the first start to the last end that somebody asks for.
+    const late =
+      from === undefined
+        ? same
+        : same.where(({ or, eb }) => or([eb("ends_at", "is", null), eb("ends_at", ">", stored("datetime", from))]));
+    const near =
+      to === undefined
+        ? late
+        : late.where(({ or, eb }) => or([eb("starts_at", "is", null), eb("starts_at", "<", stored("datetime", to))]));
+    found.push(...(await rows(near, shape)).map(partOf));
+  }
+  return Map.groupBy(found, keyOf);
 }
 
 /**
@@ -281,9 +293,9 @@ function checkFree(
 ): void {
   const refused: { readonly record: Looked; readonly entry: string }[] = [];
   for (const one of wanted) {
-    const { by, countsWith } = one;
+    const { by, countsWith, value } = one;
     const taken = others.get(keyOf(one)) ?? [];
-    const most = countsWith === "thing" ? 1 : (numbers.get(keyOf(one)) ?? 0);
+    const most = countsWith === "thing" || value !== undefined ? 1 : (numbers.get(keyOf(one)) ?? 0);
     // Who it is matters only if there is too little for all of them together.
     for (const asking of mostAtOnce(taken, by) > most ? by : []) {
       const beside = by.filter((other) => other !== asking).flatMap(({ now }) => now);
@@ -311,8 +323,8 @@ async function writeTaken({ session }: Giving, looked: readonly Looked[]): Promi
     now.map((one) => ({ record, ...one, entry: `${owner}.${one.entry}` })),
   );
   for (const group of inGroups(rows, (row) => row)) {
-    const values = group.map(({ record, entry, thing, countsWith, amount, startsAt, endsAt }) => ({
-      ...{ workspace_id: session.workspaceId, record, entry, thing, counts_with: countsWith, amount },
+    const values = group.map(({ record, entry, thing, countsWith, value = null, amount, startsAt, endsAt }) => ({
+      ...{ workspace_id: session.workspaceId, record, entry, thing, counts_with: countsWith, value, amount },
       ...{ starts_at: moment(startsAt), ends_at: moment(endsAt) },
     }));
     await session.run(session.build.insertInto("sys_taken").values(values));

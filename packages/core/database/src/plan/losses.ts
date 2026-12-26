@@ -4,6 +4,7 @@ import { type Json, safeText } from "@unpublished/contracts";
 import { type Collection, checkValue, type Field, listOf, type Ref, type ValueShape } from "@unpublished/schema";
 import type { Change, ChangeRef } from "./compare.ts";
 import { required } from "./cost.ts";
+import { isGivenOut } from "./given-out.ts";
 import { storedCollections } from "./hidden-fields.ts";
 import type { Adopted, Migration, MigrationCode, MigrationProblem, Outcome } from "./migration.ts";
 
@@ -168,7 +169,7 @@ function wrongFill(migration: Migration, change: Change, value: Json): Migration
 }
 
 /** S-023, "Limits". */
-function whyNot({ mode }: Collection, field: Field, value: Json): string | undefined {
+function whyNot(collection: Collection, field: Field, value: Json): string | undefined {
   switch (field.type) {
     case "state":
       return value === field.initial.id ? undefined : "A state gets its first state.";
@@ -178,7 +179,10 @@ function whyNot({ mode }: Collection, field: Field, value: Json): string | undef
     case "number":
       return "Each record needs a value of its own.";
   }
-  if (mode === "append-only") {
+  if (isGivenOut(collection, field)) {
+    return "It is given out only once, and all records without one would get the same.";
+  }
+  if (collection.mode === "append-only") {
     return "The records of this collection are never edited.";
   }
   if ("unique" in field && field.unique) {
