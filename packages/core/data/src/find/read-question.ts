@@ -6,14 +6,16 @@ import {
   type ConditionFault,
   collectionIn,
   entriesOf,
+  includableIn,
   itemsOf,
+  type LinkField,
   type Model,
   placeIn,
 } from "@unpublished/schema";
 import { expectedField, expectedKey, expectedOrder, expectedRelation, orLeaveOut, placeOf } from "./expected.ts";
 import { most, tooLarge, tooMuch, usualLimit } from "./limits.ts";
 import { namesIn, refOf, type SortPart, sortPart } from "./names.ts";
-import { includableIn, type LinkField, linkNames } from "./several-links.ts";
+import { linkNames } from "./several-links.ts";
 import { type Asked, askedNow, readFilter } from "./times.ts";
 
 export interface Included {

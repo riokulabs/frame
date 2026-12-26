@@ -1,8 +1,15 @@
 // What a question can name in a collection: its fields, and those that have an order (RFC 27 rules 5, 7 and 8).
 import type { Part } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
-import { type AnyCollection, collectionIn, comparedIn, type Model, nameIn, relationsOf } from "@unpublished/schema";
-import { pointsToSeveral } from "./several-links.ts";
+import {
+  type AnyCollection,
+  collectionIn,
+  comparedIn,
+  type Model,
+  nameIn,
+  pointsToSeveral,
+  relationsOf,
+} from "@unpublished/schema";
 
 export interface SortPart {
   /** As it was asked for, without the sign. */

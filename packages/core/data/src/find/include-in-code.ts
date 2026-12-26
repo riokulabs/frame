@@ -1,7 +1,7 @@
 // What code writes shorter than a question from outside: `include: { customer: true }`, and in it the short condition.
-import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
+import { collectionIn, entriesOf, includableIn, type Model } from "@unpublished/schema";
 import { most } from "./limits.ts";
-import { includableIn } from "./several-links.ts";
+
 import { longWhereOf } from "./where-of-values.ts";
 
 /** As a question from outside says it. What is wrong in it stays as it is, for whoever reads the question. */

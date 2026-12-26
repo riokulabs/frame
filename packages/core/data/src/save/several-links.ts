@@ -3,9 +3,9 @@
 import type { Principal } from "@unpublished/access";
 import type { Ref } from "@unpublished/contracts";
 import { DatabaseError, type Session, type Table } from "@unpublished/database";
-import { type Collection, checkValue, collectionIn, type Field } from "@unpublished/schema";
+import { type Collection, checkValue, collectionIn, type Field, pointsToSeveral } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
-import { linkTableIn, pointsToSeveral } from "../find/find.ts";
+import { linkTableIn } from "../find/find.ts";
 import type { Filled } from "./content.ts";
 import type { Place } from "./lock.ts";
 import { inReach } from "./reach.ts";

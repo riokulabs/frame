@@ -3,11 +3,11 @@ import type { Access, Principal } from "@unpublished/access";
 import type { Part } from "@unpublished/conditions";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
-import { collectionIn, type Model } from "@unpublished/schema";
+import { collectionIn, type Model, pointsToSeveral } from "@unpublished/schema";
 import type { LastRecord } from "./mark.ts";
 import { pageOf } from "./page.ts";
 import type { Included, ReadQuestion } from "./read-question.ts";
-import { pointsToSeveral, withIds, withLists } from "./several-links.ts";
+import { withIds, withLists } from "./several-links.ts";
 import { type Link, type Listed, readRows, readSeveral } from "./statement.ts";
 
 export interface Place {

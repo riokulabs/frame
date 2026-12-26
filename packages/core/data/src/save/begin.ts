@@ -9,9 +9,9 @@ import type {
   Seen,
 } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
-import type { Collection, Model } from "@unpublished/schema";
+import { type Collection, type Model, pointsToSeveral } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
-import { findingIn, type MarkKey, pointsToSeveral } from "../find/find.ts";
+import { findingIn, type MarkKey } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
 import {
   type About,

@@ -1,9 +1,8 @@
 // What a refused question says would have been right. Names stand only in a text about the collection that is asked,
 // and no text shows what was sent (RFC 21 rule 10, RFC 27 rule 1).
 import { safeValue } from "@unpublished/contracts";
-import { type AnyCollection, listOf, type Model, relationsOf } from "@unpublished/schema";
+import { type AnyCollection, includableIn, listOf, type Model, relationsOf } from "@unpublished/schema";
 import { namesIn } from "./names.ts";
-import { includableIn } from "./several-links.ts";
 
 const longestName = 100;
 const plainName = /^\w+$/;

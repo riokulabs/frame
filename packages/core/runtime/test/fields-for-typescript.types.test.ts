@@ -73,6 +73,12 @@ const { requester } = whole;
 const kim = await customers.findOne({ name: "Kim" }, { include: { "ticket.requester": { select: ["subject"], where: { kind: "bug" }, limit: 5 } } });
 `;
 const right = [
+  // Several links: IDs in the one record that was asked for, and records behind `include`.
+  'const { related, moreHidden } = await tickets.get("1"); await tickets.update("1", { related }, { version: 1 }); [related[0]?.length, moreHidden?.length];',
+  'await tickets.get("1", { select: ["related"] }).then(({ related }) => related.length); await tickets.findOne({ kind: "bug" }).then((one) => one?.related.length);',
+  'for (const { related, moreHidden } of (await tickets.find({ include: { related: { select: ["subject"], where: { kind: "bug" }, limit: 5 } } })).records) [related.records[0]?.subject.length, related.more, moreHidden?.length];',
+  "for await (const { related } of tickets.each({ include: { related: true } })) related.records[0]?.moreHidden;",
+  'await tickets.get("1", { include: { related: { include: { related: true } } } }).then(({ related }) => related.records[0]?.related.records.length);',
   // What was found goes on into code of the app that takes any record.
   'const show = (one: FoundRecord) => one.id; const list = (all: readonly FoundRecord[]) => all.length; const values = (one: RecordValues) => one; await notes.find({}).then(({ records }) => [list(records), records.map(show), records.map(values)]); for await (const one of customers.each({ include: { "ticket.requester": { select: ["subject"] } } })) [show(one), values(one)];',
   'const fields = ["subject"] as const; await tickets.find({ select: fields }).then(({ records }) => records[0]?.subject.length);',
@@ -125,6 +131,12 @@ const wrong = [
   "for await (const { parent } of customers.each({ include: { parent: true } })) parent.name;",
   "await tickets.find({}).then(({ records }) => records[0]?.subjekt);",
   "for await (const { subjekt } of tickets.each({})) subjekt;",
+  "await tickets.find({}).then(({ records }) => records[0]?.related);",
+  "for await (const { related } of tickets.each({})) related;",
+  'await tickets.find({ select: ["related"] });',
+  'await tickets.get("1", { include: { related: true } }).then(({ related }) => related.records[0]?.related);',
+  'await tickets.get("1", { include: { related: { select: ["related"] } } });',
+  'await tickets.get("1", { include: { related: true } }).then(({ related }) => tickets.update("1", { related }));',
   // What `select` leaves out is not there.
   'await tickets.find({ select: ["subject"] }).then(({ records }) => records[0]?.body);',
   'for await (const { body } of tickets.each({ select: ["subject"] })) body;',

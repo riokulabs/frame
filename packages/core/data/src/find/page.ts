@@ -1,7 +1,7 @@
 // The records of a page as whoever asked may see them (RFC 27 rules 14, 15 and 19).
 import type { FoundRecord, Json, Page } from "@unpublished/contracts";
-import type { Field } from "@unpublished/schema";
-import { pointsToSeveral } from "./several-links.ts";
+import { type Field, pointsToSeveral } from "@unpublished/schema";
+
 import type { Values, Wanted } from "./statement.ts";
 
 /** One row more than the limit was read. It only says that there are more. */

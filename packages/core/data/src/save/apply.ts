@@ -2,9 +2,9 @@
 import { type Access, type Decision, decide, type Principal } from "@unpublished/access";
 import type { Loaded } from "@unpublished/conditions";
 import type { HistoryOptions, HistoryPage, Json, RecordValues, Seen } from "@unpublished/contracts";
-import { type Collection, type Field, nameIn, plainForm } from "@unpublished/schema";
+import { type Collection, type Field, nameIn, plainForm, pointsToSeveral } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
-import { pointsToSeveral } from "../find/find.ts";
+
 import type { Collected, FieldChange } from "../history/history.ts";
 import { changeOf, type Filled } from "./content.ts";
 import type { Current } from "./current.ts";

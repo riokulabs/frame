@@ -3,48 +3,17 @@
 import type { Access, Principal } from "@unpublished/access";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
 import { type Session, type Table, whereOf } from "@unpublished/database";
-import { type AnyCollection, collectionIn, type Field, type Model, nameIn, relationsOf } from "@unpublished/schema";
-
-/** A field with several links, and the collection that has it. */
-export interface LinkField {
-  readonly holder: Ref;
-  readonly field: Ref;
-}
-type SeveralLinks = Extract<Field, { readonly type: "relation"; readonly many: true }>;
-export type Includable = ReturnType<typeof relationsOf>[number] & { readonly links?: LinkField };
+import {
+  type AnyCollection,
+  collectionIn,
+  type Field,
+  type LinkField,
+  type Model,
+  nameIn,
+  pointsToSeveral,
+} from "@unpublished/schema";
 
 const isSame = (one: Ref | undefined, other: Ref) => one?.owner === other.owner && one.id === other.id;
-export const pointsToSeveral = (field: Field): field is SeveralLinks => field.type === "relation" && "many" in field;
-
-/** Every relation that an answer can bring along, in both directions. Conditions and orders know only those to one record. */
-export function includableIn(model: Model, collection: AnyCollection): readonly Includable[] {
-  const holder: Ref = { owner: collection.owner, id: collection.id };
-  const own = collection.fields.flatMap((field): Includable[] => {
-    const ref: Ref = { owner: field.owner, id: field.id };
-    return pointsToSeveral(field)
-      ? [
-          {
-            ...{ name: nameIn(collection, field), part: { to: ref }, collection: field.target, isSingle: false },
-            links: { holder, field: ref },
-          },
-        ]
-      : [];
-  });
-  const others = collection.pointedAtBy.flatMap((from): Includable[] => {
-    const other = collectionIn(model, from.collection);
-    const field = other.fields.find((one) => isSame(one, from.field));
-    return field !== undefined && pointsToSeveral(field)
-      ? [
-          {
-            ...{ name: `${other.name}.${nameIn(other, field)}`, part: { from } },
-            ...{ collection: from.collection, isSingle: false },
-            links: { holder: from.collection, field: from.field },
-          },
-        ]
-      : [];
-  });
-  return [...relationsOf(model, collection), ...own, ...others];
-}
 
 export function linkTableIn(tables: readonly Table[], { holder, field }: LinkField): Table {
   const found = tables.find(({ collection, links }) => isSame(links, field) && isSame(collection, holder));

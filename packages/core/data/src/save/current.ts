@@ -2,8 +2,8 @@
 import type { Principal } from "@unpublished/access";
 import type { Forms, Json } from "@unpublished/contracts";
 import { stored, type Table } from "@unpublished/database";
-import type { Collection, Field } from "@unpublished/schema";
-import { columnsOf, pageOf, pointsToSeveral, readableBy, readRows, valueFrom } from "../find/find.ts";
+import { type Collection, type Field, pointsToSeveral } from "@unpublished/schema";
+import { columnsOf, pageOf, readableBy, readRows, valueFrom } from "../find/find.ts";
 import type { Place } from "./lock.ts";
 import { tableIn } from "./places.ts";
 import { linksIn } from "./several-links.ts";
