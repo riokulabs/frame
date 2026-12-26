@@ -10,20 +10,38 @@ const dayMs = 86_400_000;
 /** A release that was taken back can come again, so what only it can read waits longer. */
 const [unknownForMs, newerForMs] = [dayMs, 30 * dayMs];
 
-/** `at` stays, so they are not last in line. */
-export async function wakeParked(table: Table, names: readonly string[]): Promise<number> {
+export interface Woken {
+  readonly woken: number;
+  /** Some were found, and somebody else had them just then. */
+  readonly passedOver: boolean;
+}
+
+/**
+ * `at` stays, so they are not last in line. The search locks nothing: on MariaDB it would lock every parked job on its way, also
+ * those of other names, and a process that knows those would pass over them.
+ */
+export async function wakeParked(table: Table, names: readonly string[]): Promise<Woken> {
   if (names.length === 0) {
-    return 0;
+    return { woken: 0, passedOver: false };
   }
   const { send, words } = table;
-  const { rows } = await send(
-    `SELECT workspace_id, id FROM sys_job ${words.byTime} WHERE state = 'parked' AND form <= ${knownForm} ` +
-      `AND name IN (${names.map(() => "?").join(", ")}) ORDER BY at LIMIT ${mostAtOnce} FOR UPDATE SKIP LOCKED`,
+  const isOurs = `state = 'parked' AND form <= ${knownForm} AND name IN (${names.map(() => "?").join(", ")})`;
+  const found = await send(
+    `SELECT workspace_id, id FROM sys_job ${words.byTime} WHERE ${isOurs} ORDER BY at LIMIT ${mostAtOnce}`,
     names,
+  );
+  if (found.rows.length === 0) {
+    return { woken: 0, passedOver: false };
+  }
+  const these = found.rows.map(() => "(workspace_id = ? AND id = ?)").join(" OR ");
+  // Asked once more behind the lock: since the search, another process can have woken it, and it can run by now.
+  const { rows } = await send(
+    `SELECT workspace_id, id FROM sys_job ${words.byId} WHERE (${these}) AND ${isOurs} FOR UPDATE SKIP LOCKED`,
+    [...found.rows.flatMap(({ workspace_id, id }) => [String(workspace_id), String(id)]), ...names],
   );
   const known = rows.map(({ workspace_id, id }) => ({ workspaceId: String(workspace_id), id: String(id) }));
   await changeRows(table, known, "state = 'waiting'");
-  return known.length;
+  return { woken: known.length, passedOver: known.length < found.rows.length };
 }
 
 /** In one order, so two processes that do this together do not wait for each other. */

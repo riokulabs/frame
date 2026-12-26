@@ -15,6 +15,7 @@ export {
   type AppModel,
   type AppProblem,
   addressOf,
+  contractApp,
   expandApp,
   lockChecked,
   type Prepared,

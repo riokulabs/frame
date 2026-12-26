@@ -2,6 +2,7 @@
 import { fold } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import type { Collection, Field, Take } from "@unpublished/schema";
+import type { RecordChange } from "../history/history.ts";
 
 /** From its start to its end, which is not part of it. Nothing there: it has no start, or no end. */
 export interface TakenTime {
@@ -39,6 +40,18 @@ export const fieldsOf = ({ takes = [], fields }: Collection): readonly Field[] =
     ({ owner, id, type }) =>
       type === "state" || takes.some((take) => partsOf(take).some((one) => one.owner === owner && one.id === id)),
   );
+
+/**
+ * What a new record has at the end of the action that made it. Several parts of the action can have changed it, and each value stands
+ * in the changes as its column gives it back. One that never had a value is not in them.
+ */
+export const valuesIn = (collection: Collection, runs: readonly Pick<RecordChange, "fields">[]) => {
+  const changes = runs.flatMap(({ fields }) => fields);
+  return fieldsOf(collection).map((field) => ({
+    field,
+    value: changes.findLast(({ field: { owner, id } }) => owner === field.owner && id === field.id)?.now ?? null,
+  }));
+};
 
 /** `filled` has every field that the collection knows. A deleted record takes nothing, and is not asked for here. */
 export function takenBy(

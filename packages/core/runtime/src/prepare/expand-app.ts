@@ -1,6 +1,7 @@
 // Runs the migrations of an app, with what `data` does for them (RFC 19 rule 31). It runs no code of the app.
 import { fillRecords } from "@unpublished/data";
 import {
+  contract,
   type Database,
   expand,
   openDatabase,
@@ -13,8 +14,15 @@ import type { Model } from "@unpublished/schema";
 
 const closeMs = 5000;
 
+type AppRun = Omit<RunOptions, "work">;
+
 /** `expand` of `database`, which cannot fill records itself. Its account writes the records too. */
-export async function expandApp(options: Omit<RunOptions, "work">): ReturnType<typeof expand> {
+export const expandApp = (options: AppRun): ReturnType<typeof expand> => withFilling(expand, options);
+
+/** `contract` of `database`, which fills what an older release has left empty since then. */
+export const contractApp = (options: AppRun): ReturnType<typeof contract> => withFilling(contract, options);
+
+async function withFilling(run: typeof expand, options: AppRun): ReturnType<typeof expand> {
   const { database: address, history } = options;
   const names = storedNames(history);
   const tables = new Map<Model, readonly Table[]>();
@@ -30,7 +38,7 @@ export async function expandApp(options: Omit<RunOptions, "work">): ReturnType<t
     await fillRecords({ database: await opened, model, tables: tablesFor(model) }, task);
   };
   try {
-    return await expand({ ...options, work: { fill } });
+    return await run({ ...options, work: { fill } });
   } finally {
     // One that did not open has failed the run already.
     const database = await opened?.catch(() => undefined);

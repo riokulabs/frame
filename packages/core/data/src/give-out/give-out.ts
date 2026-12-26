@@ -6,8 +6,17 @@ import { DataError } from "../error.ts";
 import type { RecordChange } from "../history/history.ts";
 import { type CommitHead, type Place, tableIn, valuesOf } from "../save/save.ts";
 import { type Asking, mostAtOnce } from "./most-at-once.ts";
-import { type CountedTogether, fieldsOf, keyOf, partsOf, type Taken, type TakenPart, takenBy } from "./taken-by.ts";
-import { columns, partOf, shape, takenBefore, writeTaken } from "./taken-rows.ts";
+import {
+  type CountedTogether,
+  fieldsOf,
+  keyOf,
+  partsOf,
+  type Taken,
+  type TakenPart,
+  takenBy,
+  valuesIn,
+} from "./taken-by.ts";
+import { columns, partOf, raise, shape, takenBefore, writeTaken } from "./taken-rows.ts";
 
 export { givenOutTwice } from "./given-out-twice.ts";
 export { takeAnew } from "./take-anew.ts";
@@ -63,15 +72,13 @@ export async function giveOut(
   const things = [...new Set(wanted.map(({ thing }) => thing))].toSorted();
   if (things.length > 0) {
     checkCount(wanted);
-    // Only one action at a time comes past this, until it is saved or undone. It is written and not only locked, because
-    // the servers of a cluster notice two changes of one row, and know nothing of the locks of another server.
+    // Only one action at a time comes past this, until it is saved or undone.
     waits?.(true);
-    await place.session.lock("sys_record", things);
-    const { build, workspaceId } = place.session;
-    const raised = build.updateTable("sys_record").set(({ eb }) => ({ turn: eb("turn", "+", 1) }));
-    await place.session.run(raised.where("workspace_id", "=", workspaceId).where("id", "in", things));
+    await raise(place.session, things);
+    const [others, numbers] = [await othersOf(place, wanted), await numbersOf(place, wanted)];
+    // Not before: the raise can come to its end when the time of the action is over, and then only the next statement is refused.
     waits?.(false);
-    checkFree(wanted, await othersOf(place, wanted), await numbersOf(place, wanted));
+    checkFree(wanted, others, numbers);
   }
   await writeTaken(place.session, looked);
 }
@@ -114,8 +121,12 @@ async function lookAt(place: Giving, at: string, changed: readonly Changed[]): P
   const now = new Map<string, readonly Taken[]>();
   for (const [collection, own] of Map.groupBy(changed, (one) => one.collection)) {
     const table = tableIn(place.tables, collection);
-    const there = own.filter(({ runs }) => runs.at(-1)?.kind !== "delete").map(({ id }) => id);
-    for (const [id, values] of await valuesOf(place.session, table, there, fieldsOf(collection))) {
+    const there = own.filter(({ runs }) => runs.at(-1)?.kind !== "delete");
+    for (const { id, runs } of there.filter(isAllNew)) {
+      now.set(id, takenBy(collection, valuesIn(collection, runs)));
+    }
+    const others = there.filter((one) => !isAllNew(one)).map(({ id }) => id);
+    for (const [id, values] of await valuesOf(place.session, table, others, fieldsOf(collection))) {
       now.set(id, takenBy(collection, values));
     }
   }
@@ -125,6 +136,10 @@ async function lookAt(place: Giving, at: string, changed: readonly Changed[]): P
     ...(isBack(one) && { restoredAt: at }),
   }));
 }
+
+/** This action made it, so its changes have each value that it has. */
+const isAllNew = ({ runs: [first, ...more] }: Changed) =>
+  first?.kind === "create" && more.every(({ kind }) => kind === "update");
 
 /** It was deleted, or its link was, and it only gets back what it had. */
 const isBack = ({ runs }: Changed) =>
