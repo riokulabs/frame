@@ -44,7 +44,7 @@ export const billing = defineRole("billing", {
 export const payments = defineRole("payments", {
   grants: [allow("invoice.read", { fields: ["status"] }), allow("invoice.pay"), allow("invoice.receivePayment")],
 });
-export const letters = defineRole("letters", {
+export const mailer = defineRole("mailer", {
   grants: [
     allow("invoice.read", { fields: ["project", "total", "due", "status", "remindedAt"] }),
     allow("project.read", { fields: ["name", "customer"] }),

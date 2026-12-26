@@ -1,16 +1,16 @@
 import { empty, every, id, job, lte, today } from "@unpublished/sdk";
-import { letters } from "../services/letters.ts";
+import { invoiceLetters } from "../services/letters.ts";
 
 const input = { invoice: id("invoice", { required: true }) };
 
 /** Asks for the money once more, unless somebody has paid since the morning. */
 export const sendReminder = job("invoice.sendReminder", {
   input,
-  runsAs: "letters",
+  runsAs: "mailer",
   async run({ input: { invoice }, data, use, job }) {
     const { status } = await data.invoice.get(invoice, { select: ["status"] });
     if (status === "open") {
-      await use(letters).send({ key: job.id, invoice, opening: "Please pay" });
+      await use(invoiceLetters).send({ key: job.id, invoice, opening: "Please pay" });
     }
   },
 });
@@ -21,7 +21,7 @@ export const sendReminder = job("invoice.sendReminder", {
  */
 export const remind = job("invoice.remind", {
   input,
-  runsAs: "letters",
+  runsAs: "mailer",
   writes: ["invoice.remindedAt"],
   async run({ input: { invoice }, data, later, now }) {
     const { status, remindedAt } = await data.invoice.get(invoice, { select: ["status", "remindedAt"], lock: true });
@@ -34,7 +34,7 @@ export const remind = job("invoice.remind", {
 
 /** Each morning, in each company, once with any number of servers. It only looks, so it can start up to 10,000 jobs. */
 export const remindOfLate = every("day at 08:00", "invoice.remindOfLate", {
-  runsAs: "letters",
+  runsAs: "mailer",
   async run({ data, later }) {
     const isLate = { status: "open", due: lte(today(-7)), remindedAt: empty() };
     for await (const { id } of data.invoice.each({ where: isLate })) {
