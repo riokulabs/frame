@@ -85,7 +85,7 @@ error conformance.different: the author's tests
 8. If the app has `migrations/`, its database is made by them (RFC 19). Otherwise one migration is made from the model, in an empty folder outside the app, and run. So the app of a plugin needs none.
 9. One call of `testApp` is one database. It uses the setup whose place in the list is in `APP_TEST_SETUP`, and otherwise the first. The first place is 1.
 10. `openApp` in `runtime` puts the parts of an app together, for `runApp` and for this kit. The kit gives it a database, a clock, a source of IDs, and who the members are. There is no other difference to a running app: access rules, hooks, transactions and history are the real ones.
-11. The clock stands still until the test sets it. It begins at `2026-01-05T09:00:00.000Z`. `ctx.now` and every time that the framework stores come from it.
+11. The clock stands still until the test sets it. It begins at `2026-01-05T09:00:00.000Z`. `ctx.now` and every time that the framework stores for the app come from it, and jobs are due by it (RFC 43 rule 52). Tokens end by the clock of the database.
 12. An ID that the framework makes comes from the clock, the number of the workspace, the number of the request in this workspace, and a counter in this request. It is of version 7. So two runs give the same IDs, also when two requests run at once, and what happens in Birch does not change the IDs of Acme. The number of a request is given when it is called, not when it ends. A workspace has the next number, unless the kit gives it one. It has a place of its own in the ID, and the ID of the workspace comes from it too.
 13. `workspace()` makes a new workspace. Until RFC 35 is built, that is a new ID and nothing else. After it, it is made with `create` of `control-plane`, as in the app. Each test takes its own, and none is emptied.
 14. `member({ roles, name? })` gives a client of a new member with these roles, and with this name if there is one (RFC 50). `addMember` of `openApp` writes the row in `sys_member` and those of the roles (RFC 38 rule 26). A role that the app does not have gives `test.unknown_role`. `system` is a client with the role `test.all`, which only this kit has: it may do everything that a role can allow, and each restriction holds for it.
@@ -379,7 +379,7 @@ export function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp
 - **To undo each test with a transaction.** Then nothing that happens after a commit would run, and no transaction could be repeated.
 - **To start the servers from the kit.** It would need a program for containers on each computer, and a server that is there already could not be used.
 - **To compare without a fixed clock and fixed IDs,** by leaving times and IDs out. Then an order that rests on them could never be compared.
-- **To make a real token or a real sign-in for each member of a test.** Then nothing would be the kit's. But a token has rights of its own, which are fewer than those of its member, and it ends by the clock that the test sets. A sign-in needs a password, whose hash is slow on purpose, or a function that signs somebody in without one. Such a function has no place in a running app.
+- **To make a real token or a real sign-in for each member of a test.** Then nothing would be the kit's. But a token has rights of its own, which are fewer than those of its member, and it ends by the clock of the database, which a test cannot set. A sign-in needs a password, whose hash is slow on purpose, or a function that signs somebody in without one. Such a function has no place in a running app.
 - **A header or a setting that says who asks.** It would be one mistake away from a running app.
 - **To take away only the network with `--permission`.** Node.js 26 can only permit all of it or none, and the database needs it.
 
@@ -408,7 +408,7 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 
 ## Left out
 
-- `settle()` for jobs and timers, and recorders for mail and calls: with the RFC on jobs.
+- `settle()` for jobs is RFC 43 rule 52. For timers, and recorders for mail and calls: with their designs.
 - Commands for these tests: with the command line.
 - Records in large numbers, and measuring speed (S-047).
 - A cluster in our own CI, which rule 49 needs.
@@ -430,3 +430,4 @@ Tried on Node.js 26.15.1: a guard on `Socket.prototype.connect` and on the datag
 - 2026-12-26, rules 1 and 28: the list of a new app is found by itself, and a later test with a workspace of two calls at once does not count.
 - 2026-12-26, rule 34: the time of the rare values counts for each field, and after one without an answer the next field is tried. By counting, a text field asks about 350 times, so one limit for a collection would be too short for a large one or too long for a small one.
 - 2026-12-26, rules 31, 34 and 50, and the type of the report: as building the rare values showed. Only the field is made again, a single call has no limit beside that of the field, and which entry a refusal and another order belong to.
+- 2026-12-26, by RFC 43 rule 52, rule 11: jobs are due by the clock of the test, and tokens end by that of the database.

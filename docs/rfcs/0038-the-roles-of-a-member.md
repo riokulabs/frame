@@ -102,8 +102,16 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### The first member
 
-25. `member add` makes a member with the roles of `--roles` and writes the ID in the form that `--as` takes (RFC 26 rule 36). It takes `--workspace` as `action run` does, and `--name` (RFC 50 rule 5). `--address` makes the person who signed up with this address a member. Without it, nobody signs in as this member. The address is compared as at signing in (RFC 45 rule 5). If nobody has proven it, the answer is `cli.invalid_value`, and nothing is written. That answer is the same whether a link was sent to the address, nobody ever asked for one, or the text is no address. No answer repeats the address. If the person is an active member already, they get those roles of `--roles` that they lack, and keep what they have, also their name. The answer is `added: false` with `given`, the roles that were added, and exit code 0, also if `given` is empty. So sending it twice does no harm. If they are suspended or were removed, nothing is written, and the answer is `data.conflict`, with exit code 1. This belongs together with `core.signUpRole` (RFC 45 rule 42): with it, whoever signs up in a new app is a member at once, and without this rule nobody could become its owner. So whoever builds one builds both. It needs no asker: `by` is then absent, and the history has the action `core.role.give` with the cause `command`. In production it gives `cli.sign_in_required` before the address, the name, the roles or the workspace is looked at (as RFC 26 rule 38), so nobody learns who has an account. That holds until the design of invitations is built (S-059.1).
+25. `member add` makes a member with the roles of `--roles` and writes the ID in the form that `--as` takes (RFC 26 rule 36). It takes `--workspace` as `action run` does, and `--name` (RFC 50 rule 5). `--address` makes the person who signed up with this address a member. Without it, nobody signs in as this member. The address is compared as at signing in (RFC 45 rule 5). If nobody has proven it, the answer is `cli.invalid_value`, and nothing is written. That answer is the same whether a link was sent to the address, nobody ever asked for one, or the text is no address. No answer repeats the address. If the person is an active member already, they get those roles of `--roles` that they lack, and keep what they have, also their name. The answer is `added: false` with `given`, the roles that were added, and exit code 0, also if `given` is empty. So sending it twice does no harm. If they are suspended or were removed, nothing is written, and the answer is `data.conflict`, with exit code 1. This belongs together with `core.signUpRole` (RFC 45 rule 42): with it, whoever signs up in a new app is a member at once, and without this rule nobody could become its owner. So whoever builds one builds both. It needs no asker: `by` is then absent, and the history has the action `core.role.give` with the cause `command`. In production, rules 27 to 29 hold in addition.
 26. `addMember` of RFC 35 gets the roles, and so do the kit for tests and the creation of a workspace with a first owner. Whoever signs up gets the one role of `core.signUpRole`, which is never `owner` (RFC 45 rules 42 to 50).
+27. **In production, `member add` takes only a person: `--address` has to be there.** Without it, nobody could sign in as this member, so the answer is `cli.sign_in_required`, before the name, the roles or the workspace is looked at. With it, somebody who has an account becomes a member as in rule 25, also the first one and also with `owner`. The operator may do this without signing in: whoever has the password of the database could write the row anyway. All commands with `--as` stay closed there (RFC 26 rule 38).
+28. **In production, somebody without an account gets the mail for signing up.** The command writes a link of the kind `sign-up` for the address (RFC 45 rules 7 to 9) and sends the mail `sign-up` (RFC 51 rule 8), also with `core.signUp` `false`. It waits until the mail is handed over. Nobody is a member yet, and neither the roles nor the workspace are kept. The answer is `cli.sign_up_first` with exit code 3: once this person has chosen a password, the same command makes them a member.
+    - **The roles and the workspace are looked at before that,** so a wrong name sends no mail.
+    - **The link stands in the mail alone,** and never in an answer, an error or a log. So whoever gets in has shown that the mailbox is theirs. With a link on the screen, a typing mistake would leave an account whose password somebody else could renew.
+    - **Without a mail account,** or without a plugin for passwords (RFC 45 rule 2), the answer is `settings.not_set_up`, and nothing is written. If the mail is not handed over, it is `mail.not_sent` with its reason (RFC 51 rule 20). Then the command can be sent again, and its new link takes the place of the old one.
+    - **It does not count** as one of the mails of RFC 52 rule 13. Otherwise a stranger could use them up, and nobody could be let in for an hour.
+    - A text that is no address gives `cli.invalid_value`. In development nothing changes: there an address without an account gives that too.
+29. **If `owner` is the only role that the member has after the command, it says so:** an owner opens no record (rule 9). The answer has that in its words, and it is no error.
 
 ## Tables and types
 
@@ -174,16 +182,19 @@ packages/core/actions/src/core-actions.ts
 
 ## Errors
 
-| Code                    | When    | What to do                                                 |
-| ----------------------- | ------- | ---------------------------------------------------------- |
-| `access.person_only`    | Rule 12 | A person has to do this. More rights do not help           |
-| `auth.step_up_required` | Rule 13 | Prove again who you are                                    |
-| `access.own_roles`      | Rule 14 | Ask somebody else who may give roles                       |
-| `access.not_held`       | Rule 15 | Ask an owner. The error names what is missing              |
-| `access.last_owner`     | Rule 16 | Make somebody else an owner first                          |
-| `access.denied`         | RFC 23  | Ask for a role with `core.role.give` or `core.role.take`   |
-| `data.not_found`        | RFC 23  | The member is not there, or you may not read members       |
-| `cli.sign_in_required`  | Rule 25 | In production, the first owner comes with a link (S-059.1) |
+| Code                    | When    | What to do                                               |
+| ----------------------- | ------- | -------------------------------------------------------- |
+| `access.person_only`    | Rule 12 | A person has to do this. More rights do not help         |
+| `auth.step_up_required` | Rule 13 | Prove again who you are                                  |
+| `access.own_roles`      | Rule 14 | Ask somebody else who may give roles                     |
+| `access.not_held`       | Rule 15 | Ask an owner. The error names what is missing            |
+| `access.last_owner`     | Rule 16 | Make somebody else an owner first                        |
+| `access.denied`         | RFC 23  | Ask for a role with `core.role.give` or `core.role.take` |
+| `data.not_found`        | RFC 23  | The member is not there, or you may not read members     |
+| `cli.sign_in_required`  | Rule 27 | Add `--address` with the address of the person           |
+| `cli.sign_up_first`     | Rule 28 | Wait until they have signed up, then run the same again  |
+| `settings.not_set_up`   | Rule 28 | Set the mail account (RFC 51 rule 1)                     |
+| `mail.not_sent`         | Rule 28 | By its reason. `mail test` shows whether it works again  |
 
 If several apply, the first counts: `access.person_only`, `access.denied`, `auth.step_up_required`, `input.invalid`, `data.not_found`, `access.own_roles`, `access.not_held`, `access.last_owner`.
 
@@ -195,6 +206,7 @@ If several apply, the first counts: `access.person_only`, `access.denied`, `auth
 - **Two at the same time:** rule 4. Without it, two owners who leave at the same moment would each still see the other one.
 - **A change while a request runs:** what was checked in the transaction before the role was taken away counts as made before (S-042.4).
 - **A repeat** changes nothing (rule 17).
+- **The first person in production** is named by the operator, with a command on the server. A stranger who opens a new app first finds no way to become its owner. A wrong address gives a stranger an account without any right, and only the second command would make them a member. So the operator looks at the address once more before that. The mail names no company and no role.
 - **It takes away** a role, with `core.role.take`. S-074.4 wants a note of that outside the database: the IDs of the workspace and the member, the name of the role, and the time. The design of S-074 says how. Until then, a backup that is put back gives the role again, and the page for operators says so.
 - **The same grant can open other records.** "Tickets of my teams", given to somebody in Blue, opens tickets of Blue, also if the giver cannot read them. The guide says so.
 - **The error of rule 21** names rights and fields of the app. Whoever may give roles sees these names anyway. Together with `changed` of rule 17 it also tells them something about the roles of this member. That is accepted: without it, nobody would know why they were refused.
@@ -220,6 +232,7 @@ If several apply, the first counts: `access.person_only`, `access.denied`, `auth
 | 18 to 21 | Generated, with random roles and records: whoever gets only a role that somebody holds reads and changes nothing that the giver could not, if both have the same teams                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 22 to 24 | The entry has both names. Somebody who may read every history and has no `core.role.list` does not see the entry, and nothing in the answer names it                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | 25, 26   | `member add`, and then `action run --as` with the ID that it printed. With production: refused, and nothing is written. For somebody who signed up and has the role of `core.signUpRole`: `--roles owner` twice, then a suspended one                                                                                                                                                                                                                                                                                                                                                                                        |
+| 27 to 29 | In production, with a small mail server: without `--address`, and with a wrong role: refused, and no mail. A person without an account: the mail arrives, there is no member, and the same command after signing up makes them one, with `core.signUp` `false` too. The marked link is in no answer and no log. Without a mail account, and with a server that is away: no member, and no row for the first. After five mails of a stranger to this address: the mail still goes. With `workspaces` `many`: a member of the company that was named, and of no other                                                          |
 
 **Not tried yet:** all of it. Rule 4 on a cluster with several writers belongs to the trial of AUT-10.
 
@@ -227,7 +240,8 @@ If several apply, the first counts: `access.person_only`, `access.denied`, `auth
 
 - Roles that a workspace makes itself, `access.too_many_rules`, `access.open_attribute`, and asking why (S-042.3): with a design of their own.
 - Tokens and accounts for services (the next RFC), and agents.
-- Inviting, suspending and removing members (S-059), and the proof of rule 13.
+- Inviting, suspending and removing members (S-059), and the proof of rule 13. Until then, an owner in production lets nobody in by themselves: that takes the operator, or `core.signUpRole` in an app with one company.
+- The first person of an app without a mail account (S-059.1): a link that the command shows once, and how their address is proven later.
 - An end date for a role, and roles for one record alone.
 
 ## Changes to other RFCs
@@ -251,3 +265,4 @@ They come with a small change of their own, after this one is accepted.
 - 2026-12-24, rule 25: what the answer for a member is.
 - 2026-12-24, by S-089, rule 26: the role of whoever signs up.
 - 2026-12-24, rule 25: an active member gets the roles that they lack. With `core.signUpRole`, everybody is a member after signing up, and the command that a new app prints would have done nothing.
+- 2026-12-26, rules 25 and 27 to 29: the first person of a company in production. Until now `member add` was closed there, so nobody could have become an owner.

@@ -54,7 +54,7 @@ also if you put it back later. Remove them? [y/N]
 
 1. The command is `dev [--app] [--target] [--json]`. It takes no other option.
 2. It first looks for the mode as `start` does (RFC 54 rule 1). If that is not development, the answer is `cli.production_target`. By then nothing was started, written or asked.
-3. Then it makes sure that it runs once for each folder. It opens a socket `.run/dev-<8 random hexadecimal digits>.sock`, and asks every other one with such a name. One that refuses belongs to a process that has ended, and is removed. One that answers says `begins` or `runs`. One that says nothing within a second counts as `runs`. If one runs, or one with a smaller name begins, the answer is `cli.busy`.
+3. Then it makes sure that it runs once for each folder. It opens a socket `.run/dev-<8 random hexadecimal digits>.sock`, and asks every other one with such a name. One that refuses belongs to a process that has ended, and is removed. One that answers says `begins` or `runs`. One that says nothing within a second counts as `runs`. If one runs, or one with a smaller name begins, the answer is `cli.busy`. It reads the folder again until nobody new is there: while it asks, another one can begin.
 4. The database is tried with the settings of the target. If it answers, it is used as it is.
 5. If nothing listens there, the host is `localhost`, `127.0.0.1` or `::1`, and `compose.yaml` stands beside `app.config.json`, it is started with `compose up --detach` of the first of these that runs: `docker compose`, `podman compose`. This may take as long as it does, because the first time also downloads the image; the window says `starting` and shows what the program prints. If it ends with an error, rule 6 holds at once. After it ended, the database has 60 seconds to answer.
 6. Otherwise the answer is `database.unavailable`. It names which of the three things of rule 5 is missing, and the settings that name a database elsewhere.
@@ -68,8 +68,8 @@ also if you put it back later. Remove them? [y/N]
 11. These count: `app.config.json`, `.env`, the file of `APP_SETTINGS_FILE`, and below the folder of the app each file that ends in `.json`, `.ts`, `.mts`, `.cts`, `.js`, `.mjs` or `.cjs`. Not counted are names that begin with a dot, the folders `node_modules`, `dist` and `tests`, and links that lead out of the folder.
 12. A file has changed if the SHA-256 of its content is another one. What `dev` wrote itself is no change.
 13. `dev` looks at all of them every 2 seconds, and at once when `fs.watch` says something. A file whose size and time are the same is not read. `fs.watch` alone is not enough: after a folder was replaced, it says nothing about it any more.
-14. A round begins when nothing has changed for 100 milliseconds. A change during a round ends that round before rule 21, or begins the next one after it.
-15. If the same file changes in 5 rounds within 10 seconds, the app may be writing it. A warning names it, `dev.file_slowed`, and a change of this file alone then begins a round only when it was quiet for 10 seconds. This ends when it was quiet for a minute. No save is ever lost, because nothing here tells a save of the app from one of a person.
+14. A round begins when nothing has changed for 100 milliseconds, and 2 seconds after the first change at the latest. A change during a round ends that round before rule 21, or begins the next one after it.
+15. If the same file changes in 5 rounds within 10 seconds, the app may be writing it. A warning names it, `dev.file_slowed`, and a change of this file alone then begins a round only when it was quiet for 2 seconds. No other file waits for it. This ends when it was quiet for a minute. No save is ever lost, because nothing here tells a save of the app from one of a person. An editor that saves while somebody types does the same, so the warning says what to do about both.
 16. A change of the variables of the process is not seen. The mode is looked for again in each round. If it is not development any more, or the target is another one, `dev` ends as in rule 2, or begins again at rule 4.
 
 ### One round
@@ -175,9 +175,10 @@ also if you put it back later. Remove them? [y/N]
 53. The first part starts the app again after each saved file, on a database that runs and with tables that somebody has brought up to date. It has rules 1 to 3, 9, 11 to 16, 21, 23, 25 and 26, of rule 52 what these need, and rules 54 to 58. These take the place of rules 17 and 22 until the tables follow the files. A lock file that does not fit gives the report that `start` gives.
 54. **The new app gets ready before the old one stops.** A round prepares the app in a new process, writes its types, opens the database, compares the tables, and starts the plugins. Only then the old app stops. It takes no new connection from the first moment of a stop (RFC 36 rule 37), and as soon as its port is closed, it says so through its pipe and the new one opens it. So the old app still answers what has begun while the new one answers what comes. The new one takes jobs once the old one has ended. Rule 22 forbids this for later, because the tables could change in between. Here they never do, so the two stand side by side as two servers do in production.
 55. A request that has begun has the 2 seconds of rule 23. Between closing the port and opening it again, nobody listens for less than half a second, also while such a request still runs or a plugin of the old app takes its time to stop. A request at this moment is refused. `dev` does not hold the port itself: it would have to pass on every request, and then addresses, streams and errors would differ from those in production.
-56. If the tables do not have the model of the files, the round ends with `migration.missing`, `migration.unfinished` or `migration.not_applied`, the old app goes on, and the window names the one command that comes next. `migrate expand` changes no file. So as long as the last round ended with `migration.not_applied`, `dev` tries again every 2 seconds.
+56. If the tables do not have the model of the files, the round ends with `migration.missing`, `migration.unfinished` or `migration.not_applied`, the old app goes on, and the window names the one command that comes next. `migrate expand` changes no file. So as long as the last round ended with `migration.not_applied`, `dev` tries again every 2 seconds. The new process may stay for that and look by itself.
 57. If a plugin cannot start beside the old app, the old one stops, and the round goes on once more with the new one alone. Some plugins have a port or a file that only one process can have, and otherwise such an app would never get its new code. If the plugin fails again, nobody answers, as in rule 23.
 58. The link and the cookie of rule 25 go to each new process through its pipe, never as an argument or a variable: other programs can read those.
+59. **Nothing of the app stays when `dev` is gone.** If `dev` is stopped in the middle of a round, every process gets its stop at once. If `dev` is killed, each app ends by itself, after some seconds also one whose code hangs and hears of nothing.
 
 ## Tables and types
 
@@ -258,7 +259,7 @@ No package is added. `cli` starts the program for containers with a list of argu
 | `migration.wrong_start`   | Rule 32            | Get the files of this database, or `database reset`                                                            |
 | `migration.still_in_use`  | Rule 32            | Stop the processes of the release that it names                                                                |
 | `migration.follows_files` | Rule 48            | In development, run `dev`. In production, `migrate expand`, or first finish the migration that the tables have |
-| `dev.file_slowed`         | Rule 15, a warning | Let the app write to a folder that does not count, such as one with a dot                                      |
+| `dev.file_slowed`         | Rule 15, a warning | Let the editor save less often, or the app write to a folder that does not count, such as one with a dot       |
 
 ## Security and tenancy
 
@@ -319,3 +320,4 @@ No package is added. `cli` starts the program for containers with a list of argu
 ## Changes
 
 - 2026-12-26, rules 53 to 58: a first part without rules 4 to 8 and 27 to 51. This RFC is older than routes, services and jobs. As long as the tables do not change, the new app can get ready beside the old one, so the port is closed for a moment only.
+- 2026-12-26, rules 3, 14, 15, 56 and the new rule 59: as building the first part showed. With 10 seconds, rule 15 slowed whoever has an editor that saves by itself.
