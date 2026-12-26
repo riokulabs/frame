@@ -4,7 +4,7 @@ import type { Readable } from "node:stream";
 import { setImmediate as nextTurn, setTimeout as pause } from "node:timers/promises";
 import { promisify } from "node:util";
 import type { WindowEvent } from "@unpublished/contracts";
-import { inWordsOf } from "./words.ts";
+import type { Said } from "./words.ts";
 
 type Output = 1 | 2;
 /** Not `process.stdout.write`: at a terminal that takes nothing, it would hold up this whole process, and with it a stop. */
@@ -16,24 +16,20 @@ const beforeNextTry = 5;
 /** In characters. Our own events are far shorter. */
 const longestLine = 1_000_000;
 
-export class Shower {
-  readonly #app: string;
-  readonly #pipes: readonly Readable[];
-  readonly #allEnded: Promise<unknown>;
+/** Both outputs of this process. Several apps, one after the other, can write to it. */
+export class Terminal {
   /** What was written last to each output, once it is through. */
   readonly #last = { 1: Promise.resolve(), 2: Promise.resolve() };
   readonly #isClosed = { 1: false, 2: false };
   #waiting = 0;
 
-  /** `stdio` as `spawn` gives it, with the events in the fourth place. */
-  constructor([, stdout, stderr, events]: readonly unknown[], app: string) {
-    this.#app = app;
-    this.#pipes = [stdout, stderr, events] as Readable[];
-    this.#allEnded = Promise.all([
-      this.#pass(stdout as Readable, 1),
-      this.#pass(stderr as Readable, 2),
-      this.#showEvents(events as Readable),
-    ]);
+  get isBusy(): boolean {
+    return this.#waiting > 0;
+  }
+
+  /** Fulfilled when all of it is through that was given until now. */
+  async written(): Promise<void> {
+    await Promise.all([this.#last[1], this.#last[2]]);
   }
 
   /** Waits until it is written. Without a reader, it is lost. */
@@ -47,21 +43,6 @@ export class Shower {
     return this.#last[output];
   }
 
-  /** Once the app has ended: waits for what it had written. */
-  async end(): Promise<void> {
-    let isOver = false;
-    const ended = this.#allEnded.then(() => {
-      isOver = true;
-    });
-    do {
-      await Promise.race([ended, pause(lastWords)]);
-    } while (!isOver && this.#waiting > 0);
-    for (const pipe of this.#pipes) {
-      pipe.destroy();
-    }
-    await Promise.all([this.#last[1], this.#last[2]]);
-  }
-
   async #writeAll(output: Output, bytes: Buffer): Promise<void> {
     for (let at = 0; at < bytes.length && !this.#isClosed[output]; ) {
       try {
@@ -73,11 +54,50 @@ export class Shower {
       }
     }
   }
+}
+
+/** Shows one app. */
+export class Shower {
+  readonly #say: (event: WindowEvent) => Said | undefined;
+  readonly #terminal: Terminal;
+  readonly #pipes: readonly Readable[];
+  readonly #allEnded: Promise<unknown>;
+
+  /** `stdio` as `spawn` gives it, with the events in the fourth place. `say` gives nothing for what nobody has to see. */
+  constructor(
+    [, stdout, stderr, events]: readonly unknown[],
+    say: (event: WindowEvent) => Said | undefined,
+    terminal: Terminal,
+  ) {
+    this.#say = say;
+    this.#terminal = terminal;
+    this.#pipes = [stdout, stderr, events] as Readable[];
+    this.#allEnded = Promise.all([
+      this.#pass(stdout as Readable, 1),
+      this.#pass(stderr as Readable, 2),
+      this.#showEvents(events as Readable),
+    ]);
+  }
+
+  /** Once the app has ended: waits for what it had written. */
+  async end(): Promise<void> {
+    let isOver = false;
+    const ended = this.#allEnded.then(() => {
+      isOver = true;
+    });
+    do {
+      await Promise.race([ended, pause(lastWords)]);
+    } while (!isOver && this.#terminal.isBusy);
+    for (const pipe of this.#pipes) {
+      pipe.destroy();
+    }
+    await this.#terminal.written();
+  }
 
   /** Unchanged. The next part is read only when this one is written, so whoever prints waits as at a terminal. */
   async #pass(pipe: Readable, output: Output): Promise<void> {
     for await (const bytes of whole(pipe)) {
-      await this.write(output, bytes);
+      await this.#terminal.write(output, bytes);
     }
   }
 
@@ -93,8 +113,10 @@ export class Shower {
         const event = eventIn(line);
         if (event !== undefined) {
           await nextTurn(); // What the app printed before this event was read by then.
-          const { output, text } = inWordsOf(event, this.#app);
-          await this.write(output, text);
+          const said = this.#say(event);
+          if (said !== undefined) {
+            await this.#terminal.write(said.output, said.text);
+          }
         }
       }
     }

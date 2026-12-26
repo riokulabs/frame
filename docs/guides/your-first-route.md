@@ -119,6 +119,8 @@ Hello Tom!
 
 The file `.env.cookies` remembers that you opened the link. Without it, an app in development only says `ready`.
 
+While you write, `npx fw-dev dev` saves you the stopping and starting. It starts the app again after each saved file, and until the new one is ready, the old one answers. If a file has a mistake, it shows which, and the old app goes on. Your browser stays inside. This page uses `start`, so that you see each step.
+
 You wrote nothing for a wrong address or a wrong method, and both have an answer:
 
 ```sh

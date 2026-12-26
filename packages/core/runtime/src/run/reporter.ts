@@ -304,6 +304,7 @@ export class TerminalReporter implements Reporter {
   #ended: Promise<unknown> | undefined;
   #log: Log | undefined;
   #window: WindowLog | undefined;
+  readonly #is = { listening: false, running: false };
 
   constructor(prepared: PreparedApp, options: TerminalOptions) {
     this.#prepared = prepared;
@@ -441,14 +442,26 @@ export class TerminalReporter implements Reporter {
   /** Every request comes over a connection here, and that has an address. */
   unknownSender(): void {}
 
-  listening({ window }: HttpServer): void {
+  listening(server: HttpServer): void {
+    const { window } = server;
     this.#log?.add("server.listening", portEntry(this.#prepared.app));
     if (window !== undefined && this.#window === undefined) {
       this.#errors.write(`${window}\n`); // Whoever has the link gets in, so it is in no log.
     }
+    this.#is.listening = true;
+    this.#sayRunning(server);
   }
 
-  running({ window }: HttpServer): void {
+  running(server: HttpServer): void {
+    this.#is.running = true;
+    this.#sayRunning(server);
+  }
+
+  /** Once both are so, whichever comes last. */
+  #sayRunning({ window }: HttpServer): void {
+    if (!this.#is.listening || !this.#is.running) {
+      return;
+    }
     const { app } = this.#prepared.app.config;
     if (window === undefined) {
       sayStart(runningInWords(app));

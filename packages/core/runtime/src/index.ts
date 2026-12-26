@@ -32,6 +32,7 @@ export {
   type AppListener,
   type CreateAppOptions,
   createApp,
+  type Follows,
   type LogTarget,
   type OpenApp,
   openApp,

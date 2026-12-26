@@ -144,9 +144,9 @@ test("RFC 26 rule 45: (S) only its owner reads the two files with passwords, git
   const secrets = Object.values(settings).filter((value) => String(value).length === 43);
   const others = Object.entries(files).flatMap(([name, text]) => (closed.includes(name) ? [] : [text]));
   assert.ok(secrets.length === 5 && !secrets.some((secret) => others.join("").includes(String(secret))));
-  // An image leaves out what Git leaves out, and what Git keeps itself.
+  // An image leaves out what Git leaves out, and what Git or the app keeps for itself.
   const linesOf = (name: string) => files[name]?.trimEnd().split("\n") ?? [];
-  assert.deepEqual(linesOf(".dockerignore"), [...linesOf(".gitignore"), ".git/"]);
+  assert.deepEqual(linesOf(".dockerignore"), [...linesOf(".gitignore"), ".git/", ".run/"]);
   // It would let strangers in where the app runs in production.
   assert.doesNotMatch(others.join(""), /SIGN_UP|signUp/u);
   // The server of compose.yaml, with the account for tests and nothing else.

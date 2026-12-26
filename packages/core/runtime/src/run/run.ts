@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { isLoadingCode, uncaughtError } from "@unpublished/kernel";
 import { type Output, writeLast, writeNow } from "../observe/observe.ts";
-import { AppLife } from "./app-life.ts";
+import { AppLife, type Follows } from "./app-life.ts";
 import { type FixOf, reportInWords } from "./report.ts";
 import { TerminalReporter } from "./reporter.ts";
 import { takeHandled, takeRejected } from "./request-context.ts";
@@ -27,6 +27,19 @@ export interface RunOptions {
   readonly fixOf?: FixOf;
   /** The pipe of the window that reads the events (RFC 54 rule 2). In production nothing goes there. */
   readonly events?: Output;
+  /** For whoever runs the app again after each change. */
+  readonly follows?: Follows | undefined;
+}
+export type { Follows };
+
+/** Listens when it may, unless a stop comes first. Gives the problem if it cannot. */
+async function listenInTurn(life: AppLife, { mayListen, mayWork }: Follows) {
+  const may = await Promise.race([mayListen().then(() => true), life.finish().then(() => false)]);
+  const problem = may ? await life.listen() : undefined;
+  if (may && problem === undefined) {
+    mayWork().then(() => life.startJobs());
+  }
+  return problem;
 }
 
 /** Nothing outside says who asks: no option, no setting and no plugin (RFC 36 rule 22). */
@@ -37,12 +50,12 @@ export const runApp = (appFolder: string, options: RunOptions = {}): Promise<nev
 export async function runFor(
   appFolder: string,
   whoAsks: WhoAsks | undefined,
-  { fixOf, events }: RunOptions = {},
+  { fixOf, events, follows }: RunOptions = {},
 ): Promise<never> {
   const life = new AppLife(appFolder, {
     reporterFor: (prepared) => new TerminalReporter(prepared, { fixOf, events }),
-    listensFirst: true,
-    whoAsks,
+    listensFirst: follows === undefined,
+    ...{ whoAsks, follows },
   });
 
   function end(code: number): never {
@@ -81,10 +94,19 @@ export async function runFor(
 
   const started = await life.start();
   if (started.state === "failed") {
-    await writeLast(reportInWords(started.problems, started.warnings, fixOf));
+    if (follows?.failed(started.problems.map(({ code }) => code)) !== true) {
+      await writeLast(reportInWords(started.problems, started.warnings, fixOf));
+    }
     return end(1);
   }
-  const problems = started.state === "running" ? await life.finish() : [];
+  const cannotListen = started.state === "running" && follows ? await listenInTurn(life, follows) : undefined;
+  if (cannotListen !== undefined) {
+    life.stop();
+  }
+  const problems = [
+    ...(cannotListen === undefined ? [] : [cannotListen]),
+    ...(started.state === "running" ? await life.finish() : []),
+  ];
   await writeLast(reportInWords(problems));
   return end(problems.length === 0 ? 0 : 1);
 }

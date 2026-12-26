@@ -133,3 +133,28 @@ test("RFC 31 rule 13: printed or logged, a link shows neither its secret nor the
   assert.ok(!printed.includes(path.slice("/.try/".length)));
   assert.ok(!printed.includes(cookie.split("=")[1] ?? assert.fail()));
 });
+
+test("(S) RFC 55 rule 25: a link from before is taken as it is, and one that could be guessed gives new secrets", () => {
+  const [link, cookie] = ["l".repeat(43), "c".repeat(43)];
+  const secretsOf = (given: { readonly link: string; readonly cookie: string }) => {
+    const made = makeLink(3000, [], given);
+    const [, shown] = /\/\.try\/(\S+)/u.exec(made.window()) ?? [];
+    const [, set] = /^try-3000=([^;]+);/u.exec(made.answer().headers["set-cookie"] ?? "") ?? [];
+    return [shown, set];
+  };
+  assert.deepEqual(secretsOf({ link, cookie }), [link, cookie]);
+  const missing = JSON.parse("{}");
+  for (const wrong of [
+    missing,
+    { ...missing, link },
+    { link: "", cookie },
+    { link, cookie: "short" },
+    { link: `${link}l`, cookie },
+    { link, cookie: `${cookie.slice(1)};` },
+    { link, cookie: link },
+  ]) {
+    const [first = "", second = ""] = secretsOf(wrong);
+    assert.match(`${first} ${second}`, /^[\w-]{43} [\w-]{43}$/u, JSON.stringify(wrong));
+    assert.ok(![link, cookie].includes(first) && ![link, cookie].includes(second) && first !== second);
+  }
+});

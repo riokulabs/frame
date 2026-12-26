@@ -100,7 +100,7 @@ The queue is Redis, beside the database. So the event of a paid invoice also nee
   - **Who writes the rows:** a new company gets its rows when it is made. For those that are there already, a job of the framework does it as soon as a release decides whose schedules are new or say something else than the rows, also one that has run all the time while a newer one was taken back, 1,000 companies at a time. The first run is at the next regular time, and never for one that has passed, also if the schedule was gone for a while.
   - **Two releases side by side:** the one that came last decides as long as one of its servers runs, by the list of servers (RFC 63). A date that had its run gets no second one. The row holds the times as they are written in the code, and only a server whose code says the same makes it due. So a schedule that a release no longer has is not due any more, and nothing fails. Its rows go when no server has known it for 24 hours.
   - **More than 10,000 in one run:** a schedule has no input, so it cannot say where it stopped. It enqueues one ordinary job, which hands the rest on to itself.
-- **In a test,** `settle()` runs all that is due, and `settle({ until: "2027-01-05T08:00" })` first moves the clock.
+- **In a test,** `settle()` runs all that is due, and `settle({ after: "2 hours" })` first moves the clock. It gives what went wrong (RFC 43 rule 52).
 
 ## What stays, and what changes
 
@@ -184,3 +184,7 @@ After slice 4, the receipts and reminders of the example product run. [RFC 43](.
 | A job that ends with 1,000 new ones             | 65 ms          | 52 ms          |
 
 So done rows do not slow down taking. They only fill the disk. **Not tried:** all of it together with several servers, and behind a program that shares connections. The first slices do that, with 1, 2 and 4 servers.
+
+## Changes
+
+- 2026-12-26, by RFC 43 rule 52: `settle` takes `after` in place of `until`. `clock.set` and then `settle()` do the other.
