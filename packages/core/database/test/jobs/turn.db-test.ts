@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { takeBack, wakeDue } from "../../src/jobs/due.ts";
-import { endTry, keepJobs } from "../../src/jobs/end.ts";
-import { removeFailed } from "../../src/jobs/old.ts";
+import { endTry, isFailedTry, keepJobs } from "../../src/jobs/end.ts";
+import { removeCounts, removeFailed } from "../../src/jobs/old.ts";
 import { failParked, wakeParked } from "../../src/jobs/parked.ts";
 import { tableOf } from "../../src/jobs/send.ts";
 import { nextWorkspace, takeJobs } from "../../src/jobs/take.ts";
@@ -144,6 +144,8 @@ for (const engine of engines) {
       await wakeParked(table, ["ticket.confirm"]);
       await failParked(table);
       await removeFailed(table);
+      await isFailedTry(table, { workspaceId: idOf(900_004), id: idOf(4), token });
+      await removeCounts(table);
     });
     const names = (kind: string) =>
       used.filter(([text]) => text?.startsWith(kind)).map(([, key, all]) => `${key} ${all}`);
@@ -157,6 +159,8 @@ for (const engine of engines) {
       "PRIMARY some",
       byTime,
       ...Array(3).fill(byTime),
+      "PRIMARY some",
+      "sys_ix_sys_job_count_c105104b3a some",
     ]);
     assert.deepEqual(names("UPDATE"), Array(5).fill("PRIMARY some"));
     assert.deepEqual(names("DELETE"), ["PRIMARY some"]);

@@ -12,7 +12,7 @@ export const removeFailed = (table: Table) =>
 
 /** `at` says when a job of the request started others for the last time. */
 export const removeCounts = (table: Table) =>
-  removeOld(table, { name: "sys_job_count", key: "request", byTime: "", where: "" });
+  removeOld(table, { name: "sys_job_count", key: "request", byTime: table.words.countsByTime, where: "" });
 
 /** A schedule that the release which decides does not have any more. One that came back has no such time. */
 export const removeSchedules = (table: Table) =>

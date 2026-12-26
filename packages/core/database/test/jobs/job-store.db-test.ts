@@ -1,8 +1,11 @@
 // Jobs in the database on both servers (RFC 43). A test moves the times in the rows and does not wait.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { openDatabase } from "../../src/connect/connect.ts";
+import { type HeldJob, jobStoreOf } from "../../src/jobs/jobs.ts";
 import { engines } from "../support/empty-database.ts";
 import { prepareJobs } from "../support/jobs.ts";
+import { proxyTo } from "../support/proxy.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 
 const [one, two, three, four, five, six] = [1, 2, 3, 4, 5, 6].map(idOf) as [
@@ -94,7 +97,7 @@ for (const engine of engines) {
     assert.equal(await store.again(job, "data.conflict", 90_000), true);
     assert.deepEqual(await rows(), [
       {
-        ...{ workspace: acme, id: one, state: "later", token: null },
+        ...{ workspace: acme, id: one, state: "later", token: job.token },
         ...{ try: 3, lost: 0, code: "data.conflict", seconds: 90 },
       },
     ]);
@@ -162,6 +165,53 @@ for (const engine of engines) {
       [60, 30, 30],
     );
     assert.deepEqual(await store.keep([]), []);
+  });
+
+  test(`${engine}: (S) whoever did not hear that a failure was written finds it, and never takes that of another for its own`, async (t) => {
+    const { add, move, options, rows, store, other } = await prepareJobs(t, engine);
+    const proxy = await proxyTo(t, options);
+    const take = async (from: typeof store) => {
+      const [job] = await from.take(acme, 1);
+      assert.ok(job);
+      return job;
+    };
+    const again = (of: typeof store, job: HeldJob) => of.again(job, "job.failed", 60_000);
+    const fail = (of: typeof store, job: HeldJob) => of.fail(job, "job.failed");
+    for (const [number, write] of [again, fail].entries()) {
+      await add([{ number: number + 1 }]);
+      const job = await take(store);
+      assert.equal(await store.isFailed(job), false, "it still runs");
+      const database = await openDatabase({ ...proxy.options, max: 1 });
+      const cutOff = jobStoreOf(database);
+      proxy.plan({ at: /COMMIT(?!T)/, does: "cut" }); // The server has saved it by then.
+      await assert.rejects(write(cutOff, job));
+      proxy.plan(undefined);
+      assert.equal(await write(cutOff, job), false);
+      assert.equal(await cutOff.isFailed(job), true);
+      assert.equal(await cutOff.isFailed({ ...job, workspaceId: birch }), false);
+      await database.close(AbortSignal.timeout(2000)); // PostgreSQL drops no database that somebody uses.
+    }
+    // Its next try is due, and then runs: that one has not failed.
+    await move(-1, "state = 'later'");
+    const [before] = await rows();
+    await store.wakeDue();
+    const first = { workspaceId: acme, id: one, token: String(before?.token) };
+    assert.equal(await store.isFailed(first), true);
+    const next = await take(store);
+    assert.deepEqual([await store.isFailed(first), await store.isFailed(next)], [false, false]);
+    await store.done(next);
+    assert.equal(await store.isFailed(next), false, "it is done, and its row is gone");
+
+    // A server without a network for a minute: another one takes the job back, and it fails there with the same code.
+    await add([{ number: 3 }]);
+    const ours = await take(store);
+    await move(-1, "state = 'running'");
+    await other.takeBack();
+    assert.equal(await store.isFailed(ours), false);
+    const theirs = await take(other);
+    await fail(other, theirs);
+    assert.equal(await fail(store, ours), false);
+    assert.deepEqual([await store.isFailed(ours), await other.isFailed(theirs)], [false, true]);
   });
 
   test(`${engine}: RFC 43 rule 28: who says in time that a job still runs keeps it`, async (t) => {

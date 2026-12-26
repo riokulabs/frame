@@ -29,15 +29,8 @@ export async function currentOf(
     ...{ version: "integer", edit_version: "integer", created_at: "datetime", created_by: "id" },
     ...{ updated_at: "datetime", updated_by: "id" },
   };
-  const columns: string[] = [];
-  const places = fields.map((field, place) =>
-    columnsOf(table, field).map(({ name, form }, index) => {
-      const as = `value${place}_${index}`;
-      shape[as] = form;
-      columns.push(`${name} as ${as}`);
-      return as;
-    }),
-  );
+  const { columns, forms, valuesIn } = selectionOf(table, fields);
+  Object.assign(shape, forms);
   const [row] = await session.rows(
     session.build
       .selectFrom(table.name)
@@ -49,17 +42,55 @@ export async function currentOf(
   if (row === undefined) {
     return undefined;
   }
-  const valueAt = (field: Field, place: number) => {
-    const [first, second] = (places[place] ?? []).map((as) => row[as] ?? null);
-    return valueFrom(field.type, first, second);
-  };
   return {
     ...{ id, version: Number(row.version), editVersion: Number(row.edit_version) },
     createdAt: String(row.created_at),
     createdBy: textOf(row.created_by),
     updated: { updatedAt: String(row.updated_at), updatedBy: textOf(row.updated_by) },
-    values: new Map(fields.map((field, place) => [field, valueAt(field, place)])),
+    values: new Map(valuesIn(row).map(({ field, value }) => [field, value])),
   };
+}
+
+type Row = Readonly<Record<string, Json | undefined>>;
+
+/** The columns of these fields under names of their own, and how a row with them becomes values again. */
+function selectionOf(table: Table, fields: readonly Field[]) {
+  const forms: Record<string, keyof Forms> = {};
+  const columns: string[] = [];
+  const places = fields.map((field, place) => ({
+    field,
+    names: columnsOf(table, field).map(({ name, form }, index) => {
+      const as = `value${place}_${index}`;
+      forms[as] = form;
+      columns.push(`${name} as ${as}`);
+      return as;
+    }),
+  }));
+  const valuesIn = (row: Row) =>
+    places.map(({ field, names }) => {
+      const [first, second] = names.map((as) => row[as] ?? null);
+      return { field, value: valueFrom(field.type, first as never, second as never) };
+    });
+  return { columns, forms, valuesIn };
+}
+
+/** Some fields of many records, by the ID of each. One that is deleted is not there. */
+export async function valuesOf(
+  { build, rows, workspaceId }: Place["session"],
+  table: Table,
+  ids: readonly string[],
+  fields: readonly Field[],
+): Promise<ReadonlyMap<string, readonly { readonly field: Field; readonly value: Json }[]>> {
+  if (ids.length === 0) {
+    return new Map();
+  }
+  const { columns, forms, valuesIn } = selectionOf(table, fields);
+  const query = build
+    .selectFrom(table.name)
+    .select(["id", ...columns])
+    .where("workspace_id", "=", workspaceId);
+  const found = await rows(query.where("id", "in", ids), { id: "id", ...forms });
+  return new Map(found.map((row) => [String(row.id), valuesIn(row)]));
 }
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : null);

@@ -2,7 +2,7 @@
 import { type Database, poolOf } from "../connect/connect.ts";
 import { type Calls, inTransaction, inWorkspace } from "../transaction/transaction.ts";
 import { type TakenBack, takeBack, wakeDue } from "./due.ts";
-import { type End, endTry, keepJobs, loseJob } from "./end.ts";
+import { type End, endTry, isFailedTry, keepJobs, loseJob } from "./end.ts";
 import { removeCounts, removeFailed } from "./old.ts";
 import { failParked, noteNames, wakeParked } from "./parked.ts";
 import { type Table, tableOf } from "./send.ts";
@@ -39,6 +39,8 @@ export interface JobStore {
   park(job: HeldJob): Promise<boolean>;
   /** Nobody tries it again. */
   fail(job: HeldJob, code: string): Promise<boolean>;
+  /** Whether `again` or `fail` was written for this very try. For whoever did not hear their answer. */
+  isFailed(job: HeldJob): Promise<boolean>;
   /** Jobs whose time has come are waiting now, at most 500. Call it again until it gives fewer. */
   wakeDue(): Promise<number>;
   /** Takes back what a process has had for too long, at most 500. Call it again until it gives fewer. */
@@ -85,6 +87,7 @@ export function jobStoreOf(database: Database, now?: () => Date): JobStore {
     },
     lose: (job) => inOne(job.workspaceId, (table) => loseJob(table, job)),
     fail: (job, code) => end(job, { state: "failed", code }),
+    isFailed: (job) => inOne(job.workspaceId, (table) => isFailedTry(table, job)),
     wakeDue: () => inAll("transaction", wakeDue),
     takeBack: () => inAll("transaction", takeBack),
     park: (job) => end(job, { state: "parked" }),

@@ -22,7 +22,7 @@ const forCallers: Readonly<Record<number, readonly string[]>> = {
   409: [
     ...["request.in_progress", "request.replay_unavailable", "action.refused", "action.forbidden"],
     ...["state.not_allowed", "settings.not_set_up"],
-    ...["data.conflict", "data.in_use", "data.locked", "data.append_only", "data.too_many_links"],
+    ...["data.conflict", "data.in_use", "data.locked", "data.append_only", "data.too_many_links", "allocation.taken"],
     ...["data.too_many_records", "data.index_building", "migration.unknown_state", "migration.release_too_old"],
   ],
   412: ["data.version_conflict"],

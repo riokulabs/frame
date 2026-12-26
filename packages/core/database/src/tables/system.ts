@@ -17,8 +17,13 @@ export function savingTables(engine: Engine): Table[] {
   return [
     table("sys_record", ["id"], [["leads_to", "id"]], {
       ...{ id, collection: name, state: short },
+      turn: { ...whole, default: 0 }, // rises whenever somebody asks for this record, as for a room
       leads_to: optional(id),
       marks: optional(json),
+    }),
+    // What each record takes, such as a booking its room, and from when to when. An empty start or end: it has none.
+    table("sys_taken", ["record", "entry"], [["thing", "ends_at"]], {
+      ...{ record: id, entry: name, thing: id, starts_at: optional(at), ends_at: optional(at) },
     }),
     // It names a collection and a field, each by owner and ID, which takes more than 190 characters.
     table("sys_counter", ["field"], [], { field: text(engine, "varchar(300)"), last: whole }),
@@ -143,6 +148,7 @@ const schedule = "sys_schedule";
 export const jobIndexes = {
   byWorkspace: key("ix", job, ["state", "workspace_id", "at", "id"]),
   byTime: key("ix", job, ["state", "at"]),
+  countsByTime: key("ix", jobCount, ["at"]),
 };
 
 /** Promised work (RFC 43). What a release knows of it belongs to no workspace. */
@@ -160,14 +166,14 @@ export function jobTables(engine: Engine): Table[] {
       request: text(engine, "varchar(32)"),
       chain: optional(json), // only when another job started it: how often each name was on the way to it
       up_to: optional(whole), // only when its definition, or that of one before it in the chain, allows more jobs than usual
-      token: optional(id), // only while a process has it
+      token: optional(id), // of the try that has it, or that failed last
       ...{ try: whole, lost: whole },
       code: optional(name), // of the last failure
       form: whole,
     }),
     shared(jobName, ["name"], [], { name, known: at }),
     // How many jobs the jobs of one request have started, and when they did it last. A row that is old goes.
-    shared(jobCount, ["workspace_id", "request"], [key("ix", jobCount, ["at"])], {
+    shared(jobCount, ["workspace_id", "request"], [jobIndexes.countsByTime], {
       ...{ workspace_id: id, request: text(engine, "varchar(32)"), count: whole, at },
     }),
     // Work at fixed times: one row for each company and schedule.
@@ -231,7 +237,7 @@ export const workspaceTable = (engine: Engine): Table =>
     home: optional(text(engine, "varchar(64)")), // left out in the shared one
   });
 
-type MaybeEmpty = Typed & { readonly required?: false };
+type MaybeEmpty = Typed & { readonly required?: false; readonly default?: number };
 type Columns = Readonly<Record<string, MaybeEmpty>>;
 const optional = (typed: Typed): MaybeEmpty => ({ ...typed, required: false });
 
