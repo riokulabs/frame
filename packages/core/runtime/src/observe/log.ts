@@ -76,7 +76,7 @@ export interface Log {
 /** The events of an app in development, for its window. */
 export interface WindowLog extends Log {
   /** For what no log may have. */
-  tell<Name extends keyof WindowValues>(event: Name, values: WindowValues[Name]): void;
+  tell<Name extends keyof WindowValues>(event: Name, values: WindowValues[Name], about?: Omit<About, "values">): void;
 }
 
 const mostWaiting = 8_000_000; // Bytes.
@@ -108,7 +108,7 @@ function makeBoth({ release, names, output = process.stdout, now = Date.now }: L
         ? addStated(event, events[event], about)
         : addStated("log.unknown_event", events["log.unknown_event"], about),
     addStated,
-    tell: (event, values) => addStated(event, windowEvents[event], { values }),
+    tell: (event, values, about) => addStated(event, windowEvents[event], { ...about, values }),
     state,
     end,
   };

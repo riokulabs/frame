@@ -66,6 +66,42 @@ test("a job has failed after its last try, or at once if its code gives up, and 
   );
 });
 
+test("each try tells once how it ended, how long it ran and for which request, and what was no try tells nothing", async (t) => {
+  const store = new MemoryJobs();
+  store.add(acme);
+  store.add(acme, 1, "ticket.give_up");
+  const ended: unknown[] = [];
+  let isAway = true;
+  const { pass } = await working(t, store, {
+    jobs: new Map(["ticket.confirm", "ticket.give_up"].map((name) => [name, { until: { tries: 3 } }])),
+    onEndedTry: (one) => ended.push(one),
+    before() {
+      if (isAway) {
+        throw new DatabaseError("database.unavailable", "It is away.");
+      }
+    },
+    async run({ name, try: count }) {
+      if (name === "ticket.give_up") {
+        throw new JobEnded("job.given_up", "The customer is gone.");
+      }
+      await new Promise((done) => setTimeout(done, 300));
+      if (count < 3) {
+        throw new Error("The other server is down.");
+      }
+    },
+  });
+  await pass(2_000);
+  assert.deepEqual(ended, []);
+  isAway = false;
+  await pass(20_000);
+  const of = (name: string, milliseconds: number, results: readonly string[]) =>
+    results.map((result) => ({ name, request: "r", result, milliseconds }));
+  assert.deepEqual(ended, [
+    ...of("ticket.give_up", 0, ["failed"]),
+    ...of("ticket.confirm", 300, ["again", "again", "done"]),
+  ]);
+});
+
 test("(S) after 15 minutes a try is given up, and what its code still does changes nothing", async (t) => {
   const store = new MemoryJobs();
   store.add(acme);
@@ -455,8 +491,10 @@ test("a try is reported once its end is written, and not at all if the row is go
   const store = new MemoryJobs();
   store.add(acme, 2);
   const jobs = new Map([["ticket.confirm", { until: { tries: 1 } }]]);
+  const ended: unknown[] = [];
   const { failed, pass } = await working(t, store, {
     jobs,
+    onEndedTry: ({ result }) => ended.push(result),
     async run({ id }) {
       if (id.endsWith("-1")) {
         store.rows = store.rows.filter((row) => row.id !== id);
@@ -469,5 +507,6 @@ test("a try is reported once its end is written, and not at all if the row is go
     failed.map(({ id, isLast }) => [id, isLast]),
     [[`${acme}-2`, true]],
   );
+  assert.deepEqual(ended, ["failed"], "the window hears of the same one alone");
   assert.deepEqual(states(store), [["failed", 1, "job.failed"]]);
 });

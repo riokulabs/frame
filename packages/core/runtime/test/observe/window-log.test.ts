@@ -76,6 +76,21 @@ test("RFC 54 rule 15: the window hears the link and that the app runs, and no va
   ]);
 });
 
+test("RFC 54 rule 37: the try of a job has its name and two numbers, and no result but those that are stated", () => {
+  const [request, run] = ["a".repeat(32), "b".repeat(32)];
+  const events = written((options) => {
+    const log = makeWindowLog({ ...options, names: { ...names, job: new Set(["invoice.receipt"]) } });
+    const about = { job: "invoice.receipt", request, run };
+    log.tell("job.ended", { result: "again", milliseconds: 12 }, about);
+    log.tell("job.ended", { result: "Ana" as "done", milliseconds: 12 }, { ...about, job: "ana.typed" });
+  });
+  const ended = { ...every, event: "job.ended", request, run };
+  assert.deepEqual(events, [
+    { ...ended, job: "invoice.receipt", values: { result: "again", milliseconds: 12 } },
+    { ...ended, values: { milliseconds: 12 }, leftOut: 1 },
+  ]);
+});
+
 test("(S) RFC 54 rule 41: the log of production takes no link: it does not compile, and forced it shows nothing", () => {
   const events = written((options) => {
     const log = makeLog(options);

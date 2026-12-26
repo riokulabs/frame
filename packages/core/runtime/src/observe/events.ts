@@ -111,13 +111,20 @@ export const windowEvents = {
   /** Whoever has `link` gets in. */
   "window.link": { level: "info", values: { link: "text" } },
   "app.running": { level: "info", values: { milliseconds: "integer", address: "text" } },
+  /** One try of a job. `request` is the number of the request that promised it, and `run` that of this try. */
+  "job.ended": { level: "info", values: { result: ["done", "again", "failed"], milliseconds: "integer" } },
 } as const satisfies Readonly<Record<string, ToldEvent>>;
 
-type TypeOf = { integer: number; text: string };
+type TypeOf<Type> = Type extends readonly (infer Word)[]
+  ? Word
+  : Type extends "integer"
+    ? number
+    : Type extends "text"
+      ? string
+      : never;
 /** The values of each event for the window, by their names. */
 export type WindowValues = {
   [Name in keyof typeof windowEvents]: {
-    [Value in keyof (typeof windowEvents)[Name]["values"]]: TypeOf[(typeof windowEvents)[Name]["values"][Value] &
-      keyof TypeOf];
+    [Value in keyof (typeof windowEvents)[Name]["values"]]: TypeOf<(typeof windowEvents)[Name]["values"][Value]>;
   };
 };
