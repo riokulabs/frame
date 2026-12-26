@@ -154,7 +154,7 @@ test("(S) an edge finds neither the asker nor the workspace, and its context is 
   const member = await joined(database, workspace, ana, "agent");
   const first = await send("GET", "/api/spy", { as: ana });
   const second = await send("GET", "/api/spy", { as: ana });
-  const names = ["actions", "described", "failed", "failureOf", "find", "linkTo", "run", "settings", "use"];
+  const names = ["actions", "described", "failed", "failureOf", "find", "history", "linkTo", "run", "settings", "use"];
   assert.deepEqual([first.json.names, second.json.names], [names, names]);
   for (const hidden of [ana, member, workspace, ...secret]) {
     assert.equal(second.json.shown.includes(hidden), false, hidden);

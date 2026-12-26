@@ -98,6 +98,18 @@ test("a field that nobody here knows gives `other`, and so does an entry in the 
   });
 });
 
+test("an append-only record has its values itself, and nothing says what a later change of it was", () => {
+  const fixed = { ...reader, isAppendOnly: true };
+  const fieldsOf = (kind: StoredEntry["kind"]) => {
+    const visible = visibleIn(fixed, entryWith({ kind }));
+    assert.ok(visible);
+    const { kept, fields } = shownEntry(fixed, visible, undefined, () => false);
+    return [kept, fields];
+  };
+  assert.deepEqual(fieldsOf("create"), [true, [{ field: "title", old: null, new: "a" }]]);
+  assert.deepEqual(fieldsOf("update"), [false, [{ field: "title" }]]);
+});
+
 test("(S) a state has its name, and a link that the reader cannot follow is unavailable", () => {
   const values = saved({ [status]: ["st_ok", null], [customer]: [idOf(1), idOf(2)] });
   const keys = [status, customer];
