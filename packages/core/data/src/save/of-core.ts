@@ -38,7 +38,7 @@ export interface LockedMember {
 
 /** Locks the member to the end of the action. Nothing if there is no such member, or if they are not active. */
 export async function lockMember(
-  { session }: OfCore,
+  { session }: Pick<OfCore, "session">,
   id: string,
   { also }: { readonly also?: "inactive" } = {},
 ): Promise<LockedMember | undefined> {
@@ -58,7 +58,7 @@ export async function lockMember(
 
 /** `field` is one of the core, and `removed` and `added` are what left it and what came (RFC 24 rule 39). */
 export async function changeMember(
-  { session, head, add }: OfCore,
+  { session, head, add }: Pick<OfCore, "session" | "add"> & { readonly head: Pick<CommitHead, "now" | "member"> },
   { id, version }: LockedMember,
   { field, removed = [], added = [] }: { readonly field: string; readonly removed?: Json[]; readonly added?: Json[] },
 ): Promise<void> {

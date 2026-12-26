@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { type TestContext, test } from "node:test";
-import { type AddMember, addMember } from "../src/members.ts";
+import { type Database, raiseAccess, type Session } from "@unpublished/database";
+import { type AddMember, addMember, addOrGiveRoles } from "../src/members.ts";
 import { engine, openDesk } from "./support/database.ts";
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
@@ -39,7 +40,9 @@ async function open(t: TestContext) {
       });
       return plain({ commits, changes, values, access, members, roles });
     });
-  return { database, add, saved };
+  const give = (roles: readonly string[], more: Partial<AddMember> = {}, at = database) =>
+    addOrGiveRoles(at, acme, { user: ana, known: ["agent", "lead"], now: new Date(now), ...more, roles });
+  return { database, add, give, saved };
 }
 const plain = <T>(value: T): T =>
   JSON.parse(JSON.stringify(value, (_, one: unknown) => (typeof one === "bigint" ? Number(one) : one)));
@@ -118,4 +121,88 @@ test(`${engine}: (S) RFC 38 rule 25: neither the member without the entry, nor t
     await assert.rejects(add(wrong), { code: "input.invalid" });
   }
   assert.deepEqual(await saved(), before);
+});
+
+test(`${engine}: RFC 38 rule 25: an active member gets the roles that they lack, with one entry, and twice changes nothing`, async (t) => {
+  const { add, give, saved } = await open(t);
+  const member = await add({ user: ana, name: "Ana", roles: ["agent"] });
+  assert.deepEqual(await give(["owner", "agent"], { name: "Anna" }), { member, added: false, given: ["owner"] });
+  const after = await saved();
+  assert.deepEqual(after.members, [{ id: member, name: "Ana", version: 2 }]);
+  assert.deepEqual(
+    after.commits.map(({ action, cause, member: by, parts }) => [action, cause, by, parts]),
+    Array.from({ length: 2 }, () => ["core.role.give", "command", null, [{ name: "core.role.give" }]]),
+  );
+  const entries = {
+    ...after,
+    changes: after.changes.filter(({ version }) => version === 2),
+    values: after.values.filter(({ version }) => version === 2),
+  };
+  assert.deepEqual([entries.changes.length, entries.changes[0]?.kind], [1, "update"]);
+  assert.deepEqual(proven(entries), { "core.roles": [[], ["owner"]] });
+
+  assert.deepEqual(await give(["agent", "owner"]), { member, added: false, given: [] });
+  assert.deepEqual(await saved(), after);
+  // Two at once for somebody who is there: each role is given once, so the second one reads the roles again.
+  const twice = await Promise.all([give(["lead"]), give(["lead"])]);
+  assert.deepEqual(twice.map((one) => one && "given" in one && one.given).toSorted(), [[], ["lead"]]);
+  assert.deepEqual((await saved()).members, [{ id: member, name: "Ana", version: 3 }]);
+  // The same for somebody new: both roles are there, and none twice.
+  const user = uuid("2");
+  const both = await Promise.all([give(["agent"], { user }), give(["agent", "lead"], { user })]);
+  assert.equal(new Set(both.map((one) => one?.member)).size, 1);
+  assert.deepEqual(both.map((one) => one?.added).toSorted(), [false, true]);
+  const { roles } = await saved();
+  assert.deepEqual(
+    roles.filter((one) => one.member_id === both[0]?.member).map(({ role }) => role),
+    ["agent", "lead"],
+  );
+});
+
+test(`${engine}: (S) RFC 38 rule 25: whoever is suspended or was removed gets no role, also at the last moment`, async (t) => {
+  const { database, add, give, saved } = await open(t);
+  await add({ user: ana, roles: ["agent"] });
+  const change = (state: string) => (session: Session) => {
+    const members = session.build.updateTable("sys_member").set({ state });
+    return session.run(members.where("workspace_id", "=", acme));
+  };
+  const before = await saved();
+  for (const state of ["suspended", "removed"]) {
+    await database.transaction(acme, change("active"));
+    // It has read that they are active, and waits for the workspace. Then the other one ends.
+    const reached = Promise.withResolvers<void>();
+    const watched: Database = {
+      ...database,
+      transaction: (workspace, work, options) =>
+        database.transaction(
+          workspace,
+          (session) =>
+            work({
+              ...session,
+              run: (query) => {
+                reached.resolve();
+                return session.run(query);
+              },
+            }),
+          options,
+        ),
+    };
+    // Beside each other: a call inside the function of another one is refused.
+    const holds = Promise.withResolvers<void>();
+    const other = database.transaction(acme, async (session) => {
+      await raiseAccess(session);
+      await change(state)(session);
+      holds.resolve();
+      await reached.promise;
+    });
+    await Promise.race([holds.promise, other]);
+    const late = give(["owner"], {}, watched);
+    await Promise.race([reached.promise, late]);
+    await other;
+    assert.equal(await late, undefined, state);
+    assert.equal(await give(["owner", "agent"], { name: "Anna" }), undefined, state);
+    const { access: _, ...after } = await saved();
+    const { access: __, ...rest } = before;
+    assert.deepEqual(after, rest, state);
+  }
 });
