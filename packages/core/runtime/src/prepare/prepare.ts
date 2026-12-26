@@ -1,7 +1,9 @@
 // Turns the folder of an app into everything that a running app needs (RFC 20). It asks no database.
+
 import { resolve } from "node:path";
 import type { Access, AccessProblem, AccessRead } from "@unpublished/access";
-import type { EntryProblem, Fake, FoundSecret, LoadedApp } from "@unpublished/contracts";
+import type { CodeRounds } from "@unpublished/actions";
+import type { EntryProblem, Fake, FoundSecret, LoadedApp, LoadProblem } from "@unpublished/contracts";
 import type { History } from "@unpublished/database";
 import {
   type Environment,
@@ -10,9 +12,10 @@ import {
   loadApp,
   type PreparedEntries,
 } from "@unpublished/kernel";
-import { secretNamedBy } from "@unpublished/routes";
-import { accessOf, rolesIn } from "./access.ts";
+import { routeKind, secretNamedBy } from "@unpublished/routes";
+import { accessOf, rolesIn, wrongSignUpRole } from "./access.ts";
 import { type Catalog, catalogOf } from "./catalog.ts";
+import { codeRoundsIn } from "./code-rounds.ts";
 import { type AppDatabase, databaseOf, historyOf, requiredFor } from "./database-options.ts";
 import { type EntriesResult, entriesOf, kindsOfApp, routesIn, singletonsIn, withDerived } from "./entries.ts";
 import { readOwnCode } from "./own-code.ts";
@@ -33,6 +36,8 @@ export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access
   readonly roles: readonly string[];
   /** What the code of the app brings through the registry, such as its routes. */
   readonly entries: PreparedEntries;
+  /** How its services and its routes that only read round. */
+  readonly rounds: readonly CodeRounds[];
   /** Those of the singletons by their references, and those of signed routes by `secretKey`. */
   readonly secrets: ReadonlyMap<string, FoundSecret>;
   /** What `openDatabase` takes. Absent for an app without a collection, and for one that is checked without an address. */
@@ -153,6 +158,7 @@ export async function prepareApp(
           catalog: catalog.ok ? catalog.value : undefined,
           schemaFiles: model.value.schemaFiles,
         }),
+        wrongSignUpRole(loaded.app.core, rolesIn(own.code.entries)),
       );
     }));
   if (!merged.ok || !past?.ok || !stored?.ok || !catalog.ok || access?.ok !== true) {
@@ -164,6 +170,10 @@ export async function prepareApp(
     ...{ ...model.value, ...catalog.value, ...access.access, app: loaded.app, history },
     ...{ entries: access.entries, notes: access.notes, secrets },
     roles: rolesIn(own.code.entries),
+    rounds: codeRoundsIn(access.entries.of(routeKind).routes, [
+      ...own.code.entries,
+      ...loaded.app.plugins.flatMap(({ entries }) => entries),
+    ]),
     ...(database === undefined ? {} : { database }),
     notFollowed: [
       ...loaded.notFollowed,
@@ -209,12 +219,15 @@ function secretsNamedIn(entries: PreparedEntries["entries"], fakes: readonly Fak
 }
 
 /** Who may call an entry is part of who may do what, so both belong to one step. All their problems come together. */
-function withEntries(rules: AccessRead, entries: EntriesResult) {
-  if (rules.ok && entries.ok) {
+function withEntries(rules: AccessRead, entries: EntriesResult, settings: readonly LoadProblem[]) {
+  if (rules.ok && entries.ok && settings.length === 0) {
     const warnings = [...rules.warnings, ...entries.unused];
     return { ...rules, warnings, entries: entries.entries, notes: entries.notes };
   }
-  return { ok: false as const, problems: [rules, entries].flatMap((one) => (one.ok ? [] : one.problems)) };
+  return {
+    ok: false as const,
+    problems: [...[rules, entries].flatMap((one) => (one.ok ? [] : one.problems)), ...settings],
+  };
 }
 
 type Ended = { readonly ok: true } | { readonly ok: false; readonly problems: readonly AppProblem[] } | undefined;

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   around,
+  Decimal,
   html,
   id,
   integer,
@@ -147,6 +148,13 @@ test("the compiler lets code see a signed body only as far as it is checked, and
   });
   // @ts-expect-error: the secret itself never stands in the code.
   signed(stripe, { secret: "whsec_1" });
+  route("GET /quote", {
+    rounds: { net: { digits: 2, rule: "half to even" } },
+    handle({ round }) {
+      // @ts-expect-error: it is not in `rounds`.
+      return [round(Decimal.from("1"), "net"), round(Decimal.from("1"), "tax")];
+    },
+  });
   // @ts-expect-error: only a signed message has a company of its own.
   route("POST /hello", { from: "anyone", workspace: () => "", handle: () => "" });
   route("GET /numbers", {

@@ -5,6 +5,7 @@ import type { AddToAnswer, ExtendedRequest } from "@unpublished/http";
 import { type ExtendedAnswer, type Extension, extendAnswer, routeKind } from "@unpublished/routes";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { ReadingRequest } from "./edge-context.ts";
+import { shownRoute } from "./logged-route.ts";
 import { nameRequest } from "./request-context.ts";
 import { duringRequest } from "./request-place.ts";
 import { lateCause, type RouteOptions, readingAs, whatFailed } from "./routes.ts";
@@ -39,7 +40,7 @@ export function addToAnswers(
       const run = () => extendAnswer(extension, answer, { ...request, life });
       return { answer: await duringRequest(run, () => runsOn({ route })) };
     } catch (error) {
-      const { failure, isFault, known } = whatFailed(error);
+      const { failure, isFault, known } = whatFailed(error, shownRoute(extension, app.app));
       if (isFault && !reading().isBecauseLeft(error)) {
         report({ route, error: show(error), ...(known && { known }) });
       }

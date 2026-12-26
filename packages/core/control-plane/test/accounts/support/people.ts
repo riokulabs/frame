@@ -15,8 +15,8 @@ import {
   tablesOf,
   triesOf,
 } from "@unpublished/database";
-import { hashOf } from "@unpublished/schema";
-import { type From, makeAccounts } from "../../../src/accounts/accounts.ts";
+import { coreMember, hashOf } from "@unpublished/schema";
+import { type AccountOptions, type From, makeAccounts } from "../../../src/accounts/accounts.ts";
 
 const { TEST_DATABASE: text } = process.env;
 if (text === undefined) {
@@ -65,6 +65,7 @@ interface Server extends Partial<DatabaseOptions> {
   readonly failuresPerNetwork?: number;
   /** Without it, more than a test needs that is not about this limit. */
   readonly signUpsPerNetwork?: number;
+  readonly comingIn?: AccountOptions["comingIn"];
 }
 
 /** Calls `after` when a statement is through. */
@@ -92,7 +93,7 @@ export async function people(t: TestContext) {
     ...{ engine, host, port, user, tls: false, password: { reveal: () => password } },
     name: engine === "postgres" ? "postgres" : "mysql",
   };
-  const built = tablesOf(engine, { format: 1, hash: `sha256:${"0".repeat(64)}`, core: [], collections: [] });
+  const built = tablesOf(engine, { format: 1, hash: `sha256:${"0".repeat(64)}`, core: [coreMember], collections: [] });
   assert.ok(built.ok, JSON.stringify(built));
   const { name, remove } = await makeTestDatabase(options, built.tables);
   t.after(remove);
@@ -104,6 +105,7 @@ export async function people(t: TestContext) {
       hash = makesHash,
       between = (rows) => rows,
       triesBetween = (tries) => tries,
+      comingIn,
       ...more
     }: Server = {},
   ) => {
@@ -135,7 +137,7 @@ export async function people(t: TestContext) {
     const tries = triesBetween(triesOf(database));
     const accounts = makeAccounts({
       ...{ tables: { ...tables, transaction }, check, app: "Orchestra", tries, keys },
-      ...{ failuresPerNetwork, signUpsPerNetwork },
+      ...{ failuresPerNetwork, signUpsPerNetwork, comingIn },
     });
     /** `calls` of the provider and what it got to hash, and how many transactions there were. */
     return {
@@ -146,7 +148,7 @@ export async function people(t: TestContext) {
         accounts.signIn(address, password, from, older),
       finish: (link: string, password: string, older?: string, from = home) =>
         accounts.finish(link, password, from, older),
-      ...{ tables, tries, calls, hashed, writes: () => writes },
+      ...{ database, tables, tries, calls, hashed, writes: () => writes },
     };
   };
   const first = await open();

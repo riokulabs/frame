@@ -2,11 +2,12 @@
 import type { webcrypto } from "node:crypto";
 import type { PasswordCheck } from "@unpublished/contracts";
 import type { AccountRows, Accounts as AccountTables, Tries } from "@unpublished/database";
+import type { ComingIn } from "./come-in.ts";
 import { browserIn, newKnown } from "./known.ts";
 import { type Limit, limitOf, networkOf, tryOnce } from "./limits.ts";
 import { addressOf, busy, failed, limited, longestPassword, type Outcome, wrongAddress } from "./outcome.ts";
 import type { Places } from "./places.ts";
-import { askProvider, endingOlder, type SignedIn } from "./store.ts";
+import { askProvider, type SignedIn, savingSignIn } from "./store.ts";
 
 export interface AccountOptions {
   /** Those of the directory. */
@@ -22,6 +23,8 @@ export interface AccountOptions {
   readonly failuresPerNetwork: number;
   /** `core.signUpsPerNetwork`. */
   readonly signUpsPerNetwork: number;
+  /** Absent: signing in makes nobody a member. */
+  readonly comingIn?: ComingIn | undefined;
 }
 /** With what all calls in a process share. */
 export interface AccountParts extends AccountOptions {
@@ -63,7 +66,7 @@ const changed = new Error("The password was replaced.");
  * The tables for one sign-in. What it saves counts only if the user still has the hash that the provider got to test
  * (RFC 51 rule 18).
  */
-function guarded(tables: AccountTables, older: string | undefined) {
+function guarded({ tables, comingIn }: Pick<AccountOptions, "tables" | "comingIn">, older: string | undefined) {
   const tested = new Map<string, string | undefined>();
   const saving = (user: string, save: (rows: AccountRows) => Promise<void>) =>
     tables.transaction(async (rows) => {
@@ -85,7 +88,8 @@ function guarded(tables: AccountTables, older: string | undefined) {
       await saving(user, (rows) => rows.setPassword(user, hash));
       tested.set(user, hash);
     },
-    addSignIn: (user: string, secret: string) => saving(user, (rows) => endingOlder(rows, older)(user, secret)),
+    addSignIn: (user: string, secret: string) =>
+      saving(user, (rows) => savingSignIn(rows, older, comingIn)(user, secret)),
   };
   /** The one of now, also if the provider replaced it. */
   return { store, hashOf: (user: string) => tested.get(user) ?? "" };
@@ -125,12 +129,12 @@ export async function signIn(
 }
 
 async function testPassword(
-  { tables, check, keys }: AccountParts,
+  { tables, comingIn, check, keys }: AccountParts,
   address: string,
   password: string,
   older: string | undefined,
 ): Promise<Outcome<SignedIn>> {
-  const { store: rows, hashOf } = guarded(tables, older);
+  const { store: rows, hashOf } = guarded({ tables, comingIn }, older);
   // No transaction around the call: while the provider computes a hash, it holds no connection (rule 32).
   try {
     const signedIn = await askProvider(rows, (store) => check.signIn({ store, address, password }));

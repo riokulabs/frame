@@ -43,7 +43,7 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 7. Deleting needs no version. One that is sent counts (RFC 24 rule 12).
    - **In code, what this action has read counts too.** If any part of it got the record from `get`, `find`, `findOne` or `each`, and somebody else changed it since that part read it last, the answer is `data.version_conflict`, and nothing is deleted. A part is the code of the action, of one that it calls, or of a hook inside the transaction. So it does not matter which of them read and which deletes, also with `ctx.run("invoice.delete", { id })`. A record that came along with `include` counts as read.
    - **Changes that the action itself made do not count.** Neither does a record that no part has read: it is deleted as it is.
-   - **Two ways to decide are not covered.** `exists`, `count` and `sum` name no record. And what was read before the transaction, by `load` or by a before hook, is not of this action. Whoever decides by one of these reads the record again with `get` and `lock: true`. The guide says so.
+   - **Two ways to decide are not covered.** `exists`, `count` and `sum` name no record. And what a before hook read, it read before the transaction, so it is not of this action. Whoever decides by one of these reads the record again with `get` and `lock: true`. The guide says so. The `load` of a route with `writes` runs inside the transaction, so what it read counts.
    - The case: code goes through all old drafts with `each` and deletes them. `each` has read 200 at once, and while the loop is at the 20th, somebody sends the 150th. Without this rule the sent invoice would be gone, and nobody would have made a mistake that they could see.
 
 8. A record of an append-only collection goes along with `cascade`. By itself, it gives `data.append_only`.
@@ -64,7 +64,7 @@ Ticket 1041 belongs to team Blue. It has two messages and three tasks, and one o
 ### The trash
 
 16. Each deleted record gives one row in `sys_trash`, with all its values, and leaves its table. Its row in `sys_record` gets the state `deleted`. For that, `data` reads every column of the row, also one that no field of the model has: a newer release may have added it (S-027.2). `whole` gives them (RFC 16 rule 71). If such a column has a value, it goes into `columns`, by its name and as `others` has it. So nothing is lost when an older release deletes.
-17. `deletion` is the ID of the commit. `along_with` is the record that took it along, and is empty for the one that somebody deleted. If two could have, it is the first by collection and ID.
+17. `deletion` is the ID of the commit. `along_with` is the record that took it along, and is empty for the one that somebody deleted. If two could have, it is the first by collection and ID of those that were taken along in the round before (rule 3). So the way from each record leads up to the one that somebody deleted, also in a circle.
 18. Each link that was emptied gives one row in `sys_trash_link`: the record that lost it, the field, the target, and the version after that.
 19. The history has an entry of the kind `delete` for each deleted record, and one of the kind `update` for each that lost a link. Both raise the version. The first has no values: they are in the trash, with the version after the deletion.
 20. Records leave their tables in such an order that none is removed while another one points to it. In a circle, a relation that may be empty is emptied first, without an entry. The trash has its value. They come back in the opposite order. In a circle, such a relation is empty at first and is filled once its target is there, also without an entry.
@@ -294,3 +294,4 @@ What was asked of rules 3 and 4: PostgreSQL lets somebody add a record that poin
 - 2026-12-24, by S-089: the cause `sign_up`, and an entry without `by`.
 - 2026-12-26, rule 7: in code, a record that somebody else changed after the action read it is not deleted. Routes and services made it common to look at a record first and then decide.
 - 2026-12-26, rule 20: what a circle answers in which no relation may be empty. A record that points to itself is one too: the first run of the test for it failed on MariaDB alone.
+- 2026-12-26, rules 7 and 17: what `load` read counts, and which of two records took one along. In a circle, two could have named each other.

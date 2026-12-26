@@ -1,7 +1,13 @@
 // The access rules of an app: who may do what (RFC 22 rules 1, 37 and 38).
 import { type AccessRead, makeAccess } from "@unpublished/access";
 import { allowedFor } from "@unpublished/actions";
-import type { AppConfig, CatalogAction, LoadedApp } from "@unpublished/contracts";
+import {
+  type AppConfig,
+  type CatalogAction,
+  type LoadedApp,
+  type LoadProblem,
+  safeValue,
+} from "@unpublished/contracts";
 import type { ReadApp } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
 import type { OwnCode } from "./own-code.ts";
@@ -23,6 +29,32 @@ interface Known {
 /** The names of the roles of the app, once `accessOf` has found no mistake in them. */
 export const rolesIn = (own: OwnCode["entries"]): readonly string[] =>
   own.filter(({ kind }) => kind === "role").map(({ name }) => name);
+
+/**
+ * Whoever signs up gets this role, and nobody looks at them before. So it is one of the app itself, and none of those can
+ * be called `owner`. With many companies there is none at all: nobody could say into which one a stranger belongs.
+ */
+export function wrongSignUpRole(core: LoadedApp["core"], roles: readonly string[]): readonly LoadProblem[] {
+  const role = core.get<string | undefined>("signUpRole");
+  const isForMany = core.get<string>("workspaces") === "many";
+  const possible = isForMany ? [] : roles;
+  if (role === undefined || possible.includes(role)) {
+    return [];
+  }
+  const why = isForMany
+    ? "cannot be used in an app with many companies: nobody could say into which one somebody belongs who signs up."
+    : "names no role that somebody can get by signing up.";
+  return [
+    {
+      ...{ code: "settings.invalid_value", plugins: [], where: ['settings["core"]["signUpRole"]'] },
+      message: `"signUpRole" of core ${why}`,
+      fix:
+        possible.length === 0
+          ? "take it out."
+          : `write one of these, or take it out: ${possible.map((name) => safeValue(name)).join(", ")}.`,
+    },
+  ];
+}
 
 const rules: readonly string[] = ["role", "restriction", "attribute"];
 

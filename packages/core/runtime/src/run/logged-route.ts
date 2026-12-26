@@ -6,3 +6,9 @@ export const loggedRoute = (
   { name, file }: { readonly name: string; readonly file: string },
   { holdsSecret }: Pick<LoadedApp, "holdsSecret">,
 ): string => (holdsSecret(name) ? `in ${file}` : name);
+
+/** The same for the caller, who hears no name of a file. */
+export const shownRoute = (
+  { name }: { readonly name: string },
+  { holdsSecret }: Pick<LoadedApp, "holdsSecret">,
+): string | undefined => (holdsSecret(name) ? undefined : name);

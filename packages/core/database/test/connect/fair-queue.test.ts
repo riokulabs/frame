@@ -12,6 +12,11 @@ function made(max: number) {
       queue.add(`${name}${isFurther ? " further" : ""} ${one}`, { queue: name, isFurther });
     }
   };
+  const addJobs = (name: string, count: number, isFurther = false) => {
+    for (let one = 0; one < count; one += 1) {
+      queue.add(`job of ${name}${isFurther ? " further" : ""} ${one}`, { queue: name, isJob: true, isFurther });
+    }
+  };
   /** Hands out connections until nobody may have one, or `count` of them. Gives the queue of each. */
   const handOut = (count = max) => {
     const turns: string[] = [];
@@ -23,7 +28,7 @@ function made(max: number) {
   const pass = (ms: number) => {
     now += ms;
   };
-  return { queue, add, handOut, pass };
+  return { queue, add, addJobs, handOut, pass };
 }
 
 test("the last fifth of the connections is for queues that have none, as long as a second one asked within a minute", () => {
@@ -140,6 +145,49 @@ test("whoever had a connection before comes first in their own queue, and does n
   add("birch");
   add("acme", 1, true);
   assert.deepEqual(handOut(3), ["acme further", "birch", "acme"]);
+});
+
+test("a job waits behind the requests of its company, but while one waits, every tenth turn is for a job", () => {
+  const { add, addJobs, handOut } = made(100);
+  addJobs("acme", 2, true); // They had a connection before, and that does not count for a job.
+  addJobs("acme", 1);
+  add("acme", 27);
+  add("acme", 3, true);
+  const turns = handOut();
+  assert.equal(turns.length, 33);
+  const jobsAt = turns.flatMap((name, index) => (name.startsWith("job") ? [index + 1] : []));
+  assert.deepEqual(jobsAt, [10, 20, 30]);
+  assert.deepEqual(turns.slice(0, 4), ["acme further", "acme further", "acme further", "acme"]);
+});
+
+test("where no request waits, a job has the next turn, and between companies it counts like a request", () => {
+  const { queue, add, addJobs, handOut } = made(10);
+  addJobs("acme", 3);
+  add("birch", 3);
+  assert.deepEqual(handOut(4), ["job of acme", "birch", "job of acme", "birch"]);
+  assert.equal(queue.wanted(), 2);
+  assert.equal(queue.clear().length, 2);
+  assert.equal(queue.hasNext(), false);
+});
+
+test("jobs that wait make no request wait shorter, and a job itself always has its whole time", () => {
+  for (const [ofRequests, ofJobs, isCrowded] of [
+    [0, 200, false],
+    [200, 0, true],
+  ] as const) {
+    const { queue, add, addJobs, handOut, pass } = made(1);
+    add("acme", ofRequests + 20);
+    addJobs("acme", ofJobs);
+    // For 2 seconds, one of them gets a connection every 0.1 seconds.
+    for (let turn = 0; turn < 20; turn += 1) {
+      handOut(1);
+      pass(100);
+      queue.release("acme");
+    }
+    add("acme");
+    assert.equal(queue.isCrowded({ queue: "acme" }), isCrowded, `${ofJobs} jobs`);
+    assert.equal(queue.isCrowded({ queue: "acme", isJob: true }), false);
+  }
 });
 
 test("a place that is kept free makes the pool open none, and whoever comes from another queue has it at once", async (t) => {
