@@ -22,6 +22,8 @@ test("RFC 22: what is no rule does not compile", () => {
     allow("ticket.read", { where: ({ record }) => record.id }),
     // @ts-expect-error: neither is the answer about related records.
     allow("ticket.read", { where: ({ record }) => related(record, "task.ticket").some(() => true) }),
+    // @ts-expect-error: a list of rights holds only names.
+    allow(["ticket.read", 1]),
     // @ts-expect-error: a restriction has a message.
     defineRestriction("ticket.read", { must: ({ record }) => record.id.isSet() }),
     // @ts-expect-error: an attribute names its collection.
@@ -31,5 +33,5 @@ test("RFC 22: what is no rule does not compile", () => {
     // @ts-expect-error: a name is a text.
     except(1),
   ];
-  assert.equal(refused.length, 12);
+  assert.equal(refused.length, 13);
 });

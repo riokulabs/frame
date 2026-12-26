@@ -1,5 +1,5 @@
 // How an app writes roles, restrictions and attributes (RFC 22 rules 1 to 8). Nothing here checks anything or throws:
-// `makeAccess` reports every mistake of all of them at once. So each keeps what it was given as it is, in `written`.
+// `makeAccess` reports every mistake of all of them at once. So each keeps a copy of what it was given, in `written`.
 import { noteDefinition } from "../noted.ts";
 import type { RuleFunction } from "./where.ts";
 
@@ -14,7 +14,8 @@ export interface GrantRule {
   readonly fields?: readonly string[] | Except;
 }
 export interface Grant {
-  readonly right: string;
+  /** With a list, the same rule for each right in it, about the records of its own collection. */
+  readonly right: string | readonly string[];
   /** Absent only if nothing was given. Undefined is a mistake: it would be a grant for every record. */
   readonly written?: GrantRule;
 }
@@ -51,16 +52,43 @@ export interface Attribute {
 
 export type AccessRule = Role | Restriction | Attribute;
 
+/** From the list of grants down to the names under `except`. It ends for something that contains itself. */
+const deepest = 6;
+
+/**
+ * A copy of the lists and plain objects in it as they are now. Otherwise a right that somebody adds to a shared list for a
+ * later grant would also come to an earlier one, perhaps without its condition, and no check could see it. It runs no getter
+ * and repairs nothing: whatever is wrong is in the copy too, and is refused when the app is checked.
+ */
+function copyOf<T>(value: T, depth = 0): T {
+  const isPlain =
+    typeof value === "object" &&
+    value !== null &&
+    (Array.isArray(value) || [Object.prototype, null].includes(Object.getPrototypeOf(value)));
+  if (!isPlain || depth > deepest) {
+    return value;
+  }
+  const copy = Array.isArray(value) ? [] : Object.create(Object.getPrototypeOf(value));
+  for (const key of Reflect.ownKeys(value)) {
+    const entry = Object.getOwnPropertyDescriptor(value, key);
+    if (entry !== undefined) {
+      Object.defineProperty(copy, key, "value" in entry ? { ...entry, value: copyOf(entry.value, depth + 1) } : entry);
+    }
+  }
+  return copy;
+}
+
 export const defineRole = (name: string, written: RoleRule): Role =>
-  noteDefinition("role", name, { kind: "role", name, written });
+  noteDefinition("role", name, { kind: "role", name, written: copyOf(written) });
 
 export const defineRestriction = (right: string, written: RestrictionRule): Restriction =>
-  noteDefinition("restriction", right, { kind: "restriction", right, written });
+  noteDefinition("restriction", right, { kind: "restriction", right, written: copyOf(written) });
 
 export const defineAttribute = (name: string, written: AttributeRule): Attribute =>
-  noteDefinition("attribute", name, { kind: "attribute", name, written });
+  noteDefinition("attribute", name, { kind: "attribute", name, written: copyOf(written) });
 
-export const allow = (right: string, ...rule: [written?: GrantRule]): Grant =>
-  rule.length === 0 ? { right } : ({ right, written: rule[0] } as Grant);
+/** One right, or a list of them that all get the same rule. */
+export const allow = (right: string | readonly string[], ...rule: [written?: GrantRule]): Grant =>
+  rule.length === 0 ? { right: copyOf(right) } : ({ right: copyOf(right), written: copyOf(rule[0]) } as Grant);
 
 export const except = (...fields: readonly string[]): Except => ({ except: fields });

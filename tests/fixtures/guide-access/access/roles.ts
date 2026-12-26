@@ -3,12 +3,7 @@ import { allow, defineRole, except } from "@unpublished/sdk";
 export const agent = defineRole("agent", {
   grants: [
     allow("customer.read"),
-    allow("ticket.read"),
-    allow("ticket.create"),
-    allow("ticket.update"),
-    allow("ticket.close"),
-    allow("ticket.reopen"),
-    allow("ticket.delete"),
+    allow(["ticket.read", "ticket.create", "ticket.update", "ticket.close", "ticket.reopen", "ticket.delete"]),
   ],
 });
 

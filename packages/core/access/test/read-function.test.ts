@@ -249,7 +249,7 @@ test("RFC 22 rules 6 and 10: a grant keeps its conditions, before and after", ()
   const fields = new Set(["app.fld_title", "app.fld_billingNotes", "app.fld_team", "app.fld_lead"]);
   const where = ({ record }: Given) => is(record, "title");
   const after = ({ record }: Given) => record.title.isEmpty();
-  const cases: [grant: Parameters<typeof allow>, part: unknown][] = [
+  const cases: [grant: [right: string, written?: never], part: unknown][] = [
     [["ticket.read", { where } as never], { before: byTitle, fields }],
     [["ticket.create", { where } as never], { before: byTitle, fields }],
     [["ticket.close", { where } as never], { before: byTitle, after: byTitle, fields: none }],

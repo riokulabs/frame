@@ -30,6 +30,35 @@ test("a worker sees their own times, and no invoices", async () => {
   await assert.rejects(ben.find({ from: "invoice" }), { code: "access.denied" });
 });
 
+test("a worker changes and deletes their own times, and nobody else's", async () => {
+  const company = await app.workspace();
+  const accountant = await company.member({ roles: ["accountant"] });
+  const ben = await company.member({ roles: ["worker"] });
+  const eva = await company.member({ roles: ["worker"] });
+  // Sees every time, so only the rights to change and to delete can hold them back.
+  const both = await company.member({ roles: ["worker", "accountant"] });
+  const { project } = await recordsOf(accountant);
+  const [his, hers] = [
+    await ben.run("time.create", { project, day: "2026-01-05", minutes: 90 }),
+    await eva.run("time.create", { project, day: "2026-01-05", minutes: 30 }),
+  ].map(({ id }) => String(id)) as [string, string];
+  for (const [member, code] of [
+    [ben, "data.not_found"],
+    [both, "access.denied"],
+  ] as const) {
+    await assert.rejects(member.run("time.update", { id: hers, version: 1, minutes: 5 }), { code });
+    await assert.rejects(member.run("time.delete", { id: hers, version: 1 }), { code });
+  }
+  await assert.rejects(ben.get("time", hers), { code: "data.not_found" });
+  const { minutes, version } = await eva.get("time", hers);
+  assert.deepEqual([minutes, version], [30, 1]);
+
+  await ben.run("time.update", { id: his, version: 1, minutes: 60 });
+  assert.equal((await ben.get("time", his)).minutes, 60);
+  await ben.run("time.delete", { id: his, version: 2 });
+  await assert.rejects(ben.get("time", his), { code: "data.not_found" });
+});
+
 test("a company finds and changes nothing of another one, also by its ID", async () => {
   const ana = await (await app.workspace()).member({ roles: ["accountant"] });
   const tom = await (await app.workspace()).member({ roles: ["accountant"] });
