@@ -2,8 +2,9 @@
 import type { Settings } from "@unpublished/contracts";
 import { checkHistory, type History, lateUniqueSince, type MigrationProblem, readHistory } from "@unpublished/database";
 import { addressOf, type expandApp, readModel } from "@unpublished/runtime";
-import type { CliProblem } from "./answer.ts";
+import { asProblem, type CliProblem } from "./answer.ts";
 import { databaseProblem } from "./database-problem.ts";
+import type { CommandCall } from "./options.ts";
 
 /** The finished migrations, or why there is something to do before this. */
 export async function finishedOf(folder: string) {
@@ -36,6 +37,29 @@ function appAccount(core: Settings, { engine, user: runs }: { readonly engine: s
 
 type RunOptions = Parameters<typeof expandApp>[0];
 type Failed = { readonly ok: false; readonly problems: readonly (MigrationProblem | CliProblem)[] };
+
+/** For the result of a command, because with `--json` nobody hears the warning. */
+export type ProgramBetween = {
+  /** Only if a program such as PgBouncer stands before the database. */
+  programBetween?: true;
+};
+/** `run` says to a person what the run warns of, and `between` keeps it for the result. */
+export function warningTo({ warn }: Pick<CommandCall, "warn">) {
+  const between: ProgramBetween = {};
+  return {
+    between,
+    run:
+      <T>(work: (options: RunOptions) => Promise<T>) =>
+      (options: RunOptions): Promise<T> =>
+        work({
+          ...options,
+          onWarning(warning) {
+            between.programBetween = true;
+            warn(asProblem(warning));
+          },
+        }),
+  };
+}
 
 /** Runs `work` with the account for migrations, if there is one, and says what is wrong if the database cannot be used. */
 export async function runAt<T>(

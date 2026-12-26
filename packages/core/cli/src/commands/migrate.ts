@@ -15,7 +15,7 @@ import { expandApp, readModel } from "@unpublished/runtime";
 import { asProblem, failed, type Shown, shown } from "../answer.ts";
 import { changeInWords, withoutFill } from "../changes.ts";
 import { readAnswers } from "../given-answers.ts";
-import { finishedOf, runAt } from "../migrations.ts";
+import { finishedOf, type ProgramBetween, runAt, warningTo } from "../migrations.ts";
 import { writeNames } from "../names-for-typescript.ts";
 import type { Command } from "../options.ts";
 import { targetOfApp } from "../target.ts";
@@ -143,10 +143,11 @@ type Expanded = {
   production: boolean | null;
   /** Only if the control database has another name than the one to which the list of workspaces went. */
   renamed?: { before: string; now: string };
-};
+} & ProgramBetween;
 
 /** With the account for migrations, if there is one. Then that of the app gets its rights. */
-const expandAt = (core: Settings, history: History) => runAt(core, history, expandApp);
+const expandAt = (core: Settings, history: History, warning: ReturnType<typeof warningTo>) =>
+  runAt(core, history, warning.run(expandApp));
 
 export const migrateExpand: Command<Expanded> = {
   name: "migrate expand",
@@ -156,7 +157,7 @@ export const migrateExpand: Command<Expanded> = {
     "expand only an app that you trust. It removes no data.",
   ],
   options: {},
-  async run({ folder }) {
+  async run({ folder, warn }) {
     const past = await finishedOf(folder);
     if (!past.ok) {
       return failed(past.problems);
@@ -172,14 +173,15 @@ export const migrateExpand: Command<Expanded> = {
     if (!connection.ok) {
       return failed(connection.problems);
     }
-    const outcome = await expandAt(connection.core, past.history);
+    const warning = warningTo({ warn });
+    const outcome = await expandAt(connection.core, past.history, warning);
     if (!outcome.ok) {
       return failed(outcome.problems);
     }
     const done = outcome.done.map((name) => `migrations/${name}.json`);
     const renamed = outcome.renamed && { renamed: { ...outcome.renamed } };
     const production = read.target.mode.mode === "production";
-    return { ok: true, result: { done, production, ...renamed }, problems: [] };
+    return { ok: true, result: { done, production, ...renamed, ...warning.between }, problems: [] };
   },
   inWords: ({ done, production }) => [
     ...(production === null
