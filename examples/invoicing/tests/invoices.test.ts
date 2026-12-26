@@ -27,7 +27,7 @@ test("an invoice has the price of the work, and a test can put another price in 
   assert.deepEqual(await billedIn(cheap), { amount: "8.0200", currency: "EUR" });
 });
 
-test("an invoice is sent once, also if two do it at the same moment, and only by whoever may", async () => {
+test("an invoice is sent once, also if two do it at the same moment, only by whoever may, and stays as it was sent", async () => {
   const company = await app.workspace();
   const { accountant, draft, stateOf } = await harborIn(company);
   const invoice = await draft();
@@ -42,6 +42,11 @@ test("an invoice is sent once, also if two do it at the same moment, and only by
   assert.deepEqual(both.map(({ status }) => status).sort(), [204, 409]);
   assert.deepEqual(await codeOf(await accountant.post(`/invoices/${invoice}/send`)), [409, "state.not_allowed"]);
   assert.equal(await stateOf(invoice), "open");
+
+  const change = { headers: { "if-match": '"2"' }, body: { total: { amount: "12.00", currency: "EUR" } } };
+  const changed = await accountant.patch(`/api/v1/invoices/${invoice}`, change);
+  assert.deepEqual(await codeOf(changed), [403, "access.denied"]);
+  assert.deepEqual((await accountant.get("invoice", invoice)).total, { amount: "120.0000", currency: "EUR" });
 });
 
 test("a payment counts once, and only if the message is signed", async () => {

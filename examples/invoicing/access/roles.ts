@@ -12,7 +12,8 @@ export const accountant = defineRole("accountant", {
     allow("time.read"),
     allow("invoice.read"),
     allow("invoice.create"),
-    allow("invoice.update"),
+    // The customer has the others already, so their amount stays.
+    allow("invoice.update", { where: ({ record }) => record.status.eq("draft") }),
     allow("invoice.bill"),
     allow("invoice.deliver"),
   ],

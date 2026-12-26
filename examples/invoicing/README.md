@@ -6,6 +6,7 @@ A small service that somebody sells to many companies. Each company has customer
 
 - **You cannot install the framework.** Its packages are not published, so this runs only inside a clone of this repository. The names `@unpublished/…` and `fw-dev` will change.
 - **A running app has one company so far.** More than one is being built, and this example gets them then. In the tests there are several already, and no address shows one of them anything of another.
+- **Work can be billed twice.** An invoice is always for all the times of a project, also for those that an earlier one had. A time that names its invoice comes next.
 - **No mail and no reminders.** Work that happens later comes as a part of its own.
 
 ## What is in which file

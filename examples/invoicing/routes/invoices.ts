@@ -2,7 +2,7 @@ import { date, extend, id, reply, route } from "@unpublished/sdk";
 import { paymentPages } from "../services/payment-pages.ts";
 import { pricing } from "../services/pricing.ts";
 
-/** Writes a draft for all the work on a project. */
+/** Writes a draft for all the work on a project. Called twice, it bills the same work twice: a time does not know its invoice. */
 export const bill = route("POST /projects/:project/invoices", {
   params: { project: id("project") },
   body: { due: date({ required: true }) },
