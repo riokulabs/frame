@@ -51,7 +51,7 @@ test("a wrong way to round stops the start with its place, in an action, in a ho
   for (const [rounds, ...places] of wrong) {
     const action = catalogOf(rounds);
     const ofHook = order([hook("app.a", { rounds })]);
-    assert.ok(!action.ok && !ofHook.ok, JSON.stringify(rounds));
+    assert.ok(!action.ok && !ofHook.ok, places.join());
     for (const [head, code, problems] of [
       ["app: ticket.bill: ", "action.invalid_definition", action.problems],
       ["app: app.a: ", "action.invalid_hook", ofHook.problems],
