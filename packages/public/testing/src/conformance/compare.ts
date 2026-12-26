@@ -130,3 +130,35 @@ export async function compareFile<Place extends Named>(
   }
   return { found, untested };
 }
+
+export type NotCompared = NonNullable<TestReport["testsNotCompared"]>;
+
+/** Why one test was not compared as a whole. Nothing if it was. */
+function missingIn(all: readonly (Written | undefined)[]): Omit<NotCompared[number], "tests"> | undefined {
+  const having = all.filter((one) => one !== undefined);
+  if (having.some(({ lacks }) => lacks === "mixed")) {
+    return { why: "two calls ran at the same moment, in it or earlier in its workspace" };
+  }
+  if (having.length === 1) {
+    return { why: "only one database has answers of it" };
+  }
+  if (having.some(({ lacks }) => lacks === "failed")) {
+    return { inPart: true, why: "it failed, so what it stored does not count" };
+  }
+  return having.length < all.length ? { inPart: true, why: "not every database has answers of it" } : undefined;
+}
+
+/** For each file, what every setup wrote down. With one setup nothing is compared, and nobody expects it. */
+export function notComparedIn(files: readonly ReadonlyMap<unknown, WrittenTests>[]): NotCompared {
+  const counts = new Map<string, NotCompared[number]>();
+  for (const setups of files.filter(({ size }) => size > 1)) {
+    const all = [...setups.values()];
+    for (const id of new Set(all.flatMap((tests) => [...tests.keys()]))) {
+      const missing = missingIn(all.map((tests) => tests.get(id)));
+      if (missing !== undefined) {
+        counts.set(missing.why, { ...missing, tests: (counts.get(missing.why)?.tests ?? 0) + 1 });
+      }
+    }
+  }
+  return [...counts.values()].sort((a, b) => Number(a.why > b.why) - Number(a.why < b.why));
+}

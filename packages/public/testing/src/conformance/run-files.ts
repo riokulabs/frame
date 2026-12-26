@@ -3,7 +3,7 @@ import { globSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { OutsideCall } from "../guard/guard.ts";
 import type { Difference, TestReport } from "../run-report/run-report.ts";
-import { type Compared, compareFile, type WrittenTests } from "./compare.ts";
+import { type Compared, compareFile, type NotCompared, notComparedIn, type WrittenTests } from "./compare.ts";
 import { comparedVariable } from "./record.ts";
 import { type FileRun, type Limits, type Lost, nameOf, runFile, type Setup } from "./run-file.ts";
 
@@ -15,6 +15,7 @@ export interface Place extends Setup {
 export interface AuthorTests {
   readonly found: readonly Difference[];
   readonly untested: TestReport["untested"];
+  readonly testsNotCompared: NotCompared;
   /** The most that one setup had. */
   readonly requests: number;
   /** How the names begin of databases that may be left there. */
@@ -150,7 +151,12 @@ const markOnly = /\.only\s*\(|\bonly\s*:\s*true\b|\bonly\b[^;]*\bfrom\s*["']node
 /** A test that failed stopped somewhere, so what it stored says nothing. */
 function writtenIn({ tests, written }: FileRun): WrittenTests {
   const failed = new Set(tests.filter(({ state }) => state === "failed").map(({ test }) => test));
-  return new Map([...written].map(([id, one]) => [id, failed.has(nameOf(id)) ? { ...one, stored: [] } : one]));
+  return new Map(
+    [...written].map(([id, one]) => [
+      id,
+      failed.has(nameOf(id)) && one.lacks === undefined ? { ...one, stored: [], lacks: "failed" } : one,
+    ]),
+  );
 }
 
 /** Setups at the same time, and in each one process after another (rule 26). */
@@ -161,6 +167,7 @@ export async function runAuthorTests(folder: string, places: readonly Place[], l
   const nothing = (why: string) => ({
     found: [],
     untested: [{ owner, name: "the author's tests", why }],
+    testsNotCompared: [],
     requests: 0,
     left,
   });
@@ -211,7 +218,10 @@ export async function runAuthorTests(folder: string, places: readonly Place[], l
       : [];
   });
   const untested = [...notRun, ...compared.flatMap((one) => one.untested)];
+  const testsNotCompared = notComparedIn([...written.values()]);
   const requests = Math.max(...calls);
   const isSilent = requests === 0 && found.length === 0 && untested.length === 0;
-  return isSilent ? nothing("none of them asks the app for anything") : { found, untested, requests, left };
+  return isSilent
+    ? nothing("none of them asks the app for anything")
+    : { found, untested, testsNotCompared, requests, left };
 }
