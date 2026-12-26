@@ -20,6 +20,8 @@ export interface WorkspaceWays<Asker> {
     by: { readonly id: string } | { readonly name: string } | "only",
   ) => Promise<{ readonly id: string } | undefined>;
   readonly memberOf: (user: string, workspaceId: string) => Promise<Asker | undefined>;
+  /** Called when somebody with a sign-in names no workspace that there is, or two that differ. */
+  readonly noneMeant?: () => void;
   readonly report: (entry: WorkspaceMismatch) => void;
 }
 
@@ -59,7 +61,7 @@ export function splitWorkspace(
 /** The same for each reason, so that nobody learns which workspaces there are. */
 const notFound = { ok: false, code: "workspace.not_found" } as const;
 
-type Ways = Omit<WorkspaceWays<unknown>, "memberOf" | "report">;
+type Ways = Omit<WorkspaceWays<unknown>, "memberOf" | "report" | "noneMeant">;
 
 /**
  * By the address, the host and the header. What does not name one is undefined. With one workspace, nothing names it. The
@@ -136,6 +138,7 @@ export function makeMeantWorkspace<Asker>(ways: WorkspaceWays<Asker>): FindMeant
     }
     const workspaceId = theOneIn(await idsNamedBy(request, ways));
     if (workspaceId === undefined) {
+      ways.noneMeant?.();
       return notFound;
     }
     const asker = await memberOf(who.user, workspaceId);

@@ -127,6 +127,8 @@ export function serve(
     signInCookies: [],
     whoAsks: whoAsks(byToken(open, entrance)),
     whyRefused,
+    // Whoever invents names waits with the strangers from then on.
+    noneMeant: () => heardOfCaller("not here"),
     // After a jump of the clock, nothing is decided or saved before the database has said what time it is.
     mayBegin: () => open?.clock.isRight !== false && beginInLine(counts, strangers),
     mayStream: beginStream,

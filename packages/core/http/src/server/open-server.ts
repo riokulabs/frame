@@ -75,7 +75,7 @@ export interface ServerSettings {
   readonly signUp?: boolean;
 }
 export interface ServerOptions<Asker>
-  extends Pick<WorkspaceWays<Asker>, "find" | "memberOf">,
+  extends Pick<WorkspaceWays<Asker>, "find" | "memberOf" | "noneMeant">,
     Pick<CallOptions<Asker>, "contextOf" | "signInCookies" | "addTo"> {
   readonly core: ServerSettings;
   readonly inDevelopment: boolean;
