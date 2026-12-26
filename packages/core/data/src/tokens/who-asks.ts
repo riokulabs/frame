@@ -11,11 +11,14 @@ export type TokenAnswer =
 
 /** The first check that fails is the answer. Nothing is kept for the next request, also not that a text was wrong. */
 export async function whoAsks(database: Database, keys: TokenKeys, text: string): Promise<TokenAnswer> {
+  if (!isInForm(text)) {
+    return { code: "auth.required" }; // It waits for nothing.
+  }
   await keys.ready();
   const secret = readSecret(text, keys.counting);
   if (secret === undefined) {
     // It can be a good one with a key that this server could not read yet. Its program could throw it away.
-    return { code: keys.isOld && isInForm(text) ? "system.busy" : "auth.required" };
+    return { code: keys.isOld ? "system.busy" : "auth.required" };
   }
   const { workspaceId } = secret;
   const found = await lookUp(database, workspaceId, secret.id);

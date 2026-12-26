@@ -84,6 +84,7 @@ export interface OpenWatch {
   readonly onSlowClock?: (tookMs: number) => void;
   readonly onManyConnections?: (found: ConnectionsFound) => void;
   readonly onDamagedKey?: (id: string) => void;
+  readonly onKeysFailure?: (code: string) => void;
 }
 
 /** To open the database, and to say that this release uses it. */
@@ -98,6 +99,7 @@ export function attemptsToOpen(
     onSlowClock = () => {},
     onManyConnections,
     onDamagedKey = () => {},
+    onKeysFailure = () => {},
   }: OpenWatch = {},
 ): Attempts {
   const processId = randomUUID();
@@ -123,7 +125,7 @@ export function attemptsToOpen(
         }
         tokenKeys ??= new TokenKeyRing((isFirst) => tokenKeysOf(database, isFirst), onDamagedKey);
         signs ??= startSigns(database, {
-          ...{ history, processId, onFailure: onSignFailure, clock, tokenKeys },
+          ...{ history, processId, onFailure: onSignFailure, onKeysFailure, clock, tokenKeys },
           ...(about && { about }),
           ...(onManyConnections && { onManyConnections }),
         });

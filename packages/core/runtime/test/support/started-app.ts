@@ -71,8 +71,13 @@ export function run(
   // Until it has ended, it may still use the database, which goes after it.
   atEnd(t, () => {
     child.kill();
+    // In production, a server goes on for 5 seconds after the first stop, so that nobody loses a request. A second one ends that.
+    const hurry = setTimeout(() => child.kill(), 100);
     const patience = setTimeout(() => child.kill("SIGKILL"), 5_000);
-    return ended.finally(() => clearTimeout(patience));
+    return ended.finally(() => {
+      clearTimeout(hurry);
+      clearTimeout(patience);
+    });
   });
   const said = async (text: string, where: "stdout" | "stderr" = "stdout") => {
     while (!output[where].includes(text)) {

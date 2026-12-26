@@ -7,7 +7,7 @@ import { helpLines } from "./help.ts";
 import { internalError } from "./internal-error.ts";
 import { nearestApp } from "./nearest.ts";
 import { type Command, type Read, readCall, wantsJson } from "./options.ts";
-import { agrees, askFor } from "./person.ts";
+import { agrees, askFor, isThere } from "./person.ts";
 import { program } from "./program.ts";
 
 type Answered = Promise<{ answer: CliAnswer; lines: readonly string[]; note?: string | undefined }>;
@@ -60,6 +60,7 @@ async function answerTo(args: readonly string[], known: readonly Command[]): Ans
     folder: app.folder,
     options: given,
     ...(read.word !== undefined && { word: read.word }),
+    isPersonThere: isThere(wantsJson(args, known)),
     agrees: (question) => agrees(question, wantsJson(args, known)),
   });
   const { result }: { result: Json } = answer;
