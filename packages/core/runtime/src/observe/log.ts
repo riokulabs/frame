@@ -76,7 +76,11 @@ export interface Log {
 /** The events of an app in development, for its window. */
 export interface WindowLog extends Log {
   /** For what no log may have. */
-  tell<Name extends keyof WindowValues>(event: Name, values: WindowValues[Name], about?: Omit<About, "values">): void;
+  tell<Name extends keyof WindowValues>(
+    event: Name,
+    values: Partial<WindowValues[Name]>,
+    about?: Omit<About, "values">,
+  ): void;
 }
 
 const mostWaiting = 8_000_000; // Bytes.
@@ -209,7 +213,7 @@ const isEnd = (error: Error): boolean => "code" in error && ["EPIPE", "ECONNRESE
 
 const number = /^[0-9a-f]{32}$/;
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const caller = /^(member|agent|token|service):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$|^system$/;
+const caller = /^(member|agent|token|service|user):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$|^(?:system|nobody)$/;
 
 const fitting = (text: string | undefined, form: RegExp) =>
   typeof text === "string" && form.test(text) ? text : undefined;

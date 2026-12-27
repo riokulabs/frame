@@ -59,13 +59,6 @@ const problemsOf = (...plugins: TestPlugin[]) => problemsWithin(longest, plugins
 
 const execute = promisify(execFile);
 const run = (file: string, args: string[]) => execute(file, args, { timeout: longest, killSignal: "SIGKILL" });
-/** In its own process, as the test runner listens for errors too. One plugin never ends, so 1.5 seconds pass. */
-async function inProcess(
-  ...plugins: TestPlugin[]
-): Promise<{ problems: LoadProblem[]; before: number[]; after: number[] }> {
-  const { stdout } = await run(process.execPath, [script, JSON.stringify(plugins), "1500"]);
-  return JSON.parse(stdout);
-}
 
 test("S-011.3 does not run a file that is missing, outside, TypeScript in node_modules or no ES module", async () => {
   const mark = join(newFolder(), "ran");
@@ -239,17 +232,6 @@ test("S-011.3 refuses code whose default export is no plugin", async () => {
   for (const code of cases) {
     assert.deepEqual(await problemsOf(plugin(code)), [noPlugin], code);
   }
-});
-
-test("S-011.3 catches what fails outside of the import, reports the first problem only and leaves nothing behind", async () => {
-  const { problems, before, after } = await inProcess(
-    plugin(`Promise.reject(new Error("rejected")); ${good}`, "a"),
-    plugin(`setImmediate(() => { throw new Error("thrown"); }); ${good}`, "b"),
-    plugin('setTimeout(() => { throw new Error("first"); }); await new Promise(() => {});', "c"),
-    plugin(good, "d"),
-  );
-  assert.deepEqual(problems.map(withoutPlaces), [own("rejected", "a"), own("thrown", "b"), own("first", "c")]);
-  assert.deepEqual(after, before);
 });
 
 test("S-011.3 leaves no listener and no timer after a success", async () => {

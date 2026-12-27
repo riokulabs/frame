@@ -330,6 +330,7 @@ function reporterFor({ report }: OpenOptions): ServerReporter {
     lookFailed: (error) => report({ action: "The look for changes", error }),
     ...{
       refused() {},
+      endedRequest() {},
       requestsBrokenOff() {},
       runsOn() {},
       mail() {},

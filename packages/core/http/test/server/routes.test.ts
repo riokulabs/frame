@@ -26,6 +26,7 @@ async function withRoutes(
       return { allowed: methods };
     }
     return {
+      name: `${method} /${first}`,
       isOpen: first !== "list",
       asksWho: first === "welcome",
       begin: () => ({

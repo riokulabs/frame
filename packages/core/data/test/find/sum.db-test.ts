@@ -11,7 +11,7 @@ import { giveOut } from "../../src/give-out/give-out.ts";
 import { restore } from "../../src/restore/restore.ts";
 import { historyOf } from "../../src/run/history-of.ts";
 import { savesOf } from "../../src/save/save.ts";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import {
   accessFor,
   acme,
@@ -26,6 +26,8 @@ import {
   model,
   readsOf,
 } from "./support/desk.ts";
+
+const once = onceOf(test);
 
 const field = (name: string) => ({ ...app(`fld_${name}`), name });
 const sales = collection("sale", [
@@ -207,7 +209,7 @@ test(`${engine}: 500 values by chance, and 1,000 times the largest and the small
   }
 });
 
-test(`${engine}: (S) a record counts once, however many ways lead to it`, async (t) => {
+once(`${engine}: (S) a record counts once, however many ways lead to it`, async (t) => {
   const { saveIn, read, as } = await shop(t);
   // Two lines of the first sale, one of the second, and none of the others.
   const line = (sale: number, hours: number) => ({ text: "a", sale_id: idOf(sale), hours, currency: "EUR" });
@@ -241,7 +243,7 @@ test(`${engine}: (S) a record counts once, however many ways lead to it`, async 
   }
 });
 
-test(`${engine}: money gives one amount for each currency, or the one that was named`, async (t) => {
+once(`${engine}: money gives one amount for each currency, or the one that was named`, async (t) => {
   const { sum } = (await shop(t)).as("everything");
   const [euros, dollars] = [
     { amount: "15.0000", currency: "EUR" },
@@ -255,7 +257,7 @@ test(`${engine}: money gives one amount for each currency, or the one that was n
   await assert.rejects(sum("fee", all(), { currency: "eur" }), { code: "input.invalid" });
 });
 
-test(`${engine}: (S) what is hidden is in no sum, and nobody gets one that would tell of it`, async (t) => {
+once(`${engine}: (S) what is hidden is in no sum, and nobody gets one that would tell of it`, async (t) => {
   const { as } = await shop(t);
   const red = as("red");
   assert.deepEqual([await red.sum("pieces"), await red.sum("price")], ["2", "0.30"]);
@@ -284,7 +286,7 @@ test(`${engine}: (S) what is hidden is in no sum, and nobody gets one that would
   await assert.rejects(as("nothing").sum("pieces"), refused("access.denied"));
 });
 
-test(`${engine}: (S) each company gets its own sum, and an action also what it has just saved`, async (t) => {
+once(`${engine}: (S) each company gets its own sum, and an action also what it has just saved`, async (t) => {
   const { database, options, save, saveIn, as } = await shop(t);
   await saveIn(birch, rowsOf([...saved, { pieces: 100, fee: ["1", "CHF"] }]), "sale");
   assert.deepEqual([await as("everything").sum("pieces"), await as("everything", birch).sum("pieces")], ["7", "107"]);

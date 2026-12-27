@@ -14,7 +14,9 @@ import { type CommitHead, collectionIn } from "../../src/save/save.ts";
 import { sightings } from "../../src/save/versions.ts";
 import { changingDesk, later, refusedWith, ticket } from "../save/support/changing.ts";
 import { access, acme, ana, anaId, begun, birch, catalog, idOf, member, model, now } from "../save/support/desk.ts";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
+
+const once = onceOf(test);
 
 const other = idOf(2);
 interface What {
@@ -97,7 +99,7 @@ test(`${engine}: rule 16: a value of each type stands in the trash as a reader g
   assert.deepEqual(Object.fromEntries(kept.map(([name, value]) => [name.replace("app.fld_", ""), value])), values);
 });
 
-test(`${engine}: (S) S-027.2: a column of a newer release goes along, and no error shows its value`, async (t) => {
+once(`${engine}: (S) S-027.2: a column of a newer release goes along, and no error shows its value`, async (t) => {
   const { removes, set, rowsOf } = await deletingDesk(t, {}, withExtra);
   await set({ extra: "s3cret", status: "st_shut" });
   const error = await removes().catch((thrown: unknown) => thrown);
@@ -110,7 +112,7 @@ test(`${engine}: (S) S-027.2: a column of a newer release goes along, and no err
   assert.ok(!JSON.stringify(row?.values).includes("s3cret"));
 });
 
-test(`${engine}: rule 4: a relation that nobody here knows holds it back, and there is no second try`, async (t) => {
+once(`${engine}: rule 4: a relation that nobody here knows holds it back, and there is no second try`, async (t) => {
   const pointing: Field = {
     ...{ owner: "app", id: "fld_about", name: "about", type: "relation", target: { owner: "app", id: "col_ticket" } },
     ...{ global: false, onDelete: "cascade", ...loose },
@@ -124,7 +126,7 @@ test(`${engine}: rule 4: a relation that nobody here knows holds it back, and th
   assert.equal(tries(), 1);
 });
 
-test(`${engine}: (S) rule 9: the right to delete it, its condition and its restriction`, async (t) => {
+once(`${engine}: (S) rule 9: the right to delete it, its condition and its restriction`, async (t) => {
   const { set, refuses, removes } = await deletingDesk(t);
   await refuses({ role: "reader" }, denied);
   await refuses({ role: "deleter-of-support" }, denied);
@@ -137,7 +139,7 @@ test(`${engine}: (S) rule 9: the right to delete it, its condition and its restr
   assert.equal(await removes({ role: "deleter-of-support" }), 2);
 });
 
-test(`${engine}: (S) one that is hidden, deleted, of another workspace or nobody's: the same answer`, async (t) => {
+once(`${engine}: (S) one that is hidden, deleted, of another workspace or nobody's: the same answer`, async (t) => {
   const { database, tables, add, set, removes, everything } = await deletingDesk(t);
   const [theirs, gone] = [idOf(9), idOf(5)];
   await database.transaction(birch, (session) => begun(session, tables).create({ id: theirs, title: "theirs" }));

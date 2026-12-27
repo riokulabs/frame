@@ -114,7 +114,9 @@ export function findRouteIn(
     if (found === undefined || "allowed" in found) {
       return found;
     }
+    const nameInLog = loggedRoute(found.route, app.app);
     return {
+      name: nameInLog,
       isOpen: found.route.isOpen,
       asksWho: found.route.asksWho,
       begin: () =>
@@ -130,7 +132,7 @@ export function findRouteIn(
           keepingIgnored,
           ruleInLog: (rule) => loggedRoute(rule, app.app),
           counts,
-          nameInLog: loggedRoute(found.route, app.app),
+          nameInLog,
           nameForCaller: shownRoute(found.route, app.app),
           key: keys.get(found.route),
           records: recordsFor?.(),

@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { tablesOf } from "@unpublished/database";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import { acme, birch, desk, idOf, member, model, numbersOf, reads, readsOf } from "./support/desk.ts";
+
+const once = onceOf(test);
 
 const isLike = (value: string) => ({ field: "title", op: "ieq", value });
 /** Beside `icontains`, something has to narrow the list (RFC 27 rule 41). */
@@ -31,14 +33,17 @@ test(`${engine}: S-022: (S) a search finds "M\u00fcller" for "muller", but none 
   }
 });
 
-test(`${engine}: RFC 27 rule 13: (S) a field that is hidden on some records is refused, as it is for eq`, async (t) => {
+once(`${engine}: RFC 27 rule 13: (S) a field that is hidden on some records is refused, as it is for eq`, async (t) => {
   const { find } = await desk(t, {
     tom: [reads(["title"], "red"), reads(["team"]), readsOf("customer", ["name"])],
   });
   for (const op of ["eq", "ieq", "icontains", "istartsWith"]) {
     for (const one of [{ field: "title", op, value: "a" }, { not: { field: "title", op, value: "a" } }]) {
       const where = { and: [among(1), one] };
-      await assert.rejects(find([member("tom")], { where }), { code: "access.field_not_readable", fields: ["title"] });
+      await assert.rejects(find([member("tom")], { where }), {
+        code: "access.field_not_readable",
+        fields: ["title"],
+      });
     }
   }
 });
@@ -80,7 +85,7 @@ test(`${engine}: RFC 50: (S) "mul" finds the members M\u00fcller and Mulder, and
   assert.deepEqual(await ask("agent", isKeptBySuch, birch), [14]);
 });
 
-test(`${engine}: RFC 50: (S) a search does not tell the name of a member that is hidden`, async (t) => {
+once(`${engine}: RFC 50: (S) a search does not tell the name of a member that is hidden`, async (t) => {
   const isFirst = (record: { id?: { eq(value: string): unknown } }) => record.id?.eq(idOf(1));
   const customers = readsOf("customer", ["keeper"]);
   const ask = await withMembers(t, {
