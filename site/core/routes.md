@@ -406,3 +406,4 @@ Each error is JSON of the type `application/problem+json`, with `title`, `status
 ## Related
 
 - [Jobs](./jobs.md): work that goes on after the answer
+- Reference: [`fw-dev routes`](../reference/cli/routes.md) · [Settings](../reference/settings.md) · [Log events](../reference/log-events.md)

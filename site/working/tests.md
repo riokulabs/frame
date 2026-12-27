@@ -169,3 +169,4 @@ The database has to be there and empty, and the account may make others beside i
 ## Related
 
 - [Jobs](../core/jobs.md#testing) · [Several companies](../data/companies.md#test-it) · [Developing](./developing.md)
+- Reference: [`fw-dev env`](../reference/cli/env.md) · [`fw-dev check`](../reference/cli/check.md)

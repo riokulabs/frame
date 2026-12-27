@@ -118,3 +118,4 @@ assert.deepEqual(app.logged, [{ level: "info", text: "payment begins", values: {
 ## Related
 
 - [Routes](../core/routes.md#errors): the codes · [Jobs](../core/jobs.md#failed-jobs): what failed · [Is it running?](./health.md)
+- Reference: [Log events](../reference/log-events.md)

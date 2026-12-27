@@ -184,3 +184,4 @@ The name is a collection, a dot and a verb: `"invoice.extend"`.
 - [Hooks](./hooks.md): code that runs before an action
 - [Services](./services.md): code without a name for roles and the history
 - [Routes](./routes.md#changing-data): a change with an address of its own
+- Reference: [Log events](../reference/log-events.md)
