@@ -18,6 +18,7 @@ import {
   sayStart,
   type WindowLog,
 } from "../observe/observe.ts";
+import type { AppReport } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { loggedRoute } from "./logged-route.ts";
 import { releaseOf } from "./release.ts";
@@ -50,6 +51,8 @@ export interface FailedCode {
   readonly rule?: string;
   /** Something that the app makes once, by its name. It stands in the text alone. */
   readonly singleton?: string;
+  /** What became of the action, if `actions` has decided it. */
+  readonly event?: AppReport["code"];
 }
 
 /** `actions`: in how many of these requests each action was begun that may have saved something. */
@@ -149,9 +152,10 @@ function failureInWords(names: FailedCode, error: ShownError, known?: KnownCause
   return inWords(problem) + (known === undefined ? saidInWords(error) : ""); // What is known says it better.
 }
 
-function failureEntry(names: FailedCode, error: ShownError, { job, field }: Partial<KnownCause> = {}) {
+function failureEntry({ event, ...names }: FailedCode, error: ShownError, { job, field }: Partial<KnownCause> = {}) {
   const about = { ...names, ...(job !== undefined && { job }), ...(field !== undefined && { field }), error };
-  return [names.action === undefined ? "system.unexpected" : "action.failed", about] as const;
+  const name = event ?? (names.action === undefined ? "system.unexpected" : "action.failed");
+  return [name, { level: name === "action.hook_skipped" ? "warn" : "error" }, about] as const;
 }
 
 /** Such as "route GET /projects of the app", for a sentence. */
@@ -524,7 +528,7 @@ export class TerminalReporter implements Reporter {
     if (this.#log === undefined) {
       this.#errors.write(failureInWords(code, error, known));
     } else {
-      this.#log.add(...failureEntry(code, error, known));
+      this.#log.addStated(...failureEntry(code, error, known));
     }
   }
 
@@ -838,7 +842,7 @@ export class ProgramReporter implements Reporter {
       this.#errors.write(failureInWords(code, error, known));
     }
     if (this.#hasTarget) {
-      this.#log.add(...failureEntry(code, error, known));
+      this.#log.addStated(...failureEntry(code, error, known));
     }
   }
 

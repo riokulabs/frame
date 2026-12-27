@@ -258,7 +258,8 @@ test("reads a file once for an error with its causes", (t) => {
 });
 
 test("(S) what an error says is for the developer alone, without a secret, and never a part of the entry", () => {
-  const thrown = errorAt([], `cannot reach ${word}`, { cause: errorAt([], "the key is k3y") });
+  const broken = errorAt([], "a line break hides nothing: k3\n y");
+  const thrown = errorAt([], `cannot reach ${word}`, { cause: errorAt([], "the key is k3y", { cause: broken }) });
   const inMode = (mode: "development" | "production") =>
     errorShower({
       folder: app,
@@ -269,7 +270,7 @@ test("(S) what an error says is for the developer alone, without a secret, and n
   const shown = inMode("development");
   assert.equal(
     saidInWords(shown),
-    `  The error says: cannot reach ${word}\n  Its cause says: The text of the error is left out, because it contains a secret.\n`,
+    `  The error says: cannot reach ${word}\n${"  Its cause says: The text of the error is left out, because it contains a secret.\n".repeat(2)}`,
   );
   assert.equal(JSON.stringify(shown).includes(word), false);
   assert.equal(saidInWords(inMode("production")), "");
