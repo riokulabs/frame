@@ -79,7 +79,7 @@ There, whoever forgets `orgId` shows the repairs of other companies, and a role 
 ### Asking for a right
 
 23. `can(right, field)` takes a right to read a collection, such as `line.read`. It says whether the caller has this right and can read the field on every record that they may read. That is what a sum and a condition need. Any other right with a field throws a `TypeError`.
-24. `can(right)` says whether the caller has the right without a condition and without a restriction. If it depends on the record, the answer is no. It says nothing about single fields of a change: a grant can leave some out, and then changing one of them is refused.
+24. `can(right)` says whether the caller has the right without a condition and without a restriction. If it depends on the record, the answer is no. It says nothing about single fields: a change of a field that the grant leaves out is refused all the same (`access.field_denied`). The same holds for a right to read, for which rule 23 asks about a field.
 25. It asks with the rights that `data` has in the same place, anew at each call. So a token that only reads and the chain of an agent count, and in the route of a plugin also the plugin's own role.
 26. Where `data` has the rights of a role alone, `can` throws a `TypeError`: in code with `runsAs`, and in the hooks and jobs of a plugin. "Yes" would be about the role there, and not about the person. The type of such code does not have it. A hook, a service, a `load` and the job of a plugin have it in their type, because nothing there says whose rights they get.
 27. If nobody is signed in, the answer is no.

@@ -133,7 +133,7 @@ export const overview = route("GET /overview", {
 | `await can("invoice.read", "email")` | Whether they can read this field on every invoice that they see |
 | `await can("invoice.settle")`        | Whether they have this right without a condition                |
 
-If it depends on the record, the answer is no. It is also no if nobody is signed in, and for each change if they came with a token that only reads. It says nothing about single fields of a change. A right or a field that does not exist throws a `TypeError`.
+If it depends on the record, the answer is no. It is also no if nobody is signed in, and for each change if they came with a token that only reads. Without a field, it says nothing about single fields: changing one that the role leaves out is refused all the same. A right or a field that does not exist throws a `TypeError`.
 
 **`can` needs `await`.** If you forget it at `can` itself, the request fails. If you wrap `can` in an `async` function of your own, nobody can tell: `if (!mayPrice())` is always false. Call `can` where you decide, or switch on the rule of your linter that finds promises in conditions (`no-misused-promises` of typescript-eslint).
 
