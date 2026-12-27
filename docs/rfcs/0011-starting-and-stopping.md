@@ -122,7 +122,7 @@ Rules 26 to 30 hold for an app that never ran, also while it stops after a faile
 
 ### What it shows once the app ran
 
-41. From the moment of rule 13 on, a report shows nothing that an error says: not its message or name, no other property, and not a thrown value that is no error. The same holds for each of its causes. In place of rules 26 to 28 it says "The text of the error is left out, because the app was running." It has the `code` of the error and of up to 3 causes only if that is one of the framework's own, and their places by rule 42.
+41. From the moment of rule 13 on, a report shows nothing that an error says: not its message or name, no other property, and not a thrown value that is no error. The same holds for each of its causes. In place of rules 26 to 28 it says "The text of the error is left out, because the app was running." It has the `code` of the error and of up to 3 causes only if that is one of the framework's own, and their places by rule 42. For a wrong question of the code, it has the fields of RFC 30 rule 11.
 42. The place is shown only if it is a file below the real folder of the app or of an enabled plugin, and that file has this line and this column. What is written is the path of the file that was found and the two numbers, never the text of the line: Node.js drops what stands behind a `?` or `#` in an address, and that can come from a customer. A text of a customer can also look like a whole place. If one of these is not so, or cannot be found out, the report says "The place is not known."
 43. What the framework itself knows stays: its own code, the plugin, a limit that has passed, how many more errors there were.
 

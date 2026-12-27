@@ -654,6 +654,7 @@ export const pages = route("GET /invoice-pages", {
 - **A route that deletes the record in its own address cannot answer twice.** Whoever sends the same request again with the same repeat key hears `request.replay_unavailable`. Nothing is deleted a second time.
 - **In a route with `writes`, a loop can change 500 records at most.** With more, the answer is `data.too_many_records`, and nothing is saved.
 - **A loop that adds to its own list does not end by itself.** Give it an end, such as a condition that `createdAt` is before `now`.
+- **Check what you hand on from the caller.** A wrong question is a mistake in your code, also if the wrong part came from outside: a field that does not exist, or a `limit` above 200. The caller gets 500 and a number, because they cannot correct your question. The log has the same number, the field and the line. So write `query: { limit: integer({ min: 1, max: 200 }) }` before you pass `limit` on. Then the caller hears what is wrong before your code runs.
 - **`next` stands in a page as long as there is `more`.** Whoever asked sends it back as `after`, with the same question. It is encrypted, and good for nobody else: anything else gets `data.page_mark_invalid`. It can be longer than a `string` may be, so `after` is a `text`.
 
 ## Clean up
