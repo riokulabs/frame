@@ -11,10 +11,10 @@ const choose = (plugin: string) => ({ "core.auth": plugin });
 function resolved(manifests: Record<string, object>, providers?: AppPlugins["providers"]) {
   const read = Object.entries(manifests).map(([name, content]): [string, ManifestRead] => [
     name,
-    { ok: true, content: { format: 1, ...content }, folder: `/app/node_modules/${name}` },
+    { ok: true, content: { format: 1, framework: "~0.0.0", ...content }, folder: `/app/node_modules/${name}` },
   ]);
   const app = { plugins: Object.keys(manifests), ...(providers === undefined ? {} : { providers }) };
-  return resolve(app, new Map(read));
+  return resolve(app, new Map(read), "0.0.0");
 }
 /** Each problem as its code, its text, its places and its fix. */
 function problemsOf(...given: Parameters<typeof resolved>) {

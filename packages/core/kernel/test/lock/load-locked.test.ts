@@ -184,7 +184,7 @@ test("S-013.1 a manifest with odd names and numbers is locked, and then no diffe
   const more = `{ "10": 1e400, "9": -1e400, "__proto__": [], "deep": ${deep} }`;
   const odd: Installed = [
     '{ "type": "module" }',
-    `{ "more": ${more}, "module": "./index.js", "key": "odd", "format": 1 }`,
+    `{ "more": ${more}, "module": "./index.js", "key": "odd", "format": 1, "framework": "~0.0.0" }`,
   ];
   const app = appWith({ odd });
   await lockApp(app);

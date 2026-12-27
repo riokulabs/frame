@@ -41,7 +41,13 @@ export default definePlugin({
 ```
 
 ```json title="plugins/hello/plugin.manifest.json"
-{ "format": 1, "key": "hello", "module": "./index.ts", "provides": { "text.greeting": "1.0.0" } }
+{
+  "format": 1,
+  "framework": "~0.0.0",
+  "key": "hello",
+  "module": "./index.ts",
+  "provides": { "text.greeting": "1.0.0" }
+}
 ```
 
 ```json title="plugins/hello/package.json"
@@ -66,7 +72,13 @@ export default definePlugin({
 ```
 
 ```json title="plugins/welcome/plugin.manifest.json"
-{ "format": 1, "key": "welcome", "module": "./index.ts", "requires": { "text.greeting": "^1.0" } }
+{
+  "format": 1,
+  "framework": "~0.0.0",
+  "key": "welcome",
+  "module": "./index.ts",
+  "requires": { "text.greeting": "^1.0" }
+}
 ```
 
 ```json title="plugins/welcome/package.json"

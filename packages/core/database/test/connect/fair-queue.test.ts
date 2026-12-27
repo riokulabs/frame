@@ -160,6 +160,27 @@ test("a job waits behind the requests of its company, but while one waits, every
   assert.deepEqual(turns.slice(0, 4), ["acme further", "acme further", "acme further", "acme"]);
 });
 
+test("S-056.1 (S) an import by jobs takes every tenth turn from the people of its company, and never half of the connections", () => {
+  for (const jobsChange of [true, false]) {
+    const { queue } = made(10);
+    for (let one = 0; one < 200; one += 1) {
+      queue.add(`request ${one}`, { queue: "acme", isChange: !jobsChange });
+      queue.add(`job ${one}`, { queue: "acme", isJob: true, isChange: jobsChange });
+    }
+    const held: boolean[] = [];
+    let jobs = 0;
+    for (let turn = 0; turn < 100; turn += 1) {
+      const isJob = queue.next()?.startsWith("job") === true;
+      jobs += isJob ? 1 : 0;
+      held.push(isJob);
+      if (held.length === 10) {
+        queue.release({ queue: "acme", isChange: held.shift() === jobsChange });
+      }
+    }
+    assert.equal(jobs, 10, `jobs that ${jobsChange ? "change" : "read"}`);
+  }
+});
+
 test("where no request waits, a job has the next turn, and between companies it counts like a request", () => {
   const { queue, add, addJobs, handOut } = made(10);
   addJobs("acme", 3);

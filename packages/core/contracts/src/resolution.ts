@@ -6,6 +6,7 @@ export interface Resolution {
 }
 export type ResolveCode =
   | "plugin.not_installed"
+  | "plugin.wrong_framework"
   | "plugin.invalid_manifest"
   | "plugin.invalid_choice"
   | "plugin.missing_capability"

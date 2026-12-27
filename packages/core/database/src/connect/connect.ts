@@ -17,6 +17,7 @@ import { type AppPool, appPoolOver, type PoolWithSpare } from "./app-pool.ts";
 import type { Place } from "./fair-queue.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { type Names, namesFor, namesOnLine } from "./names.ts";
+import { timeOfNow } from "./place.ts";
 import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
 import { certificateCode, codeAlone, isMissing } from "./reason.ts";
@@ -33,8 +34,10 @@ export {
   refuseNow,
   roomForTexts,
   standIn,
+  timeOfNow,
   withPlace,
 } from "./place.ts";
+export { type Spent, SpentTime } from "./spent-time.ts";
 
 export type Engine = "postgres" | "mariadb";
 
@@ -206,9 +209,13 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
   };
   const running = new Set<Promise<Answer>>();
   const query: Connection["query"] = (text, values, isKept) => {
+    const hasAnswered = timeOfNow()?.begin("database");
     const answer = send(text, values, isKept);
     running.add(answer);
-    const end = () => running.delete(answer);
+    const end = () => {
+      hasAnswered?.();
+      running.delete(answer);
+    };
     answer.then(end, end);
     return answer;
   };

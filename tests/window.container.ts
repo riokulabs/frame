@@ -24,7 +24,10 @@ async function appWith({ before = "", start = "", stop = "" }): Promise<string> 
   mkdirSync(own, { recursive: true });
   writeFileSync(join(folder, "app.config.json"), '{ "app": "helpdesk", "plugins": ["survey"] }');
   writeFileSync(join(own, "package.json"), '{ "type": "module" }');
-  writeFileSync(join(own, "plugin.manifest.json"), '{ "format": 1, "key": "survey", "module": "./index.js" }');
+  writeFileSync(
+    join(own, "plugin.manifest.json"),
+    '{ "format": 1, "framework": "~0.0.0", "key": "survey", "module": "./index.js" }',
+  );
   writeFileSync(
     join(own, "index.js"),
     `import { writeFileSync } from "node:fs";

@@ -78,7 +78,7 @@ const files = {
       } });`,
   "node_modules/desk/package.json": { type: "module" },
   "node_modules/desk/plugin.manifest.json": {
-    ...{ format: 1, key: "desk", module: "./index.js", schema: ["desk.note"] },
+    ...{ format: 1, framework: "~0.0.0", key: "desk", module: "./index.js", schema: ["desk.note"] },
     runsAs: { role: "desk.system", grants: ["tent.read"] },
     routes: [{ name: "POST /desk/bookings", action: "desk.note.quick", writes: ["booking"] }],
   },

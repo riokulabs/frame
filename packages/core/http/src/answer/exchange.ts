@@ -1,7 +1,9 @@
 // One request and its answer, however they come: over a connection of our server, or as a Request of a program.
+
 import type { Socket } from "node:net";
 import type { BodySource, RawRequest } from "../request/request.ts";
 import type { CheckedAnswer } from "./edge-answer.ts";
+import type { Hearing } from "./hearing.ts";
 
 /** A header with more than one value stands as often as that, such as `set-cookie`. */
 export interface Answer extends Omit<CheckedAnswer, "route" | "headers"> {
@@ -37,8 +39,7 @@ export interface Exchange extends RawRequest {
    * answer can still be sent. After it, `cut` shows the other side that something is missing.
    */
   send(answer: Answer): Promise<void>;
-  /** Hears how many bytes an answer has that is sent as a whole, right before that. */
-  onWhole(listener: (bytes: number) => void): void;
+  readonly hearing: Hearing;
   /** Ends the work behind it. An answer can still be given. */
   abort(): void;
   cut(): void;

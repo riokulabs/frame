@@ -11,6 +11,7 @@ This one is a board: people put up a notice, and it goes down by itself after it
 ```json title="plugins/board/plugin.manifest.json"
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "board",
   "module": "./index.ts",
   "schema": ["board.notice"],
@@ -103,6 +104,7 @@ For a route, the manifest repeats what matters for the rights: `from`, `who`, `r
 | Name                   | Needed | What it is                                                                  |
 | ---------------------- | ------ | --------------------------------------------------------------------------- |
 | `format`               | yes    | `1`                                                                         |
+| `framework`            | yes    | For which framework, such as `"~0.0.0"` or `"^1.2.0"`                       |
 | `key`                  | yes    | See [above](#the-key)                                                       |
 | `module`               | yes    | The file with the code, such as `"./index.ts"`                              |
 | `schema`               |        | The names of its collections. Their files are in `schema/`                  |
@@ -147,7 +149,13 @@ A plugin can add fields to a collection of the app. The file names the collectio
 ```
 
 ```json title="plugins/labels/plugin.manifest.json"
-{ "format": 1, "key": "labels", "module": "./index.ts", "extends": { "invoice": ["color"] } }
+{
+  "format": 1,
+  "framework": "~0.0.0",
+  "key": "labels",
+  "module": "./index.ts",
+  "extends": { "invoice": ["color"] }
+}
 ```
 
 ```json title="plugins/labels/package.json"
@@ -190,6 +198,7 @@ export default definePlugin({
 | `code`                      | When                                                                |
 | --------------------------- | ------------------------------------------------------------------- |
 | `plugin.invalid_manifest`   | Something in the manifest is wrong. The message has the place       |
+| `plugin.wrong_framework`    | The plugin is made for another version of the framework             |
 | `plugin.manifest_mismatch`  | The code and the manifest differ                                    |
 | `plugin.duplicate_key`      | Two plugins of an app have one key                                  |
 | `plugin.load_failed`        | The file with the code cannot be loaded, or has no `export default` |

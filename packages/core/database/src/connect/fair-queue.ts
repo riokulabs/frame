@@ -169,13 +169,16 @@ export function fairQueue<Waiter>(max: number, now: () => number = () => perform
   /** Whether one connection more would give this kind more than half of what the queue then has, rounded up. */
   const hasHalf = ({ holds, changes }: Queue<Waiter>, kind: WorkKind) =>
     (kind === "change" ? changes : holds - changes) + 1 > Math.ceil((holds + 1) / 2);
-  /** Who comes next. If their kind has its half already, it is the first of the other kind, if one waits. */
+  /**
+   * Who comes next. If their kind has its half already, it is the first of the other kind, if one waits. A job counts for that only
+   * when it is the turn of a job: otherwise the people of a company would wait behind its own import.
+   */
   const nextIn = (queue: Queue<Waiter>) => {
     const list = listOfNext(queue);
     const kind = list.firstKind() ?? "read";
     if (hasHalf(queue, kind)) {
       const other = otherKind[kind];
-      const instead = [list, queue.further, queue.others, queue.jobs].find((one) => one.sizeOf(other) > 0);
+      const instead = [list, queue.further, queue.others].find((one) => one.sizeOf(other) > 0);
       if (instead !== undefined) {
         return { list: instead, kind: other };
       }

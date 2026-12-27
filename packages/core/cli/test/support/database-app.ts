@@ -32,7 +32,7 @@ export const files = {
   "package.json": { version: "2027.1.3" },
   "app.config.json": { app: "helpdesk", plugins: ["survey"] },
   "node_modules/survey/package.json": { type: "module" },
-  "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
+  "node_modules/survey/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "survey", module: "./index.js" },
   "schema/customer.json": {
     ...{ format: 1, id: "col_customer", name: "customer", plural: "customers", scope: "workspace" },
     fields: [{ id: "fld_name", name: "name", type: "string", personal: true }],

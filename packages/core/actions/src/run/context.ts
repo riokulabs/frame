@@ -45,6 +45,8 @@ export interface Around {
   readonly emit: ActionContext["emit"];
   /** Hears of a use of `ctx` after its end. Nobody may be waiting for that call. */
   readonly late: (error: Error) => void;
+  /** Called for each question to `data`, and for each change of it. */
+  readonly asks: (() => void) | undefined;
 }
 
 /** An action that the code called did not work. */
@@ -73,9 +75,12 @@ export interface Context {
   end(): { readonly first: ContextError | undefined; readonly running: readonly string[] };
 }
 
+/** It asks `data` nothing itself. What the other action asks counts there. */
+const actionCall = "ctx.run";
+
 export function contextFor(around: Around): Context {
-  const { action, data, collections, services, settings, now, newId, run, later, emit, late } = around;
-  const watch = watching(action.name, late, (error) => firstOf(error, action));
+  const { action, data, collections, services, settings, now, newId, run, later, emit, late, asks } = around;
+  const watch = watching(action.name, { late, asks }, (error) => firstOf(error, action));
   const open = <T>(value: () => T): T => watch.now(value);
   const collectionFor = (name: string): Collection => {
     const own = () => collectionIn(data, collections, name);
@@ -97,7 +102,7 @@ export function contextFor(around: Around): Context {
     log: services.log,
     use: (asked: unknown) => open(() => usedBy(asked, useService)),
     run: (name, input) =>
-      watch.call("ctx.run", async () => {
+      watch.call(actionCall, async () => {
         needs(action, "calls", [name]);
         return run(name, input);
       }),
@@ -124,7 +129,7 @@ export function contextFor(around: Around): Context {
   return { ctx: Object.freeze(ctx), collectionOf: collectionFor, end: watch.end };
 }
 
-export interface AroundHook extends Pick<Around, "collections" | "services" | "settings" | "now" | "late"> {
+export interface AroundHook extends Pick<Around, "collections" | "services" | "settings" | "now" | "late" | "asks"> {
   readonly id: string;
   readonly rounds: Rounds;
   readonly read: ReadAccess;
@@ -134,8 +139,10 @@ export interface AroundHook extends Pick<Around, "collections" | "services" | "s
  * The `ctx` of a before hook (RFC 23 rule 20). `end` gives only an error of the database: any other counts if the hook
  * throws it (rule 29).
  */
-export function readingContextFor({ id, rounds, read, collections, services, settings, now, late }: AroundHook) {
-  const watch = watching(id, late, (error) => (failureOfDatabase(error) === undefined ? undefined : { error }));
+export function readingContextFor({ id, rounds, read, collections, services, settings, now, late, asks }: AroundHook) {
+  const watch = watching(id, { late, asks }, (error) =>
+    failureOfDatabase(error) === undefined ? undefined : { error },
+  );
   const refuse = (what: string): never => {
     throw new TypeError(`${id} is a before hook, which only reads. It cannot use ${what}.`);
   };
@@ -167,7 +174,7 @@ export function readingContextFor({ id, rounds, read, collections, services, set
     data: records,
     log: services.log,
     use: (asked: unknown) => watch.now(() => usedBy(asked, useService)),
-    run: () => watch.call("ctx.run", async () => refuse("ctx.run")),
+    run: () => watch.call(actionCall, async () => refuse("ctx.run")),
     emit: () =>
       watch.now(
         () => refuse("ctx.emit"),
@@ -209,7 +216,7 @@ interface Watch<First = ContextError> {
 /** `name` is that of the action or the hook. `end` gives the first error for which `note` gives something. */
 function watching<First>(
   name: string,
-  late: Around["late"],
+  { late, asks }: Pick<Around, "late" | "asks">,
   note: (error: unknown) => First | undefined,
 ): Watch<First> {
   const running = new Map<symbol, string>();
@@ -249,6 +256,9 @@ function watching<First>(
       if (hasEnded) {
         reportLate();
         return never();
+      }
+      if (called !== actionCall) {
+        asks?.();
       }
       const answer = begin(called, work);
       // Whoever waits still gets the error. Without this, a forgotten `await` would be reported twice.

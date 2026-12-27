@@ -12,7 +12,7 @@ const appOf = (files: Readonly<Record<string, unknown>>) =>
     "app.config.json": { app: "helpdesk", plugins: ["survey"] },
     "package.json": { type: "module" },
     "node_modules/survey/package.json": { type: "module" },
-    "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
+    "node_modules/survey/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "survey", module: "./index.js" },
     "node_modules/survey/index.js":
       'export default { key: "survey", start() { console.log("started"); throw new Error("enough"); } };',
     ...files,
@@ -58,7 +58,7 @@ test("S-057.4 no message of the start shows a secret that stands in a hook", asy
       settings: { survey: { password: "env:SURVEY_PASSWORD" } },
     },
     "node_modules/survey/plugin.manifest.json": {
-      ...{ format: 1, key: "survey", module: "./index.js" },
+      ...{ format: 1, framework: "~0.0.0", key: "survey", module: "./index.js" },
       settings: { type: "object", properties: { password: { type: "string", secret: true } } },
     },
     "hooks/guard.ts": `export default { kind: "hook", id: "${id}", on: "${on}", at: "before", run() {} };`,
