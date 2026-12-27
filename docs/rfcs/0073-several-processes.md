@@ -31,7 +31,7 @@ In NestJS, one writes the part with `node:cluster` by hand, or installs PM2. The
 1. `core.processes` is a whole number from 1 to 64, and 1 by default. It counts only for `start` in production. In development, in tests and in an app inside another program there is one.
 2. With 1, everything is as without this page. With more, the process that was started runs no code of the app or of a plugin. It starts the others, and is called the first process here.
 3. The others are made with `node:cluster`, and connections go to them in turns (`SCHED_RR`).
-4. At first there is one. The others start when it runs, which it tells the first process with its first `alive`, so a mistake in the app is said once. If it ends before it ever ran, all of it ends, with its exit code, and with 1 if a signal ended it.
+4. At first there is one. The others start when it runs, which it tells the first process, so a mistake in the app is said once. If it ends before it ever ran, all of it ends, with its exit code, and with 1 if a signal ended it.
 5. Each has a row of its own in `sys_process`. If there are several, `name` ends with a slash and a number from 1 on, such as `web-1/2`. A long name is cut before the slash, never after it. One that takes the place of another gets its number.
 
    If one start runs several, only the first process writes that the app is running, once all of them are, and only number 1 says the warnings of the start.
@@ -53,7 +53,7 @@ In NestJS, one writes the part with `node:cluster` by hand, or installs PM2. The
 
 ### Stopping
 
-15. SIGTERM and SIGINT count for the first process alone. It passes each one on to all others as a message. If the signal reaches them as well, as with Ctrl+C or from systemd, they ignore it. Otherwise it would count twice, and the second one ends a stop at once ([RFC 11](./0011-starting-and-stopping.md) rule 19).
+15. SIGTERM and SIGINT count for the first process alone. It passes each one on to all others as a message. One that still loads its code would not hear it, and Node.js would drop it without a word. So each says `starting` as soon as it listens, and gets then what came before. If the signal reaches them as well, as with Ctrl+C or from systemd, they ignore it. Otherwise it would count twice, and the second one ends a stop at once ([RFC 11](./0011-starting-and-stopping.md) rule 19).
 16. After the first signal, nobody is replaced.
 17. A process that has not ended 45 seconds after the signal is ended with SIGKILL.
 18. The exit code is 0 if all processes that were there at the first signal ended with 0, and otherwise 1. One that was replaced before does not count.
@@ -79,7 +79,7 @@ No table changes. `core` gets `processes`. `sys_process.name` can be longer by t
 packages/core/runtime/src/processes/   first-process.ts  other-process.ts  shares.ts  lines.ts
 ```
 
-Between them go only `{ alive: true }` and `{ stop: "SIGTERM" | "SIGINT" }`.
+Between them go only `{ state: "starting" | "running" }` and `{ stop: "SIGTERM" | "SIGINT" }`.
 
 ## Errors
 

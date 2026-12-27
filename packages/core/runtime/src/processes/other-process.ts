@@ -5,9 +5,11 @@ import cluster from "node:cluster";
 const variable = "APP_PROCESS";
 
 export type StopSignal = "SIGTERM" | "SIGINT";
-/** To the first process: the app answers requests here. */
+/** `starting`: it hears a stop from now on. `running`: the app answers requests. */
+export type ProcessState = "starting" | "running";
+/** To the first process, at each change. */
 interface FromOther {
-  readonly alive: true;
+  readonly state: ProcessState;
 }
 interface FromFirst {
   readonly stop: StopSignal;
@@ -15,7 +17,7 @@ interface FromFirst {
 
 /** For the first process. */
 export const variableFor = (number: number) => ({ [variable]: String(number) });
-export const isAlive = (message: unknown): message is FromOther => has(message, "alive");
+export const isState = (message: unknown): message is FromOther => has(message, "state");
 const isStop = (message: unknown): message is FromFirst => has(message, "stop");
 const has = (message: unknown, name: string) => typeof message === "object" && message !== null && name in message;
 
@@ -46,11 +48,12 @@ export function otherProcess(): ProcessRole | undefined {
     return undefined;
   }
   worker.exitedAfterDisconnect = true; // Otherwise Node.js ends this process in the middle of its answers if the first one dies.
+  const tell = (state: ProcessState) => {
+    process.send?.({ state } satisfies FromOther, () => {}); // The first process may have died.
+  };
   return {
     number,
-    tellRunning: () => {
-      process.send?.({ alive: true } satisfies FromOther, () => {}); // The first process may have died.
-    },
+    tellRunning: () => tell("running"),
     onStop(stop) {
       let isStopping = false;
       process.on("message", (message) => {
@@ -66,6 +69,7 @@ export function otherProcess(): ProcessRole | undefined {
       });
       // After Ctrl+C the system sends the signal to every process. The first one passes it on, so here it would count twice.
       process.on("SIGTERM", () => {}).on("SIGINT", () => {});
+      tell("starting"); // Node.js drops a message that comes before somebody listens, and says nothing.
     },
   };
 }
