@@ -111,6 +111,16 @@ export function errorsOf(thrown: unknown): Error[] {
   return errors;
 }
 
+/**
+ * What an error and its causes say, for the developer alone. One that contains a secret is left out before anything in it is
+ * cut or replaced, also if a line break or another space stands inside it. Nothing for a thrown value that is no error: it has no message.
+ */
+export const messagesOf = (thrown: unknown, holdsSecret: HoldsSecret): readonly string[] =>
+  errorsOf(thrown).map((error) => {
+    const text = textOf(error);
+    return holdsSecret(text) || holdsSecret(text.replace(/\s+/gu, "")) ? secretText : safeText(text);
+  });
+
 /** An address can hold a secret in its encoded form too. A path has none, and may have a % in it. */
 function showPlace(place: string, holdsSecret: HoldsSecret): string {
   const isAddress = /^[a-z][a-z\d+.-]*:/i.test(place);

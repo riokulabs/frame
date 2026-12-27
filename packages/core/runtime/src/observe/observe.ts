@@ -12,4 +12,5 @@ export {
   type ShownError,
   type WindowLog,
 } from "./log.ts";
+export { saidInWords } from "./said-by-errors.ts";
 export { errorShower, namesInModel } from "./shown-error.ts";

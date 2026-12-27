@@ -14,6 +14,7 @@ import {
   type Output,
   openErrorText,
   type ShownError,
+  saidInWords,
   sayStart,
   type WindowLog,
 } from "../observe/observe.ts";
@@ -144,7 +145,8 @@ function failureInWords(names: FailedCode, error: ShownError, known?: KnownCause
     where.length > 0 ? "look at these places" : "look at its code: no line of the app is known for this error";
   const fix = known?.fix ?? `${outside}${places}. The app goes on.`;
   const inRequest = names.request === undefined ? "" : ` It was in the request ${names.request}.`;
-  return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.${why}${inRequest}`, where, fix });
+  const problem = { code: "system.unexpected", message: `The ${subject} ${what}.${why}${inRequest}`, where, fix };
+  return inWords(problem) + (known === undefined ? saidInWords(error) : ""); // What is known says it better.
 }
 
 function failureEntry(names: FailedCode, error: ShownError, { job, field }: Partial<KnownCause> = {}) {
@@ -176,7 +178,7 @@ function notAwaitedInWords({ request, error, refusal, ...names }: NotAwaitedEntr
     where: typeof at === "string" ? [] : at,
     fix: "write await before the call, or wait for several together with Promise.all.",
   };
-  return refusal === undefined ? inWords(problem) : warningInWords(problem);
+  return (refusal === undefined ? inWords(problem) : warningInWords(problem)) + saidInWords(error);
 }
 
 const addNotAwaited = (log: Log, { refusal, error, ...about }: NotAwaitedEntry): void =>
@@ -325,7 +327,7 @@ function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJ
   const { why, where } = knownOf(error);
   const message = `The job ${safeText(name)} (${safeText(id)}) did not succeed in try ${count}: ${code}.${why} ${next}`;
   const problem = { code, message, where, fix: fixOfTry(name, why !== "", where.length > 0) };
-  return isLast ? inWords(problem) : warningInWords(problem);
+  return (isLast ? inWords(problem) : warningInWords(problem)) + saidInWords(error);
 }
 const failedTryEntry = ({ name, id, try: count, code, error }: FailedJobTry) => ({
   job: name,

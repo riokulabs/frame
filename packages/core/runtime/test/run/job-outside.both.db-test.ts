@@ -23,7 +23,7 @@ export const lost = job("ticket.lost", { tries: 1, run: () => { throw "no error,
 export const losing = route("POST /lose", { writes: [], action: "ticket.lose", handle: async ({ later }) => later(lost, {}) });`,
 };
 
-test("(S) a job that reached no server says so, names the line that asked, and no address", async (t) => {
+test("(S) a job that reached no server says so, names the line that asked, and not what it sent", async (t) => {
   const port = String(await freePort());
   const { send, said, database, workspace, output } = await started(t, undefined, { MAIL_PORT: port }, files);
   await addMember(database, workspace, { user: ana, roles: ["lead"], known: ["lead"] });
@@ -46,7 +46,7 @@ test("(S) a job that reached no server says so, names the line that asked, and n
       ["error", `${message} It has failed, and nobody tries it again.`, where, fix],
     ],
   );
-  assert.ok(!output.stderr.includes("kim@example.com") && !output.stderr.includes(port));
+  assert.ok(!output.stderr.includes("kim@example.com"));
 
   assert.equal((await send("POST", "/lose", { as: ana })).status, 204);
   await said("The job ticket.lost", "stderr");

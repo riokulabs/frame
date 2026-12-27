@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { PluginError } from "@unpublished/contracts";
 import { DataError } from "@unpublished/data";
 import { makeLog, type Output } from "../../src/observe/log.ts";
-import { errorShower } from "../../src/observe/shown-error.ts";
+import { errorShower, saidInWords } from "../../src/observe/observe.ts";
 
 const word = "zebrafish-7";
 const unknown = { at: "not known" };
@@ -255,4 +255,22 @@ test("reads a file once for an error with its causes", (t) => {
   }
   assert.deepEqual(show(error).at, ["actions/booking.ts:3:1", "actions/booking.ts:4:1"]);
   assert.equal(reads.mock.callCount(), 1);
+});
+
+test("(S) what an error says is for the developer alone, without a secret, and never a part of the entry", () => {
+  const thrown = errorAt([], `cannot reach ${word}`, { cause: errorAt([], "the key is k3y") });
+  const inMode = (mode: "development" | "production") =>
+    errorShower({
+      folder: app,
+      plugins,
+      holdsSecret: (text) => text.includes("k3y"),
+      mode: { mode, source: "variable" } as never,
+    })(thrown);
+  const shown = inMode("development");
+  assert.equal(
+    saidInWords(shown),
+    `  The error says: cannot reach ${word}\n  Its cause says: The text of the error is left out, because it contains a secret.\n`,
+  );
+  assert.equal(JSON.stringify(shown).includes(word), false);
+  assert.equal(saidInWords(inMode("production")), "");
 });
