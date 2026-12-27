@@ -1,11 +1,12 @@
 // Which changes a listener may hear of (RFC 68 rules 20 to 22 and 39). Nothing is remembered about them: they are asked for with the
 // rights of this moment, in the way of `find`.
+import { createHash } from "node:crypto";
 import { withoutMember } from "@unpublished/access";
 import type { FoundRecord } from "@unpublished/contracts";
 import { DatabaseError, type SavedChange, type Session } from "@unpublished/database";
 import { type Field, nameIn } from "@unpublished/schema";
 import { DataError, RaisedDataError } from "../error.ts";
-import { amongThese, askedIn, type InCode, noted } from "../find/find.ts";
+import { allThatFit, amongThese, askedIn, type InCode, noted } from "../find/find.ts";
 import { readableIn } from "../save/save.ts";
 
 export interface Hearing extends Omit<InCode, "asker" | "workspaceId" | "markKeys" | "saw" | "inSession"> {
@@ -29,11 +30,22 @@ interface Changed {
   readonly keys: Set<string>;
 }
 
+/** A page is told of these that they are gone. If its list is longer, it is told of none. */
+export const mostRemembered = 1000;
+
 export interface Listener extends Pick<Hearing, "from" | "bearers" | "where"> {
   readonly changes: readonly SavedChange[];
+  /** Whether they can still find these, whatever has changed. `all`: everything that they can find, for a page that begins. */
+  readonly known?: readonly string[] | "all";
+}
+/** What a listener hears, and what they can find now of all that was asked about. */
+export interface Found {
+  readonly heard: readonly HeardChange[];
+  /** Absent: `all` was asked, and it is more than anybody remembers. */
+  readonly found?: readonly string[];
 }
 /** `error`: this listener is refused as by `find`, or asks for something wrong. The others have their answers all the same. */
-export type Heard = { readonly heard: readonly HeardChange[] } | { readonly error: unknown };
+export type Heard = Found | { readonly error: unknown };
 type ForAll = Omit<Hearing, keyof Listener>;
 
 /**
@@ -121,9 +133,13 @@ function groupsOf(forAll: ForAll, listeners: readonly Listener[]): Iterable<read
     const asked = askedIn({ ...forAll, from: one.from }, one.where);
     return asked === undefined
       ? one
-      : JSON.stringify([one.from, asked, withoutMember(one.bearers), changesOf(one.changes)]);
+      : JSON.stringify([one.from, asked, withoutMember(one.bearers), changesOf(one.changes), digestOf(one.known)]);
   }).values();
 }
+
+/** Short, because very many pages can ask about a thousand IDs each. */
+const digestOf = (known: Listener["known"]) =>
+  known === undefined || known === "all" ? known : createHash("sha256").update(known.join()).digest("base64");
 
 interface Answered {
   readonly answer: Heard;
@@ -134,12 +150,12 @@ interface Answered {
 async function answerFor(
   session: Session,
   { access, ...forAll }: ForAll,
-  { changes, ...listener }: Listener,
+  { changes, known, ...listener }: Listener,
 ): Promise<Answered> {
   const rules = noted(access);
   try {
-    const heard = await hear(session, { ...forAll, ...listener, access: rules.access }, changes);
-    return { answer: { heard }, namesMember: rules.namesMember() };
+    const answer = await hear(session, { ...forAll, ...listener, access: rules.access }, changes, known);
+    return { answer, namesMember: rules.namesMember() };
   } catch (error) {
     // Another one is a failure of the database, or a fault. After it, nobody has an answer.
     if (error instanceof DataError || error instanceof TypeError) {
@@ -153,20 +169,24 @@ async function hear(
   session: Session,
   { where, ...hearing }: Hearing,
   changes: readonly SavedChange[],
-): Promise<readonly HeardChange[]> {
+  known: Listener["known"] = [],
+): Promise<Found> {
   const collection = readableIn(hearing.model, hearing.from);
   const changed = changedIn(changes, session.workspaceId, `${collection.owner}.${collection.id}`);
   const names = new Map(collection.fields.map((field: Field) => [keyOf(field), nameIn(collection, field)]));
   const select = new Set([...changed.values()].flatMap(({ keys }) => namesOf(keys, names)));
   const find = amongThese(hearing, { ...(where !== undefined && { where }), select: [...select] });
-  const ids = [...changed.keys()];
+  const ids = [...new Set([...changed.keys(), ...(known === "all" ? [] : known)])];
   const heard: HeardChange[] = [];
+  const still: string[] = [];
   for (let from = 0; from < ids.length; from += mostAtOnce) {
     const found = await find(session, ids.slice(from, from + mostAtOnce));
     const told = found.filter((record) => isToTell(record, changed.get(record.id), names));
     heard.push(...told.map(({ id, version }) => ({ id, version: Number(version) })));
+    still.push(...found.map(({ id }) => id));
   }
-  return heard;
+  const found = known === "all" ? await allThatFit(session, hearing, where, mostRemembered) : still;
+  return { heard, ...(found && { found }) };
 }
 
 type Names = ReadonlyMap<string, string>;

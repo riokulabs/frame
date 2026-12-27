@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Principal } from "@unpublished/access";
 import type { SavedChange } from "@unpublished/database";
-import { heardBy } from "../../src/live/live.ts";
+import { heardBy, heardByEach } from "../../src/live/live.ts";
 import { accessFor, acme, agent, birch, desk, idOf, member, model, reads, readsOf } from "../find/support/desk.ts";
 import { engine } from "../support/database.ts";
 
@@ -26,6 +26,27 @@ async function listening(t: TestContext, roles: Parameters<typeof desk>[1], own 
   const access = accessFor(roles, own);
   return {
     ...{ database, saveIn, find },
+    /** The numbers of those that each can find now, or nothing if there are too many. */
+    async finds(
+      all: readonly (readonly Principal[])[],
+      known: readonly number[] | "all",
+      where?: object,
+      company = acme,
+    ) {
+      const ids = known === "all" ? known : known.map(idOf);
+      const answers = await database.read(company, (session) =>
+        heardByEach(
+          session,
+          { model: own, tables, access, now },
+          all.map((bearers) => ({ from: "ticket", bearers, changes: [], known: ids, ...(where && { where }) })),
+        ),
+      );
+      return answers.map((one) =>
+        "error" in one
+          ? assert.fail(String(one.error))
+          : one.found?.map((id) => Number(id.slice(-12))).toSorted((a, b) => a - b),
+      );
+    },
     /** The numbers of the records, and the version of each. */
     async hears(bearers: readonly Principal[], changes: readonly Seen[], where?: object, at = now, company = acme) {
       const heard = await database.read(company, (session) =>
@@ -167,5 +188,41 @@ test(`${engine}: S-090 of more changes than one question takes, each is heard on
   assert.deepEqual(
     (await hears([member("all")], changes)).map(([record]) => record),
     changes.map(({ record }) => record),
+  );
+});
+
+test(`${engine}: (S) S-108.6 of the records that a page has, only those are left that it can find now, up to 1,000`, async (t) => {
+  const { saveIn, finds } = await listening(t, {
+    red: [reads(["title", "team"], "red")],
+    all: [reads(["title", "team"])],
+  });
+  await saveIn(acme, [
+    [1, { title: "a", team: "red" }],
+    [2, { title: "b", team: "blue" }],
+  ]);
+  await saveIn(birch, [[3, { title: "c", team: "red" }]]);
+  const both = [[member("red")], [member("all")]];
+  // 3 is of another company, and 4 was deleted.
+  assert.deepEqual(await finds(both, [1, 2, 3, 4]), [[1], [1, 2]]);
+  assert.deepEqual(await finds(both, [2, 4], { team: "red" }), [[], []]);
+  assert.deepEqual(await finds(both, "all"), [[1], [1, 2]]);
+  assert.deepEqual(await finds([[member("all")]], "all", undefined, birch), [[3]]);
+  for (let from = 100; from < 1100; from += 200) {
+    await saveIn(
+      acme,
+      Array.from({ length: 200 }, (_, count) => [from + count, { title: "d", team: "blue" }]),
+    );
+  }
+  assert.deepEqual(
+    (await finds(both, "all")).map((one) => one?.length),
+    [1, undefined],
+  );
+  assert.deepEqual(
+    (await finds([[member("all")]], "all", { team: "blue" })).map((one) => one?.length),
+    [undefined],
+  );
+  assert.deepEqual(
+    (await finds([[member("all")]], "all", { title: "d" })).map((one) => one?.length),
+    [1000],
   );
 });

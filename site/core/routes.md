@@ -228,14 +228,18 @@ In the browser, listen with `EventSource`:
 const updates = new EventSource("/invoices/live");
 updates.addEventListener("ready", () => readAll());
 updates.addEventListener("change", ({ data }) => readOne(JSON.parse(data).id));
+updates.addEventListener("gone", ({ data }) => removeOne(JSON.parse(data).id));
 ```
 
 - **`ready`** comes at the beginning, and whenever something may have been missed. Read everything that the page shows.
 - **`change`** has the `id` and the `version` of a record, and never a value. Read the record as always.
+- **`gone`** has the `id` of a record that the page can no longer read with this question: it was deleted, does not fit `where` any more, or is hidden now. It does not say which, and comes up to a minute later. If it is back by then, nothing comes.
 - **Everybody hears only of what they may read.** Whoever signs out or loses the right hears nothing more.
 - **It takes about a second,** also if another server saved the change.
 
-You are not told yet when a record is deleted or no longer fits `where`. It works only in a `GET` route for members.
+With more than 1,000 records, `gone` never comes. Then `ready` has `{ "gone": false }` as its `data`, so narrow the question with `where`, or read the list again from time to time.
+
+It works only in a `GET` route for members.
 
 ## Changing data
 

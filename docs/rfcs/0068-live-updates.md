@@ -99,10 +99,10 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 
 ### `gone`
 
-33. When a stream begins, the server remembers the IDs that its question finds, 1,000 at most, with 16 bytes for each. This comes after the stream is among those of rule 14 and before `ready`.
+33. When a stream begins, the server remembers the IDs that its question finds, 1,000 at most, with 16 bytes for each. This comes after the stream is among those of rule 14 and before `ready`. The same happens before each `ready` for something that was missed, because the page reads its list again then: what it did not know before would otherwise never be told as gone. If the list cannot be read, `ready` says `"gone": false`.
 34. If there are more, nothing is remembered, `ready` says `"gone": false`, and `gone` is never sent.
 35. A record that a later question finds is remembered too, also if rule 22 sends nothing. If they become more than 1,000, the stream ends at its next time by rule 29, and the next one begins by rule 34. Until then no more are remembered.
-36. **`gone` comes only at the times of rule 29.** It is sent for each remembered ID that the question no longer finds then: the record was deleted, does not fit `where` any more, or is hidden now. It does not say which. The ID is forgotten with it.
+36. **`gone` comes only at the times of rule 29.** It is sent for each ID that was remembered when the question went out, and that it no longer finds: the record was deleted, does not fit `where` any more, or is hidden now. It does not say which. The ID is forgotten with it.
 37. If the question does not find a changed record, nothing is sent at that moment, also if its ID is remembered. The listener may have lost it long before, and the moment would tell them that somebody changed it. So `gone` comes up to a minute late, and tells nothing about when.
 
 ### Limits
