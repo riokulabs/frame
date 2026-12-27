@@ -41,7 +41,7 @@ const room = {
 const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}`, core: [] },
   collections: [
-    collectionNamed("note"),
+    { ...collectionNamed("note"), pointedAtBy: [{ collection: ref("col_stay"), field: ref("fld_room") }] },
     collectionNamed("task"),
     {
       ...{ ...collectionNamed("stay"), fields: [room], takes: [{ id: "tak_room", thing: ref("fld_room") }] },
@@ -114,7 +114,10 @@ function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly 
   assert.ok(made.ok, JSON.stringify(made));
   const { catalog } = made.actions;
   const makes = ["note.create", "task.create", "stay.create"].map((name) => allow(name));
-  const grants = [...makes, ...["note.read", "task.read", ...Object.keys(code)].map((name) => allow(name))];
+  const grants = [
+    ...makes,
+    ...["note.read", "task.read", "stay.read", ...Object.keys(code)].map((name) => allow(name)),
+  ];
   const outcome = makeAccess({
     ...{ model, catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     own: [

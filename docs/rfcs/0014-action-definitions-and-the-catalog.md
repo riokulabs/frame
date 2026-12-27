@@ -444,23 +444,3 @@ A list of names in a text ends after 20 with "and N more".
 | S-022.4          | 36 to 47                     | A table of good and bad values for each type. `update` with only `id`. A `money` with a default: the caller of the first answer changes the amount, and the second still has the default. A `text` and a `string` with 250,000 marks in a row: refused in less than a second. 200,000 unknown fields. No refused value in any answer. An ID of version 4, one of zeros only, and one of version 7 in capital letters are refused |
 | S-049.3, S-054.2 | 66 to 75                     | `ticket.restore` with a `cascade` over three steps and an `unlink` behind it; none for an append-only collection, where `ticket.restore` stays reserved. `devices` as a list, as `add`, as `remove`, as both; the same ID twice in each way; `{}`; `null`; an empty list, also in a transition that requires the field; a list in `create` and an object there                                                                   |
 | Types            |                              | The example. Wrong output, unknown field and `async` risk do not compile. A list of two different actions does                                                                                                                                                                                                                                                                                                                   |
-
-## Changes
-
-- 2026-12-23, by RFC 37: `hidden` is reserved in rule 6. An edge says with it that the caller may not see a part of the answer.
-- 2026-12-22, rule 45: an ID has to be of version 7. The rule did not check the version, and S-022.4 and S-024 refuse any other.
-- 2026-12-23: rules 66 to 75. `restore` (S-049.3) had no action, so no program could restore a record. A field with several links or files (S-054, S-058) needs a way to change only one of them.
-- 2026-12-23, by RFC 20: where the lists of definitions come from. An author may have `places`, which stand in a problem in place of the owner.
-- 2026-12-23, rules 72 and 74: no field for several links or files is required (S-054.1, S-058.1). Only a transition can ask for one.
-- 2026-12-23, by RFC 23: the setting of an ID may have `asRole: true`, only in an action with `runsAs` (rule 13 there). It is no unknown key.
-- 2026-12-23, rule 26: a call to an action of somebody else that writes needs the yes of `mayWrite`. An update could begin to delete tickets, and neither a question nor the lock file showed it.
-- 2026-12-23, by RFC 24: rule 45 lets `{ "unavailable": true }` pass for a single relation of a `create`, an `update` or a transition. It counts as not given.
-- 2026-12-23, by RFC 34: `rounds` in a definition and in the catalog.
-- 2026-12-23, rule 26: a call counts through the actions of the app. A plugin could delete tickets by an action of the app that only calls `ticket.delete`.
-- 2026-12-23, rule 49: a misspelled name in a function for the risk throws. It always gave `low`.
-- 2026-12-23, rules 1, 4 and 19, `secretOutput`: actions of the framework itself, by RFC 38 and 39.
-- 2026-12-23, by RFC 39, rule 35: an action on a token takes its version.
-- 2026-12-23, by RFC 37, rule 61: a state says which states there are. Without that, nobody saw that a new one was added.
-- 2026-12-23, by RFC 50, rule 13: the name of a member can be changed.
-- 2026-12-24, rule 45: which dates and zones a `zonedDatetime` has. With an old short name such as `PST`, or a day at the very end, a value was accepted that could not be saved.
-- 2026-12-26, by RFC 67, rule 74: a list with more than 10,000 IDs is refused before anything is looked up.

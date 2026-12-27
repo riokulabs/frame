@@ -38,6 +38,7 @@ export type MigrationCode =
   | "migration.invalid_file"
   | "migration.invalid_fill"
   | "migration.lost_lease"
+  | "migration.shared_connection"
   | "migration.missing"
   | "migration.name_in_use"
   | "migration.not_allowed"

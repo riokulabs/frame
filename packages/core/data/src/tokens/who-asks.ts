@@ -28,6 +28,7 @@ export async function whoAskEach(
     await keys.ready(); // Without one in the right form, it waits for nothing.
   }
   const secrets = texts.map((text) => (isInForm(text) ? readSecret(text, keys.counting) : undefined));
+  const { isOld } = keys; // Together with the keys: during the look into the database, a new one can come.
   const found = new Map<Secret, FoundToken | "busy" | undefined>();
   const known = secrets.filter((one) => one !== undefined);
   for (const [workspaceId, some] of Map.groupBy(known, (one) => one.workspaceId)) {
@@ -38,7 +39,7 @@ export async function whoAskEach(
     const secret = secrets[index];
     if (secret === undefined) {
       // It can be a good one with a key that this server could not read yet. Its program could throw it away.
-      return { code: isInForm(text) && keys.isOld ? "system.busy" : "auth.required" };
+      return { code: isInForm(text) && isOld ? "system.busy" : "auth.required" };
     }
     return answerOf(secret, found.get(secret));
   });

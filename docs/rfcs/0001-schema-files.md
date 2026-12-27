@@ -180,9 +180,3 @@ error schema.duplicate_id
 ## Open
 
 - Nothing. Stored rules use the state's ID, as they do for fields, so a state can be renamed safely.
-
-## Changes
-
-- 2026-12-22: managed fields are gone, because their test failed (DAT-46, ADR 3). The example of an added field is now `skip`.
-- 2026-12-22: a transition names its event; five names for actions are reserved; IDs count together with their owner; names of tables and columns are compared too; the order is that of the package names. S-020 and S-021 settled this.
-- 2026-12-22: where a plugin's schema files are, and the form of the error, as in RFC 8.

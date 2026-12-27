@@ -285,9 +285,3 @@ Only `call.not_here` of rule 10 reaches the caller of an action. The others reac
 | 38 to 40 | A hook with and without an answer. No address set                                                                                                                                                                                                                                      |
 
 **Tried** with Node.js 26, against servers on the same computer: rules 18, 19 with 25 addresses, 22, 23, 25, 26, 28 and 29. All held with `node:https` and a `lookup` of our own. Three things came out of it: Node.js does not call `lookup` for a host that is a number, so that needs its own check. `NODE_TLS_REJECT_UNAUTHORIZED=0` counts unless the call itself asks for the proof. The message of `JSON.parse` has the beginning of the text in it.
-
-## Changes
-
-- 2026-12-23, rule 1: which list the lock file shows. Rule 7: a service can call where its caller can.
-- 2026-12-24, rule 16: which empty parts a path may have.
-- 2026-12-26, by RFC 43: the example has the new form of a job.

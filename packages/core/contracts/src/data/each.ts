@@ -6,7 +6,12 @@ import type { FoundRecord, Page, Question } from "./question.ts";
 /** What `each` decides by itself. */
 const ownNames = ["limit", "after", "offset", "count"] as const;
 /** The most that one question can give. */
-const atOnce = 200;
+const mostAtOnce = 200;
+/**
+ * On a question of `each`: a page with fewer records than its limit is good too, if 200 are too many for one answer with all that
+ * they bring along. `data` tries that itself. Around it, an action would count each try that was too large as an error of its code.
+ */
+export const takesFewer: unique symbol = Symbol.for("data.takesFewer");
 
 export type EachQuestion = Omit<Question, "from" | "include" | (typeof ownNames)[number]> & {
   readonly include?: InCode;
@@ -34,11 +39,13 @@ export const eachOf =
     }
     return {
       async *[Symbol.asyncIterator]() {
-        let after: string | undefined;
+        let [limit, after] = [mostAtOnce, undefined as string | undefined];
         do {
-          const page = await find({ ...question, limit: atOnce, ...(after !== undefined && { after }) }, options);
+          const asked = { ...question, limit, ...(after !== undefined && { after }), [takesFewer]: true };
+          const page = await find(asked, options);
           yield* page.records;
           after = page.next;
+          limit = page.records.length;
         } while (after !== undefined);
       },
     };

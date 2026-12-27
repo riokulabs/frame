@@ -80,6 +80,8 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
     async clean() {
       await client.query("DISCARD ALL");
     },
+    // The types of the driver leave it out.
+    openedAs: (client as unknown as { readonly processID: number | null }).processID ?? undefined,
     end: () => client.end(),
   };
 }

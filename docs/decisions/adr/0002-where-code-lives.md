@@ -164,10 +164,6 @@ The RFCs name packages and not folders, so none of them changes.
 **The move has to change with it,** in one pull request: the workspace list, the references in `tsconfig.json`, the build, the checks of imports, copies, test files, names and package age, and the scopes of commit
 subjects. `.tsbuildinfo` moves out of `dist`, which is what gets published. A scope stays the name of a package, in whatever group it is. Otherwise every older commit with `(schema)` would fail.
 
-## Changes
-
-- 2026-12-24, rules 30, 31 and 39 to 42: three readers who did not know the code found it hard to read. The limits of 300 and 60 lines had led to files and functions that were cut to fit, and to spreads that only save lines. Rule 31 had asked for the numbers of rules, so nobody could read the code without the RFCs.
-
 ## What would change our mind
 
 - More than one import in ten that `check` refuses is moved past the rule with an exception instead of better code.

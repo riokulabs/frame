@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Engine, Pool } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
 import { onServer, type Query, setUp, usualIdleMs } from "./journal.ts";
+import { connectionShared, numberOf, numbersSeen } from "./program-between.ts";
 
 /** Ends a run. `problem` is what the person hears. */
 export class RunStopped extends Error {
@@ -33,7 +34,8 @@ const lost = (): RunStopped =>
 export interface Lease {
   /**
    * Runs `work` on one connection. Before each statement it asks there if this run still has the lease, and otherwise
-   * throws `RunStopped`. The time that is left is longer than the server lets the connection idle. So whoever sleeps
+   * throws `RunStopped`. It does so too when the server has another number for the connection than before: then a program in
+   * between shares it with others. The time that is left is longer than the server lets the connection idle. So whoever sleeps
    * between the question and the statement finds the connection closed (`database.unavailable`), and may call this again.
    * After `closeAfter`, the connection is closed when `work` ends, also when it fails.
    */
@@ -80,7 +82,7 @@ function statementsOf(engine: Engine) {
       `INSERT INTO sys_migration_lease (id, holder, expires_at) VALUES (1, 0, ${ended}) ` +
       (engine === "postgres" ? "ON CONFLICT (id) DO NOTHING" : "ON DUPLICATE KEY UPDATE id = id"),
     take: engine === "postgres" ? `${take("holder + 1")} RETURNING holder` : take("LAST_INSERT_ID(holder + 1)"),
-    ask: `SELECT holder FROM sys_migration_lease ${mine} AND expires_at >= ${after(30)}`,
+    ask: `SELECT ${numberOf[engine]} AS number FROM sys_migration_lease ${mine} AND expires_at >= ${after(30)}`,
     renew: `UPDATE sys_migration_lease SET expires_at = ${after(60)} ${mine} AND expires_at > ${now}`,
     end: `UPDATE sys_migration_lease SET expires_at = ${ended} ${mine} AND expires_at > ${now}`,
   };
@@ -97,6 +99,7 @@ export const isLeased = async (query: Query, engine: Engine): Promise<boolean> =
  */
 export async function takeLease(pool: Pool, engine: Engine, limits: Limits = usual): Promise<Lease> {
   const { first, take, ask, renew, end } = statementsOf(engine);
+  const { isSame } = numbersSeen();
   const holder = await onServer(pool, engine, async (query) => {
     await query(first, []);
     const taken = await query(take, []);
@@ -129,8 +132,12 @@ export async function takeLease(pool: Pool, engine: Engine, limits: Limits = usu
         async (query, connection) => {
           let isLast = false;
           const asking: Query = async (text, values) => {
-            if ((await query(ask, [holder])).count === 0) {
+            const [row] = (await query(ask, [holder])).rows;
+            if (row === undefined) {
               throw lost();
+            }
+            if (!isSame(connection, row["number"])) {
+              throw new RunStopped(connectionShared);
             }
             return query(text, values);
           };

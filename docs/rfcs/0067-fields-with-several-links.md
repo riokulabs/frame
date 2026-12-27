@@ -199,7 +199,3 @@ export const includes: (id: string) => Comparison<readonly string[]>; // with ru
 | 27 to 35        | `select` with and without the field, and a hidden link. None, one and two hidden links: the same answer but for the visible ones. A hidden field. `include` with one more than `limit`. The name read in code without `include`. `select`, `sort`, `groupBy` and each total. The way from the device                                 |
 | 36 to 38        | A linked, an unlinked, a hidden and an unknown device give the same kind of answer. A plain ID, `oneOf` and `empty` throw                                                                                                                                                                                                            |
 | 39 to 47        | Both ends deleted, in either order, and restored in either order. Both in one deletion. A record that points to itself. A list, and an `add`, between deleting and restoring. The 1,001st link. The same with values removed for good between. 25,000 links that go in one deletion, and one more                                    |
-
-## Changes
-
-- 2026-12-26, rule 23: how `whole` stands beside the hash. Rule 30: the sentence on a question without `include` is about `find` and `each` alone. Rules 27 and 30 to 32: a record that an `include` brought along has no IDs of links by itself.

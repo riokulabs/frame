@@ -1,7 +1,7 @@
 // Reads what was typed: which command, and its options (RFC 26 rules 2, 4 and 5).
 import { parseArgs } from "node:util";
 import { closestName, type Json } from "@unpublished/contracts";
-import { quoted } from "@unpublished/kernel";
+import { quoted, type warningInWords } from "@unpublished/kernel";
 import type { CliAnswer, CliCode, CliProblem } from "./answer.ts";
 import { program } from "./program.ts";
 
@@ -26,6 +26,8 @@ export interface CommandCall {
   readonly agrees: (question: string) => Promise<boolean>;
   /** What a person types as the answer. Empty without a person, and if they went away. */
   readonly typed: (question: string) => Promise<string>;
+  /** Says at once what a person has to know. With `--json` nobody hears it, so the result has to hold it too. */
+  readonly warn: (problem: Parameters<typeof warningInWords>[0]) => void;
 }
 
 export interface Command<Result extends Json = Json> {

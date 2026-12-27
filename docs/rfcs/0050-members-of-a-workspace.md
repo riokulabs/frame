@@ -158,8 +158,3 @@ RFC 13 rule 69, RFC 14 rule 13, RFC 17 rule 1, RFC 26 (`member add`), RFC 28 rul
 | 7 to 9   | **(S)** Without the right, with a condition, and with a grant that names no field. `user_id`, `userId`, `kind`, `state` and `address` in `select`, `sort`, a condition and a group: as for a name that nobody has                                                                                            |
 | 10 to 13 | **(S)** Ana changes her own name, and not that of Tom. An owner changes both. The history has the old and the new name. A role is given between reading and changing: a conflict. A hook on the action: refused                                                                                              |
 | 14 to 17 | Each address of the table, and each other method there. `off` with both names. The description has both. `filter[name]`: refused. **(S)** A member of another workspace: `data.not_found`                                                                                                                    |
-
-## Changes
-
-- 2026-12-24, by S-089: `addMember` gives the state too (RFC 35 rule 32).
-- 2026-12-24, rule 16: `icontains` alone. RFC 27 rule 41 refused it.

@@ -96,8 +96,8 @@ async function giveUp(outcome: RouteOutcome | undefined): Promise<void> {
   }
 }
 
-function requestFor(
-  { request: { method, query }, namedWorkspace, links, member }: PassedToRoute<unknown>,
+function requestFor<Asker>(
+  { request: { method, query }, namedWorkspace, links, member }: PassedToRoute<Asker>,
   running: RunningRequest,
   { limits, senderOf, check }: RouteOptions & Pick<RouteRequest, "check">,
 ): RouteRequest {

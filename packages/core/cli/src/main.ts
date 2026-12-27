@@ -1,6 +1,7 @@
 // The program: it reads what was typed, runs the command and writes the answer (RFC 26).
 import { resolve } from "node:path";
 import type { Json } from "@unpublished/contracts";
+import { warningInWords } from "@unpublished/kernel";
 import { asJson, asText, type CliAnswer, type CliProblem, exitCodeOf, failed } from "./answer.ts";
 import { commands } from "./commands/commands.ts";
 import { helpLines } from "./help.ts";
@@ -63,6 +64,11 @@ async function answerTo(args: readonly string[], known: readonly Command[]): Ans
     isPersonThere: isThere(wantsJson(args, known)),
     agrees: (question) => agrees(question, wantsJson(args, known)),
     typed: (question) => typed(question, wantsJson(args, known)),
+    warn: (problem) => {
+      if (!wantsJson(args, known)) {
+        process.stderr.write(warningInWords(problem));
+      }
+    },
   });
   const { result }: { result: Json } = answer;
   return result === null

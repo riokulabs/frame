@@ -30,11 +30,43 @@ const files = {
   "access/roles.ts": `import { allow, defineRole, except } from "@unpublished/sdk";
     const own = { where: ({ record, principal }) => record.createdBy.eq(principal.member) } as const;
     export const accountant = defineRole("accountant", { grants: [
-      ...["project.create", "project.read", "invoice.create"].map((right) => allow(right)),
+      ...["project.create", "project.read", "invoice.create", "project.ask"].map((right) => allow(right)),
       allow("invoice.read", { fields: except("margin") }) ] });
     export const worker = defineRole("worker", { grants: [allow("project.read")] });
     export const guest = defineRole("guest", { grants: [
       allow("project.create"), allow("project.read", own) ] });`,
+  "routes/questions.ts": `import { around, extend, integer, route, string } from "@unpublished/sdk";
+    const ask = async (data: any, how: string) => {
+      const ends: Record<string, () => unknown> = {
+        unknown: () => data.project.find({ where: { colour: "red-7" } }),
+        large: () => data.project.find({ sort: ["name", "id", "createdAt", "updatedAt"] }),
+        mark: () => data.project.find({ after: "made up" }),
+        missing: () => data.project.get("019b0000-0000-7000-8000-00000000dead"),
+        hidden: () => data.invoice.find({ where: { margin: 7 } }),
+      };
+      await ends[how]!();
+    };
+    export const reads = route("GET /ask/:how", { handle: ({ params, data }) => ask(data, params.how) });
+    export const writes = route("POST /ask/:how", {
+      writes: ["project"], action: "project.ask", handle: ({ params, data }) => ask(data, params.how),
+    });
+    export const role = route("GET /ask-as-role", { runsAs: "worker", handle: ({ data }) => ask(data, "unknown") });
+    export const ruled = route("GET /ruled", { handle: () => "ran" });
+    export const rule = around("/ruled", async ({ data }, next) => { await ask(data, "large"); await next(); });
+    export const more = extend("GET /api/v1/projects", { after: ({ data }) => ask(data, "unknown") });
+    export const some = route("GET /some", {
+      query: { limit: integer({ required: true }) },
+      handle: ({ query, data }) => data.project!.find({ limit: query.limit }).then(({ records }) => records.length),
+    });
+    export const spreads = route("GET /spreads", {
+      query: { key: string({ required: true }) },
+      handle: ({ query, data }) => data.project!.find({ include: { [query.key]: {} } } as never).then(() => "found"),
+    });
+    export const forgets = route("GET /forgets", { async handle({ data }) {
+      void ask(data, "unknown");
+      await data.project!.find({});
+      return ["went on"];
+    } });`,
   "routes/projects.ts": `import { boolean, id, reply, route } from "@unpublished/sdk";
     let kept: any;
     export const summary = route("GET /projects/:project/summary", {
@@ -142,6 +174,85 @@ test("the summary of a project has what its caller may see", async (t) => {
   assert.equal((await send("HEAD", `/projects/${harbor}/summary`, { as: ana })).body, "");
   // Reading a field that is hidden is no empty value.
   assert.deepEqual(codeOf(await send("GET", "/margins", { as: ana })), [403, "access.field_denied"]);
+});
+
+test("a wrong question in the code of a route is no fault of the caller, and the log says what is wrong and where", async (t) => {
+  const { send, output, said } = await company(t);
+  const [route, action] = ["system.unexpected", "action.failed"];
+  const [unknown, large] = [
+    /input\.invalid \(where\.and\[0\]\.field\)\.\n {2}Where: routes\/questions\.ts:4:37,/u,
+    /data\.query_too_large \(sort\)\.\n {2}Where: routes\/questions\.ts:5:35,/u,
+  ];
+  const cases = [
+    ["GET", "/ask/unknown", route, "route GET /ask/:how", unknown],
+    ["GET", "/ask/large", route, "route GET /ask/:how", large],
+    ["POST", "/ask/unknown", action, "action project.ask", unknown],
+    ["POST", "/ask/large", action, "action project.ask", large],
+    ["GET", "/ask-as-role", route, "route GET /ask-as-role", unknown],
+    ["GET", "/ruled", route, "rule around /ruled at the route GET /ruled", large],
+    ["GET", "/api/v1/projects", route, "route GET /api/v1/projects", unknown],
+    // The code hands on what the caller sent, so it had to check it.
+    [
+      "GET",
+      "/some?limit=5000",
+      route,
+      "route GET /some",
+      /data\.query_too_large \(limit\)\.\n {2}Where: routes\/questions\.ts:/u,
+    ],
+    // A key can be made of what somebody typed.
+    [
+      "GET",
+      "/spreads?key=ana-lee",
+      route,
+      "route GET /spreads",
+      /input\.invalid \(1 not shown\)\.\n {2}Where: routes\/questions\.ts:/u,
+    ],
+  ] as const;
+  for (const [method, path, code] of cases) {
+    const answer = await send(method, path, { as: ana });
+    assert.deepEqual(
+      [...codeOf(answer), "fields" in answer.json, typeof answer.json.request],
+      [500, code, false, "string"],
+      path,
+    );
+    assert.doesNotMatch(answer.body, /colour|sort|limit/u);
+  }
+  await said("not shown", "stderr");
+  const [, ...told] = output.stderr.split("error system.unexpected\n");
+  assert.equal(told.length, cases.length);
+  for (const [at, [, , , whose, says]] of cases.entries()) {
+    assert.ok(told[at]?.startsWith(`  The ${whose} had an error that nobody caught: `), told[at]);
+    assert.match(String(told[at]), says);
+  }
+  assert.doesNotMatch(told.join(), /red-7|5000|ana-lee/u);
+});
+
+test("what the caller of a route sent or may not do keeps its code, and so does a wrong question over REST", async (t) => {
+  const { send, output } = await company(t);
+  const codes = async (...paths: string[]) =>
+    Promise.all(paths.map(async (path) => codeOf(await send("GET", path, { as: ana }))));
+  assert.deepEqual(await codes("/ask/mark", "/ask/missing", "/ask/hidden"), [
+    [422, "data.page_mark_invalid"],
+    [404, "data.not_found"],
+    [403, "access.field_not_readable"],
+  ]);
+  const { json: wrong } = await send("POST", "/api/v1/invoices/.query", {
+    ...{ as: ana, body: { where: { field: "colour", op: "eq", value: "red" } } },
+  });
+  const { json: large } = await send("GET", "/api/v1/invoices?sort=name,id,createdAt,updatedAt", { as: ana });
+  assert.deepEqual([wrong.code, wrong.fields], ["input.invalid", ["where.field"]]);
+  assert.deepEqual([large.code, large.fields], ["data.query_too_large", ["sort"]]);
+  assert.doesNotMatch(output.stderr, /^error /mu);
+});
+
+test("a wrong question that nobody waited for is an error in the log, as it would have been with await", async (t) => {
+  const { send, output, said } = await company(t);
+  assert.deepEqual((await send("GET", "/forgets", { as: ana })).json, ["went on"]);
+  await said("app.not_awaited", "stderr");
+  assert.match(
+    output.stderr,
+    /^error app\.not_awaited\n.*input\.invalid \(where\.and\[0\]\.field\)\.\n {2}Where: routes\/questions/mu,
+  );
 });
 
 test("a route that reads gets an invoice together with its project, with `get` as with `findOne`", async (t) => {

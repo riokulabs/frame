@@ -57,6 +57,7 @@ test("(S) only the name of the database is a yes: no setting, no variable, no pi
   const typing = (answer: string) =>
     migrateContract.run({
       ...{ folder: app, options: {}, isPersonThere: true, agrees: () => assert.fail("A yes is not enough.") },
+      warn: () => assert.fail(),
       typed: async (question) => {
         asked.push(question);
         return answer;

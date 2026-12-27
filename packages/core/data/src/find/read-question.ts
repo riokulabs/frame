@@ -34,7 +34,8 @@ export interface ReadQuestion {
   readonly select?: readonly Part[];
   readonly include: readonly Included[];
   readonly sort: readonly SortPart[];
-  readonly limit: number;
+  /** Absent only if the list is complete. */
+  readonly limit?: number;
   readonly after?: string;
   readonly offset?: number;
   readonly count?: "capped" | "exact";
@@ -51,6 +52,13 @@ export type QuestionRead =
       readonly collection?: Ref;
     };
 
+interface HowToRead {
+  /** `select` takes a field with several links. In a list, such a field belongs under `include`, which can have a limit. */
+  readonly takesSeveral: boolean;
+  /** A list without a limit is not cut. */
+  readonly isComplete: boolean;
+}
+
 const mostFaults = 20;
 
 const ofOne = ["select", "include"];
@@ -62,10 +70,9 @@ export function readQuestion(
   model: Model,
   input: unknown,
   asked: Asked = askedNow(),
-  /** `select` takes a field with several links. In a list, such a field belongs under `include`, which has a limit. */
-  takesSeveral = false,
+  how: Partial<HowToRead> = {},
 ): QuestionRead {
-  const reading = new Reading(model, asked, takesSeveral);
+  const reading = new Reading(model, asked, { takesSeveral: false, isComplete: false, ...how });
   const given = entriesOf(input);
   if (given === undefined) {
     reading.refuse("", 'Expected: an object with "from", and what to find there.');
@@ -100,15 +107,15 @@ const mostRefused = mostFaults + 1;
 class Reading {
   readonly #model: Model;
   readonly #asked: Asked;
-  readonly #takesSeveral: boolean;
+  readonly #how: HowToRead;
   readonly faults: ConditionFault[] = [];
   /** Whether a condition has faults that it does not name. */
   #hasMore = false;
 
-  constructor(model: Model, asked: Asked, takesSeveral: boolean) {
+  constructor(model: Model, asked: Asked, how: HowToRead) {
     this.#model = model;
     this.#asked = asked;
-    this.#takesSeveral = takesSeveral;
+    this.#how = how;
   }
 
   refuse(place: string, message: string): undefined {
@@ -191,7 +198,7 @@ class Reading {
     for (const at of wrong.slice(0, mostRefused)) {
       this.refuse(`${there}[${at}]`, expectedField(collection, level > 0));
     }
-    const listed = this.#takesSeveral && level === 0 ? [] : linkNames(collection);
+    const listed = this.#how.takesSeveral && level === 0 ? [] : linkNames(collection);
     for (const [at, name] of names.entries()) {
       if (listed.includes(name as string)) {
         this.refuse(`${there}[${at}]`, 'It holds several links. Name it under "include", which has a limit.');
@@ -279,23 +286,24 @@ class Reading {
 
   /** Which part of the list, and what is said about the whole of it. */
   #pages(given: Given, place: string): Pick<ReadQuestion, "limit" | "after" | "offset" | "count" | "strong"> {
-    const limit = this.#whole(given.get("limit"), 1, placeIn(place, "limit"), ` to ${most.limit}`);
-    if (limit !== undefined && limit > most.limit) {
-      this.#tooLarge(placeIn(place, "limit"), "", { most: most.limit, found: limit });
+    const own = this.#whole(given.get("limit"), 1, placeIn(place, "limit"), ` to ${most.limit}`);
+    if (own !== undefined && own > most.limit) {
+      this.#tooLarge(placeIn(place, "limit"), "", { most: most.limit, found: own });
     }
+    const limit = own ?? (this.#how.isComplete ? undefined : usualLimit);
     const after = this.#one(given.get("after"), isText, "after", "the mark that came with the page before");
     const offset = this.#whole(given.get("offset"), 0, "offset");
     if (given.has("after") && given.has("offset")) {
       this.refuse("offset", 'It cannot stand beside "after".');
     }
-    const last = (offset ?? 0) + (limit ?? usualLimit);
+    const last = (offset ?? 0) + (limit ?? 0);
     if (offset !== undefined && last > most.records) {
       this.#tooLarge("offset", ' together with "limit"', { most: most.records, found: last });
     }
     const count = this.#one(given.get("count"), isCount, "count", '"capped" or "exact"');
     const strong = this.#one(given.get("strong"), isBoolean, "strong", "true or false");
     return {
-      limit: limit ?? usualLimit,
+      ...(limit === undefined ? {} : { limit }),
       ...(after === undefined ? {} : { after }),
       ...(offset === undefined ? {} : { offset }),
       ...(count === undefined ? {} : { count }),

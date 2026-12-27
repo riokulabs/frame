@@ -123,3 +123,5 @@ Directly, and each still holds:
 
 - An advisory about Kysely that we notice later than the people who have an app.
 - The test that installs the packages fails for a reason that lies in the one package, and not in how it is built.
+
+Changed by [ADR 15](./0015-sending-is-a-package-of-its-own.md): one more package, `@riokulabs/frame-telemetry`, and one more address.

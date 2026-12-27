@@ -136,7 +136,7 @@ async run(ctx, input) {
 
 ### Which record an event is about
 
-55. `ctx.emit(event, record)` takes the ID of a record of the event's collection. It is tested in step 11, with the bearers of the code that emitted it: they may read the record as it is at the end, or could as it was before this action. So an action that hands a ticket on, or deletes it, can still say so. Otherwise the action fails with `data.not_found`. Another kind of value gives `action.failed`.
+55. `ctx.emit(event, record)` takes the ID of a record of the event's collection. It is tested in step 11, with the bearers of the code that emitted it. One of these has to hold: they may read the record as it is at the end; they could read it as it was before this action, by what the history of the record itself says; or this action has read it before for the same bearers, by its input, by `get`, `find`, `findOne` or `each`, or to change or delete it. A record that an `include` brought along counts as read. What `history`, `count`, `sum` and `exists` give does not. So an action that hands a ticket on, or deletes it with its customer, can still say so, and a job that starts by this event gets the record. Otherwise the action fails with `data.not_found`. Another kind of value gives `action.failed`.
 
 ### In which form it is written
 
@@ -477,30 +477,3 @@ The marks were written before the first run:
 | Rule 31: two new records with the same given ID at once, 1,000 pairs, half with the same content                              | Each pair leaves one record and one row in `sys_record`. The other one gets the answer of rule 28, within 2 seconds. No other error                                                                                                    | Lock a row for each workspace before a given ID is saved                                             |
 | Rule 30: 50 new tickets at once in one workspace, with a pool of 10, 20 times                                                 | Each number once, and in the order in which they were saved. No `system.busy`. At least 50 tickets in a second, over all rounds                                                                                                        | The owner decides between waiting and numbers in blocks, which do not always rise (DAT-44 is Agreed) |
 | Removing a month: 1,000,000 of 3,000,000 changes with their values, in steps of 1,000, while 20 records are saved in a second | Done within 1 hour. No step takes more than 200 ms. The 95th percentile of saving is at most twice that without removing, and at most 50 ms. After a second month was written and removed, the tables have grown by at most 10 percent | Parts by month, which the account for migrations makes 24 months ahead and drops with a command      |
-
-## Changes
-
-- 2026-12-25, rule 43: at most 1,000 events in one action. Rule 52: `RequestKey` has `now`, so that all three functions count the 24 hours from one time.
-- 2026-12-23, rule 9: what holds for a transition. A grant for one cannot name fields, so testing them would refuse each transition that requires a field.
-- 2026-12-23, rule 24: a sum that does not fit gives `action.failed`, as S-017.2 has it.
-- 2026-12-23, rule 52: the row of a job has no end of 24 hours, as in RFC 23.
-- 2026-12-23, `sys_counter.field` is longer, because it holds two owners and two IDs. `Values` is `RecordValues`, because RFC 14 has the first name. `makeRecordStore` gets the migrations.
-- 2026-12-23, `missing`, `load` and `move` take the name of a collection, and each named record has its own readers. `load` gets the action whose conditions hold for the target. `actions` knows no `Ref`, and had no way to say whose rights count.
-- 2026-12-23, rule 52: `answerOf` can say `"busy"`. Otherwise somebody could read "refused" about a reply that a newer release has saved.
-- 2026-12-23, rule 52: how `answerOf` finds out that a key is being saved. Reading alone would never have seen it.
-- 2026-12-23, rule 37: the order in the list and the form of the salt. A saved hash cannot be changed later.
-- 2026-12-23, rule 37: an example.
-- 2026-12-24, `ctx.data.ticket` in place of `ctx.data("ticket")`, by RFC 58. The examples of this page show the old form.
-- 2026-12-23, `ctx.data("ticket")` in place of `ctx.data.ticket`, before the first app is written. See "What we did not choose".
-- 2026-12-23, rules 37 and 49: each value says what kind it is. A value that looked like the name of a large one had the same hash as that one. Rule 42: what code may do with `core.member`.
-- 2026-12-23, by RFC 40: rule 8, and `turn` in `sys_record`. RFC 40 has the table `sys_taken`.
-- 2026-12-23, by RFC 38 and 39, rule 13: roles and tokens in the history of a member are not named to everybody.
-- 2026-12-23, rule 7: a new record counts one relation further in. "Tables and types": `changed` gives a `Promise`. Without it, a record was left out whose right to read goes by another record.
-- 2026-12-23, "How to test it": removing a month was tried, and missed its mark with steps of 1,000.
-- 2026-12-23, "Tables and types": `makeRecordStore` gets the catalog. Rule 1 asks it what an action changes.
-- 2026-12-23, rule 9: a value on a new record that equals the default.
-- 2026-12-24, by S-089, rule 34: the cause `sign_up`, and an entry without anybody who asked.
-- 2026-12-26, rule 14: what a transition in code needs, and who hears of a version that the code forgot. A provider heard `data.version_required` for a message, and could do nothing about it.
-- 2026-12-26, rule 61: a link in the input is looked up once. The second look came right after the first one, and could only notice what had changed in between (#1598).
-- 2026-12-26, by RFC 27, rule 47: `include` in `get`. A whole record that came with it is no link: `update` refuses it with `input.invalid` and the name of the field, and takes its `id`.
-- 2026-12-26, rule 27: the ID of a member. With it, somebody could make a record and read the history of the member there (#1673).

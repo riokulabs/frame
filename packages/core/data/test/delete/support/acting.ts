@@ -9,7 +9,7 @@ import { remove } from "../../../src/delete/delete.ts";
 import { giveOut } from "../../../src/give-out/give-out.ts";
 import { restore } from "../../../src/restore/restore.ts";
 import { historyOf } from "../../../src/run/history-of.ts";
-import { type PartAccess, type StoredPast, savesOf } from "../../../src/save/save.ts";
+import { type Emitted, type NamedRecord, type PartAccess, type StoredPast, savesOf } from "../../../src/save/save.ts";
 import { acme, ana, anaId, idOf } from "../../save/support/desk.ts";
 import { deletes, deletingFor, later } from "./deleting.ts";
 
@@ -91,6 +91,28 @@ export function releaseOn(release: Release) {
       return answer;
     });
   };
+  /**
+   * What an action gets that names `input` and then `events`. `partOf` begins another part, for others. `tried` is what a try
+   * before it did, which came to nothing.
+   */
+  const telling = async (
+    bearers: readonly Principal[],
+    { input = [], events }: { readonly input?: readonly NamedRecord[]; readonly events: readonly Emitted[] },
+    work: (part: PartAccess, partOf: (others: readonly Principal[]) => PartAccess) => Promise<unknown>,
+    tried?: (part: PartAccess) => Promise<unknown>,
+  ) => {
+    commits += 1;
+    const head = { id: idOf(from + commits), now: later, newId, action: "ticket.tell", cause: "request" } as const;
+    await database.transaction(workspace, async (given) => {
+      const whole = { ...head, caller: "member:1", member: anaId };
+      await tried?.(save(given, whole).part({ name: head.action, by: ana }, bearers));
+      const own = save(given, whole);
+      await own.load(input);
+      const partOf = (others: readonly Principal[]) => own.part({ name: head.action, by: ana }, others);
+      await work(partOf(bearers), partOf);
+      await own.end(events);
+    });
+  };
   /** `inner` gives what an action has that this one calls. */
   const act = <T>(
     bearers: readonly Principal[],
@@ -106,7 +128,7 @@ export function releaseOn(release: Release) {
   /** What happened to a record, for these and at this time. */
   const look = (bearers: readonly Principal[], collection: string, id: string, clock?: string) =>
     run(bearers, `${collection}.update`, (part) => part.data(collection).history(id), clock);
-  return { act, step, restore: bringBack, look };
+  return { act, step, telling, restore: bringBack, look };
 }
 
 /** `newer` is the model of the tables, if whoever acts is of an older release. */
