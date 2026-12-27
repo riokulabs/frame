@@ -127,7 +127,7 @@ const older = more ? await data.ticket.history(ticket, { before: next }) : undef
 61. For a deleted record, rules 48, 49 and 60 are tested on its last values. If these are gone, a field is shown only to somebody who may read it on every record of the collection (`wholly` with this field). `history: true` is not enough then.
 62. A page has at most 16,000,000 bytes of old and new values in fields of the type `text`, counted as in RFC 27 rule 55. It ends before the entry with which there would be more, `more` is true, and `next` goes on there. The first entry always comes. Only values that this reader is shown count, so the end of a page tells nothing of a hidden one.
 63. The sizes of the stored values are read before the values. These are then read in parts of at most 16,000,000 bytes, or of one entry if that alone has more, and no further once the page is full. What the reader is not shown is dropped after each part.
-64. Such a page counts for RFC 27 rules 61 to 64 with the bytes of its largest part and of what it gives. It gets `system.busy` before its values are read, and never if the stored ones have at most 1,000,000 bytes together.
+64. Such a page counts for RFC 27 rules 61 to 64 with the bytes of its largest part and of what it gives. It gets `system.busy` before its values are read, and never if the stored ones have at most 100,000 bytes together.
 
 ### Removing old values for good
 
