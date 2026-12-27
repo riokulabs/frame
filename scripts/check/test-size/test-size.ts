@@ -23,56 +23,90 @@ export interface Size {
 const place = "scripts/check/test-size/limits.json";
 const isTest = (file: string) => /(?:^|\/)tests?\/|\.test\.ts$/u.test(file);
 const isProduct = (file: string) => /^packages\/[^/]+\/[^/]+\/src\//u.test(file);
+const names = ["testLinesForEachProductLine", "filesWithDatabase"] as const;
 const fewer =
-  "Take out those that show no danger, or that another test shows as well: docs/branches/13-developer-experience/what-we-test.md";
+  "Take out those that show no danger, or that another test shows as well, but never the only one for a right, another workspace, a secret, money or a migration: docs/branches/13-developer-experience/what-we-test.md";
 
-/** `before` are the limits that the change began with. */
-export function compareSize(size: Size, limits: Limits, before: Limits | undefined): Result {
+export interface Now {
+  readonly size: Size;
+  readonly limits: Partial<Limits>;
+}
+
+/** `before` is where the change began. Nothing, if nobody knows that. */
+export function compareSize({ size, limits }: Now, before?: Partial<Now>): Result {
   const { testLines, productLines, filesWithDatabase } = size;
-  const most = Math.floor(limits.testLinesForEachProductLine * productLines);
+  const wrong = names.filter((name) => !Number.isFinite(limits[name]));
+  if (wrong.length > 0) {
+    return {
+      problems: wrong.map((name) => `${place}: "${name}" has to be a number. Without it there is no limit.`),
+      note: "",
+    };
+  }
+  const { testLinesForEachProductLine: most, filesWithDatabase: mostFiles } = limits as Limits;
+  const mostLines = Math.floor(most * productLines);
   const problems: string[] = [];
-  if (testLines > most) {
+  // Whoever takes out code of the product, and adds no test, did not make it worse.
+  if (testLines > mostLines && testLines > (before?.size?.testLines ?? 0)) {
     problems.push(
-      `There are ${testLines} lines of tests, and ${most} at most may be here. ${testLines - most} have to go. ${fewer}`,
+      `There are ${testLines} lines of tests, and ${mostLines} at most may be here. ${testLines - mostLines} have to go. ${fewer}`,
     );
   }
-  if (filesWithDatabase > limits.filesWithDatabase) {
-    const tooMany = filesWithDatabase - limits.filesWithDatabase;
+  if (filesWithDatabase > mostFiles && filesWithDatabase > (before?.size?.filesWithDatabase ?? 0)) {
+    const tooMany = filesWithDatabase - mostFiles;
     problems.push(
-      `${filesWithDatabase} test files need a database, and ${limits.filesWithDatabase} at most may be here. ${tooMany} have to go, or become tests without one. ${fewer}`,
+      `${filesWithDatabase} test files need a database, and ${mostFiles} at most may be here. ${tooMany} have to go, or become tests without one. ${fewer}`,
     );
   }
-  for (const name of ["testLinesForEachProductLine", "filesWithDatabase"] as const) {
-    if (before !== undefined && limits[name] > before[name]) {
-      problems.push(`${place}: "${name}" was ${before[name]}. It can only be lowered.`);
+  for (const name of names) {
+    const was = before?.limits?.[name] ?? Number.POSITIVE_INFINITY;
+    if ((limits[name] ?? 0) > was) {
+      problems.push(`${place}: "${name}" was ${was}. It can only be lowered.`);
     }
   }
   const share = Math.ceil((testLines / productLines) * 100) / 100;
-  const isLower = share < limits.testLinesForEachProductLine || filesWithDatabase < limits.filesWithDatabase;
+  const isLower = share < most || filesWithDatabase < mostFiles;
   return {
     problems,
     note: `${share} lines for each line of the product, ${filesWithDatabase} files with a database`,
     ...(isLower &&
-      problems.length === 0 && { hints: [`${place} can be lowered to ${share} and ${filesWithDatabase}.`] }),
+      problems.length === 0 && {
+        hints: [`${place} can be lowered to ${share} and ${filesWithDatabase}, in a pull request of its own.`],
+      }),
   };
 }
 
-/** Where the change left main, so that a limit that was lowered on main since then is no problem of this change. */
-function limitsBefore(root: string): Limits | undefined {
-  const git = (...args: readonly string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
-  const base = git("merge-base", "origin/main", "HEAD");
-  const { status, stdout } = git("show", `${base.stdout.trim()}:${place}`);
-  return base.status === 0 && status === 0 ? JSON.parse(stdout) : undefined;
+function sizeOf(lines: readonly (readonly [file: string, count: number])[]): Size {
+  const sum = (some: typeof lines) => some.reduce((all, [, count]) => all + count, 0);
+  return {
+    testLines: sum(lines.filter(([file]) => isTest(file))),
+    productLines: sum(lines.filter(([file]) => isProduct(file) && !isTest(file))),
+    filesWithDatabase: lines.filter(([file]) => file.endsWith(".db-test.ts")).length,
+  };
+}
+
+/** Where the change left main, so that what main did since then is no problem of this change. */
+function sizeBefore(root: string): Partial<Now> | undefined {
+  const git = (...args: readonly string[]) => {
+    const { status, stdout } = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1024 ** 3 });
+    return status === 0 ? stdout : undefined;
+  };
+  const base = git("merge-base", "origin/main", "HEAD")?.trim();
+  const counted = base && git("grep", "-c", "-I", "-z", "", base, "--", "*.ts");
+  if (!base || !counted) {
+    return undefined;
+  }
+  const lines = counted
+    .trimEnd()
+    .split("\n")
+    .map((line) => line.slice(base.length + 1).split("\0"))
+    .map(([file = "", count]) => [file, Number(count)] as const);
+  const limits = git("show", `${base}:${place}`);
+  return { size: sizeOf(lines), ...(limits !== undefined && { limits: JSON.parse(limits) }) };
 }
 
 export function checkTestSize(root: string): Result {
   const files = repositoryFiles(root).filter((file) => file.endsWith(".ts"));
-  const linesOf = (some: readonly string[]) =>
-    some.reduce((sum, file) => sum + (readFileSync(join(root, file), "utf8").match(/\n/gu)?.length ?? 0), 0);
-  const size = {
-    testLines: linesOf(files.filter(isTest)),
-    productLines: linesOf(files.filter((file) => isProduct(file) && !isTest(file))),
-    filesWithDatabase: files.filter((file) => file.endsWith(".db-test.ts")).length,
-  };
-  return compareSize(size, JSON.parse(readFileSync(join(root, place), "utf8")), limitsBefore(root));
+  const lines = files.map((file) => [file, readFileSync(join(root, file), "utf8").match(/\n/gu)?.length ?? 0] as const);
+  const limits = JSON.parse(readFileSync(join(root, place), "utf8"));
+  return compareSize({ size: sizeOf(lines), limits }, sizeBefore(root));
 }

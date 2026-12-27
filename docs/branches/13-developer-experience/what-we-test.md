@@ -84,7 +84,7 @@ We have no target for coverage. It says that a line ran, not that a test would n
 
 ## A limit that only falls
 
-There are more lines of tests here than lines of the product, and each change used to add more. So `node --run check` counts both, and the test files that need a database. More than [`limits.json`](../../../scripts/check/test-size/limits.json) allows is refused, with the number of lines that have to go. The numbers in it can only be lowered, until there is one line of tests for each line of the product. If your change takes tests out, lower them in the same pull request: the check says to what.
+There are more lines of tests here than lines of the product, and each change used to add more. So `node --run check` counts both, and the test files that need a database. More than [`limits.json`](../../../scripts/check/test-size/limits.json) allows is refused, with the number of lines that have to go. The numbers in it can only be lowered, until there is one line of tests for each line of the product. If your change takes tests out, leave them as they are: pull requests that change the same two numbers would hold each other up. Somebody lowers them now and then in one of its own, and the check says to what.
 
 ## Where this comes from
 
