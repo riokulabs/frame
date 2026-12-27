@@ -33,7 +33,7 @@ interface Handed {
   readonly matters: boolean;
 }
 
-/** Says once that traces are lost, and once that all arrive again. Call what it gives after each sending. */
+/** Says once that traces are lost, and once that all arrive again. Call what it gives after each round of sendings. */
 export function tracesReport(reporter: Pick<Reporter, "tracesNotSent" | "tracesSentAgain">) {
   let dropped = 0;
   let isTold = false;

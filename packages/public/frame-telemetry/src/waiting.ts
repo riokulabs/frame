@@ -25,6 +25,11 @@ export class WaitingTraces {
     this.#waiting.push(ended);
   }
 
+  /** Without those that are on their way. */
+  get size(): number {
+    return this.#waiting.length;
+  }
+
   /** The oldest ones, at least one if there is any. Say `done` for them afterwards. */
   next(): readonly EndedTrace[] {
     let parts = 0;

@@ -116,8 +116,8 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
 30. Which of the others are chosen is worked out from the number of the request, for a job from that of the request that promised it. So both are chosen, or neither.
 31. A trace ends with the time of rule 4, or with its job or command. Rule 29 is decided then. A part that still runs ends there, and later ones are not in it.
 32. A trace has its first 200 parts. How many more there were stands in the first part, as `fw.left_out`.
-33. Traces are sent every 5 seconds, about 1,000 parts at once, and one sending after the other. At most 10,000 parts wait for that, those on their way included, and at most 5,000 of them for traces that were neither slow nor failed. What comes then is dropped, and counts.
-34. No request waits for sending, and none notices if it fails. The entries are `traces.not_sent`, once, if a sending failed or there was no room for a trace, and `traces.sent_again` with the number of dropped traces after the first sending that lost nothing. A sending that failed is not repeated later. The others wait on.
+33. Traces are sent every 5 seconds, about 1,000 parts at once, and one sending after the other. What comes while they are sent waits for the next 5 seconds. At most 10,000 parts wait for that, those on their way included, and at most 5,000 of them for traces that were neither slow nor failed. What comes then is dropped, and counts.
+34. No request waits for sending, and none notices if it fails. The entries are `traces.not_sent`, once, if a sending failed or there was no room for a trace, and `traces.sent_again` with the number of dropped traces after the first 5 seconds in which none was lost. A sending that failed is not repeated later. The others wait on.
 35. At the end of the process, what waits has 1 second, together with the log (RFC 30 rule 22).
 
 ### What the operator sets

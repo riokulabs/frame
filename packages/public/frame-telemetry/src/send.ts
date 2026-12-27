@@ -73,20 +73,28 @@ function sendTraces(
   const app = { resource, instrumentationScope: { name: "frame", version: release } };
   const waiting = new WaitingTraces();
   let isOver = false;
-  /** One sending after the other, until nothing waits or one does not arrive. */
+  /** At the end of a round. After the end of the app, all was reported already. */
+  const report = (isSent: boolean) => {
+    if (!isOver) {
+      onSent(isSent, waiting.lost());
+    }
+  };
+  /**
+   * All that waits now, one sending after the other, until one does not arrive. What comes meanwhile is for the next round, or an
+   * app with much to do would send without a pause.
+   */
   const sendAll = async (exporter: OTLPTraceExporter) => {
-    for (let traces = waiting.next(); traces.length > 0; traces = waiting.next()) {
+    let isSent = true;
+    for (let left = waiting.size; left > 0 && isSent; ) {
+      const traces = waiting.next();
+      left -= traces.length;
       const spans = traces.flatMap((ended) => spansOf(ended, app, () => randomBytes(8).toString("hex")));
-      const isSent = await new Promise<boolean>((resolve) => {
+      isSent = await new Promise<boolean>((resolve) => {
         exporter.export(spans, ({ code }) => resolve(code === sent));
       });
       waiting.done(traces, isSent);
-      if (isOver) {
-        return; // Nobody waits for it any more, and it was told.
-      }
-      onSent(isSent, waiting.lost());
-      if (!isSent) {
-        return;
+      if (left <= 0 || !isSent) {
+        report(isSent);
       }
     }
   };

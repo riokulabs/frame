@@ -376,7 +376,7 @@ function tracesNotSentInWords(): string {
   const message =
     "Traces did not arrive at the address that is set for them, or there were too many at once. The app goes on, and tries again every 5 seconds.";
   const fix =
-    "look whether the tool runs, and whether the address in OTEL_EXPORTER_OTLP_ENDPOINT and the key for it are right.";
+    "look whether the tool runs, and whether the address in OTEL_EXPORTER_OTLP_ENDPOINT and the key for it are right. If there are too many, set a smaller share in OTEL_TRACES_SAMPLER_ARG.";
   return warningInWords({ code: "traces.not_sent", message, where: [], fix });
 }
 const tracesSentAgainInWords = (dropped: number): string =>

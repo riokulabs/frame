@@ -111,18 +111,19 @@ const traceOf = (matters: boolean, letter = "a") => {
 };
 
 test("a tool that never answers does not hold up the end of the app, and what it did not get is counted", async (t) => {
-  const reached = Promise.withResolvers<void>();
-  const silent = await serverWith(t, () => reached.resolve());
+  const reached = Promise.withResolvers<() => void>();
+  const silent = await serverWith(t, (_, response) => reached.resolve(() => response.end()));
   t.mock.timers.enable({ apis: ["setInterval"] });
   const reports: [boolean, number][] = [];
   const telemetry = tracesTo(silent, (...one) => reports.push(one));
   telemetry.trace(traceOf(true));
   t.mock.timers.tick(5_000);
-  await reached.promise;
+  const answer = await reached.promise;
   const began = performance.now();
   await telemetry.close(200);
   assert.ok(performance.now() - began < 1_500, "it waited for the sending that was on its way");
   assert.deepEqual(reports, [[false, 1]]);
+  answer(); // Otherwise the exporter would try again, and keep this file from ending.
 });
 
 test("while the tool does not answer, 10,000 parts wait at most, and the usual ones leave room for those that matter", async (t) => {
@@ -155,4 +156,34 @@ test("while the tool does not answer, 10,000 parts wait at most, and the usual o
   await telemetry.close(20_000);
   const count = (letter: string) => got.filter((one) => one === letter).length;
   assert.deepEqual([count("a"), count("b"), count("c"), lost], [1, 5_000, 4_999, 14_001]);
+});
+
+test("in a steady rush, each round of 5 seconds says once how many were lost, and only one that lost none says so", async (t) => {
+  const collector = await serverWith(t, (incoming, response) => {
+    incoming.resume().on("end", () => response.end());
+  });
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const rounds: [boolean, number][] = [];
+  let ended = Promise.withResolvers<void>();
+  const telemetry = tracesTo(collector, (...round) => {
+    rounds.push(round);
+    ended.resolve();
+  });
+  for (const count of [7_000, 7_000, 3_000]) {
+    ended = Promise.withResolvers();
+    for (let place = 0; place < count; place += 1) {
+      telemetry.trace(traceOf(false));
+    }
+    t.mock.timers.tick(5_000);
+    telemetry.trace(traceOf(true)); // It comes while the round runs, and waits for the next one.
+    await ended.promise;
+    await new Promise((resolve) => setTimeout(resolve, 1)); // The round is over then.
+  }
+  await telemetry.close(5_000);
+  assert.deepEqual(rounds, [
+    [true, 2_000],
+    [true, 2_000],
+    [true, 0],
+    [true, 0],
+  ]);
 });

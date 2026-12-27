@@ -192,7 +192,7 @@ It arrives again. `failed` says how many sendings did not. The numbers count fro
 
 ## traces.not_sent
 
-[Traces](../online/traces.md) did not arrive at your tool, or there were too many at once. The app goes on, and tries again every 5 seconds. Look whether the tool runs, and whether the address and the key are right.
+[Traces](../online/traces.md) did not arrive at your tool, or there were too many at once. The app goes on, and tries again every 5 seconds. Look whether the tool runs, and whether the address and the key are right. If there are too many, set a smaller share in `OTEL_TRACES_SAMPLER_ARG`.
 
 ## traces.sent_again
 

@@ -82,7 +82,7 @@ export interface TelemetryStart {
   };
   readonly traces?: {
     readonly target: TelemetryTarget;
-    /** Called after each sending. `lost`: so many traces were dropped since the last call, also for want of room. */
+    /** Called every 5 seconds, if something was sent. `lost`: so many traces were dropped since the last call, also for want of room. */
     readonly onSent: (isSent: boolean, lost: number) => void;
   };
 }
