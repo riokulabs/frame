@@ -18,7 +18,7 @@ const project = {
 export const app: RoutedApp = {
   routes: [],
   model: { format: 1, hash: `sha256:${"0".repeat(64)}`, core: [], collections: [project] },
-  roles: ["owner", "accountant"],
+  roles: ["core.owner", "accountant"],
   edges: [{ plugin: "rest", address: "/api/v1" }],
   changes: [],
   actions: [],

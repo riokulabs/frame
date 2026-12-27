@@ -8,19 +8,21 @@ import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } 
 import type { Worker, WorkerOptions } from "@unpublished/jobs";
 import { routeKind } from "@unpublished/routes";
 import { makeLiveUpdates } from "../live/live.ts";
-import { errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
+import { type AppEntry, errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
 import { type OpenOptions, type RunningServices, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { addToAnswers } from "./added-answers.ts";
 import { edgesOf } from "./edge-context.ts";
 import { countRequests } from "./in-progress.ts";
+import { loggedCaller } from "./logged-caller.ts";
 import { lookAtAll, togetherNow } from "./look.ts";
 import type { ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { FailedCode, KnownCause, Reporter } from "./reporter.ts";
 import {
   inRequest,
+  momentForLog,
   type NotAwaited,
   namesIfUntold,
   noteTold,
@@ -30,18 +32,6 @@ import {
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
-
-/** The kind and the ID, as the log has them. `user` is somebody who is signed in, and in no workspace of the request. */
-function callerOf(asker: Asker | undefined, user: string | undefined): string {
-  if (asker === undefined) {
-    return user === undefined ? "nobody" : `user:${user}`;
-  }
-  return asker.kind === "member"
-    ? `member:${asker.member}`
-    : asker.kind === "token"
-      ? `token:${asker.token}`
-      : asker.kind;
-}
 
 type RequestOfServer = Parameters<NonNullable<ServerOptions<Asker>["around"]>>[0];
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
@@ -124,6 +114,7 @@ export interface AppServer {
 /** What a server says while it answers. */
 export type ServerReporter = Pick<
   Reporter,
+  | "appLogged"
   | "endedRequest"
   | "failure"
   | "refused"
@@ -134,6 +125,7 @@ export type ServerReporter = Pick<
   | "runsOn"
   | "unknownProxy"
   | "unknownSender"
+  | "unreadable"
   | "warnings"
 >;
 /** For whoever is no running app. `runApp` and `createApp` give nothing of it, and no setting leads here. */
@@ -199,12 +191,14 @@ export function serve(
       const { user, asker, ...rest } = ended;
       const { failure: code } = of;
       const milliseconds = Math.round(performance.now() - began);
-      const caller = callerOf(asker as Asker | undefined, user);
+      const caller = loggedCaller(asker as Asker | undefined, user);
       reporter.endedRequest({ ...rest, ...(code !== undefined && { code }), request: of.number, caller, milliseconds });
     }
   };
   const failed = (singleton: string, error: ShownError) => failure({ singleton }, error);
-  const services = given ?? servicesOf(prepared, { outsideRequests, failed });
+  const logged = (entry: AppEntry, plugin?: string) =>
+    reporter.appLogged(entry, { ...momentForLog(), ...(plugin !== undefined && { plugin }) });
+  const services = given ?? servicesOf(prepared, { outsideRequests, failed, logged });
   const { ways, runner, reading } = edgesOf(
     prepared,
     open,
@@ -238,6 +232,7 @@ export function serve(
   const server = makeServer<Asker>({
     core: settings,
     ...{ inDevelopment, link },
+    ...(inDevelopment && { onUnreadable: (entry) => reporter.unreadable(entry) }),
     onClosed() {
       live?.end(); // Otherwise the pages that are open would hold up the stop.
       onClosed?.();

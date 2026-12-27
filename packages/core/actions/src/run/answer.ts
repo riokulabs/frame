@@ -32,7 +32,7 @@ const messages = {
   "request.replay_unavailable":
     "This was done with the first request, and its answer cannot be shown again. A secret in it can be replaced.",
   "input.invalid": "The input does not fit the action.",
-  "data.not_found": "There is no such record.",
+  "data.not_found": "There is no such record, or you may not see it.",
   "data.version_required": "This replaces a value, so it needs the version that you have seen.",
   "action.forbidden": "Nobody may do this.",
   "action.failed": "The action failed, and nothing was saved. Tell the operator the number.",

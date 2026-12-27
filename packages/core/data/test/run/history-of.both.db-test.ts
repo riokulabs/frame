@@ -194,7 +194,11 @@ test(`${engine}: (S) hidden, of another company, unknown and no ID at all: all a
     ["always", idOf(3)],
     ["always", "marked"],
   ] as const) {
-    await assert.rejects(read(role, {}, { id }), { code: "data.not_found", message: "There is no such record." }, id);
+    await assert.rejects(
+      read(role, {}, { id }),
+      { code: "data.not_found", message: "There is no such record, or you may not see it." },
+      id,
+    );
   }
 });
 

@@ -175,7 +175,7 @@ export const welcome = route("GET /welcome", {
 });
 ```
 
-One rule for many routes, such as everything below `/admin/`, is written once with `around`.
+One rule for many routes, such as everything below `/admin/`, is written once with [`around`](../routes/around.md). [Open and signed routes](../routes/open-and-signed.md) has the last two in full.
 
 ## Reading data
 
@@ -310,7 +310,7 @@ For another status, return `reply({ … }, { status: 403 })`. Anything that you 
 
 ## Limits
 
-`limit: "10 per hour"` takes `minute`, `hour` or `day`. It counts for each member, each token, and each sender who is not signed in. Over it, the answer is 429 with `Retry-After`. Each server counts by itself.
+[`limit: "10 per hour"`](../routes/limits.md) takes `minute`, `hour` or `day`. It counts for each member, each token, and each sender who is not signed in. Over it, the answer is 429 with `Retry-After`. Each server counts by itself.
 
 | What                           | Limit                                                               |
 | ------------------------------ | ------------------------------------------------------------------- |
@@ -347,19 +347,20 @@ Only `handle` is needed.
 
 ## What `handle` gets
 
-| Name                      | What it is                                           | When                                  |
-| ------------------------- | ---------------------------------------------------- | ------------------------------------- |
-| `params`, `query`, `body` | The input, checked                                   | Always                                |
-| `data`                    | The records                                          | Not in an open route without `runsAs` |
-| `use`                     | Gives a service: `use(pricing).totalFor(id)`         | Always                                |
-| `linkTo`                  | The whole address of a path: `linkTo("/invoices/7")` | Always                                |
-| `who`                     | `{ id, name }` of the member, or `undefined`         | With `who`                            |
-| `round`, `divide`         | Exact amounts, by a rule in `rounds`                 | With `rounds`                         |
-| `later`                   | Starts a job once the change is saved                | With `writes`                         |
-| `run`                     | Runs an action, inside the same transaction          | With `writes`                         |
-| `emit`                    | Says that something has happened                     | With `writes`                         |
-| `newId`                   | A new ID                                             | With `writes`                         |
-| `now`                     | When the request began, as an ISO text               | With `writes`                         |
+| Name                      | What it is                                                                            | When                                  |
+| ------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------- |
+| `params`, `query`, `body` | The input, checked                                                                    | Always                                |
+| `data`                    | The records                                                                           | Not in an open route without `runsAs` |
+| `use`                     | Gives a service: `use(pricing).totalFor(id)`                                          | Always                                |
+| `log`                     | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request | Always                                |
+| `linkTo`                  | The whole address of a path: `linkTo("/invoices/7")`                                  | Always                                |
+| `who`                     | `{ id, name }` of the member, or `undefined`                                          | With `who`                            |
+| `round`, `divide`         | Exact amounts, by a rule in `rounds`                                                  | With `rounds`                         |
+| `later`                   | Starts a job once the change is saved                                                 | With `writes`                         |
+| `run`                     | Runs an action, inside the same transaction                                           | With `writes`                         |
+| `emit`                    | Says that something has happened                                                      | With `writes`                         |
+| `newId`                   | A new ID                                                                              | With `writes`                         |
+| `now`                     | When the request began, as an ISO text                                                | With `writes`                         |
 
 ## Errors
 

@@ -28,7 +28,7 @@ test("a fixed word wins over a placeholder, whichever file comes first", () => {
 test("HEAD goes where GET goes, and another method names those that there are", () => {
   const router = routerFor(
     route("GET /hello", { handle }),
-    route("DELETE /hello", { roles: ["owner"], handle }),
+    route("DELETE /hello", { roles: ["core.owner"], handle }),
     route("QUERY /search", { handle }),
   );
   assert.equal(foundIn(router, "HEAD", "/hello").route.name, "GET /hello");

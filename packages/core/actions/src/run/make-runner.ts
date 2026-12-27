@@ -81,7 +81,7 @@ export interface CodeRounds {
 export interface RoleActions {
   /** Says no to whatever RFC 38 rules 14 to 16 forbid. `actions` tests only who asks, and how. */
   readonly change: ChangeRole;
-  /** `owner`, or a role of the app. Not `public`, and not that of a plugin (RFC 38 rule 2). */
+  /** `core.owner`, or a role of the app. Not `public`, and not that of a plugin (RFC 38 rule 2). */
   readonly isKnown: (role: string) => boolean;
 }
 
@@ -122,6 +122,11 @@ export interface RunnerOptions {
    * Without it, nobody knows of them.
    */
   readonly inOwnContext?: <T>(names: OwnContext, run: (isClean: () => boolean) => T) => T;
+  /**
+   * The number that all entries of the log have for the request that runs now, so that they are found together with its jobs.
+   * Without it, or outside of a request, the runner makes one.
+   */
+  readonly requestNumber?: () => string | undefined;
   /** For tests, like `newIds`. Without it, the clock of the computer. */
   readonly now?: () => Date;
   /** Called once for each request, when it comes in. What it gives makes every ID of this request. */

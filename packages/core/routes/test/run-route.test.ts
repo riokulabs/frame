@@ -107,7 +107,7 @@ test("no code of a route begins once its request is over, such as after a body t
 
 test("no code runs for a caller without the right to the route", async () => {
   const handle = () => assert.fail("the code of the route ran");
-  const refund = route("POST /refund", { roles: ["owner", "accountant"], handle });
+  const refund = route("POST /refund", { roles: ["core.owner", "accountant"], handle });
   await assert.rejects(run(refund, ["POST", "/refund"]), refusedWith("auth.required"));
   await assert.rejects(
     run(refund, ["POST", "/refund"], member({ roles: async () => ["guest"] })),
@@ -118,10 +118,10 @@ test("no code runs for a caller without the right to the route", async () => {
     refusedWith("auth.missing_scope"),
   );
   // The right comes first: whoever has none does not hear either that a part of the address is wrong.
-  const page = route("GET /pages/:page", { roles: ["owner"], params: { page: integer() }, handle });
+  const page = route("GET /pages/:page", { roles: ["core.owner"], params: { page: integer() }, handle });
   await assert.rejects(run(page, ["GET", "/pages/x"]), refusedWith("auth.required"));
   await assert.rejects(run(page, ["GET", "/pages/x"], member()), refusedWith("access.denied"));
-  const paid = route("POST /pay", { roles: ["owner", "accountant"], handle: () => "paid" });
+  const paid = route("POST /pay", { roles: ["core.owner", "accountant"], handle: () => "paid" });
   assert.equal((await run(paid, ["POST", "/pay"], member())).body, "paid");
   const list = route("QUERY /list", { roles: ["accountant"], handle: () => "list" });
   assert.equal((await run(list, ["QUERY", "/list"], member({ mayOnlyRead: true }))).body, "list");
@@ -172,11 +172,11 @@ test("what stands behind the ? has its type, and each value that is wrong, missi
 test("a body is checked before the code of the route runs, and one that nobody asked for is refused", async () => {
   const at = ["POST", "/notes"];
   const add = route("POST /notes", {
-    roles: ["owner"],
+    roles: ["core.owner"],
     body: { note: string({ max: 6 }) },
     handle: ({ body }) => body,
   });
-  const owner = member({ roles: async () => ["owner"] });
+  const owner = member({ roles: async () => ["core.owner"] });
   assert.equal((await run(add, at, owner, bodyOf({ note: "short" }))).body, '{"note":"short"}');
   assert.deepEqual(await faultsOf(run(add, at, owner, bodyOf({ note: "secret text", id: 1 }))), [
     "note: a text of at most 6 characters",
@@ -192,7 +192,10 @@ test("a body is checked before the code of the route runs, and one that nobody a
   const large = { ...bodyOf(undefined), json: async () => ({ failure }) };
   await assert.rejects(run(add, at, owner, large), refusedWith("request.too_large"));
   const handle = () => assert.fail("the code of the route ran");
-  assert.deepEqual(await faultsOf(run(route("POST /notes", { roles: ["owner"], handle }), at, owner, bodyOf({}))), []);
+  assert.deepEqual(
+    await faultsOf(run(route("POST /notes", { roles: ["core.owner"], handle }), at, owner, bodyOf({}))),
+    [],
+  );
 });
 
 test("of many wrong values, 20 are named, and the refusal says that there are more", async () => {

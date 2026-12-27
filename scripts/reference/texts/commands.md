@@ -50,9 +50,10 @@ A warning does not change the exit code. Run it before each commit.
 ```text
 GET /hello/:name in routes/hello.ts, for anyone, reads no records
 GET /invoices/unpaid in routes/unpaid.ts, for every member
+POST /invoices/:invoice/send in routes/send.ts, for members with the right "invoice.send"
 ```
 
-It lists the routes of your app and those that plugins bring. With `--json`, each has its method, address and file.
+It lists the routes of your app and those that plugins bring. A route that changes something is an action, and needs the right of its name. With `--json`, each has its name, its file and who may call it. If the app has a mistake, it says the same as `check`.
 
 ## migrate plan
 
@@ -77,7 +78,7 @@ It asks for the name of the database, so that nobody finishes the wrong one. Wit
 npx fw-dev member add --address=ana@example.com --roles=accountant
 ```
 
-The role `owner` is built in. It gives and takes the roles of others, and opens no record.
+The role `core.owner` is built in. It gives and takes the roles of others, and opens no record.
 
 ## jobs
 
@@ -128,6 +129,10 @@ The folder has to be empty, or not there yet. [Getting started](../../getting-st
 ## env create
 
 For somebody who has cloned an app: Git holds neither of the two files.
+
+## key new
+
+Write `tokens` behind it: `npx fw-dev key new tokens`. Without this word, the command does nothing. There is no other key that it could make.
 
 ## dev
 

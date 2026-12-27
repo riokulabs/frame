@@ -18,24 +18,24 @@ test("(S) RFC 38 rule 27: in production, whoever has an account is in at once, a
   const call = (address: string, names: string) =>
     add([`--address=${address}`, `--roles=${names}`, "--json"], production);
   for (const [address, names, expected] of [
-    [ben, "owner", [2, "cli.invalid_value"]],
-    ["geheim", "owner", [2, "cli.invalid_value"]],
-    [ana, "owner,boss", [1, "input.invalid"]],
+    [ben, "core.owner", [2, "cli.invalid_value"]],
+    ["geheim", "core.owner", [2, "cli.invalid_value"]],
+    [ana, "core.owner,boss", [1, "input.invalid"]],
   ] as const) {
     assert.deepEqual(codeOf(await call(address, names)), expected, address);
   }
   assert.deepEqual(await saved(), empty);
 
   // Two at the same moment make one member.
-  const [one, two] = (await Promise.all([call(ana, "owner,lead"), call(ana, "owner,lead")])).map(resultIn);
+  const [one, two] = (await Promise.all([call(ana, "core.owner,lead"), call(ana, "core.owner,lead")])).map(resultIn);
   assert.deepEqual([one.added, two.added].toSorted(), [false, true]);
   assert.equal(one.member, two.member);
   const id = one.member.slice("member:".length);
   const after = {
     members: [{ id, name: null, user_id: user, state: "active", version: 1 }],
     roles: [
+      [id, "core.owner"],
       [id, "lead"],
-      [id, "owner"],
     ],
     access: [1],
   };
@@ -50,7 +50,7 @@ test("(S) RFC 38 rule 27: in production, whoever has an account is in at once, a
     entries.map((entry) => ({ ...entry })),
     [{ action: "core.role.give", cause: "command", member: null }],
   );
-  assert.deepEqual(resultIn(await call(ana, "lead,owner")), { member: one.member, added: false, given: [] });
+  assert.deepEqual(resultIn(await call(ana, "lead,core.owner")), { member: one.member, added: false, given: [] });
   assert.deepEqual(await saved(), after);
   assert.deepEqual(resultIn(await call(ana, "agent")), { member: one.member, added: false, given: ["agent"] });
 
@@ -58,9 +58,9 @@ test("(S) RFC 38 rule 27: in production, whoever has an account is in at once, a
   await tables.setPassword(await tables.addUser("olga@example.com"), "a hash");
   const olga = (names: string) => add(["--address=olga@example.com", `--roles=${names}`], production);
   for (const [names, says] of [
-    ["owner", true],
-    ["owner", true],
-    ["owner,agent", false],
+    ["core.owner", true],
+    ["core.owner", true],
+    ["core.owner,agent", false],
   ] as const) {
     const { status, stderr } = await olga(names);
     assert.deepEqual([status, stderr.includes("opens no record")], [0, says], stderr);
@@ -69,7 +69,7 @@ test("(S) RFC 38 rule 27: in production, whoever has an account is in at once, a
   for (const state of ["suspended", "removed"]) {
     await change({ state });
     const before = await saved();
-    assert.deepEqual(codeOf(await call(ana, "agent,owner")), [1, "data.conflict"], state);
+    assert.deepEqual(codeOf(await call(ana, "agent,core.owner")), [1, "data.conflict"], state);
     assert.deepEqual(await saved(), before);
   }
 });
@@ -83,17 +83,17 @@ test("(S) RFC 38 rule 27: in production with many companies, only the one that i
   await directory.add({ id: early, name: "birch", state: "provisioning", epoch: 1 }).finally(directory.close);
   const call = (...more: string[]) => add([`--address=${ana}`, "--json", ...more], { ...many, ...production });
   for (const [options, expected] of [
-    [["--roles=owner"], [3, "cli.missing_value"]],
+    [["--roles=core.owner"], [3, "cli.missing_value"]],
     [
-      ["--roles=owner", "--workspace=birch"],
+      ["--roles=core.owner", "--workspace=birch"],
       [1, "workspace.not_found"],
     ],
     [
-      ["--roles=owner", "--workspace=nowhere"],
+      ["--roles=core.owner", "--workspace=nowhere"],
       [1, "workspace.not_found"],
     ],
     [
-      ["--roles=owner,boss", "--workspace=acme"],
+      ["--roles=core.owner,boss", "--workspace=acme"],
       [1, "input.invalid"],
     ],
   ] as const) {
@@ -101,11 +101,11 @@ test("(S) RFC 38 rule 27: in production with many companies, only the one that i
   }
   const all = () => Promise.all([saved(), saved(elsewhere), saved(early)]);
   assert.deepEqual(await all(), [empty, empty, empty]);
-  const { member } = resultIn(await call("--roles=owner,lead", "--workspace=acme"));
+  const { member } = resultIn(await call("--roles=core.owner,lead", "--workspace=acme"));
   const [first, second, third] = await all();
   assert.deepEqual([first, third], [empty, empty]);
   assert.deepEqual(
     [second.members.map(({ id }) => `member:${id}`), second.roles.map(([, role]) => role)],
-    [[member], ["lead", "owner"]],
+    [[member], ["core.owner", "lead"]],
   );
 });

@@ -103,7 +103,7 @@ export const afterCreate = on("invoice.created", ({ event, later }) => {
 });
 ```
 
-`event` has `name`, `record`, `version`, `at` and `changed`, the names of the fields that changed. The function runs while the change is saved, so it only starts jobs.
+`event` has `name`, `record`, `version`, `at` and `changed`, the names of the fields that changed. The function runs while the change is saved, so it only starts jobs. [Events](./events.md) has the rest: those of your own, and what to know before you rely on them.
 
 ## At fixed times
 
@@ -147,7 +147,7 @@ One job looks, and one job for each invoice sends. So a mail that fails is tried
 | `"month on the last day at 23:00"`       | On the last day of each month      |
 | `["monday at 08:00", "friday at 16:00"]` | At all of them, 24 at most         |
 
-Without `zone`, the times are in UTC. `runsAs` is needed, because nobody starts it.
+Without `zone`, the times are in UTC. `runsAs` is needed, because nobody starts it. [Work at fixed times](./fixed-times.md) says what happens after a pause, when a run takes too long, and how to test it.
 
 ## Errors and retries
 
@@ -305,19 +305,20 @@ Only `run` is needed. The name in front is a collection, a dot and a word: `"inv
 
 ## What `run` gets
 
-| Name                   | What it is                                   | When                                                      |
-| ---------------------- | -------------------------------------------- | --------------------------------------------------------- |
-| `input`                | What `later` gave                            | Always. In `every`, `due` stands there: `{ first, last }` |
-| `data`                 | The records                                  | Always. It changes them only with `writes`                |
-| `use`                  | Gives a service                              | Always                                                    |
-| `later`                | Starts more jobs, once this one is done      | Always                                                    |
-| `job`                  | `id`, `try` from 1 on, `signal` and `giveUp` | Always                                                    |
-| `now`                  | When this try began, as an ISO text          | Always                                                    |
-| `workspace`            | The ID of the company                        | Always                                                    |
-| `linkTo`               | The whole address of a path, for a mail      | Always                                                    |
-| `settings`             | The settings of the plugin                   | In a plugin                                               |
-| `round`, `divide`      | Exact amounts, by a rule in `rounds`         | With `rounds`                                             |
-| `run`, `emit`, `newId` | Runs an action, emits an event, makes an ID  | With `writes`                                             |
+| Name                   | What it is                                                                                                | When                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `input`                | What `later` gave                                                                                         | Always. In `every`, `due` stands there: `{ first, last }` |
+| `data`                 | The records                                                                                               | Always. It changes them only with `writes`                |
+| `use`                  | Gives a service                                                                                           | Always                                                    |
+| `log`                  | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request that caused the job | Always                                                    |
+| `later`                | Starts more jobs, once this one is done                                                                   | Always                                                    |
+| `job`                  | `id`, `try` from 1 on, `signal` and `giveUp`                                                              | Always                                                    |
+| `now`                  | When this try began, as an ISO text                                                                       | Always                                                    |
+| `workspace`            | The ID of the company                                                                                     | Always                                                    |
+| `linkTo`               | The whole address of a path, for a mail                                                                   | Always                                                    |
+| `settings`             | The settings of the plugin                                                                                | In a plugin                                               |
+| `round`, `divide`      | Exact amounts, by a rule in `rounds`                                                                      | With `rounds`                                             |
+| `run`, `emit`, `newId` | Runs an action, emits an event, makes an ID                                                               | With `writes`                                             |
 
 ## Limits
 

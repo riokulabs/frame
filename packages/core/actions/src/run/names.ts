@@ -94,7 +94,7 @@ export async function missingFrom(
     return undefined;
   }
   return failure("data.not_found", {
-    message: `There is no such record: ${gone.map(({ place }) => place).join(", ")}.`,
+    message: `There is no such record, or you may not see it: ${gone.map(({ place }) => place).join(", ")}.`,
     fields: [...new Set(gone.map(({ field }) => field))],
   });
 }

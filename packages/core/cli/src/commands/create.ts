@@ -1,4 +1,5 @@
 // `create`: a new app that works, and the commands that come next (RFC 26 rules 42 to 46).
+import { ownerRole } from "@unpublished/contracts";
 import { shownPath } from "@unpublished/kernel";
 import { type CliProblem, failed } from "../answer.ts";
 import type { Command } from "../options.ts";
@@ -59,7 +60,7 @@ const nextSteps = (folder: string): Step[] => [
   },
   {
     say: "Make yourself the owner, who decides what the others may do:",
-    commands: [`${call} member add --address="$ADDRESS" --roles=owner`],
+    commands: [`${call} member add --address="$ADDRESS" --roles=${ownerRole}`],
   },
   { say: "Test the action of the example, in a database of its own:", commands: ["npm test"] },
 ];

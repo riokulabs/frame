@@ -10,7 +10,7 @@ Decisions used: OPS-01 (Agreed); EVO-04, EVO-12 (Recommended)
 
 Each database says in one row which form the framework's own tables have, and which older versions may still use it. Each process says which form it knows. The first released version writes both and refuses what is newer than itself. That cannot be added later, because then the first version would not look.
 
-How a later version changes these tables is not part of this. The first version that does so brings its own design.
+How a later version changes these tables stands in [RFC 75](./0075-when-our-own-tables-change.md).
 
 ## Example
 
@@ -128,7 +128,7 @@ These three come in the order of S-076: `migration.unknown_version` before `migr
 | 9 to 12  | Each line of the table, by changing the numbers by hand. A refused server leaves no row in `sys_process`. One table alone, as after half a restore: `database reset` changes nothing, and `expand` works on an empty database. Two first runs, one held between its two questions. An isolated database with `oldest` 2: only its workspace is away. A reset that is stopped |
 | 13 to 17 | The row of a process has 1. A token with an unknown scope can neither read nor write                                                                                                                                                                                                                                                                                         |
 
-**Not tried yet:** two versions beside each other. That is for the design that brings the second form.
+**Not tried yet:** two versions beside each other. [RFC 75](./0075-when-our-own-tables-change.md) has the test for it.
 
 ## Changes to other RFCs
 

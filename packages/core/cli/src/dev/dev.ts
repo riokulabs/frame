@@ -132,10 +132,12 @@ class Follower {
 
   async #startNext(app: string, change: Change | undefined, turn: AbortSignal): Promise<void> {
     const old = this.#running;
+    await old?.closeDebugger();
     const next = this.#start(app, change);
     const how = await Promise.race([next.ready, aborted(turn)]);
     if (how === undefined) {
       await next.stop(wasInVain);
+      this.#running?.openDebugger();
     } else if (how === "ready") {
       await this.#changeOver(next);
     } else if (how === "needs place" && old !== undefined) {
@@ -146,6 +148,7 @@ class Follower {
         await this.#startNext(app, change, turn);
       }
     } else {
+      this.#running?.openDebugger();
       this.#tellWhoAnswers();
     }
   }

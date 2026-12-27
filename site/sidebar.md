@@ -6,11 +6,19 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 - [Introduction](./introduction.md): what it is, and the same small app in NestJS and here
 - [Getting started](./getting-started.md): from nothing to an app with data, a route and a test
+- [An app, file by file](./app-files.md): each folder and file, and what belongs there
 - [What is not there yet](./not-there-yet.md): the gaps, and what you can do today
 
 ## Routes
 
 - [Routes](./core/routes.md): address, input, answers, who may call, changing data
+- [How a request runs](./routes/how-a-request-runs.md): each step from the address to the answer
+- [Open and signed routes](./routes/open-and-signed.md): for everybody, and for Stripe, GitHub and others
+- [Rules around routes](./routes/around.md): roles, limits and code for many routes at once
+- [Load before a route](./routes/load.md): fetch the record in the address once, for many routes
+- [Limits](./routes/limits.md): how often, and who counts together
+- [Pages, files and redirects](./routes/answers.md): everything that is no JSON
+- [Change a ready-made address](./routes/ready-made.md): add to it, put your own there, or close it
 
 ## Your code
 
@@ -23,6 +31,8 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 - [Collections and fields](./data/collections.md): describe your data, each type of field, names and IDs
 - [States](./data/states.md): a status that changes only in steps, and can lock a record
+- [Reading](./data/reading.md): find, count, page through and add up
+- [Relations](./data/relations.md): records that belong together, and finding one by the other
 - [Saving](./data/saving.md): create and change records, and two people at once
 - [Deleting and restoring](./data/deleting.md): the trash, and what goes along
 - [History](./data/history.md): who changed what, and when
@@ -31,9 +41,29 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Migrations](./data/migrations.md): change the tables while the app runs
 - [Several companies](./data/companies.md): one app for many customers
 
+## People
+
+- [Signing up and in](./people/signing-in.md): address and password, a new password, signing out
+- [Members](./people/members.md): who is in the company, and who gives roles
+- [Roles and grants](./people/roles.md): what a role may do, with which records and fields
+- [Restrictions](./people/restrictions.md): what nobody may do, whatever their role
+- [Tokens](./people/tokens.md): access for a program
+
 ## Work that happens later
 
 - [Jobs](./core/jobs.md): start, retry, change data, test, and find what failed
+- [Events](./core/events.md): what follows a change, and events of your own
+- [Work at fixed times](./core/fixed-times.md): each morning, each Monday, every 15 minutes
+
+## Other programs
+
+- [REST](./programs/rest.md): the ready-made addresses of each collection, lists, questions and changes
+
+## Working on an app
+
+- [Developing](./working/developing.md): `dev`, what its window says, types, and what to run before a commit
+- [Tests](./working/tests.md): the real app on a real database, with people, a clock and jobs
+- [Errors](./working/errors.md): how one looks, how to say no, and where to find the reason
 
 ## Online
 
@@ -42,6 +72,11 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Logs](./online/logs.md): find a failed request by its number
 - [Use every processor](./online/processes.md): several processes behind one port
 - [Is it running?](./online/health.md): ready or not, `state`, and replacing a version
+
+## Examples
+
+- [Invoicing](./examples/invoicing.md): from the work on a project to an invoice that is paid, file by file
+- [Tent rental](./examples/tent-rental.md): give each thing out once, without code
 
 ## Reference
 

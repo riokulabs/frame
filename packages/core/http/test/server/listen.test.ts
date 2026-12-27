@@ -140,10 +140,9 @@ test("RFC 31 rule 11: any other fault at ::1 stops the start, and nothing stays 
 });
 
 test(
-  "RFC 36 rule 8: what Node.js cannot read, it refuses without a body, and the app hears nothing",
+  "RFC 36 rule 8: what Node.js cannot read gets the same refusal without a body, whether a developer hears of it or not",
   inTime,
   async (t) => {
-    const { port, paths } = await listening(t);
     const lines = "POST /a HTTP/1.1\r\nHost: a\r\nConnection: close\r\n";
     const refused = {
       [`${lines}Content-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n`]: "400 Bad Request",
@@ -153,11 +152,39 @@ test(
       // Without a refusal, a second Host behind so many lines could be left out without a word.
       [`${lines}${"a:\r\n".repeat(2_500)}Host: b\r\n\r\n`]: "431 Request Header Fields Too Large",
     };
-    for (const [text, answer] of Object.entries(refused)) {
-      assert.equal(await send(port, text), `HTTP/1.1 ${answer}\r\nConnection: close\r\n\r\n`, text.slice(0, 120));
+    const heard: number[] = [];
+    for (const onUnreadable of [undefined, (status: number) => void heard.push(status)]) {
+      const { port, paths } = await listening(t, { onUnreadable });
+      for (const [text, answer] of Object.entries(refused)) {
+        assert.equal(await send(port, text), `HTTP/1.1 ${answer}\r\nConnection: close\r\n\r\n`, text.slice(0, 120));
+      }
+      assert.deepEqual(paths, []);
+      assert.match(await send(port, `${lines}X: ${"a".repeat(16_000)}\r\n\r\n`), /^HTTP\/1\.1 200 OK\r\n/);
     }
-    assert.deepEqual(paths, []);
-    assert.match(await send(port, `${lines}X: ${"a".repeat(16_000)}\r\n\r\n`), /^HTTP\/1\.1 200 OK\r\n/);
+    assert.deepEqual(heard, [400, 400, 400, 431, 431]);
+  },
+);
+
+test(
+  "(S) RFC 54 rule 36: a refusal never lands in the middle of an answer that somebody is getting",
+  inTime,
+  async (t) => {
+    const heard: number[] = [];
+    const { port } = await listening(t, {
+      answer: (_, response) => void response.write("part"),
+      onUnreadable: (status) => void heard.push(status),
+    });
+    const socket = connect(port, "127.0.0.1", () => socket.write("GET /a HTTP/1.1\r\nHost: a\r\n\r\n"));
+    let got = "";
+    socket.setEncoding("utf8").on("data", (text) => {
+      if (got === "") {
+        socket.write("nonsense\r\n\r\n");
+      }
+      got += text;
+    });
+    await once(socket, "close");
+    assert.ok(got.endsWith("\r\n\r\n4\r\npart\r\n"), got);
+    assert.deepEqual(heard, []);
   },
 );
 

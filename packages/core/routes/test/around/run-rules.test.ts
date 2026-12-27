@@ -15,7 +15,7 @@ test("rules run from the outside in, and the first one sees and marks the refusa
     log.push([status, code]);
     headers["X-Seen"] = "yes";
   });
-  const inner = around("/a/:one", { roles: ["owner"] }, () => log.push("never"));
+  const inner = around("/a/:one", { roles: ["core.owner"] }, () => log.push("never"));
   const definition = route("GET /a/:part", { handle: () => log.push("never") });
   const { outcome } = await ask([outer, inner], definition, { address: "GET /a/secret" });
   assert.deepEqual([outcome.failure, outcome.headers], [{ code: "access.denied" }, { "x-seen": "yes" }]);
@@ -63,7 +63,7 @@ test("a rule that forgets next, calls it twice or fails after it: the caller hea
   };
   const reads = route("GET /a", { handle });
   const mayChange = route("POST /a", { roles: ["accountant"], handle });
-  const denied = route("POST /a", { roles: ["owner"], handle });
+  const denied = route("POST /a", { roles: ["core.owner"], handle });
   const twice = around("*", async (_, next) => {
     await next();
     const second = next(); // It gives a promise that is rejected, and throws nothing by itself.
