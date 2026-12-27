@@ -1,5 +1,7 @@
 // Follows site/getting-started.md and then site/sign-in-with-curl.md from top to bottom, as a reader does, on each server.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { join } from "node:path";
 import { test } from "node:test";
 import { engine, startDatabase } from "./support/new-app.ts";
@@ -45,7 +47,30 @@ test(`${engine}: an app without the example works`, { timeout: 60_000 }, async (
   await write(app, filesOf(blocks));
   await does(app, linesOf("npx fw-dev migrate plan"));
   await does(app, "npx fw-dev check && npm test");
+  await write(app, filesOf(await blocksOf("online/inside-another-server.md")));
+  await does(app, tsc);
+  await runsInside(app);
 });
+
+/** The program of the page answers for itself and for the app, and ends when it is asked to. */
+async function runsInside(app: string): Promise<void> {
+  const program = spawn(process.execPath, ["server.ts"], { cwd: app, stdio: ["ignore", "ignore", "pipe"] });
+  const ended = once(program, "exit");
+  let window = "";
+  program.stderr.setEncoding("utf8").on("data", (more: string) => {
+    window += more;
+  });
+  const address = `http://localhost:${process.env["APP__CORE__PORT"]}`;
+  const textAt = async (path: string) => (await fetch(address + path).catch(() => undefined))?.text();
+  try {
+    await isSoon(async () => (await textAt("/about")) === "This is my own page.\n", () => window);
+    await textAt("/.ready"); // The first request to the app writes the link.
+    await isSoon(() => isUnpaidThere(window), () => window);
+  } finally {
+    program.kill("SIGTERM");
+  }
+  assert.deepEqual(await ended, [0, null], window);
+}
 
 /** Only for somebody who does not want the example. The test below does that. */
 const isLeftOut = ({ content }: Block) => /^(?:rm schema|docker compose down)/u.test(content);
@@ -63,10 +88,14 @@ async function typeIn(reader: Reader, content: string): Promise<string> {
 }
 
 /** `dev` starts the app again after each saved file, and somebody who types slowly does not notice. */
-async function until(reader: Reader, isSo: (window: string) => Promise<boolean>): Promise<void> {
+function until(reader: Reader, isSo: (window: string) => Promise<boolean>): Promise<void> {
+  const window = () => reader.terminal?.window ?? "";
+  return isSoon(() => isSo(window()), window);
+}
+async function isSoon(isSo: () => Promise<boolean>, window: () => string): Promise<void> {
   const end = Date.now() + 30_000;
-  while (!(await isSo(reader.terminal?.window ?? ""))) {
-    assert.ok(Date.now() < end, `This did not come in 30 seconds. The window:\n${reader.terminal?.window}`);
+  while (!(await isSo())) {
+    assert.ok(Date.now() < end, `This did not come in 30 seconds. The window:\n${window()}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
