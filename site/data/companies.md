@@ -142,3 +142,4 @@ A database for each company, a server for some of them, and moving a company els
 
 - [Clients and secrets](../core/clients-and-secrets.md)
 - [Jobs](../core/jobs.md)
+- Reference: [`fw-dev workspace`](../reference/cli/workspace.md) · [`fw-dev member`](../reference/cli/member.md) · [`fw-dev migrate`](../reference/cli/migrate.md) · [Settings](../reference/settings.md)

@@ -82,3 +82,4 @@ The app needs the address only to [limit](../core/routes.md#limits) how often so
 ## Related
 
 - [Settings and secrets](./settings.md) · [Is it running?](./health.md)
+- Reference: [Settings](../reference/settings.md)

@@ -100,3 +100,4 @@ Give these two only to the step that runs [`migrate expand`](../data/migrations.
 ## Related
 
 - [Behind a proxy](./proxy.md) · [Logs](./logs.md) · [Is it running?](./health.md)
+- Reference: [Settings](../reference/settings.md)

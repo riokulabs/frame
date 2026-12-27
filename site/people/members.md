@@ -107,3 +107,4 @@ await ana.run("core.role.give", { member: ben.member, role: "colleague" }); // I
 ## Related
 
 - [Roles and grants](./roles.md): what a role may do · [Several companies](../data/companies.md) · [History](../data/history.md)
+- Reference: [`fw-dev member`](../reference/cli/member.md) · [Settings](../reference/settings.md)
