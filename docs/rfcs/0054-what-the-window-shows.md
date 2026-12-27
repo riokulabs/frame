@@ -108,15 +108,15 @@ His assistant starts it with `start --json`. In place of the line about the data
 18. When the app is running, the window has the events of the start, once, in the order of the table: from `start.app` to `app.running`. If the app never runs, there is none of them. Problems, warnings and waiting come when they happen.
 19. The name of the target stands in the words of `start.database`, and only if a person is there (RFC 26 rule 12). Otherwise the words say that it was left out. The window takes it from rule 1, and the app does not send it. `targetLeftOut` is always `true`. No other line has the name.
 20. When a saved file starts the app anew (S-090), `start.again` takes the place of `app.running`. Of the other events of the start, only those come again whose values differ from those of the last start.
-21. `start.next` comes only if no workspace has an active member, and the app has a database. If the question for it fails, there is none.
+21. `start.next` comes only if no workspace has an active member with the role `owner`, and the app has a database. A member without this role does not count, also one that `core.signUpRole` made (RFC 45 rule 42). If the question for it fails, there is none.
 22. The first line that fits counts. `command` begins with the name of the program:
 
-    | When                                           | `do`             | `command`                                     | `needs`     | Words                                                             |
-    | ---------------------------------------------- | ---------------- | --------------------------------------------- | ----------- | ----------------------------------------------------------------- |
-    | `core.workspaces` is `many`, and there is none | `make_workspace` | Absent, until there is a command for it       | Empty       | Make the first workspace                                          |
-    | Somebody has an account                        | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | `--address` | Make yourself a member, with the address with which you signed up |
-    | `core.signUp` is `true`                        | `sign_up`        | Absent                                        | Empty       | Open the link, and sign up                                        |
-    | Otherwise                                      | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | Empty       | Make the first member                                             |
+    | When                                           | `do`             | `command`                                     | `needs`     | Words                                                              |
+    | ---------------------------------------------- | ---------------- | --------------------------------------------- | ----------- | ------------------------------------------------------------------ |
+    | `core.workspaces` is `many`, and there is none | `make_workspace` | Absent, until there is a command for it       | Empty       | Make the first workspace                                           |
+    | Somebody has an account                        | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | `--address` | Make yourself the owner, with the address with which you signed up |
+    | `core.signUp` is `true`                        | `sign_up`        | Absent                                        | Empty       | Open the link, and sign up                                         |
+    | Otherwise                                      | `add_member`     | `["fw", "member", "add", "--roles", "owner"]` | Empty       | Make the first owner                                               |
 
 23. `needs` names each option whose value only the person knows. With `many`, `add_member` also needs `--workspace`. The address of an account is in no event.
 24. `database.waiting` comes at each change of the reason (RFC 20 rule 40), and again whenever 60 seconds have passed since the last one.
@@ -183,7 +183,7 @@ export interface RequestEnded<Asker> {
 }
 
 // control-plane
-export function whoIsThere(database: Database): Promise<"nobody" | "account" | "member">; // rule 21
+export function whoIsThere(database: Database): Promise<"nobody" | "account" | "owner">; // rule 21, the last that holds
 ```
 
 `Entry` is that of RFC 30 rule 7. `method` is one of the names that Node.js knows (`http.METHODS`).
@@ -243,7 +243,7 @@ packages/core/control-plane/src/       who-is-there.ts
 | Story   | Rules        | Test                                                                                                                                                                                                                                                                 |
 | ------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | S-103.1 | 15 to 19     | An app with two plugins, on both databases, with and without a terminal. Without a version. With signing up off, a hook that rests and a risk, and with none of them. With a database that refuses: only the problem                                                 |
-| S-103.1 | 21 to 23     | Each row of the table, and with a member: none. After the named step was done, the next start names the next one                                                                                                                                                     |
+| S-103.1 | 21 to 23     | Each row of the table, and with an active owner: none. A member without that role, and an owner who is suspended: a step. After the named step was done, the next start names the next one                                                                           |
 | S-103.1 | 24 to 26     | With a clock of the test: the same reason for 130 seconds gives three events. The database away and back with 20 failing requests: one each. A stop with a request that runs, one while waiting, and two                                                             |
 | S-103.2 | 27 to 36     | One request for each row of rules 29 and 30, one refused at each step of RFC 36 rule 12, one broken off by each side, one with bytes that are no HTTP, after which the connection has ended, and a connection without a byte                                         |
 | S-103.2 | 38           | Two actions that throw at the same moment: each place stands with the number of its own answer                                                                                                                                                                       |
@@ -252,3 +252,5 @@ packages/core/control-plane/src/       who-is-there.ts
 | S-103.4 | 17, 40 to 43 | A mark in a record, a filter, a password, an address without an edge and a header: in no line but the four events. The password of the database and the key: in none. A line break in the names of the app and a plugin                                              |
 
 **Tried so far** with Node.js 26.15.1 on Linux. An app that writes to a paused terminal stopped at once. With a thread it went on, and did not end. As a child process it went on and ended. It noticed within half a second that its window was killed. A debugger that was asked for in the window found the app. A replaced `write` missed `writeSync` and the output of another program. `clientError` came for bytes that are no HTTP, with 7 bytes read, and for a connection without a byte, with 0. Not tried on macOS and Windows.
+
+- 2026-12-24, rules 21 and 22: the step stays until somebody is the owner. Where signing up makes members, it would have ended after the first person signed up.
