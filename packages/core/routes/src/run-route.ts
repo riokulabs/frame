@@ -25,6 +25,7 @@ import { readingMethods } from "./address.ts";
 import { linkToWith, type RouteAnswer, type RouteLinks, RouteRefusal, routeAnswerFrom } from "./answer.ts";
 import { checkedAddress, checkedInput, checkedQuery, type InputForm, type QueryPart } from "./input.ts";
 import { loadAll } from "./load.ts";
+import { isOpenChange } from "./read-route.ts";
 import type { FoundRoute } from "./router.ts";
 import { type CheckedInputs, type RouteChanges, runChange } from "./run-change.ts";
 import type { TakenMessage } from "./signed/signed.ts";
@@ -91,6 +92,8 @@ export interface RouteRun {
   readonly caller?: RouteCaller;
   /** Rejects if the request is for no company that there is. `company` is that of a signed message. */
   readonly asRole: (role: string, company?: string) => Promise<RoleRights>;
+  /** What a route for anybody changes, with this role. Rejects if the request is for no company that there is. */
+  readonly changesAs?: (role: string) => Promise<RouteChanges>;
   /** A signed message that was taken. Its signature is right, and all that it says is checked. */
   readonly message?: TakenMessage;
   /** Gives the answer that is a stream. Rejects for a question that is refused. Absent in an app without a database. */
@@ -104,7 +107,8 @@ export interface RouteRun {
 export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteAnswer> {
   const { route } = found;
   const { caller, request } = run;
-  const changes = run.message?.changes ?? (route.isOpen ? undefined : await checkCaller(route, caller));
+  const changes =
+    run.message?.changes ?? (route.isOpen ? await openChanges(route, run) : await checkCaller(route, caller));
   const { params, query, body } = run.message?.inputs ?? (await checkedInputs(found, request));
   if (route.action !== undefined && changes !== undefined) {
     const { loads, plugin } = route;
@@ -149,6 +153,17 @@ export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteA
   const answer = routeAnswerFrom(given, request.links.before);
   // It is different for each visitor, so nobody else may ever get it from a cache.
   return route.asksWho ? { ...answer, headers: { ...answer.headers, "cache-control": "private, no-store" } } : answer;
+}
+
+/** Nothing for an open route that only reads. */
+async function openChanges(route: FoundRoute["route"], { changesAs }: RouteRun): Promise<RouteChanges | undefined> {
+  if (!isOpenChange(route)) {
+    return undefined;
+  }
+  if (changesAs === undefined || route.runsAs === undefined) {
+    throw new TypeError("An open route that saves has a role, and somebody has to give its rights.");
+  }
+  return changesAs(route.runsAs);
 }
 
 /** A page listens with a GET, and somebody has to be there whose rights count. */

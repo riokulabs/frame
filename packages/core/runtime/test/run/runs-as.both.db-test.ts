@@ -1,9 +1,11 @@
 // A route with `runsAs` reads with the rights of a role. Whoever calls it still has to be allowed to.
 // It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, kim, started, tom } from "../support/app-with-rest.ts";
+import { production } from "../support/example-app.ts";
 
 const collection = (name: string, more: readonly object[] = []) => ({
   ...{ format: 1, id: `col_${name}`, name, plural: `${name}s`, scope: "workspace" },
@@ -115,4 +117,122 @@ test("(S) a record in the address or the body has to be there for the caller, an
   assert.doesNotMatch(JSON.stringify(failed.json), /margin/u);
   // A restriction holds for the role too.
   assert.deepEqual(codeOf(await send("GET", `/invoices/${secret}`, { as: tom })), gone);
+});
+
+/** A guest books without an account, and somebody leaves an address for the newsletter. */
+const forms = {
+  "schema/course.json": collection("course"),
+  "schema/invoice.json": collection("invoice"),
+  "schema/booking.json": collection("booking", [
+    { id: "fld_booking_course", name: "course", type: "relation", target: "course", required: true, personal: false },
+  ]),
+  "schema/reader.json": {
+    ...{ format: 1, id: "col_reader", name: "reader", plural: "readers", scope: "workspace" },
+    fields: [
+      { id: "fld_reader_address", name: "address", type: "string", required: true, unique: true, personal: true },
+    ],
+  },
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    const all = ["course", "invoice", "booking", "reader"].flatMap((name) => ["create", "read", "update"].map((one) => allow(name + "." + one)));
+    export const lead = defineRole("lead", { grants: [...all, allow("course.book"), allow("reader.join")] });
+    export const form = defineRole("form", { grants: [allow("course.read"), allow("course.book"), allow("reader.join")] });
+    export const letters = defineRole("letters", { grants: [allow("booking.read")] });`,
+  "routes/forms.ts": `import { id, job, reply, route, string } from "@unpublished/sdk";
+    export const confirm = job("booking.confirm", { runsAs: "letters", input: { booking: id("booking", { asRole: true }) }, run() {} });
+    const open = { from: "anyone", runsAs: "form" } as const;
+    export const book = route("POST /courses/:course/bookings", { ...open,
+      limit: "30 per hour", action: "course.book", writes: ["booking"],
+      params: { course: id("course") }, body: { name: string({ required: true }) },
+      async handle({ params, body, data, later }) {
+        const all = data as any;
+        if (body.name === "reads") await all.invoice.find();
+        if (body.name === "writes") await all.course.update(params.course, { name: "Mine" });
+        const booking = await data.booking.create({ name: body.name, course: params.course });
+        later(confirm, { booking: booking.id });
+        return reply({ booked: body.name, number: booking.id }, { status: 201 });
+      } });
+    export const join = route("POST /readers", { ...open,
+      limit: "2 per hour", action: "reader.join", writes: ["reader"], body: { address: string({ required: true }) },
+      async handle({ body, data }) { await data.reader.create({ address: body.address }); } });`,
+};
+
+const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
+async function withForms(t: TestContext, more: Readonly<Record<string, string>> = {}) {
+  const app = await started(t, undefined, { APP__CORE__JOB_PLACES: "0", ...more }, forms);
+  await addMember(app.database, app.workspace, { user: ana, roles: ["lead"], known: ["lead", "form", "letters"] });
+  const course = String((await app.send("POST", "/api/v1/courses", { as: ana, body: { name: "Sailing" } })).json.id);
+  const cookie = more === inProduction ? {} : await app.link();
+  const saved = () =>
+    app.database.read(app.workspace, async ({ build, rows }) => {
+      const namesIn = async (table: "booking" | "course" | "reader", column: "name" | "address") => {
+        const all = build.selectFrom(table).select(`${column} as name`).where("workspace_id", "=", app.workspace);
+        return (await rows(all, { name: "text" })).map(({ name }) => name).sort();
+      };
+      const jobs = build.selectFrom("sys_job").select("id").where("workspace_id", "=", app.workspace);
+      return {
+        bookings: await namesIn("booking", "name"),
+        courses: await namesIn("course", "name"),
+        readers: await namesIn("reader", "address"),
+        jobs: (await rows(jobs, { id: "id" })).length,
+      };
+    });
+  const book = (name: string, headers: Readonly<Record<string, string>> = {}, as?: string) =>
+    app.send("POST", `/courses/${course}/bookings`, {
+      ...(as !== undefined && { as }),
+      body: { name },
+      headers: { ...cookie, ...headers },
+    });
+  const join = (address: string, headers: Readonly<Record<string, string>> = {}) =>
+    app.send("POST", "/readers", { body: { address }, headers: { ...cookie, ...headers } });
+  return { ...app, saved, book, join };
+}
+const nothing = { bookings: [], courses: ["Sailing"], readers: [], jobs: 0 };
+
+test("(S) at an open route, a stranger and somebody who may do everything change and read only what the role may", async (t) => {
+  const { book, saved } = await withForms(t);
+  for (const as of [undefined, ana]) {
+    assert.deepEqual(codeOf(await book("reads", {}, as)), [500, "action.failed"]);
+    assert.equal((await book("writes", {}, as)).json.code, "action.undeclared");
+  }
+  assert.deepEqual(await saved(), nothing);
+  assert.equal((await book("Kim")).status, 201);
+  assert.deepEqual(await saved(), { ...nothing, bookings: ["Kim"], jobs: 1 });
+});
+
+test("(S) a form that is sent twice counts once, and nobody gets the answer of another with a key that they could guess", async (t) => {
+  const { book, saved } = await withForms(t);
+  const key = randomUUID();
+  const [first, second] = [
+    await book("Kim", { "Idempotency-Key": key }),
+    await book("Kim", { "Idempotency-Key": key }),
+  ];
+  assert.deepEqual([first.status, second.status, second.json], [201, 201, first.json]);
+  const other = await book("Tom", { "Idempotency-Key": key });
+  assert.deepEqual(codeOf(other), [422, "request.key_reused"]);
+  assert.doesNotMatch(other.body, new RegExp(`Kim|${first.json.number}`, "u"));
+  const hash = createHash("sha256").update("kim@example.com").digest("hex");
+  assert.deepEqual(codeOf(await book("Lee", { "Idempotency-Key": hash })), [400, "request.invalid"]);
+  assert.deepEqual(await saved(), { ...nothing, bookings: ["Kim"], jobs: 1 });
+});
+
+test("(S) a page of another website saves nothing and uses up no limit, a program gets in, and one too many saves nothing", async (t) => {
+  const { join, saved } = await withForms(t, inProduction);
+  for (const Origin of ["https://evil.example", "null", "https://evil.example"]) {
+    assert.deepEqual(codeOf(await join("a@example.com", { Origin })), [403, "auth.cross_site"]);
+  }
+  assert.equal((await join("a@example.com", { "Sec-Fetch-Site": "same-site" })).json.code, "auth.cross_site");
+  assert.equal((await join("a@example.com")).status, 204);
+  assert.equal((await join("b@example.com")).status, 204);
+  assert.deepEqual(codeOf(await join("c@example.com")), [429, "limit.exceeded"]);
+  assert.deepEqual((await saved()).readers, ["a@example.com", "b@example.com"]);
+});
+
+test("(S) an address that has to be unique and is there already: the answer does not say so", async (t) => {
+  const { join, saved, said } = await withForms(t);
+  assert.equal((await join("kim@example.com")).status, 204);
+  const again = await join("kim@example.com");
+  assert.equal(again.json.code, "action.refused");
+  assert.doesNotMatch(again.body, /conflict|address|already|value/u);
+  await said("Another record has this value already.", "stderr"); // Whoever develops the app hears it.
+  assert.deepEqual((await saved()).readers, ["kim@example.com"]);
 });

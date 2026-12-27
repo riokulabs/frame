@@ -115,7 +115,7 @@ A request that waits for something else, such as another server, holds no connec
 
 27. **In a line, neither of the two kinds of work gets more than half of the connections while the other one waits.** The kinds are changing, a transaction that can write, and reading, every other one. If a line gets a connection, and with it the kind of the next in line would have more than half of what the line then has, rounded up, the connection goes to the first of the other kind that waits. So a thousand people who want the same tent do not take the list of tents away from everybody else.
 28. Rule 27 comes before "first come, first served" and before rule 9. Within one kind, both still hold.
-29. For the half, a job counts by what its connection does. When it is a job's turn stays as rule 22 says.
+29. For the half, a job counts by what its connection does. When it is a job's turn stays as rule 22 says. At any other turn, no job is taken for the half, and it does not count as one that waits. Otherwise a long import would take half of the connections from the people of its own company.
 30. The probable wait of rule 13 is worked out for each kind by itself: how many of this kind wait, and how many connections this kind got since nobody of this kind waited. In the first 200 milliseconds after that, nobody of this kind waits shorter. Otherwise a long line of changes would make a reader wait shorter, although they are nearly there.
 
 ## What it costs

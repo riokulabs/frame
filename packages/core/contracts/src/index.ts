@@ -80,6 +80,7 @@ export type {
   Opened,
   SafetyCode,
   SettingsCode,
+  TelemetryTarget,
 } from "./app.ts";
 export { type Log, type Measure, noLog, noMeasure, Shown, shown, textOfShown } from "./app-log.ts";
 export type { AppState, StatePart } from "./app-state.ts";
@@ -307,6 +308,14 @@ export {
 export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
 export type { AppMode } from "./state.ts";
+export type {
+  NumberKind,
+  NumberLabels,
+  NumberName,
+  OpenTelemetry,
+  Telemetry,
+  TelemetryStart,
+} from "./telemetry.ts";
 export type { ShownError, WindowEvent } from "./window-event.ts";
 export type { Place, PlaceOf } from "./workspaces/workspaces.ts";
 export { numberText, writeJson } from "./write-json.ts";

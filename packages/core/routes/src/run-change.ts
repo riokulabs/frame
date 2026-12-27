@@ -25,6 +25,8 @@ export interface RouteChanges {
   readonly isRepeatable: boolean;
   /** Of an answer for a signed message, only the status is kept: that is long, and the rest could hold personal data. */
   readonly keepsStatusAlone?: boolean;
+  /** In characters. The repeat of a longer answer hears that it is saved and not kept. Absent: any length. */
+  readonly longestKept?: number;
   /** Throws for an answer that the server cannot send. */
   check(answer: RouteAnswer): void;
 }
@@ -83,7 +85,7 @@ export async function runChange(
         return { ok: false, code: saidNo, message: "" };
       }
       const kept = changes.isRepeatable ? keptOf(made, changes) : undefined;
-      return { ok: true, ...(kept && { answer: JSON.stringify(kept) }) };
+      return { ok: true, ...(kept !== undefined && { answer: kept }) };
     } catch (error) {
       unsendable = { error };
       return { ok: false, code: "system.unexpected", message: "" }; // Nobody hears this: the error itself is thrown below.
@@ -102,11 +104,15 @@ export async function runChange(
 }
 
 /** Nothing with a cookie: it can be a secret, such as a sign-in, and no secret is kept. */
-function keptOf(answer: RouteAnswer, { keepsStatusAlone }: RouteChanges): RouteAnswer | undefined {
+function keptOf(
+  answer: RouteAnswer,
+  { keepsStatusAlone, longestKept = Number.POSITIVE_INFINITY }: RouteChanges,
+): string | undefined {
   if (keepsStatusAlone) {
-    return { status: answer.status, headers: {} };
+    return JSON.stringify({ status: answer.status, headers: {} });
   }
-  return answer.headers["set-cookie"] === undefined ? answer : undefined;
+  const text = answer.headers["set-cookie"] === undefined ? JSON.stringify(answer) : undefined;
+  return text !== undefined && text.length <= longestKept ? text : undefined;
 }
 
 /**

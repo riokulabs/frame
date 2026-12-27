@@ -160,7 +160,7 @@ Problem: 1 of 4 parts
 
 ### The numbers
 
-25. They are sent as OTLP over HTTP, once a minute, with the packages of OpenTelemetry (OPS-05). They are on if `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set. Without one, nothing is counted and nothing sent. Of the process, only the name and the release of the app go along, and what the operator sets in `OTEL_RESOURCE_ATTRIBUTES`. The packages find out nothing else by themselves, such as the command with its arguments, the user or the computer.
+25. They are sent as OTLP over HTTP, once a minute, with the packages of OpenTelemetry (OPS-05). They are on if `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set. Without one, nothing is counted and nothing sent. Of the process, only the name and the release of the app go along, an ID that is made up at each start, and what the operator sets in `OTEL_RESOURCE_ATTRIBUTES`. Without such an ID, a collector takes the numbers of two servers for those of one, and counts wrongly. The packages find out nothing else by themselves, such as the command with its arguments, the user or the computer.
 26. These exist. Each other design adds its own to this table:
 
     | Name                           | Kind      | Labels                                                                  |

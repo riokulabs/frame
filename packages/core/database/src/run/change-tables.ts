@@ -193,8 +193,8 @@ export const changeOf = ({ engine, give, makesKey }: Run, { name, sql, about }: 
   // PostgreSQL builds and drops an index while others write. Only its constraint takes the table for itself.
   isQuiet:
     engine === "postgres" && (about?.does === "add-index" || about?.does === "drop-index") && about.key.kind === "ix",
-  async run(query, closeAfter) {
-    try {
+  run: (query, closeAfter) =>
+    unlessTooSlow(name, async () => {
       if (about?.does === "make-table") {
         await makeTable(query, { engine, give, makesKey }, about.table);
       } else if (about?.does === "add-foreign-key") {
@@ -210,14 +210,11 @@ export const changeOf = ({ engine, give, makesKey }: Run, { name, sql, about }: 
           await query(statement, []);
         }
       }
-    } catch (error) {
-      throw isTooSlow(error) ? tooSlow(name) : error;
-    }
-  },
+    }),
 });
 
 /** One that a run began and could not end (rule 22). Any other was refused before the first step. */
-async function dropInvalid(query: Query, engine: Engine, { table, key }: Extract<About, { key: unknown }>) {
+export async function dropInvalid(query: Query, engine: Engine, { table, key }: Extract<About, { key: unknown }>) {
   if (await isInvalid(query, engine, table.name, key.name)) {
     await query(`DROP INDEX CONCURRENTLY ${quoted(engine, key.name)}`, []);
   }
@@ -230,15 +227,23 @@ async function isMissing(
   about: Exclude<About, { does: "make-table" }>,
 ): Promise<boolean> {
   const [kind, name] =
-    about.does === "add-column"
-      ? (["column", about.name] as const)
+    "name" in about
+      ? ([about.does === "require" ? "required" : "column", about.name] as const)
       : ([about.does === "drop-foreign-key" ? "fk" : "ix", about.key.name] as const);
   return (await hasKey(query, engine, kind, about.table.name, name)) === about.does.startsWith("drop-");
 }
 
 /** What MariaDB says when it cannot do a step in the way that the step names. */
 const notInThisWay: ReadonlySet<unknown> = new Set([1845, 1846]);
-const isTooSlow = (error: unknown) => error instanceof DatabaseError && notInThisWay.has(error.cause?.code);
+
+/** Does a step, and says it in our words if the server could do it only in a way that holds everybody up. */
+export async function unlessTooSlow<T>(step: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    throw error instanceof DatabaseError && notInThisWay.has(error.cause?.code) ? tooSlow(step) : error;
+  }
+}
 
 const tooSlow = (step: string) =>
   stop({

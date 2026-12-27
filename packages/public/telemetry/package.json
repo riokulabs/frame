@@ -1,0 +1,20 @@
+{
+  "name": "@unpublished/telemetry",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The types of what the framework hands over to the package that sends numbers and traces.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@unpublished/contracts": "workspace:*"
+  }
+}

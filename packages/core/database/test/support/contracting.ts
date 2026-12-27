@@ -7,6 +7,7 @@ import { expand, fits } from "../../src/run/run.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { fillingIn } from "./filling.ts";
+import { agent, byExample, byNps, nps, rank, ticket } from "./hidden-fields.ts";
 import { journalOn, namesOf, outcomeOf, type Plan, start } from "./history.ts";
 import { recordsOf } from "./records.ts";
 import { askServer, tablesOnServer } from "./tables-on-server.ts";
@@ -21,6 +22,42 @@ export const stricter: Plan = [
   ...[plan(text("code", true), { ...text("place"), required: true } as Field)[0], {}],
   { fill: [{ collection: app("col_ticket"), field: app("fld_place"), value: "north" }] },
 ] as const;
+/** The older release may leave both out again. */
+export const looser: Plan = [plan(text("code"), text("place"))[0], {}];
+/** A place that each ticket gets, beside a code that goes. */
+export const mixed: Plan = [
+  ...[plan({ ...text("place"), required: true } as Field)[0], {}],
+  {
+    confirm: [{ collection: app("col_ticket"), field: app("fld_code"), change: "remove" }],
+    fill: [{ collection: app("col_ticket"), field: app("fld_place"), value: "north" }],
+  },
+] as const;
+
+const team = realCollection(app("col_team"), "team", []);
+const score = realCollection(nps("col_np_scr"), "nps.score", [
+  { ...nps("fld_np_txt"), name: "text", type: "string", max: 100, required: false, unique: false },
+]);
+const lead: Field = {
+  ...{ ...app("fld_lead"), name: "lead", type: "relation", target: app("col_team"), global: false },
+  ...{ onDelete: "restrict", required: false, unique: true },
+};
+const strict = [text("code", true), lead, { ...text("place"), required: true } as Field];
+/**
+ * The plugins csat and nps go, and csat comes back with the rules of the app: a code that is there once, a place for each ticket, and a
+ * team that leads one ticket at most.
+ */
+export const allRules: readonly [Plan, Plan, Plan] = [
+  [[team, score, ticket([agent, rank], [], [text("code")])], { ...byExample, ...byNps }],
+  [[team, ticket([], [], [text("code")])], {}],
+  [
+    [team, ticket([agent], [], strict)],
+    byExample,
+    { fill: [{ collection: app("col_ticket"), field: app("fld_place"), value: "north" }] },
+  ],
+];
+/** What stands there in the end: also what nps left. */
+export const withAllRules = [team, score, ticket([agent, rank], [], strict)];
+
 /** Two that only add, so that nothing is left to do. */
 export const adding = [plan(text("code"), text("memo")), plan(text("code"), text("memo"), text("place"))] as const;
 export const removing: Plan = [
