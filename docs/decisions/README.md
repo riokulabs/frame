@@ -2,7 +2,7 @@
 
 Every decision has an ID, what it depends on and what it affects. Before changing one, look it up here to see what else needs a second look.
 
-The plan holds 265 decisions: 64 agreed, 182 recommended and 19 that need a test.
+The plan holds 266 decisions: 65 agreed, 182 recommended and 19 that need a test.
 
 ## Most expensive to change
 
@@ -10,21 +10,21 @@ These sit under most of the plan. Challenge them now, because later is costly.
 
 | ID     | Decision                                                                     | Decisions affected |
 | ------ | ---------------------------------------------------------------------------- | ------------------ |
-| DAT-03 | Schema is JSON with one source of truth; files in Git are the default        | 198                |
-| DAT-04 | One internal model (IR) compiled from schema drives everything               | 194                |
-| DAT-01 | PostgreSQL and MariaDB are equals; no other databases                        | 187                |
-| FND-03 | Small core; features are plugins                                             | 156                |
+| DAT-03 | Schema is JSON with one source of truth; files in Git are the default        | 199                |
+| DAT-04 | One internal model (IR) compiled from schema drives everything               | 195                |
+| DAT-01 | PostgreSQL and MariaDB are equals; no other databases                        | 188                |
+| FND-03 | Small core; features are plugins                                             | 157                |
 | TEN-01 | Workspace is the tenant boundary                                             | 155                |
 | TEN-03 | Control plane is a separate database with a system workspace                 | 138                |
 | DAT-05 | Stable IDs for collections and fields                                        | 129                |
 | TEN-02 | Shared or isolated placement with one data model; workspace\_id in every key | 122                |
 | IDN-01 | Authentication realms: shared or split user systems                          | 121                |
-| FND-04 | Plugins provide and require versioned capabilities, with contract tests      | 121                |
+| FND-04 | Plugins provide and require versioned capabilities, with contract tests      | 122                |
 | DAT-07 | Transactions are retryable closures without outside effects                  | 115                |
 | DAT-11 | One condition language, run in SQL or memory                                 | 110                |
-| BEH-01 | Every change is an action with one definition; reading is not                | 109                |
+| BEH-01 | Every change is an action with one definition; reading is not                | 110                |
 | DAT-13 | One commit record per change feeds audit, events and history                 | 107                |
-| FND-06 | One dependency direction: applications, edges, plugins, core                 | 103                |
+| FND-06 | One dependency direction: applications, edges, plugins, core                 | 104                |
 
 ## Not agreed yet, with the widest impact
 
