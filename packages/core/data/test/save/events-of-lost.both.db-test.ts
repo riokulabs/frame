@@ -2,19 +2,22 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import { allow, defineRole, type RuleFunction } from "@unpublished/contracts";
+import { allow, defineRole, type RuleFunction, related } from "@unpublished/contracts";
 import { DataError, type Emitted, type PartAccess } from "../../src/save/save.ts";
 import { actingFor } from "../delete/support/acting.ts";
-import { link, modelOf, text } from "../delete/support/models.ts";
+import { link, links, modelOf, text } from "../delete/support/models.ts";
 import { engine } from "../support/database.ts";
 import { acme, idOf, member } from "./support/desk.ts";
 
 const model = modelOf({
   customer: [text("region")],
-  ticket: [text("team"), text("title"), link("customer", "customer", "cascade")],
+  ticket: [text("team"), text("title"), link("customer", "customer", "cascade"), links("tags", "tag", "unlink")],
   note: [link("ticket", "ticket", "unlink"), text("title")],
+  tag: [text("title")],
 });
 const inNorth: RuleFunction = ({ record }) => record.customer.region.eq("north");
+const isOpen: RuleFunction = ({ record }) => related(record, "tags").every((tag) => tag.title.eq("open"));
+const isUrgent: RuleFunction = ({ record }) => related(record, "tags").some((tag) => tag.title.eq("urgent"));
 const ofSupport: RuleFunction = ({ record }) => record.team.eq("support");
 const changes = ["customer", "ticket", "note"].flatMap((name) =>
   ["create", "update", "delete"].map((verb) => allow(`${name}.${verb}`)),
@@ -28,10 +31,12 @@ const own = Object.fromEntries(
       ...changes,
     ],
     support: [allow("ticket.read", { fields: ["title"], where: ofSupport }), allow("customer.read"), ...changes],
-    all: [allow("ticket.read"), allow("customer.read"), allow("note.read"), ...changes],
+    open: [allow("ticket.read", { fields: ["title"], where: isOpen })],
+    urgent: [allow("ticket.read", { fields: ["title"], where: isUrgent })],
+    all: [allow("ticket.read"), allow("customer.read"), allow("note.read"), allow("tag.read"), ...changes],
   }).map(([name, grants]) => [name, defineRole(name, { grants })]),
 );
-type Role = "north" | "support" | "all";
+type Role = "north" | "support" | "open" | "urgent" | "all";
 const as = (role: Role): readonly Principal[] => [member(role)];
 const [customer, ticket, note, nobodys] = [idOf(1), idOf(2), idOf(3), idOf(77)];
 const about = (record = ticket, part = 0, name = "ticket.passed"): Emitted => ({ name, record, part });
@@ -143,4 +148,39 @@ test(`${engine}: (S) what the action never got stays unknown, word for word like
     { collection: "ticket", id: hidden, values: { team: "sales", title: "Secret", customer: other } },
   ]);
   assert.deepEqual(await tell("support", (part) => part.data("customer").delete(other), about(hidden)), unknown);
+});
+
+test(`${engine}: (S) of a deleted record, the links count that it had before the action, and not those that it had at the end`, async (t) => {
+  const { tell, add } = await desk(t);
+  const [open, urgent, late] = [idOf(21), idOf(22), idOf(23)];
+  await add(
+    acme,
+    Object.entries({ open, urgent, late }).map(([title, id]) => ({ collection: "tag", id, values: { title } })),
+  );
+  const unknown = await tell("all", hide, about(nobodys));
+  const deletedFor = async (role: Role, before: readonly string[], changed: readonly object[], number: number) => {
+    const id = idOf(number);
+    await add(acme, [{ collection: "ticket", id, values: { title: "Help", customer } }]);
+    await tell("all", (part) => part.data("ticket").update(id, { tags: { add: before } }), about(id));
+    return tell(
+      "all",
+      async (part, partOf) => {
+        partOf(as(role));
+        for (const tags of changed) {
+          await part.data("ticket").update(id, { tags });
+        }
+        await part.data("ticket").delete(id);
+      },
+      about(id, 1),
+    );
+  };
+  // It was not only open, so they could not read it.
+  assert.deepEqual(await deletedFor("open", [open, urgent], [{ remove: [urgent] }], 31), unknown);
+  assert.deepEqual(await deletedFor("urgent", [open], [{ add: [urgent] }], 32), unknown);
+  // They could read these. All changes of one action make one version.
+  const told = (number: number) => ({
+    ...{ event: "ticket.passed", record: idOf(number), version: 4, part: 1 },
+  });
+  assert.deepEqual(await deletedFor("urgent", [open, urgent], [{ remove: [urgent] }, { add: [late] }], 33), told(33));
+  assert.deepEqual(await deletedFor("open", [open], [{ add: [late] }, { remove: [open] }], 34), told(34));
 });
