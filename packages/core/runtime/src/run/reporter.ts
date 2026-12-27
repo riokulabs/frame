@@ -122,10 +122,16 @@ export interface Reporter extends JobReporter {
   end(): Promise<void>;
 }
 
+function codeInWords({ code, fields = [], leftOut }: Omit<ShownError, "at">): string {
+  const all = [...fields, ...(leftOut === undefined ? [] : [`${leftOut} not shown`])];
+  return code === undefined ? "" : `: ${code}${all.length > 0 ? ` (${all.join(", ")})` : ""}`;
+}
+
 /** The text of an error may hold anything, so only its code and its places are shown. */
-function failureInWords(names: FailedCode, { code, at }: ShownError, known?: KnownCause): string {
+function failureInWords(names: FailedCode, error: ShownError, known?: KnownCause): string {
+  const { at } = error;
   const subject = whoseCode(names);
-  const what = known?.what ?? `had an error that nobody caught${code === undefined ? "" : `: ${code}`}`;
+  const what = known?.what ?? `had an error that nobody caught${codeInWords(error)}`;
   const where = typeof at === "string" ? [] : at;
   const fix = known?.fix ?? "look at these places. The app goes on.";
   return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix });
@@ -148,7 +154,7 @@ export function whoseCode({ action, hook, plugin, job, route, rule, singleton }:
 
 function notAwaitedInWords({ request, error, refusal, ...names }: NotAwaitedEntry): string {
   const { code = refusal, at } = error;
-  const what = `did not wait for a promise that was rejected${code === undefined ? "" : `: ${code}`}`;
+  const what = `did not wait for a promise that was rejected${codeInWords({ ...error, ...(code !== undefined && { code }) })}`;
   const problem = {
     code: "app.not_awaited",
     message: `In the request ${request}, the ${whoseCode(names)} ${what}.`,

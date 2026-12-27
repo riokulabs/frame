@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { RecordValues } from "@unpublished/contracts";
-import type { Session } from "@unpublished/database";
+import { type Session, stored } from "@unpublished/database";
 import { makeRecordStore } from "../../src/run/run.ts";
 import { type Attempt, DataError } from "../../src/save/save.ts";
 import { databaseFor, engine } from "../support/database.ts";
@@ -95,6 +95,35 @@ test(`${engine}: (S) for everybody else and everything else a taken ID gives one
     await assert.rejects(send(values, sent), { ...taken, current: undefined }, name);
     assert.deepEqual(await everything(), before, name);
   }
+});
+
+/** Members whom nobody of these may read. */
+const asMembers =
+  (...members: readonly { readonly id: string; readonly state?: string }[]) =>
+  ({ build, run, workspaceId }: Session) =>
+    run(
+      build.insertInto("sys_member").values(
+        members.map(({ id: own, state = "active" }) => ({
+          ...{ workspace_id: workspaceId, id: own, version: 1, edit_version: 1, user_id: null, kind: "person", state },
+          ...{ created_at: stored("datetime", now), updated_at: stored("datetime", now) },
+        })),
+      ),
+    );
+
+test(`${engine}: (S) the ID of a member is as taken as that of a record, also of one who was removed`, async (t) => {
+  const { send, write, everything } = await desk(t);
+  const [left, record] = [idOf(501), idOf(502)];
+  await write(asMembers({ id }, { id: left, state: "removed" }));
+  await send({ id: record, name: "Kim" }, { collection: "customer" });
+  const before = await everything();
+  for (const own of [id, left, record]) {
+    // Twice, because it never counts as made before. Then by the code of an action.
+    for (const sent of [{}, {}, { code: "ticket.import" }]) {
+      await assert.rejects(send({ ...help, id: own }, sent), { ...taken, current: undefined });
+    }
+  }
+  assert.deepEqual(await everything(), before);
+  assert.deepEqual(await send(help, { workspace: birch }), saved);
 });
 
 test(`${engine}: (S) an ID that another workspace uses is free, and so is a unique value`, async (t) => {

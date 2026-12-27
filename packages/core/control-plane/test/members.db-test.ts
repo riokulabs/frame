@@ -88,6 +88,23 @@ const plain = (value: unknown) =>
   JSON.parse(JSON.stringify(value, (_, one: unknown) => (typeof one === "bigint" ? Number(one) : one)));
 const nothing = { members: [], roles: [], access: [] };
 
+test(`${engine}: (S) a new member never gets the ID of a record, also of a deleted one`, async (t) => {
+  const { database, saved, others } = await open(t);
+  const records = { [ana]: "live", [ben]: "deleted" };
+  await database.transaction(acme, ({ build, run }) =>
+    run(
+      build
+        .insertInto("sys_record")
+        .values(Object.entries(records).map(([id, state]) => ({ workspace_id: acme, id, collection: "app.x", state }))),
+    ),
+  );
+  for (const id of [ana, ben]) {
+    await assert.rejects(addMember(database, acme, { id, roles: ["lead"], known }), { code: "database.conflict" });
+  }
+  assert.deepEqual([await saved(), await others()], [nothing, ["sys_record", "sys_record"]]);
+  assert.equal(await addMember(database, birch, { id: ana, roles: [], known }), ana);
+});
+
 test(`${engine}: RFC 35 rule 32: a member is there together with their roles, and nothing else but one entry is written`, async (t) => {
   const { database, add, saved, others } = await open(t);
   const before = Date.now();

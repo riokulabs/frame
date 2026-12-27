@@ -1,14 +1,16 @@
 // The events that an action names, each about a record that whoever emitted it may read (RFC 24 rules 43 and 55).
 import type { Principal } from "@unpublished/access";
+import type { Json, Ref } from "@unpublished/contracts";
 import { type Collection, nameIn } from "@unpublished/schema";
-import { notFound } from "../error.ts";
+import { DataError } from "../error.ts";
 import type { RecordChange, WrittenEvent } from "../history/history.ts";
-import { currentOf } from "./current.ts";
+import { type Current, currentOf } from "./current.ts";
 import { isReadable } from "./links.ts";
 import type { Place } from "./lock.ts";
 import { collectionIn, isId } from "./places.ts";
 import { inReach } from "./reach.ts";
-import type { Emitted } from "./save.ts";
+import type { NextRecord } from "./rights.ts";
+import type { Emitted, Save } from "./save.ts";
 
 /** With all that it calls. A loop with a mistake writes no endless row. */
 export const mostEvents = 1000;
@@ -17,6 +19,10 @@ interface Done {
   /** By the place of the part. */
   readonly bearers: readonly (readonly Principal[])[];
   readonly runs: readonly RecordChange[];
+  /** Nothing for one that is still there, or was not deleted by this action. */
+  readonly deleted: (id: string) => NextRecord | undefined;
+  /** Whether this action gave the record to code that runs for the same people. */
+  readonly hasRead: Save["hasRead"];
 }
 
 /** Gives them as they are written. One that is hidden, unknown or of another collection gives the same refusal. */
@@ -38,48 +44,71 @@ export async function eventsOf(place: Place, done: Done, emitted: readonly Emitt
     const one = named[index];
     const version = versions.get(index) ?? (one && (await versionOfLost(place, done, one)));
     if (version === undefined) {
-      throw notFound();
+      const why =
+        "There is no such record for this event. Code that hides a record and then names it has to read it first.";
+      throw new DataError("data.not_found", why);
     }
     written.push({ event, record, version, part });
   }
   return written;
 }
 
-/** The version of now, if they could read the record before this action. What it points to counts as it is now. */
+interface Named {
+  readonly collection: Collection;
+  readonly id: string;
+  readonly readers: readonly Principal[];
+}
+
+/**
+ * The version of now, or that of its deletion, if the action itself read it for them, or if they could read it before. What it
+ * points to counts as it is now, because nothing has the state before any more.
+ */
 async function versionOfLost(
   place: Place,
-  { runs }: Done,
-  {
-    collection,
-    id,
-    readers,
-  }: { readonly collection: Collection; readonly id: string; readonly readers: readonly Principal[] },
+  done: Done,
+  { collection, id, readers }: Named,
 ): Promise<number | undefined> {
-  const own = runs.filter((run) => run.id === id);
-  const [first] = own;
-  // The ID of a record of another collection says nothing about that one. One that this action made has no `updated`.
-  const isOwn = own.some((run) => run.collection.owner === collection.owner && run.collection.id === collection.id);
-  if (
-    !isId(id) ||
-    first?.updated === undefined ||
-    !isOwn ||
-    place.access.ruleOf(readers, `${collection.name}.read`).never
-  ) {
+  if (!isId(id)) {
     return undefined;
   }
-  const now = await currentOf(place, collection, id);
+  // The ID of a record of another collection says nothing about that one.
+  const own = done.runs.filter((run) => run.id === id && isSame(run.collection, collection));
+  const gone = own.length === 0 ? undefined : done.deleted(id);
+  const now = gone === undefined ? await currentOf(place, collection, id) : currentIn(gone);
   if (now === undefined) {
     return undefined;
   }
+  if (done.hasRead({ id, readers })) {
+    return now.version;
+  }
+  const [first] = own;
+  const updated = first?.kind === "delete" ? now.updated : first?.updated;
+  // One that this action made or restored was not there before.
+  if (first === undefined || updated === undefined || place.access.ruleOf(readers, `${collection.name}.read`).never) {
+    return undefined;
+  }
   const filled = collection.fields.map((field) => {
-    const changes = own.flatMap(({ fields }) => fields);
-    const change = changes.find((change) => change.field.owner === field.owner && change.field.id === field.id);
+    const change = own.flatMap(({ fields }) => fields).find((one) => isSame(one.field, field));
     // Of several links, the entry has only those that went, and no rule asks for them.
     const value = change === undefined || change.links ? (now.values.get(field) ?? null) : change.old;
     return { name: nameIn(collection, field), field, value, isGiven: false };
   });
   const { createdAt, createdBy, version } = now;
-  const system = { id, createdAt, createdBy, version: first.version - 1, ...first.updated };
+  const system = { id, createdAt, createdBy, version: first.version - 1, ...updated };
   const before = { collection, id, wasThere: true, system, filled } as const;
   return (await isReadable(place, readers, before)) ? version : undefined;
+}
+
+const isSame = (one: Ref, other: Ref) => one.owner === other.owner && one.id === other.id;
+
+const textOf = (value: unknown) => (typeof value === "string" ? value : null);
+
+/** A deleted record as it was, with the version that the deletion gave it. */
+function currentIn({ system, filled }: NextRecord): Omit<Current, "id" | "editVersion"> {
+  const { version, createdAt, createdBy, updatedAt, updatedBy } = system;
+  return {
+    ...{ version: Number(version), createdAt: String(createdAt), createdBy: textOf(createdBy) },
+    updated: { updatedAt: String(updatedAt), updatedBy: textOf(updatedBy) },
+    values: new Map(filled.map(({ field, value }) => [field, value as Json])),
+  };
 }

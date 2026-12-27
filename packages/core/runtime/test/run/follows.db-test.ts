@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
-import { ana, kim, started } from "../support/app-with-rest.ts";
+import { ana, kim, started, tom } from "../support/app-with-rest.ts";
 import { engine } from "../support/watched-server.ts";
 
 const files = {
@@ -35,7 +35,7 @@ const files = {
     export const clerk = defineRole("clerk", { grants: [...all, allow("invoice.pay"), allow("invoice.renumber")] });
     export const remover = defineRole("remover", { grants: [allow("customer.read"), allow("customer.delete")] });
     export const robot = defineRole("robot", { grants: [allow("invoice.read")] });
-    const calls: string[] = [];
+    const calls: string[] = ((globalThis as any).calls = []);
     export const seen = route("GET /seen", { handle: () => calls });
 
     const one = { invoice: id("invoice", { required: true }) };
@@ -59,10 +59,38 @@ const files = {
       if (event.name !== "invoice.deleted") later(tell, { invoice: event.record, what: [event.name, event.version, ...event.changed].join(" ") });
     });`,
 };
-const known = ["clerk", "remover", "robot"];
+/** For one test alone: a rule that asks about the customer changes who may delete one. */
+const leaving = {
+  "features/leave.ts": `import { allow, defineRole, id, job, on, route } from "@unpublished/sdk";
+    const one = { invoice: id("invoice", { required: true }) };
+    // Reads only the invoices of north, and can move their customer away from there.
+    const north = { where: ({ record }: any) => record.customer.name.eq("north") } as const;
+    export const local = defineRole("local", { grants: [allow("invoice.read", north),
+      ...["customer.read", "customer.update", "invoice.pay", "invoice.delete", "invoice.leave", "invoice.end"].map((right) => allow(right))] });
+    export const left = job("invoice.afterLeaving", { input: one, runsAs: "robot", async run({ input, data }) {
+      (globalThis as any).calls.push("left " + (await data.invoice.get(input.invoice)).number);
+    } });
+    export const leaving = on("invoice.left", ({ event, later }) => later(left, { invoice: event.record }));
+    export const leave = route("POST /leave/:invoice/:customer", {
+      action: "invoice.leave", writes: ["customer"], emits: ["invoice.left"],
+      async handle({ params, data, emit }) {
+        await data.invoice.get(params.invoice);
+        const { version } = await data.customer.get(params.customer, { lock: true });
+        await data.customer.update(params.customer, { name: "south" }, { version });
+        emit("invoice.left", params.invoice);
+      } });
+    export const end = route("POST /end/:invoice", {
+      action: "invoice.end", writes: ["invoice"], calls: ["invoice.pay"], emits: ["invoice.left"],
+      async handle({ params, data, run, emit }) {
+        await run("invoice.pay", { id: params.invoice, version: 1 });
+        await data.invoice.delete(params.invoice);
+        emit("invoice.left", params.invoice);
+      } });`,
+};
+const known = ["clerk", "remover", "robot", "local"];
 
-async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}) {
-  const app = await started(t, undefined, { ...more, ENGINE: engine }, files);
+async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}, own: object = {}) {
+  const app = await started(t, undefined, { ...more, ENGINE: engine }, { ...files, ...own });
   const { database, workspace, send } = app;
   await addMember(database, workspace, { user: ana, roles: ["clerk"], known });
   await addMember(database, workspace, { user: kim, roles: ["remover"], known });
@@ -143,6 +171,43 @@ test("(S) a record that changes along with another one starts its job, also if w
     "N1 invoice.updated 2 customer",
     "N1 invoice.updated 3 customer",
   ]);
+});
+
+test("what follows an event starts also if the action hid its record or deleted it, and a step before counts too", async (t) => {
+  const { ask, send, make, heard, database, workspace, output } = await desk(t, {}, leaving);
+  await addMember(database, workspace, { user: tom, roles: ["local"], known });
+  const customer = await make("customers", { name: "north" });
+  const [one, two] = [
+    await make("invoices", { number: "N1", customer }),
+    await make("invoices", { number: "N2", customer }),
+  ];
+  await heard(2);
+  const { status, json } = await send("POST", `/end/${two}`, { as: tom });
+  assert.equal(status, 204, `${JSON.stringify(json)} ${output.stderr}`);
+  assert.equal((await send("POST", `/leave/${one}/${customer}`, { as: tom })).status, 204, output.stderr);
+  assert.equal((await ask("GET", `invoices/${one}`, { as: tom })).status, 404);
+  assert.ok((await heard(3)).includes("left N1"));
+  const commits = await database.read(workspace, ({ build, rows }) =>
+    rows(build.selectFrom("sys_commit").select(["action", "events"]).where("workspace_id", "=", workspace), {
+      ...{ action: "text", events: "json" },
+    }),
+  );
+  const named = commits.filter(({ action }) => action === "invoice.end" || action === "invoice.leave");
+  assert.deepEqual(
+    Object.fromEntries(
+      named.map(({ action, events }) => [
+        action,
+        (events as unknown as Record<string, unknown>[]).map(({ event, record, version }) => [event, record, version]),
+      ]),
+    ),
+    {
+      "invoice.end": [
+        ["invoice.paid", two, 3],
+        ["invoice.left", two, 3],
+      ],
+      "invoice.leave": [["invoice.left", one, 1]],
+    },
+  );
 });
 
 test("a job that changes the record which starts it ends after 32 of them", async (t) => {

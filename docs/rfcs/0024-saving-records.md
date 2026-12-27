@@ -94,7 +94,7 @@ async run(ctx, input) {
 ### New records
 
 26. Without an ID, `data` makes one with `newId` of the action. With one, it has to be of version 7, otherwise it is `input.invalid`.
-27. Each record has a row in `sys_record`, made with it. The row stays as long as anything of the record is kept: itself, its copy in the trash, or its history. So an ID is used once in a workspace, over all collections.
+27. Each record has a row in `sys_record`, made with it. The row stays as long as anything of the record is kept: itself, its copy in the trash, or its history. So an ID is used once in a workspace, over all collections. The ID of a member counts as used too, also of one who was removed, and a new member gets no ID that has a row here. Otherwise the two would have one history.
 28. An ID that has a row already gives `data.conflict`, which names `id` and nothing else. There is one exception: the request itself named the action of the model that creates, such as `ticket.create`, and the same caller made that record with the same content and may still read it. This counts as done. `repeated` is then true, and `actions` runs no hook, emits nothing and saves nothing but the answer for a repeat key. The answer has the ID and the version of now.
 
     In code and in a called action it stays `data.conflict`. Otherwise the rest of that code would run a second time. Whoever wants to repeat such an action safely sends a repeat key.
@@ -136,7 +136,7 @@ async run(ctx, input) {
 
 ### Which record an event is about
 
-55. `ctx.emit(event, record)` takes the ID of a record of the event's collection. It is tested in step 11, with the bearers of the code that emitted it: they may read the record as it is at the end, or could as it was before this action. So an action that hands a ticket on, or deletes it, can still say so. Otherwise the action fails with `data.not_found`. Another kind of value gives `action.failed`.
+55. `ctx.emit(event, record)` takes the ID of a record of the event's collection. It is tested in step 11, with the bearers of the code that emitted it. One of these has to hold: they may read the record as it is at the end; they could read it as it was before this action, by what the history of the record itself says; or this action has read it before for the same bearers, by its input, by `get`, `find`, `findOne` or `each`, or to change or delete it. A record that an `include` brought along counts as read. What `history`, `count`, `sum` and `exists` give does not. So an action that hands a ticket on, or deletes it with its customer, can still say so, and a job that starts by this event gets the record. Otherwise the action fails with `data.not_found`. Another kind of value gives `action.failed`.
 
 ### In which form it is written
 
@@ -503,3 +503,4 @@ The marks were written before the first run:
 - 2026-12-26, rule 14: what a transition in code needs, and who hears of a version that the code forgot. A provider heard `data.version_required` for a message, and could do nothing about it.
 - 2026-12-26, rule 61: a link in the input is looked up once. The second look came right after the first one, and could only notice what had changed in between (#1598).
 - 2026-12-26, by RFC 27, rule 47: `include` in `get`. A whole record that came with it is no link: `update` refuses it with `input.invalid` and the name of the field, and takes its `id`.
+- 2026-12-26, rule 27: the ID of a member. With it, somebody could make a record and read the history of the member there (#1673).

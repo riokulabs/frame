@@ -9,6 +9,8 @@ const [entriesMs, valuesMs] = [400 * day, 90 * day];
 const mostLooked = 1000;
 
 export interface Asked {
+  /** By owner and ID. A record and a member could once get the same ID. */
+  readonly collection: string;
   readonly id: string;
   readonly now: string;
   /** A version. */
@@ -60,6 +62,7 @@ async function entriesOf({ build, rows, workspaceId }: Session, asked: Asked, mo
     .select(["e.at", "e.version", "e.kind", "e.fields", "e.part", "c.cause", "c.parts", "c.form"])
     .where("e.workspace_id", "=", workspaceId)
     .where("e.record", "=", asked.id)
+    .where("e.collection", "=", asked.collection)
     .where("e.at", ">=", ago(asked, entriesMs))
     // Otherwise the server looks into each of the months ahead too. The day is for a server whose clock is not ours.
     .where("e.at", "<", ago(asked, -day))
@@ -83,18 +86,20 @@ export async function keptValues(
   asked: Asked,
   page: readonly Visible[],
 ): Promise<ReadonlyMap<number, StoredValues>> {
-  const versions = page.flatMap(({ entry, keys }) => (keys.length > 0 ? [entry.version] : []));
-  if (versions.length === 0) {
+  const times = new Map(page.flatMap(({ entry, keys }) => (keys.length > 0 ? [[entry.version, entry.at]] : [])));
+  if (times.size === 0) {
     return new Map();
   }
   const query = build
     .selectFrom("sys_change_values")
-    .select(["version", "values"])
+    .select(["version", "at", "values"])
     .where("workspace_id", "=", workspaceId)
     .where("record", "=", asked.id)
-    .where("version", "in", versions)
+    .where("version", "in", [...times.keys()])
     .where("at", ">=", ago(asked, valuesMs))
     .where("at", "<", ago(asked, -day));
-  const found = await rows(query, { version: "integer", values: "json" });
-  return new Map(found.map(({ version, values }) => [Number(version), values as unknown as StoredValues]));
+  const found = await rows(query, { version: "integer", at: "datetime", values: "json" });
+  // They stand there without their collection. Those of one entry have its time.
+  const own = found.filter(({ version, at }) => times.get(Number(version)) === String(at));
+  return new Map(own.map(({ version, values }) => [Number(version), values as unknown as StoredValues]));
 }

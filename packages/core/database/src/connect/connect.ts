@@ -70,6 +70,8 @@ export interface Line {
   /** Takes away what a caller left: settings, temporary tables, locks. Fails when a transaction is open, or undoes it. */
   clean(): Promise<void>;
   end(): Promise<void>;
+  /** The number that the server gave to this connection when it opened. A program in between names one of its own. */
+  readonly openedAs: number | undefined;
 }
 
 export interface Answer {
@@ -89,6 +91,8 @@ export interface Connection {
   clean(): Promise<void>;
   breakOff(): void;
   end(): Promise<void>;
+  /** As `openedAs` of its line. */
+  openedAs?(): Promise<Line["openedAs"]>;
 }
 
 export interface Pool {
@@ -194,6 +198,7 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     query,
     breakOff,
     works: () => !socket.destroyed,
+    openedAs: async () => (await line).openedAs,
     async clean() {
       const limit = setTimeout(breakOff, cleanMs);
       // The MariaDB driver sends a statement in two steps, and would clean between them.

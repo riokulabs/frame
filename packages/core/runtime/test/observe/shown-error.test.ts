@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { PluginError } from "@unpublished/contracts";
+import { DataError } from "@unpublished/data";
 import { makeLog, type Output } from "../../src/observe/log.ts";
 import { errorShower } from "../../src/observe/shown-error.ts";
 
@@ -116,6 +117,41 @@ test("shows a code only if it is one of ours and its own property", () => {
   for (const error of others) {
     assert.equal("code" in show(error), false);
   }
+});
+
+test("(S) shows the fields of a wrong question, and only counts those with a key that nobody knows, which a caller can have sent", () => {
+  const showing = errorShower({
+    folder: app,
+    plugins,
+    holdsSecret: () => false,
+    names: new Set(["ticket", "dueOn", "line", "repair"]),
+  });
+  const known = [
+    "sort",
+    "where.and[0].field",
+    "include.ticket.limit",
+    "dueOn",
+    "line.repair",
+    "sort[1]",
+    "where.or[2].value[10]",
+  ];
+  const unknown = [
+    ...[word, `where.${word}`, "ana@example.com", 7],
+    // A number is a position only in brackets, behind a list.
+    ...["4915112345678", "4111.1111.1111.1111", "192.168.0.12", "include.12345", "12345", "[12345]"],
+    ...["ticket[12345]", "where[1]", "sort[4111][1111]", "sort[1]2", "sort[123456]"],
+  ];
+  const fieldsIn = (code: string) => showing(new DataError(code, word, [...known, ...unknown] as string[]));
+  for (const code of ["input.invalid", "data.query_too_large"]) {
+    const { fields, leftOut } = fieldsIn(code);
+    assert.deepEqual([fields, leftOut], [known, unknown.length]);
+  }
+  // Of any other error, nothing but the code and the places.
+  assert.deepEqual(fieldsIn("data.not_found"), { at: "not known" });
+  assert.deepEqual(showing(errorAt([], word, { code: "input.invalid", fields: known })), {
+    code: "input.invalid",
+    at: "not known",
+  });
 });
 
 for (const mode of ["production", "development"]) {
