@@ -56,18 +56,19 @@ data.invoice.find({ where: { total: gt({ amount: "100", currency: "EUR" }) } });
 
 Several fields together all have to fit.
 
-| Function                          | Fits                                               | For                                        |
-| --------------------------------- | -------------------------------------------------- | ------------------------------------------ |
-| a value                           | The same value                                     | All but `text`, `float` and amounts        |
-| `not("paid")`, `not(oneOf([…]))`  | Everything else, also an empty field               | A value, or another function of this table |
-| `oneOf([…])`                      | One of these                                       | The same, without `boolean`                |
-| `lt`, `lte`, `gt`, `gte`          | Less, at most, more, at least                      | Texts, numbers, amounts, days and times    |
-| `both(one, other)`                | Two at once, for a range                           | Two of the others in this table            |
-| `empty()`, `notEmpty()`           | No value, any value                                | All                                        |
-| `startsWith("Har")`               | How a text begins                                  | `string`, `text`                           |
-| `contains("arb")`                 | A part of a text, see below                        | `string`, `text`                           |
-| `ieq`, `istartsWith`, `icontains` | The same three, without regard to case and accents | `string`                                   |
+| Function                          | Fits                                               | For                                                            |
+| --------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
+| a value                           | The same value                                     | All but `text`, `float`, amounts, `period` and `zonedDatetime` |
+| `not("paid")`, `not(oneOf([…]))`  | Everything else, also an empty field               | A value, or another function of this table                     |
+| `oneOf([…])`                      | One of these                                       | The same, without `boolean`                                    |
+| `lt`, `lte`, `gt`, `gte`          | Less, at most, more, at least                      | `string`, numbers, amounts, `date`, `time`, `datetime`         |
+| `both(one, other)`                | Two at once, for a range                           | Two of the others in this table                                |
+| `empty()`, `notEmpty()`           | No value, any value                                | All                                                            |
+| `startsWith("Har")`               | How a text begins                                  | `string`, `text`                                               |
+| `contains("arb")`                 | A part of a text, see below                        | `string`, `text`                                               |
+| `ieq`, `istartsWith`, `icontains` | The same three, without regard to case and accents | `string`                                                       |
 
+- **A `zonedDatetime` and a `period`** take only `empty()` and `notEmpty()`. For "which are still to come", save the moment in a `datetime` beside it.
 - **An amount** is compared only with others in the same currency.
 - **`null` is no value to look for.** Take `empty()`, and `notEmpty()` in place of `not(null)`.
 - **`not` with an amount** does not find amounts in another currency.
@@ -226,16 +227,16 @@ This works in a route that only reads. With `writes`, the change fails with the 
 
 Of `find`. `each` has the first four.
 
-| Option    | Type                    | Default              | What it does                                                                                       |
-| --------- | ----------------------- | -------------------- | -------------------------------------------------------------------------------------------------- |
-| `where`   | condition               | every record         | Which records                                                                                      |
-| `sort`    | up to 3 names           | by the ID            | `"-due"` turns it round. `"customer.name"` sorts by a related record. An empty value is the lowest |
-| `select`  | names of fields         | all that are allowed | Only these fields. `id` and `version` always come                                                  |
-| `include` | names of relations      | none                 | [Related records](./relations.md#bring-related-records-along)                                      |
-| `limit`   | 1 to 200                | all of them          | How many on one page                                                                               |
-| `after`   | text                    | the first page       | `next` of the page before                                                                          |
-| `offset`  | number                  | 0                    | How many to pass over. Not beside `after`                                                          |
-| `count`   | `"exact"` or `"capped"` | off                  | How many there are on all pages, as `{ count, more }`. `"capped"` stops at 10,000                  |
+| Option    | Type                    | Default              | What it does                                                                                                                                                    |
+| --------- | ----------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `where`   | condition               | every record         | Which records                                                                                                                                                   |
+| `sort`    | up to 3 names           | by the ID            | `"-due"` turns it round. `"customer.name"` sorts by a related record. An empty value is the lowest. Not by a `text`, an amount, a `period` or a relation itself |
+| `select`  | names of fields         | all that are allowed | Only these fields. `id` and `version` always come                                                                                                               |
+| `include` | names of relations      | none                 | [Related records](./relations.md#bring-related-records-along)                                                                                                   |
+| `limit`   | 1 to 200                | all of them          | How many on one page                                                                                                                                            |
+| `after`   | text                    | the first page       | `next` of the page before                                                                                                                                       |
+| `offset`  | number                  | 0                    | How many to pass over. Not beside `after`                                                                                                                       |
+| `count`   | `"exact"` or `"capped"` | off                  | How many there are on all pages, as `{ count, more }`. `"capped"` stops at 10,000                                                                               |
 
 `get` takes `select`, `include` and `lock`, `findOne` takes `include`. `find`, `each`, `findOne`, `count` and `sum` also take `{ certain: true }` as the last argument: then somebody who may not see every record gets 403 `access.denied`, and never a part that looks like the whole.
 
@@ -255,16 +256,18 @@ Of `find`. `each` has the first four.
 
 ## Errors
 
+**A question that is wrong in your code is not the caller's fault.** In a route, they get 500 `system.unexpected`, and the log has the line in your code. Those are the two with 500 here, and also `undefined` in a condition.
+
 | Status | `code`                      | When                                                 | What to do                                                   |
 | ------ | --------------------------- | ---------------------------------------------------- | ------------------------------------------------------------ |
 | 403    | `access.denied`             | `exists` or `certain`, and some records are hidden   | Allow all of them, or use `findOne`                          |
 | 403    | `access.field_denied`       | Your code reads a hidden field                       | Leave it out, or allow it                                    |
 | 403    | `access.field_not_readable` | A hidden field in a condition, in `sort` or in `sum` | See [above](#fields-that-are-hidden)                         |
 | 404    | `data.not_found`            | `get`, and there is no such record, or it is hidden  | Nothing, or `findOne({ id })` for an answer without an error |
-| 422    | `input.invalid`             | A wrong field, value or form in the question         | The message names the place                                  |
 | 422    | `data.page_mark_invalid`    | `after` belongs to another question or person        | Begin with the first page                                    |
-| 422    | `data.query_too_large`      | Over one of the limits, or `contains` alone          | Use `each`, `sum` or a `limit`                               |
 | 422    | `data.query_too_slow`       | It took too long                                     | Add an index, or a condition that leaves fewer               |
+| 500    | `input.invalid`             | A wrong field, value or form in the question         | The message names the place                                  |
+| 500    | `data.query_too_large`      | Over one of the limits, or `contains` alone          | Use `each`, `sum` or a `limit`                               |
 
 ## Coming from Prisma or TypeORM
 

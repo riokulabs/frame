@@ -66,7 +66,7 @@ Whoever saves it has to be allowed to see both records. Otherwise the answer is 
 
 ## Bring related records along
 
-Without `include`, you get the ID. With it, the record stands in its place:
+Without `include`, you get the ID, or `{ unavailable: true }` if the caller may not see that record. With it, the record stands in its place:
 
 ```ts title="routes/line.ts"
 import { id, route } from "@unpublished/sdk";
@@ -177,9 +177,9 @@ export const withoutLines = route("GET /invoices/without-lines", {
 
 - **`empty()` and `not` also fit if there is no related record:** a line without a product has no `"product.name"` either.
 - **It works everywhere:** in `find`, `each`, `findOne`, `exists`, `count` and `sum`.
-- **`every`** is there only in the long form of a [condition](./reading.md#or): `{ relation: "line.invoice", every: { … } }`. There, `some` and `none` are written in the same way.
+- **`every`** is there only in the long form of a [condition](./reading.md#or): `{ relation: "line.invoice", every: { … } }`. It also finds an invoice without any line. There, `some` and `none` are written in the same way.
 
-**What the caller may not see does not count.** An invoice is not found by a line that is hidden from them, and `none()` can be true although there is one. Behind a hidden product, nothing fits, not even `not`.
+**What the caller may not see does not count.** An invoice is not found by a line that is hidden from them, and `none()` can be true although there is one. Behind a hidden product, nothing fits, not even `not`. Whoever may read no line at all gets 403 `access.field_not_readable`, for `some` and `none` as for `include`.
 
 ## What a deletion does
 
@@ -231,12 +231,14 @@ Every relation has an index by itself.
 
 ## Errors
 
+The two with 500 are mistakes in your code, so the caller gets `system.unexpected`, and the log has the line in your code.
+
 | Status | `code`                 | When                                                                     | What to do                                           |
 | ------ | ---------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------- |
 | 404    | `data.not_found`       | The record that a link should point to is hidden or gone                 | See that the role may read that collection           |
 | 409    | `data.in_use`          | Something with `restrict` points to what you delete                      | Delete that first, or choose another `onDelete`      |
-| 422    | `input.invalid`        | A relation or a field that is not there                                  | The message lists those there are                    |
-| 422    | `data.query_too_large` | More than 10,000 records with all that come along, or more than 3 levels | Give the list a `limit`, or ask with `each` or `sum` |
+| 500    | `input.invalid`        | A relation or a field that is not there                                  | The message lists those there are                    |
+| 500    | `data.query_too_large` | More than 10,000 records with all that come along, or more than 3 levels | Give the list a `limit`, or ask with `each` or `sum` |
 
 ## Coming from Prisma or TypeORM
 
