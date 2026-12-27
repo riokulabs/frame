@@ -91,11 +91,12 @@ A deleted record keeps its history. If you need something for longer, such as fo
 
 ## Errors
 
-| Status | `code`           | When                                                           |
-| ------ | ---------------- | -------------------------------------------------------------- |
-| 403    | `access.denied`  | The role opens the record only as it is now                    |
-| 404    | `data.not_found` | There is no such record, or the caller may not see it          |
-| 422    | `input.invalid`  | `limit` or `before` is no whole number, or `limit` is over 100 |
+| Status | `code`           | When                                                  |
+| ------ | ---------------- | ----------------------------------------------------- |
+| 403    | `access.denied`  | The role opens the record only as it is now           |
+| 404    | `data.not_found` | There is no such record, or the caller may not see it |
+
+A `limit` over 100, or a `before` that is no whole number, is a fault of your code: the caller gets 500, and the log says what is wrong.
 
 ## Related
 
