@@ -1,9 +1,11 @@
 // node tests/trials/run.ts killed-servers [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
 // node tests/trials/run.ts processes [--database=postgres] [--rounds=3]
+// node tests/trials/run.ts beside [--rounds=3]
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { loadavg } from "node:os";
 import { parseArgs } from "node:util";
+import { measureBeside } from "./beside/trial.ts";
 import { faults } from "./killed-servers/faults.ts";
 import { runTrial, type TrialResult } from "./killed-servers/trial.ts";
 import { measureProcesses } from "./processes/trial.ts";
@@ -20,7 +22,12 @@ const usage = `node tests/trials/run.ts killed-servers [options]
 node tests/trials/run.ts processes [options]
 
   --database=postgres   as above
-  --rounds=3            how often 1, 2, 4 and 8 processes are measured. Nothing else may run on the computer meanwhile`;
+  --rounds=3            how often 1, 2, 4 and 8 processes are measured. Nothing else may run on the computer meanwhile
+
+node tests/trials/run.ts beside [--rounds=3]
+
+  Our app beside Fastify and NestJS, on PostgreSQL. First, each has to show that it does the same. Nothing else may run on the
+  computer meanwhile`;
 
 /** With how busy the computer is: other programs on it can make every answer slow. */
 const report = (line: string) =>
@@ -103,6 +110,11 @@ const [minutes, seed, rounds] = [values.minutes, values.seed, values.rounds].map
 const isCount = (value: number) => Number.isInteger(value) && value > 0;
 const trials: Partial<Record<string, () => Promise<boolean>>> = {
   "killed-servers": () => (values.prove ? prove(chosen, seed) : killServers(chosen, minutes, seed)),
+  async beside() {
+    await measureBeside({ rounds, report, onOpen });
+    console.log(`\ncommit ${commitNow()}`);
+    return true;
+  },
   async processes() {
     for (const engine of chosen) {
       await measureProcesses({ engine, rounds, report, onOpen });
