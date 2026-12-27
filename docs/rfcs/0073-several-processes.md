@@ -19,7 +19,13 @@ APP__CORE__PROCESSES=4 npx fw-dev start
 ```
 
 ```json
-{"time":"2026-12-27T14:02:11.482Z","level":"info","event":"processes.running","release":"1.0.0","values":{"count":4}}
+{
+  "time": "2026-12-27T14:02:11.482Z",
+  "level": "info",
+  "event": "processes.running",
+  "release": "1.0.0",
+  "values": { "count": 4 }
+}
 ```
 
 In NestJS, one writes the part with `node:cluster` by hand, or installs PM2. Then each process has limits, timers and connections of its own, and nobody divides anything.
