@@ -49,7 +49,7 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 4. A field in `to` is a `string`, `text`, `integer`, `decimal`, `money`, `boolean`, `date`, `datetime` or `enum`. Any other one, a `unique` one, and a collection that is append-only give `migration.unsupported_change`.
 5. A field in `to` has no fill value besides, and needs none if it is required. One gives `migration.invalid_fill`.
 6. `change` gets the values in `from` as `data` gives them, `null` for a missing one, and nothing else. It gives each field in `to` and no other one.
-7. The file imports only from the framework: `changeRecords`, `Decimal`, `Money`, and its types. Another file, another package and any other name of the framework are refused when it is loaded. A module of Node.js, such as `node:fs`, is not refused by its name, but the code gets nothing with it (rule 16).
+7. The file imports only from the framework: `changeRecords`, `Decimal`, `Money`, and its types. Another file, another package and any other name of the framework are refused when it is loaded. Three kinds of names are not refused, because the code gets nothing with them (rule 16): a module of Node.js such as `node:fs`, a path into the folder of the process itself, and an address with `data:`.
 8. What breaks rule 1, 3 or 7 gives `migration.invalid_code`, when planning and when finishing.
 
 ### What the plan says
