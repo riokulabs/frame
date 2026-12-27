@@ -103,10 +103,12 @@ interface Case {
   change: (folder: string) => void;
   passes: boolean;
   lastLine: string;
+  /** CI runs the tests with `test:part`, so that has to end in the same way. */
+  runsPart?: true;
 }
 
 const cases: Case[] = [
-  { name: "no failure", change: () => {}, passes: true, lastLine: "check passed" },
+  { name: "no failure", change: () => {}, passes: true, lastLine: "check passed", runsPart: true },
   {
     name: "a failure in the first step",
     change: (folder) => {
@@ -140,6 +142,7 @@ const cases: Case[] = [
       ),
     passes: false,
     lastLine: "check FAILED: tests",
+    runsPart: true,
   },
   {
     name: "a lock file that is refused, and nothing installed runs",
@@ -154,14 +157,21 @@ const cases: Case[] = [
   },
 ];
 
-async function run({ name, change, passes, lastLine }: Case): Promise<boolean> {
+async function runScript(folder: string, script: string): Promise<{ code: number | null; output: string }> {
+  // The one part of one has all tests.
+  const env = { ...process.env, TEST_PART: "1/1" };
+  const child = spawn(process.execPath, ["--run", script], { cwd: folder, env, stdio: ["ignore", "pipe", "inherit"] });
+  const closed = new Promise<number | null>((resolve, reject) => child.on("error", reject).on("close", resolve));
+  const [output, code] = await Promise.all([text(child.stdout), closed]);
+  return { code, output };
+}
+
+async function run({ name, change, passes, lastLine, runsPart }: Case): Promise<boolean> {
   const folder = mkdtempSync(join(tmpdir(), "check-"));
   try {
     copyRepository(folder);
     change(folder);
-    const child = spawn(process.execPath, ["--run", "check"], { cwd: folder, stdio: ["ignore", "pipe", "inherit"] });
-    const closed = new Promise<number | null>((resolve, reject) => child.on("error", reject).on("close", resolve));
-    const [output, code] = await Promise.all([text(child.stdout), closed]);
+    const { code, output } = await runScript(folder, "check");
     const right =
       (code === 0) === passes && output.trimEnd().endsWith(`\n${lastLine}`) && !existsSync(join(folder, mark));
     console.log(`${right ? "ok    " : "FAILED"} ${name}: exit code ${code}`);
@@ -171,7 +181,18 @@ async function run({ name, change, passes, lastLine }: Case): Promise<boolean> {
           `first. If it does, look at the end of scripts/check/index.ts and at the "check" script in package.json.\n${output}`,
       );
     }
-    return right;
+    if (!runsPart) {
+      return right;
+    }
+    const part = await runScript(folder, "test:part"); // It uses the build that the check has made.
+    const isPartRight = (part.code === 0) === passes && part.output.includes(passes ? "Part 1/1 passed" : "✖ fails");
+    console.log(`${isPartRight ? "ok    " : "FAILED"} ${name}, in a part of the tests: exit code ${part.code}`);
+    if (!isPartRight) {
+      console.log(
+        `       Look at the end of scripts/check/test-part.ts and at "test:part" in package.json.\n${part.output}`,
+      );
+    }
+    return right && isPartRight;
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

@@ -305,6 +305,21 @@ test("the check is green only when every part of it passed", () => {
         run: echo "$RESULTS" && test "$RESULTS" = "success success success success success"
 `,
   );
+  const proof = `      - name: Install
+        run: npx --yes pnpm@12.29.0 install --frozen-lockfile
+      - name: Check
+        env:
+          TESTS_BESIDE: "true"
+        run: node --run check
+      - name: Check that a failure fails the check
+        env:
+          COMPARED_WITH: \${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: \${{ github.event_name == 'pull_request' }}
+        run: node --run test:check
+
+  tests:
+`;
+  assert.equal(parts.split(proof).length, 2);
   const jobs = parts.slice(parts.indexOf("\njobs:\n")).match(/^ {2}[\w-]+(?=:)/gmu);
   assert.deepEqual(jobs, ["  code", "  tests", "  containers", "  servers", "  databases"]);
   const strategy = `  databases:
