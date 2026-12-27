@@ -48,12 +48,19 @@ test(`${engine}: (S) nothing that is given or refused has the user, the kind or 
   const { make, get, find } = await memberDesk(t);
   const id = await make({ title: "Printer", assignee: ben });
   const answers = [await get(id), await find({}), await find({ include: { assignee: {} } })];
-  const refusals = [
-    await failureOf(make({ assignee: theirs })),
-    await failureOf(find({ include: { assignee: { select: ["nothing"] } } })),
-    await failureOf(find({ where: { relation: "assignee", some: { field: "nothing", op: "isEmpty" } } })),
-    await failureOf(find({ from: "core.member", select: ["nothing"] })),
+  const refusals = [await failureOf(make({ assignee: theirs }))];
+  const questions: ((name: string) => object)[] = [
+    (name) => ({ include: { assignee: { select: [name] } } }),
+    (name) => ({ where: { relation: "assignee", some: { field: name, op: "isEmpty" } } }),
+    (name) => ({ from: "core.member", select: [name] }),
   ];
+  for (const question of questions) {
+    const unknown = await failureOf(find(question("nothing")));
+    refusals.push(unknown);
+    for (const secret of secrets) {
+      assert.equal(await failureOf(find(question(secret))), unknown, secret);
+    }
+  }
   const told = inspect([answers, refusals], { depth: null, showHidden: true });
   for (const secret of [...Object.values(userOf), "person", "suspended", ...secrets]) {
     assert.doesNotMatch(told, new RegExp(`\\b${secret}\\b`), secret);

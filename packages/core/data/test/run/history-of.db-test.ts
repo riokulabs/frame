@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { makeAccess, type Principal } from "@unpublished/access";
-import { allow, defineRestriction, defineRole, type Grant, type Json } from "@unpublished/contracts";
+import { allow, defineRestriction, defineRole, type Grant, type HistoryPage, type Json } from "@unpublished/contracts";
 import { collect, writeHistory } from "../../src/history/history.ts";
 import { historyOf } from "../../src/run/history-of.ts";
 import { tableIn } from "../../src/save/places.ts";
@@ -98,6 +98,7 @@ const code = (name: string) => (error: { code?: string; message: string }) => {
   assert.doesNotMatch(error.message, /marked/u);
   return true;
 };
+const versionsOf = ({ entries }: HistoryPage) => entries.map(({ version }) => version);
 const reading = (rule: object = {}) => allow("ticket.read", free({ fields: ["title", "team"], ...rule }));
 
 test(`${engine}: (S) what a record was before is for whoever has no condition, or one that opens it`, async (t) => {
@@ -192,4 +193,45 @@ test(`${engine}: (S) hidden, of another company, unknown and no ID at all: all a
   ] as const) {
     await assert.rejects(read(role, {}, { id }), { code: "data.not_found", message: "There is no such record." }, id);
   }
+});
+
+test(`${engine}: page by page, each entry that can be shown comes once, and hidden ones do not count`, async (t) => {
+  const { create, write, read } = await desk(t, { reader: [reading({ fields: ["title"] })] });
+  await create({ id: ticket, title: "a" });
+  const isHidden = (version: number) => version % 3 === 0;
+  const entry = (version: number, hidden: boolean): Written => ({
+    ...{ version, values: hidden ? { fld_secret: [null, "marked"] } : { fld_title: ["a", "b"] } },
+  });
+  const numbers = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
+  await write(numbers(2, 249).map((version) => entry(version, isHidden(version))));
+  const seen: number[] = [];
+  let page = await read("reader", { limit: 40 });
+  for (; page.more; page = await read("reader", { limit: 40, before: page.next })) {
+    assert.equal(page.entries.length, 40);
+    seen.push(...versionsOf(page));
+  }
+  seen.push(...versionsOf(page));
+  assert.equal(page.next, undefined);
+  assert.deepEqual(
+    seen,
+    numbers(1, 250)
+      .filter((version) => !isHidden(version))
+      .reverse(),
+  );
+
+  // Two can be shown, and behind them only a hidden one. The one that made the record is too old.
+  await create({ id: idOf(2), title: "a" }, "ticket", { days: 401 });
+  await write([entry(2, true), entry(3, false), entry(4, false)], idOf(2));
+  const pageOf2 = async (limit: number) => {
+    const { more, next, ...rest } = await read("reader", { limit }, { id: idOf(2) });
+    return [versionsOf({ more, ...rest }), more, next];
+  };
+  assert.deepEqual(
+    [await pageOf2(1), await pageOf2(2), await pageOf2(3)],
+    [
+      [[4], true, 4],
+      [[4, 3], false, undefined],
+      [[4, 3], false, undefined],
+    ],
+  );
 });
