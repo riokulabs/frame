@@ -71,10 +71,14 @@ test("each try tells once how it ended, how long it ran and for which request, a
   store.add(acme);
   store.add(acme, 1, "ticket.give_up");
   const ended: unknown[] = [];
+  const tokens = new Set<string>();
   let isAway = true;
   const { pass } = await working(t, store, {
     jobs: new Map(["ticket.confirm", "ticket.give_up"].map((name) => [name, { until: { tries: 3 } }])),
-    onEndedTry: (one) => ended.push(one),
+    onEndedTry({ token, ...one }) {
+      tokens.add(`${one.id} ${token}`);
+      ended.push(one);
+    },
     before() {
       if (isAway) {
         throw new DatabaseError("database.unavailable", "It is away.");
@@ -95,11 +99,12 @@ test("each try tells once how it ended, how long it ran and for which request, a
   isAway = false;
   await pass(20_000);
   const of = (id: string, name: string, milliseconds: number, results: readonly string[]) =>
-    results.map((result, before) => ({ id, try: before + 1, name, request: "r", result, milliseconds }));
+    results.map((result) => ({ id, name, request: "r", result, milliseconds }));
   assert.deepEqual(ended, [
     ...of("acme-2", "ticket.give_up", 0, ["failed"]),
     ...of("acme-1", "ticket.confirm", 300, ["again", "again", "done"]),
   ]);
+  assert.equal(tokens.size, 4, "each run can be told apart");
 });
 
 test("(S) after 15 minutes a try is given up, and what its code still does changes nothing", async (t) => {

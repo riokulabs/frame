@@ -1,8 +1,8 @@
 // What the code of an app writes to its log. Only what the app itself knows gets in: numbers, IDs, and words from its own
 // code and its model. Everything else could be what a customer typed, so it is left out and counted.
-import { inspect } from "node:util";
 import { isProxy } from "node:util/types";
-import { type Log, type ShownError, someText, textOfShown } from "@unpublished/contracts";
+import { type Log, type ShownError, textOfShown } from "@unpublished/contracts";
+import { forWindow } from "./for-window.ts";
 
 export interface AppEntry {
   readonly level: "info" | "warn" | "error";
@@ -133,17 +133,7 @@ function plainValue({ words, holdsSecret }: KnownToApp, value: unknown): Plain |
 }
 
 function leftOutOf({ holdsSecret }: KnownToApp, entry: AppEntry, text: unknown, given: unknown): OnlyForWindow {
-  const shownIn = (value: unknown): string => {
-    const hasSecret =
-      isProxy(value) ||
-      (typeof value === "string" ? holdsSecret(value) : someText(value, holdsSecret, { runs: false }));
-    return hasSecret
-      ? "[not shown]"
-      : inspect(textOfShown(value) ?? value, {
-          ...{ depth: 1, customInspect: false, breakLength: Number.POSITIVE_INFINITY },
-          ...{ maxStringLength: longestText, maxArrayLength: 5 },
-        });
-  };
+  const shownIn = (value: unknown) => forWindow(value, holdsSecret);
   const isObject = typeof given === "object" && given !== null && !isProxy(given);
   const all = isObject ? Object.entries(Object.getOwnPropertyDescriptors(given)) : [];
   const missing = all.filter(

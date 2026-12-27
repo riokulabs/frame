@@ -87,13 +87,14 @@ function appEntryInWords(
   { plugin, request }: LoggedWhere,
   inProduction?: OnlyForWindow,
 ): string {
+  const notNamed = (leftOut ?? 0) - (inProduction?.values.length ?? 0);
   const parts = [
     ...(plugin === undefined ? [level] : [level, plugin]),
     text ??
       `${inProduction?.text ?? ""} (not in production, because this text is not written out in the code of the app: ${at})`.trimStart(),
     ...Object.entries(values).map(([name, value]) => `${name}=${typeof value === "string" ? value : String(value)}`),
     ...(inProduction?.values ?? []).map(({ name, value }) => `${name}=${value} (not in production)`),
-    ...(leftOut === undefined || inProduction !== undefined ? [] : [`(${leftOut} left out)`]),
+    ...(notNamed > 0 ? [`(${notNamed} left out)`] : []),
     ...(request === undefined ? [] : [request]),
   ];
   const place =

@@ -66,7 +66,13 @@ test("(S) S-057.4 a secret of the app is not in the log, also with shown and in 
 test("(S) S-057.4 the window of development shows what production leaves out, but no secret, and the entry has none of it", () => {
   const { entries, leftOut, log } = logging(["paid"]);
   log.info("paid by Ana", { to: "Ana", other: { deep: [secret] }, status: `with ${secret}`, count: 1, [secret]: 1 });
-  assert.deepEqual(entries, [{ level: "info", at: "routes/pay.ts:7:3", values: { count: 1 }, leftOut: 4 }]);
+  // What holds its content where nobody sees it, and a text that is longer than what is shown.
+  const long = `${"a".repeat(300)}${secret}`;
+  log.info("paid", { key: shown(secret), url: new URL(`http://${secret}@a.example`), long });
+  assert.deepEqual(entries, [
+    { level: "info", at: "routes/pay.ts:7:3", values: { count: 1 }, leftOut: 4 },
+    { level: "info", text: "paid", leftOut: 3 },
+  ]);
   assert.deepEqual(leftOut, [
     {
       text: "'paid by Ana'",
@@ -75,6 +81,13 @@ test("(S) S-057.4 the window of development shows what production leaves out, bu
         { name: "other", value: "[not shown]" },
         { name: "status", value: "[not shown]" },
         { name: "[not shown]", value: "1" },
+      ],
+    },
+    {
+      values: [
+        { name: "key", value: "[not shown]" },
+        { name: "url", value: "'[object]'" },
+        { name: "long", value: "[not shown]" },
       ],
     },
   ]);

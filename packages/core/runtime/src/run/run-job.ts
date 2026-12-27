@@ -38,7 +38,7 @@ import { scheduleWork } from "./schedules.ts";
 export interface JobReporter {
   failedTry(failed: Omit<FailedTry, "error"> & { readonly error?: ShownError }): void;
   /** Each try, for the window of a developer. `run` is its own number. */
-  endedTry(ended: EndedTry & { readonly run: string }): void;
+  endedTry(ended: Omit<EndedTry, "id" | "token"> & { readonly run: string }): void;
   /** Jobs with this name wait in the table, and this release has none. Called once for each name. */
   unknownJob(name: string): void;
   /** So many jobs of this name still ran when the time of a stop was over. */
@@ -56,9 +56,12 @@ export interface JobOptions {
   readonly links: LinkSettings;
 }
 
-/** The number of one try. Whoever knows which try it is finds the same one, so all entries of it have it. */
-const runOf = ({ id, try: count }: Pick<TakenJob, "id" | "try">): string =>
-  createHash("sha256").update(`${id} ${count}`).digest("hex").slice(0, 32);
+/**
+ * The number of one run, the same in all entries of it. Not made of the number of the try: a job that is put back when a server
+ * stops has the same one again. The token itself stays out of the log.
+ */
+const runOf = ({ id, token }: Pick<TakenJob, "id" | "token">): string =>
+  createHash("sha256").update(`${id} ${token}`).digest("hex").slice(0, 32);
 
 /** Runs a job in its line and with its own end, wherever it was taken. */
 export function jobRunnerOf(
@@ -111,7 +114,7 @@ export function workerOf(
     run,
     onFailedTry: ({ error, ...failed }) =>
       reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
-    onEndedTry: (ended) => reporter.endedTry({ ...ended, run: runOf(ended) }),
+    onEndedTry: ({ id, token, ...ended }) => reporter.endedTry({ ...ended, run: runOf({ id, token }) }),
     onUnknown: (name) => reporter.unknownJob(name),
     onBrokenOff: (name, count) => reporter.jobsBrokenOff(name, count),
     onTrouble: (error) => reporter.jobsNotTaken(show(error)),
