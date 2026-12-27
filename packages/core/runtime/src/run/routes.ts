@@ -261,6 +261,9 @@ function callFor(found: FoundRoute, options: CallOptions): RouteCall<Asker> {
     get isOver() {
       return ended !== undefined;
     },
+    get isAnswered() {
+      return ended === "answered";
+    },
     heldForGood: holdForGood,
     askedLate() {
       // Whoever left could not wait until all questions were asked. That is no mistake of the author.

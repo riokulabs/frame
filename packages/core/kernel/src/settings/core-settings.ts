@@ -107,6 +107,8 @@ const properties: Statement["properties"] = {
   workspaceHost: { type: "string", maxLength: 253, form: workspaceHost },
   workspaceHeader: { type: "boolean", default: false },
   jobPlaces: { type: "integer", minimum: 0, maximum: 100, default: 5 },
+  /** How many processes `start` runs in production, behind one port. */
+  processes: { type: "integer", minimum: 1, maximum: 64, default: 1 },
   requestsAtOnce: { type: "integer", minimum: 10, maximum: 100_000, default: 1000 },
   /** In milliseconds. A request that takes as long has a line in the log. */
   slowMs: { type: "integer", minimum: 1, maximum: 60_000, default: 1000 },

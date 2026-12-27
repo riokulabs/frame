@@ -122,6 +122,10 @@ const decimal = (engine: Engine, precision: number, scale: number): Typed => ({
   type: `${engine === "postgres" ? "numeric" : "decimal"}(${precision},${scale})`,
 });
 
+/** Those by which a field is found and sorted. Of a time with its zone, that is its moment alone. */
+export const comparedColumns = <Any extends Pick<Column, "form">>(own: readonly Any[]): readonly Any[] =>
+  own[0]?.form === "localDatetime" ? own.slice(-1) : own;
+
 /** Only a net for an older release, because `data` always sends every value (rule 9). */
 function defaultOf(engine: Engine, field: Field): Column["default"] {
   switch (field.type) {

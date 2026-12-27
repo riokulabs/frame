@@ -108,8 +108,8 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
       { name: "survey", key: "csat", folder: survey },
     ],
     mode: { mode: "development" },
-    // Of [["core","bodyLimit",1048576],["core","databaseConnections",10],["core","databaseTls",true],["core","environment","development"],["core","failuresPerNetwork",100],["core","host","127.0.0.1"],["core","jobPlaces",5],["core","keepHistory","400 days"],["core","keepValues","90 days"],["core","port",3000],["core","proxies",[]],["core","requestsAtOnce",1000],["core","signUp",false],["core","signUpsPerNetwork",5],["core","workspaceHeader",false],["core","workspaces","one"]]
-    settingsMark: "20196113e275",
+    // Of [["core","allowOrigins",[]],["core","bodyLimit",1048576],["core","databaseConnections",10],["core","databaseTls",true],["core","environment","development"],["core","failuresPerNetwork",100],["core","host","127.0.0.1"],["core","jobPlaces",5],["core","keepHistory","400 days"],["core","keepValues","90 days"],["core","port",3000],["core","processes",1],["core","proxies",[]],["core","requestsAtOnce",1000],["core","signUp",false],["core","signUpsPerNetwork",5],["core","slowMs",1000],["core","workspaceHeader",false],["core","workspaces","one"]]
+    settingsMark: "1081c0e943d6",
     folder: app,
   });
   assert.deepEqual(await contextOf("survey").use("load.notify").send({ to: "kim" }), { text: "mail-b to kim" });

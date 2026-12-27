@@ -86,6 +86,8 @@ export interface ProcessAbout {
   readonly role: "web";
   /** That of the computer. Two processes can have the same. */
   readonly name: string;
+  /** Which one it is, if one start runs several. */
+  readonly number?: number | undefined;
   /** Which work at fixed times it has. Absent if it runs no jobs. */
   readonly plan?: string;
 }
@@ -99,7 +101,10 @@ interface ProcessRow extends ProcessAbout {
  */
 const ownForm = 1;
 /** A sign that cannot be written would make a process that runs look gone. So the name always fits. */
-const nameThatFits = (name: string) => [...name.replace(/\p{Cc}/gu, "")].slice(0, 190).join("");
+function nameThatFits({ name, number }: Pick<ProcessAbout, "name" | "number">): string {
+  const end = number === undefined ? "" : `/${number}`;
+  return [...name.replace(/\p{Cc}/gu, "")].slice(0, 190 - end.length).join("") + end;
+}
 
 /** In seconds. A process that said nothing for so long is silent. */
 const silentAfter = 60;
@@ -148,7 +153,7 @@ export async function announceOver(
 ): Promise<void> {
   const { now, ago, marks, since, onSame } = dialects[server.engine];
   const said = about && [
-    ...[about.release, ownForm, about.role, nameThatFits(about.name), about.connections],
+    ...[about.release, ownForm, about.role, nameThatFits(about), about.connections],
     about.plan ?? null,
   ];
   // Quoted, because `release` is a word of its own for MariaDB.

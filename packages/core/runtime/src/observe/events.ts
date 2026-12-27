@@ -33,6 +33,8 @@ export const events = {
   "start.hook_rests": { level: "info", values: { hook: "name", on: "name" } },
   /** The app answers requests, so long after its process began. */
   "app.running": { level: "info", values: { milliseconds: "integer" } },
+  /** All of several processes answer requests. */
+  "processes.running": { level: "info", values: { count: "integer" } },
   /** Somebody asked the running app to stop, while so many requests still ran. */
   "stop.begun": { level: "info", values: { requests: "integer" } },
   /** The last entry of an app that was running or waiting. */

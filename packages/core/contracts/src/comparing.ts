@@ -171,7 +171,11 @@ type Loose<T> = T extends string ? T | (string & {}) : T;
 type ValueOf<T> = [T] extends [string]
   ? Loose<T> | Moment | Comparison<string>
   : [T] extends [object]
-    ? Comparison<T> | (T extends { readonly amount: string } ? Money | Comparison<Money> : never)
+    ?
+        | Comparison<T>
+        | (T extends { readonly amount: string } ? Money | Comparison<Money> : never)
+        // By its moment, with a moment too: `gte(now())`.
+        | (T extends { readonly local: string; readonly zone: string } ? Comparison<string> : never)
     : T | Comparison<T>;
 /** Which records: for each field that is named, a value or a comparison. */
 export type FieldValues<Values extends object> = {

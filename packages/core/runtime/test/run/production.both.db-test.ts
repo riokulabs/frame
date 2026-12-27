@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request as httpRequest } from "node:http";
-import { networkInterfaces } from "node:os";
+import { hostname, networkInterfaces } from "node:os";
+import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { ana, codeOf, fromOutside, joined, known, secret, started } from "../support/app-with-rest.ts";
-import { production } from "../support/example-app.ts";
-import { connected, get } from "../support/started-app.ts";
+import { appWith, example, migrated, production } from "../support/example-app.ts";
+import { addressFor, connected, freePort, get, run } from "../support/started-app.ts";
 
 const versioned = { "package.json": { type: "module", version: "2027.1.3" } };
 const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
@@ -78,6 +79,28 @@ test("told to stop while a request runs, it says so, the answer arrives, and the
     ["stop.begun", 1],
     ["stop.done"],
   ]);
+});
+
+test("four processes share the connections that were set, and each has one more for its signs of life", async (t) => {
+  const app = await migrated(await appWith({ ...example, ...versioned }));
+  const { variables, sendRaw } = await addressFor(t, app);
+  const program = join(import.meta.dirname, "../../../../../tests/run-app/program.ts");
+  // Each process begins with the same file, so there has to be one.
+  const script = `process.execArgv.length = 0; process.argv.splice(1, 0, ${JSON.stringify(program)}); await import(process.argv[1]);`;
+  const more = { APP__CORE__PROCESSES: "4", APP__CORE__DATABASE_CONNECTIONS: "42", APP__CORE__JOB_PLACES: "6" };
+  const { said } = run(t, app, await freePort(), { ...inProduction, ...variables, ...more }, script);
+  await said('"event":"processes.running"');
+  const rows = await sendRaw("SELECT name, connections FROM sys_process ORDER BY name");
+  const name = hostname();
+  assert.deepEqual(
+    rows.map((row) => [row["name"], Number(row["connections"])]),
+    [
+      [`${name}/1`, 12],
+      [`${name}/2`, 12],
+      [`${name}/3`, 11],
+      [`${name}/4`, 11],
+    ],
+  );
 });
 
 /** It writes to the log in every place where code of an app runs. */

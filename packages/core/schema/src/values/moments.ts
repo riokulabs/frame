@@ -59,3 +59,7 @@ function isZone(text: string): boolean {
     return false; // Their errors quote the text, so they go no further.
   }
 }
+
+/** Of a time that the clocks skip or have twice, the one that calendars take: later by the gap, or the first. */
+export const momentIn = (local: string, zone: string): string =>
+  new Date(Temporal.PlainDateTime.from(local).toZonedDateTime(zone).epochMilliseconds).toISOString();

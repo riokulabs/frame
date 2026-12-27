@@ -45,15 +45,15 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 ## Everything around it
 
-| Not there                                    | What you can do today                                                                      |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| A cache, and locks across servers            | A client of your own, such as one for Redis                                                |
-| Traces and metrics                           | The [log](./online/logs.md), of the framework and of your own code                         |
-| Several processes on one machine             | Start the app several times, with a proxy in front                                         |
-| Web pages with components, an admin          | `html` for a simple page, and any framework in the browser beside it                       |
-| Generators for a route or a job              | Copy one from these pages                                                                  |
-| Hooks inside an action or on a changed field | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |
-| A dashboard for jobs                         | [`fw-dev jobs`](./reference/cli/jobs.md)                                                   |
+| Not there                                        | What you can do today                                                                      |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| A cache, and locks across servers                | A client of your own, such as one for Redis                                                |
+| Traces and metrics                               | The [log](./online/logs.md), of the framework and of your own code                         |
+| Pages at another address that use the app (CORS) | Put both behind one address, with a [proxy](./online/proxy.md)                             |
+| Web pages with components, an admin              | `html` for a simple page, and any framework in the browser beside it                       |
+| Generators for a route or a job                  | Copy one from these pages                                                                  |
+| Hooks inside an action or on a changed field     | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |
+| A dashboard for jobs                             | [`fw-dev jobs`](./reference/cli/jobs.md)                                                   |
 
 ## What comes, and what does not
 
