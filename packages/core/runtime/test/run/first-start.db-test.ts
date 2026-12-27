@@ -80,20 +80,22 @@ async function run(app: string, start: Start) {
     }
   });
   const [status] = await once(child, "close");
-  return { status, ...output, seconds: (performance.now() - began) / 1000 };
+  const lines = output.stdout.split("\n").filter((line) => line !== "");
+  const told = lines.map((line) => (line.startsWith("{") ? JSON.parse(line).event : line));
+  return { status, told, stderr: output.stderr, seconds: (performance.now() - began) / 1000 };
 }
 
 test(`${engine}: RFC 20 rules 36, 37 and 39: without its migrations, it waits, no plugin starts, and nothing is written`, async (t) => {
   const app = await appOf(`start() { ${says("started")} }`);
   const { seen, changes, port } = await watched(t, server);
-  const { status, stdout, stderr, seconds } = await run(app, { port, name: await emptyDatabase(t) });
+  const { status, told, stderr, seconds } = await run(app, { port, name: await emptyDatabase(t) });
   const [file] = (await historyOf(app)).finished;
   const notApplied = `waiting migration.not_applied
   This database does not have all migrations of this release yet.
   Where: migrations/${file?.name}.json
   Fix: Expand the database with the files of this release.
 `;
-  assert.deepEqual([status, stdout, stderr], [0, "", notApplied]);
+  assert.deepEqual([status, told, stderr], [0, ["database.waiting", "stop.done"], notApplied]);
   assert.ok(seconds < 15, `${seconds} s`);
   assert.deepEqual(changes(), []);
   assert.deepEqual([seen.opened, seen.open], [1, 0]);
@@ -104,8 +106,8 @@ test(`${engine}: RFC 20 rule 38: on a database of a newer release, no plugin sta
   const { seen, processes, port } = await watched(t, server);
   const { name, contractNewer } = await databaseWithJournal(t, app);
   await contractNewer();
-  const { status, stdout, stderr } = await run(app, { port, name });
+  const { status, told, stderr } = await run(app, { port, name });
   assert.deepEqual(processes(), rowIsGone);
-  assert.deepEqual([status, stdout, stderr.split("\n", 1)], [1, "", ["error migration.release_too_old"]]);
+  assert.deepEqual([status, told, stderr.split("\n", 1)], [1, ["run.problem"], ["error migration.release_too_old"]]);
   assert.deepEqual(seen, { opened: 1, open: 0, goodbyes: 1 });
 });
