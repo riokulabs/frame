@@ -13,6 +13,12 @@ type Manifest = Partial<Record<string, Record<string, string>>>;
 // request of its own. Other packages are free, apart from drivers.
 const outsideTable: Record<string, string[]> = {
   database: ["kysely", "mariadb", "pg"],
+  "frame-telemetry": [
+    "@opentelemetry/api",
+    "@opentelemetry/exporter-metrics-otlp-http",
+    "@opentelemetry/resources",
+    "@opentelemetry/sdk-metrics",
+  ],
   kernel: ["semver"],
   mail: ["nodemailer"],
   testing: ["semver"],

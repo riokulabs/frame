@@ -12,6 +12,7 @@ One meaning per word. Where other pages use a different word for the same thing,
 | Plugin     | An npm package that adds something at a published point                                               | csat                 |
 | Edge       | A plugin that offers actions through one protocol                                                     | REST, MCP            |
 | Capability | A named service that one plugin provides and others use                                               | comm.notify          |
+| Stand-in   | A name such as `@pages` in a plugin, for collections or fields that the app names                     | drafts for `page`    |
 | Provider   | The plugin that fills a capability                                                                    | @scope/notify        |
 | Manifest   | Plain data that says what a plugin needs, adds and may do                                             | plugin.manifest.json |
 | Lock file  | The plugins, their versions and manifests, and the provider of each capability, as they were resolved | plugins.lock.json    |
