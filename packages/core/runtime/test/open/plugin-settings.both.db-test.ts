@@ -4,10 +4,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ana, joined, known, started } from "../support/app-with-rest.ts";
 
-import { testServer } from "../support/test-server.ts";
-
-const { password } = testServer;
-
 /** Its package is called otherwise than its key. */
 const plugin = (name: string, key: string, code: string) => ({
   [`node_modules/${name}/package.json`]: { type: "module" },
