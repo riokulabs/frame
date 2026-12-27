@@ -616,7 +616,7 @@ export const settle = route("POST /invoices/:invoice/settle", {
 
 ## 12. Go through a long list
 
-`find` gives one page, of 200 records at most. For a file or a sum of your own you want all of them, and for a screen you want the next page later. Each has its own way:
+`find` without a `limit` gives every record, up to 10,000 in one answer with all that they bring along. If there are more, it fails with `data.query_too_large`, so a sum of your own is never too small without a word. For a list without an end there is `each`, and for a screen there is `limit`, with the next page later:
 
 `routes/lists.ts`:
 
