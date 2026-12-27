@@ -11,6 +11,13 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 ## Routes
 
 - [Routes](./core/routes.md): address, input, answers, who may call, changing data
+- [How a request runs](./routes/how-a-request-runs.md): each step from the address to the answer
+- [Open and signed routes](./routes/open-and-signed.md): for everybody, and for Stripe, GitHub and others
+- [Rules around routes](./routes/around.md): roles, limits and code for many routes at once
+- [Load before a route](./routes/load.md): fetch the record in the address once, for many routes
+- [Limits](./routes/limits.md): how often, and who counts together
+- [Pages, files and redirects](./routes/answers.md): everything that is no JSON
+- [Change a ready-made address](./routes/ready-made.md): add to it, put your own there, or close it
 
 ## Your code
 
