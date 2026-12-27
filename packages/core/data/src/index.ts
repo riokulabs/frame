@@ -3,6 +3,7 @@
 export { type Asking, type BearersIn, type Finder, makeFinder, readQuestion, sortPart } from "./find/find.ts";
 export { givenOutTwice, TakenError, takeAnew } from "./give-out/give-out.ts";
 export { type AddedMember, writeAddedMember } from "./history/history.ts";
+export { type Heard, type HeardChange, type Hearing, heardBy, heardByEach, type Listener } from "./live/live.ts";
 export {
   type ChangeRole,
   changeRoleWith,
@@ -25,6 +26,7 @@ export {
   type Change,
   type ChangePart,
   type CommitHead,
+  checkSeveral,
   DataError,
   type Emitted,
   type FillPlace,

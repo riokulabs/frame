@@ -9,7 +9,7 @@ import type {
   Seen,
 } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
-import type { Collection, Model } from "@unpublished/schema";
+import { type Collection, type Model, pointsToSeveral } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { findingIn, type MarkKey } from "../find/find.ts";
 import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
@@ -410,7 +410,11 @@ function turns(): Pick<Try, "inTurn" | "alone"> {
 
 const entryOf = ({ collection, id, filled }: NewRecord, part: number): RecordChange => ({
   ...{ collection, id, kind: "create", version: 1, part },
-  fields: filled.map(({ field, value }) => ({ field, old: null, now: value as Json })),
+  fields: filled.map(({ field, value }) =>
+    pointsToSeveral(field)
+      ? { field, old: [], now: value as Json, links: true }
+      : { field, old: null, now: value as Json },
+  ),
 });
 
 function changeFor(
@@ -429,10 +433,14 @@ function changeFor(
     return [];
   }
   const values: RecordValues = Object.fromEntries(
-    readable.map(({ name, field, value }) => {
+    readable.flatMap(({ name, field, value }) => {
+      // Whoever wants the links asks for the record: some of them may be hidden.
+      if (pointsToSeveral(field)) {
+        return [];
+      }
       const state = field.type === "state" ? field.states.find((one) => one.id === value)?.name : undefined;
       // As in a list: nobody asks yet whether the target may be read.
-      return [name, state ?? (field.type === "relation" && value !== null ? { unavailable: true } : value)];
+      return [[name, state ?? (field.type === "relation" && value !== null ? { unavailable: true } : value)]];
     }),
   );
   return [{ ...change, [kind === "delete" ? "before" : "after"]: values }];

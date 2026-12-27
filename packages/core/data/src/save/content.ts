@@ -5,6 +5,7 @@ import { fold } from "@unpublished/conditions";
 import { AmountError, amountFor, type RecordValues, safeText } from "@unpublished/contracts";
 import { type Collection, checkValue, entriesOf, type Field, nameIn } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
+import { checkSeveral } from "./several-links.ts";
 
 type OfType<T extends Field["type"]> = Extract<Field, { type: T }>;
 type ValueField = Exclude<Field, OfType<"relation" | "file" | "number" | "state">>;
@@ -16,6 +17,8 @@ export interface Filled {
   readonly value: unknown;
   /** Somebody chose this value. One that is the default of the field is what everybody gets who gives none. */
   readonly isGiven: boolean;
+  /** Of a field with several links: the targets that somebody named, whatever becomes of them. */
+  readonly named?: readonly string[];
 }
 export interface Content {
   /** Absent: the record gets a new one. */
@@ -51,8 +54,8 @@ export function changeOf(
     const field = fields.get(name);
     if (field === undefined) {
       faults.set(name, "no field with this name");
-    } else if (value !== undefined && !(field.type === "relation" && isUnavailable(value))) {
-      const read = checkedSeat(collection, readField(field, calculated(name, field, value, isReadable)), field);
+    } else if (value !== undefined && !(field.type === "relation" && !("many" in field) && isUnavailable(value))) {
+      const read = checkedSeat(collection, readField(field, calculated(name, field, value, isReadable), true), field);
       if ("fault" in read) {
         faults.set(name, read.fault);
       } else {
@@ -81,7 +84,9 @@ function refuseOwn(collection: Collection, given: ReadonlyMap<string, unknown>):
 
 export function refuseFaults(faults: ReadonlyMap<string, string>): void {
   if (faults.size > 0) {
-    const text = [...faults].map(([name, expected]) => `${safeText(name)}: Expected: ${expected}.`).join(" ");
+    // One that is a whole sentence already stands as it is.
+    const sentenceOf = (one: string) => (/^[A-Z]/.test(one) ? one : `Expected: ${one}.`);
+    const text = [...faults].map(([name, one]) => `${safeText(name)}: ${sentenceOf(one)}`).join(" ");
     throw new DataError("input.invalid", text, [...faults.keys()]);
   }
 }
@@ -115,7 +120,7 @@ export function contentOf(
     const name = nameIn(collection, field);
     const read = checkedSeat(
       collection,
-      readField(field, calculated(name, field, entries.get(name), isReadable)),
+      readField(field, calculated(name, field, entries.get(name), isReadable), false),
       field,
     );
     if ("fault" in read) {
@@ -143,7 +148,7 @@ function calculated(name: string, field: Field, value: unknown, isReadable: Sour
 
 type Read = { readonly value: unknown; readonly isGiven: boolean } | { readonly fault: string };
 
-function readField(field: Field, given: unknown): Read {
+function readField(field: Field, given: unknown, hasRecord: boolean): Read {
   switch (field.type) {
     case "state":
       // Otherwise a new record could begin in a state that somebody has to approve.
@@ -153,7 +158,7 @@ function readField(field: Field, given: unknown): Read {
     case "number":
       return given === undefined ? { value: null, isGiven: false } : { fault: "no value, it is counted" };
     case "relation":
-      return readLink(field, isUnavailable(given) ? undefined : given);
+      return "many" in field ? readLinks(given, hasRecord) : readLink(field, isUnavailable(given) ? undefined : given);
     case "file":
       return (given ?? null) === null && "required" in field && field.required
         ? { fault: "a value" }
@@ -179,6 +184,14 @@ function readLink(field: OfType<"relation">, given: unknown): Read {
   }
   const fault = faultOf({ type: "id" }, given);
   return fault === undefined ? { value: given, isGiven: true } : { fault };
+}
+
+function readLinks(given: unknown, hasRecord: boolean): Read {
+  if (given === undefined) {
+    return { value: [], isGiven: false };
+  }
+  const read = checkSeveral({ notEmpty: false }, Array.isArray(given) ? given : entriesOf(given), hasRecord);
+  return "faults" in read ? { fault: read.faults[0] } : { value: read.value, isGiven: true };
 }
 
 /** What somebody got in place of a link that they may not see. It counts as not given (rule 57). */
@@ -247,11 +260,7 @@ function withPlaces(number: string, scale: number): string {
 const momentOf = (value: unknown) => new Date(String(value)).toISOString();
 
 function refuseLater(filled: readonly Filled[], given: ReadonlyMap<string, unknown>) {
-  const later = filled.find(
-    ({ name: own, field, value }) =>
-      (field.type === "file" && (given.get(own) ?? null) !== null) ||
-      (field.type === "relation" && value !== null && "many" in field),
-  );
+  const later = filled.find(({ name: own, field }) => field.type === "file" && (given.get(own) ?? null) !== null);
   if (later !== undefined) {
     notYet(`a value in ${later.name}, because nothing tests yet what it points to`);
   }

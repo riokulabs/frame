@@ -2,10 +2,11 @@
 import type { Principal } from "@unpublished/access";
 import type { Forms, Json } from "@unpublished/contracts";
 import { stored, type Table } from "@unpublished/database";
-import type { Collection, Field } from "@unpublished/schema";
+import { type Collection, type Field, pointsToSeveral } from "@unpublished/schema";
 import { columnsOf, pageOf, readableBy, readRows, valueFrom } from "../find/find.ts";
 import type { Place } from "./lock.ts";
 import { tableIn } from "./places.ts";
+import { linksIn } from "./several-links.ts";
 
 export interface Current {
   readonly id: string;
@@ -20,16 +21,16 @@ export interface Current {
 
 /** Nothing here says what somebody may read, so none of it goes into an answer or an error. */
 export async function currentOf(
-  { session }: Pick<Place, "session">,
-  table: Table,
+  { session, tables }: Pick<Place, "session" | "tables">,
+  collection: Collection,
   id: string,
-  fields: readonly Field[],
 ): Promise<Current | undefined> {
   const shape: Record<string, keyof Forms> = {
     ...{ version: "integer", edit_version: "integer", created_at: "datetime", created_by: "id" },
     ...{ updated_at: "datetime", updated_by: "id" },
   };
-  const { columns, forms, valuesIn } = selectionOf(table, fields);
+  const table = tableIn(tables, collection);
+  const { columns, forms, valuesIn } = selectionOf(table, collection.fields);
   Object.assign(shape, forms);
   const [row] = await session.rows(
     session.build
@@ -42,12 +43,16 @@ export async function currentOf(
   if (row === undefined) {
     return undefined;
   }
+  const values = new Map(valuesIn(row).map(({ field, value }) => [field, value]));
+  for (const field of collection.fields.filter(pointsToSeveral)) {
+    values.set(field, [...(await linksIn(session, tables, { collection, id }, field))]);
+  }
   return {
     ...{ id, version: Number(row.version), editVersion: Number(row.edit_version) },
     createdAt: String(row.created_at),
     createdBy: textOf(row.created_by),
     updated: { updatedAt: String(row.updated_at), updatedBy: textOf(row.updated_by) },
-    values: new Map(valuesIn(row).map(({ field, value }) => [field, value])),
+    values,
   };
 }
 

@@ -43,6 +43,7 @@ test("RFC 22 rules 28 and 29: the rule of a member with two roles, whole, and no
     must: [],
     where: { and: [{ or: [is("a"), is("a")] }] },
     params,
+    namesMember: false,
   });
   assert.deepEqual(ruleOf([ana("agent")], "ticket.read"), {
     never: false,
@@ -50,6 +51,7 @@ test("RFC 22 rules 28 and 29: the rule of a member with two roles, whole, and no
     must: [],
     where: { and: [{ or: [is("a")] }] },
     params,
+    namesMember: false,
   });
   assertFrozen(rule);
   const fields = rule.sides[0]?.parts[0]?.fields as Set<string>;

@@ -178,6 +178,7 @@ declare module "@unpublished/sdk" {
       links: {
         readonly "owner": "core.member";
         readonly "parent": "ticket";
+        readonly "related": readonly ["ticket"];
         readonly "ticket.parent": readonly ["ticket"];
       };
     };

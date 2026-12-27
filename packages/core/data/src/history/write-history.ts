@@ -91,9 +91,10 @@ function writtenAs({ collection, kind, fields }: RecordChange): {
   if (kind === "delete") {
     return { fields: {} }; // Its values are in the trash (RFC 25 rule 19).
   }
-  const changed = fields.map((one) => ({ key: keyOf(one), ...provenAs(one) }));
+  const changed = fields.map((one) => ({ key: keyOf(one), whole: one.whole, ...provenAs(one) }));
   return {
-    fields: Object.fromEntries(changed.map(({ key, hash }) => [key, hash])),
+    // It stays when the values are removed, and is no part of what the hash proves.
+    fields: Object.fromEntries(changed.map(({ key, hash, whole }) => [key, whole ? { hash, whole } : hash])),
     values: Object.fromEntries(changed.map(({ key, value }) => [key, value])),
   };
 }

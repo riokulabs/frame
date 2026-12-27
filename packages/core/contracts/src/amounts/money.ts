@@ -1,5 +1,6 @@
 // An amount with its currency (RFC 34 rules 2 to 5 and 10 to 12). No error shows an amount or a currency.
 import { Decimal, type DecimalInput, listed } from "./decimal.ts";
+import { formatMoney } from "./format-money.ts";
 
 export type MoneyInput = Money | { readonly amount: DecimalInput; readonly currency: string };
 export interface Money {
@@ -12,6 +13,11 @@ export interface Money {
   absolute(): Money;
   compare(other: MoneyInput): -1 | 0 | 1;
   equals(other: MoneyInput): boolean;
+  /**
+   * As people write it: `€120.00` for "en", `120,00 €` for "de". Nothing is rounded. Throws a `TypeError` for a language that
+   * Node.js does not have, and a `RangeError` for an amount that it cannot show with all digits.
+   */
+  format(language: string): string;
   toJSON(): { readonly amount: string; readonly currency: string };
 }
 
@@ -78,6 +84,9 @@ class MoneyValue implements Money {
   }
   equals(other: MoneyInput): boolean {
     return this.compare(other) === 0;
+  }
+  format(language: string): string {
+    return formatMoney(this.amount.toString(), this.currency, language);
   }
   toJSON(): { readonly amount: string; readonly currency: string } {
     return { amount: this.amount.toJSON(), currency: this.currency };

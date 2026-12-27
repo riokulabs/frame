@@ -13,7 +13,7 @@ const longestId = 64;
 const ofCollections = /^(?:sys|core|sys_.*)$/s;
 const ofFields = [
   ...["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"],
-  ...["workspace", "workspaceId", "editVersion", "expectedEditVersion", "restricted"],
+  ...["workspace", "workspaceId", "editVersion", "expectedEditVersion", "restricted", "moreHidden"],
 ];
 
 /** Every collection has these fields, or an answer uses the name. */

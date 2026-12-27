@@ -88,19 +88,19 @@ There, each query has to name the company, and nothing keeps a link from leading
 ### The history
 
 22. In `sys_change_values`, `old` holds the links that went and `new` those that came, each as a list of IDs. For a new record, `old` is an empty list.
-23. If a whole list was part of the change, the entry of the field in `fields` of `sys_change` has `"whole": true`. It stays there when the values are removed.
+23. If a whole list was part of the change, the field stands in `fields` of `sys_change` as `{ "hash": "sha256:…", "whole": true }`, and otherwise as its hash alone. `whole` is no part of what the hash proves, and it stays there when the values are removed.
 24. In an answer, the field has `added` and `removed` in place of `old` and `new`. Both have only targets that the reader may read today. If one is missing for that reason, or because it is gone, the field has `unavailable: true`, once for both lists. If the values are not kept any more, none of the three is there (RFC 25 rule 56).
 25. A target whose reading is off in REST (RFC 37 rule 47) counts there as one that the reader may not read.
 26. One page of the history gives at most 10,000 IDs of links. It ends before the entry that would pass this, and `more` is true. The first entry is always there.
 
 ### Reading
 
-27. `get` and `findOne` give the IDs of all targets that each bearer may read, by their ID. So does the address of one record in REST.
+27. `get` and `findOne` give the IDs of all targets that each bearer may read, by their ID. So does the address of one record in REST. Only the record that somebody asked for has them, and none that an `include` brought along.
 28. If a record has a link to a target that a bearer may not read, the name of the field stands in `moreHidden`, a list beside `restricted`. It says nothing else, so one hidden link and a hundred look the same. Only a field that the answer gives is named there: with `select: ["name"]`, nothing is looked up for it.
 29. A field that stands in `restricted` never stands in `moreHidden`.
-30. `find` and `each` give such a field only if `include` names it. It then has `{ records, more }`, as a relation from the other side, with the `limit` of RFC 27 rule 39 and the bound of RFC 27 rule 40. `get` and `findOne` give the same in place of the IDs if their `include` names it (RFC 27 rule 47). `moreHidden` is there for it too, whatever the `where` in the `include` leaves out. Without `include`, nothing of the field is there, and neither `restricted` nor `moreHidden` names it.
-31. `select` in a question that can have several records does not take such a field: `input.invalid`, which says that it belongs under `include`. With `get`, `select` takes it.
-32. In code, a record of `find` or `each` throws a `TypeError` when such a field is read by its name and `include` did not name it. Otherwise it would look like a record without links.
+30. `find` and `each` give such a field only if `include` names it. A record that an `include` brought along is like one of `find`, also if the relation leads to one record: it has the field only with an `include` of its own. It then has `{ records, more }`, as a relation from the other side, with the `limit` of RFC 27 rule 39 and the bound of RFC 27 rule 40. Without `include`, nothing of the field is there, and neither `restricted` nor `moreHidden` names it. `get` and `findOne` give the same in place of the IDs if their `include` names it (RFC 27 rule 47). In all four, `moreHidden` is there for an included field too, whatever the `where` in the `include` leaves out.
+31. `select` in a question that can have several records, and in each `include`, does not take such a field: `input.invalid`, which says that it belongs under `include`. With `get`, `select` takes it.
+32. In code, a record of `find` or `each`, or one that an `include` brought along, throws a `TypeError` when such a field is read by its name and `include` did not name it. Otherwise it would look like a record without links.
 33. From the other side, `include: { "service.devices": … }` works as for a relation to one. Nothing says that a service is missing.
 34. Such a field in `sort`, `groupBy` or `totals`, also on the way to another field, gives `input.invalid`.
 35. `moreHidden` is a reserved name of a field (RFC 13 rule 18).
@@ -197,4 +197,4 @@ export const includes: (id: string) => Comparison<readonly string[]>; // with ru
 
 ## Changes
 
-None yet.
+- 2026-12-26, rule 23: how `whole` stands beside the hash. Rule 30: the sentence on a question without `include` is about `find` and `each` alone. Rules 27 and 30 to 32: a record that an `include` brought along has no IDs of links by itself.
