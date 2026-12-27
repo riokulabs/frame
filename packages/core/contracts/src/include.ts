@@ -79,12 +79,17 @@ type Shown<Name, Given> =
     ? With<E, SelectIn<Name, Given> & keyof E["record"], IncludeIn<Given>> & Marks
     : FoundRecord;
 type PageOf<One> = { readonly records: readonly One[]; readonly more: boolean };
-/** Every record, or a page of them if there is a `limit`. Where nobody knows whether there is one, it can be both. */
-type Several<Given, One> = "limit" extends keyof Given
-  ? Given extends { readonly limit: number }
-    ? PageOf<One>
-    : PageOf<One> | readonly One[]
-  : readonly One[];
+/**
+ * Every record, or a page of them if there is a `limit`. Where nobody knows whether there is one, it can be both. Of
+ * `few ? { limit: 5 } : true`, each is looked at by itself.
+ */
+type Several<Given, One> = Given extends unknown
+  ? "limit" extends keyof Given
+    ? Given extends { readonly limit: number }
+      ? PageOf<One>
+      : PageOf<One> | readonly One[]
+    : readonly One[]
+  : never;
 type Brought<Link, Given, Value> = Link extends readonly [infer Name]
   ? Several<Given, Shown<Name, Given>>
   : Shown<Link, Given> | Unavailable | Extract<Value, null>;
