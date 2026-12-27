@@ -285,7 +285,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
         mayStream: options.mayStream,
       });
     } else if (checked.signingIn !== undefined) {
-      await signingIn?.answer(checked.signingIn, exchange, number);
+      await signingIn?.answer(checked.signingIn, running);
     } else {
       running.failure = checked.failure;
       running.isStranger = checked.isStranger === true;
