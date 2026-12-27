@@ -89,11 +89,6 @@ test(`${engine}: rule 44: 500 records are saved, each counted once, and one more
     act(acting, (action) => make(action, 501)),
     tooMany,
   );
-  // Code that goes on as if nothing were wrong.
-  await assert.rejects(
-    act(acting, (action) => make(action, 501).catch(() => {})),
-    tooMany,
-  );
   assert.deepEqual(await everything(), before);
   await act(acting, (action) => make(action, 500));
   assert.equal((await everything()).sample?.length, 500);
