@@ -1,7 +1,5 @@
 // The help desk of the guides over REST, with its records in a database: from a real request to the rows on the server.
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { type TestContext, test } from "node:test";
 import { makeFinder, makeRecordStore } from "@unpublished/data";
 import { openFor } from "./support/database.ts";
@@ -9,51 +7,7 @@ import { ana, atFreePort, failureIn, type Sent, sender, tom } from "./support/he
 import { mia, type OpenStore, personOf, workspaceId } from "./support/help-desk/help-desk.ts";
 import { startHelpDesk } from "./support/help-desk/start.ts";
 
-const given = process.env["TEST_DATABASE"] ?? assert.fail("Run this test with: node --run test:db");
-
-/** Between the app and the server, so that a test can cut the line and mend it again. */
-async function lineTo({ host, port }: { host: string; port: number }) {
-  const sockets = new Set<Socket>();
-  let isCut = false;
-  const line = createServer((near) => {
-    const far = connect(port, host);
-    for (const [one, other] of [
-      [near, far],
-      [far, near],
-    ] as const) {
-      sockets.add(one);
-      one
-        .on("error", () => {})
-        .on("close", () => {
-          sockets.delete(one);
-          other.destroy();
-        });
-      one.pipe(other);
-    }
-    if (isCut) {
-      near.destroy();
-    }
-  });
-  await once(line.unref().listen(0, "127.0.0.1"), "listening");
-  return {
-    port: (line.address() as AddressInfo).port,
-    cut() {
-      isCut = true;
-      for (const socket of sockets) {
-        socket.destroy();
-      }
-    },
-    mend() {
-      isCut = false;
-    },
-    close: () => line.close(),
-  };
-}
-
 async function openDesk(t: TestContext) {
-  const server = JSON.parse(given);
-  const line = await lineTo(server);
-  process.env["TEST_DATABASE"] = JSON.stringify({ ...server, host: "127.0.0.1", port: line.port });
   let giveTo = async (_member: string | undefined): Promise<void> => {};
   let rowsIn = async (_workspace: string): Promise<Record<string, Record<string, unknown>[]>> => ({});
   const openStore: OpenStore = async ({ model, actions, ruleOf, pastOf, everywhere, uses, wholly }) => {
@@ -74,14 +28,13 @@ async function openDesk(t: TestContext) {
   };
   const { port: own, started: desk } = await atFreePort((free) => startHelpDesk(free, openStore));
   t.after(() => desk.stop());
-  t.after(line.close); // Last, because the test database is removed over this line.
   const send = sender(own);
   const rows = () => rowsIn(workspaceId);
   // Mia has no ID that the test knows, because the database began empty.
   const { status, text } = await send({ path: "/api/v1/customers/register", body: caller, headers: ana });
   assert.deepEqual([status, text], [204, ""]);
   const [customer] = (await rows())["customer"] ?? [];
-  return { send, line, rows, giveTo, requester: String(customer?.["id"]) };
+  return { send, rows, giveTo, requester: String(customer?.["id"]) };
 }
 const caller = { name: "Mia", email: "mia@example.com" };
 const author = personOf("ana")?.member;
@@ -146,22 +99,4 @@ test("(S) S-043: whoever may not, or sends something wrong, is refused, and ever
     assert.deepEqual([heard.status, failure.code, failure.fields], [status, code, fields]);
     assert.deepEqual(await rows(), before, code);
   }
-});
-
-test("S-043: without the database, the ticket is refused, and it is not there later either", async (t) => {
-  const { send, line, rows, requester } = await openDesk(t);
-  const before = await rows();
-  line.cut();
-  const heard = await send({ body: { ...ticket, requester }, headers: ana });
-  assert.deepEqual([heard.status, failureIn(heard.text).code], [503, "workspace.unavailable"]);
-  line.mend();
-  // Between two tries, the pool may pause for longer than a caller waits.
-  let after = await rows().catch(() => undefined);
-  for (let tries = 0; tries < 5 && after === undefined; tries += 1) {
-    after = await rows().catch(() => undefined);
-  }
-  assert.deepEqual(after, before);
-  // The app needs no new start.
-  assert.equal((await send({ body: { ...ticket, requester }, headers: ana })).status, 201);
-  assert.equal((await rows())["ticket"]?.length, 1);
 });

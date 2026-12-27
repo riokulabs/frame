@@ -1,5 +1,6 @@
 // Who gets into the help desk of tests/support/first-start with the provider of accounts that an app really uses, Better
-// Auth (S-033.4, RFC 45). Only what the page itself does not show: tests/first-start.db-test.ts follows that.
+// Auth (S-033.4, RFC 45).
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addMember } from "@unpublished/control-plane";

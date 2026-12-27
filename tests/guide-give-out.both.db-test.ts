@@ -1,4 +1,5 @@
-// Follows docs/guides/give-something-out-once.md on each server, in a copy of the example that it starts from.
+// Follows docs/guides/give-something-out-once.md, in a copy of the example that it starts from.
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { copyFile, cp, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
