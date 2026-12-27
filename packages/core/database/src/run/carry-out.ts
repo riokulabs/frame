@@ -60,11 +60,17 @@ type Turn = <T>(work: (query: Query) => Promise<T>) => Promise<T>;
 export type Walk = (turn: Turn, signal: AbortSignal | undefined) => Promise<void>;
 export type LongTask = Pick<Task, "name"> & { readonly walk: Walk };
 
-export const hashOf = ({ hash }: Migration) => hash ?? "";
-export const lineOf = ({ name, migration }: Finished[number], part: Part, step: string): Line => ({
+/** What the journal knows of a migration of the app, or of a form of our own tables. */
+export interface Carried {
+  readonly name: string;
+  readonly migration: Pick<Migration, "hash">;
+}
+
+export const hashOf = ({ hash }: Pick<Migration, "hash">) => hash ?? "";
+export const lineOf = ({ name, migration }: Carried, part: Part, step: string): Line => ({
   ...{ migration: hashOf(migration), part, step, name },
 });
-const stepsIn = (lines: Run["lines"], migration: Migration, part: Part) =>
+const stepsIn = (lines: Run["lines"], migration: Carried["migration"], part: Part) =>
   lines.filter((line) => line.migration === hashOf(migration) && line.part === part);
 export const startedIn = (lines: Run["lines"], migration: Migration, part: Part): ReadonlySet<string> =>
   new Set(stepsIn(lines, migration, part).map(({ step }) => step));
@@ -74,12 +80,7 @@ export const writeAs = ({ lease, engine }: Run, lines: readonly Line[]) =>
   lease.hold((query) => writeLines(query, engine, lines, true));
 
 /** One that is finished does not run again. Throws the reason of the signal, as a call of the database does. */
-export async function carryOut(
-  run: Run,
-  one: Finished[number],
-  part: Part,
-  tasks: readonly (Task | LongTask)[],
-): Promise<void> {
+export async function carryOut(run: Run, one: Carried, part: Part, tasks: readonly (Task | LongTask)[]): Promise<void> {
   const { engine, signal } = run;
   const lines = stepsIn(run.lines, one.migration, part);
   const ended = new Set(lines.filter(({ isFinished }) => isFinished).map(({ step }) => step));
