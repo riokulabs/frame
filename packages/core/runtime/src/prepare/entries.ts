@@ -131,7 +131,7 @@ export function entriesOf(options: EntryOptions): EntriesResult {
         ? []
         : notesOnOpenChanges({
             catalog,
-            collections: model.collections.map(({ name }) => name),
+            collections: new Map(model.collections.map(({ name, fields }) => [name, fields.map((one) => one.name)])),
             routes: result.prepared.of(routeKind).routes,
           });
     return { ok: true, entries: result.prepared, notes: [...result.notes, ...ofJobs.notes, ...ofOpen], unused };

@@ -304,7 +304,10 @@ test("(S) check names an open route in which a stranger can change a record by i
         async handle({ params, run }) { await run("ticket.close", { id: params.ticket }); } });
       export const tell = job("ticket.tell", { input: { ticket: id("ticket") }, run() {} });
       export const count = job("ticket.count", { runsAs: "form", run() {} });
-      export const after = on("ticket.updated", ({ event, later }) => { later(tell, { ticket: event.record }); later(count, {}); });`,
+      export const after = on("ticket.updated", ({ event, later }) => {
+        later(count, {});
+        if (event.changed.includes("status")) later(tell, { ticket: event.record });
+      });`,
   });
   const warnings = outcome.ok ? outcome.value.warnings : [];
   assert.deepEqual(
