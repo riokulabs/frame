@@ -103,7 +103,9 @@ npx fw-dev migrate contract
 
 **Afterwards, no older version can use this database.** Wait with it as long as you may want to go back.
 
-> **Today, `contract` cannot make a field required for good, and cannot remove anything.** Such a migration stays open, and those behind it wait too. That does no harm: your app works, `expand` goes on running new ones, and the old data just stays there. `--try` announces such a removal all the same. What `contract` can do is finish a [booking line](./booking.md#add-it-to-records-that-are-there).
+New rules become binding: a field that has to be filled, a value that is there only once, a link that has to point to a record. Your app goes on saving meanwhile, also while the database looks at a large table. If somebody saves a record that breaks a rule just then, `contract` names it and stops. Correct it, and start again: it goes on where it was.
+
+> **Today, `contract` cannot remove anything.** A migration that removes something stays open as a whole, also with its new rules, and those behind it wait too. That does no harm: your app works, `expand` goes on running new ones, and the old data just stays there. So put a new rule and a removal in two migrations, the rule first. `--try` announces such a removal all the same.
 
 | `code`                         | When                                     | What to do                                       |
 | ------------------------------ | ---------------------------------------- | ------------------------------------------------ |
