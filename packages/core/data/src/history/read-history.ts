@@ -1,5 +1,6 @@
 // Reads the entries of one record (RFC 25 rules 29 and 51 to 54, RFC 63 part 1).
-import { type Session, stored } from "@unpublished/database";
+import { roomForTexts, type Session, stored } from "@unpublished/database";
+import { tooBusy } from "../error.ts";
 import { bytesInJson } from "../text-size.ts";
 import type { StoredEntry, StoredValues, Visible } from "./shown-entry.ts";
 
@@ -83,6 +84,8 @@ async function entriesOf({ build, rows, workspaceId }: Session, asked: Asked, mo
 
 /** What one page may have of old and new texts, and what is read of all values at a time, in bytes. */
 const mostBytes = 16_000_000;
+/** With no more stored, a page always comes. */
+const smallBytes = 100_000;
 
 export interface KeptValues {
   /** The entries that fit into one page with their texts, and at least the first one. */
@@ -103,39 +106,65 @@ export async function keptValues(
   given: (one: Visible) => StoredValues | undefined,
 ): Promise<KeptValues> {
   const sizes = await sizesOf(session, asked, page);
+  if (!roomForTexts(inMemory(page, sizes))) {
+    throw tooBusy();
+  }
   const values = new Map<number, StoredValues>();
   let bytes = 0;
-  for (let from = 0; from < page.length; ) {
-    const part = partFrom(page, from, sizes);
+  for await (const { one, stored } of storedOf(session, asked, page, sizes)) {
+    const seen = seenIn(one, given(one) ?? stored);
+    bytes += textBytesIn(seen ?? {}, isText);
+    if (bytes > mostBytes && one !== page[0]) {
+      return { page: page.slice(0, page.indexOf(one)), values };
+    }
+    if (seen !== undefined) {
+      values.set(one.entry.version, seen);
+    }
+  }
+  return { page, values };
+}
+
+/** The entries with what is stored of them, read part by part, and no further than somebody asks. */
+async function* storedOf(session: Session, asked: Asked, page: readonly Visible[], sizes: ReadonlyMap<number, number>) {
+  for (const part of partsOf(page, sizes)) {
     const found = await valuesOf(
       session,
       asked,
       part.filter(({ entry }) => sizes.has(entry.version)),
     );
-    for (const [index, one] of part.entries()) {
-      const stored = given(one) ?? found.get(one.entry.version);
-      const seen = stored && Object.fromEntries(one.keys.flatMap((key) => (stored[key] ? [[key, stored[key]]] : [])));
-      bytes += seen === undefined ? 0 : textBytesIn(seen, isText);
-      if (bytes > mostBytes && from + index > 0) {
-        return { page: page.slice(0, from + index), values };
-      }
-      if (seen !== undefined) {
-        values.set(one.entry.version, seen);
-      }
-    }
-    from += part.length;
+    yield* part.map((one) => ({ one, stored: found.get(one.entry.version) }));
   }
-  return { page, values };
 }
 
-/** As many entries as fit with all that is stored of them, and one at least. */
-function partFrom(page: readonly Visible[], from: number, sizes: ReadonlyMap<number, number>): readonly Visible[] {
+/** Without the values that the reader is not shown. */
+const seenIn = ({ keys }: Visible, stored: StoredValues | undefined): StoredValues | undefined =>
+  stored && Object.fromEntries(keys.flatMap((key) => (stored[key] ? [[key, stored[key]]] : [])));
+
+/** What stands in memory at the same time: the largest part, and what the page gives. Never less than what is there. */
+function inMemory(page: readonly Visible[], sizes: ReadonlyMap<number, number>): number {
+  const parts = partsOf(page, sizes).map((part) => part.reduce((sum, one) => sum + storedBytes(one, sizes), 0));
+  const [all, largest] = [parts.reduce((sum, one) => sum + one, 0), Math.max(0, ...parts)];
+  return all <= smallBytes ? all : largest + Math.min(all, Math.max(largest, mostBytes));
+}
+
+const storedBytes = ({ entry }: Visible, sizes: ReadonlyMap<number, number>) => sizes.get(entry.version) ?? 0;
+
+/** In each part as many entries as fit with all that is stored of them, and one at least. */
+function partsOf(page: readonly Visible[], sizes: ReadonlyMap<number, number>): readonly (readonly Visible[])[] {
+  const parts: Visible[][] = [];
   let bytes = 0;
-  const end = page.findIndex(({ entry }, index) => {
-    bytes += index < from ? 0 : (sizes.get(entry.version) ?? 0);
-    return index > from && bytes > mostBytes;
-  });
-  return page.slice(from, end === -1 ? undefined : end);
+  for (const one of page) {
+    const own = storedBytes(one, sizes);
+    const last = parts.at(-1);
+    if (last === undefined || bytes + own > mostBytes) {
+      parts.push([one]);
+      bytes = own;
+    } else {
+      last.push(one);
+      bytes += own;
+    }
+  }
+  return parts;
 }
 
 const textBytesIn = (values: StoredValues, isText: (key: string) => boolean): number =>

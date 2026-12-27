@@ -131,3 +131,12 @@ export async function targetOfApp(folder: string, { forMigrations = false } = {}
   const { settings = {} } = app.app.config;
   return targetOf({ folder, settings, forMigrations, needed: ["databaseUser"] }, process.env);
 }
+
+/**
+ * For the window of an app. Nothing if nobody is there to read it, for an app without a database, and for one that cannot be
+ * read: what is wrong, the app says itself.
+ */
+export async function nameOfTarget(folder: string, isPersonThere: boolean): Promise<string | undefined> {
+  const read = isPersonThere ? await targetOfApp(folder) : undefined;
+  return read?.ok ? read.target.name : undefined;
+}

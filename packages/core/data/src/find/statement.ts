@@ -5,7 +5,7 @@ import { type Checked, type Part, type Plain, plainOf } from "@unpublished/condi
 import type { Forms, Json, Ref } from "@unpublished/contracts";
 import { type Session, stored, type Table, TooManyValues, whereOf } from "@unpublished/database";
 import type { AnyCollection, Field, Model } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import type { Condition } from "./behind.ts";
 import { columnsOf } from "./columns.ts";
 import { tooLargeWith } from "./limits.ts";
@@ -167,7 +167,7 @@ async function rowsOf(
     return await session.rows(query, shape);
   } catch (error) {
     throw error instanceof TooManyValues
-      ? new DataError("data.query_too_large", tooLargeWith(where?.condition))
+      ? new RaisedDataError("data.query_too_large", tooLargeWith(where?.condition))
       : error;
   }
 }

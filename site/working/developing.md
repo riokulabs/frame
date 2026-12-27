@@ -7,10 +7,17 @@ npx fw-dev dev
 `dev` runs the app while you work on it, and starts it again after each saved file. Until the new one is ready, the old one answers. So no request fails because you have just saved.
 
 ```text
+my-app 0.1.0, framework 0.0.0, in development
+Database: PostgreSQL 16.15, my_app@localhost:5432
+Plugin: auth-better 0.0.0
+Plugin: rest 0.0.0
+Everybody who reaches this app can sign up: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-has-other-letters
 my-app is running at http://localhost:3000, after 1.4 seconds
 ```
+
+The first lines say what runs. After a saved file, they come again only if one of them has changed.
 
 Open the link once. It puts a cookie into your browser, and without that everybody hears only `ready`. The database has to run already: `docker compose up --detach --wait`.
 
@@ -43,7 +50,7 @@ error system.unexpected
 09:14:46  routes/report.ts
 error app.load_failed
   the error says: Expression expected
-  Where: routes/report.ts:4
+  Where: routes/report.ts, file:///…/my-app/routes/report.ts:4
   Fix: if a package is missing, install it. Otherwise correct the file.
 09:14:47  The app answers as before.
 ```

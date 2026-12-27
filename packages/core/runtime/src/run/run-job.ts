@@ -68,13 +68,16 @@ export function jobRunnerOf(
       signal,
       onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
     };
-    const inItsLine = <T>(work: () => Promise<T>) =>
-      inRequest(running, notAwaited, () =>
+    const inItsLine = <T>(work: () => Promise<T>) => {
+      const over = Promise.withResolvers<void>();
+      running.onLeft(over.resolve); // The try is over, whatever its code still does.
+      return inRequest(running, notAwaited, () =>
         withPlace(() => {
           standIn(job.workspaceId, { asJob: true });
-          return work();
-        }),
+          return work().finally(over.resolve);
+        }, over.promise),
       );
+    };
     const save = await inItsLine(() => run(job, signal, begins));
     // What it started is saved after its code, by whoever ends the job, and perhaps several times.
     return (

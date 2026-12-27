@@ -119,6 +119,22 @@ export interface ToldEvent {
 }
 
 export const windowEvents = {
+  /** What has started, once the app is running. Each once, in this order. A version that is missing or odd is `none`. */
+  "start.app": {
+    level: "info",
+    values: { app: "text", version: "text", framework: "text", mode: ["development", "production"] },
+  },
+  /** `targetLeftOut` is always true: whose database it is stands in no event. */
+  "start.database": {
+    level: "info",
+    values: { engine: ["postgres", "mariadb"], version: "text", targetLeftOut: "boolean" },
+  },
+  "start.plugin": { level: "info", values: { version: "text" } },
+  "start.sign_up_off": { level: "info", values: { setting: ["core.signUp"] } },
+  /** `on` is the action that no plugin brings. Absent if the whole plugin of the hook is missing. */
+  "start.hook_rests": { level: "info", values: { hook: "text", on: "text" } },
+  /** Something that is off unless the app allows it. */
+  "security.allowed": { level: "info", values: { setting: ["core.signUp"] } },
   /** Whoever has `link` gets in. */
   "window.link": { level: "info", values: { link: "text" } },
   /** One request. `request` of the entry is its number, and `caller` who asked. Nothing in it was typed by anybody. */

@@ -24,7 +24,17 @@ import { certificateCode, codeAlone, isMissing } from "./reason.ts";
 export type { Forms } from "@unpublished/contracts";
 export type { AppPool } from "./app-pool.ts";
 export { newSignIns, type Refused, strangers } from "./fair-queue.ts";
-export { queueOfNow, refusedOfNow, refuseNow, standIn, withPlace } from "./place.ts";
+export {
+  holdAnswer,
+  leavePage,
+  letHoldAllTexts,
+  queueOfNow,
+  refusedOfNow,
+  refuseNow,
+  roomForTexts,
+  standIn,
+  withPlace,
+} from "./place.ts";
 
 export type Engine = "postgres" | "mariadb";
 
@@ -115,7 +125,8 @@ const drivers = {
   mariadb: { name: "mariadb", open: openMariadb, refusalOf: refusalInMariadb },
 };
 const questions = {
-  postgres: "SELECT current_setting('server_version_num') AS version, current_setting('server_encoding') AS encoding",
+  postgres:
+    "SELECT current_setting('server_version_num') AS version, current_setting('server_version') AS shown, current_setting('server_encoding') AS encoding",
   mariadb: "SELECT VERSION() AS version",
 };
 
@@ -137,7 +148,11 @@ export function checkServer(engine: Engine, server: { version: string; encoding?
 }
 
 /** All connections of one database share the names. */
-type Opening = DatabaseOptions & { readonly names: Names };
+type Opening = DatabaseOptions & {
+  readonly names: Names;
+  /** Hears what each server says of itself, such as `16.4 (Debian 16.4-1)` or `11.8.3-MariaDB-ubu2404`. */
+  readonly hearsVersion?: ((version: string) => void) | undefined;
+};
 
 /** Gives the connection at once and says in `ready` when it can be used, so that it can be broken off before that. */
 function start(options: Opening): { connection: Connection; ready: Promise<void> } {
@@ -216,11 +231,12 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
   const greet = async () => {
     await unlessBroken(line);
     const [server] = (await query(questions[options.engine], [])).rows;
-    const { version, encoding } = server ?? {};
+    const { version, shown = version, encoding } = server ?? {};
     const problem = checkServer(options.engine, { version: String(version), encoding: String(encoding) });
     if (problem !== undefined) {
       throw problem;
     }
+    options.hearsVersion?.(String(shown));
   };
   return { connection, ready: greet() };
 }
@@ -257,7 +273,9 @@ async function connect(options: Opening, ms: number, signal: AbortSignal | undef
  * Connects once before it answers. Inside this package only: `index.ts` does not offer it. `triesAgain` is false for whoever
  * has rules of its own for a server that is away.
  */
-export async function openPool(options: DatabaseOptions & { readonly triesAgain?: boolean }): Promise<PoolWithSpare> {
+export async function openPool(
+  options: DatabaseOptions & Pick<Opening, "hearsVersion"> & { readonly triesAgain?: boolean },
+): Promise<PoolWithSpare> {
   const opening: Opening = { ...options, names: namesFor(options.onNamesOff) };
   const first = await connect(opening, firstMs, options.signal);
   // Whoever is the first to need a connection only happens to be. What goes wrong on it later is not theirs.
@@ -266,14 +284,23 @@ export async function openPool(options: DatabaseOptions & { readonly triesAgain?
 }
 
 const pools = new WeakMap<Database, AppPool>();
+const versions = new WeakMap<Database, string>();
 
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
-  const pool = appPoolOver(await openPool(options), options.max);
+  let version = "";
+  const hearsVersion = (said: string) => {
+    version ||= said;
+  };
+  const pool = appPoolOver(await openPool({ ...options, hearsVersion }), options.max);
   const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool, options.statements) };
   pools.set(database, pool);
+  versions.set(database, /^\d+(?:\.\d+)*/u.exec(version)?.[0] ?? "");
   return database;
 }
+
+/** Such as `16.4`, from the first connection. Nothing for a database that is only a stand-in. */
+export const serverVersionOf = (database: Database): string | undefined => versions.get(database);
 
 /**
  * Only for the tables of the framework that belong to no workspace, and only inside this package: `index.ts` does not

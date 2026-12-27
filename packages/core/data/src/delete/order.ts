@@ -1,7 +1,7 @@
 // The order in which records leave their tables, so that none goes while another one points to it (RFC 25 rule 20).
 import type { Json } from "@unpublished/contracts";
 import type { Collection, Field } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { byPlace } from "./reach.ts";
 
 export interface Leaving {
@@ -93,5 +93,5 @@ function loosenedIn(
     circle.length === 1
       ? `A record of ${name} needs itself. Let it point to another record first.`
       : `A record of ${name} needs another one that needs it too. Let one of them point to another record first.`;
-  throw new DataError("data.in_use", message);
+  throw new RaisedDataError("data.in_use", message);
 }

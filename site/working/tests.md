@@ -139,12 +139,12 @@ The database has to be there and empty, and the account may make others beside i
 
 ## Errors
 
-| `code` or message        | When                                             | What to do                                                          |
-| ------------------------ | ------------------------------------------------ | ------------------------------------------------------------------- |
-| `test.no_setup`          | There is no list of servers                      | Make `.env.tests.json` with `npx fw-dev env create`, or name a file |
-| `test.unknown_role`      | `member` names a role that the app does not have | Correct the name                                                    |
-| `conformance.not_empty`  | The database in the list has tables              | Name an empty one. Never that of your app                           |
-| Any `error …` of `check` | The app itself has a mistake                     | `npx fw-dev check` shows it without a test                          |
+| `code` or message        | When                                             | What to do                                                                                                                                  |
+| ------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test.no_setup`          | There is no list of servers                      | After a clone, `npx fw-dev env create` makes `.env` and `.env.tests.json`. If only the second is missing, write it as above, or name a file |
+| `test.unknown_role`      | `member` names a role that the app does not have | Correct the name                                                                                                                            |
+| `conformance.not_empty`  | The database in the list has tables              | Name an empty one. Never that of your app                                                                                                   |
+| Any `error …` of `check` | The app itself has a mistake                     | `npx fw-dev check` shows it without a test                                                                                                  |
 
 ## Coming from NestJS
 

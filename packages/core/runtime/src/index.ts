@@ -41,6 +41,7 @@ export {
   openApp,
   type RequestFrom,
   type RunOptions,
+  restingInWords,
   runApp,
   runningInWords,
   type UnfinishedJob,

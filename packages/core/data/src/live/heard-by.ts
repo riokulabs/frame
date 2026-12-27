@@ -4,7 +4,7 @@ import { withoutMember } from "@unpublished/access";
 import type { FoundRecord } from "@unpublished/contracts";
 import { DatabaseError, type SavedChange, type Session } from "@unpublished/database";
 import { type Field, nameIn } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { DataError, RaisedDataError } from "../error.ts";
 import { amongThese, askedIn, type InCode, noted } from "../find/find.ts";
 import { readableIn } from "../save/save.ts";
 
@@ -97,7 +97,7 @@ export async function heardApart(
   for (const group of groupsOf(forAll, listeners)) {
     const found = await asked(group).catch((error: unknown): Heard => {
       if (isTooSlow(error)) {
-        return { error: new DataError("data.query_too_slow", "This question took too long.") };
+        return { error: new RaisedDataError("data.query_too_slow", "This question took too long.") };
       }
       throw error;
     });

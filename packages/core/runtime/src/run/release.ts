@@ -11,6 +11,7 @@ export interface ReleaseWarning {
 }
 
 const form = /^[A-Za-z0-9.+-]{1,64}$/;
+export const fitsAsVersion = (version: string): boolean => form.test(version);
 
 /** The `version` in the `package.json` beside `app.config.json`, or `unknown`. Read it once, at the start. */
 export async function releaseOf(
@@ -18,7 +19,7 @@ export async function releaseOf(
   mode: AppMode,
 ): Promise<{ readonly release: string; readonly warning?: ReleaseWarning }> {
   const version = await versionIn(appFolder);
-  if (version !== null && form.test(version)) {
+  if (version !== null && fitsAsVersion(version)) {
     return { release: version };
   }
   if (mode === "development") {

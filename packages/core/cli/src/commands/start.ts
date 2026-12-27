@@ -3,6 +3,7 @@ import { runApp } from "@unpublished/runtime";
 import { fixOf } from "../answer.ts";
 import { modeIn } from "../mode.ts";
 import type { Command } from "../options.ts";
+import { nameOfTarget } from "../target.ts";
 import { runInWindow } from "../window/window.ts";
 
 export const start: Command<never> = {
@@ -14,9 +15,12 @@ export const start: Command<never> = {
   options: {},
   goesOn: true,
   /** Both write what there is to say, and end the process. */
-  run: async ({ folder }) => {
+  run: async ({ folder, isPersonThere }) => {
     const read = await modeIn(folder); // What cannot be read here, `runApp` says.
-    return read.ok && read.isDevelopment ? runInWindow(folder, read.app) : runApp(folder, { fixOf });
+    if (!read.ok || !read.isDevelopment) {
+      return runApp(folder, { fixOf });
+    }
+    return runInWindow(folder, read.app, await nameOfTarget(folder, isPersonThere));
   },
   inWords: () => [],
 };
