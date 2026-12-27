@@ -80,6 +80,7 @@ Each page says what holds now. When a rule changed, and why, is in the pull requ
 | [RFC 73](./0073-several-processes.md): Several processes on one computer                 | How does one start use several processors, and what if one hangs?                       |
 | [RFC 74](./0074-what-a-read-promises.md): What a read promises                           | How old can an answer be, and how does code ask for a new one?                          |
 | [RFC 75](./0075-when-our-own-tables-change.md): When our own tables change               | How does a database get from one version of the framework to the next?                  |
+| [RFC 76](./0076-records-changed-by-code.md): A migration changes records by code         | How do old records get the shape that a new release needs?                              |
 
 ## The example app
 
