@@ -8,10 +8,10 @@ import { hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
+import { numbersIn } from "../../../../../tests/shared/numbers-sent.ts";
 import { ana, codeOf, fromOutside, joined, known, secret, started } from "../support/app-with-rest.ts";
 import { appWith, example, migrated, production } from "../support/example-app.ts";
 import { addressFor, connected, freePort, get, run } from "../support/started-app.ts";
-import { valuesAt, wholeNumber } from "./support/protobuf.ts";
 
 const versioned = { "package.json": { type: "module", version: "2027.1.3" } };
 const inProduction = { ...production, APP__CORE__ENVIRONMENT: "production" };
@@ -226,7 +226,17 @@ test("(S) S-057.1 each slow request names where its time went, and nothing of an
   assert.equal(lines.join().includes(typed), false);
 });
 
-test("(S) S-057.3 the duration of a request arrives at the collector, its key stays out of the log, and with telemetry off nothing leaves", async (t) => {
+const withJob = {
+  ...slowRoutes,
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    export const agent = defineRole("agent", { grants: ["ticket.create", "ticket.read", "ticket.leak", "ticket.begin"].map((right) => allow(right)) });`,
+  "jobs/remind.ts": `import { job, route } from "@unpublished/sdk";
+    export const remind = job("ticket.remind", { run: async () => { console.log("reminded"); } });
+    export const begin = route("POST /remind", {
+      writes: [], action: "ticket.begin", handle: async ({ later }) => { await later(remind, {}); return []; } });`,
+};
+
+test("(S) S-057.3 the numbers of an app arrive exactly, without its key, a company, a person or what was typed, and with telemetry off nothing leaves", async (t) => {
   const got: { readonly key: string | undefined; readonly body: Buffer }[] = [];
   const key = "key-for-the-tool";
   const collector = createServer(async (incoming, response) => {
@@ -238,34 +248,47 @@ test("(S) S-057.3 the duration of a request arrives at the collector, its key st
   const address = `http://127.0.0.1:${(collector.address() as AddressInfo).port}`;
   const run = async (more: Readonly<Record<string, string>>) => {
     const variables = { OTEL_EXPORTER_OTLP_ENDPOINT: address, OTEL_EXPORTER_OTLP_HEADERS: `api-key=${key}`, ...more };
-    const app = await started(t, known, { ...inProduction, ...variables }, slowRoutes);
+    const app = await started(t, known, { ...inProduction, ...variables }, withJob);
+    const member = await joined(app.database, app.workspace, ana, "agent");
     await app.send("GET", `/waits/${typed}`);
+    for (const name of ["zebra one", "zebra two"]) {
+      assert.equal((await app.send("POST", "/api/v1/tickets", { as: ana, body: { name } })).status, 201);
+    }
+    assert.equal((await app.send("POST", "/api/v1/tickets/leak", { as: ana })).status, 500);
+    assert.equal((await app.send("POST", "/remind", { as: ana })).status, 200);
+    await app.said("reminded");
     app.tell("SIGTERM"); // What waits is sent at the end.
     assert.equal((await app.ended).status, 0);
-    return app.output.stdout + app.output.stderr;
+    return { said: app.output.stdout + app.output.stderr, whose: [app.workspace, member, ana] };
   };
-  const said = await run({});
-  assert.deepEqual([got.length, got[0]?.key], [1, key]);
-  const inMetric = (...path: number[]) => valuesAt(got[0]?.body ?? Buffer.of(), [1, 2, 2, ...path]);
-  assert.deepEqual([...inMetric(1), ...inMetric(3)].map(String), ["http.server.request.duration", "s"]);
-  assert.deepEqual(
-    inMetric(9, 1, 4).map((count) => count.readBigUInt64LE()),
-    [1n],
-  );
-  const sum = inMetric(9, 1, 5)[0]?.readDoubleLE() ?? 0;
-  assert.ok(sum >= 0.6 && sum < 5, `${sum} seconds`);
-  const labels = inMetric(9, 1, 9).map((label) => [
-    String(valuesAt(label, [1])[0]),
-    valuesAt(label, [2, 1])[0]?.toString() ?? valuesAt(label, [2, 3]).map(wholeNumber)[0],
-  ]);
-  assert.deepEqual(Object.fromEntries(labels), {
-    "http.request.method": "GET",
-    "http.route": "/waits/:token",
-    "http.response.status_code": 200,
-    "url.scheme": "https",
+  const { said, whose } = await run({});
+  const [{ body, ...sent } = assert.fail("nothing arrived"), ...others] = got;
+  assert.deepEqual([sent, others], [{ key }, []]);
+  const all = numbersIn(body);
+  const named = (name: string) => all.filter((one) => one.name === name);
+  const counts = (name: string) =>
+    Object.fromEntries(named(name).map(({ labels, count }) => [Object.values(labels).join(" "), count]));
+  assert.deepEqual(counts("fw.action.duration"), {
+    ...{ "ticket.create ok": 2, "ticket.leak failed": 1 },
+    "ticket.begin ok": 1,
   });
-  assert.equal(got[0]?.body.includes(typed), false);
+  assert.deepEqual(counts("fw.job.duration"), { "ticket.remind done": 1 });
+  assert.deepEqual(counts("fw.measure.duration"), { "other ok": 1 });
+  const requests = named("http.server.request.duration");
+  const statuses = requests.map(({ labels, count }) => [labels["http.response.status_code"], count]);
+  assert.deepEqual(statuses.toSorted(), [
+    [200, 1],
+    [200, 1],
+    [201, 2],
+    [500, 1],
+  ]);
+  const [waited] = requests.filter(({ labels }) => labels["http.route"] === "/waits/:token");
+  assert.ok(waited?.sum !== undefined && waited.sum >= 0.6 && waited.sum < 5, `${waited?.sum} seconds`);
+  for (const hidden of [typed, "zebra", ...whose]) {
+    assert.equal(body.includes(hidden), false, hidden);
+  }
   assert.equal(said.includes(key), false);
+  assert.match(said, /"event":"numbers\.not_sent"/u);
   await run({ APP__CORE__TELEMETRY: "false" });
   assert.equal(got.length, 1);
 });

@@ -24,6 +24,9 @@ const ours: ReadonlySet<string> = new Set([
   ...Object.keys(ofDatabase),
 ]);
 
+/** Whether the app or whoever runs it is to blame for a failure with this code, and not the caller. */
+export const isOurFault = (code: string): boolean => failedEvent(code).level === "error";
+
 /** A plugin can give any text as a code, so one that nobody knows is not shown. */
 export function failedEvent(code: string): { readonly name: string; readonly level: LogEvent["level"] } {
   const isKnown = ours.has(code) || withoutSentence.includes(code) || fixOf(code) !== undefined;

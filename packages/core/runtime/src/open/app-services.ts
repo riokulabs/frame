@@ -1,6 +1,13 @@
 // What `use` finds in one running app: its services, and what it has made once. Routes, actions and hooks get the same.
 import { type AppServices, type Fake, serviceKind, singletonKind, withFakes } from "@unpublished/contracts";
-import { type AppEntry, errorShower, makeAppLog, makeMeasure, type OnlyForWindow } from "../observe/observe.ts";
+import {
+  type AppEntry,
+  errorShower,
+  type MeasureTold,
+  makeAppLog,
+  makeMeasure,
+  type OnlyForWindow,
+} from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { knownToApp, type LoggingApp } from "./known-to-app.ts";
 import { makeSingletons, type SingletonOptions, type Singletons } from "./singletons.ts";
@@ -10,18 +17,19 @@ export interface RunningServices extends AppServices, Pick<Singletons, "close"> 
 export interface ServicesOptions extends Pick<SingletonOptions, "outsideRequests" | "failed"> {
   /** Hears of each line that the code of the app writes to its log, or that of a plugin. */
   readonly logged: (entry: AppEntry, more: { readonly plugin?: string; readonly leftOut?: OnlyForWindow }) => void;
+  readonly measured?: MeasureTold | undefined;
 }
 
 /** Call it once for each app that runs. */
 export function servicesOf(
   { entries, secrets, ...prepared }: LoggingApp & Pick<PreparedApp, "entries" | "secrets">,
-  { outsideRequests, failed, logged }: ServicesOptions,
+  { outsideRequests, failed, logged, measured }: ServicesOptions,
   fakes: readonly Fake[] = [],
 ): RunningServices {
   const { app } = prepared;
   const show = errorShower(app);
   const known = knownToApp(prepared, show);
-  const measure = makeMeasure(known);
+  const measure = makeMeasure(known, measured);
   const logOf = (owner: string) =>
     makeAppLog({
       ...{ known, mayShow: owner === "app", isDevelopment: app.mode.mode === "development" },

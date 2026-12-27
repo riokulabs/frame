@@ -312,6 +312,10 @@ export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
 export type { AppMode } from "./state.ts";
 export type {
+  AskedKind,
+  AskedName,
+  CounterKind,
+  HistogramKind,
   NumberKind,
   NumberLabels,
   NumberName,

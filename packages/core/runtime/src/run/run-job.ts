@@ -28,6 +28,7 @@ import { contextsOf } from "../open/open.ts";
 import type { AppJob, PreparedApp } from "../prepare/prepare.ts";
 import { runChangeOfJob } from "./change-of-job.ts";
 import { loggedCaller } from "./logged-caller.ts";
+import type { AppNumbers } from "./numbers.ts";
 import { namingWrites } from "./only-reads.ts";
 import type { ServedDatabase } from "./open.ts";
 import { inRequest, type NotAwaited, nameCaller, nameRequest } from "./request-context.ts";
@@ -104,7 +105,7 @@ export function workerOf(
   app: PreparedApp,
   open: ServedDatabase,
   run: WorkerOptions["run"],
-  { reporter, show }: Pick<JobOptions, "reporter" | "show">,
+  { reporter, show, numbers }: Pick<JobOptions, "reporter" | "show"> & { readonly numbers?: AppNumbers | undefined },
 ): Worker {
   return new Worker({
     store: jobStoreOf(open.database),
@@ -114,7 +115,10 @@ export function workerOf(
     run,
     onFailedTry: ({ error, ...failed }) =>
       reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
-    onEndedTry: ({ id, token, ...ended }) => reporter.endedTry({ ...ended, run: runOf({ id, token }) }),
+    onEndedTry({ id, token, ...ended }) {
+      numbers?.job(ended);
+      reporter.endedTry({ ...ended, run: runOf({ id, token }) });
+    },
     onUnknown: (name) => reporter.unknownJob(name),
     onBrokenOff: (name, count) => reporter.jobsBrokenOff(name, count),
     onTrouble: (error) => reporter.jobsNotTaken(show(error)),
