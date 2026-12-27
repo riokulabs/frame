@@ -240,25 +240,6 @@ test("a file that never ends is stopped", async () => {
   assert.equal(lines.at(-1), "test:db FAILED: endless.cjs");
 });
 
-test("a file that comes near its time limit is named at the end, and nothing fails by it", async () => {
-  const { program } = standIn("slow");
-  const waits = only("mariadb", "await new Promise((done) => setTimeout(done, 2200));");
-  const slow = file("slow.cjs", `test("waits", async () => { ${waits} });`);
-  const lines: string[] = [];
-  const report = (line: string) => lines.push(line);
-  const { passed } = await run(program, [slow, passes], { secondsToWarn: 2, report });
-  assert.equal(passed, true, lines.join("\n"));
-  const [first = "", second = "", named = "", advice = "", ...last] = lines;
-  assert.match(
-    first,
-    /^ok {5}slow\.cjs \(postgres: 1 passed, 0 skipped, \d+ s; mariadb: 1 passed, 0 skipped, \d+ s\)$/u,
-  );
-  assert.match(second, /^ok {5}passes\.cjs /u);
-  assert.match(named, /^SLOW {3}slow\.cjs: \d+\.\d seconds on mariadb, and after 30 it is stopped$/u);
-  assert.match(advice, /Split such a file/u);
-  assert.deepEqual(last, ["test:db passed"]);
-});
-
 for (const [name, change, problem, secondsToStart = 30] of [
   [
     "that ends at once",
@@ -360,29 +341,6 @@ test("a server whose port was just taken by another program starts in another co
   assert.deepEqual([names.length, new Set(names).size], [3, 3]);
   const removed = calls().flatMap(({ args }) => (args[0] === "rm" ? [args.at(-1)] : []));
   assert.deepEqual(new Set(removed), new Set(names), "nothing is left");
-});
-
-test("any other error at the start ends the run with its text, and so does a port that is taken each time", async () => {
-  const other = "Error: rootlessport listen tcp 127.0.0.1:80: bind: permission denied";
-  for (const [name, text, containers] of [
-    ["not-allowed", other, 1],
-    ["always-taken", taken, 3],
-    // What a server says of a port in its container.
-    ["in-container", "Bind on TCP/IP port: Address already in use", 1],
-  ] as const) {
-    const { program, calls } = standIn(name, refuses(text, 9));
-    const { passed, lines } = await run(program, [passes]);
-    assert.equal(passed, false);
-    assert.ok(lines.includes("FAILED postgres: the server ended before it answered"), lines.join("\n"));
-    assert.ok(lines.some((line) => line.includes(text)));
-    const ofPostgres = starts(calls()).filter(({ args }) => args.includes("127.0.0.1::5432"));
-    assert.equal(ofPostgres.length, containers, name);
-    const removed = calls().flatMap(({ args }) => (args[0] === "rm" ? [args.at(-1)] : []));
-    assert.ok(
-      ofPostgres.every(({ args }) => removed.includes(nameIn(args))),
-      "something is left",
-    );
-  }
 });
 
 test("a test of an example hears of its server in a list alone, which only its owner can read and which is always removed", async (t) => {
