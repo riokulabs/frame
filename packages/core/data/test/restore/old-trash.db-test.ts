@@ -36,12 +36,17 @@ async function night(database: Database): Promise<void> {
     return 3_600_000;
   };
   const failed: string[] = [];
-  const work = startNightlyWork(database, (problem) => failed.push(problem.work), {
-    ...{ pausesMs: [], patienceMs: 0, sayMs: 0, untilNextMs: next },
-    get againMs() {
-      return next();
+  const work = startNightlyWork(
+    database,
+    (problem) => failed.push("work" in problem ? problem.work : "waiting"),
+    undefined,
+    {
+      ...{ pausesMs: [], patienceMs: 0, sayMs: 0, untilNextMs: next },
+      get againMs() {
+        return next();
+      },
     },
-  });
+  );
   await over.promise;
   await work.stop();
   assert.ok(!failed.includes("old_trash"), failed.join());

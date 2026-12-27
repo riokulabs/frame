@@ -118,6 +118,14 @@ Old `Idempotency-Key`s could not be deleted for 3 days. The tables grow, and not
 
 What was deleted more than 30 days ago could not be removed for good, for 3 days.
 
+## database.old_months_kept
+
+A month of the history that is older than `keepHistory` or `keepValues` could not be emptied for 3 days. Nobody is shown it, but it still stands in the database.
+
+## database.old_months_waiting
+
+More than one month of the history is too old, and one of each table goes each night. That is right after an app was off for long, or after you made `keepHistory` or `keepValues` shorter. If a setting is wrong, correct it now: what is still there is shown again. `first` and `last` are months such as `202612`.
+
 ## database.slow_clock
 
 The database was slow to say what time it is, so the times of this server can be a little off.

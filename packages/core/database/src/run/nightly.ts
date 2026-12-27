@@ -1,11 +1,13 @@
 // What a running app does in its database each night: it makes the next months of the history, deletes old repeat
-// keys, and empties the trash (RFC 63).
+// keys, empties the trash, and takes old months out of the history (RFC 63).
 import type { Database } from "../connect/connect.ts";
 import { DatabaseError, isConflict } from "../transaction/transaction.ts";
 import { usualWaits } from "./carry-out.ts";
 import { isAway } from "./is-away.ts";
 import { makeMissingMonths } from "./missing-months.ts";
+import type { HistoryMonth } from "./months-there.ts";
 import { deleteOldKeys } from "./old-keys.ts";
+import { emptyOldMonths, type KeptDays } from "./old-months.ts";
 import { emptyOldTrash } from "./old-trash.ts";
 
 const hourMs = 3_600_000;
@@ -16,11 +18,15 @@ const enoughMonths = 3;
 /** `held`: another program, such as a backup, has a table for itself. `not_allowed`: the account lacks a right. */
 export const nightReasons = ["held", "not_allowed", "other"] as const;
 export interface NightProblem {
-  readonly work: "months" | "old_keys" | "old_trash";
+  readonly work: "months" | "old_keys" | "old_trash" | "old_months";
   readonly reason: (typeof nightReasons)[number];
   readonly code: string;
   /** How many months the history has after the one of now, if that is known. */
   readonly months?: number;
+}
+/** Months that are old enough and still full, because only one goes each night. Said each night. */
+export interface MonthsWaiting {
+  readonly waiting: readonly HistoryMonth[];
 }
 export interface NightlyWork {
   /** Lets the step that runs come to its end, and begins no other one. */
@@ -48,6 +54,7 @@ const usualLimits: NightLimits = {
 
 interface Outcome {
   readonly error?: unknown;
+  readonly waiting?: readonly HistoryMonth[];
   readonly months?: number;
 }
 
@@ -67,10 +74,11 @@ function isToSay({ since, saidAt }: Failing, { patienceMs, sayMs }: NightLimits,
   return isUrgent && (saidAt === undefined || now - saidAt >= sayMs);
 }
 
-/** Works now and each night. It does not keep the program alive. */
+/** Works now and each night. It does not keep the program alive. Without `kept`, the history stays as it is. */
 export function startNightlyWork(
   database: Database,
-  onProblem: (problem: NightProblem) => void,
+  onProblem: (problem: NightProblem | MonthsWaiting) => void,
+  kept: KeptDays | undefined,
   limits: NightLimits = usualLimits,
 ): NightlyWork {
   const stop = new AbortController();
@@ -97,26 +105,38 @@ export function startNightlyWork(
         return {};
       },
     },
+    // After the trash: a record that has left it can lose the row that keeps its ID in the same night.
+    ...(kept === undefined
+      ? []
+      : [{ work: "old_months" as const, run: () => emptyOldMonths(database, kept, limits.pausesMs, signal) }]),
   ];
+
+  /** Says what has to be said of one piece of work. Gives whether it went well. */
+  const report = (one: NightJob, { error, months, waiting = [] }: Outcome): boolean => {
+    if (waiting.length > 0) {
+      onProblem({ waiting });
+    }
+    if (error === undefined) {
+      one.failing = undefined;
+      return true;
+    }
+    one.failing ??= { since: performance.now() };
+    if (isToSay(one.failing, limits, months) && !isAway(error)) {
+      one.failing.saidAt = performance.now();
+      onProblem({ work: one.work, ...reasonOf(error), ...(months !== undefined && { months }) });
+    }
+    return false;
+  };
 
   /** Whether all went well. */
   const workOnce = async (): Promise<boolean> => {
     let isGood = true;
     for (const one of works) {
-      const { error, months } = await one.run().catch((thrown: unknown): Outcome => ({ error: thrown }));
+      const outcome = await one.run().catch((thrown: unknown): Outcome => ({ error: thrown }));
       if (signal.aborted) {
         return true;
       }
-      if (error === undefined) {
-        one.failing = undefined;
-      } else {
-        isGood = false;
-        one.failing ??= { since: performance.now() };
-        if (isToSay(one.failing, limits, months) && !isAway(error)) {
-          one.failing.saidAt = performance.now();
-          onProblem({ work: one.work, ...reasonOf(error), ...(months !== undefined && { months }) });
-        }
-      }
+      isGood = report(one, outcome) && isGood;
     }
     return isGood;
   };

@@ -6,6 +6,7 @@ import { type AppRun, type RunProblem, safeValue } from "@unpublished/contracts"
 import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
+import { keptDaysIn } from "../open/open.ts";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
 import { openStateSocket, type StateSocket, usualStateOptions, type WatchedState, watchState } from "../state/state.ts";
 import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime } from "./open.ts";
@@ -174,6 +175,7 @@ export class AppLife {
     const attempts = attemptsToOpen(database, history, keys, {
       about: { release, role: "web", name: hostname() },
       ...(app.core.get<number>("jobPlaces") > 0 && { plan: planOf(prepared, release) }),
+      historyKept: keptDaysIn(prepared),
       onSignFailure: (code) => reporter.signFailure(code),
       onNightProblem: (problem) => reporter.nightProblem(problem),
       onSlowClock: (tookMs) => reporter.slowClock(tookMs),

@@ -76,6 +76,13 @@ export const events = {
   "database.old_keys_kept": { level: "warn", values: { reason: nightReasons } },
   /** What was deleted more than 30 days ago could not be removed for good, for 3 days. Once a day. The code is in `error`. */
   "database.old_trash_kept": { level: "warn", values: { reason: nightReasons } },
+  /** A month of the history that is too old could not be emptied for 3 days. Once a day. The code is in `error`. */
+  "database.old_months_kept": { level: "warn", values: { reason: nightReasons } },
+  /**
+   * So many months of the history are too old and still there, because one of each table goes in a night. Each night. The first
+   * and the last of them are numbers such as 202612.
+   */
+  "database.old_months_waiting": { level: "warn", values: { months: "integer", first: "integer", last: "integer" } },
   /**
    * At the start or after a jump of the clock, the database took more than half a second to say what time it is. So the
    * times of this server can be wrong by half of `duration_ms`.

@@ -25,10 +25,11 @@ import {
 } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { addingMonth, makeMonths } from "./months.ts";
+import { oldMonths } from "./months-there.ts";
 import { bringControl, claimControl, untilGone } from "./move.ts";
 import { makeProcedure } from "./procedures.ts";
 import { hasProgramBetween, programBetween } from "./program-between.ts";
-import { oldMonths, removeIfEmpty } from "./remove-months.ts";
+import { removeIfEmpty } from "./remove-months.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
@@ -39,7 +40,14 @@ export type { FillTask, GivenOutTask, RecordWork, TakeTask } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
 export { readAsApp } from "./journal.ts";
 export { type LookedAt, lookAtDatabases } from "./look.ts";
-export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";
+export {
+  type MonthsWaiting,
+  type NightlyWork,
+  type NightProblem,
+  nightReasons,
+  startNightlyWork,
+} from "./nightly.ts";
+export type { KeptDays } from "./old-months.ts";
 export { type SignsOfLife, startSigns } from "./signs.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
 
