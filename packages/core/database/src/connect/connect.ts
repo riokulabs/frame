@@ -24,7 +24,17 @@ import { certificateCode, codeAlone, isMissing } from "./reason.ts";
 export type { Forms } from "@unpublished/contracts";
 export type { AppPool } from "./app-pool.ts";
 export { newSignIns, type Refused, strangers } from "./fair-queue.ts";
-export { queueOfNow, refusedOfNow, refuseNow, standIn, withPlace } from "./place.ts";
+export {
+  holdAnswer,
+  leavePage,
+  letHoldAllTexts,
+  queueOfNow,
+  refusedOfNow,
+  refuseNow,
+  roomForTexts,
+  standIn,
+  withPlace,
+} from "./place.ts";
 
 export type Engine = "postgres" | "mariadb";
 

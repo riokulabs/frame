@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isEmptyDatabase, removeOldTestDatabases } from "../src/test-database.ts";
-import { engines } from "./support/empty-database.ts";
+import { engines, onceOf } from "./support/empty-database.ts";
 import { before, namesOn, prepare } from "./support/left-behind.ts";
+
+const once = onceOf(test);
 
 const hour = 60;
 const table = "CREATE TABLE sys_test (made_at timestamp NULL)";
 
 for (const engine of engines) {
-  test(`${engine}: (S) S-053.3, RFC 33 rule 5: only what a killed run left a day ago is removed`, async (t) => {
+  once(`${engine}: (S) S-053.3, RFC 33 rule 5: only what a killed run left a day ago is removed`, async (t) => {
     const { setup, killed, strange } = await prepare(t, engine);
     const old = [await killed(25 * hour), await killed(24 * hour + 1)];
     const mark = (minutes: number) => `INSERT INTO sys_test VALUES (${before(engine, minutes)})`;

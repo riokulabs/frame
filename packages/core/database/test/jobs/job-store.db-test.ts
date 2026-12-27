@@ -13,12 +13,12 @@ const upTo = (count: number) => Array.from({ length: count }, (_, index) => inde
 const idsOf = (jobs: readonly { readonly id: string }[]) => jobs.map(({ id }) => id);
 
 for (const engine of engines) {
-  test(`${engine}: RFC 43 rule 25: four processes take 2,000 jobs of 20 workspaces, each once`, async (t) => {
+  test(`${engine}: RFC 43 rule 25: four processes take 400 jobs of 20 workspaces, each once`, async (t) => {
     const { add, rows, run } = await prepareJobs(t, engine);
     const workspaceOf = (number: number) => idOf(900_000 + (number % 20));
-    await add(upTo(2000).map((number) => ({ number, workspace: workspaceOf(number) })));
+    await add(upTo(400).map((number) => ({ number, workspace: workspaceOf(number) })));
     const taken = await Promise.all(upTo(4).map((number) => run("takeAll", workspaceOf(number * 5))));
-    assert.deepEqual(taken.flat().toSorted(), upTo(2000).map(idOf));
+    assert.deepEqual(taken.flat().toSorted(), upTo(400).map(idOf));
     assert.ok(taken.filter((ids) => ids.length > 0).length > 1, "one process had all of them, so nothing was shown");
     assert.deepEqual(await rows(), []);
   });

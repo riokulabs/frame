@@ -10,6 +10,7 @@ const mostAtOnce = 200;
 /**
  * On a question of `each`: a page with fewer records than its limit is good too, if 200 are too many for one answer with all that
  * they bring along. `data` tries that itself. Around it, an action would count each try that was too large as an error of its code.
+ * Its value is an object of this loop alone, so that `data` knows which page nobody needs any more.
  */
 export const takesFewer: unique symbol = Symbol.for("data.takesFewer");
 
@@ -40,8 +41,9 @@ export const eachOf =
     return {
       async *[Symbol.asyncIterator]() {
         let [limit, after] = [mostAtOnce, undefined as string | undefined];
+        const loop = {};
         do {
-          const asked = { ...question, limit, ...(after !== undefined && { after }), [takesFewer]: true };
+          const asked = { ...question, limit, ...(after !== undefined && { after }), [takesFewer]: loop };
           const page = await find(asked, options);
           yield* page.records;
           after = page.next;

@@ -38,6 +38,8 @@ type Asked = Pick<ReadQuestion, "collection" | "where" | "select" | "sort" | "in
    * gives nothing, and names the field under `restricted` if it may not be read. Absent: the answer does not have it.
    */
   readonly several?: "ids" | "rights" | undefined;
+  /** The question is for the next page of this loop. */
+  readonly loop?: object | undefined;
 };
 /** `last` is there only if more follow. */
 export type Found = Pick<Page, "records" | "more"> & { readonly last?: LastRecord };
@@ -51,8 +53,8 @@ interface Level {
 }
 
 export async function listOf(session: Session, place: Place, asked: Asked, ids?: readonly string[]): Promise<Found> {
-  const { include, limit, offset = 0, mark, several } = asked;
-  const size = new AnswerSize();
+  const { include, limit, offset = 0, mark, several, loop } = asked;
+  const size = new AnswerSize(loop);
   const listed = { ...listedOf(place, asked), ...(ids && { ids }), ...(mark && { after: mark }) };
   const about = { place: collectionIn(place.model, asked.collection).name, timesOf: () => 1, isFirstFree: true };
   const taken = ({ wanted, rows }: Read) => ({ ...about, wanted, ...pageOf(wanted, rows, limit ?? rows.length) });

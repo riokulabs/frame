@@ -37,6 +37,8 @@ export interface Exchange extends RawRequest {
    * answer can still be sent. After it, `cut` shows the other side that something is missing.
    */
   send(answer: Answer): Promise<void>;
+  /** Hears how many bytes an answer has that is sent as a whole, right before that. */
+  onWhole(listener: (bytes: number) => void): void;
   /** Ends the work behind it. An answer can still be given. */
   abort(): void;
   cut(): void;
