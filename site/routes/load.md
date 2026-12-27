@@ -63,10 +63,10 @@ A `load` needs no export. To use it in several files, keep it in one outside of 
 
 `load(name, { params, get })`
 
-| Option   | Type                          | Default | What it is                                                        |
-| -------- | ----------------------------- | ------- | ----------------------------------------------------------------- |
-| `get`    | function                      | needed  | Gets `params`, `data` and `use`. What it returns is the value     |
-| `params` | names of parts of the address | none    | What it needs of the address, as texts that the route has checked |
+| Option   | Type                          | Default | What it is                                                           |
+| -------- | ----------------------------- | ------- | -------------------------------------------------------------------- |
+| `get`    | function                      | needed  | Gets `params`, `data`, `can` and `use`. What it returns is the value |
+| `params` | names of parts of the address | none    | What it needs of the address, as texts that the route has checked    |
 
 The name cannot be one that `handle` has already, such as `data` or `params`.
 

@@ -1,6 +1,7 @@
 // How an app developer writes one rule around many routes. Nothing here checks anything or throws: every mistake is
 // reported at once when the app is prepared.
 import type { Log, Measure } from "../app-log.ts";
+import type { Can } from "../can.ts";
 import { noteDefinition } from "../noted.ts";
 import type { UseService } from "../services/services.ts";
 import type { Placeholder, RequestLimitText, RouteData, RouteVisitor } from "./define-route.ts";
@@ -11,6 +12,8 @@ export interface AroundInput<Address extends string = string> {
   readonly params: { readonly [Name in Placeholder<Address>]: string };
   /** The records that the caller may see. Nothing on an open route, which has no caller whose rights could count. */
   readonly data: RouteData | undefined;
+  /** Whether the caller has a right: `if (await can("line.read", "price"))`. On an open route the answer is no. */
+  readonly can: Can;
   /** The member who is signed in. Nothing for a token, and on an open route that does not ask for it. */
   readonly who: RouteVisitor | undefined;
   /** The ID of the company. Nothing on an open route that does not ask who is signed in. */

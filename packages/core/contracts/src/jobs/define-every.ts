@@ -16,7 +16,7 @@ export interface DueTimes {
 /** What the code of work at fixed times gets: what every job gets, and `due` in place of an input. */
 export type EveryInput<R extends Rounds = NoRounds, W extends JobWrites = undefined> = Omit<
   JobInput<NoInput, R, W>,
-  "input"
+  "input" | "can"
 > & { readonly due: DueTimes };
 
 export interface EveryCode<R extends Rounds = NoRounds, W extends JobWrites = undefined>

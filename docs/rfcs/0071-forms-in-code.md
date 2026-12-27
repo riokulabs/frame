@@ -79,13 +79,15 @@ There, whoever forgets `orgId` shows the repairs of other companies, and a role 
 ### Asking for a right
 
 23. `can(right, field)` takes a right to read a collection, such as `line.read`. It says whether the caller has this right and can read the field on every record that they may read. That is what a sum and a condition need. Any other right with a field throws a `TypeError`.
-24. `can(right)` says whether the caller has the right without a condition and without a restriction. If it depends on the record, the answer is no.
+24. `can(right)` says whether the caller has the right without a condition and without a restriction. If it depends on the record, the answer is no. It says nothing about single fields of a change: a grant can leave some out, and then changing one of them is refused.
 25. It asks with the rights that `data` has in the same place, anew at each call. So a token that only reads and the chain of an agent count, and in the route of a plugin also the plugin's own role.
-26. Where `data` has the rights of a role alone, `can` throws a `TypeError`: in code with `runsAs`, and in the hooks and jobs of a plugin. "Yes" would be about the role there, and not about the person. The type of such code does not have it.
+26. Where `data` has the rights of a role alone, `can` throws a `TypeError`: in code with `runsAs`, and in the hooks and jobs of a plugin. "Yes" would be about the role there, and not about the person. The type of such code does not have it. A hook, a service, a `load` and the job of a plugin have it in their type, because nothing there says whose rights they get.
 27. If nobody is signed in, the answer is no.
 28. A right or a field that does not exist throws a `TypeError`. "No" would hide a slip for ever.
 29. A right of `core.` that changes something throws a `TypeError` as well: whether somebody may give a role depends on more than a right (RFC 38 rules 12 to 16).
 30. `can` takes no check away. What it allowed is asked again when it happens.
+
+31. If the code ends and nobody waited for the answer of a `can`, the code has failed: a `TypeError` that names the right, the field and the place of the call. A route then answers with `system.unexpected`. An action, and a route with `writes`, answers with `action.failed`, and nothing is saved. Otherwise `if (!can("line.read", "price"))` would never hide the price, because a promise is always true. Each call counts by itself. That holds also if the code ends with `refuse`. Any other error that ends the code first is the answer, because the `await` may stand behind it. Called after the code has ended, such as in the body of a stream, `can` throws a `TypeError`.
 
 ### Errors and hooks
 
@@ -118,13 +120,13 @@ export type Can = (right: RightName, field?: string) => Promise<boolean>; // bes
 
 ## Errors
 
-| Code                     | When                                     | What to do                                       |
-| ------------------------ | ---------------------------------------- | ------------------------------------------------ |
-| `schema.inverse_needed`  | Rule 18                                  | Give one of the two relations an `inverse`       |
-| `schema.duplicate_name`  | Rule 19                                  | Give the relation an `inverse` that is free      |
-| `access.invalid_rule`    | Rules 34 and 36                          | Take another name, or write `core.owner`         |
-| `settings.invalid_value` | Rule 35                                  | Name a role of the app                           |
-| `TypeError`              | 2, 3, 11, 14, 15, 21, 23, 26, 28, 29, 31 | Correct the code. The message says what to write |
+| Code                     | When                                         | What to do                                       |
+| ------------------------ | -------------------------------------------- | ------------------------------------------------ |
+| `schema.inverse_needed`  | Rule 18                                      | Give one of the two relations an `inverse`       |
+| `schema.duplicate_name`  | Rule 19                                      | Give the relation an `inverse` that is free      |
+| `access.invalid_rule`    | Rules 34 and 36                              | Take another name, or write `core.owner`         |
+| `settings.invalid_value` | Rule 35                                      | Name a role of the app                           |
+| `TypeError`              | 2, 3, 11, 14, 15, 21, 23, 26, 28, 29, 31, 39 | Correct the code. The message says what to write |
 
 ## Security and tenancy
 
@@ -164,7 +166,7 @@ The rules of RFC 21 about what is unknown, and rules 37 and 38 of RFC 67, stay a
 | a     | Rules 7 to 16, 31 and 32 |                          |
 | b     | Rules 17 to 22           | a                        |
 | c     | Rules 1 to 6             | b, and the complete list |
-| d     | Rules 23 to 30           |                          |
+| d     | Rules 23 to 30, and 39   |                          |
 | e     | Rules 33 to 38           |                          |
 
 Examples, guides and what `create` writes change with each slice.

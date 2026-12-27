@@ -39,10 +39,14 @@ export class ServiceError extends Error {
 }
 
 /**
- * Whoever calls this owns `data`, with its rights and its limits. Nobody else may get what it gives. `rounding` makes the two
+ * Whoever calls this owns `data` and `can`, with its rights and its limits. Nobody else may get what it gives. `rounding` makes the two
  * functions with which a service rounds.
  */
-export function makeUse(services: AppServices, data: ServiceInput["data"], rounding = roundingBy): UseService {
+export function makeUse(
+  services: AppServices,
+  { data, can }: Pick<ServiceInput, "data" | "can">,
+  rounding = roundingBy,
+): UseService {
   const given = new Map<ServiceDefinition, object>();
   const use = <Given extends object>(asked: ServiceDefinition<Given> | SingletonDefinition<Given>): Given => {
     if (isSingleton(asked)) {
@@ -62,6 +66,7 @@ export function makeUse(services: AppServices, data: ServiceInput["data"], round
         found.create(
           Object.freeze({
             data,
+            can,
             use,
             log: services.log,
             measure: services.measure,

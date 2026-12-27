@@ -98,6 +98,7 @@ export {
   type QueryValue,
   type ServerDescription,
 } from "./call.ts";
+export { type Can, type CanOfCode, canOfCode, untilCanEnds } from "./can.ts";
 export type { Capabilities, CapabilityName, Client, Json, PluginContext, Service } from "./capabilities.ts";
 export { closestName } from "./closest-name.ts";
 export {

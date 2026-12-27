@@ -358,6 +358,7 @@ Only `handle` is needed.
 | ------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `params`, `query`, `body` | The input, checked                                                                                             | Always                                |
 | `data`                    | The records                                                                                                    | Not in an open route without `runsAs` |
+| `can`                     | Whether they have a right: [`await can("invoice.read", "email")`](../people/roles.md#ask-what-they-may-do)     | Not with `runsAs`                     |
 | `use`                     | Gives a service: `use(pricing).totalFor(id)`                                                                   | Always                                |
 | `log`                     | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request                          | Always                                |
 | `measure`                 | [Runs a function, and says how long it took](../online/logs.md#measure-a-part-yourself) if the request is slow | Always                                |

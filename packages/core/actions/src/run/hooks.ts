@@ -196,12 +196,13 @@ async function changedBy(around: Before, hook: Hook, given: Given): Promise<Valu
       return { ...end(), ran: { error, isLate: true } };
     },
   );
-  const { first, running, ran } = outcome;
+  const { first, running, ran, forgotten } = outcome;
   if (first !== undefined) {
     throw first.error;
   }
-  if (old !== undefined) {
-    throw new HookFailed(old, true);
+  const mistake = old ?? forgotten;
+  if (mistake !== undefined) {
+    throw new HookFailed(mistake, mistake === old);
   }
   if ("error" in ran && ran.error instanceof RefusedByCode) {
     throw new Ended(refused("action.refused", ran.error.message, { hook: hook.id }));
@@ -235,6 +236,7 @@ function contextOf({ world, request, action, asking, now, readAs }: Before, hook
     id,
     rounds: hook.rounds,
     read,
+    hasRight: async (...asked) => world.access.hasRight(bearers, { asked }),
     collections: world.collections,
     services: (world.services ?? noServices).of(owner),
     settings,

@@ -202,7 +202,7 @@ test("RFC 23 rule 17: no runner is made for an app with a wrong hook, with one t
       model,
       plugins: ["csat"],
       hooks: [],
-      access: { ruleOf: () => assert.fail(), everywhere: () => assert.fail() },
+      access: { ruleOf: () => assert.fail(), everywhere: () => assert.fail(), hasRight: () => assert.fail() },
       run: new Map([["note.add", addNote.run]]),
     },
     ...{ principalsOf: async () => [], contextOf: () => assert.fail(), report: () => {} },

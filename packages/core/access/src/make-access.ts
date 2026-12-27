@@ -2,6 +2,7 @@
 import type { Plain } from "@unpublished/conditions";
 import { type CatalogAction, ownerRole, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
+import { type HasRight, hasRightIn } from "./can.ts";
 import { type Everywhere, everywhereIn } from "./everywhere.ts";
 import type { ReadAttribute } from "./expand.ts";
 import { type MissingFor, missingIn } from "./holds.ts";
@@ -63,6 +64,7 @@ export interface Access {
   readonly uses: Uses;
   readonly wholly: Wholly;
   readonly missingFor: MissingFor;
+  readonly hasRight: HasRight;
 }
 export type AccessRead =
   | { readonly ok: true; readonly access: Access; readonly warnings: readonly AccessProblem[] }
@@ -163,7 +165,7 @@ export function makeAccess(options: AccessOptions): AccessRead {
   const missingFor = missingIn({ roles, shown, readingOf, ...reads });
   return {
     ...{ ok: true, warnings },
-    access: { ruleOf, pastOf, uses, ...reads, missingFor },
+    access: { ruleOf, pastOf, uses, ...reads, missingFor, hasRight: hasRightIn(options, reads) },
   };
 }
 

@@ -1,5 +1,14 @@
 // Runs the rules around a route from the outside in, and the route in their middle.
-import type { AroundAnswer, AroundCode, AroundInput, Failure, RouteData, RouteVisitor } from "@unpublished/contracts";
+import {
+  type AroundAnswer,
+  type AroundCode,
+  type AroundInput,
+  type CanOfCode,
+  type Failure,
+  type RouteData,
+  type RouteVisitor,
+  untilCanEnds,
+} from "@unpublished/contracts";
 import { readingMethods } from "../address.ts";
 import { type RouteAnswer, RouteRefusal, routeAnswerFrom, safeAsPage, UnsendableAnswer } from "../answer.ts";
 import { type LimitedRequest, TakenPlaces } from "../limits/limits.ts";
@@ -200,10 +209,16 @@ async function runRule(options: RuleRun): Promise<RuledOutcome> {
   }
 }
 
+/** What the code of one rule gets for a request, also the one that says who shares its limit. */
+interface GivenToRule {
+  readonly given: AroundInput;
+  readonly ofCode: CanOfCode;
+}
+
 /** Nothing if the request counts for its caller. */
 async function sharedByOf(
-  { rule: { by }, run: { workspace }, rights, limits }: RuleRun,
-  input: () => Promise<AroundInput>,
+  { rule: { by, code }, run: { workspace }, rights, limits }: RuleRun,
+  input: () => Promise<GivenToRule>,
 ): Promise<string | undefined> {
   // Where nobody is signed in, all strangers together are no company: one could use up what the others have.
   if (by === undefined || (by === "company" && workspace === undefined)) {
@@ -213,9 +228,13 @@ async function sharedByOf(
   if (by === "company") {
     return `company ${workspace}`;
   }
-  const forCode = await input();
+  const { given: forCode, ofCode } = await input();
   limits.codeBegins();
   const given = await by(forCode);
+  const forgotten = code === undefined ? ofCode.end() : ofCode.forgotten();
+  if (forgotten !== undefined) {
+    throw forgotten;
+  }
   if (given === undefined || given === null || given === "") {
     return undefined;
   }
@@ -261,9 +280,9 @@ async function checkRoles(
 }
 
 /** Throws what fails before `next`. */
-async function runCode(code: AroundCode, options: RuleRun, inputOf: () => Promise<AroundInput>): Promise<RuledOutcome> {
+async function runCode(code: AroundCode, options: RuleRun, inputOf: () => Promise<GivenToRule>): Promise<RuledOutcome> {
   const { run, inner, limits } = options;
-  const input = await inputOf();
+  const { given, ofCode } = await inputOf();
   limits.codeBegins();
   let later: Promise<{ readonly outcome: RuledOutcome; readonly shown: AroundAnswer }> | undefined;
   let hasEnded = false;
@@ -284,7 +303,7 @@ async function runCode(code: AroundCode, options: RuleRun, inputOf: () => Promis
   let value: unknown;
   let thrown: { readonly error: unknown } | undefined;
   try {
-    value = await code(input, next);
+    value = await untilCanEnds(ofCode, () => code(given, next));
   } catch (error) {
     thrown = { error };
   }
@@ -341,15 +360,16 @@ async function outcomeAfter({ outcome, shown, value, thrown }: EndedRule, option
   }
 }
 
-async function inputFor({ rule: { address }, found, run, visitor }: RuleRun): Promise<AroundInput> {
+async function inputFor({ rule: { address }, found, run, visitor }: RuleRun): Promise<GivenToRule> {
   const { route, path } = found;
-  const { data, use, log, measure } = readingFor(route, run);
+  const { ofCode, data, can, use, log, measure } = readingFor(route, run);
   const params = address.parts.flatMap((part, index) =>
     "placeholder" in part ? [[part.placeholder, path[index]]] : [],
   );
-  return Object.freeze({
+  const given: AroundInput = Object.freeze({
     params: Object.freeze(Object.fromEntries(params)),
     data: route.isOpen ? undefined : (data as RouteData),
+    can,
     who: await visitor(),
     workspace: run.workspace,
     now: run.now,
@@ -358,6 +378,7 @@ async function inputFor({ rule: { address }, found, run, visitor }: RuleRun): Pr
     measure,
     route: Object.freeze({ method: route.address.method, address: route.name.slice(route.name.indexOf(" ") + 1) }),
   });
+  return { given, ofCode };
 }
 
 function shownFrom(outcome: RuledOutcome, { statusOf }: RuledRun): AroundAnswer {

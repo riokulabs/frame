@@ -11,6 +11,7 @@ import {
 } from "@unpublished/contracts";
 
 const data = {} as Data;
+const can = async () => assert.fail();
 const appWith = (...services: ServiceDefinition[]): AppServices =>
   serviceKind.prepare(
     services.map((definition) => ({ kind: "service", name: definition.name, owner: "app", file: "a.ts", definition })),
@@ -29,7 +30,7 @@ test("a service is made at its first call, once for each piece of code, and two 
     return { twice: () => next() + next() };
   });
   const app = appWith(counter, other);
-  const [one, two] = [makeUse(app, data), makeUse(app, data)];
+  const [one, two] = [makeUse(app, { data, can }), makeUse(app, { data, can })];
   const { next } = one(counter);
   assert.equal(made, 0);
   assert.deepEqual([next(), one(counter).viaOther(), one(counter).next(), made], [1, 5, 4, 1]);
@@ -48,7 +49,7 @@ test("use refuses what the app does not have, and a service that is no list of m
     const size = use(first).go();
     return { go: () => size };
   });
-  const use = makeUse(appWith(known, wrong, first, second), data);
+  const use = makeUse(appWith(known, wrong, first, second), { data, can });
   const ofPlugin = service("greeting", () => ({ go: () => 1 }));
   assert.throws(() => use(ofPlugin), {
     code: "service.not_offered",
@@ -71,7 +72,7 @@ test("a stand-in counts wherever its own app uses the service, and in no other a
   const invoice = service("invoice", ({ use }) => ({ total: () => use(price).of() * 2 }));
   const real = appWith(price, invoice);
   const fakes = [{ service: price, methods: { of: () => 1 } }];
-  const [tested, other] = [makeUse(withFakes(real, fakes), data), makeUse(real, data)];
+  const [tested, other] = [makeUse(withFakes(real, fakes), { data, can }), makeUse(real, { data, can })];
   assert.deepEqual([tested(invoice).total(), other(invoice).total()], [2, 20]);
   assert.throws(() => tested(price).currency(), { message: 'The service price has no method "currency". It has: of.' });
   assert.throws(() => withFakes(appWith(invoice), fakes), { code: "service.not_offered" });
