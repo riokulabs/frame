@@ -9,6 +9,8 @@ You can write each of them in one of two ways:
 
 If a setting stands in several places, the first of these counts: a variable, `.env`, the file that `APP_SETTINGS_FILE` names, `app.config.json`. The settings `environment` and `proxies` cannot stand in `app.config.json`, because the same file runs on every server.
 
+**In production, `.env` is not read** if a variable or the file of `APP_SETTINGS_FILE` says `production`. So a server gets its settings as variables or in that file.
+
 **A secret is never written down as it is.** Write where it stands: `APP__CORE__APP_KEY=env:APP_KEY` for a variable, or `file:/run/secrets/app-key` for a file. A list is written as JSON: `APP__CORE__PROXIES=["127.0.0.1"]`.
 
 `create` writes what an app needs for development. In production, the app also needs `host`, `publicUrl`, `appKey` and those of the database. It does not start without them, and names each one. `environment` can be missing there: then the app runs as in production.
