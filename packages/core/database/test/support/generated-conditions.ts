@@ -74,17 +74,6 @@ export function singleComparisons(): readonly CheckedCondition[] {
   return all;
 }
 
-/** The same for the comparisons without capital letters and accents. */
-export const comparisonsWithoutSigns = (): readonly CheckedCondition[] =>
-  withoutSigns.flatMap((op) =>
-    (written.name?.order.flat() ?? [])
-      .filter((item) => isAsked(op, item))
-      .flatMap((value): CheckedCondition[] => {
-        const condition = { field: fld("name"), form: "text", op, value } as const;
-        return [condition, { not: condition }];
-      }),
-  );
-
 export function caseFrom(pick: Pick): Case {
   const kind = pick(["filter", "access"] as const);
   const name = pick(names);

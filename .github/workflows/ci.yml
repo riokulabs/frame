@@ -4,9 +4,8 @@ on:
   pull_request:
     # Not "edited": pull-request.yml looks at a new title or text, and the merge queue looks at them again here.
     types: [opened, synchronize, reopened]
-  push:
-    branches: [main]
-  # The merge queue: this pull request on top of main and of those ahead of it. "github.sha" below is that commit.
+  # The merge queue: this pull request on top of main and of those ahead of it. "github.sha" below is that commit. It is the
+  # one that gets onto main, so nothing runs again after that.
   merge_group:
     types: [checks_requested]
 
@@ -66,7 +65,11 @@ jobs:
         run: npx --yes pnpm@12.29.0 install --frozen-lockfile
       - name: Build
         run: node --run build
+      # A pull request runs those that its change can break. The merge queue runs all of them, unless only text changed.
       - name: Run the tests that need a container
+        env:
+          COMPARED_WITH: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: ${{ github.event_name == 'pull_request' }}
         run: node --run test:container
 
   # An app inside Hono, Express and Next.js. The command installs them from a lock file of their own, and only when something
@@ -96,7 +99,8 @@ jobs:
         run: node --run build
       - name: Run the tests inside other servers
         env:
-          COMPARED_WITH: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          COMPARED_WITH: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: ${{ github.event_name == 'pull_request' }}
         run: node --run test:servers
 
   # Outside "check" for the same reason as the containers. The first cases of each part run on the same two servers as its
@@ -128,8 +132,11 @@ jobs:
         run: npx --yes pnpm@12.29.0 install --frozen-lockfile
       - name: Build
         run: node --run build
+      # A pull request runs those that its change can break. The merge queue runs all of them, unless only text changed.
       - name: Run the tests that need a database
         env:
+          COMPARED_WITH: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: ${{ github.event_name == 'pull_request' }}
           DATABASE_PART: ${{ matrix.part }}/7
         run: node --run test:db
 

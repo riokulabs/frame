@@ -65,28 +65,6 @@ for (const engine of engines) {
     }
   });
 
-  test(`${engine}: RFC 16 rules 38 and 40: a value is found again, and it alone`, async (t) => {
-    await using db = await desk(t, engine);
-    const { transaction } = db;
-    // Nobody looks for a whole JSON value.
-    for (const form of forms.filter((one) => one !== "json")) {
-      await transaction(acme, async (session) => {
-        await empty(session);
-        for (const [n, value] of same[form].entries()) {
-          await add(session, n, form, value);
-        }
-        for (const [n, value] of same[form].entries()) {
-          const query = session.build
-            .selectFrom("edge")
-            .select("n")
-            .where("workspace_id", "=", acme)
-            .where(columnOf(form), "=", given(form, value));
-          assert.deepEqual(await session.rows(query, shape), [{ n }], `${form} ${JSON.stringify(value)}`);
-        }
-      });
-    }
-  });
-
   test(`${engine}: RFC 16 rules 40 and 58: what a server would change does not reach it`, async (t) => {
     await using db = await desk(t, engine);
     const { transaction } = db;

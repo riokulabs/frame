@@ -22,3 +22,5 @@ export interface Entry {
 
 /** One whose entry is `unknown` takes and gives every field. So does a name that can be one of those. */
 export type EntryOf<Name> = Name extends keyof Registry ? Registry[Name] : unknown;
+/** Where its relations lead. An app whose file was written before it had this says nothing of them: then each name is taken. */
+export type LinksOf<E> = E extends { readonly links: infer Links extends object } ? Links : unknown;

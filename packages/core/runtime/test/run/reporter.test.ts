@@ -32,6 +32,7 @@ function entriesIn(mode: string) {
   reporter.nightProblem({ work: "old_trash", reason: "other", code: "database.failed" });
   reporter.slowClock(700.4);
   reporter.manyConnections({ together: 110, allowed: 97 });
+  reporter.namesOff();
   reporter.damagedKey("019b0000-0000-7000-8000-0000000000aa");
   reporter.keysFailure("database.failed");
   reporter.mustStop({ ...waiting, code: "migration.release_too_old" } as never);
@@ -70,6 +71,7 @@ const all = [
     ...{ level: "warn", event: "database.many_connections", release: "1" },
     values: { connections: 110, allowed: 97 },
   },
+  { level: "warn", event: "database.names_off", release: "1" },
   {
     ...{ level: "error", event: "database.damaged_token_key", release: "1" },
     values: { key: "019b0000-0000-7000-8000-0000000000aa" },

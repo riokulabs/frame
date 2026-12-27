@@ -11,16 +11,13 @@ import type { TestContext } from "node:test";
 import { promisify } from "node:util";
 import { packAll } from "../../scripts/pack/pack-all.ts";
 import { freePort } from "../shared/free-port.ts";
+import { testServer } from "./test-server.ts";
 
 const root = join(import.meta.dirname, "../..");
 const run = promisify(execFile);
 const manifestOf = async (folder: string) => JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
 
-const given = process.env["TEST_DATABASE"];
-assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
-/** An empty database of the server, as a test of an app is told. */
-export const testSetup: { engine: "postgres" | "mariadb"; port: number } = JSON.parse(given);
-export const { engine } = testSetup;
+export const { engine } = testServer;
 
 const otherDriver = { postgres: "mariadb", mariadb: "pg" }[engine];
 
@@ -99,7 +96,7 @@ async function moveDatabase(app: string): Promise<number> {
 /** Runs in the container of the server that test:db started, as the image runs a script of its own. */
 async function inServer(script: string, variables: Record<string, string> = {}): Promise<string> {
   const { stdout: all } = await run("podman", ["ps", "--format", "{{.Names}} {{.Ports}}"]);
-  const line = all.split("\n").find((one) => one.includes(`127.0.0.1:${testSetup.port}->`));
+  const line = all.split("\n").find((one) => one.includes(`127.0.0.1:${testServer.port}->`));
   assert.ok(line, "the container of the server is not there");
   const names = Object.keys(variables).flatMap((name) => ["--env", name]);
   const args = ["exec", ...names, line.split(" ")[0] ?? "", "sh", "-c", script];
@@ -141,7 +138,7 @@ DROP USER IF EXISTS app@'%', migrations@'%', tests@'%';`,
 
   // Without `noDelay`, a call to MariaDB waits 40 milliseconds for TCP, and the kit makes thousands.
   const line = createServer({ noDelay: true }, (client) => {
-    const real = connect({ port: testSetup.port, host: "127.0.0.1", noDelay: true });
+    const real = connect({ port: testServer.port, host: "127.0.0.1", noDelay: true });
     client.on("error", () => {}).on("close", () => real.destroy());
     real.on("error", () => {}).on("close", () => client.destroy());
     client.pipe(real).pipe(client);

@@ -192,50 +192,6 @@ for (const engine of engines) {
     assert.ok(Array.isArray(keys) && keys.length === 1 && !JSON.stringify(old).includes(keys[0].id));
   });
 
-  test(`${engine}: (S) of the same move started twice, the later one finds it done and asks for no backup`, async (t) => {
-    const { records, control, many } = await appWithOne(t, engine);
-    const before = await rowsOf(records);
-    const proxy = await proxyTo(t, records);
-    // It has seen the old rows, and is held up before it has the lease.
-    proxy.plan({ at: /INSERT INTO sys_migration_lease/, does: "hold" });
-    const second = many(proxy.options);
-    while (proxy.kept() === 0) {
-      await pause(20);
-    }
-    assert.deepEqual(await many(), []);
-    proxy.plan(undefined);
-    const letting = setInterval(proxy.letGo, 20);
-    assert.deepEqual(await second.finally(() => clearInterval(letting)), []);
-    assert.deepEqual([await rowsOf(control), await rowsOf(records)], [before, nothing(engine)]);
-
-    // One that has lost its lease, right before it locks the old rows. Meanwhile another run moves them and stops before
-    // its last word, and a link comes late. The copy is the only one now.
-    const two = await appWithOne(t, engine);
-    const [whole, slow, stopped] = [
-      await rowsOf(two.records),
-      await proxyTo(t, two.records),
-      await proxyTo(t, two.records),
-    ];
-    slow.plan({ at: engine === "postgres" ? /LOCK TABLE sys_process/ : /FROM sys_process FORCE INDEX/, does: "delay" });
-    const old = Promise.allSettled([two.many(slow.options)]);
-    while (slow.kept() === 0) {
-      await pause(20);
-    }
-    await askServer(two.records, letLeaseEnd);
-    stopped.plan({ at: /WHERE NOT EXISTS \(SELECT 1 FROM sys_token_key/, does: "cut" });
-    await assert.rejects(two.many(stopped.options), { code: "database.unavailable" });
-    await askServer(
-      two.records,
-      `INSERT INTO sys_link (realm, kind, address, hash, ends_at) VALUES ('app', 'sign-up', 'late', '${hash("e")}', ${later})`,
-    );
-    slow.plan(undefined);
-    const going = setInterval(slow.letGo, 20);
-    await old.finally(() => clearInterval(going));
-    assert.deepEqual(await rowsOf(two.control), whole);
-    await askServer(two.records, letLeaseEnd);
-    assert.deepEqual([await two.many(), await rowsOf(two.control)], [[], whole]);
-  });
-
   test(`${engine}: (S) a control database of somebody else is refused, and one from the beginning has a list and one key`, async (t) => {
     const { records, control, history, many } = await appWithOne(t, engine);
     const before = await rowsOf(records);

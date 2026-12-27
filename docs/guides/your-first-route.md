@@ -616,7 +616,7 @@ export const settle = route("POST /invoices/:invoice/settle", {
 
 ## 12. Go through a long list
 
-`find` without a `limit` gives every record, up to 10,000 in one answer with all that they bring along, and with 16 MB of long texts at most. If there are more, it fails with `data.query_too_large`, so a sum of your own is never too small without a word. For a list without an end there is `each`, and for a screen there is `limit`, with the next page later:
+`find` without a `limit` gives every record, up to 10,000 in one answer with all that they bring along, and with 16 MB of long texts at most. Those of its first record do not count, so each record can be read by itself. A list with a `limit` has the same limit for its texts. If there are more, it fails with `data.query_too_large`, so a sum of your own is never too small without a word. For a list without an end there is `each`, and for a screen there is `limit`, with the next page later:
 
 `routes/lists.ts`:
 
@@ -648,8 +648,11 @@ export const pages = route("GET /invoice-pages", {
 
 - **`each` gives every record that fits,** one after another, however many there are. It asks for 200 at a time, so the whole list is never in memory. `break` ends it, and nothing more is asked.
 - **`where` says which records you mean,** in both: `data.invoice.each({ where: { status: "open" } })`. A plain value means "is equal". For all else there are functions, which you import from the SDK: `lt`, `lte`, `gt`, `gte`, `both`, `oneOf`, `empty`, `notEmpty` and more. For a field with a day, `today()` is today and `today(-7)` a week ago, as in `{ due: lte(today(-7)) }`. For one with a time, there are `now()` and `startOf("month")`. `count`, `sum`, `findOne` and `exists` take the same condition, without the word `where`.
+- **`not` turns a value or a comparison around:** `{ status: not("paid") }`, or `{ due: not(empty()) }`. An empty field is not paid either, so its record is found too.
+- **A name with a dot goes through a relation:** `{ "project.name": "Harbor" }` finds the invoices of this project. Two relations are the most. If an invoice has no project, `not("Harbor")` and `empty()` fit it. If it has one that your caller may not see, nothing fits: otherwise they would learn something about it.
+- **`some` and `none` ask about the records that point here.** You write the name of their collection, a dot, and their field: `data.project.find({ where: { "invoice.project": some({ status: "open" }) } })` gives the projects with an open invoice. With `none({ status: "open" })`, you get the others, and `none()` gives those without any invoice.
 - **The editor knows the fields of each record** that comes back, as with `get`. With `select: ["status"]`, it offers only this field, `id` and `version`.
-- **For "or", there is the long form:** `{ or: [{ field: "status", op: "eq", value: "open" }, { field: "due", op: "isEmpty" }] }`. Then all of the condition is written in it: the two forms cannot be mixed.
+- **For "or", there is the long form:** `{ or: [{ field: "status", op: "eq", value: "open" }, { field: "due", op: "isEmpty" }] }`. Then all of the condition is written in it: the two forms cannot be mixed. Never take a whole `where` from a request. A value that a caller sent is safe in the short form, because it is never more than a value there.
 - **What others change meanwhile** counts as it is when its turn comes. Without `sort`, or with one whose values do not change, no record comes twice.
 - **A route that deletes the record in its own address cannot answer twice.** Whoever sends the same request again with the same repeat key hears `request.replay_unavailable`. Nothing is deleted a second time.
 - **In a route with `writes`, a loop can change 500 records at most.** With more, the answer is `data.too_many_records`, and nothing is saved.

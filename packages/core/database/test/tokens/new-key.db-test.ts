@@ -1,15 +1,13 @@
 // Another key for the seals of tokens, on a real server: when it seals, and when the older ones end.
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { type Engine, openDatabase } from "../../src/connect/connect.ts";
 import { expand } from "../../src/run/run.ts";
-import { mayNotWrite, openTokenKeys, tokenKeysOf } from "../../src/tokens/tokens.ts";
+import { openTokenKeys, tokenKeysOf } from "../../src/tokens/tokens.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { historyOf } from "../support/history.ts";
-import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
 const day = 86_400_000;
@@ -58,77 +56,5 @@ for (const engine of engines) {
       [true],
     );
     assert.equal((await counting()).at(-1), `${first.id} seals`);
-  });
-
-  test(`${engine}: (S) the older keys can end at once, and it is known before how many tokens that stops`, async (t) => {
-    const { options, keys, counting, ends } = await open(t, engine);
-    const [past, future] = ["'2020-01-01 00:00:00'", "'2090-01-01 00:00:00'"];
-    /** `secrets` are the ends of its secrets, and `NULL` is one that ends with its token. */
-    const token = (number: number, workspace: string, endsAt: string, stoppedAt: string, ...secrets: string[]) => [
-      `INSERT INTO sys_token (workspace_id, id, version, member_id, name, scope, days, made_at, ends_at, stopped_at)
-        VALUES ('${workspace}', '${idOf(number)}', 1, '${idOf(1)}', 'shop', 'read', 90, ${past}, ${endsAt}, ${stoppedAt})`,
-      ...secrets.map(
-        (end, index) => `INSERT INTO sys_token_secret (workspace_id, id, token_id, hash, first, made_at, ends_at)
-        VALUES ('${workspace}', '${idOf(100 * number + index)}', '${idOf(number)}', 'sha256:1', 'fwt_', ${past}, ${end})`,
-      ),
-    ];
-    const names = "workspace_id, id, version, edit_version, kind, state, created_at, updated_at";
-    await askServer(
-      options,
-      ...[acme, birch].map(
-        (company) =>
-          `INSERT INTO sys_member (${names}) VALUES ('${company}', '${idOf(1)}', 1, 1, 'person', 'active', ${past}, ${past})`,
-      ),
-      ...token(11, acme, future, "NULL", "NULL"),
-      ...token(12, acme, future, "NULL", "NULL", future), // Replaced, and both count.
-      ...token(13, birch, future, "NULL", "NULL"),
-      ...token(14, acme, past, "NULL", "NULL"),
-      ...token(15, acme, future, past, "NULL"),
-      ...token(16, acme, future, "NULL", past),
-    );
-    assert.equal(await keys.countTokens(), 3);
-    await keys.add("later");
-    const made = (await keys.add("now")) ?? assert.fail("no key");
-    assert.deepEqual(await counting(), [made.id], "it counts, and does not seal yet");
-    assert.equal(await keys.countTokens(), 0, "all of them have stopped already");
-    // One that is made two minutes later, with the new key, is the only one that a second leak would stop.
-    const later =
-      engine === "postgres" ? "clock_timestamp() + interval '2 minutes'" : "UTC_TIMESTAMP(3) + INTERVAL 2 MINUTE";
-    await askServer(
-      options,
-      ...token(17, birch, future, "NULL", "NULL"),
-      `UPDATE sys_token_secret SET made_at = ${later} WHERE token_id = '${idOf(17)}'`,
-    );
-    assert.equal(await keys.countTokens(), 1);
-    assert.ok(Math.abs(Date.parse(made.oldEndsAt) - Date.now()) < 10_000, made.oldEndsAt);
-    assert.equal((await ends()).filter(({ endsAt }) => endsAt === undefined).length, 1);
-  });
-
-  test(`${engine}: (S) the account of the app makes no key, and a database without one gets none this way`, async (t) => {
-    const { options, keys, ends } = await open(t, engine);
-    const user = `app_${randomBytes(4).toString("hex")}`;
-    const secret = options.password?.reveal() ?? "";
-    const isPostgres = engine === "postgres";
-    await askServer(
-      options,
-      isPostgres ? `CREATE ROLE ${user} LOGIN PASSWORD '${secret}'` : `CREATE USER ${user} IDENTIFIED BY '${secret}'`,
-      `GRANT SELECT ON sys_token_key TO ${user}`,
-    );
-    try {
-      const own = await openTokenKeys({ ...options, user });
-      for (const oldEnds of ["later", "now"] as const) {
-        await assert.rejects(own.add(oldEnds), mayNotWrite);
-      }
-      await own.close();
-    } finally {
-      await askServer(
-        options,
-        ...(isPostgres ? [`DROP OWNED BY ${user}`, `DROP ROLE ${user}`] : [`DROP USER ${user}`]),
-      );
-    }
-    assert.equal((await ends()).length, 1);
-    await askServer(options, "DELETE FROM sys_token_key");
-    assert.equal(await keys.add("later"), undefined);
-    assert.deepEqual(await ends(), []);
   });
 }

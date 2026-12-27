@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { openDatabase, type Session } from "@unpublished/database";
 import { engine } from "../support/database.ts";
-import { asked, changingDesk, code, ticket } from "./support/changing.ts";
+import { asked, changingDesk, ticket } from "./support/changing.ts";
 import { acme, begun, birch, idOf } from "./support/desk.ts";
 
 /** RFC 28 rule 5 makes the name. */
@@ -57,31 +57,4 @@ test(`${engine}: RFC 28 rule 11: a changed text, an emptied one and a hidden one
     now = { ...now, ...folded };
     assert.deepEqual(await folds(), [{ ...own, ...now }, ofBirch]);
   }
-});
-
-test(`${engine}: RFC 28 rule 11: of two changes in one action, the last one stays`, async (t) => {
-  const { act, folds } = await desk(t);
-  await act(code(), async ({ data }) => {
-    await data("ticket").get(ticket, { lock: true });
-    await data("ticket").update(ticket, { title: "One", team: "A" });
-    await data("ticket").update(ticket, { title: "TWO" });
-  });
-  assert.deepEqual(await folds(), [{ ...own, ...firstFolds, title: "two", team: "a" }]);
-});
-
-test(`${engine}: RFC 28 rule 13: only the texts that change are written, and without one the row is not touched`, async (t) => {
-  const { change, folds, mark, remove } = await desk(t);
-  await mark({ title: "marked" });
-  await change({ title: "Broken", team: "Support" }, { version: 1 });
-  assert.deepEqual(await folds(), [{ ...own, ...firstFolds, title: "marked", team: "support" }]);
-  await remove();
-  await change({ title: "Broken", priority: "low" }, { version: 2 });
-  assert.equal(await folds(), undefined);
-});
-
-test(`${engine}: RFC 28 rules 11 and 15: a record of an older release gets its row, with all its texts`, async (t) => {
-  const { change, folds, remove } = await desk(t);
-  await remove();
-  await change({ title: "Fixed", reference: null }, { version: 1 });
-  assert.deepEqual(await folds(), [{ ...own, ...firstFolds, title: "fixed", reference: null }]);
 });

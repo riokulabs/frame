@@ -11,7 +11,7 @@ export interface State {
   readonly hidden?: Collection[];
   readonly hiddenFields?: HiddenField[];
 }
-export interface Expected {
+interface Expected {
   readonly expand?: string[][];
   readonly contract?: string[][];
 }

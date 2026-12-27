@@ -3,8 +3,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
+import { testsToRun } from "../affected.ts";
+import { changedSince } from "../changed.ts";
 import { repositoryFiles } from "../files.ts";
-import { changedSince, isNeeded } from "./needed.ts";
+import { isNeeded } from "./needed.ts";
 import { env, runFile } from "./run-file.ts";
 
 const root = join(import.meta.dirname, "../../..");
@@ -24,10 +26,13 @@ if (!existsSync(join(folder, "package.json"))) {
     throw new Error(`tests/servers/package.json is missing, so nothing runs ${files.join(", ")}. Add it.`);
   }
   console.log("There is no tests/servers/package.json, so there is nothing to run.");
-} else if (!isNeeded(base === undefined ? undefined : changedSince(root, base))) {
-  console.log("Nothing changed that these tests look at.");
 } else if (files.length === 0) {
   throw new Error('No test file fits the patterns. Look at "test:servers" in package.json.');
+} else if (
+  testsToRun(root, files).length === 0 ||
+  (process.env["ONLY_AFFECTED"] === "true" && !isNeeded(changedSince(root, base ?? "")))
+) {
+  console.log("Nothing changed that these tests look at.");
 } else {
   const isReady =
     runs("install", "npm", ["ci"], folder) &&

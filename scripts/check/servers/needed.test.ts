@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { changedSince, isNeeded } from "./needed.ts";
+import { changedSince } from "../changed.ts";
+import { isNeeded } from "./needed.ts";
 
 test("the tests inside other servers run for a change that they look at, and whenever nobody knows what changed", () => {
   for (const [file, expected] of [

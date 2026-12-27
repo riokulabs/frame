@@ -1,13 +1,14 @@
 // Fits the records from the trash to what is there now, and writes them back into their tables.
 import { decide, type Principal } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
-import { type Session, type Table, tryAgain } from "@unpublished/database";
-import { collectionIn, type Field, nameIn } from "@unpublished/schema";
+import { DatabaseError, type Session, type Table, tryAgain } from "@unpublished/database";
+import { collectionIn, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
 import { mayChangeAll, namedIn, orderOf } from "../delete/delete.ts";
 import { DataError } from "../error.ts";
 import { columnsOf as columnsFor } from "../find/find.ts";
 import {
   type About,
+  addLinks,
   columnsOf,
   loadedWithLinks,
   type NextRecord,
@@ -30,6 +31,8 @@ export interface Fitted extends Pick<FromTrash, "hidden" | "given"> {
   readonly record: NextRecord;
   /** The links whose target is gone, with what they had. */
   readonly emptied: readonly { readonly field: Field; readonly value: Json }[];
+  /** Of the fields with several links, those whose target is gone. */
+  readonly lost: readonly { readonly field: Field; readonly targets: readonly string[] }[];
 }
 type Filled = NextRecord["filled"][number];
 
@@ -40,6 +43,11 @@ export async function fitted(restoring: Restoring, all: readonly FromTrash[]): P
     record.filled.filter((one) => isLink(one) && !own.has(String(one.value))),
   );
   const there = await targetsOf(restoring, outside);
+  const linked = await linkedOf(
+    restoring,
+    all.flatMap(({ record }) => record.filled),
+    own,
+  );
   return all.map(({ row, record, hidden, given }) => {
     const isGone = (one: Filled) => isLink(one) && !own.has(String(one.value)) && !there.has(String(one.value));
     const gone = record.filled.filter(isGone);
@@ -52,15 +60,60 @@ export async function fitted(restoring: Restoring, all: readonly FromTrash[]): P
       record: {
         ...{ collection: record.collection, id: record.id, wasThere: true },
         system: { ...record.system, version: row.version + 1 },
-        filled: record.filled.map((one) => (isGone(one) ? { ...one, value: null } : one)),
+        filled: record.filled.map((one) =>
+          pointsToSeveral(one.field)
+            ? { ...one, value: linksOf(one).filter((id) => linked.has(id)) }
+            : isGone(one)
+              ? { ...one, value: null }
+              : one,
+        ),
       },
       emptied: gone.map(({ field, value }) => ({ field, value: value as Json })),
+      lost: record.filled.flatMap((one) => {
+        const targets = linksOf(one).filter((id) => !linked.has(id));
+        return targets.length > 0 ? [{ field: one.field, targets }] : [];
+      }),
       ...{ hidden, given },
     };
   });
 }
 
-const isLink = ({ field, value }: Filled) => field.type === "relation" && value !== null;
+const isLink = ({ field, value }: Filled) => field.type === "relation" && !pointsToSeveral(field) && value !== null;
+const linksOf = ({ field, value }: Filled) => (pointsToSeveral(field) ? (value as readonly string[]) : []);
+
+/**
+ * Those that are there, or come back too. None is locked: there can be very many, and the row of a link makes the server look
+ * once more. If one went in between, the action begins again.
+ */
+async function linkedOf(
+  { model, tables, session }: Restoring,
+  filled: readonly Filled[],
+  own: ReadonlySet<string>,
+): Promise<ReadonlySet<string>> {
+  const there = new Set(own);
+  for (const [field, all] of Map.groupBy(filled, (one) => one.field)) {
+    const ids = [...new Set(all.flatMap(linksOf))].filter((id) => !own.has(id));
+    if (pointsToSeveral(field) && ids.length > 0) {
+      for (const id of await thereIn(session, tableIn(tables, collectionIn(model, field.target)), ids)) {
+        there.add(id);
+      }
+    }
+  }
+  return there;
+}
+
+/** For one statement. A server takes 65,535 values. */
+const mostIds = 50_000;
+
+async function thereIn({ build, rows, workspaceId }: Session, table: Table, ids: readonly string[]) {
+  const query = build.selectFrom(table.name).select("id").where("workspace_id", "=", workspaceId);
+  const there: string[] = [];
+  for (let from = 0; from < ids.length; from += mostIds) {
+    const found = await rows(query.where("id", "in", ids.slice(from, from + mostIds)), { id: "id" });
+    there.push(...found.map(({ id }) => String(id)));
+  }
+  return there;
+}
 
 async function targetsOf({ model, tables, session, locks }: Restoring, links: readonly Filled[]) {
   const wanted = links.flatMap(({ field, value }) =>
@@ -69,13 +122,9 @@ async function targetsOf({ model, tables, session, locks }: Restoring, links: re
   await locks(wanted);
   const there = new Set<string>();
   for (const [collection, targets] of Map.groupBy(wanted, (one) => one.collection)) {
-    const query = session.build
-      .selectFrom(tableIn(tables, collection).name)
-      .select("id")
-      .where("workspace_id", "=", session.workspaceId);
     const ids = [...new Set(targets.map(({ id }) => id))];
-    for (const { id } of await session.rows(query.where("id", "in", ids), { id: "id" })) {
-      there.add(String(id));
+    for (const id of await thereIn(session, tableIn(tables, collection), ids)) {
+      there.add(id);
     }
   }
   return there;
@@ -165,6 +214,23 @@ export async function writeBack({ session, tables, past }: Restoring, all: reado
     if (column !== undefined) {
       const change = build.updateTable(table.name).set({ [column.name]: target });
       await session.run(change.where("workspace_id", "=", workspaceId).where("id", "=", id));
+    }
+  }
+  await writeLinksBack(session, tables, all);
+}
+
+/** Only now that every record is back, because two of them can point to each other. */
+async function writeLinksBack(session: Session, tables: readonly Table[], all: readonly Fitted[]): Promise<void> {
+  const filled = all.flatMap(({ record: { collection, id, filled: own } }) =>
+    own.map((one) => ({ collection, field: one.field, links: linksOf(one).map((target) => ({ id, target })) })),
+  );
+  for (const [field, own] of Map.groupBy(filled, (one) => one.field)) {
+    const [first] = own;
+    if (first !== undefined && pointsToSeveral(field)) {
+      const links = own.flatMap((one) => one.links);
+      await addLinks(session, tables, { collection: first.collection, field }, links).catch((error: unknown) => {
+        throw error instanceof DatabaseError && error.code === "database.reference" ? tryAgain() : error;
+      });
     }
   }
 }

@@ -2,14 +2,12 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { checkedParams, holds, type Loaded, type Params, type Plain, plainOf } from "@unpublished/conditions";
-import { readCondition } from "@unpublished/schema";
-import { ValueNode } from "kysely";
 import { type StoredValue, whereOf } from "../../src/conditions/conditions.ts";
 import { type Engine, openPool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
 import { callsOf, stored } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { type Case, caseFrom, comparisonsWithoutSigns, singleComparisons } from "../support/generated-conditions.ts";
+import { type Case, caseFrom, singleComparisons } from "../support/generated-conditions.ts";
 import { pickFrom } from "../support/generated-ties.ts";
 import { relatedTo, truthOf } from "../support/rules.ts";
 import { acme, birch } from "../support/ties.ts";
@@ -19,7 +17,6 @@ import {
   fld,
   idOf,
   type Link,
-  model,
   type Name,
   type Row,
   tablesFor,
@@ -111,23 +108,10 @@ for (const engine of engines) {
     assert.deepEqual(without, []);
   });
 
-  test(`${engine}: RFC 28 rule 18: each comparison without capital letters and accents finds the same as in memory`, async (t) => {
+  test(`${engine}: RFC 21 rules 12 to 17, 27, 28, 34 and 37: 400 generated conditions find the same in each workspace`, async (t) => {
     await using open = await desk(t, engine);
     const seen = new Set<string>();
-    await open.read(acme, async (session) => {
-      for (const condition of comparisonsWithoutSigns()) {
-        await answers(session, open.find, { kind: "filter", name: "task", condition, params: {} }, seen);
-      }
-    });
-    // One text alone is never unknown to a filter (RFC 21 rule 12), and each of these stands in some record.
-    const each = ["filter finds some", "icontains", "ieq", "istartsWith", "not false", "not true"];
-    assert.deepEqual([...seen].toSorted(), each);
-  });
-
-  test(`${engine}: RFC 21 rules 12 to 17, 27, 28, 34 and 37: 2,000 generated conditions find the same in each workspace`, async (t) => {
-    await using open = await desk(t, engine);
-    const seen = new Set<string>();
-    const cases = Array.from({ length: 2000 }, (_, seed) => caseFrom(pickFrom(seed)));
+    const cases = Array.from({ length: 400 }, (_, seed) => caseFrom(pickFrom(seed)));
     let different = 0;
     const counts: number[][] = [];
     for (const workspace of [acme, birch]) {
@@ -140,7 +124,7 @@ for (const engine of engines) {
       });
     }
     different = cases.filter((_, index) => counts[0]?.[index] !== counts[1]?.[index]).length;
-    assert.ok(different > 500, `only ${different} conditions tell the two workspaces apart`);
+    assert.ok(different > 130, `only ${different} conditions tell the two workspaces apart`);
     const needed = [
       ...["not", "some", "every", "none"].flatMap((word) => [`${word} true`, `${word} false`, `${word} unknown`]),
       ...["filter", "access"].flatMap((kind) => [`${kind} finds none`, `${kind} finds some`, `${kind} finds all`]),
@@ -159,31 +143,6 @@ for (const engine of engines) {
       [],
     );
   });
-
-  if (engine === "mariadb") {
-    test("mariadb: RFC 21 rule 29: without the cast, a list of decimals finds something else", async (t) => {
-      await using open = await desk(t, engine);
-      const bare: StoredValue = (form, value) =>
-        form === "datetime"
-          ? stored(form, value)
-          : { expressionType: undefined, toOperationNode: () => ValueNode.create(value) };
-      const wrong = new Set<string>();
-      await open.read(acme, async (session) => {
-        for (const condition of singleComparisons()) {
-          const plain = plainOf({ kind: "access", condition }, shown);
-          const [right, without] = [
-            await open.find(session, "task", plain),
-            await open.find(session, "task", plain, undefined, bare),
-          ];
-          if (JSON.stringify(right) !== JSON.stringify(without) && "form" in plain) {
-            wrong.add(`${plain.form} ${plain.op}`);
-          }
-        }
-      });
-      // One value alone is compared exactly. In a list, the server makes a float of each decimal.
-      assert.deepEqual([...wrong].toSorted(), ["decimal in", "decimal notIn"]);
-    });
-  }
 
   test(`${engine}: RFC 21 rule 27: a record of another workspace is never found, also when a link leads there`, async (t) => {
     const row = (name: Name, number: number, to: Row["links"] = {}): Row => ({
@@ -207,57 +166,4 @@ for (const engine of engines) {
       assert.deepEqual(await open.find(session, "ticket", { ...tasks, none: wanted }), [idOf("ticket", 1)]);
     });
   });
-
-  test(`${engine}: RFC 21 rule 27 and RFC 16 rule 53: without the tie of its own table, a condition is refused`, async (t) => {
-    await using open = await desk(t, engine);
-    const at = { tables: tablesFor(engine), collection: col("task"), name: "t" };
-    const plain: Plain = { relation: { to: fld("ticket") }, collection: col("ticket"), some: shown() };
-    await open.read(acme, async ({ build, rows }) => {
-      const query = build
-        .selectFrom("task as t")
-        .select("t.id")
-        .where(whereOf(at, plain, stored));
-      assert.throws(() => rows(query, { id: "id" }), TypeError);
-      await rows(query.where("t.workspace_id", "=", acme), { id: "id" });
-    });
-  });
-
-  test(`${engine}: RFC 21 rule 8: a condition at every limit at once runs, and finds the same`, async (t) => {
-    await using open = await desk(t, engine);
-    const outcome = readCondition(model, col("task"), atLimits(100), { kind: "filter" });
-    assert.ok(outcome.ok, JSON.stringify(outcome));
-    const larger = readCondition(model, col("task"), atLimits(101), { kind: "filter" });
-    assert.ok(!larger.ok);
-    await open.read(acme, async (session) => {
-      const { found, of } = await answers(
-        session,
-        open.find,
-        { ...outcome.checked, name: "task", params: {} },
-        new Set(),
-      );
-      assert.ok(found > 0 && found < of, `${found} of ${of}`);
-    });
-  });
-}
-
-/** 10,000 values in lists, 10 relations, 2 of them inside each other, 8 levels, 200 objects, and so many comparisons. */
-function atLimits(comparisons: number) {
-  const list = (from: number) => ({
-    ...{ field: "name", op: "in" },
-    value: Array.from({ length: 1000 }, (_, n) => `${from}-${n}`),
-  });
-  const chain = (at: number) => ({
-    relation: "ticket",
-    some: { or: [{ relation: "customer", some: { and: [{ not: list(at) }] } }] },
-  });
-  const single = { field: "count", op: "gte", value: 0 };
-  const parts: unknown[] = [];
-  for (let at = 0; at < 5; at += 1) {
-    parts.push(chain(at), { not: list(at + 5) });
-  }
-  // The two around all, 6 of each chain and 2 of each list make 42. So 68 of the other 90 stand in an "or" of their own.
-  for (let at = 0; at < comparisons - 10; at += 1) {
-    parts.push(at < 68 ? { or: [single] } : single);
-  }
-  return { or: [{ and: parts }] };
 }

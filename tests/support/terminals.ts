@@ -16,8 +16,8 @@ class Terminal {
 
   /** `program`: the file that Node.js runs, and what stands behind it. */
   constructor(app: string, program: string) {
-    // `fw-dev start` hands this on to the process of the app, which has no input. Only the one in the terminal hears Ctrl+C.
-    const listener = `if (!process.argv[1].endsWith("app-in-child.js"))
+    // `fw-dev start` and `fw-dev dev` hand this on to the process of the app, which has no input. Only the one in the terminal hears Ctrl+C.
+    const listener = `if (!process.argv[1].endsWith("-in-child.js"))
       process.stdin.resume().once("end", () => process.emit("SIGINT"));`;
     const command = `exec "$0" --import "$1" ${program} 2>&1`;
     const args = ["-c", command, process.execPath, `data:text/javascript,${encodeURIComponent(listener)}`];

@@ -1,5 +1,5 @@
 // Somebody without an app makes one, and does only what `create` prints, until a first record is saved (RFC 26 rules 42 to
-// 46). Then what comes later: another start, and another field. Somebody who clones the app is in cloned-app.db-test.ts.
+// 46). Then what comes later: another start, and another field.
 // Two steps need the network, and are done in its place.
 import assert from "node:assert/strict";
 import { globSync } from "node:fs";
