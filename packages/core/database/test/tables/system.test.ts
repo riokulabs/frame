@@ -163,6 +163,7 @@ CREATE TABLE "sys_member_role" (
 CREATE TABLE "sys_access" (
   "workspace_id" uuid NOT NULL,
   "version" bigint NOT NULL,
+  "form" smallint NOT NULL,
   CONSTRAINT "PK sys_access" PRIMARY KEY ("workspace_id")
 )
 CREATE TABLE "sys_token" (

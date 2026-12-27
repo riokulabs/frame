@@ -95,10 +95,10 @@ There is no way back to one company.
 
 ```sh
 npx fw-dev workspace create acme
-npx fw-dev member add --workspace=acme --address=olga@example.com --roles=owner,accountant
+npx fw-dev member add --workspace=acme --address=olga@example.com --roles=core.owner,accountant
 ```
 
-The name has small letters, digits and hyphens, begins with a letter, and has 63 characters at most. The second command lets in Olga, who has signed up before. `owner` lets her give roles to others, and `accountant` lets her work with the invoices.
+The name has small letters, digits and hyphens, begins with a letter, and has 63 characters at most. The second command lets in Olga, who has signed up before. `core.owner` lets her give roles to others, and `accountant` lets her work with the invoices.
 
 Signing up does not make a company: that takes these commands. One person can be in several companies, with other roles in each.
 

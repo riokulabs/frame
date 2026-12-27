@@ -30,7 +30,12 @@ const asRobot = defineAction("note.robot", {
   input: { own: id("task"), role: id("task", { asRole: true }) },
 });
 const notFound = (fields: string[], places = fields) => ({
-  ...{ ok: false, code: "data.not_found", message: `There is no such record: ${places.join(", ")}.`, fields },
+  ...{
+    ok: false,
+    code: "data.not_found",
+    message: `There is no such record, or you may not see it: ${places.join(", ")}.`,
+    fields,
+  },
 });
 
 test("whoever names a record that they may not read hears the same as for one that nobody has (rule 12)", async () => {
@@ -110,7 +115,7 @@ test("a record that is hidden after the first look gives the same answer, and no
     },
   });
   assert.deepEqual(await back.run("note.link", { a: open }), {
-    ...{ ok: false, code: "data.not_found", message: "There is no such record." },
+    ...{ ok: false, code: "data.not_found", message: "There is no such record, or you may not see it." },
   });
   assert.equal(runs, 0);
 });

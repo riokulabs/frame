@@ -13,7 +13,7 @@ Decisions used: AUT-01, CON-01, CON-16, SHR-01
 ```ts
 // routes/around.ts
 export const internal = around("/internal/*", {
-  roles: ["owner"],
+  roles: ["core.owner"],
   limit: "60 per minute",
 });
 ```

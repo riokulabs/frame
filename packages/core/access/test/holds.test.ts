@@ -259,12 +259,12 @@ test("RFC 38 rules 9 and 18: only an owner holds owner, also if a role has right
     ...["core.member.update", "core.role.give", "core.role.take", "core.role.list"].map((right) => ({ right })),
     ...["core.token.create", "core.token.list", "core.token.stop"].map((right) => ({ right })),
   ];
-  assert.deepEqual(missingFor(["boss"], "owner"), ofOwner);
-  assert.deepEqual(missingFor([], "owner"), ofOwner);
-  assert.deepEqual(missingFor(["boss", "owner"], "owner"), []);
-  assert.deepEqual(missingFor(["owner"], "boss"), []);
+  assert.deepEqual(missingFor(["boss"], "core.owner"), ofOwner);
+  assert.deepEqual(missingFor([], "core.owner"), ofOwner);
+  assert.deepEqual(missingFor(["boss", "core.owner"], "core.owner"), []);
+  assert.deepEqual(missingFor(["core.owner"], "boss"), []);
   // An owner opens nothing. They may give this role all the same, and whoever asks looks at that first (rule 15).
-  assert.deepEqual(missingFor(["owner"], "support"), [title]);
+  assert.deepEqual(missingFor(["core.owner"], "support"), [title]);
 });
 
 test("RFC 38 rule 15: a role that is gone is held by nobody, not even by whoever has it", () => {

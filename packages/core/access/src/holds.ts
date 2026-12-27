@@ -6,7 +6,7 @@ import {
   type Plain,
   plainOf,
 } from "@unpublished/conditions";
-import type { Ref } from "@unpublished/contracts";
+import { ownerRole, type Ref } from "@unpublished/contracts";
 import type { Everywhere } from "./everywhere.ts";
 import { hasTurnedReadable } from "./expand.ts";
 import type { ReadGrant } from "./read-rules.ts";
@@ -81,7 +81,7 @@ export function missingIn({ roles, shown, everywhere, readingOf, wholly }: Held)
   return (giver, role) => {
     // With the role itself among them, each of its grants is held by comparison, but for one with a turned `isReadable()`.
     // Nobody else holds what an owner has, also not with the same rights (rule 18).
-    const isOnlyForOwners = role === "owner" && !giver.includes(role);
+    const isOnlyForOwners = role === ownerRole && !giver.includes(role);
     const own = isOnlyForOwners ? [] : giver.flatMap((name) => roles.get(name) ?? []);
     const who = [{ kind: "service", roles: giver }] as const;
     /** On every record. Each grant for reading covers the system fields. */

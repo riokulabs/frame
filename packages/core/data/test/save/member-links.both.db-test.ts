@@ -10,7 +10,10 @@ import { ben, by, memberDesk, nobody, theirs, tom, userOf } from "./support/memb
 const notFound =
   (...fields: string[]) =>
   (error: unknown) => {
-    assert.deepEqual(error, new RaisedDataError("data.not_found", "There is no such record.", fields));
+    assert.deepEqual(
+      error,
+      new RaisedDataError("data.not_found", "There is no such record, or you may not see it.", fields),
+    );
     return true;
   };
 const notHere = notFound("assignee");

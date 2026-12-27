@@ -21,9 +21,10 @@ Behind the name can stand one route as in the code, such as "GET /hello/:name". 
 ```text
 GET /hello/:name in routes/hello.ts, for anyone, reads no records
 GET /invoices/unpaid in routes/unpaid.ts, for every member
+POST /invoices/:invoice/send in routes/send.ts, for members with the right "invoice.send"
 ```
 
-It lists the routes of your app and those that plugins bring. With `--json`, each has its method, address and file.
+It lists the routes of your app and those that plugins bring. A route that changes something is an action, and needs the right of its name. With `--json`, each has its name, its file and who may call it. If the app has a mistake, it says the same as `check`.
 
 ## Related
 

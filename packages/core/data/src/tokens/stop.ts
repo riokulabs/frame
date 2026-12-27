@@ -1,5 +1,7 @@
 // Stopping a token (RFC 39 rules 20 to 22, 28 and 35).
+
 import type { Access, Asker } from "@unpublished/access";
+import { ownerRole } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
 import { RaisedDataError } from "../error.ts";
 import { foundIn, holdsAll } from "../roles/roles.ts";
@@ -40,7 +42,7 @@ export const stopTokenWith =
       }
       // Only after the lock: whoever gives this member a role needs it too, so their roles stay as they are to the end.
       const target = await foundIn(session, member.id);
-      if (!isOwn && !roles.includes("owner") && !holdsAll(missingFor, roles, target.roles)) {
+      if (!isOwn && !roles.includes(ownerRole) && !holdsAll(missingFor, roles, target.roles)) {
         throw new RaisedDataError(
           "access.not_held",
           "You can only stop the tokens of members all of whose roles you have.",

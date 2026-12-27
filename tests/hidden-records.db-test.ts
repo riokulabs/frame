@@ -17,7 +17,12 @@ async function outOfReach({ make, add, change }: Desk): Promise<Readonly<Record<
   };
 }
 const notFound = (fields: string[], places = fields) => ({
-  ...{ ok: false, code: "data.not_found", message: `There is no such record: ${places.join(", ")}.`, fields },
+  ...{
+    ok: false,
+    code: "data.not_found",
+    message: `There is no such record, or you may not see it: ${places.join(", ")}.`,
+    fields,
+  },
   fix: "Check the ID, and whether you may see the record.",
 });
 const done = { ok: true, output: {}, hidden: false, repeated: false };

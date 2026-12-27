@@ -48,7 +48,7 @@ test("(S) a limit counts for each caller, and one that is shared for each compan
 });
 
 test("(S) whoever has no right holds no place of the company, also not while that is looked up", async () => {
-  const owners = ["owner"] as const;
+  const owners = ["core.owner"] as const;
   const changes = route("POST /report", { writes: ["project"], action: "project.report", handle });
   const ways: readonly (readonly [readonly AroundDefinition[], RouteDefinition])[] = [
     [[], route("GET /report", { roles: owners, handle })],
@@ -66,7 +66,7 @@ test("(S) whoever has no right holds no place of the company, also not while tha
     const askAs = async (now: string, mayDoIt: Promise<boolean>) => {
       const caller = {
         ...accountant,
-        roles: async () => ((await mayDoIt) ? ["owner"] : ["accountant"]),
+        roles: async () => ((await mayDoIt) ? ["core.owner"] : ["accountant"]),
         changes: {
           refusalFor: async () =>
             (await mayDoIt) ? undefined : ({ ok: false, code: "access.denied", message: "" } as const),
@@ -97,9 +97,9 @@ test("(S) a place is given back by another limit, and a company loses none to wh
   // The second request of Ana is over the inner limit, so it counts in the outer one neither.
   assert.deepEqual([await asked([outer, inner], report), await asked([outer, inner], report)], [undefined, over]);
   assert.deepEqual([await asked([outer], report), await asked([outer], report)], [undefined, over]);
-  const forbidden = route("GET /report", { roles: ["owner"], handle });
+  const forbidden = route("GET /report", { roles: ["core.owner"], handle });
   const [own, shared] = [around("*", { limit: "2 per hour" }), around("*", { limit: "1 per hour", by: "company" })];
-  const closed = around("*", { roles: ["owner"] });
+  const closed = around("*", { roles: ["core.owner"] });
   assert.equal(await asked([own, shared], forbidden), "access.denied");
   assert.equal(await asked([own, shared, closed], report), "access.denied");
   // Both counted for Ana, and none for the company.

@@ -337,7 +337,7 @@ packages/core/data/src/find/
 - Conditions from plugins (FND-19), search by relevance (DAT-34), drafts and languages (S-026, S-044), and deleted records.
 - Secrets: no type of field holds one yet (RFC 24 rule 41). When one does, it can stand in no question (S-050).
 - How a question is written in an address: the RFC on REST.
-- Reading from a copy of the database. Until then, `strong` matters only on a Galera cluster.
+- Reading from a copy of the database. What a question promises then stands in [RFC 74](./0074-what-a-read-promises.md) already.
 - The zone of a workspace, which is a setting. Until it exists, it is `UTC`.
 
 ## How to test it
