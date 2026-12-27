@@ -1,6 +1,7 @@
 // The records of a page as whoever asked may see them (RFC 27 rules 14, 15 and 19).
 import type { FoundRecord, Json, Page } from "@unpublished/contracts";
-import type { Field } from "@unpublished/schema";
+import { type Field, pointsToSeveral } from "@unpublished/schema";
+
 import type { Values, Wanted } from "./statement.ts";
 
 /** One row more than the limit was read. It only says that there are more. */
@@ -11,15 +12,22 @@ export function pageOf(wanted: readonly Wanted[], rows: readonly Values[], limit
 
 /** What is the same for every row is worked out here, once. Who may see a field is asked in each row. */
 function recordsFor(wanted: readonly Wanted[]): (row: Values) => FoundRecord {
-  const fields = wanted.map((one) => ({ name: one.name, needs: one.needs, valueIn: readerOf(one) }));
+  const fields = wanted.map((one) => ({
+    name: one.name,
+    needs: one.needs,
+    valueIn: readerOf(one),
+    // Several links stand in no column. Whoever wants them reads them for the whole page.
+    isLinked: one.field !== undefined && pointsToSeveral(one.field),
+  }));
   return (row) => {
     const record: Record<string, unknown> = { id: row["id"], version: row["version"] };
     const restricted: string[] = [];
-    for (const { name, needs, valueIn } of fields) {
+    for (const { name, needs, valueIn, isLinked } of fields) {
       // Only a clear yes counts.
-      if (needs.every((grants) => grants.some((grant) => row[grant] === true))) {
+      const isShown = needs.every((grants) => grants.some((grant) => row[grant] === true));
+      if (isShown && !isLinked) {
         record[name] = valueIn(row);
-      } else {
+      } else if (!isShown) {
         restricted.push(name);
       }
     }
@@ -37,7 +45,7 @@ function readerOf({ field, columns, target }: Wanted): (row: Values) => Json {
   switch (field?.type) {
     case "relation":
       return (row) =>
-        isLinkShown(field, first(row), target === undefined ? null : row[target]) ? first(row) : { unavailable: true };
+        isLinkShown(first(row), target === undefined ? null : row[target]) ? first(row) : { unavailable: true };
     case "state":
       return (row) => stateOf(field, first(row));
     default:
@@ -62,8 +70,7 @@ export function valueFrom(type: Field["type"] | undefined, first: Saved = null, 
 }
 
 /** The same for a hidden target and for one that is gone. None at all is no secret. */
-const isLinkShown = (field: Extract<Field, { type: "relation" }>, id: Values[string], isReadable: unknown) =>
-  !("many" in field) && (id === null || isReadable === true);
+const isLinkShown = (id: Values[string], isReadable: unknown) => id === null || isReadable === true;
 
 /** One that the model does not have is given as it stands: a newer release may have it (rule 18). */
 export const stateOf = ({ states }: Extract<Field, { type: "state" }>, saved: Values[string]) =>

@@ -13,6 +13,7 @@ import {
 import { type Database, openDatabase, type Session, stored } from "@unpublished/database";
 import { type Collection, coreMember, type Field, type Model } from "@unpublished/schema";
 import { remove } from "../../../src/delete/delete.ts";
+import { makeFinder } from "../../../src/find/find.ts";
 import { giveOut } from "../../../src/give-out/give-out.ts";
 import { restore } from "../../../src/restore/restore.ts";
 import { historyOf } from "../../../src/run/history-of.ts";
@@ -42,12 +43,13 @@ const collection = (name: string, fields: Field[], more: Partial<Collection> = {
   ...{ ...app(`col_${name}`), name, plural: `${name}s`, scope: "workspace", mode: "normal", extendable: true },
   ...{ fields, indexes: [], pointedAtBy: [], ...more },
 });
+const pointing = (from: string, { owner, id }: Field) => ({ collection: app(`col_${from}`), field: { owner, id } });
 const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}`, core: [coreMember] },
   collections: [
-    collection("device", [text("team")]),
+    collection("device", [text("team")], { pointedAtBy: [pointing("report", devices), pointing("service", devices)] }),
     collection("report", [devices], { mode: "append-only" }),
-    collection("service", [text("name"), devices, parts, status]),
+    collection("service", [text("name"), devices, parts, status], { pointedAtBy: [pointing("service", parts)] }),
   ],
 };
 
@@ -73,6 +75,8 @@ const roles = {
     ...[...saves, seesAll, allow("service.read", { fields: ["name", "status"] })],
     allow("service.read", { fields: ["devices"], where: ({ record }) => record.name.eq("open") }),
   ],
+  /** Sees only the services with this name. */
+  "sees-mail": [allow("service.read", { fields: all, where: ({ record }) => record.name.eq("mail") }), seesAll],
   namer: [allow("service.update", { fields: ["name"] }), reads, seesAll],
   "of-mail": [
     allow("service.update", { fields: given, where: ({ record }) => record.name.eq("mail") }),
@@ -136,11 +140,13 @@ interface As {
 }
 
 /** A company with devices, and none of its services has a link yet. In another one, there is the device 99. */
-export async function serviceDesk(t: TestContext) {
-  const { database, tables, options } = await databaseFor(t, model);
+export async function serviceDesk(t: TestContext, foreignKeys = true) {
+  const { database, tables, options } = await databaseFor(t, model, { foreignKeys });
   const elsewhere = await openDatabase(options);
   t.after(() => elsewhere.close(AbortSignal.timeout(2000)));
-  const begin = savesOf({ model, tables, access: accessOf(), catalog }, { remove, restore, giveOut, historyOf });
+  const access = accessOf();
+  const finder = makeFinder({ model, tables, access });
+  const begin = savesOf({ model, tables, access, catalog }, { remove, restore, giveOut, historyOf });
   let next = 1000;
   const inAction = <T>(
     { bearers = by("editor"), action: name = "service.update" }: As,
@@ -229,5 +235,19 @@ export async function serviceDesk(t: TestContext) {
     database.transaction(acme, ({ build, run }) =>
       run(build.updateTable("service").set(values).where("workspace_id", "=", acme).where("id", "=", service)),
     );
-  return { ...{ database, elsewhere, tables, inAction, addDevices, make, change, now: now_, entries, link, set } };
+  /** What a question from outside gets. */
+  const ask = (question: object, ...bearers: Role[]) =>
+    finder.find(database, acme, question, {
+      ...{ asker: { kind: "member", member: ana }, bearers: by(...bearers), now, zone: "UTC" },
+    });
+  /** What code reads with these roles. */
+  const reading = <T>(
+    work: (data: ReturnType<Save["part"]>["data"], session: Session) => Promise<T>,
+    ...some: Role[]
+  ) => inAction({ bearers: by(...some), action: "service.sweep" }, work);
+  const place = { model, tables, access };
+  return {
+    place,
+    ...{ ask, reading, database, elsewhere, tables, inAction, addDevices, make, change, now: now_, entries, link, set },
+  };
 }
