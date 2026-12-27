@@ -11,7 +11,7 @@ If a setting stands in several places, the first of these counts: a variable, `.
 
 **A secret is never written down as it is.** Write where it stands: `APP__CORE__APP_KEY=env:APP_KEY` for a variable, or `file:/run/secrets/app-key` for a file. A list is written as JSON: `APP__CORE__PROXIES=["127.0.0.1"]`.
 
-`create` writes what an app needs for development. In production, the app also needs `environment`, `host`, `publicUrl`, `appKey` and those of the database. It does not start without them, and names each one.
+`create` writes what an app needs for development. In production, the app also needs `host`, `publicUrl`, `appKey` and those of the database. It does not start without them, and names each one. `environment` can be missing there: then the app runs as in production.
 
 ---
 

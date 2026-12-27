@@ -16,12 +16,12 @@ Everything that you do with an app from the terminal. Run them in the folder of 
 
 Each entry of `problems` has `code`, `where`, `message` and `fix`. `dev` and `start` go on until you stop them, so they have no `--json`.
 
-| Exit code | Means                                                            |
-| --------- | ---------------------------------------------------------------- |
-| 0         | It worked                                                        |
-| 1         | It did not work. `problems` says why                             |
-| 2         | Something that was typed is wrong, or there is no app here       |
-| 3         | Something is missing: an option, or a yes that only you can give |
+| Exit code | Means                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------ |
+| 0         | It worked                                                                                              |
+| 1         | It did not work. `problems` says why. Also for a name or an address that the app does not take         |
+| 2         | There is no such command or option, an option has a value that it cannot have, or there is no app here |
+| 3         | Something is missing: an option, or a yes that only you can give                                       |
 
 **A command that asks for a yes** does so only in a terminal. In a script, give the answer with the option that its page names.
 

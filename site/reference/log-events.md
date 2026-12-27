@@ -2,11 +2,29 @@
 
 # Log events
 
-In production, the app writes one line of JSON for each event to its standard output. In development, the window of `dev` says the same in words.
+In production, the app writes one line of JSON for each event to its standard output. In development, the window of `dev` says it in words, and has a line for each request.
 
 An entry never holds a text that somebody has typed, no value of a record and no secret. So you can hand the log to others. It has IDs, codes and names from your code: `request` is the number that the caller got with the error, and `error` has the code and the place in your code.
 
 `error` is for what somebody has to look at, `warn` for what can become a problem, and `info` for the rest.
+
+## A request that failed
+
+In production, each of them has an entry too, and its `event` is the code that the caller got. In the log, this is one line:
+
+```json
+{
+  "time": "2026-12-27T09:12:58.114Z",
+  "level": "info",
+  "event": "request.unknown_address",
+  "release": "…",
+  "request": "…"
+}
+```
+
+So `access.denied`, `input.invalid` and all other codes stand in the log, but not in the table below. [Routes](../core/routes.md#errors) says what the most frequent ones mean. The level says whose fault it is: `info` that of the caller, `error` that of the app or its database. `code.unknown` is a code that the framework does not know, for example from a plugin.
+
+## All other events
 
 | Event                        | Level | Values                                       | What it is                                                                                                                                                                                                        |
 | ---------------------------- | ----- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
