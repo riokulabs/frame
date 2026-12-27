@@ -192,6 +192,30 @@ export function amongThese(
   return async (session, ids) => (await list(session, undefined, ids)).records;
 }
 
+/** What a fixed filter asks, if that is the same at every moment. */
+const askedAlways = new WeakMap<object, { text?: string }>();
+
+/**
+ * The filter in its long form, as it is now. It is asked again and again, and by then the code can have changed its own
+ * object.
+ */
+export function fixedWhere(model: Model, from: string, where: unknown): unknown {
+  noneUndefined({ where });
+  const fixed = copyOf(longWhereOf(model, from, where));
+  if (typeof fixed === "object" && fixed !== null) {
+    askedAlways.set(fixed, {});
+  }
+  return fixed;
+}
+/** An amount or a time that was made by a function never changes. */
+function copyOf(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return Array.from(value, copyOf);
+  }
+  const given = entriesOf(value);
+  return given === undefined ? value : Object.fromEntries([...given].map(([key, one]) => [key, copyOf(one)]));
+}
+
 /**
  * What `where` asks at this moment, as a text: the same for two of them only if they ask the same. `today()` is a date in it.
  * Nothing for one that is refused.
@@ -200,11 +224,26 @@ export function askedIn({ model, from, now }: Pick<InCode, "model" | "from" | "n
   if (where === undefined) {
     return "";
   }
+  const always = typeof where === "object" && where !== null ? askedAlways.get(where) : undefined;
+  if (always?.text !== undefined) {
+    return always.text;
+  }
+  let usesNow = false;
+  const moment = {
+    zone: "UTC",
+    get now() {
+      usesNow = true;
+      return Date.parse(now);
+    },
+  };
   try {
     noneUndefined({ where });
-    const question = { from, where: longWhereOf(model, from, where) };
-    const read = readQuestion(model, question, { now: Date.parse(now), zone: "UTC" });
-    return read.ok ? JSON.stringify(read.question.where?.condition) : undefined;
+    const read = readQuestion(model, { from, where: longWhereOf(model, from, where) }, moment);
+    const text = read.ok ? JSON.stringify(read.question.where?.condition) : undefined;
+    if (always !== undefined && !usesNow && text !== undefined) {
+      always.text = text;
+    }
+    return text;
   } catch (error) {
     if (error instanceof TypeError) {
       return undefined;

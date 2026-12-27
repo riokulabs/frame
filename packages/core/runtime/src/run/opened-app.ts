@@ -292,9 +292,10 @@ function addressesOf(
         },
       }),
     async close() {
-      for (const { server, end } of servers.values()) {
+      for (const { server, end, stopLive } of servers.values()) {
         await server.stop("now");
         end();
+        await stopLive();
       }
     },
   };
@@ -326,6 +327,7 @@ function reporterFor({ report }: OpenOptions): ServerReporter {
   return {
     failure: (names, error, known) => tell(names, error, "", known),
     notAwaited: ({ error, request: _, refusal: __, ...names }) => tell(names, error, " did not wait for a promise. It"),
+    lookFailed: (error) => report({ action: "The look for changes", error }),
     ...{ requestsBrokenOff() {}, runsOn() {}, mail() {}, unknownProxy() {}, unknownSender() {}, warnings() {} },
   };
 }

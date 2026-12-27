@@ -39,7 +39,10 @@ function watcherOn(t: TestContext, database: Database) {
     heard,
     failures,
     listen: (workspace: string) =>
-      watcher.listen(workspace, (changes) => heard.push(...changes.map((change) => ({ at: Date.now(), change })))),
+      watcher.listen(
+        workspace,
+        (changes) => changes !== "missed" && heard.push(...changes.map((change) => ({ at: Date.now(), change }))),
+      ),
     async until(count: number) {
       const limit = Date.now() + 20_000;
       while (heard.length < count && Date.now() < limit) {

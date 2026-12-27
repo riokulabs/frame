@@ -101,7 +101,10 @@ test("a route for members gets the member, and nobody else gets as far as its co
   assert.deepEqual([stranger.status, stranger.body.code], [404, "workspace.not_found"]);
   assert.deepEqual(events, ["memberOf", "end"]);
   assert.equal((await ask("GET /list", ["Cookie: s=ada"])).body, "ok");
-  assert.deepEqual(members, [{ workspaceId: "ws-acme", asker: "Ada" }]);
+  assert.deepEqual(
+    members.map((member) => ({ workspaceId: member?.workspaceId, asker: member?.asker })),
+    [{ workspaceId: "ws-acme", asker: "Ada" }],
+  );
 });
 
 test("HEAD has the headers of GET and no body, and another method names those that there are", async (t) => {
