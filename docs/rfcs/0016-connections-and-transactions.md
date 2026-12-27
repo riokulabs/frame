@@ -386,6 +386,8 @@ All of it needs both databases.
 | 84       | On MariaDB, a text with two statements is refused by the server                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 **Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database; rules 52 to 57 on the tree of Kysely, without a database, with 76 statements on Kysely 0.28.21 and 0.29.9, at about 0.1 milliseconds each. A column without its table (rule 61) gave records of other workspaces on both. **Not tried:** the cases of rules 60 and 62 to 68 on a server, a broken
+
+**Not measured yet:** what the names of rule 85 alone save. If it is less than 40 µs for a list, rules 85 to 87 and 90 to 92 are taken out again, and rule 88 becomes `DISCARD ALL`.
 connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a cluster, and the question of rule 5.
 
 ## Left out
@@ -398,6 +400,3 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - Reading `global` collections (S-021.4). Their tables have no workspace, so rule 53 refuses them until the RFC on reads says how.
 - Work that covers all workspaces of a database, such as sending events on. The RFC that needs it adds the call.
 - Where the address of the database stands in the configuration of an app, and who calls `openDatabase`.
-
-## Changes
-

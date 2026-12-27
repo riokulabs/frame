@@ -161,11 +161,3 @@ fold(task: { readonly workspaceId: string; readonly collection: Ref; readonly id
 | Saving a ticket with ten texts, against one without the second table | At most a third longer | 21 percent     | 22 percent      |
 
 Without `nulls first`, which RFC 27 rule 22 asks for, PostgreSQL did not read the index and took up to 97.9 ms.
-
-## Changes
-
-- 2026-12-23, rule 10: no default in either table. A record of an older release had the default, but no folded form.
-- 2026-12-24, rules 4, 14 and 15: when the table goes after the last `string`.
-- 2026-12-24, rule 16: where missing rows are looked for. On MariaDB, looking took 490 ms with 100,000 records, and grows with them.
-- 2026-12-24, by RFC 50 rule 5: the name of a member has a folded form too, and it is empty for a member without a name.
-- 2026-12-24, rule 25: the exceptions of RFC 27 rule 41.
