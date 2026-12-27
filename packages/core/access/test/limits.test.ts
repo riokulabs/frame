@@ -85,7 +85,7 @@ test("RFC 22 rule 14: rules that follow each other in a circle, with each place"
     problems(
       role(
         "a",
-        grant(1, ({ record }) => related(record, "c0.next").some((one) => one.next.isReadable())),
+        grant(1, ({ record }) => related(record, "c0s").some((one) => one.next.isReadable())),
       ),
     ),
     circle("c1.read", "a.ts: a: grants[0].where"),

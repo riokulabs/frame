@@ -12,14 +12,14 @@ test("RFC 37 rule 7: a relation to a collection that is off is refused like one 
     ["requester", (name) => below(name, {})],
     ["requester", (name) => below(name, { select: ["number"] })],
     ["requester", (name) => below(name, 5)],
-    ["author", (name) => below("message.ticket", below(name, {}))],
-    ["requester", (name) => below("message.ticket", below("ticket", below(name, {})))],
+    ["author", (name) => below("messages", below(name, {}))],
+    ["requester", (name) => below("messages", below("ticket", below(name, {})))],
     // Through the core, which the edge knows only from the relations that lead there.
     ["customer.owner", (name) => below("lead", below(name, {}))],
     ["requester", (name) => below("lead", below("ticket.lead", below(name, {})))],
     ["requester", (name) => ({ sort: ["number", `${name}.number`] })],
     ["requester", (name) => ({ sort: [`-${name}.number`] })],
-    ["author", (name) => below("message.ticket", { sort: [`${name}.number`] })],
+    ["author", (name) => below("messages", { sort: [`${name}.number`] })],
   ];
   for (const [name, question] of cases) {
     const nobody = name.includes(".") ? "nobody.owner" : "nobody";
@@ -38,7 +38,7 @@ test("RFC 37 rule 7: what goes over no closed relation stays as it was sent", as
   const where = { relation: "requester", some: { field: "number", op: "eq", value: 5 } };
   const body = {
     ...{ where, select: ["requester"], sort: ["csat.score"] },
-    ...below("message.ticket", { where, sort: ["-number"], ...below("ticket", { select: ["id"] }) }),
+    ...below("messages", { where, sort: ["-number"], ...below("ticket", { select: ["id"] }) }),
   };
   assert.deepEqual((await read("QUERY /tickets", { body, off })).asked, [{ ...body, from: "ticket" }]);
   assert.equal((await read("GET /customers", { off })).body.code, "request.unknown_address");
@@ -48,7 +48,7 @@ test("RFC 37 rule 7: looking for a closed relation never fails, however the ques
   const deep = (levels: number) => {
     let question: unknown = {};
     for (let level = 0; level < levels; level += 1) {
-      question = below(level % 2 === 0 ? "ticket" : "message.ticket", question);
+      question = below(level % 2 === 0 ? "ticket" : "messages", question);
     }
     return question;
   };

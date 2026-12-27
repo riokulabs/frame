@@ -148,7 +148,7 @@ for (const engine of engines) {
   test(`${engine}: (S) a rule for shelves without a book that begins so closes each shelf that has one`, async (t) => {
     await using open = await desk(t, engine);
     for (const [value, closed] of cases) {
-      const rule = { relation: "book.shelf", none: { field: "name", op: "startsWith", value } };
+      const rule = { relation: "books", none: { field: "name", op: "startsWith", value } };
       const read = readCondition(model, shelf, rule, { kind: "access" });
       assert.ok(read.ok, JSON.stringify(read));
       const others = texts.filter((one) => !closed.includes(one));

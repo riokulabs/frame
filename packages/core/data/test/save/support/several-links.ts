@@ -111,7 +111,7 @@ const roles = {
       fields: given,
       where: ({ record }) =>
         record.parts
-          .none((part: RuleRecord) => related(part, "service.parts").some((one) => one.name.eq("shut")))
+          .none((part: RuleRecord) => related(part, "services").some((one) => one.name.eq("shut")))
           .or(record.parts.isEmpty()),
     }),
     ...[reads, seesAll],

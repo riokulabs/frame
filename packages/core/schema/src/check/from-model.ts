@@ -13,6 +13,8 @@ export type Names = ReadonlyMap<unknown, unknown>;
 export type TargetName = (place: JsonPlace, ref: unknown, isGlobal: boolean) => string;
 /** The names of the fields of the collection with this reference, by their IDs. */
 export type FieldsAt = (ref: unknown) => FieldNames;
+/** The `inverse` of a relation. In a model it stands in the collection that the relation leads to. */
+export type InverseOf = (collection: Content, field: Content) => unknown;
 /**
  * The names of fields as the model has them. An ID counts together with its owner, because a plugin can have added one
  * with the same ID. By the ID alone, a field is found whose owner is wrong: that is reported later, in model.ts.
@@ -58,7 +60,7 @@ const ofStateField = keysWith({ owner: ownerForm }, [
 ]);
 
 /** Settings that are absent in a model too when no file has them (rule 65), or that depend on others. */
-const mayBeAbsent = ["personal", "default", "min", "onDelete"];
+const mayBeAbsent = ["personal", "default", "min", "onDelete", "inverse"];
 
 function keysOfField({ type, many }: Content): Keys {
   const { needed = {}, optional = {} } = fieldTypes.get(type) ?? {};
@@ -114,7 +116,18 @@ export function fieldNamesOf({ fields }: Content): FieldNames {
 }
 
 /** What the file would hold. It reports to `file` what no file could show. */
-export function contentFrom(file: FileCheck, value: Content, targetName: TargetName, fieldsAt: FieldsAt): Content {
+export function contentFrom(
+  file: FileCheck,
+  value: Content,
+  {
+    targetName,
+    fieldsAt,
+    inverseOf,
+  }: Pick<Around, "targetName"> & {
+    readonly fieldsAt: FieldsAt;
+    readonly inverseOf: InverseOf;
+  },
+): Content {
   const { owner, pointedAtBy: _, ...content } = known(file, [], value, ofCollection);
   if (owner !== undefined && typeof owner !== "string") {
     refuseForm(file, ["owner"], owner, ownerForm);
@@ -126,7 +139,12 @@ export function contentFrom(file: FileCheck, value: Content, targetName: TargetN
     ["title", nameAt(["title"])] as const,
     [
       "fields",
-      each((field, at) => fieldFrom(file, ["fields", at], field, { owner: ownerOf(value), names, targetName })),
+      each((field, at) =>
+        fieldFrom(file, ["fields", at], field, {
+          ...{ owner: ownerOf(value), names, targetName },
+          inverseOf: (one: Content) => inverseOf(value, one),
+        }),
+      ),
     ] as const,
     ["indexes", each((index, at) => parts(["indexes", at])(index))] as const,
     ["takes", each(takeFrom(content.fields, names, fieldsAt))] as const,
@@ -190,6 +208,7 @@ interface Around {
   readonly owner: string | undefined;
   readonly names: FieldNames;
   readonly targetName: TargetName;
+  readonly inverseOf: (field: Content) => unknown;
 }
 
 function fieldFrom(file: FileCheck, place: JsonPlace, value: unknown, around: Around): unknown {
@@ -209,9 +228,9 @@ function fieldFrom(file: FileCheck, place: JsonPlace, value: unknown, around: Ar
   // No file says that there are no sizes: it leaves them out.
   const { sizes, ...others } = content;
   const hasSizes = sizes !== undefined && !(Array.isArray(sizes) && sizes.length === 0);
-  return withChange(hasSizes ? content : others, "target", (ref) =>
-    targetName([...place, "target"], ref, global === true),
-  );
+  const inverse = value.type === "relation" ? around.inverseOf(value) : undefined;
+  const whole = { ...(hasSizes ? content : others), ...(inverse !== undefined && { inverse }) };
+  return withChange(whole, "target", (ref) => targetName([...place, "target"], ref, global === true));
 }
 
 /** The owner, if the name of the collection says the same (rule 38). Otherwise nobody knows whose its fields are. */

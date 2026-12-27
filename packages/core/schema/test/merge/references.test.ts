@@ -42,7 +42,7 @@ test("S-021.4 accepts what points at something", () => {
   const required = [...indexed.filter((type) => type !== "number"), "text", "money", "period"];
   for (const files of [
     note([relation("core.member")]),
-    note([relation("note")]),
+    note([relation("note", { inverse: "from" })]),
     note([relation("person", { onDelete: "cascade" })]),
     note([relation("plan")]),
     note([relation("plan")], global),

@@ -43,7 +43,7 @@ test("S-021.5 a plugin holds back the records of others only with a yes of the a
     ["another plugin, with the yes", to("other.note"), ["other.note"], false],
     ["cascade", to("ticket", { onDelete: "cascade" }), undefined, false],
     ["unlink", to("ticket", { onDelete: "unlink" }), undefined, false],
-    ["its own collection", to("csat.survey"), undefined, false],
+    ["its own collection", to("csat.survey", { inverse: "from" }), undefined, false],
     // Deleting a global record never asks who points to it, so nothing is held back.
     ["a global collection", to("country"), undefined, false],
   ];

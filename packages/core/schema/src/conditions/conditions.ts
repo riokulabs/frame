@@ -10,4 +10,12 @@ export {
   paramsOf,
 } from "./operators.ts";
 export { type ConditionOptions, type ConditionRead, readCondition, readStored } from "./read-condition.ts";
-export { type LinkField, pointsToSeveral, type Relation, relationsOf } from "./relations.ts";
+export {
+  keepsLongName,
+  type LinkField,
+  pointsToSeveral,
+  type Relation,
+  relationsOf,
+  shortNameFor,
+  wayBackTo,
+} from "./relations.ts";

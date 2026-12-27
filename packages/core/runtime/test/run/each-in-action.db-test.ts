@@ -14,7 +14,7 @@ test(`${engine}: an action that goes through more than fits into one answer is s
     },
     "note.walk": async ({ data }) => {
       // By their limits, 200 notes and 50 stays of each are 10,200 records.
-      const stays = { "stay.room": { limit: 50 } };
+      const stays = { stays: { limit: 50 } };
       for await (const { code } of data.note.each({ sort: ["code"], include: stays })) {
         codes.push(code);
       }

@@ -58,14 +58,14 @@ const checked = (grant: object, mayUse: readonly string[]) =>
 const own = { field: "answer", op: "eq", value: "bad" };
 const unpaid = { field: "billingNotes", op: "eq", value: "unpaid" };
 const about = (some: object) => ({ relation: "about", some });
-const tasks = (word: string, inside: object) => ({ relation: "task.ticket", [word]: inside });
+const tasks = (word: string, inside: object) => ({ relation: "tasks", [word]: inside });
 const done = { field: "state", op: "eq", value: "done" };
 type Case = [what: string, grant: object, needs: [place: string, right: string][], given?: string[]];
 const reading = (where: object) => ({ right: "csat.survey.read", where });
 const cases: Case[] = [
   ["its own field", reading(own), []],
   ["its own relation by itself", reading({ or: [{ field: "about", op: "isEmpty" }, { not: own }] }), []],
-  ["its own records from the other side", reading({ relation: "csat.note.survey", none: { and: [] } }), []],
+  ["its own records from the other side", reading({ relation: "csat.notes", none: { and: [] } }), []],
   [
     "its own collection with an ID that others use too",
     reading({ relation: "squad", some: { field: "name", op: "isEmpty" } }),

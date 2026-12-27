@@ -48,12 +48,12 @@ const all = [member("all")];
 const deskFor = (t: TestContext) => desk(t, roles, { model, foreignKeys: false });
 
 /** The numbers of what came along with each record, and whether there is more. */
-const broughtBy = ({ records }: Pick<Page, "records">, name = "message.ticket") =>
+const broughtBy = ({ records }: Pick<Page, "records">, name = "messages") =>
   records.map((record) => {
     const { records: inside, more } = record[name] as { records: FoundRecord[]; more: boolean };
     return [inside.map(({ id }) => Number(id.slice(-12))), more];
   });
-const bringing = (question: object) => ({ select: [], include: { "message.ticket": { select: [], ...question } } });
+const bringing = (question: object) => ({ select: [], include: { messages: { select: [], ...question } } });
 const of = (ticket: number, columns: object = {}) => ({ ticket_id: idOf(ticket), ...columns });
 
 test(`${engine}: (S) rule 39: the rights come before the cut, and a hidden message is not told by "more"`, async (t) => {
@@ -111,7 +111,7 @@ test(`${engine}: (S) rules 13, 15 and 40: what is refused never reaches the data
   const { database, find } = await deskFor(t);
   const secret = { field: "secret", op: "eq", value: 1 };
   const refused: [role: string, question: object, code: string, fields: string[]][] = [
-    ["no-link", bringing({}), "access.field_not_readable", ["message.ticket"]],
+    ["no-link", bringing({}), "access.field_not_readable", ["messages"]],
     ["red", bringing({ where: secret }), "access.field_not_readable", ["secret"]],
     ["red", bringing({ sort: ["-secret"] }), "access.field_not_readable", ["secret"]],
     // 73 tickets and 73 times 136 messages are 10,001.

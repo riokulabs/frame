@@ -65,7 +65,10 @@ const devices: Field = {
   ...{ owner: "app", id: "fld_devices", name: "devices", type: "relation", many: true },
   ...{ target: { owner: "app", id: "col_customer" }, global: false, onDelete: "unlink" },
 };
-const pointer = { collection: { owner: "app", id: "col_ticket" }, field: { owner: "app", id: "fld_devices" } };
+const pointer = {
+  ...{ collection: { owner: "app", id: "col_ticket" }, field: { owner: "app", id: "fld_devices" } },
+  inverse: "used",
+};
 /** With a file and a relation to several records, which no schema file can describe yet. */
 export const model: Model = {
   ...merged,

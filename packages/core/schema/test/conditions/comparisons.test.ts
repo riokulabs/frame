@@ -247,7 +247,7 @@ test("a field for files cannot be compared, and one with several links only aske
   }
   for (const [collection, relation] of [
     ["col_ticket", "devices"],
-    ["col_customer", "ticket.devices"],
+    ["col_customer", "used"],
   ] as const) {
     for (const word of ["some", "every", "none"]) {
       assert.ok(readCondition(model, app(collection), { relation, [word]: { and: [] } }, filter).ok, relation);
