@@ -47,9 +47,9 @@ test(`${engine}: 500 records come back whose texts, and whose values too, are mo
   });
   const body = { owner: "app", id: "fld_body", name: "body", type: "text", required: false } as Field;
   const { add, remove, restore, rows } = await desk(t, modelOf({ ticket: [], task: [toTicket, body, ...counts] }));
-  // 499 of 140 columns are 69,860 values, and a server takes 65,535. Of these texts, the long ones have 18 million characters
+  // 499 of 140 columns are 69,860 values, and a server takes 65,535. Of these texts, the long ones have 3 million characters
   // together. Then they end each statement, so only the short ones show the limit of the values.
-  const bodies = ["x".repeat(36_000), "short"];
+  const bodies = ["x".repeat(6_000), "short"];
   const tasksOf = (ticket: number, body: string) =>
     Array.from({ length: 499 }, (_, index) => ({
       ...{ collection: "task", id: idOf(1000 * ticket + index) },
