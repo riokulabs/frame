@@ -509,6 +509,9 @@ importers:
       '@unpublished/database':
         specifier: workspace:*
         version: link:../database
+      '@unpublished/frame-telemetry':
+        specifier: workspace:*
+        version: link:../../public/frame-telemetry
       '@unpublished/http':
         specifier: workspace:*
         version: link:../http

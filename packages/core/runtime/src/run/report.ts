@@ -1,7 +1,14 @@
 // What a running app says, in words: its problems, and that it is running (RFC 11 rules 31 and 35, RFC 54).
-import { type EntryProblem, type LoadProblem, type RunProblem, safeText } from "@unpublished/contracts";
+import {
+  type EntryProblem,
+  type LoadProblem,
+  type RunProblem,
+  safeText,
+  type TelemetryWarning,
+} from "@unpublished/contracts";
 import type { ListenProblem } from "@unpublished/http";
 import { inWords, placeText, waitingInWords, warningInWords } from "@unpublished/kernel";
+import type { TelemetryProblem } from "../observe/observe.ts";
 import type { CloseProblem } from "../open/open.ts";
 import type { AppProblem, PreparedApp, TypesProblem } from "../prepare/prepare.ts";
 import type { ProcessesProblem } from "../processes/processes.ts";
@@ -14,9 +21,10 @@ export type FixOf = (problem: { readonly code: string; readonly fix: string }) =
 
 const ownFix: FixOf = ({ fix }) => fix;
 
-export type Warning = LoadProblem | KeyWarning | TypesProblem | ReleaseWarning | EntryProblem;
+export type Warning = LoadProblem | KeyWarning | TypesProblem | ReleaseWarning | EntryProblem | TelemetryWarning;
 /** Why an app does not start or stop. */
-export type LifeProblem = AppProblem | OpenProblem | RunProblem | ListenProblem | CloseProblem | ProcessesProblem;
+export type LifeProblem =
+  AppProblem | OpenProblem | RunProblem | ListenProblem | CloseProblem | ProcessesProblem | TelemetryProblem;
 
 /** The warnings stand last, beside the problems that one of them may explain. */
 export const reportInWords = (

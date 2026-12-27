@@ -26,6 +26,7 @@ import { markOf } from "./mark.ts";
 import { createSettings } from "./plugin-settings.ts";
 import type { SettingsProblem } from "./problem.ts";
 import { readOutside } from "./read-outside.ts";
+import { readTelemetry, type TelemetryRead } from "./telemetry.ts";
 
 export { isSecretReference } from "./check-given.ts";
 export { checkStatement, type Statement } from "./check-statement.ts";
@@ -43,6 +44,8 @@ export type SettingsRead =
       core: Settings;
       mode: Mode;
       mark: string;
+      /** Where what the app measures goes, and each secret in these variables. */
+      telemetry: Pick<TelemetryRead, "settings" | "secrets">;
       /** Each secret whose reference nobody followed, such as `settings["core"]["databaseMigrationPassword"]`. */
       notFollowed: string[];
       /** Gets more secrets, from the same variables. With `outside: false` it finds nothing, and says nothing of them. */
@@ -283,8 +286,10 @@ export async function readSettings(
   // Nobody can sign up while the tables are changed.
   const ofDeveloper = core?.forMigrations ? new Set<Place>() : filesOfDeveloper(places);
   const risks = chosen.flatMap((one) => risksIn(one, ofFramework, { isStart, ofDeveloper }));
+  const ofTelemetry = readTelemetry(outside ? variables.variables : {}, ofFramework.get("telemetry")?.value !== false);
   const found = [
     ...problems,
+    ...(isStart ? ofTelemetry.problems : []),
     ...broken,
     ...[...fromConfig, ...places.toReversed().flatMap(([, all]) => all)].flatMap(({ checked }) =>
       checked.ok ? [] : checked.problems,
@@ -310,6 +315,7 @@ export async function readSettings(
     core: createSettings({ ...framework, name: framework.key }, ofFramework),
     notFollowed: finished.flatMap((one) => one.notFollowed),
     follow: (more) => followReferences(outside ? more : [], variables, milliseconds),
+    telemetry: { settings: ofTelemetry.settings, secrets: ofTelemetry.secrets },
     mode,
     mark: markOf(finished.map(({ plugin: { key }, counted }) => ({ key, values: counted }))),
   };

@@ -83,6 +83,20 @@ function madeFrom(file: string): string[] {
   return [...sources.map((source) => join("dist", source)), ...parts.flatMap(([, part = ""]) => madeFrom(part))];
 }
 
+test("whoever installs the framework gets nothing of OpenTelemetry, and an app starts without it", () => {
+  const { dependencies, peerDependencies, peerDependenciesMeta } = JSON.parse(
+    readFileSync(join(frame, "package.json"), "utf8"),
+  );
+  const sender = "@riokulabs/frame-telemetry";
+  assert.deepEqual(
+    Object.keys(dependencies).filter((name) => name.includes("telemetry")),
+    [],
+  );
+  assert.deepEqual([Object.keys(peerDependencies), peerDependenciesMeta], [[sender], { [sender]: { optional: true } }]);
+  assert.equal(existsSync(join(modules, sender)) || existsSync(join(modules, "@opentelemetry")), false);
+  assert.equal(run('import { createApp } from "@riokulabs/frame/app"; console.log(typeof createApp);'), "function\n");
+});
+
 test("each file that the code starts by its own name is in the package, and no other one has this name there", () => {
   const wrong: string[] = [];
   const started = new Set<string>();
@@ -212,6 +226,11 @@ test("a program opens an app inside itself, and closes it", () => {
   await app.close();
   console.log(await app.listen().catch((error) => error instanceof AppError && error.code));`;
   assert.equal(run(code), "app.closed\n");
+  // With an address for its numbers, and without the package that sends them.
+  const sends = `import { createApp } from "@riokulabs/frame/app";
+  process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4318";
+  await createApp({ folder: "help-desk" }).catch(({ problems: [{ code, fix }] }) => console.log(code, fix));`;
+  assert.match(run(sends), /^telemetry\.missing install it with "npm install @riokulabs\/frame-telemetry"/u);
 });
 
 test("an error names the file and the line of our TypeScript, and without source maps whole names", () => {

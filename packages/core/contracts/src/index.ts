@@ -80,7 +80,9 @@ export type {
   Opened,
   SafetyCode,
   SettingsCode,
+  TelemetrySettings,
   TelemetryTarget,
+  TelemetryWarning,
 } from "./app.ts";
 export { type Log, type Measure, noLog, noMeasure, Shown, shown, textOfShown } from "./app-log.ts";
 export type { AppState, StatePart } from "./app-state.ts";
