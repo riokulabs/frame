@@ -1,6 +1,8 @@
 # Plugin catalog
 
-The catalog has 50 plugins, of which 19 belong in version 1. A plugin enters version 1 only when one of the three test applications uses it (UCS-08).
+The catalog has 50 plugins. A plugin enters version 1 only when a test application uses it (UCS-08).
+
+**The 19 that are marked for version 1 were chosen for an earlier plan,** with an admin and three other test applications. They are chosen again: drafts and everything for the admin come after version 1 ([ADR 13](../decisions/adr/0013-drafts-languages-and-admin-come-later.md)).
 
 ## Rules
 
@@ -137,4 +139,3 @@ The catalog has 50 plugins, of which 19 belong in version 1. A plugin enters ver
 
 - Foundation: capability names, extension points and plugin order.
 - Behavior: the interfaces used by rules, clocks and assignment.
-- Build plan: the stages Drafts and First apps gain a named plugin list.
