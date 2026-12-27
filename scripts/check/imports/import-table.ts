@@ -53,6 +53,10 @@ export const table: Record<string, string[]> = {
     "runtime",
   ],
   sdk: ["contracts"],
+  // What the framework hands over to the package that sends it: types alone (RFC 72 rule 13).
+  telemetry: ["contracts"],
+  // It sends that, and it alone knows OpenTelemetry.
+  "frame-telemetry": ["telemetry"],
   // What a program imports to run an app inside itself. The app is made in runtime.
   app: ["contracts", "runtime"],
   // All that runtime may import, and runtime itself (RFC 33 rule 51).
