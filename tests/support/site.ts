@@ -63,13 +63,19 @@ export async function startedApp(t: TestContext, engine: string): Promise<string
   return app;
 }
 
-/** Compiles, checks and tests the code of a page, in a copy of the app. `more` prepares something in it. */
-export async function runPage(app: string, page: string, more?: (own: string) => Promise<void>): Promise<void> {
-  const own = join(dirname(app), page.replaceAll(/\W/gu, "-"));
+/** Compiles, checks and tests the code of a page, or of several together, in a copy of the app. `more` prepares something in it. */
+export async function runPage(
+  app: string,
+  pages: string | readonly string[],
+  more?: (own: string) => Promise<void>,
+): Promise<void> {
+  const own = join(dirname(app), String(pages).replaceAll(/\W/gu, "-"));
   await cp(app, own, { recursive: true });
-  const files = filesOf(await blocksOf(page));
-  assert.ok(files.length > 0);
-  await write(own, files);
+  for (const page of [pages].flat()) {
+    const files = filesOf(await blocksOf(page));
+    assert.ok(files.length > 0);
+    await write(own, files);
+  }
   await more?.(own);
   await does(own, tsc);
   const said = await does(own, "npx fw-dev check");
