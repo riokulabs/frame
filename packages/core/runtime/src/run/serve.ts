@@ -186,7 +186,11 @@ export function serve(
     });
   const server = makeServer<Asker>({
     core: settings,
-    ...{ inDevelopment, link, onClosed },
+    ...{ inDevelopment, link },
+    onClosed() {
+      live?.end(); // Otherwise the pages that are open would hold up the stop.
+      onClosed?.();
+    },
     signInCookies: [],
     whoAsks: whoAsks(byToken(open, entrance)),
     whyRefused,
