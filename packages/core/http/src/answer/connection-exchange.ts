@@ -5,6 +5,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { CallerGone } from "./caller-gone.ts";
 import { type Answer, type Exchange, isWhole, isWithoutBody, lengthOf } from "./exchange.ts";
+import { Hearing } from "./hearing.ts";
 import { begunPieces } from "./pieces.ts";
 
 /** A large answer goes out in parts of this size. */
@@ -46,7 +47,7 @@ export class ConnectionExchange implements Exchange {
   /** Of the answer that had begun when the connection was closed. */
   #lastStatus: number | undefined;
   readonly #gone = new CallerGone();
-  #hearWhole: (bytes: number) => void = () => {};
+  readonly hearing = new Hearing();
 
   /**
    * In milliseconds, `closing`: how long a connection stays half open if its body was not read to the end. `taking`: after
@@ -117,6 +118,7 @@ export class ConnectionExchange implements Exchange {
   }
 
   goOn(): void {
+    this.hearing.waitsForBody(this.incoming);
     if (this.incoming.headers.expect?.toLowerCase() === "100-continue" && !this.hasBegun) {
       this.#response.writeContinue();
     }
@@ -134,15 +136,17 @@ export class ConnectionExchange implements Exchange {
   async send({ status, headers, body = "" }: Answer): Promise<void> {
     const { incoming } = this;
     const response = this.#response;
-    const begin = (more: Readonly<Record<string, string>>) =>
+    const begin = (more: Readonly<Record<string, string>>) => {
+      this.hearing.answerBegins();
       response.writeHead(status, { ...headers, ...more, ...(incoming.complete ? {} : { connection: "close" }) });
+    };
     const isEmpty = isWithoutBody(this.method, status);
     const isSmall = isEmpty || isSmallBody(body);
     if (!isSmall) {
       this.#watch();
     }
     if (isWhole(body)) {
-      this.#hearWhole(isEmpty ? 0 : Buffer.byteLength(body));
+      this.hearing.isWhole(isEmpty ? 0 : Buffer.byteLength(body));
       begin(lengthOf(status, body));
     } else if (isEmpty) {
       begin({});
@@ -202,10 +206,6 @@ export class ConnectionExchange implements Exchange {
       }
     }, eachMs).unref();
     response.once("close", () => clearInterval(timer));
-  }
-
-  onWhole(listener: (bytes: number) => void): void {
-    this.#hearWhole = listener;
   }
 
   abort(): void {

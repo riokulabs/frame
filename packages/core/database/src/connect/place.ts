@@ -2,6 +2,7 @@
 // the pool has to pass it on.
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Place, Refused } from "./fair-queue.ts";
+import type { SpentTime } from "./spent-time.ts";
 import { TextsOfRequest, textRoom } from "./text-room.ts";
 
 interface Standing {
@@ -12,6 +13,8 @@ interface Standing {
   waitedMs: number;
   refused?: Refused;
   readonly texts: TextsOfRequest;
+  /** Where the time of this request goes. Absent for a job, and for the work of the app itself. */
+  readonly time: SpentTime | undefined;
 }
 
 const standing = new AsyncLocalStorage<Standing>();
@@ -20,13 +23,13 @@ const standing = new AsyncLocalStorage<Standing>();
  * All that `run` begins shares one place, such as all of one request. It has none until `standIn` names the queue. The long texts
  * that it has read count until `over`, or without it until `run` has ended.
  */
-export function withPlace<T>(run: () => T, over?: Promise<void>): T {
+export function withPlace<T>(run: () => T, over?: Promise<void>, time?: SpentTime): T {
   const texts = new TextsOfRequest();
   const end = () => texts.end();
   void over?.then(end);
   let result: T;
   try {
-    result = standing.run({ queue: undefined, isFurther: false, isJob: false, waitedMs: 0, texts }, run);
+    result = standing.run({ queue: undefined, isFurther: false, isJob: false, waitedMs: 0, texts, time }, run);
   } catch (error) {
     end();
     throw error;
@@ -70,6 +73,9 @@ export const leavePage = (loop: object): void => standing.getStore()?.texts.leav
 /** The request that runs has made its answer. In place of its questions, this counts until `closed`. */
 export const holdAnswer = (bytes: number, closed: Promise<void>): void =>
   standing.getStore()?.texts.answered(bytes, closed);
+
+/** That of the request that runs, if somebody asks for it. */
+export const timeOfNow = (): SpentTime | undefined => standing.getStore()?.time;
 
 /** The app has only this company, so nobody else would come in vain. */
 export const letHoldAllTexts = (company: string): void => textRoom.letHoldAll(company);
