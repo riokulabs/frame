@@ -24,6 +24,8 @@ export const afterUpdate = on("invoice.updated", ({ event, later }) => {
 
 Export both from a file in `jobs/`. The change and the job are saved together, so a crash in between loses nothing, and there is no message for a change that was never saved.
 
+**The function of `on` may do nothing but call `later`.** It runs again if the change is tried again, and `check` and the start call it with an event that they made up, to see which jobs it starts. So count and log in the job.
+
 The examples use the invoices of [Getting started](../getting-started.md), these two roles, and this service, which writes into the chat of the team:
 
 ```ts title="access/messenger.ts"
