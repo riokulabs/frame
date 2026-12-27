@@ -21,13 +21,17 @@ import {
 import type { AppReport } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { loggedRoute } from "./logged-route.ts";
+import type { OpenProblem } from "./open.ts";
 import { releaseOf } from "./release.ts";
 import {
   type FixOf,
   type LifeProblem,
+  mailInWords,
+  problemEntry,
   reportInWords,
   restingInWords,
   runningInWords,
+  type ShownMail,
   type Warning,
   whyItWaits,
 } from "./report.ts";
@@ -35,7 +39,7 @@ import type { RunsOn } from "./request-place.ts";
 import type { JobReporter } from "./run-job.ts";
 import { readStart } from "./start-events.ts";
 
-type WaitingProblem = Parameters<typeof whyItWaits>[0];
+type WaitingProblem = Parameters<typeof whyItWaits>[0] & Pick<OpenProblem, "serverCode">;
 
 /** Whose code threw what nobody caught. Without both, it is the server itself. */
 export interface FailedCode {
@@ -98,7 +102,8 @@ export interface Reporter extends JobReporter {
   /** Called once, before the first entry of the log. */
   openLog(database?: Database): Promise<void>;
   warnings(warnings: readonly Warning[]): void;
-  waiting(problem: WaitingProblem): void;
+  /** `seconds` counts from the first try. */
+  waiting(problem: WaitingProblem, seconds: number): void;
   restingHooks(hooks: PreparedApp["resting"]): void;
   /** Called once for each outage, with the code of its first error. */
   signFailure(code: string): void;
@@ -127,13 +132,15 @@ export interface Reporter extends JobReporter {
   /** Code that still runs 30 seconds after the end of its answer. */
   runsOn(whose: RunsOn): void;
   /** In development no mail is sent. It lets somebody in, so it stands in no log. */
-  mail(text: string): void;
+  mail(mail: ShownMail): void;
   unknownProxy(): void;
   unknownSender(): void;
   /** Requests that got no answer of their own: they took too long, or a stop had no more time for them. */
   requestsBrokenOff(entry: RequestsBrokenOff): void;
   /** Nobody hears of changes while this lasts. */
   lookFailed(error: ShownError): void;
+  /** Somebody asked the running app to stop, while so many requests still ran. */
+  stopping(requests: number): void;
   listening(server: HttpServer): void;
   running(server: HttpServer): void;
   /** Somebody may ask now. Called for each request that a program hands in. */
@@ -457,32 +464,58 @@ export class TerminalReporter implements Reporter {
     this.#options = options;
   }
 
-  async openLog(database?: Database): Promise<void> {
+  /** Call it once, before anything else. The window hears of an app that still waits too. */
+  async openWindow(): Promise<this> {
     const { events } = this.#options;
-    if (isDevelopment(this.#prepared.app) && events === undefined) {
-      return;
+    if (isDevelopment(this.#prepared.app) && events !== undefined) {
+      this.#window = makeWindowLog({ ...(await logOptionsFor(this.#prepared)).options, output: events });
     }
-    const { options, warnings } = await logOptionsFor(this.#prepared);
-    this.warnings(warnings);
+    return this;
+  }
+
+  async openLog(database?: Database): Promise<void> {
+    if (this.#window !== undefined) {
+      this.#tellStart = await readStart(this.#prepared, database);
+    }
     if (!isDevelopment(this.#prepared.app)) {
+      const { options, warnings } = await logOptionsFor(this.#prepared);
+      this.warnings(warnings);
       this.#log = makeLog(options);
       addAllowed(this.#log, this.#prepared.app);
-    } else if (events !== undefined) {
-      this.#window = makeWindowLog({ ...options, output: events });
-      this.#tellStart = await readStart(this.#prepared, database);
     }
   }
 
   warnings(warnings: readonly Warning[]): void {
-    this.#errors.write(reportInWords([], warnings));
+    if (this.#window === undefined) {
+      this.#errors.write(reportInWords([], warnings));
+      return;
+    }
+    for (const warning of warnings) {
+      const { values, about } = problemEntry(warning);
+      this.#window.tell("run.warning", values, about);
+    }
   }
 
-  waiting(problem: WaitingProblem): void {
-    this.#errors.write(whyItWaits(problem, this.#options.fixOf));
+  waiting(problem: WaitingProblem, seconds: number): void {
+    if (this.#window === undefined) {
+      this.#errors.write(whyItWaits(problem, this.#options.fixOf));
+      return;
+    }
+    const { serverCode } = problem;
+    const { values, about } = problemEntry(problem, this.#options.fixOf);
+    this.#window.tell(
+      "database.waiting",
+      { ...values, seconds, ...(serverCode !== undefined && { serverCode }) },
+      about,
+    );
+  }
+
+  stopping(requests: number): void {
+    this.#window?.tell("stop.begun", { requests });
   }
 
   restingHooks(hooks: PreparedApp["resting"]): void {
-    if (this.#options.events === undefined || !isDevelopment(this.#prepared.app)) {
+    if (this.#window === undefined) {
       this.#errors.write(restingInWords(hooks)); // A window hears of them once the app is running.
     }
   }
@@ -699,8 +732,12 @@ export class TerminalReporter implements Reporter {
     }
   }
 
-  mail(text: string): void {
-    this.#errors.write(text);
+  mail(mail: ShownMail): void {
+    if (this.#window === undefined) {
+      this.#errors.write(mailInWords(mail));
+    } else {
+      this.#window.tell("window.mail", { ...mail });
+    }
   }
 
   async end(): Promise<void> {
@@ -994,9 +1031,12 @@ export class ProgramReporter implements Reporter {
 
   running(): void {}
 
-  mail(text: string): void {
-    this.#errors.write(text);
+  mail(mail: ShownMail): void {
+    this.#errors.write(mailInWords(mail));
   }
+
+  /** Whoever opened the app asks for its end. */
+  stopping(): void {}
 
   logState(): ReturnType<Log["state"]> {
     return this.#log.state();
