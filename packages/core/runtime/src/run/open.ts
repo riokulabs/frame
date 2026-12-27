@@ -169,7 +169,7 @@ export function attemptsToOpen(
         const own = { database, control, processId, clock, signs, nightly, tokens, tokenKeys };
         return { ok: true, open: { ...own, ...keys, ...companies, ...(plan && { ownPlan: { plan, signs } }) } };
       } catch (error) {
-        return { ok: false, problem: problemOf(error, ofControl !== undefined) };
+        return { ok: false, problem: withoutRights(error, history) ?? problemOf(error, ofControl !== undefined) };
       }
     },
     async giveUp() {
@@ -250,6 +250,25 @@ async function leave(
       ]),
     );
   await Promise.race([isDone, isOver]);
+}
+
+/**
+ * What MariaDB says of an account without any right in the database, before it looks whether that is there. The account of
+ * the app gets its rights with the first `expand`, so that is what is missing, and not the password. PostgreSQL lets it in.
+ */
+const noRights = "1044";
+function withoutRights(error: unknown, { finished }: History): (MigrationProblem & { serverCode: string }) | undefined {
+  if (!(error instanceof DatabaseError) || String(error.cause?.code) !== noRights) {
+    return undefined;
+  }
+  return {
+    code: "migration.not_applied",
+    message:
+      'The account of the app has no right in this database yet. It gets them with the first migration. If that was done, "databaseName" names another database.',
+    serverCode: noRights,
+    where: finished.map(({ name }) => ({ file: `migrations/${name}.json` })),
+    fix: "Expand the database with the files of this release.",
+  };
 }
 
 function problemOf(error: unknown, hasControl: boolean): OpenProblem {
