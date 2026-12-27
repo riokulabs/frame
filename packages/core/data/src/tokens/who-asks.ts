@@ -1,9 +1,9 @@
 // Who comes with a token (RFC 39 rules 6 to 10).
 import { timingSafeEqual } from "node:crypto";
 import type { Asker } from "@unpublished/access";
-import { type Database, DatabaseError, type FoundToken, findToken } from "@unpublished/database";
+import { type Database, DatabaseError, type FoundToken, findTokens } from "@unpublished/database";
 import type { TokenKeys } from "./key-ring.ts";
-import { isInForm, readSecret } from "./secret.ts";
+import { isInForm, readSecret, type Secret } from "./secret.ts";
 
 export type TokenAnswer =
   | { readonly kind: "token"; readonly asker: Asker; readonly workspaceId: string }
@@ -11,17 +11,40 @@ export type TokenAnswer =
 
 /** The first check that fails is the answer. Nothing is kept for the next request, also not that a text was wrong. */
 export async function whoAsks(database: Database, keys: TokenKeys, text: string): Promise<TokenAnswer> {
-  if (!isInForm(text)) {
-    return { code: "auth.required" }; // It waits for nothing.
+  const [answer] = await whoAskEach(database, keys, [text]);
+  if (answer === undefined) {
+    throw new TypeError("Nobody was asked about.");
   }
-  await keys.ready();
-  const secret = readSecret(text, keys.counting);
-  if (secret === undefined) {
-    // It can be a good one with a key that this server could not read yet. Its program could throw it away.
-    return { code: keys.isOld ? "system.busy" : "auth.required" };
+  return answer;
+}
+
+/** The same for up to 200, in their order, with one statement for each workspace. */
+export async function whoAskEach(
+  database: Database,
+  keys: TokenKeys,
+  texts: readonly string[],
+): Promise<readonly TokenAnswer[]> {
+  if (texts.some(isInForm)) {
+    await keys.ready(); // Without one in the right form, it waits for nothing.
   }
-  const { workspaceId } = secret;
-  const found = await lookUp(database, workspaceId, secret.id);
+  const secrets = texts.map((text) => (isInForm(text) ? readSecret(text, keys.counting) : undefined));
+  const found = new Map<Secret, FoundToken | "busy" | undefined>();
+  const known = secrets.filter((one) => one !== undefined);
+  for (const [workspaceId, some] of Map.groupBy(known, (one) => one.workspaceId)) {
+    const tokens = await lookUp(database, workspaceId, [...new Set(some.map(({ id }) => id))]);
+    some.forEach((one) => void found.set(one, tokens === "busy" ? tokens : tokens.get(one.id)));
+  }
+  return texts.map((text, index) => {
+    const secret = secrets[index];
+    if (secret === undefined) {
+      // It can be a good one with a key that this server could not read yet. Its program could throw it away.
+      return { code: isInForm(text) && keys.isOld ? "system.busy" : "auth.required" };
+    }
+    return answerOf(secret, found.get(secret));
+  });
+}
+
+function answerOf(secret: Secret, found: FoundToken | "busy" | undefined): TokenAnswer {
   if (found === "busy") {
     return { code: "system.busy" };
   }
@@ -38,7 +61,7 @@ export async function whoAsks(database: Database, keys: TokenKeys, text: string)
   return {
     kind: "token",
     asker: { kind: "token", token, member, scope: scopeOf(found), secret: secret.id },
-    workspaceId,
+    workspaceId: secret.workspaceId,
   };
 }
 
@@ -47,12 +70,12 @@ const cannotSay: ReadonlySet<string> = new Set([
 ]);
 
 /** A token that could not be looked up is never treated as if there were none. Every other failure is a fault. */
-async function lookUp(database: Database, workspaceId: string, id: string): Promise<FoundToken | "busy" | undefined> {
+async function lookUp(database: Database, workspaceId: string, ids: readonly string[]) {
   try {
-    return await findToken(database, workspaceId, id);
+    return await findTokens(database, workspaceId, ids);
   } catch (error) {
     if (error instanceof DatabaseError && cannotSay.has(error.code)) {
-      return "busy";
+      return "busy" as const;
     }
     throw error;
   }
