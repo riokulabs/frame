@@ -10,6 +10,7 @@ import { type Finished, hashOf, makeTable, takeTurn, usualWaits, type Waits } fr
 import { expandLater } from "./change-tables.ts";
 import { contractAll } from "./contract.ts";
 import { elsewhereIn, homeTable } from "./control.ts";
+import { emptyingMonth } from "./empty-month.ts";
 import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import {
@@ -23,9 +24,11 @@ import {
   readJournal,
 } from "./journal.ts";
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
-import { makeMonths, makeProcedure } from "./months.ts";
+import { addingMonth, makeMonths } from "./months.ts";
 import { bringControl, claimControl, untilGone } from "./move.ts";
+import { makeProcedure } from "./procedures.ts";
 import { hasProgramBetween, programBetween } from "./program-between.ts";
+import { oldMonths, removeIfEmpty } from "./remove-months.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
@@ -48,6 +51,8 @@ export interface RunOptions {
   /** The name of the database with the list of companies, for an app with many. It is on the same server. */
   readonly controlName?: string;
   readonly history: History;
+  /** For how many days the app keeps its history. Months that are older and empty are taken away. Absent: all stay. */
+  readonly historyDays?: number;
   /** Without it, a migration that has a fill value is refused before the first step. */
   readonly work?: RecordWork;
   /**
@@ -91,7 +96,7 @@ export const contractWithin = (options: RunOptions, waits: Waits): Promise<Outco
   runWith(options, waits, contractWith);
 
 async function runWith(
-  { database, app, controlName, history, work, signal, onWarning }: RunOptions,
+  { database, app, controlName, history, historyDays, work, signal, onWarning }: RunOptions,
   waits: Waits,
   run: (means: Means, finished: Finished) => Promise<Outcome<RunResult>>,
 ): Promise<Outcome<RunResult>> {
@@ -138,7 +143,7 @@ async function runWith(
       await untilStill(lease, engine, waits.quietMs, signal);
       // Once more: another run of this app can have ended since the first look.
       const list = await listOf(pool, control, engine);
-      const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work };
+      const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work, historyDays };
       const runIt = (makesKey: boolean) => run({ ...means, makesKey }, finished);
       return await (list === undefined
         ? runIt(true)
@@ -231,6 +236,7 @@ interface Means {
   readonly signal: AbortSignal | undefined;
   readonly waits: Waits;
   readonly work: RecordWork | undefined;
+  readonly historyDays: number | undefined;
   readonly makesKey: boolean;
 }
 
@@ -307,10 +313,25 @@ async function finish(means: Means, finished: Finished): Promise<void> {
         query,
         made.map(({ name }) => name).filter((name) => names.has(name)),
       );
-      await makeProcedure(query, engine, means.app && nameOf(engine, means.app));
+      for (const one of [addingMonth, emptyingMonth]) {
+        await makeProcedure(query, engine, one, means.app && nameOf(engine, means.app));
+      }
     });
     for (const table of made.filter(({ splitBy }) => splitBy !== undefined)) {
       await takeTurn(means, { name: `make-months ${table.name}` }, (query) => makeMonths(query, engine, table));
+    }
+    const { historyDays } = means;
+    const old = historyDays === undefined ? [] : await lease.hold((query) => oldMonths(query, engine, historyDays));
+    for (const one of old) {
+      const name = `remove-month ${one.table} ${one.month}`;
+      // One that somebody holds, such as a backup, waits for the next run. An empty month harms nobody.
+      await takeTurn(means, { name, isTriedOnce: true }, (query, closeAfter) =>
+        removeIfEmpty(query, engine, one, closeAfter),
+      ).catch((error: unknown) => {
+        if (!(error instanceof RunStopped) || error.problem.code !== "migration.blocked") {
+          throw error;
+        }
+      });
     }
   }
 }

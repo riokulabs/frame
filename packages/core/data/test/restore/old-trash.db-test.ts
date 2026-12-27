@@ -103,15 +103,15 @@ once(
       [[], [first], null],
     );
     assert.deepEqual([left["sys_trash"], left["sys_trash_link"]], [undefined, undefined]);
-    const states = (left["sys_record"] ?? []).map((row) => [row["id"], row["state"]]);
+    const states = (left["sys_record"] ?? []).map((row) => [row["id"], row["state"], row["ended_at"]]);
     assert.deepEqual(states, [
       ...[
-        [ticket, "gone"],
-        [first, "live"],
+        [ticket, "gone", "2026-12-24T08:00:00.000Z"],
+        [first, "live", null],
       ],
       ...[
-        [second, "gone"],
-        [note, "live"],
+        [second, "gone", "2026-12-24T08:00:00.000Z"],
+        [note, "live", null],
       ],
     ]);
   },

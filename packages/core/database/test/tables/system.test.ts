@@ -24,6 +24,7 @@ const names = [
     "sys_change",
     "sys_change_values",
     "sys_change_large",
+    "sys_emptied",
     "sys_made",
   ],
   ...["sys_request_key", "sys_trash", "sys_trash_link"],
@@ -44,6 +45,7 @@ const tables = `CREATE TABLE "sys_record" (
   "turn" bigint NOT NULL DEFAULT 0,
   "leads_to" uuid,
   "marks" jsonb,
+  "ended_at" timestamptz(3),
   CONSTRAINT "PK sys_record" PRIMARY KEY ("workspace_id", "id")
 )
 CREATE TABLE "sys_taken" (
@@ -109,6 +111,12 @@ CREATE TABLE "sys_change_large" (
   CONSTRAINT "PK sys_change_large" PRIMARY KEY ("workspace_id", "record", "field", "digest", "month")
 ) PARTITION BY RANGE ("month")
 CREATE TABLE "sys_change_large_rest" PARTITION OF "sys_change_large" DEFAULT
+CREATE TABLE "sys_emptied" (
+  "split" varchar(190) COLLATE "C" NOT NULL,
+  "month" date NOT NULL,
+  "at" timestamptz(3) NOT NULL,
+  CONSTRAINT "PK sys_emptied" PRIMARY KEY ("split")
+)
 CREATE TABLE "sys_made" (
   "workspace_id" uuid NOT NULL,
   "record" uuid NOT NULL,
@@ -319,7 +327,8 @@ CREATE TABLE "sys_workspace" (
   "home" varchar(64) COLLATE "C",
   CONSTRAINT "PK sys_workspace" PRIMARY KEY ("workspace_id")
 )
-CREATE INDEX "IX sys_record" ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id")
+CREATE INDEX "IX sys_record by leads_to" ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id")
+CREATE INDEX "IX sys_record by ended_at" ON "sys_record" ("workspace_id", "ended_at" NULLS FIRST, "id")
 CREATE INDEX "IX sys_taken" ON "sys_taken" ("workspace_id", "thing", "counts_with", "value" NULLS FIRST, "ends_at" NULLS FIRST)
 CREATE INDEX "IX sys_change" ON "sys_change" ("workspace_id", "commit", "record")
 CREATE INDEX "IX sys_made" ON "sys_made" ("workspace_id", "at", "record")
@@ -356,9 +365,11 @@ const hashes: Record<string, string> = {
   "PK sys_change": "3142ff791e",
   "PK sys_change_values": "9b97540ef8",
   "PK sys_change_large": "cbb22bc19e",
+  "PK sys_emptied": "329ac7846a",
   "PK sys_made": "34e395ad1e",
   "PK sys_request_key": "73496d6e66",
-  "IX sys_record": "4e783cb837",
+  "IX sys_record by leads_to": "4e783cb837",
+  "IX sys_record by ended_at": "33086dbf30",
   "PK sys_taken": "32fc36ced5",
   "IX sys_taken": "19ea991b36",
   "IX sys_change": "412d2eb238",
@@ -444,12 +455,21 @@ test("RFC 24, 35, 38, 39, 43, 45 and 52: they stand once for all collections, th
   );
 });
 
-test("each key and each index begins with the workspace, but in the list of workspaces, the key for tokens, the tables of accounts and the indexes of jobs", () => {
+test("each key and each index begins with the workspace, but in the list of emptied months, the list of workspaces, the key for tokens, the tables of accounts and the indexes of jobs", () => {
   const all = tablesIn("postgres");
   const shared = all.filter(({ columns }) => !columns.some((column) => column.name === "workspace_id"));
   assert.deepEqual(
     shared.map(({ name }) => name),
-    [...accounts, "sys_job_name", "sys_plan", "sys_plan_now", "sys_directory", "sys_directory_home", "sys_token_key"],
+    [
+      "sys_emptied",
+      ...accounts,
+      "sys_job_name",
+      "sys_plan",
+      "sys_plan_now",
+      "sys_directory",
+      "sys_directory_home",
+      "sys_token_key",
+    ],
   );
   // RFC 43 rule 31: what is due is looked for in all workspaces.
   const across: Readonly<Record<string, string[]>> = {
