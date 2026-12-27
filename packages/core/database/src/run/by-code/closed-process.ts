@@ -1,0 +1,347 @@
+// Runs the code of a migration in a process of its own, which reaches no file, no network and no password.
+import { type ChildProcess, spawn } from "node:child_process";
+import { readdirSync, realpathSync } from "node:fs";
+import { dirname, extname, join } from "node:path";
+import type { Readable, Writable } from "node:stream";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type { MigrationProblem, Outcome } from "../../plan/plan.ts";
+import type { ChildAnswer, ChildQuestion, CodeChange, CodePlace, RecordResult, RecordValues } from "./messages.ts";
+
+export type { CodeChange, CodePlace, RecordValues } from "./messages.ts";
+
+export interface MigrationFile {
+  /** From the folder of the app. */
+  readonly file: string;
+  readonly text: string;
+}
+/** Why a record stays as it is. */
+export type LeftBecause = "threw" | "nothing" | "promise" | "no answer";
+export type WorkedOut = { readonly values: RecordValues } | { readonly left: LeftBecause; readonly at?: CodePlace };
+
+export interface CodeLimits {
+  readonly groupMs: number;
+  /** For one record, once a group gave no answer. */
+  readonly recordMs: number;
+  readonly mostRecords: number;
+  readonly mostBytes: number;
+  /** Each loading of the file keeps some memory. */
+  readonly groupsOfProcess: number;
+}
+const usual: CodeLimits = {
+  ...{ groupMs: 30_000, recordMs: 1000 },
+  ...{ mostRecords: 1000, mostBytes: 8_000_000, groupsOfProcess: 5000 },
+};
+const mostSilent = 100;
+const names = ["@unpublished/sdk"];
+
+export interface ClosedCode {
+  readonly changes: readonly CodeChange[];
+  /** Whether the code printed something. Nobody hears what. */
+  readonly hasPrinted: () => boolean;
+  /** `records` are of one company. The results come in their order. */
+  work(change: number, records: readonly RecordValues[]): Promise<Outcome<{ readonly results: readonly WorkedOut[] }>>;
+  close(): void;
+}
+
+/** Loads the file once, and says what it is about. */
+export async function openCode(
+  code: MigrationFile,
+  limits: CodeLimits = usual,
+): Promise<Outcome<{ readonly code: ClosedCode }>> {
+  const running = new Running(code, limits);
+  const answer = await running.ask({ describe: true }, limits.groupMs);
+  if (answer !== undefined && "changes" in answer) {
+    return { ok: true, code: running.opened(answer.changes) };
+  }
+  running.close();
+  return { ok: false, problems: [refusal(code, answer)] };
+}
+
+const invalid = ({ file }: MigrationFile, message: string, fix: string, at?: CodePlace): MigrationProblem => ({
+  ...{ code: "migration.invalid_code", message, fix },
+  where: [{ file, ...(at && { place: `line ${at.line}, column ${at.column}` }) }],
+});
+
+const refusals = {
+  import: [
+    "The code of a migration imports something else than the framework.",
+    'import only `changeRecords`, `Decimal` and `Money` from "@unpublished/sdk", and types.',
+  ],
+  export: [
+    "The file has no default export that `changeRecords` made.",
+    "write `export default changeRecords<Before, After>()(…)`, or a list of these.",
+  ],
+  syntax: ["This is no code that can run.", "correct it. Your editor shows the place."],
+  threw: ["The file throws an error when it is loaded.", "leave only `changeRecords` and functions at its top level."],
+} as const;
+
+function refusal(code: MigrationFile, answer: ChildAnswer | undefined): MigrationProblem {
+  if (answer === undefined || !("refused" in answer)) {
+    return invalid(code, "The file gave no answer when it was loaded.", "take out what never ends in it.");
+  }
+  const [message, fix] = refusals[answer.refused];
+  return invalid(code, message, fix, answer.at);
+}
+
+/** One process, and a new one in its place when it ends. */
+class Running {
+  readonly #code: MigrationFile;
+  readonly #limits: CodeLimits;
+  #child: ClosedChild | undefined;
+  #groups = 0;
+  #hasPrinted = false;
+  /** Records without an answer, one after the other. */
+  #silent = 0;
+
+  constructor(code: MigrationFile, limits: CodeLimits) {
+    this.#code = code;
+    this.#limits = limits;
+  }
+
+  async ask(question: ChildQuestion, patience: number): Promise<ChildAnswer | undefined> {
+    this.#child ??= new ClosedChild(this.#code.text);
+    const child = this.#child;
+    const answer = await child.ask(question, patience);
+    this.#hasPrinted ||= child.hasPrinted;
+    if (answer === undefined) {
+      this.close();
+    }
+    return answer;
+  }
+
+  close(): void {
+    this.#child?.end();
+    this.#child = undefined;
+    this.#groups = 0;
+  }
+
+  opened(changes: readonly CodeChange[]): ClosedCode {
+    return {
+      changes,
+      hasPrinted: () => this.#hasPrinted,
+      close: () => this.close(),
+      work: async (change, records) => {
+        const results: WorkedOut[] = [];
+        for (const group of groupsOf(records, this.#limits)) {
+          const worked = await this.#group(change, group);
+          if (!worked.ok) {
+            this.close();
+            return worked;
+          }
+          for (const one of worked.results) {
+            results.push(one);
+          }
+        }
+        return { ok: true, results };
+      },
+    };
+  }
+
+  async #group(
+    change: number,
+    records: readonly RecordValues[],
+  ): Promise<Outcome<{ readonly results: readonly WorkedOut[] }>> {
+    if (this.#groups >= this.#limits.groupsOfProcess) {
+      this.close();
+    }
+    this.#groups += 1;
+    const worked = await this.#twice(change, records, this.#limits.groupMs);
+    if (worked !== undefined) {
+      this.#silent = 0;
+      return worked;
+    }
+    const results: WorkedOut[] = [];
+    for (const record of records) {
+      const one = await this.#twice(change, [record], this.#limits.recordMs);
+      if (one?.ok === false) {
+        return one;
+      }
+      this.#silent = one === undefined ? this.#silent + 1 : 0;
+      if (this.#silent >= mostSilent) {
+        const message = `The code gave no answer for ${mostSilent} records, one after the other.`;
+        return { ok: false, problems: [invalid(this.#code, message, "take out what never ends in it.")] };
+      }
+      results.push(one?.results[0] ?? { left: "no answer" });
+    }
+    return { ok: true, results };
+  }
+
+  /** The second time in the opposite order. Nothing if there was no answer. */
+  async #twice(
+    change: number,
+    records: readonly RecordValues[],
+    patience: number,
+  ): Promise<Outcome<{ readonly results: readonly RecordResult[] }> | undefined> {
+    const first = await this.ask({ change, records, turned: false }, patience);
+    const second = first && (await this.ask({ change, records, turned: true }, patience));
+    if (first === undefined || second === undefined) {
+      return undefined;
+    }
+    if (!isAnswerFor(first, records) || !isAnswerFor(second, records)) {
+      const message = "The code gave another answer than the one that it was asked for.";
+      return { ok: false, problems: [invalid(this.#code, message, "leave only `changeRecords` and functions in it.")] };
+    }
+    const at = first.results.findIndex((one, index) => sameText(one) !== sameText(second.results[index]));
+    if (at !== -1) {
+      const message = "The code gave two different results for the same record.";
+      const fix =
+        "work with nothing but the record that `change` gets: no variable outside of it, no time and no chance.";
+      return { ok: false, problems: [invalid(this.#code, message, fix)] };
+    }
+    return { ok: true, results: first.results };
+  }
+}
+
+/** The order of the names says nothing. */
+const sameText = (one: RecordResult | undefined): string =>
+  one !== undefined && "values" in one
+    ? JSON.stringify(Object.entries(one.values).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+    : JSON.stringify(one);
+
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function isAnswerFor(
+  answer: ChildAnswer,
+  { length }: readonly RecordValues[],
+): answer is { readonly results: readonly RecordResult[] } {
+  return (
+    "results" in answer &&
+    Array.isArray(answer.results) &&
+    answer.results.length === length &&
+    answer.results.every(
+      (one: unknown) => isObject(one) && (isObject(one["values"]) || typeof one["left"] === "string"),
+    )
+  );
+}
+
+/** One that is larger than a group goes alone. */
+export function groupsOf(
+  records: readonly RecordValues[],
+  { mostRecords, mostBytes }: Pick<CodeLimits, "mostRecords" | "mostBytes">,
+): RecordValues[][] {
+  const groups: RecordValues[][] = [];
+  let group: RecordValues[] = [];
+  let bytes = 0;
+  for (const record of records) {
+    const size = Buffer.byteLength(JSON.stringify(record));
+    if (group.length > 0 && (group.length === mostRecords || bytes + size > mostBytes)) {
+      groups.push(group);
+      [group, bytes] = [[], 0];
+    }
+    group.push(record);
+    bytes += size;
+  }
+  return group.length > 0 ? [...groups, group] : groups;
+}
+
+/**
+ * The files of `contracts`, by their real paths and one by one. With the whole folder open, Node.js would follow a link in it
+ * to a file outside.
+ */
+function filesOfContracts(): { readonly entry: string; readonly files: readonly string[] } {
+  const entry = realpathSync(fileURLToPath(import.meta.resolve("@unpublished/contracts")));
+  const files = readdirSync(dirname(entry), { recursive: true, withFileTypes: true })
+    .filter((one) => one.isFile() && extname(one.name) === extname(entry))
+    .map((one) => join(one.parentPath, one.name));
+  return { entry, files };
+}
+
+/** The most that an answer can be: each text of a group can come back, and longer than it was. */
+const mostAnswer = 64_000_000;
+
+class ClosedChild {
+  hasPrinted = false;
+  readonly #child: ChildProcess;
+  readonly #input: Writable;
+  #heard: Buffer[] = [];
+  #size = 0;
+  #waiting: ((answer: ChildAnswer | undefined) => void) | undefined;
+  #isOver = false;
+
+  constructor(code: string) {
+    const main = realpathSync(fileURLToPath(new URL(`./code-child${extname(import.meta.url)}`, import.meta.url)));
+    const { entry, files } = filesOfContracts();
+    const reads = [main, ...files].map((file) => `--allow-fs-read=${file}`);
+    this.#child = spawn(process.execPath, ["--permission", ...reads, "--max-old-space-size=128", main], {
+      env: {},
+      cwd: dirname(main),
+      stdio: ["pipe", "pipe", "pipe", "pipe"],
+    });
+    const { stdin, stdout, stderr, stdio } = this.#child;
+    this.#input = stdin as Writable;
+    this.#input.on("error", () => this.end());
+    for (const printed of [stdout, stderr] as Readable[]) {
+      printed.on("data", () => {
+        this.hasPrinted = true;
+      });
+    }
+    const answers = stdio[3] as Readable;
+    answers.on("error", () => this.end());
+    answers.on("data", (bytes: Buffer) => this.#hear(bytes));
+    this.#child.once("error", () => this.end());
+    this.#child.once("exit", () => this.end());
+    const urls = files.map((file) => pathToFileURL(file).href);
+    this.#send({ start: { code, names, entry: pathToFileURL(entry).href, files: urls } });
+  }
+
+  #send(line: object): void {
+    this.#input.write(`${JSON.stringify(line)}\n`);
+  }
+
+  /** Nothing if the process ended, was too slow, or said something that is no answer. */
+  async ask(question: ChildQuestion, patience: number): Promise<ChildAnswer | undefined> {
+    if (this.#isOver) {
+      return undefined;
+    }
+    const { promise, resolve } = Promise.withResolvers<ChildAnswer | undefined>();
+    this.#waiting = resolve;
+    const timer = setTimeout(() => this.end(), patience);
+    this.#send(question);
+    try {
+      return await promise;
+    } finally {
+      clearTimeout(timer);
+      this.#waiting = undefined;
+    }
+  }
+
+  #hear(bytes: Buffer): void {
+    const end = bytes.indexOf("\n");
+    this.#size += bytes.length;
+    this.#heard.push(bytes);
+    if (this.#waiting === undefined || this.#size > mostAnswer) {
+      this.end(); // An answer that nobody asked for.
+      return;
+    }
+    if (end === -1) {
+      return;
+    }
+    const text = Buffer.concat(this.#heard).toString();
+    [this.#heard, this.#size] = [[], 0];
+    const answer = readAnswer(text);
+    if (answer === undefined) {
+      this.end();
+    }
+    this.#waiting?.(answer);
+  }
+
+  end(): void {
+    this.#isOver = true;
+    this.#child.kill("SIGKILL");
+    this.#waiting?.(undefined);
+  }
+}
+
+/** One line, and nothing behind it. */
+function readAnswer(text: string): ChildAnswer | undefined {
+  if (text.indexOf("\n") !== text.length - 1) {
+    return undefined;
+  }
+  try {
+    const answer: unknown = JSON.parse(text);
+    return isObject(answer) ? (answer as unknown as ChildAnswer) : undefined;
+  } catch {
+    return undefined;
+  }
+}
