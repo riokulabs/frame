@@ -87,7 +87,7 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 27. **The look at the listener** has four parts, and each reads and changes nothing, so it makes no sign-in longer:
     - the check of who asks (RFC 36 rule 22), with the cookie or the token that opened the stream, still gives the same asker
     - the company is still found, as for a request. What a server remembers of a company counts here too (RFC 35 rule 12)
-    - the member is still active, and has one of the `roles` that the route names, if it names any
+    - the member is still active, and has one of the `roles` that the route names, if it names any, and one of those of each rule around it ([RFC 60](./0060-around.md)). The code of a rule runs only once, when the stream begins. So whoever has to be kept out for good is named by `roles`
     - the records that the request named, and that the route looked up before its code ran (RFC 58), are still there for the same readers. So whoever lost the project in the address hears nothing more, also with `runsAs`
 
     The cookie or the token stays in memory for this, as that of a request: it is in no log, in no error, and nothing that code gets.
