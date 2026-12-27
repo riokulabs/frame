@@ -6,9 +6,9 @@ A spec says what has to hold for one part of the framework: stories of the peopl
 
 **Every spec here is accepted.** That means agreed, not built: the [README](../../README.md) says what exists. Where a spec or a part of it still waits for a test, the last column says so, and the spec itself names the exact criteria. Nobody builds these parts before. The tests, and what counts as passed, stand in [Tests to run](../risks/tests-to-run.md).
 
-The specs are listed by the [stage](../roadmap.md) in which most of each is built. The numbers only show the order in which they were begun.
+The specs are listed by area: Foundation, Data, APIs and sign-in, and Drafts. When something is built stands in [the way to version 1](../roadmap.md), and of Drafts, S-026, S-044, S-062 and S-064 come after it. The numbers only show the order in which the specs were begun.
 
-The parts of a spec that come in another stage stand [at the end](#parts-that-come-in-a-later-stage).
+The parts of a spec that rest on another area stand [at the end](#parts-that-come-in-a-later-stage).
 
 ## Foundation: schema, actions and capabilities
 
@@ -120,7 +120,7 @@ Other specs name these. Each rests as a whole on a test without a good result, s
 
 ## Parts that come in a later stage
 
-A stage is done without these parts of its specs. Some other specs name the stage beside a story, such as [S-046](./S-046-settings-of-a-workspace.md).
+These parts are built after the rest of their spec. Some other specs name an area beside a story, such as [S-046](./S-046-settings-of-a-workspace.md). "First apps" there means: with the admin, after version 1.
 
 | Story                                                | Part                                                                                                                | Comes in         |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------- |
