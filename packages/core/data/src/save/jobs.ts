@@ -1,7 +1,7 @@
 // Saves the jobs that an action enqueued, and ends the job that runs it, in the transaction of the action.
 import type { Json } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { take } from "./made.ts";
 import type { JobInTry, NewJob } from "./save.ts";
 
@@ -86,7 +86,7 @@ async function raiseCount(
   if (await raise()) {
     return;
   }
-  const tooMany = () => new DataError("job.too_many", "More jobs would follow from one request than may follow.");
+  const tooMany = () => new RaisedDataError("job.too_many", "More jobs would follow from one request than may follow.");
   const own = build.selectFrom("sys_job_count").select("count").where("workspace_id", "=", workspaceId);
   if ((await rows(own.where("request", "=", request), { count: "integer" })).length === 0) {
     if (added > upTo) {

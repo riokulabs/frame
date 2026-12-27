@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ActionContext, type Collection, type CollectionName, defineAction, string } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { DataError, RaisedDataError } from "@unpublished/data";
 import { ana, appOf, tom } from "../support/runner.ts";
 
 type Code = (ctx: ActionContext, input: { title?: string }) => Promise<unknown>;
@@ -107,7 +107,7 @@ test("the output has exactly the fields that the action names (rule 42)", async 
 });
 
 test("an error of `data` reaches the caller as it was thrown, and only if `data` threw it", async () => {
-  const refuse = () => new DataError("access.field_denied", "You may not write this field.", ["billing"]);
+  const refuse = () => new RaisedDataError("access.field_denied", "You may not write this field.", ["billing"]);
   const answer = {
     ...{ ok: false, code: "access.field_denied", message: "You may not write this field.", fields: ["billing"] },
   };
@@ -124,7 +124,7 @@ test("an error of `data` reaches the caller as it was thrown, and only if `data`
   assert.deepEqual([app.data.saved, app.reports], [[], []]);
 
   await failing(async () => {
-    throw new DataError("access.denied", "marked");
+    throw new RaisedDataError("access.denied", "marked");
   });
   await failing(async () => {
     throw Object.assign(new Error("marked"), { code: "database.busy" });
@@ -144,7 +144,7 @@ test("a wrong value that the code gave to ctx is no fault of the caller (rule 34
     assert.match(error.stack ?? "", /failures\.test\.ts/); // The place in the code.
   }
   // In an action of the model, no code stands in between.
-  const app = appOf({ refuse: () => new DataError("input.invalid", "Too long.", ["title"]) });
+  const app = appOf({ refuse: () => new RaisedDataError("input.invalid", "Too long.", ["title"]) });
   assert.deepEqual(await app.run("note.create", { title: "a" }), {
     ...{ ok: false, code: "input.invalid", message: "Too long.", fields: ["title"] },
   });

@@ -76,30 +76,30 @@ His assistant starts it with `start --json`. In place of the line about the data
 
 15. These are the events. Those marked with P are entries in production too. `events.ts` (RFC 30 rule 10) has them all, with the type of each value.
 
-    | Event               | P   | When                                    | `values`                                                                             |
-    | ------------------- | --- | --------------------------------------- | ------------------------------------------------------------------------------------ |
-    | `start.app`         | P   | Rule 18                                 | `app`, `version`, `framework`, `mode`                                                |
-    | `start.database`    | P   | Rule 18, if the app has one             | `engine`, `version`, and in development `targetLeftOut`                              |
-    | `start.plugin`      | P   | Rule 18, for each plugin                | `version`. The entry has `plugin`                                                    |
-    | `start.sign_up_off` | P   | Rule 18, if `core.signUp` is `false`    | `setting`: `core.signUp`                                                             |
-    | `start.hook_rests`  | P   | Rule 18, for each hook that rests       | `hook`, `on`                                                                         |
-    | `security.allowed`  | P   | Rule 18, for each risk (RFC 31 rule 25) | `setting`, `entries`: how many                                                       |
-    | `window.link`       |     | Rule 18                                 | `link`                                                                               |
-    | `start.next`        |     | Rules 21 to 23                          | `do`, `command`, `needs`                                                             |
-    | `app.running`       | P   | Rule 18                                 | `milliseconds`, and in development `address`                                         |
-    | `start.again`       |     | Rule 20                                 | `milliseconds`                                                                       |
-    | `run.problem`       | P   | Each problem of the report              | `where`, `message`, `fix`. The code is in `error`                                    |
-    | `run.warning`       | P   | Each warning                            | The same                                                                             |
-    | `database.waiting`  | P   | Rules 24 and 25                         | `serverCode`, `seconds`, and in development `message`, `fix`. The code is in `error` |
-    | `database.lost`     | P   | RFC 30 rule 9                           | The code is in `error`                                                               |
-    | `database.back`     | P   | RFC 30 rule 9                           | `seconds`: how long it was away                                                      |
-    | `stop.begun`        | P   | Rule 26                                 | `requests`: how many still run                                                       |
-    | `stop.done`         | P   | Rule 26                                 | None                                                                                 |
-    | `request.ended`     |     | Rules 27 to 36                          | `method`, `kind`, `name`, `status`, `code`, `milliseconds`, `brokenOff`, `stranger`  |
-    | `job.ended`         |     | Rule 37                                 | `result`, `milliseconds`                                                             |
-    | `window.error`      |     | RFC 11 rule 46                          | `messages`: that of the error and of up to 3 causes                                  |
-    | `window.mail`       |     | RFC 51 rule 4                           | `to`, `subject`, `text`                                                              |
-    | `window.printed`    |     | Rule 12                                 | `output`, `text`                                                                     |
+    | Event               | P   | When                                    | `values`                                                                                      |
+    | ------------------- | --- | --------------------------------------- | --------------------------------------------------------------------------------------------- |
+    | `start.app`         | P   | Rule 18                                 | `app`, `version`, `framework`, `mode`                                                         |
+    | `start.database`    | P   | Rule 18, if the app has one             | `engine`, `version`, and in development `targetLeftOut`                                       |
+    | `start.plugin`      | P   | Rule 18, for each plugin                | `version`. The entry has `plugin`                                                             |
+    | `start.sign_up_off` | P   | Rule 18, if `core.signUp` is `false`    | `setting`: `core.signUp`                                                                      |
+    | `start.hook_rests`  | P   | Rule 18, for each hook that rests       | `hook`, `on` if a plugin of the app would have to bring it                                    |
+    | `security.allowed`  | P   | Rule 18, for each risk (RFC 31 rule 25) | `setting`, for a list `entries`: how many                                                     |
+    | `window.link`       |     | Rule 18                                 | `link`                                                                                        |
+    | `start.next`        |     | Rules 21 to 23                          | `do`, `command`, `needs`                                                                      |
+    | `app.running`       | P   | Rule 18                                 | `milliseconds`, and in development `address`                                                  |
+    | `start.again`       |     | Rule 20                                 | `milliseconds`                                                                                |
+    | `run.problem`       | P   | Each problem of the report              | `where`, `message`, `fix`. The code is in `error`                                             |
+    | `run.warning`       | P   | Each warning                            | The same                                                                                      |
+    | `database.waiting`  | P   | Rules 24 and 25                         | `serverCode`, `seconds`, and in development `where`, `message`, `fix`. The code is in `error` |
+    | `database.lost`     | P   | RFC 30 rule 9                           | The code is in `error`                                                                        |
+    | `database.back`     | P   | RFC 30 rule 9                           | `seconds`: how long it was away                                                               |
+    | `stop.begun`        | P   | Rule 26                                 | `requests`: how many still run                                                                |
+    | `stop.done`         | P   | Rule 26                                 | None                                                                                          |
+    | `request.ended`     |     | Rules 27 to 36                          | `method`, `kind`, `name`, `status`, `code`, `milliseconds`, `brokenOff`, `stranger`           |
+    | `job.ended`         |     | Rule 37                                 | `result`, `milliseconds`                                                                      |
+    | `window.error`      |     | RFC 11 rule 46                          | `messages`: that of the error and of up to 3 causes                                           |
+    | `window.mail`       |     | RFC 51 rule 4                           | `to`, `subject`, `text`                                                                       |
+    | `window.printed`    |     | Rule 12                                 | `output`, `text`                                                                              |
 
 16. In production, `run.problem` and `run.warning` have no `values`. What RFC 11 and 20 write to standard error stays there beside the entries.
 17. RFC 30 rule 14 gets two more types that only the framework has. `version` is 1 to 64 of the characters `A-Za-z0-9.+-`, and a version that is absent or has another form is `none`. `server_code` is 1 to 64 of the characters `A-Z0-9_`, and comes only from `database`, which knows the form of its servers. `app`, `hook` and `on` are names from a list that is fixed at the start.
@@ -192,7 +192,8 @@ export function whoIsThere(database: Database): Promise<"nobody" | "account" | "
 
 ```
 packages/core/cli/src/window/          window.ts  words.ts  printed.ts
-packages/core/runtime/src/observe/     events.ts  log.ts  start-events.ts
+packages/core/runtime/src/observe/     events.ts  log.ts
+packages/core/runtime/src/run/         start-events.ts
 packages/core/http/src/server/         asked-for.ts    
 packages/core/control-plane/src/       who-is-there.ts
 ```

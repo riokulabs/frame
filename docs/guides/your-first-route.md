@@ -96,6 +96,8 @@ warning route.open
   Anybody can call these routes, also without a sign-in: GET /hello/:name.
   Where: routes/hello.ts
   Fix: take out from: "anyone" where only members should get in.
+hello, without a version, framework 0.0.0, in development
+Signing up is off: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 hello is running at http://localhost:3000, after 0.4 seconds
@@ -306,6 +308,11 @@ warning route.for_all_members
   Every member can call these routes: GET /projects/:project/summary.
   Where: routes/project-summary.ts
   Fix: name roles where only some members should get in. Which records they see is limited by their rights in any case.
+invoices 0.1.0, framework 0.0.0, in development
+Database: PostgreSQL 16.15, invoices@localhost:5432
+Plugin: auth-better 0.0.0
+Plugin: rest 0.0.0
+Everybody who reaches this app can sign up: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 invoices is running at http://localhost:3000, after 0.9 seconds
@@ -612,7 +619,7 @@ export const settle = route("POST /invoices/:invoice/settle", {
 
 - **What `get` returns stands in `handle` under the name,** and your editor knows its type. A route whose address has no `:invoice` does not compile.
 - **It runs right before `handle`,** once all that was sent is right. If it finds nothing or refuses, that is the answer, and `handle` does not run.
-- **To go on without the record, ask with `findOne`.** It gives `undefined` if there is none. A `try` around `get` does not help in a route with `writes`: an error of `data` ends the whole change there, also when you catch it.
+- **To go on without the record, ask with `findOne`.** It gives `undefined` if there is none. A `try` around `get` does not help in a route with `writes`: an error of `data` ends the whole change there, also when you catch it. In a route that only reads, you can catch one: `if (error instanceof DataError && error.code === "data.query_too_large")`. You import `DataError` from the SDK, and your editor knows the codes.
 - **It has the rights of the route:** those of the caller, or of the role in `runsAs`. So one route can find a record that another one does not.
 - **It only reads, and it locks nothing.** Before you decide something by the record, such as whether it still has to be paid, read it again with `lock: true`, as above. If you only save it, give `{ version: invoice.version }` in place of that: then a change in between is refused with `data.version_conflict`.
 
@@ -649,7 +656,7 @@ export const pages = route("GET /invoice-pages", {
 ```
 
 - **`each` gives every record that fits,** one after another, however many there are. It asks for 200 at a time, so the whole list is never in memory. `break` ends it, and nothing more is asked.
-- **`where` says which records you mean,** in both: `data.invoice.each({ where: { status: "open" } })`. A plain value means "is equal". For all else there are functions, which you import from the SDK: `lt`, `lte`, `gt`, `gte`, `both`, `oneOf`, `empty`, `notEmpty` and more. For a field with a day, `today()` is today and `today(-7)` a week ago, as in `{ due: lte(today(-7)) }`. For one with a time, there are `now()` and `startOf("month")`. `count`, `sum`, `findOne` and `exists` take the same condition, without the word `where`.
+- **`where` says which records you mean,** in both: `data.invoice.each({ where: { status: "open" } })`. A plain value means "is equal". For all else there are functions, which you import from the SDK: `lt`, `lte`, `gt`, `gte`, `both`, `oneOf`, `empty`, `notEmpty` and more. For a field with a day, `today()` is today and `today("-7 days")` a week ago, as in `{ due: lte(today("-7 days")) }`. For one with a time, there are `now()`, `now("-2 hours")` and `startOf("month")`. `count`, `sum`, `findOne` and `exists` take the same condition, without the word `where`.
 - **`not` turns a value or a comparison around:** `{ status: not("paid") }`, or `{ due: not(empty()) }`. An empty field is not paid either, so its record is found too.
 - **A name with a dot goes through a relation:** `{ "project.name": "Harbor" }` finds the invoices of this project. Two relations are the most. If an invoice has no project, `not("Harbor")` and `empty()` fit it. If it has one that your caller may not see, nothing fits: otherwise they would learn something about it.
 - **`some` and `none` ask about the records that point here.** You write the name of their collection, a dot, and their field: `data.project.find({ where: { "invoice.project": some({ status: "open" }) } })` gives the projects with an open invoice. With `none({ status: "open" })`, you get the others, and `none()` gives those without any invoice.

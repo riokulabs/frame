@@ -57,6 +57,15 @@ const publicUrl = {
     'an address such as "https://desk.example.com", perhaps with a port, in small letters, and nothing behind it, also no "/"',
 };
 
+const [fewestDays, mostDays] = [30, 3650];
+const daysIn = (given: unknown): number =>
+  Number(typeof given === "string" ? /^([1-9]\d{1,3}) days$/.exec(given)?.[1] : undefined);
+const days = {
+  pattern: { test: (given: string) => daysIn(given) >= fewestDays && daysIn(given) <= mostDays },
+  described: `a number of days from "${fewestDays} days" to "${mostDays} days"`,
+};
+const usuallyKept = { keepHistory: "400 days", keepValues: "90 days" } as const;
+
 const network = {
   pattern: { test: (given: string) => readNetwork(given) !== undefined },
   described:
@@ -99,6 +108,9 @@ const properties: Statement["properties"] = {
   workspaceHeader: { type: "boolean", default: false },
   jobPlaces: { type: "integer", minimum: 0, maximum: 100, default: 5 },
   requestsAtOnce: { type: "integer", minimum: 10, maximum: 100_000, default: 1000 },
+  /** How long the history of a record says who changed what, and how long it has the old and new values. */
+  keepHistory: { type: "string", form: days, default: usuallyKept.keepHistory },
+  keepValues: { type: "string", form: days, default: usuallyKept.keepValues },
   signUp: { type: "boolean", default: false },
   /** The role of whoever signs in and was never a member (RFC 45 rules 42 and 43). Absent: signing in makes no member. */
   signUpRole: text,
@@ -224,6 +236,24 @@ export const saysProduction = (all: readonly Given[]): boolean => says("producti
 /** The files that say "development" themselves, also if a variable has overridden the word. */
 export const filesOfDeveloper = (places: readonly (readonly [Place, readonly Given[]])[]): ReadonlySet<Place> =>
   new Set(places.flatMap(([place, all]) => (place !== "variables" && says("development", all) ? [place] : [])));
+
+/** Values without their entry could be shown by nobody. */
+export function keptTooLong(chosen: ReadonlyMap<string, Chosen>): ReadonlyMap<string, SettingsProblem> {
+  const [entries, values] = (["keepHistory", "keepValues"] as const).map((name) => {
+    const given = chosen.get(name);
+    return daysIn(given !== undefined && "value" in given ? given.value : usuallyKept[name]);
+  });
+  const isWrong = entries !== undefined && values !== undefined && values > entries;
+  return new Map(isWrong ? [["keepValues", keptLonger(entries, values)]] : []);
+}
+
+const keptLonger = (entries: number, values: number): SettingsProblem => ({
+  code: "settings.invalid_value",
+  plugins: [noPackage],
+  message: `"keepValues" of core is ${values} days, and "keepHistory" only ${entries}. No value is kept longer than its entry.`,
+  where: ['settings["core"]["keepValues"]'],
+  fix: `write "${entries} days" or less for "keepValues", or more for "keepHistory".`,
+});
 
 /** What an app with many companies needs besides, by the names of the settings. */
 export function neededForMany(chosen: ReadonlyMap<string, Chosen>): {

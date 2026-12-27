@@ -23,7 +23,7 @@ import {
   type AppReport,
   type OpenOptions,
   partsOn,
-  pastFor,
+  pastOf,
   type RunningServices,
   servicesOf,
   tablesFor,
@@ -79,7 +79,7 @@ export interface OpenApp {
 /** Throws a `DatabaseError` when the database cannot be used. Then nothing stays open. */
 export async function openApp(app: PreparedApp, options: OpenOptions): Promise<OpenApp> {
   const tables = tablesFor(app, options.database.engine);
-  const past = pastFor(app, options.database.engine);
+  const past = pastOf(app, options.database.engine);
   const database = await openDatabase({
     ...options.database,
     keyOf: keyOf(tables),
@@ -95,7 +95,7 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
     );
     const tokens = makeTokenStore(database, tokenKeys);
     const parts = partsOn(database, app, tables, {
-      ...{ ...options, services, past, tokens },
+      ...{ ...options, services, tokens, ...past },
       ...(options.now && { jobsNow: options.now }),
     });
     return closing({ ...parts, services, tokens, tokenKeys }, database, app, options);

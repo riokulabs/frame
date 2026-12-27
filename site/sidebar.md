@@ -43,6 +43,13 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 - [Jobs](./core/jobs.md): start, retry, change data, test, and find what failed
 
+## Online
+
+- [Settings and secrets](./online/settings.md): variables, `.env`, passwords, and what production needs
+- [Behind a proxy](./online/proxy.md): Caddy and nginx, `https`, and who is asking
+- [Logs](./online/logs.md): find a failed request by its number
+- [Is it running?](./online/health.md): ready or not, `state`, and replacing a version
+
 ## Reference
 
 - SDK: [`job`](./reference/sdk/job.md)
