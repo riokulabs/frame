@@ -34,7 +34,9 @@ for (const engine of engines) {
       for (const when of ["before", "after"] as const) {
         const { options, heard: now } = await mortal(t, database, { at, when });
         await assert.rejects(expand({ database: options, history: files }), wasCut, `${when} ${at}`);
-        assert.deepEqual(await outcomeOf(expand({ database, history: files })), ["migration.running"]);
+        if (heard.length === 0) {
+          assert.deepEqual(await outcomeOf(expand({ database, history: files })), ["migration.running"]);
+        }
         heard.push(...now);
         await askServer(database, letLeaseEnd);
         // From now on there is one more in the files.

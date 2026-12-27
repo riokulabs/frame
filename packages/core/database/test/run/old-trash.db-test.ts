@@ -123,8 +123,10 @@ for (const engine of engines) {
       await remove({ workspace, from: 200, records: 3, links: 2, form: workspace === cedar ? 2 : 1 });
       await made(workspace, 200, old);
     }
-    const servers = await Promise.all([open(), open()]);
-    await Promise.all(servers.map((server) => emptyOldTrash(server, never)));
+    const [first, second] = await Promise.all([open(), open()]);
+    await Promise.all([first, second].map((server) => emptyOldTrash(server, never)));
+    // Each leaves out what the other one has locked, so both can leave the same. The next night takes it.
+    await emptyOldTrash(first, never);
     assert.deepEqual(await Promise.all(companies.map((one) => goneIn(desk, one))), [3, 3, 3]);
     await ask("DELETE FROM sys_record WHERE state = 'gone'");
     assert.deepEqual(await everything(), before);

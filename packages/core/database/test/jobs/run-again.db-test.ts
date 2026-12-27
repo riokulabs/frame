@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { jobStoreOf } from "../../src/jobs/jobs.ts";
 import { failedJobsOf } from "../../src/schedules/schedules.ts";
-import { engines } from "../support/empty-database.ts";
+import { engines, onceOf } from "../support/empty-database.ts";
 import { planOf, prepareSchedules, times } from "../support/schedules.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
+
+const once = onceOf(test);
 
 const name = "invoice.find";
 const plan = planOf("one", { [name]: "day at 08:00" });
@@ -76,30 +78,33 @@ for (const engine of engines) {
     assert.equal(await last(acme), "03-06 08:00 | 03-05 08:00 to 03-05 08:00 | 0");
   });
 
-  test(`${engine}: (S) by its name, the latest failed run of each company starts again, and none where another one goes on`, async (t) => {
-    const many = Array.from({ length: 130 }, (_, index) => idOf(index + 1));
-    const { at, ask, first, last, states } = await desk(t, [acme, birch, ...many]);
-    const failAll = () => ask("UPDATE sys_job SET state = 'failed', code = 'job.failed', at = '2026-01-01 00:00:00'");
-    await at("02");
-    await failAll();
-    await at("03");
-    await failAll();
-    await at("04");
-    await failAll();
-    await ask(`DELETE FROM sys_job WHERE workspace_id = '${birch}'`);
-    await at("05"); // Everybody has a new run now, and only in one company it stays.
-    await ask(`DELETE FROM sys_job WHERE state = 'waiting' AND workspace_id <> '${birch}'`);
-    await ask(`UPDATE sys_job SET state = 'failed' WHERE workspace_id = '${birch}'`);
-    assert.deepEqual(await first.retryNamed(name), { started: 132, others: 0 });
-    const wednesday = "03-06 08:00 | 03-04 08:00 to 03-04 08:00 | began | 0";
-    assert.deepEqual([await last(acme), await last(idOf(130))], [wednesday, wednesday]);
-    assert.equal((await states()).filter(([, state]) => state === "waiting").length, 132);
-    assert.deepEqual(await first.retryNamed(name), { started: 0, others: 131 });
-    // A plain job with this name, from a release in which the work was none at fixed times, or is none any more.
-    await ask(
-      `INSERT INTO sys_job (workspace_id, id, name, state, at, first_due, input, asker, request, try, lost, form)
+  once(
+    `${engine}: (S) by its name, the latest failed run of each company starts again, and none where another one goes on`,
+    async (t) => {
+      const many = Array.from({ length: 130 }, (_, index) => idOf(index + 1));
+      const { at, ask, first, last, states } = await desk(t, [acme, birch, ...many]);
+      const failAll = () => ask("UPDATE sys_job SET state = 'failed', code = 'job.failed', at = '2026-01-01 00:00:00'");
+      await at("02");
+      await failAll();
+      await at("03");
+      await failAll();
+      await at("04");
+      await failAll();
+      await ask(`DELETE FROM sys_job WHERE workspace_id = '${birch}'`);
+      await at("05"); // Everybody has a new run now, and only in one company it stays.
+      await ask(`DELETE FROM sys_job WHERE state = 'waiting' AND workspace_id <> '${birch}'`);
+      await ask(`UPDATE sys_job SET state = 'failed' WHERE workspace_id = '${birch}'`);
+      assert.deepEqual(await first.retryNamed(name), { started: 132, others: 0 });
+      const wednesday = "03-06 08:00 | 03-04 08:00 to 03-04 08:00 | began | 0";
+      assert.deepEqual([await last(acme), await last(idOf(130))], [wednesday, wednesday]);
+      assert.equal((await states()).filter(([, state]) => state === "waiting").length, 132);
+      assert.deepEqual(await first.retryNamed(name), { started: 0, others: 131 });
+      // A plain job with this name, from a release in which the work was none at fixed times, or is none any more.
+      await ask(
+        `INSERT INTO sys_job (workspace_id, id, name, state, at, first_due, input, asker, request, try, lost, form)
        VALUES ('${birch}', '${idOf(900)}', '${name}', 'failed', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '{}', '{}', 'r', 1, 0, 1)`,
-    );
-    assert.deepEqual(await first.retryNamed(name), { started: 1, others: 131 });
-  });
+      );
+      assert.deepEqual(await first.retryNamed(name), { started: 1, others: 131 });
+    },
+  );
 }
