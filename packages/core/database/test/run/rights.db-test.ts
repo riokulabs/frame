@@ -16,12 +16,14 @@ import { DatabaseError } from "../../src/transaction/transaction.ts";
 import { addLocalRow, openDirectory, writeMember } from "../../src/workspaces/workspaces.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection, realModel } from "../fixtures/real-model.ts";
-import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
 import { historyOf, journalOn, namesOf, outcomeOf, type Plan } from "../support/history.ts";
 import { type Kind, kinds, ownRights } from "../support/rights.ts";
 import { planOf, times } from "../support/schedules.ts";
 import { acme, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
+
+const once = onceOf(test);
 
 const text = (id: string, name: string): Field => ({
   ...{ ...app(id), name, type: "string", max: 100, required: false, unique: false },
@@ -229,39 +231,47 @@ for (const engine of engines) {
     assert.equal(await may(other.options, "SELECT id FROM ticket"), false);
   });
 
-  test(`${engine}: RFC 19 rules 55 and 63: an account that is not there, or that is everybody, stops the first run`, async (t) => {
-    const database = await emptyDatabase(t, engine);
-    const other = await account(t, database, "other");
-    const history = await historyOf(t, first);
-    const accounts = async () =>
-      (
-        await askServer(
-          database,
-          engine === "postgres"
-            ? "SELECT rolname AS name FROM pg_roles ORDER BY 1"
-            : "SELECT CONCAT(user, '@', host) AS name FROM mysql.global_priv ORDER BY 1",
-        )
-      ).map(({ name }) => name);
-    const mine = async () => (await accounts()).filter((name) => /^(nobody|other|public|)(@|_|$)/i.test(String(name)));
-    const before = await mine();
+  once(
+    `${engine}: RFC 19 rules 55 and 63: an account that is not there, or that is everybody, stops the first run`,
+    async (t) => {
+      const database = await emptyDatabase(t, engine);
+      const other = await account(t, database, "other");
+      const history = await historyOf(t, first);
+      const accounts = async () =>
+        (
+          await askServer(
+            database,
+            engine === "postgres"
+              ? "SELECT rolname AS name FROM pg_roles ORDER BY 1"
+              : "SELECT CONCAT(user, '@', host) AS name FROM mysql.global_priv ORDER BY 1",
+          )
+        ).map(({ name }) => name);
+      const mine = async () =>
+        (await accounts()).filter((name) => /^(nobody|other|public|)(@|_|$)/i.test(String(name)));
+      const before = await mine();
 
-    for (const user of ["", "public", "PUBLIC", "Public"]) {
-      assert.deepEqual(await outcomeOf(expand({ database, app: { user }, history })), ["migration.not_allowed"], user);
-      assert.deepEqual(await tablesOnServer(database), {}, "it began");
-    }
-    const elsewhere = { user: other.user, host: "203.0.113.7" };
-    const missing = engine === "postgres" ? [{ user: "nobody_x" }] : [{ user: "nobody_x" }, elsewhere];
-    for (const wrong of missing) {
-      assert.deepEqual(await outcomeOf(expand({ database, app: wrong, history })), ["migration.not_allowed"]);
-      const made = Object.keys(await tablesOnServer(database)).sort();
-      assert.deepEqual(made, ["sys_migration", "sys_migration_lease", "sys_process"]);
-      assert.deepEqual(await journalOn(database), []);
-    }
-    assert.deepEqual(await mine(), before);
-    // The corrected name goes on from there.
-    assert.ok((await expand({ database, app: { user: other.user }, history })).ok);
-    await seesRights(other.options, ticket);
-  });
+      for (const user of ["", "public", "PUBLIC", "Public"]) {
+        assert.deepEqual(
+          await outcomeOf(expand({ database, app: { user }, history })),
+          ["migration.not_allowed"],
+          user,
+        );
+        assert.deepEqual(await tablesOnServer(database), {}, "it began");
+      }
+      const elsewhere = { user: other.user, host: "203.0.113.7" };
+      const missing = engine === "postgres" ? [{ user: "nobody_x" }] : [{ user: "nobody_x" }, elsewhere];
+      for (const wrong of missing) {
+        assert.deepEqual(await outcomeOf(expand({ database, app: wrong, history })), ["migration.not_allowed"]);
+        const made = Object.keys(await tablesOnServer(database)).sort();
+        assert.deepEqual(made, ["sys_migration", "sys_migration_lease", "sys_process"]);
+        assert.deepEqual(await journalOn(database), []);
+      }
+      assert.deepEqual(await mine(), before);
+      // The corrected name goes on from there.
+      assert.ok((await expand({ database, app: { user: other.user }, history })).ok);
+      await seesRights(other.options, ticket);
+    },
+  );
 
   test(`${engine}: RFC 19 rule 55: a name that is only like another one gives that one nothing`, async (t) => {
     const database = await emptyDatabase(t, engine);

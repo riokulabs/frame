@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
 import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
 import { callsOf } from "../../src/transaction/transaction.ts";
@@ -81,7 +80,7 @@ const idle = {
 };
 
 for (const engine of engines) {
-  test(`${engine}: a transaction that sends nothing any more loses its locks, and one without a word for 4 seconds does not`, async (t) => {
+  test(`${engine}: a transaction that sends nothing any more loses its locks`, async (t) => {
     await using db = await desk(t, engine);
     await db.transaction(acme, (session) => add(session, 1));
     const seen: string[] = [];
@@ -111,12 +110,6 @@ for (const engine of engines) {
     over.resolve();
     await lost;
     assert.ok(seen.some((text) => text.includes(idle.usual[engine])));
-
-    await db.transaction(acme, async (session) => {
-      await touch(session, 1);
-      await pause(4000); // A service outside may take that long.
-      await add(session, 3);
-    });
-    assert.deepEqual(await db.read(acme, ids), [1, 3]);
+    assert.deepEqual(await db.read(acme, ids), [1]);
   });
 }

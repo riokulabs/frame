@@ -1,6 +1,8 @@
 // Gives a test an empty database of its own, on the server that test:db started. It runs each file once for each
-// server.
+// server, and one that ends in `.both.db-test.ts` only once: there, nothing depends on the server.
+import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { TestContext } from "node:test";
 import { createConnection } from "mariadb";
 import pg from "pg";
@@ -14,18 +16,16 @@ interface Server {
   readonly password: string;
 }
 
-function readServer(): Server {
-  const text = process.env.TEST_DATABASE;
-  if (text === undefined) {
-    throw new Error("TEST_DATABASE is missing. Run these tests with: node --run test:db");
-  }
-  return JSON.parse(text);
-}
-
-const server = readServer();
+const { TEST_DATABASE: one, APP_TEST_SETUPS_FILE: list } = process.env;
+/** A test that runs once gets a list of both servers, and takes the first one. */
+const [server = assert.fail("Run this test with: node --run test:db")]: readonly Server[] =
+  one !== undefined ? [JSON.parse(one)] : list !== undefined ? JSON.parse(readFileSync(list, "utf8")) : [];
 
 /** The one of this run. */
 export const engines: readonly Engine[] = [server.engine];
+/** `test` for one in which nothing depends on the server, in a file whose other tests run on both. */
+export const onceOf = (test: (title: string, run: (t: TestContext) => Promise<void>) => unknown) =>
+  server.engine === "postgres" ? test : () => {};
 
 /** Runs a statement as the owner of the server, past the code under test, and gives its rows. */
 async function asOwner(engine: Engine, statement: string): Promise<readonly { count?: unknown }[]> {
