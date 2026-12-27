@@ -16,13 +16,16 @@ export function foldTableName(table: string): string {
 /** Also that of a version with another number. */
 export const isFoldTableName = (name: string): boolean => /^sys_fold\d+_.+_[0-9a-f]{10}$/.test(name);
 
-/** Nothing for a collection without a `string`. `table` is the one with its records. */
-export function foldTableOf({ fields, title, indexes }: Collection, table: Table): Table | undefined {
+/**
+ * Nothing for a collection that never had a `string`. `table` is the one with its records. One that had some keeps the table: whether the
+ * database was contracted before another `string` came would decide otherwise which tables stand there.
+ */
+export function foldTableOf({ fields, title, indexes }: Collection, table: Table, hadText = false): Table | undefined {
   const texts = table.columns.flatMap((column): Column[] => {
     const field = fields.find((one) => one.owner === column.field?.owner && one.id === column.field.id);
     return field?.type === "string" ? [{ ...column, required: false }] : [];
   });
-  if (texts.length === 0) {
+  if (texts.length === 0 && !hadText) {
     return undefined;
   }
   const name = foldTableName(table.name);

@@ -110,7 +110,7 @@ export function tablesOf(engine: Engine, model: Model, names: StoredNames = () =
     const name = tableOf(collection);
     const columns = columnsOf(engine, collection, names);
     const table: Table = { name, collection: { owner, id }, columns, keys: keysOf(collection, name, columns, tableOf) };
-    const folds = foldTableOf(collection, table);
+    const folds = foldTableOf(collection, table, names.hadText?.({ owner, id }));
     return {
       tables: [table, ...(folds === undefined ? [] : [folds]), ...linkTablesOf(collection, name, tableOf, names)],
       problems: [...unsupportedIn(collection), ...tooManyIn(collection, table), ...tooLargeIn(collection)],
