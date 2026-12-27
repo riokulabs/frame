@@ -4,6 +4,7 @@ import type { LoadedApp } from "@unpublished/contracts";
 import { isWrongQuestion } from "@unpublished/data";
 import { errorsOf, type FoundPlace, isOwnCode, placeFinder, placesOf } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
+import { callThatFailed, noteCallsOutside, whyUnreached } from "./calls-outside.ts";
 import type { ShownError } from "./log.ts";
 
 const mostPlaces = 10;
@@ -47,6 +48,7 @@ export function errorShower({
 }: Pick<LoadedApp, "folder" | "plugins" | "holdsSecret"> & { readonly names?: ReadonlySet<string> }): (
   thrown: unknown,
 ) => ShownError {
+  noteCallsOutside();
   // The app comes first: from its folder on, a path also says which package it is.
   const folders = [folder, ...plugins.map((plugin) => plugin.folder)];
   const show = (found: FoundPlace | undefined): string[] => {
@@ -58,10 +60,15 @@ export function errorShower({
   };
   const showOne = (error: Error, cause: ShownError | undefined, find: ReturnType<typeof placeFinder>): ShownError => {
     const code = codeOf(error);
-    const at = placesOf(error, mostPlaces).flatMap((place) => show(find(place)));
+    const unreached = whyUnreached(error);
+    const at = [error, callThatFailed(error)]
+      .flatMap((one) => (one === undefined ? [] : placesOf(one, mostPlaces)))
+      .flatMap((place) => show(find(place)))
+      .slice(0, mostPlaces);
     return {
       ...(code === undefined ? {} : { code }),
       ...fieldsOf(error, names),
+      ...(unreached !== undefined && { unreached }),
       at: at.length === 0 ? "not known" : at,
       ...(cause === undefined ? {} : { cause }),
     };
