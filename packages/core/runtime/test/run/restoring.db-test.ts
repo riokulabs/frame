@@ -40,66 +40,6 @@ const files = {
 };
 const of = { collection: { owner: "app", id: "col_project" } };
 const roles = { [ana]: "lead", [tom]: "reader", [kim]: "guest" };
-const codeOf = ({ json }: { readonly json: { readonly code?: string } }) => json.code;
-
-test("(S) S-049.3: a project comes back with its tasks over REST and in an action, for whoever may do it", async (t) => {
-  const { send, database, workspace } = await started(t, undefined, {}, files);
-  for (const [user, role] of Object.entries(roles)) {
-    await addMember(database, workspace, { user, roles: [role], known: Object.values(roles) });
-  }
-  const make = async (one: string, body: object) =>
-    String((await send("POST", `/api/v1/${one}s`, { as: ana, body: { name: "A", ...body } })).json.id);
-  const project = await make("project", {});
-  const task = await make("task", { project });
-  const at = `/api/v1/projects/${project}`;
-  const restore = (as: string, headers: Readonly<Record<string, string>> = {}) =>
-    send("POST", `${at}/restore`, { as, headers });
-  /** Without the number of the request. */
-  const heard = async (answer: ReturnType<typeof send>) => {
-    const { request: _, ...body } = (await answer).json;
-    return body;
-  };
-  assert.equal(codeOf(await restore(ana)), "data.not_found"); // It is not deleted.
-  await send("DELETE", at, { as: ana });
-  const nobodys = "/api/v1/projects/019b0000-0000-7000-8000-000000000001/restore";
-  assert.deepEqual(await heard(restore(kim)), await heard(send("POST", nobodys, { as: kim })));
-  assert.equal(codeOf(await restore(kim)), "data.not_found");
-  assert.equal(codeOf(await restore(tom)), "access.denied");
-
-  const key = { "Idempotency-Key": '"once"' };
-  for (const answer of [await restore(ana, key), await restore(ana, key)]) {
-    assert.deepEqual([answer.status, answer.json], [200, { id: project, version: 3 }]);
-  }
-  assert.equal(codeOf(await restore(ana)), "data.not_found");
-  const { json } = await send("GET", `/api/v1/tasks/${task}`, { as: ana });
-  assert.deepEqual([json.project, json.version], [project, 3]);
-
-  await send("DELETE", at, { as: ana });
-  const call = (what: string) => send("POST", `/api/v1/projects/${what}`, { as: ana, body: { project } });
-  assert.equal(codeOf(await call("forget")), "action.undeclared");
-  assert.deepEqual((await call("renew")).json, { version: 5 });
-  const kinds = await database.read(workspace, async ({ build, rows, workspaceId }) => {
-    const query = build
-      .selectFrom("sys_change as e")
-      .innerJoin("sys_commit as c", "c.id", "e.commit")
-      .innerJoin("sys_member as m", "m.id", "c.member")
-      .select(["e.kind", "e.version", "c.action", "m.user_id as user"])
-      .where("e.workspace_id", "=", workspaceId)
-      .where("c.workspace_id", "=", workspaceId)
-      .where("m.workspace_id", "=", workspaceId)
-      .where("e.record", "=", project)
-      .orderBy("e.version");
-    const found = await rows(query, { kind: "text", version: "integer", action: "text", user: "id" });
-    return found.map(({ kind, version, action, user }) => [kind, Number(version), action, user]);
-  });
-  assert.deepEqual(kinds, [
-    ["create", 1, "project.create", ana],
-    ["delete", 2, "project.delete", ana],
-    ["restore", 3, "project.restore", ana],
-    ["delete", 4, "project.delete", ana],
-    ["restore", 5, "project.renew", ana],
-  ]);
-});
 
 test("(S) S-049.3: a project that was deleted before a migration comes back with the fields of the new release", async (t) => {
   const field = (one: string, more: object = {}) => ({

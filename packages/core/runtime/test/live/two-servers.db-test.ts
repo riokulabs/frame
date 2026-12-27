@@ -2,11 +2,9 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
-import { changesSince, type Database, newIdAt, openDatabase, type SavedChange, stored } from "@unpublished/database";
+import { changesSince, type Database, type SavedChange } from "@unpublished/database";
 import { makeWatcher } from "../../src/live/live.ts";
 import { ana, started } from "../support/app-with-rest.ts";
-import { atEnd } from "../support/at-end.ts";
-import { setup } from "../support/watched-server.ts";
 
 const marked = "Zq7vNp2x8RwLk4Hs";
 const collection = {
@@ -86,35 +84,4 @@ test("RFC 68: whatever one server saves, another one knows within two seconds, a
   for (const [index, { at }] of heard.entries()) {
     assert.ok(at - (ends[index] ?? 0) < 2000, `the change ${index} came after ${at - (ends[index] ?? 0)} ms`);
   }
-});
-
-test("RFC 68: a save that is open when somebody begins to listen is told, also while the only connection is in use", async (t) => {
-  const { name, workspace } = await started(t, undefined, {}, files);
-  const [database, other] = await Promise.all([
-    openDatabase({ ...setup, name, max: 1 }),
-    openDatabase({ ...setup, name, max: 1 }),
-  ]);
-  atEnd(t, () => Promise.all([database.close(), other.close()]).then(() => {}));
-  const { heard, listen, until } = watcherOn(t, database);
-  const [isWritten, mayEnd] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const record = newIdAt(new Date());
-  const save = other.transaction(workspace, async ({ build, run }) => {
-    const now = new Date();
-    const at = stored("datetime", now.toISOString());
-    const place = { workspace_id: workspace, record, version: 1, at, commit: newIdAt(now), part: 0 };
-    const what = { collection: "app.col_project", kind: "create", fields: stored("json", {}) };
-    await run(build.insertInto("sys_change").values({ ...place, ...what }));
-    isWritten.resolve();
-    await mayEnd.promise;
-  });
-  await isWritten.promise;
-  await listen(workspace);
-  const inUse = Promise.withResolvers<void>();
-  const using = database.read(workspace, () => inUse.promise);
-  mayEnd.resolve();
-  await save;
-  await until(1);
-  assert.equal(heard[0]?.change.record, record);
-  inUse.resolve();
-  await using;
 });

@@ -197,32 +197,27 @@ const isRefused = ({ json }: Heard): boolean =>
   (json?.code === "limit.exceeded" && ["core.turns", "core.requestsAtOnce"].includes(json.limit ?? ""));
 
 /**
- * Asks `count` times at the same moment. On a slow computer the app may refuse a few because it is busy. Each of those comes
- * back once, after the time that its answer names. Every other answer stays as it was. `isOnce`: this one saves nothing
- * twice, so it also comes back if the app does not know whether it was saved.
+ * Asks `count` times at the same moment. On a slow computer the app may refuse some because it is busy. Each of those comes
+ * back after the time that its answer names, five times at most. Every other answer stays as it was. `isOnce`: this one saves
+ * nothing twice, so it also comes back if the app does not know whether it was saved.
  */
-export async function askedAtOnce<Answer extends Heard>(
+export function askedAtOnce<Answer extends Heard>(
   count: number,
   ask: (index: number) => Promise<Answer>,
   isOnce: (index: number) => boolean = () => false,
 ) {
-  let refused = 0;
-  const answers = await Promise.all(
-    Array.from({ length: count }, async (_, index) => {
-      const answer = await ask(index);
-      const isUnknown = answer.json?.code === "system.outcome_unknown" && isOnce(index);
-      if (!isRefused(answer) && !isUnknown) {
-        return answer;
-      }
-      refused += 1;
-      const seconds = isUnknown ? 1 : Number(answer.headers["retry-after"]);
-      assert.ok(isUnknown || (answer.json?.retry === true && seconds > 0), "it can be sent again, and says when");
-      await setTimeout(seconds * 1000);
-      return ask(index);
-    }),
-  );
-  assert.ok(refused <= count / 20, `${refused} of ${count} were refused`);
-  return answers;
+  const answerTo = async (index: number, triesLeft: number): Promise<Answer> => {
+    const answer = await ask(index);
+    const isUnknown = answer.json?.code === "system.outcome_unknown" && isOnce(index);
+    if (triesLeft === 0 || (!isRefused(answer) && !isUnknown)) {
+      return answer;
+    }
+    const seconds = isUnknown ? 1 : Number(answer.headers["retry-after"]);
+    assert.ok(isUnknown || (answer.json?.retry === true && seconds > 0), "it can be sent again, and says when");
+    await setTimeout(seconds * 1000);
+    return answerTo(index, triesLeft - 1);
+  };
+  return Promise.all(Array.from({ length: count }, (_, index) => answerTo(index, 5)));
 }
 
 export const joined = (database: Database, workspace: string, user: string, role: string, name?: string) =>

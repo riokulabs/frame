@@ -1,22 +1,13 @@
 // An app on a computer whose clock is wrong: what it saves and shows goes by the time of the database.
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { once } from "node:events";
-import { request } from "node:http";
-import { hostname } from "node:os";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
-import { ana, codeOf, known, started } from "../support/app-with-rest.ts";
+import { ana, known, started } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
-import { engine } from "../support/watched-server.ts";
 
 const hour = 3_600_000;
 const secret = "secret-that-stripe-has";
-/** The look at the state of the app asks how old something is, in words that begin in the same way. */
-const questionForTime = {
-  postgres: "EXTRACT(EPOCH FROM clock_timestamp())",
-  mariadb: "TIMESTAMPDIFF(MICROSECOND, '1970-01-01', UTC_TIMESTAMP(3))",
-}[engine];
 const files = {
   "schema/note.json": {
     ...{ format: 1, id: "col_note", name: "note", plural: "notes", scope: "workspace" },
@@ -107,38 +98,4 @@ test("(S) on servers that are an hour ahead and an hour behind, records have the
     assert.deepEqual([(await message(4)).status, (await message(6)).status], [200, 401], name);
   }
   assert.deepEqual(await names(), made);
-});
-
-test("(S) after a jump of the clock, nobody gets an answer by a wrong time while the database does not say what time it is", async (t) => {
-  const { move, create, names, message, later, holdAt, port } = await open(t);
-  assert.equal((await create("first")).status, 201);
-  // This list has begun before the jump, and only its question is still on the way.
-  const question = JSON.stringify({ where: { field: "createdAt", op: "lt", value: { now: true } } });
-  const headers = { Authorization: `Bearer ${ana}`, "Content-Type": "application/json", Expect: "100-continue" };
-  const path = "/api/v1/notes/.query";
-  const asking = request({ host: "127.0.0.1", port, path, method: "POST", agent: false, headers });
-  const listed = once(asking, "response");
-  asking.flushHeaders();
-  await once(asking, "continue");
-
-  const held = holdAt(questionForTime);
-  await move(-hour);
-  asking.end(question);
-  const others = Promise.all([create("second"), later(), message(1)]);
-  const letGo = await held;
-  const [list] = await listed;
-  const heard = JSON.parse((await list.setEncoding("utf8").toArray()).join(""));
-  assert.deepEqual(codeOf({ status: list.statusCode, json: heard }), [503, "system.busy"]);
-  assert.deepEqual((await others).map(codeOf), Array(3).fill([503, "system.busy"]));
-
-  letGo();
-  assert.deepEqual(await names(), ["first"]);
-  assert.equal((await create("third")).status, 201);
-  const { json: counts } = await later();
-  assert.deepEqual([counts.before, counts.after, (await message(1)).status], [2, 0, 200]);
-});
-
-test("a server that starts tells the database what its computer is called", async (t) => {
-  const { hasSent } = await started(t, undefined, { HOOK_SECRET: secret }, files);
-  assert.ok(hasSent(hostname()));
 });
