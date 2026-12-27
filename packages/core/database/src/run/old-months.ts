@@ -5,7 +5,7 @@ import { type Database, type Engine, poolOf } from "../connect/connect.ts";
 import type { Table } from "../jobs/jobs.ts";
 import { splitTables } from "../tables/tables.ts";
 import { inTransaction, isConflict } from "../transaction/transaction.ts";
-import { emptyingMonth } from "./empty-month.ts";
+import { emptyingMonth, isTooSoon } from "./empty-month.ts";
 import { type HistoryMonth, oldMonths } from "./months-there.ts";
 import { beginNight, type OldRow, type OldRowSource, pagesOf, places } from "./old-rows.ts";
 
@@ -44,10 +44,19 @@ export async function emptyOldMonths(
   const waiting: HistoryMonth[] = [];
   const failures: unknown[] = [];
   for (const { table, keeps } of inOrder) {
-    const [oldest, ...later] = await night.run("read", (of) => filledIn(of, table, kept[keeps]));
-    waiting.push(...later);
-    if (oldest !== undefined) {
-      await emptyMonth(database, oldest, pausesMs, signal).catch((error: unknown) => failures.push(error));
+    const look = () => night.run("read", (of) => filledIn(of, table, kept[keeps]));
+    const [oldest, ...later] = await look();
+    try {
+      if (oldest !== undefined) {
+        await emptyMonth(database, oldest, pausesMs, signal);
+      }
+      waiting.push(...later);
+    } catch (error) {
+      if (isTooSoon(error, database.engine)) {
+        waiting.push(...(await look())); // Another server was here first, perhaps for the same month.
+      } else {
+        failures.push(error);
+      }
     }
     signal.throwIfAborted();
   }

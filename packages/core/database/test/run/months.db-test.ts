@@ -249,8 +249,14 @@ for (const engine of engines) {
       values: [old, recent, now].map(partOf),
       ids: [second, third, living],
     });
-    await night();
-    await night();
+    // The app starts again and again, on several servers. The next month goes a day later, and not before.
+    const afterFirst = await left();
+    await Promise.all([night(), night(), night()]);
+    assert.deepEqual(await left(), afterFirst);
+    for (let day = 0; day < 2; day += 1) {
+      await askServer(database, "UPDATE sys_emptied SET at = '2026-01-01 00:00:00'");
+      await Promise.all([night(), night(), night()]);
+    }
     assert.deepEqual((await night()).waiting, []);
     assert.deepEqual(await left(), {
       entries: [recent, now].map(partOf),
