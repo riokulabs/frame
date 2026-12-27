@@ -1,4 +1,4 @@
-// How large the long texts of an answer can be, if code asks for a list without a limit.
+// How large the long texts of an answer can be, and what of them leaves the database.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { DataAccess, FoundRecord } from "@unpublished/contracts";
@@ -32,12 +32,11 @@ const roles = {
   ],
 };
 const all = [member("all")];
-const mostBytes = 16_000_000;
 const tooLarge = (place: string) => ({
   ...{ code: "data.query_too_large", fields: [place] },
   message:
     `${place}: With this list, the answer would have more than 16000000 bytes in its fields of the type text. ` +
-    'Go through all of them with "each", let the database work it out with "sum" or "count", or give a "limit" for the first ones.',
+    'Leave these fields out with "select", ask for fewer records with a smaller "limit", or go through them in code with "each".',
 });
 const [red, blue] = [20_001, 20_002];
 
@@ -59,77 +58,131 @@ async function openDesk(t: TestContext) {
         return { ...always, id: idOf(next), status: "st_open", title: "a", team: "blue", body, ...columns };
       });
       // A server takes no message of any size.
-      for (let from = 0; from < rows.length; from += 50) {
-        await run(build.insertInto("ticket").values(rows.slice(from, from + 50)));
+      const atOnce = Math.min(50, Math.max(1, Math.floor(8_000_000 / (body.length + 1))));
+      for (let from = 0; from < rows.length; from += atOnce) {
+        await run(build.insertInto("ticket").values(rows.slice(from, from + atOnce)));
       }
     });
-  return { ...desk, add };
+  /** As another action that saves meanwhile. */
+  const change = (id: string, body: string) =>
+    desk.database.transaction(acme, ({ build, run, workspaceId }) =>
+      run(
+        build
+          .updateTable("ticket")
+          .set({ body, version: 2 })
+          .where("workspace_id", "=", workspaceId)
+          .where("id", "=", id),
+      ),
+    );
+  return { ...desk, add, change };
 }
-/** How many bytes of text each statement gave, and how many rows. */
+/** What the database gave in all statements together, and how many bytes of long texts are in it. */
 function sentBy() {
-  const sent: { readonly rows: number; readonly bytes: number }[] = [];
+  const sent = { bytes: 0, values: new Set<unknown>() };
   const watched = (session: Session) =>
     sendingBy(session, (async (query, shape) => {
       const found = await session.rows(query, shape);
-      const texts = found.flatMap((row) => Object.values(row)).filter((value) => typeof value === "string");
-      const long = texts.filter((value) => value.length > 100);
-      sent.push({ rows: found.length, bytes: long.reduce((sum, value) => sum + Buffer.byteLength(value), 0) });
+      const values = found.flatMap((row) => Object.values(row));
+      sent.values = sent.values.union(new Set(values));
+      const texts = values.filter((value) => typeof value === "string");
+      sent.bytes += texts.reduce((sum, value) => sum + (value.length > 100 ? Buffer.byteLength(value) : 0), 0);
       return found;
     }) as Session["rows"]);
   return { sent, watched };
 }
+const bodies = { select: ["body"] } as const;
 
-test(`${engine}: (S) long texts of 16,000,000 bytes come, over two lists, and one more is refused before it is sent`, async (t) => {
+test(`${engine}: (S) S-050 no list makes the database send more texts than its limit, and none that is hidden`, async (t) => {
   const { asCode, add } = await openDesk(t);
-  // Letters of two bytes. Counted as letters, they would be half as much.
-  await add(250, "ä".repeat(20_000), { customer_id: idOf(red) });
-  await add(249, "ä".repeat(12_000), { payer_id: idOf(red) });
-  await add(1, "ä".repeat(11_999), { payer_id: idOf(red) });
-  const texts = { select: ["body"] } as const;
-  const ask = (data: DataAccess) =>
-    data("customer").get(idOf(red), { select: [], include: { "ticket.customer": texts, "ticket.payer": texts } });
-  await add(1, "aa", { payer_id: idOf(red) });
-  const whole = sentBy();
-  const found = (await asCode(all, ask, whole.watched)) as FoundRecord;
-  const bodies = ["ticket.customer", "ticket.payer"].flatMap((name) =>
-    (found[name] as { readonly records: readonly FoundRecord[] }).records.map(({ body }) => String(body)),
-  );
-  assert.equal(
-    bodies.reduce((sum, body) => sum + Buffer.byteLength(body), 0),
-    mostBytes,
-  );
+  await add(100, "a".repeat(1_000_000));
+  for (const question of [bodies, { ...bodies, limit: 200 }]) {
+    const { sent, watched } = sentBy();
+    await assert.rejects(
+      asCode(all, (data) => data("ticket").find(question), watched),
+      tooLarge("ticket"),
+    );
+    assert.ok(sent.bytes <= 1_000_000, `${sent.bytes} bytes for ${JSON.stringify(question)}`);
+  }
+  await add(1500, "b".repeat(100_000));
+  await add(1, "short");
+  await add(1, "c".repeat(1000), { team: "red" });
+  const { sent, watched } = sentBy();
+  const { records } = await asCode([member("some")], (data) => data("ticket").find(bodies), watched);
   assert.deepEqual(
-    whole.sent.map(({ rows }) => rows),
-    [1, 201, 250, 250, 201, 251, 251],
+    [records.length, records.filter(({ restricted }) => restricted?.includes("body")).length],
+    [1602, 1601],
   );
-  await add(1, "a", { payer_id: idOf(red) });
-  const refused = sentBy();
-  await assert.rejects(asCode(all, ask, refused.watched), tooLarge('include["ticket.payer"]'));
-  // Of the second list, only the first 201 texts were sent.
-  assert.deepEqual(refused.sent.slice(-2), [
-    { rows: 201, bytes: 201 * 24_000 },
-    { rows: 252, bytes: 0 },
-  ]);
+  assert.equal(sent.bytes, 1000);
+  assert.deepEqual([sent.values.has("short"), sent.values.has(5), sent.values.has(100_000)], [false, false, false]);
 });
 
-test(`${engine}: a short list is refused too, and a text counts with each record that brings it along`, async (t) => {
-  const { asCode, add, saveIn } = await openDesk(t);
-  await add(4, "a".repeat(4_000_000), { customer_id: idOf(blue) });
+test(`${engine}: S-050 in a list of short and long texts, each record has its own, also if somebody changes one meanwhile`, async (t) => {
+  const { asCode, add, change } = await openDesk(t);
+  const textOf = (number: number) => `${number} "ä"\n`.repeat(number % 3 === 0 ? 3000 : number % 3);
+  for (let number = 1; number <= 40; number += 1) {
+    await add(1, textOf(number), { customer_id: idOf(red) });
+  }
+  const own = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [idOf(index + 1), textOf(index + 1)]));
+  const include = { "ticket.customer": { ...bodies, sort: ["-id"] } } as const;
+  const both = async (data: DataAccess) => [
+    (await data("ticket").find({ ...bodies, limit: 200 })).records,
+    ((await data("customer").get(idOf(red), { select: [], include })) as FoundRecord)["ticket.customer"],
+  ];
+  const [page, brought] = await asCode(all, both);
+  const textsIn = (records: readonly FoundRecord[]) => Object.fromEntries(records.map(({ id, body }) => [id, body]));
+  assert.deepEqual(textsIn(page as readonly FoundRecord[]), own);
+  assert.deepEqual(textsIn((brought as { readonly records: readonly FoundRecord[] }).records), own);
+
+  // Between the statement with the sizes and the one with the long texts, another action saves a new text.
+  const sized = Promise.withResolvers<void>();
+  const changed = sized.promise.then(() => change(idOf(3), "new".repeat(5000)));
+  let tries = 0;
+  const { records } = await asCode(
+    all,
+    (data) => {
+      tries += 1;
+      return data("ticket").find({ ...bodies, limit: 200 });
+    },
+    (session) =>
+      sendingBy(session, (async (query, shape) => {
+        const found = await session.rows(query, shape);
+        sized.resolve();
+        await changed;
+        return found;
+      }) as Session["rows"]),
+  );
+  assert.equal(tries, 2);
+  assert.deepEqual(textsIn(records), { ...own, [idOf(3)]: "new".repeat(5000) });
+});
+
+test(`${engine}: S-050 a record with more text than the limit can be read by itself, and "each" goes past it`, async (t) => {
+  const { asCode, add } = await openDesk(t);
+  await add(3, "a");
+  // In JSON, each quote takes two bytes. MariaDB takes no statement of more than 16 MB.
+  await add(1, '"'.repeat(9_000_000));
+  await add(3, "c");
   await asCode(all, async (data) => {
-    assert.equal((await data("ticket").find({ select: ["body"] })).records.length, 4);
+    assert.equal(String((await data("ticket").get(idOf(4), { ...bodies, include: {} })).body).length, 9_000_000);
+    const seen: string[] = [];
+    for await (const { id, body } of data("ticket").each(bodies)) {
+      seen.push(`${Number(id.slice(-12))} ${String(body).length}`);
+    }
+    assert.deepEqual(seen, ["1 1", "2 1", "3 1", "4 9000000", "5 1", "6 1", "7 1"]);
+  });
+});
+
+test(`${engine}: a text counts as in JSON, and with each record that brings it along`, async (t) => {
+  const { asCode, add, saveIn } = await openDesk(t);
+  // The first one is free. In JSON, each quote takes two bytes.
+  await add(3, '"'.repeat(4_000_000));
+  await asCode(all, async (data) => {
+    assert.equal((await data("ticket").find(bodies)).records.length, 3);
   });
   await add(1, "a");
-  await asCode(all, async (data) => {
-    await assert.rejects(data("ticket").find({ select: ["body"] }), tooLarge("ticket"));
-    // What nobody asks for does not count, and neither does a page.
-    assert.equal((await data("ticket").find({ select: ["title"] })).records.length, 5);
-    assert.equal((await data("ticket").find({ select: ["body"], limit: 200 })).records.length, 5);
-    let seen = 0;
-    for await (const { body } of data("ticket").each({ select: ["body"] })) {
-      seen += String(body).length;
-    }
-    assert.equal(seen, 16_000_001);
-  });
+  await assert.rejects(
+    asCode(all, (data) => data("ticket").find(bodies)),
+    tooLarge("ticket"),
+  );
   await saveIn(acme, [[20_003, { name: "Long", story: "a".repeat(1_000_000) }]], "customer");
   const include = { customer: { select: ["story"] } } as const;
   const theirs = { select: ["title"], where: { customer: idOf(20_003) }, include } as const;
@@ -138,20 +191,8 @@ test(`${engine}: a short list is refused too, and a text counts with each record
     assert.equal((await data("ticket").find(theirs)).records.length, 16);
   });
   await add(1, "", { customer_id: idOf(20_003) });
-  await asCode(all, async (data) => {
-    await assert.rejects(data("ticket").find(theirs), tooLarge("include.customer"));
-  });
-});
-
-test(`${engine}: (S) a text that somebody may not read does not count, so no error tells how long it is`, async (t) => {
-  const { asCode, add } = await openDesk(t);
-  await add(210, "a".repeat(80_000));
-  await add(1, "b".repeat(1000), { team: "red" });
-  const ask = (data: DataAccess) => data("ticket").find({ select: ["body"] });
-  const { records } = await asCode([member("some")], ask);
-  assert.deepEqual(
-    [records.length, records.filter(({ restricted }) => restricted?.includes("body")).length],
-    [211, 210],
+  await assert.rejects(
+    asCode(all, (data) => data("ticket").find(theirs)),
+    tooLarge("include.customer"),
   );
-  await assert.rejects(asCode(all, ask), tooLarge("ticket"));
 });
