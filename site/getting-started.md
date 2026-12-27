@@ -141,7 +141,7 @@ export const accountant = defineRole("accountant", {
 });
 ```
 
-One role is built in: `owner` gives and takes the roles of others. It opens no record, so whoever is only `owner` sees no invoice. The name is taken, so give the boss of a company another role, such as `manager`.
+One role is built in: `core.owner` gives and takes the roles of others. It opens no record, so whoever has only this one sees no invoice. For the boss of a company, make a role of your own beside it. It may be called `owner`.
 
 ## A route that reads data
 

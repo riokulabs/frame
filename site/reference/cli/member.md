@@ -14,7 +14,7 @@ With --address, it lets in the person who signed up with it. If they are a membe
 
 | Option                | Needed | What it does                                                                    |
 | --------------------- | ------ | ------------------------------------------------------------------------------- |
-| `--roles <value>`     | yes    | The names of its roles, with a comma between two, such as owner,agent           |
+| `--roles <value>`     | yes    | The names of its roles, with a comma between two, such as core.owner,agent      |
 | `--address <value>`   | no     | The address with which this person has signed up                                |
 | `--name <value>`      | no     | How the member is called                                                        |
 | `--workspace <value>` | no     | The name or the ID of the workspace. It may be left out if the app has only one |
@@ -26,7 +26,7 @@ With --address, it lets in the person who signed up with it. If they are a membe
 npx fw-dev member add --address=ana@example.com --roles=accountant
 ```
 
-The role `owner` is built in. It gives and takes the roles of others, and opens no record.
+The role `core.owner` is built in. It gives and takes the roles of others, and opens no record.
 
 ## Related
 

@@ -101,7 +101,7 @@ const changed = (is: boolean) => ({ ok: true, output: { changed: is }, hidden: f
 
 test("(S) S-042.1: a role that was given counts at once, and one that was taken no more, also over another connection", async (t) => {
   const { addMember, ask, second, reports, entries } = await opened(t);
-  const ana = await addMember(acme, { roles: ["owner"] });
+  const ana = await addMember(acme, { roles: ["core.owner"] });
   const ben = await addMember(acme, { roles: [] });
   const create = async (on?: typeof second) => {
     const answer = await ask(ben, "team.create", { name: "Day" }, on);
@@ -120,7 +120,7 @@ test("(S) S-042.1: a role that was given counts at once, and one that was taken 
 test("(S) RFC 38 rules 2 and 15: what whoever asks does not have, a role that nobody has, and a member who is not there", async (t) => {
   const { addMember, ask, reports, entries } = await opened(t);
   const [owner, lead, ben, blind] = [
-    await addMember(acme, { roles: ["owner"] }),
+    await addMember(acme, { roles: ["core.owner"] }),
     await addMember(acme, { roles: ["lead"] }),
     await addMember(acme, { roles: [] }),
     await addMember(acme, { roles: ["blind"] }),
@@ -146,7 +146,7 @@ test("(S) RFC 38 rules 2 and 15: what whoever asks does not have, a role that no
     const answer = await give(owner, ben, role);
     assert.equal("code" in answer && answer.code, "input.invalid", role);
   }
-  const last = await ask(owner, "core.role.take", { member: owner, role: "owner" });
+  const last = await ask(owner, "core.role.take", { member: owner, role: "core.owner" });
   assert.equal("code" in last && last.code, "access.last_owner");
   assert.deepEqual([await entries(), reports], [[0, 0], []]);
   assert.deepEqual(await give(lead, ben, "reader"), changed(true));

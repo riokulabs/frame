@@ -1,5 +1,7 @@
 // Giving a role and taking it away (RFC 38 rules 4, 14 to 17 and 22).
+
 import type { Access, Asker, MissingGrant } from "@unpublished/access";
+import { ownerRole } from "@unpublished/contracts";
 import { raiseAccess, type Session, stored } from "@unpublished/database";
 import { changeMember, lockMember, ofCore, type Save } from "../save/save.ts";
 
@@ -30,8 +32,6 @@ interface Found {
 }
 type Refusal = Extract<RoleChangeAnswer, { readonly ok: false }>;
 
-const owner = "owner";
-
 /** After `part` and before `end` of the save. A no has changed nothing yet, but the caller has to undo the transaction. */
 export const changeRoleWith =
   (missingFor: MissingFor): ChangeRole =>
@@ -56,7 +56,12 @@ export const changeRoleWith =
       if (refusal !== undefined) {
         return refusal;
       }
-      if (kind === "take" && role === owner && target.roles.includes(owner) && (await isLastOwner(session, member))) {
+      if (
+        kind === "take" &&
+        role === ownerRole &&
+        target.roles.includes(ownerRole) &&
+        (await isLastOwner(session, member))
+      ) {
         return { ok: false, code: "access.last_owner" };
       }
       if (target.roles.includes(role) === (kind === "give")) {
@@ -99,7 +104,7 @@ function refusedBy(
   giver: Found,
   target: Found,
 ): Refusal | undefined {
-  const isOwner = giver.isActive && giver.roles.includes(owner);
+  const isOwner = giver.isActive && giver.roles.includes(ownerRole);
   if (isOwner) {
     return undefined;
   }
@@ -145,7 +150,7 @@ async function isLastOwner({ build, workspaceId, rows }: Session, member: string
     .select("m.id as id")
     .where("m.workspace_id", "=", workspaceId)
     .where("m.state", "=", "active")
-    .where("r.role", "=", owner)
+    .where("r.role", "=", ownerRole)
     .orderBy("m.id")
     .limit(2);
   const owners = await rows(query, { id: "id" });

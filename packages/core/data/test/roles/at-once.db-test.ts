@@ -17,14 +17,14 @@ async function oneAfterTheOther({ act, other }: Awaited<ReturnType<typeof desk>>
 }
 
 test(`${engine}: (S) RFC 38 rules 4 and 16: of two owners who give up the role at once, one stays`, async (t) => {
-  const app = await desk(t, [ana, ["owner"]], [ben, ["owner"]]);
-  const outcome = await oneAfterTheOther(app, [ana, "take", "owner", ana], [ben, "take", "owner", ben]);
+  const app = await desk(t, [ana, ["core.owner"]], [ben, ["core.owner"]]);
+  const outcome = await oneAfterTheOther(app, [ana, "take", "core.owner", ana], [ben, "take", "core.owner", ben]);
   assert.deepEqual(outcome, [done, no("access.last_owner")]);
-  assert.deepEqual([await app.rolesOf(ana), await app.rolesOf(ben)], [[], ["owner"]]);
+  assert.deepEqual([await app.rolesOf(ana), await app.rolesOf(ben)], [[], ["core.owner"]]);
 });
 
 test(`${engine}: (S) RFC 38 rule 15: whoever loses their role while they wait for the lock gives nothing`, async (t) => {
-  const app = await desk(t, [ana, ["owner"]], [ben, ["writer"]], [kim, []]);
+  const app = await desk(t, [ana, ["core.owner"]], [ben, ["writer"]], [kim, []]);
   const outcome = await oneAfterTheOther(app, [ana, "take", "writer", ben], [ben, "give", "reader", kim]);
   assert.deepEqual(outcome, [
     done,

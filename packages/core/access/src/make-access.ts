@@ -1,6 +1,6 @@
 // Checks the access rules of an app, all of them in one run (RFC 22 rules 1 to 3, 23 and 26).
 import type { Plain } from "@unpublished/conditions";
-import { type CatalogAction, type Ref, safeText, safeValue } from "@unpublished/contracts";
+import { type CatalogAction, ownerRole, type Ref, safeText, safeValue } from "@unpublished/contracts";
 import type { Model } from "@unpublished/schema";
 import { type Everywhere, everywhereIn } from "./everywhere.ts";
 import type { ReadAttribute } from "./expand.ts";
@@ -72,7 +72,7 @@ const kinds: Readonly<Record<string, readonly string[]>> = {
 const names = {
   role: {
     pattern: /^[a-z][a-z0-9-]{0,39}$/u,
-    reserved: ["owner", "public"],
+    reserved: ["public"],
     fix: "start with a small letter. Then come small letters, digits and hyphens, 40 characters at most.",
   },
   attribute: {
@@ -138,8 +138,8 @@ export function makeAccess(options: AccessOptions): AccessRead {
     problems.push({ code: "access.invalid_rule", message: text, where, fix: isOfPlugin ? toAuthor(fix) : fix });
   });
   // Both roles come after the check of the actions. None may run as an owner: otherwise code could hand out roles.
-  const ofOwner = reporting(problems, "owner", { file: "owner", holdsSecret });
-  roles.set("owner", grantsOfOwner({ model, catalog, attributes: undefined, report: ofOwner }));
+  const ofOwner = reporting(problems, ownerRole, { file: ownerRole, holdsSecret });
+  roles.set(ownerRole, grantsOfOwner({ model, catalog, attributes: undefined, report: ofOwner }));
   if (testRole === true) {
     const report = reporting(problems, testRoleName, { file: testRoleName, holdsSecret });
     roles.set(testRoleName, everyGrant({ model, catalog, attributes: undefined, report }));

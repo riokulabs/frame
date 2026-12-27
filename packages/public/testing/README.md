@@ -40,7 +40,7 @@ test("a new ticket is open", async () => {
 - Two runs of the same test get the same IDs. What your own code takes from the computer, such as `Date.now()`, stays different.
 - `system` may do everything that a role can allow. A restriction stops it too.
 - `member({ roles: ["agent"] })` makes a member with these roles of the app and gives a client that asks as this one. `name` is
-  optional, and `owner` works in every app. Any other role gives `test.unknown_role`, and then there is no member.
+  optional, and `core.owner` works in every app. Any other role gives `test.unknown_role`, and then there is no member.
 - `run` gives the output, or throws an `ActionError` with the code. `tryRun` gives the answer, and does not throw for a refusal.
 - `get("ticket", id)` gives a record as this member may read it, and `find({ from: "ticket", sort: ["title"] })` a page of them. The
   answers are those of the REST API. A record that they may not see gives `data.not_found`, like one that is not there.
