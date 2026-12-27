@@ -153,17 +153,22 @@ export const windowEvents = {
   "security.allowed": { level: "info", values: { setting: ["core.signUp"] } },
   /** Whoever has `link` gets in. */
   "window.link": { level: "info", values: { link: "text" } },
-  /** One request. `request` of the entry is its number, and `caller` who asked. Nothing in it was typed by anybody. */
+  /**
+   * One request. `brokenOff`: the connection was closed before the whole answer was sent, or the app gave none in time.
+   * `unreadable` has only its status. `request` of the entry is its number, and `caller` who asked. Nothing in it was
+   * typed by anybody.
+   */
   "request.ended": {
     level: "info",
     values: {
-      kind: ["route", "action", "record", "list", "plugin", "framework", "no_address"],
+      kind: ["route", "action", "record", "list", "plugin", "framework", "no_address", "unreadable"],
       ...{
         name: "text",
         method: "text",
         status: "integer",
         code: "text",
         milliseconds: "integer",
+        brokenOff: "boolean",
         stranger: "boolean",
       },
     },

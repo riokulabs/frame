@@ -331,6 +331,7 @@ function reporterFor({ report }: OpenOptions): ServerReporter {
     ...{
       refused() {},
       endedRequest() {},
+      unreadable() {},
       requestsBrokenOff() {},
       runsOn() {},
       mail() {},
