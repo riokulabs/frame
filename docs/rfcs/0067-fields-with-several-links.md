@@ -10,7 +10,7 @@ Decisions added or changed: none
 
 ## Summary
 
-A relation with `"many": true` points to any number of records. This says where its links are stored, how they are saved and read, what an answer shows of hidden ones, and what becomes of them when a record is deleted. Conditions on such a field follow later, with an addition to [RFC 21](./0021-conditions.md).
+A relation with `"many": true` points to any number of records. This says where its links are stored, how they are saved and read, what an answer shows of hidden ones, and what becomes of them when a record is deleted. And what a condition on such a field means ([RFC 21](./0021-conditions.md)).
 
 ## Example
 
@@ -37,6 +37,22 @@ await data.service.update(id, { devices: [c] }); // The whole list. Links to hid
 
 const page = await data.service.find({ include: { devices: { select: ["name"], limit: 5 } } });
 page.records[0].devices; // { records: [{ id, version, name }, …], more: false }
+```
+
+Which services are down, and who may read one:
+
+```ts
+await data.service.find({ where: { devices: some({ status: "down" }) } }); // Of the devices that the caller may see.
+
+// Every device is in my team. A service without any device is not open to them.
+allow("service.read", {
+  where: ({ record, principal }) => record.devices.every((one) => one.team.in(principal.teams)),
+});
+// The same, and one without any device as well.
+allow("service.read", {
+  where: ({ record, principal }) =>
+    record.devices.isEmpty().or(record.devices.every((one) => one.team.in(principal.teams))),
+});
 ```
 
 The same with TypeORM, as it is often used with NestJS:
@@ -107,9 +123,25 @@ There, each query has to name the company, and nothing keeps a link from leading
 
 ### Conditions
 
-36. Until they have their rules, a condition on such a field stays refused, in a question and in a role (RFC 21).
+36. A condition uses such a field as a relation, with `some`, `every` or `none`: `{ "relation": "devices", "some": { … } }`. Rules 48 to 60 say what that means.
 37. With them, the short form gets `includes(id)`: `find({ where: { devices: includes(device) } })`. It means `{ "relation": "devices", "some": { "field": "id", "op": "eq", "value": device } }`. So a hidden device finds nothing, as one that is not linked.
-38. In the short form, any other value or comparison for such a field throws a `TypeError` that names `includes`.
+38. In the short form, such a field also takes `some(values)` and `none(values)`, and both without an argument (RFC 71 rules 10 to 14). Any other value or comparison throws a `TypeError` that names these three.
+
+Also, with the next free numbers:
+
+48. Each link is one related record. What RFC 21 says of a relation from the other side holds for it: its rules 13, 14, 16, 23 and 24.
+49. In a role, every link counts, also one to a hidden target. Without a link, `some`, `every` and `none` are unknown. So none of them fits, and no `not` of them either.
+50. In a question, only the links count whose target each bearer may read, as if the others were not there. Without one, `some` does not fit, and `every` and `none` do.
+51. `{ "field": "devices", "op": "isEmpty" }` fits if no link counts. In a role that is a record without any link, and it is always true or false. In a question it is one without a link to a target that each bearer may read. Whether there are others is said by `moreHidden`.
+52. No other comparison is there for such a field. `eq` and `in` give a fault that names `some` with the field `id`.
+53. From the other side, `services` at a device (RFC 71 rule 17) stands for all services with a link to it. In a question, `devices` has to be readable on every service that each bearer may read, as for a relation to one (RFC 27 rule 13). Otherwise it is `access.field_not_readable`, whether anything is linked or not.
+54. Such a relation counts as one towards the limits of RFC 21 rule 8 and RFC 22 rule 39, from either side.
+55. In a role it is written `record.devices.some((one) => …)`, and so with `every` and `none`, and `record.devices.isEmpty()` and `isSet()`. It can stand behind relations to one record: `record.customer.devices`. Any other word there, `isReadable()` too, and `related(record, "devices")` give `access.invalid_rule`, which names the right form. A field of a target that is itself called `some`, `every` or `none` is read with `field(…)`.
+56. Where a rule is tested on the record before, the links count that it has once it is locked. On the record after, the whole change counts at once: what `remove` names is gone, what `add` names is there, and a whole list stands in place of the links that it replaces, beside the hidden ones that stay. So the last device can go in the same change that brings another one. If a link leads to the record itself, that record is looked at with the values that it has after the change.
+57. If two change the same record at the same moment, the second one is tested on the links that the first has left. What others change at a target meanwhile does not count, as for a relation to one.
+58. If a link goes because its target is deleted, the rules for the record that stays are not tested. RFC 25 rule 13 holds in place of that: a condition uses the field, so whoever deletes needs the right to read every such record and to change the field on each.
+59. For a record in the trash, its list there counts (rule 40). What is asked about a target that is gone is unknown (RFC 25 rule 22). So `every` and `none` do not fit if one is gone, and `some` fits if one that is there does. `isEmpty` looks at the list alone.
+60. In SQL, the table of the links and the target stand together in one `exists`, each tied to the workspace (RFC 21 rules 27 and 28). So no record comes twice. If nothing is asked about the target and all of them count, the table of the links is enough.
 
 ### Deleting and restoring
 
@@ -151,7 +183,10 @@ readonly added?: readonly string[];
 readonly removed?: readonly string[];
 readonly unavailable?: true;
 
-export const includes: (id: string) => Comparison<readonly string[]>; // with rule 37
+export const includes: (id: string) => Comparison<readonly string[]>; // rule 37
+
+// conditions: `Way` gets this for the field itself. From the other side it stays `{ from }`, and the model says that the field has several links.
+{ readonly links: Ref }
 ```
 
 ## Errors
@@ -170,6 +205,9 @@ export const includes: (id: string) => Comparison<readonly string[]>; // with ru
 ## Security and tenancy
 
 - **The limit of 1,000 tells something.** Whoever may read the field and adds links until rule 17 stops them can work out how many are hidden, and never which. For that they need the right to change the field and enough records of their own to link, and the history names them. S-054 takes this into account. The alternative, a limit only for the links that one may see, has no end for the record as a whole.
+- **A role counts what a question leaves out (rules 49 and 50).** If a question counted hidden devices, it would tell of them. If a role left them out, "every device is in my team" would open a service with a device of somebody else.
+- **`every` without a link opens nothing** in a role. In most languages it is true there, so the page on roles has to say it, and shows `isEmpty` for those who want it open.
+- **A refused change tells something:** if a rule about all devices refuses a change that is right for the visible ones, there is a hidden one that is not. `moreHidden` says already that there is one. A restriction on a relation to one tells as much.
 - **Two at the same time:** both lock the record (RFC 24 rule 1), so both links are there afterwards.
 - **A target that is deleted meanwhile:** the foreign key refuses the link, and the answer is `data.not_found` (RFC 24 rule 48). If the link came first, the deletion begins again and finds it (RFC 25 rule 4).
 - **A repeat** adds nothing: rule 11.
@@ -186,6 +224,10 @@ export const includes: (id: string) => Comparison<readonly string[]>; // with ru
 | The mark inside the list, or an object for it | Each reader would have to take it out before using the list                                                                                                                            |
 | `ON DELETE CASCADE` for the links of a record | A release that does not know the table would delete links without a word, and the trash would lack them                                                                                |
 | Comparing the list to see if it was replaced  | `sys_trash_link` knows only that a link went. Whether somebody wanted the list as it is now can be known only from what they sent. A list that changes nothing is not noticed: rule 11 |
+| `every` is true without a link in a role      | As in most languages. But a new service without a device would be open to everybody                                                                                                    |
+| Hidden devices count in a question too        | "Every device is up" would say of a hidden one that it is down                                                                                                                         |
+| `every(values)` in the short form             | `none(…)` with `not` inside says it, and `every` is the name of a job with fixed times (RFC 62)                                                                                        |
+| `empty()` in the short form                   | `none()` says it already, from the other side as well                                                                                                                                  |
 
 ## How to test it
 
@@ -198,4 +240,6 @@ export const includes: (id: string) => Comparison<readonly string[]>; // with ru
 | 22 to 26        | A new record, `add` and `remove` together, a list, a list and an `add` in one action. One hidden and two hidden: the same entry. A target that is gone, and one whose reading is off. Entries with 1,000 links each                                                                                                                  |
 | 27 to 35        | `select` with and without the field, and a hidden link. None, one and two hidden links: the same answer but for the visible ones. A hidden field. `include` with one more than `limit`. The name read in code without `include`. `select`, `sort`, `groupBy` and each total. The way from the device                                 |
 | 36 to 38        | A linked, an unlinked, a hidden and an unknown device give the same kind of answer. A plain ID, `oneOf` and `empty` throw                                                                                                                                                                                                            |
+| 48 to 54, 60    | The generated test of RFC 21, with links to several records from both sides, hidden ones and none at all: read directly, in memory and on both databases, for both kinds. By hand: the plan with a million links                                                                                                                     |
+| 55 to 59        | "Every device is in my team": the last one is removed, one of another team is added, a new service without any, and one replaced in a single change. A record with a link to itself, whose own value changes. Two people each remove one of the last two. A deleted service with a device that is gone                               |
 | 39 to 47        | Both ends deleted, in either order, and restored in either order. Both in one deletion. A record that points to itself. A list, and an `add`, between deleting and restoring. The 1,001st link. The same with values removed for good between. 25,000 links that go in one deletion, and one more                                    |

@@ -56,7 +56,7 @@ There, whoever forgets `orgId` shows the repairs of other companies, and a role 
 7. `not` in the short form is the `not` of RFC 21 rules 14 to 17 and 34. So `not("red")` fits a record whose field is empty. What is unknown stays unknown, and does not fit: an amount in another currency, and what is asked about a hidden record.
 8. In the short form, a key can be a path over one or two relations to one record: `"bicycle.customer"`. Each counts for the limit of RFC 21 rule 8, also inside of `some`.
 9. A path is empty if its field is empty or there is no record on the way. Then `empty()` and `not("red")` fit. If the caller may not read a record on the way, nothing fits: neither `not("red")` nor `empty()`.
-10. `some(values)` stands at a relation from the other side, and fits if one of these records has the values. `none(values)` fits if none has. The values are the short form for that collection. A field with several links keeps `includes` (RFC 67 rule 37), which `not` can turn around.
+10. `some(values)` stands at a relation from the other side, and fits if one of these records has the values. `none(values)` fits if none has. The values are the short form for that collection. Both stand at a field with several links too, beside `includes` (RFC 67 rules 37 and 38), and `not` can turn each of them around.
 11. Only these functions make such a condition. A plain object behind a relation throws a `TypeError`, because it can come out of JSON (RFC 61).
 12. A path and `some` or `none` need the same rights as their long form (RFC 27 rule 13), and with `certain`, they are refused in the same way (RFC 27 rule 49).
 13. `some()` without an argument means that there is one, and `none()` that there is not. This holds only if the argument is not there at all.
