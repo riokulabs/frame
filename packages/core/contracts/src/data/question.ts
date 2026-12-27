@@ -11,6 +11,7 @@ export interface Question {
   readonly after?: string;
   readonly offset?: number;
   readonly count?: "capped" | "exact";
+  /** Also what others saved in the last 5 seconds. */
   readonly strong?: boolean;
 }
 export interface Page {

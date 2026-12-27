@@ -1,7 +1,7 @@
 // The server of an app: listens, checks each request, and hands on what passed (RFC 36 rules 1 to 6, 12 and 36).
 import type { Server } from "node:http";
 import type { Socket } from "node:net";
-import { type AccountMail, type Accounts, makeSigningIn } from "../accounts/accounts.ts";
+import { type AccountMail, type Accounts, makeSigningIn, type SeenMember } from "../accounts/accounts.ts";
 import {
   ConnectionExchange,
   type Exchange,
@@ -98,7 +98,12 @@ export interface ServerOptions<Asker>
   readonly isTaken?: (method: string, path: readonly string[]) => boolean;
   readonly whoAsks: WhoAsks<Asker>;
   /** Counts in development alone (RFC 45 rule 1). Without it, nobody can sign in with a password. */
-  readonly signingIn?: { readonly accounts: Accounts; readonly sendMail: (mail: AccountMail) => Promise<void> };
+  readonly signingIn?: {
+    readonly accounts: Accounts;
+    readonly sendMail: (mail: AccountMail) => Promise<void>;
+    /** What a member may see of themselves. Nothing if this user is no active member of an active workspace. */
+    readonly seenMember: (user: string, workspaceId: string) => Promise<SeenMember | undefined>;
+  };
   readonly report: (entry: HttpReport) => void;
   /** Why the request that runs now got no connection to the database. */
   readonly whyRefused?: WhyRefused;
@@ -200,13 +205,15 @@ function entranceOf<Asker>(
           ...{ ...options.signingIn, mode: "development", port: core.port },
           ...{ signUp: core.signUp ?? false, body, report, whyRefused: options.whyRefused },
           senderOf,
+          meantMember: makeMeantWorkspace({ ...options, ...core, memberOf: options.signingIn.seenMember }),
+          namesIn: (request) => namesIn(request, core),
         })
       : undefined;
   const signInCookies = [...options.signInCookies, ...(signingIn ? [signingIn.cookie] : [])];
   const check = makeFirstChecks({
     ...options,
     signInCookies,
-    ...(signingIn && { signInAddresses: signingIn.addresses, whoAsks: signingIn.whoAsks(options.whoAsks) }),
+    ...(signingIn && { signIn: signingIn.addresses, whoAsks: signingIn.whoAsks(options.whoAsks) }),
     workspaces: core.workspaces,
     sites: sitesOf({
       ...core,
@@ -314,7 +321,7 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
     edges: options.edges,
     workspaces: core.workspaces,
     hasLink: link !== undefined,
-    signInAddresses: signingIn?.addresses ?? [],
+    signIn: signingIn?.addresses,
     findRoute: options.findRoute,
     isTaken: options.isTaken,
   };

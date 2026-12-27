@@ -1,6 +1,6 @@
 // Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2, 4 and 9).
 import type { Asker } from "@unpublished/access";
-import type { LoadedApp } from "@unpublished/contracts";
+import type { LoadedApp, Telemetry } from "@unpublished/contracts";
 import { knownCallers } from "@unpublished/control-plane";
 import { isInForm, readSecret } from "@unpublished/data";
 import { changesSince, refusedOfNow, SpentTime, strangers } from "@unpublished/database";
@@ -30,6 +30,7 @@ import {
   outsideRequests,
   requestNumber,
 } from "./request-context.ts";
+import { labelsOfRequest } from "./request-numbers.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
@@ -148,6 +149,8 @@ export interface ServeOptions {
   readonly inDevelopment?: boolean;
   readonly link?: ServerOptions<unknown>["link"];
   readonly onClosed?: ServerOptions<unknown>["onClosed"];
+  /** Who sends what the app measures. Absent: nobody has set an address for it. */
+  readonly telemetry?: Telemetry;
   /** Who hears of jobs. Absent: the app runs none. */
   readonly jobs?: JobReporter;
 }
@@ -162,6 +165,7 @@ export function serve(
     newIds,
     countedAt,
     jobsNow,
+    telemetry,
     link,
     onClosed,
     jobs,
@@ -201,16 +205,20 @@ export function serve(
       reporter.endedRequest({ ...rest, ...(code !== undefined && { code }), request: of.number, caller, milliseconds });
     }
   };
+  const scheme = app.core.get<string | undefined>("publicUrl")?.startsWith("https:") ? "https" : "http";
   const slow = new SlowRequests(app.core.get<number>("slowMs"), reporter);
   /** It ends with the beginning of the answer. After that, the time is that of whoever reads. */
   const timeOf = (request: RequestOfServer): SpentTime => {
     const time = new SpentTime();
     const about = aboutRequest();
+    let took = 0;
     let hasEnded = false;
     const end = () => {
       if (!hasEnded) {
         hasEnded = true;
-        slow.ended(time.end(), () => {
+        const spent = time.end();
+        took = time.tookMs;
+        slow.ended(spent, () => {
           const { route = "none", ...whose } = about();
           return { ...whose, route };
         });
@@ -219,7 +227,13 @@ export function serve(
     request.onBody(() => time.pause());
     request.onAnswer(end);
     request.onLeft(end);
-    void request.closed.then(end);
+    void request.closed.then(() => {
+      end();
+      const ended = telemetry && request.ended();
+      if (ended !== undefined) {
+        telemetry?.number("http.server.request.duration", took / 1_000, labelsOfRequest(ended, scheme));
+      }
+    });
     return time;
   };
   const failed = (singleton: string, error: ShownError) => failure({ singleton }, error);

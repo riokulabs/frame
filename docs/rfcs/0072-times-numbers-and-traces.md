@@ -123,7 +123,11 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
 ### What the operator sets
 
 37. `core.telemetry` is `true` or `false`, and `true` by default. With `false`, the package is not loaded, and none of the addresses counts. That is for a platform that sets the address in every container.
-38. These are secrets of the app, for RFC 11 rule 44 and for `shown`: each value in `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` by itself, as it stands and decoded, and also what follows a word such as `Basic` in it. Of the three addresses, what stands before the host, and the path and the query, if they are not only `/v1/traces` or `/v1/metrics`.
+38. These are secrets of the app, for RFC 11 rule 44 and for `shown`, as they stand and decoded:
+    - Each value in `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` by itself, and also what follows a word such as `Basic` in it.
+    - Of the three addresses: what stands before the host, each value in the query and the query as a whole, and the path and each part of it, if it is not only `/v1/traces` or `/v1/metrics`. Some tools have their key in the path.
+
+    A text of fewer than 8 characters counts only if the name of its header, or its name in the query, has `auth`, `key`, `token`, `secret`, `pass` or `cookie` in it, in whatever letters. `x-tenant=1` would otherwise hide every text with a 1 in it. A password before the host always counts, and a user name always if no password stands beside it.
 39. A problem or an entry names the variable, and of an address the host at most.
 40. The start warns with `telemetry.not_encrypted` if an address begins with `http:` and leads to another computer.
 41. It warns with `telemetry.ignored` for each of these that is set and has no effect: `OTEL_TRACES_SAMPLER`, and `OTEL_EXPORTER_OTLP_PROTOCOL` with a value other than `http/protobuf`.

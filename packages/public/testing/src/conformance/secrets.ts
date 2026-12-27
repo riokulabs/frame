@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { readJson } from "@unpublished/contracts";
+import { readTelemetry } from "@unpublished/kernel";
 
 function bytesOf(file: string): Uint8Array {
   try {
@@ -38,7 +39,10 @@ function secretOf(reference: string, environment: NodeJS.ProcessEnv): string {
   return new TextDecoder().decode(bytesOf(place)).replace(/\r?\n$/, "");
 }
 
-/** The secrets to which the settings of the app point: in its configuration, in the file of this computer and in the variables. */
+/**
+ * The secrets to which the settings of the app point: in its configuration, in the file of this computer and in the variables.
+ * And the key for the tool that gets what the app measures, which stands in variables of its own.
+ */
 export function secretsOf(app: string, environment: NodeJS.ProcessEnv): readonly string[] {
   const { APP_SETTINGS_FILE: file } = environment;
   const given = [
@@ -46,5 +50,6 @@ export function secretsOf(app: string, environment: NodeJS.ProcessEnv): readonly
     ...textsIn(join(app, "app.config.json")),
     ...(file === undefined ? [] : textsIn(file)),
   ];
-  return given.map((one) => secretOf(one, environment)).filter((secret) => secret !== "");
+  const ofTelemetry = readTelemetry(environment, false).secrets.map((secret) => secret.reveal());
+  return [...given.map((one) => secretOf(one, environment)).filter((secret) => secret !== ""), ...ofTelemetry];
 }

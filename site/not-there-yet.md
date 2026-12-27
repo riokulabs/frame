@@ -58,7 +58,7 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 | Not there                                    | What you can do today                                                                      |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | A cache, and locks across servers            | A client of your own, such as one for Redis                                                |
-| Traces and metrics                           | The [log](./online/logs.md), of the framework and of your own code                         |
+| Traces, and numbers about more than requests | The [log](./online/logs.md), and [the duration of requests](./online/numbers.md)           |
 | Web pages with components, an admin          | `html` for a simple page, and any framework in the browser beside it                       |
 | Generators for a route or a job              | Copy one from these pages                                                                  |
 | Hooks inside an action or on a changed field | [An event](./core/jobs.md#after-an-event) that starts a job, or the code of your own route |

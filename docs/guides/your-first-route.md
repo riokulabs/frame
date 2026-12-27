@@ -657,6 +657,7 @@ export const pages = route("GET /invoice-pages", {
 });
 ```
 
+- **How new an answer is:** what your caller saved before is there at once, and what others saved after 5 seconds at the latest. With `strong: true` in the question, that is there at once too. Today, with one database server, every answer is that new.
 - **`each` gives every record that fits,** one after another, however many there are. It asks for 200 at a time, so the whole list is never in memory. `break` ends it, and nothing more is asked.
 - **`where` says which records you mean,** in both: `data.invoice.each({ where: { status: "open" } })`. A plain value means "is equal". For all else there are functions, which you import from the SDK: `lt`, `lte`, `gt`, `gte`, `both`, `oneOf`, `empty`, `notEmpty` and more. For a field with a day, `today()` is today and `today("-7 days")` a week ago, as in `{ due: lte(today("-7 days")) }`. For one with a time, there are `now()`, `now("-2 hours")` and `startOf("month")`. `count`, `sum`, `findOne` and `exists` take the same condition, without the word `where`.
 - **`not` turns a value or a comparison around:** `{ status: not("paid") }`, or `{ due: not(empty()) }`. An empty field is not paid either, so its record is found too.

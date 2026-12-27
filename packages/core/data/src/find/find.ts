@@ -13,3 +13,4 @@ export { type Included, type QuestionRead, type ReadQuestion, readQuestion } fro
 export { type FieldUse, type Readers, type Unreadable, unreadableIn, unreadableOf } from "./readable.ts";
 export { linkTableIn, withIds } from "./several-links.ts";
 export { readRows } from "./statement.ts";
+export { checkStrong } from "./strong.ts";
