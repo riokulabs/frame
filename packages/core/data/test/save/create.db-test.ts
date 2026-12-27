@@ -66,6 +66,7 @@ const recordRow = {
     turn: 0,
     leads_to: null,
     marks: null,
+    ended_at: null,
   },
 };
 /** Only what has a value stands in the history, with nothing before it. */

@@ -144,6 +144,7 @@ test("RFC 17 rule 21: every table stands before the first foreign key, also when
   const thread = collection(app("col_thread"), "thread", [to("fld_th", app("col_post"))]);
   const withIndex = [
     "sys_record",
+    "sys_record",
     "sys_taken",
     "sys_change",
     "sys_made",
