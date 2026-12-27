@@ -15,7 +15,7 @@ Without that, the browser gets no answer that it may show to your page. A page t
 One function for the whole page, the same for React and Vue:
 
 ```ts
-// src/app.ts
+// src/ask.ts
 const app = "http://localhost:3000";
 
 export class Refused extends Error {
@@ -38,7 +38,7 @@ export async function ask<T>(address: string, body?: unknown): Promise<T> {
 }
 ```
 
-**`credentials: "include"` is what most people forget.** Without it, the browser sends no cookie to another address, and keeps none that comes from there. Then signing in succeeds, and the next request says 401.
+**`credentials: "include"` is what most people forget.** Without it, the browser sends no cookie to another address, and keeps none that comes from there. While you develop, not even the first question gets an answer then: the browser says "blocked by CORS policy", although the address of the page is named, because `dev` answers nobody without the cookie of its link.
 
 ## Sign in
 
@@ -47,7 +47,7 @@ The page begins with what it wants to show. If the answer is 401, nobody is sign
 ```tsx
 // src/App.tsx
 import { useEffect, useState } from "react";
-import { ask, type Refused } from "./app";
+import { ask, type Refused } from "./ask";
 
 interface Unpaid {
   count: number;
@@ -110,7 +110,7 @@ With Vue 3:
 <!-- src/App.vue -->
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { ask, type Refused } from "./app";
+import { ask, type Refused } from "./ask";
 
 const unpaid = ref<{ count: number }>();
 const problem = ref<Refused>();
@@ -191,14 +191,13 @@ Take the first one if you can. There is nothing to set, and the browser does not
 
 ## Errors
 
-| You see                                    | What to do                                                                                          |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| "Blocked by CORS policy", in the browser   | Name the address of the page, with its port, exactly as the browser shows it. Start the app again   |
-| The same, although it is named             | While you develop: open the link of `dev` in this browser                                           |
-| 401 `auth.required` right after signing in | `credentials: "include"` is missing, or one of the two is at `127.0.0.1`                            |
-| 401 `auth.failed`                          | The address or the password is wrong. It does not say which                                         |
-| 403 `auth.cross_site`                      | The page is not named                                                                               |
-| `settings.invalid_value` at the start      | An entry ends with `/`, has a path, a `*` or a capital letter, or begins with `http://` on a server |
+| You see                                  | What to do                                                                                                                                                                                    |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Blocked by CORS policy", in the browser | Name the address of the page, with its port, exactly as the browser shows it. Start the app again                                                                                             |
+| The same, although it is named           | While you develop: open the link of `dev` in this browser. Is `credentials: "include"` there, in every request? Are the link, the page and the app all at `localhost`, or all at `127.0.0.1`? |
+| 401 `auth.failed`                        | The address or the password is wrong. It does not say which                                                                                                                                   |
+| 403 `auth.cross_site`                    | The page is not named                                                                                                                                                                         |
+| `settings.invalid_value` at the start    | An entry ends with `/`, has a path, a `*` or a capital letter, or begins with `http://` on a server                                                                                           |
 
 ## Coming from NestJS
 
