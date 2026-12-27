@@ -84,19 +84,23 @@ function sendTraces(
    * app with much to do would send without a pause.
    */
   const sendAll = async (exporter: OTLPTraceExporter) => {
-    let isSent = true;
-    for (let left = waiting.size; left > 0 && isSent; ) {
+    let [left, isSent] = [waiting.size, true];
+    if (left === 0) {
+      return;
+    }
+    while (left > 0 && isSent && !isOver) {
       const traces = waiting.next();
+      if (traces.length === 0) {
+        break; // The last round of the app has taken them.
+      }
       left -= traces.length;
       const spans = traces.flatMap((ended) => spansOf(ended, app, () => randomBytes(8).toString("hex")));
       isSent = await new Promise<boolean>((resolve) => {
         exporter.export(spans, ({ code }) => resolve(code === sent));
       });
       waiting.done(traces, isSent);
-      if (left <= 0 || !isSent) {
-        report(isSent);
-      }
     }
+    report(isSent);
   };
   let sending: Promise<void> | undefined;
   const timer = setInterval(() => {

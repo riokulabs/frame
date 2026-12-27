@@ -187,3 +187,25 @@ test("in a steady rush, each round of 5 seconds says once how many were lost, an
     [true, 0],
   ]);
 });
+
+test("if the app ends while a round is on its way, each trace arrives once, and nothing is sent after that", async (t) => {
+  const [reached, answers] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const got: number[] = [];
+  const collector = await serverWith(t, async (incoming, response) => {
+    got.push(partsIn(Buffer.concat(await incoming.toArray())).length);
+    reached.resolve();
+    await answers.promise;
+    response.end();
+  });
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const telemetry = tracesTo(collector, () => {});
+  for (let count = 0; count < 3_000; count += 1) {
+    telemetry.trace(traceOf(true));
+  }
+  t.mock.timers.tick(5_000);
+  await reached.promise;
+  const closed = telemetry.close(1_000);
+  answers.resolve();
+  await closed;
+  assert.deepEqual(got, [1_000, 1_000, 1_000]);
+});
