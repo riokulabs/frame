@@ -1,5 +1,6 @@
 // Whether the account of the app may do more than an app needs (RFC 20 rules 47 and 48).
 import { type Database, type Engine, poolOf } from "./connect/connect.ts";
+import { readAsApp } from "./run/run.ts";
 import type { DatabaseProblem } from "./tables/tables.ts";
 import { DatabaseError } from "./transaction/transaction.ts";
 
@@ -31,7 +32,9 @@ const asHolder = (account: unknown) => String(account).replace(/^(.*)@([^@]*)$/s
 /** Nothing when the account is right, and also when the server does not answer the question. It names no account. */
 export async function accountProblem(database: Database): Promise<DatabaseProblem | undefined> {
   try {
-    const { rows } = await poolOf(database).use(({ query }) => query(questions[database.engine], []));
+    const { rows } = await readAsApp(poolOf(database), database.engine, (query) =>
+      query(questions[database.engine], []),
+    );
     // An account that may read the table of all accounts sees the rights of the others too. Compared here, because the
     // server takes "App" for "app".
     const own = rows.filter(({ holder, account }) => database.engine === "postgres" || holder === asHolder(account));

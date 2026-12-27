@@ -14,6 +14,7 @@ import type { Session } from "@unpublished/database";
 import { collectionIn, comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { longIncludeOf } from "./include-in-code.ts";
+import { most } from "./limits.ts";
 import { type Place, prepare } from "./make-finder.ts";
 import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
@@ -54,7 +55,7 @@ export function findingIn({
   const prepared = (
     question: object,
     certain: boolean,
-    more: { readonly sum?: string; readonly isOne?: boolean } = {},
+    more: { readonly sum?: string; readonly several?: "ids" } = {},
   ) => prepare(place, { ...question, from }, { bearers, now, zone: "UTC", certain, ...more });
   /** Only without an argument, or with one that says so: a filter that was forgotten must not mean everything. */
   const whereIn = (which: readonly unknown[]): object | undefined =>
@@ -77,7 +78,7 @@ export function findingIn({
     };
   const first = async (values: RecordValues, certain: boolean, more: object = {}) => {
     const question = { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, ...more };
-    const { asked, list } = prepared(question, certain, { isOne: true });
+    const { asked, list } = prepared(question, certain, { several: "ids" });
     return { record: (await inSession(list)).records[0], asked };
   };
   const find: Finding["find"] = async (question, options) => {
@@ -144,9 +145,26 @@ export async function oneWith(
     include: longIncludeOf(place.model, from, asked.include),
     limit: 1,
   };
-  const { asked: read, list } = prepare(place, question, { bearers, now, zone: "UTC", isOne: true });
+  const { asked: read, list } = prepare(place, question, { bearers, now, zone: "UTC", several: "ids" });
   const [record] = (await list(session, undefined, [id])).records;
   return record && forCode(place.model, read, record, saw, true);
+}
+
+/**
+ * Reads the question at once, and refuses what `find` refuses. What it gives finds those among some records that fit, each
+ * with what may be read of `select` and the names of the rest under `restricted`. Several links are never looked up for it.
+ */
+export function amongThese(
+  { from, bearers, now, ...place }: Omit<InCode, "asker" | "workspaceId" | "markKeys" | "saw" | "inSession">,
+  { where, select }: { readonly where?: unknown; readonly select: readonly string[] },
+): (session: Session, ids: readonly string[]) => Promise<readonly FoundRecord[]> {
+  noneUndefined({ where: where ?? {} });
+  const question = {
+    ...{ from, select, limit: most.limit },
+    ...(where !== undefined && { where: longWhereOf(place.model, from, where) }),
+  };
+  const { list } = prepare(place, question, { bearers, now, zone: "UTC", several: "rights" });
+  return async (session, ids) => (await list(session, undefined, ids)).records;
 }
 
 /**

@@ -4,8 +4,9 @@ import { test } from "node:test";
 import type { FoundRecord, Page } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import { DataError } from "../../src/error.ts";
-import { acme } from "../save/support/desk.ts";
-import { idOf, type Role, service, serviceDesk } from "../save/support/several-links.ts";
+import { amongThese } from "../../src/find/find.ts";
+import { acme, now } from "../save/support/desk.ts";
+import { by, idOf, type Role, service, serviceDesk } from "../save/support/several-links.ts";
 import { engine } from "../support/database.ts";
 
 const ids = (...numbers: number[]) => numbers.map(idOf);
@@ -157,6 +158,17 @@ test(`${engine}: (S) where somebody may not read the field, nothing is looked up
   assert.throws(() => shut?.["devices"], { code: "access.field_denied" });
   assert.deepEqual([open?.restricted?.includes("devices") ?? false, open?.moreHidden], [false, ["devices"]]);
   assert.deepEqual(brought(open), { found: [1], more: false });
+  // Also of one record: whoever may not read the field does not hear that some of its links are hidden from them.
+  for (const roles of [["blind", "of-red"], both] as const) {
+    const answers = await reading(
+      async (data) => [await data("service").get(service), await data("service").findOne({ name: "shut" })],
+      ...roles,
+    );
+    for (const one of answers as readonly (Readonly<Record<string, unknown>> | undefined)[]) {
+      assert.equal(one?.["moreHidden"], undefined);
+      assert.throws(() => one?.["devices"], { code: "access.field_denied" });
+    }
+  }
 });
 
 test(`${engine}: (S) in an action, \`get\` has what it saved, and a device that it hid itself is hidden`, async (t) => {
@@ -313,4 +325,18 @@ test(`${engine}: (S) such a field in a condition, an order or a sum is refused w
     new Set(without.slice(0, 5).map((one) => typeof one === "object" && "code" in one && one.code)),
     new Set(["input.invalid"]),
   );
+});
+
+test(`${engine}: (S) whether somebody may hear of a change asks for the right to the field, and never for its links`, async (t) => {
+  const { make, place, database } = await serviceDesk(t);
+  await make({ name: "mail", devices: ids(1, 11) });
+  const seenBy = (role: Role) =>
+    database.read(acme, async (session) => {
+      const sent = counting(session);
+      const find = amongThese({ ...place, from: "service", bearers: by(role), now }, { select: ["devices"] });
+      return { found: await find(session, [service]), sent: sent.count };
+    });
+  const one = { id: service, version: 1 };
+  assert.deepEqual(await seenBy("of-red"), { found: [one], sent: 1 });
+  assert.deepEqual(await seenBy("blind"), { found: [{ ...one, restricted: ["devices"] }], sent: 1 });
 });
