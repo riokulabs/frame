@@ -13,7 +13,7 @@ export const hello = route("GET /hello/:name", {
 
 Export it from a file in `routes/`. There is nothing to register.
 
-On this page: [address](#address) · [input](#input) · [answers](#answers) · [who may call it](#who-may-call-it) · [reading data](#reading-data) · [changing data](#changing-data) · [saying no](#saying-no) · [limits](#limits) · [all options](#options) · [what `handle` gets](#what-handle-gets) · [errors](#errors) · [coming from NestJS](#coming-from-nestjs)
+On this page: [address](#address) · [input](#input) · [answers](#answers) · [who may call it](#who-may-call-it) · [reading data](#reading-data) · [live updates](#live-updates) · [changing data](#changing-data) · [saying no](#saying-no) · [limits](#limits) · [all options](#options) · [what `handle` gets](#what-handle-gets) · [errors](#errors) · [coming from NestJS](#coming-from-nestjs)
 
 The examples use the invoices of [Getting started](../getting-started.md).
 
@@ -190,19 +190,48 @@ export const one = route("GET /invoices/:invoice", {
 });
 ```
 
-| Method                            | Gives                                                              | If there is none      |
-| --------------------------------- | ------------------------------------------------------------------ | --------------------- |
-| `get(id)`                         | The record                                                         | 404 `data.not_found`  |
-| `findOne({ customer: "Harbor" })` | The first that fits                                                | `undefined`           |
-| `find({ where, sort, limit })`    | `{ records, more, next }`: 25 records without `limit`, 200 at most | An empty list         |
-| `each({ where, sort })`           | All of them, for `for await`                                       | No round              |
-| `exists(where)`, `count(where)`   | A yes or no, or the exact number                                   | `false`, `0`          |
-| `sum("total", where)`             | The exact sum. For money, one for each currency                    | `0`, or an empty list |
-| `history(id)`                     | Who changed it, when and what: the newest 100                      | 404 `data.not_found`  |
+| Method                            | Gives                                                         | If there is none      |
+| --------------------------------- | ------------------------------------------------------------- | --------------------- |
+| `get(id)`                         | The record                                                    | 404 `data.not_found`  |
+| `findOne({ customer: "Harbor" })` | The first that fits                                           | `undefined`           |
+| `find({ where, sort, limit })`    | `{ records, more, next }`: all that fit, or the first `limit` | An empty list         |
+| `each({ where, sort })`           | All of them, for `for await`                                  | No round              |
+| `exists(where)`, `count(where)`   | A yes or no, or the exact number                              | `false`, `0`          |
+| `sum("total", where)`             | The exact sum. For money, one for each currency               | `0`, or an empty list |
+| `history(id)`                     | Who changed it, when and what: the newest 100                 | 404 `data.not_found`  |
 
-**A list from `find` can be a part of all.** Then `more` is `true`, and `next` as `after` gives the rest. For all of them take `each`, and to add up take `sum`.
+**Without `limit`, a list is complete.** If it has over 10,000 records, or over 16,000,000 bytes in fields of the type `text`, your code gets the error `data.query_too_large` and no part of it, and the caller a 500. Then go through them with `each`, or let the database add up with `sum`.
+
+**With `limit`, up to 200, it is a page.** `more` says whether there are others, and `next` as `after` gives them.
 
 **`runsAs: "reporter"`** reads with the rights of a role in place of the caller's. A route with `from: "anyone"` needs it to read anything at all, since nobody is signed in.
+
+## Live updates
+
+A page can hear at once that a record has changed. Return `changes` as the whole answer:
+
+```ts title="routes/live.ts"
+import { route } from "@unpublished/sdk";
+
+export const live = route("GET /invoices/live", {
+  handle: ({ data }) => data.invoice.changes({ where: { status: "open" } }),
+});
+```
+
+In the browser, listen with `EventSource`:
+
+```js
+const updates = new EventSource("/invoices/live");
+updates.addEventListener("ready", () => readAll());
+updates.addEventListener("change", ({ data }) => readOne(JSON.parse(data).id));
+```
+
+- **`ready`** comes at the beginning, and whenever something may have been missed. Read everything that the page shows.
+- **`change`** has the `id` and the `version` of a record, and never a value. Read the record as always.
+- **Everybody hears only of what they may read.** Whoever signs out or loses the right hears nothing more.
+- **It takes about a second,** also if another server saved the change.
+
+You are not told yet when a record is deleted or no longer fits `where`. It works only in a `GET` route for members.
 
 ## Changing data
 
