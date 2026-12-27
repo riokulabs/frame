@@ -1,4 +1,5 @@
 // Runs the code of a route for one request.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { byName } from "@unpublished/actions";
 import {
   type AppServices,
@@ -65,6 +66,8 @@ export interface ReceivedByRoute extends ReceivedRequest {
 /** Of one request: until its answer is given, or whoever asked is gone. */
 export interface RequestLife {
   readonly isOver: boolean;
+  /** It is over because its answer is given, and not because whoever asked has left. */
+  readonly isAnswered: boolean;
   /** Called when the code of the route asks for records after that. */
   askedLate(): void;
   /** Called when the code gets a promise that never ends, because nobody waits for its answer. So it counts as ended. */
@@ -213,7 +216,7 @@ function readingOf(route: FoundRoute["route"], role: RoleRights | undefined, run
 export const readingFor = ({ isOpen }: FoundRoute["route"], run: Reading) =>
   readingWith(isOpen ? undefined : run.caller?.data, run);
 
-const endless: RequestLife = { isOver: false, askedLate() {}, heldForGood() {} };
+const endless: RequestLife = { isOver: false, isAnswered: false, askedLate() {}, heldForGood() {} };
 
 /** Without anything to read with, each question is refused. `listens`: the code can hand on changes. No service can. */
 export function readingWith(
@@ -287,25 +290,27 @@ export function never<Answer>(life: RequestLife): Promise<Answer> {
 }
 
 /**
- * A question to the records, as the code of a route may ask it. After the end of its request, nothing comes back any more,
- * not even an error: nobody waits for it then, and an error that nobody catches would only fill the log.
+ * A question to the records, as the code of a route may ask it. After the end of its request, no records come back any more.
+ * An error does, if the answer was given: somebody forgot to wait for this question, and only so do they hear of it. If whoever
+ * asked has left, nobody waits for anything, and an error would only fill the log.
  */
-const askedIn =
-  (life: RequestLife) =>
-  <Given extends readonly unknown[], Answer>(ask: (...given: Given) => Promise<Answer>) =>
-  (...given: Given): Promise<Answer> => {
-    if (life.isOver) {
-      life.askedLate();
-      return never(life);
-    }
-    const answer = ask(...given).then(
-      (value) => (life.isOver ? never<Answer>(life) : value),
-      (error) => (life.isOver ? never<Answer>(life) : Promise.reject(error)),
-    );
-    // Whoever waits still gets the error. This is for a question that somebody forgot to wait for.
-    answer.catch(() => {});
-    return answer;
-  };
+const askedIn = (life: RequestLife) => {
+  // Also a question from elsewhere, such as from a timer of the app, belongs to its request, and so does one that comes too late.
+  // Otherwise nobody would know whose it is when it is refused and nobody waits for it, and that ends the app.
+  const inRequest = AsyncLocalStorage.snapshot();
+  return <Given extends readonly unknown[], Answer>(ask: (...given: Given) => Promise<Answer>) =>
+    (...given: Given): Promise<Answer> =>
+      inRequest(() => {
+        if (life.isOver) {
+          life.askedLate();
+          return never(life);
+        }
+        return ask(...given).then(
+          (value) => (life.isOver ? never<Answer>(life) : value),
+          (error) => (life.isOver && !life.isAnswered ? never<Answer>(life) : Promise.reject(error)),
+        );
+      });
+};
 type AskedIn = ReturnType<typeof askedIn>;
 
 /** For an open route: nobody asks, so there are no rights that could count. */

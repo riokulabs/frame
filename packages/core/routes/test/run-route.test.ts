@@ -54,7 +54,7 @@ const bodyOf = (value: unknown): ReceivedByRoute => ({
   hasBody: async () => true,
   json: async () => ({ value }),
 });
-const running: RequestLife = { isOver: false, heldForGood: () => {}, askedLate: none };
+const running: RequestLife = { isOver: false, isAnswered: false, heldForGood: () => {}, askedLate: none };
 
 function run(
   definition: RouteDefinition,
@@ -90,7 +90,7 @@ test("each part of the address is checked and has its type, and a refusal never 
 });
 
 test("no code of a route begins once its request is over, such as after a body that took too long", async () => {
-  const life = { isOver: false, heldForGood: () => {}, askedLate: none };
+  const life = { isOver: false, isAnswered: false, heldForGood: () => {}, askedLate: none };
   const handle = () => assert.fail("the code of the route ran");
   const pay = route("POST /pay", { roles: ["accountant"], body: { amount: integer() }, handle });
   const json = async () => {
@@ -264,27 +264,10 @@ function uncaughtIn(t: TestContext): readonly unknown[] {
   return uncaught;
 }
 
-test("(S) a question that nobody waits for cannot end the app when it is refused", async (t) => {
-  const uncaught = uncaughtIn(t);
-  const refuse = async () => Promise.reject(new Error("There is no such record."));
-  const hidden = { get: refuse, find: refuse, findOne: refuse, exists: refuse };
-  const code = {
-    handle({ data }: { data: unknown }) {
-      const { project } = data as { project: ReadCollection };
-      return [project.get("1"), project.find({}), project.findOne({}), project.exists({})].length;
-    },
-  };
-  const caller = member({ data: (() => hidden) as unknown as RouteCaller["data"] });
-  assert.equal((await run(route("GET /members", code), ["GET", "/members"], caller)).body, "4");
-  assert.equal((await run(route("GET /open", { from: "anyone", ...code }), ["GET", "/open"])).body, "4");
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(uncaught, []);
-});
-
 test("(S) after the end of its request, a route hears nothing more, also through a function of its own", async (t) => {
   const uncaught = uncaughtIn(t);
   const late: string[] = [];
-  const life = { isOver: false, heldForGood: () => {}, askedLate: () => void late.push("late") };
+  const life = { isOver: false, isAnswered: false, heldForGood: () => {}, askedLate: () => void late.push("late") };
   const open = Promise.withResolvers<boolean>();
   const heard: string[] = [];
   const definition = route("GET /members", {

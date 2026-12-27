@@ -65,3 +65,4 @@ At the start:
 ## Related
 
 - [Routes](../core/routes.md) · [Hooks](../core/hooks.md) · [Rules around routes](./around.md)
+- Reference: [`fw-dev routes`](../reference/cli/routes.md)

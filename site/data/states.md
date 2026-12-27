@@ -155,3 +155,4 @@ Take an `enum` if every value may follow every other one, such as a priority. Ta
 
 - [Saving](./saving.md) · [Booking something once](./booking.md)
 - [Jobs](../core/jobs.md#after-an-event): what follows a step
+- Reference: [Types of fields](../reference/field-types.md)
