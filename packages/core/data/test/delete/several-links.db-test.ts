@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DataError } from "../../src/error.ts";
 import { acme, birch, idOf } from "../save/support/desk.ts";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import { as, linkedDesk } from "./support/several-links.ts";
+
+const once = onceOf(test);
 
 const range = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
 const heard = async (work: Promise<unknown>) => {
@@ -16,97 +18,106 @@ const heard = async (work: Promise<unknown>) => {
   return { code: error.code, message: error.message, fields: error.fields };
 };
 
-test(`${engine}: (S) a device that something points to stays, and the refusal is the same whether the service is hidden or has many`, async (t) => {
-  const { devices, services, remove, others, countOf, act, standing } = await linkedDesk(t, "restrict");
-  await devices(range(1, 1010));
-  await services([5001], [1]);
-  await services([5002], range(2, 1000));
-  const inUse = { code: "data.in_use", message: "A record of service points to this one.", fields: [] };
-  assert.deepEqual(await heard(remove("device", 1)), inUse);
-  assert.deepEqual(await heard(remove("device", 2)), inUse);
-  assert.deepEqual(await heard(remove("device", 1, "devices")), inUse);
-  const by = (role: "all" | "devices", number: number) => () =>
-    others.act(as(role), "device.delete", (data) => data("device").delete(idOf(number)));
-  const counts = [await countOf(by("all", 1)), await countOf(by("devices", 1)), await countOf(by("devices", 2))];
-  assert.deepEqual(counts, Array(3).fill(counts[0]));
-  // Whoever may not delete hears nothing of it, linked or not.
-  const denied = await heard(remove("device", 1, "reader"));
-  assert.equal(denied.code, "access.denied");
-  assert.deepEqual(await heard(remove("device", 1010, "reader")), denied);
-  // Of two collections, it is always the first by its name, hidden or not.
-  await act(as("all"), "report.create", (data) => data("report").create({ id: idOf(6001), devices: [idOf(1)] }));
-  const ofReport = { ...inUse, message: "A record of report points to this one." };
-  assert.deepEqual(
-    [await heard(remove("device", 1)), await heard(remove("device", 1, "devices"))],
-    [ofReport, ofReport],
-  );
-  assert.deepEqual(await standing(5001), [[1], 1, 1]);
-});
+once(
+  `${engine}: (S) a device that something points to stays, and the refusal is the same whether the service is hidden or has many`,
+  async (t) => {
+    const { devices, services, remove, others, countOf, act, standing } = await linkedDesk(t, "restrict");
+    await devices(range(1, 1010));
+    await services([5001], [1]);
+    await services([5002], range(2, 1000));
+    const inUse = { code: "data.in_use", message: "A record of service points to this one.", fields: [] };
+    assert.deepEqual(await heard(remove("device", 1)), inUse);
+    assert.deepEqual(await heard(remove("device", 2)), inUse);
+    assert.deepEqual(await heard(remove("device", 1, "devices")), inUse);
+    const by = (role: "all" | "devices", number: number) => () =>
+      others.act(as(role), "device.delete", (data) => data("device").delete(idOf(number)));
+    const counts = [await countOf(by("all", 1)), await countOf(by("devices", 1)), await countOf(by("devices", 2))];
+    assert.deepEqual(counts, Array(3).fill(counts[0]));
+    // Whoever may not delete hears nothing of it, linked or not.
+    const denied = await heard(remove("device", 1, "reader"));
+    assert.equal(denied.code, "access.denied");
+    assert.deepEqual(await heard(remove("device", 1010, "reader")), denied);
+    // Of two collections, it is always the first by its name, hidden or not.
+    await act(as("all"), "report.create", (data) => data("report").create({ id: idOf(6001), devices: [idOf(1)] }));
+    const ofReport = { ...inUse, message: "A record of report points to this one." };
+    assert.deepEqual(
+      [await heard(remove("device", 1)), await heard(remove("device", 1, "devices"))],
+      [ofReport, ofReport],
+    );
+    assert.deepEqual(await standing(5001), [[1], 1, 1]);
+  },
+);
 
-test(`${engine}: (S) a deleted device is in no service any more, and nothing else of them changes, also in another company`, async (t) => {
-  const { devices, services, remove, standing, entries, rows, linkAll } = await linkedDesk(t);
-  for (const workspace of [acme, birch]) {
-    await devices([1, 2, 3], {}, workspace);
-    await services([501], [1, 2], {}, workspace);
-  }
-  await services([502], [1], { status: "st_shut" });
-  await services([503], [2, 3]);
-  await linkAll([[501, 502]], "peers");
-  // Whoever deletes it does not even know that there are services.
-  await remove("device", 1, "devices");
-  assert.deepEqual(
-    [await standing(501), await standing(502), await standing(503)],
-    [
-      [[2], 2, 1],
-      [[], 2, 1],
-      [[2, 3], 1, 1],
-    ],
-  );
-  assert.deepEqual(await standing(501, "peers"), [[502], 2, 1]);
-  assert.deepEqual(await entries(501), [[2, "update", [1], []]]);
-  const { sys_trash_link: lost = [] } = await rows(acme);
-  assert.deepEqual(
-    lost.map(({ record, field, target, version }) => [record, field, target, version]),
-    [501, 502].map((record) => [idOf(record), "app.fld_devices", idOf(1), 2]),
-  );
-  assert.deepEqual(await standing(501, "devices", birch), [[1, 2], 1, 1]);
-});
+once(
+  `${engine}: (S) a deleted device is in no service any more, and nothing else of them changes, also in another company`,
+  async (t) => {
+    const { devices, services, remove, standing, entries, rows, linkAll } = await linkedDesk(t);
+    for (const workspace of [acme, birch]) {
+      await devices([1, 2, 3], {}, workspace);
+      await services([501], [1, 2], {}, workspace);
+    }
+    await services([502], [1], { status: "st_shut" });
+    await services([503], [2, 3]);
+    await linkAll([[501, 502]], "peers");
+    // Whoever deletes it does not even know that there are services.
+    await remove("device", 1, "devices");
+    assert.deepEqual(
+      [await standing(501), await standing(502), await standing(503)],
+      [
+        [[2], 2, 1],
+        [[], 2, 1],
+        [[2, 3], 1, 1],
+      ],
+    );
+    assert.deepEqual(await standing(501, "peers"), [[502], 2, 1]);
+    assert.deepEqual(await entries(501), [[2, "update", [1], []]]);
+    const { sys_trash_link: lost = [] } = await rows(acme);
+    assert.deepEqual(
+      lost.map(({ record, field, target, version }) => [record, field, target, version]),
+      [501, 502].map((record) => [idOf(record), "app.fld_devices", idOf(1), 2]),
+    );
+    assert.deepEqual(await standing(501, "devices", birch), [[1, 2], 1, 1]);
+  },
+);
 
-test(`${engine}: a deleted service leaves its devices as they are, and the trash has all of its links in order`, async (t) => {
-  const { devices, services, linkAll, remove, rows, tableOf, add } = await linkedDesk(t);
-  await devices([3, 1, 2]);
-  await services([501], [3, 1, 2]);
-  // One that points to itself, and two that point to each other and go together.
-  await add(acme, [{ collection: "team", id: idOf(901) }]);
-  await services([502, 503], [2], { team: idOf(901) });
-  await linkAll(
-    [
-      [501, 501],
-      [502, 503],
-      [503, 502],
-      [503, 503],
-    ],
-    "peers",
-  );
-  const before = (await rows(acme))["device"];
-  await remove("service", 501);
-  await remove("team", 901);
-  const after = await rows(acme);
-  assert.deepEqual(after["device"], before);
-  assert.deepEqual(
-    [after["service"], after[tableOf("devices")], after[tableOf("peers")]],
-    [undefined, undefined, undefined],
-  );
-  const kept = Object.fromEntries(
-    (after["sys_trash"] ?? []).map(({ record, values }) => [
-      record as string,
-      [Object(values)["app.fld_devices"], Object(values)["app.fld_peers"]],
-    ]),
-  );
-  assert.deepEqual(kept[idOf(501)], [[1, 2, 3].map(idOf), [idOf(501)]]);
-  assert.deepEqual(kept[idOf(502)], [[idOf(2)], [idOf(503)]]);
-  assert.deepEqual(kept[idOf(503)], [[idOf(2)], [502, 503].map(idOf)]);
-});
+once(
+  `${engine}: a deleted service leaves its devices as they are, and the trash has all of its links in order`,
+  async (t) => {
+    const { devices, services, linkAll, remove, rows, tableOf, add } = await linkedDesk(t);
+    await devices([3, 1, 2]);
+    await services([501], [3, 1, 2]);
+    // One that points to itself, and two that point to each other and go together.
+    await add(acme, [{ collection: "team", id: idOf(901) }]);
+    await services([502, 503], [2], { team: idOf(901) });
+    await linkAll(
+      [
+        [501, 501],
+        [502, 503],
+        [503, 502],
+        [503, 503],
+      ],
+      "peers",
+    );
+    const before = (await rows(acme))["device"];
+    await remove("service", 501);
+    await remove("team", 901);
+    const after = await rows(acme);
+    assert.deepEqual(after["device"], before);
+    assert.deepEqual(
+      [after["service"], after[tableOf("devices")], after[tableOf("peers")]],
+      [undefined, undefined, undefined],
+    );
+    const kept = Object.fromEntries(
+      (after["sys_trash"] ?? []).map(({ record, values }) => [
+        record as string,
+        [Object(values)["app.fld_devices"], Object(values)["app.fld_peers"]],
+      ]),
+    );
+    assert.deepEqual(kept[idOf(501)], [[1, 2, 3].map(idOf), [idOf(501)]]);
+    assert.deepEqual(kept[idOf(502)], [[idOf(2)], [idOf(503)]]);
+    assert.deepEqual(kept[idOf(503)], [[idOf(2)], [502, 503].map(idOf)]);
+  },
+);
 
 test(`${engine}: (S) nobody waits for ever, and no link leads to nobody, when both ends change at the same moment`, async (t) => {
   const { devices, services, act, others, rows, tableOf, restore, remove } = await linkedDesk(t);
