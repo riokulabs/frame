@@ -102,19 +102,18 @@ once(
   async (t) => {
     const { asCode, add } = await openDesk(t);
     await add(100, "a".repeat(1_000_000));
-    for (const question of [bodies, { ...bodies, limit: 200 }]) {
+    for (const way of ["find", "page"] as const) {
       const { sent, watched } = sentBy();
-      await assert.rejects(
-        asCode(all, (data) => data("ticket").find(question), watched),
-        tooLarge("ticket"),
-      );
-      assert.ok(sent.bytes <= 1_000_000, `${sent.bytes} bytes for ${JSON.stringify(question)}`);
+      const ask = (data: DataAccess): Promise<unknown> =>
+        way === "find" ? data("ticket").find(bodies) : data("ticket").page({ ...bodies, limit: 200 });
+      await assert.rejects(asCode(all, ask, watched), tooLarge("ticket"));
+      assert.ok(sent.bytes <= 1_000_000, `${sent.bytes} bytes for ${way}`);
     }
     await add(1500, "b".repeat(100_000));
     await add(1, "short");
     await add(1, "c".repeat(1000), { team: "red" });
     const { sent, watched } = sentBy();
-    const { records } = await asCode([member("some")], (data) => data("ticket").find(bodies), watched);
+    const records = await asCode([member("some")], (data) => data("ticket").find(bodies), watched);
     assert.deepEqual(
       [records.length, records.filter(({ restricted }) => restricted?.includes("body")).length],
       [1602, 1601],
@@ -135,13 +134,13 @@ once(
     const own = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [idOf(index + 1), textOf(index + 1)]));
     const include = { tickets: { ...bodies, sort: ["-id"] } } as const;
     const both = async (data: DataAccess) => [
-      (await data("ticket").find({ ...bodies, limit: 200 })).records,
+      (await data("ticket").page({ ...bodies, limit: 200 })).records,
       ((await data("customer").get(idOf(red), { select: [], include })) as FoundRecord)["tickets"],
     ];
     const [page, brought] = await asCode(all, both);
     const textsIn = (records: readonly FoundRecord[]) => Object.fromEntries(records.map(({ id, body }) => [id, body]));
     assert.deepEqual(textsIn(page as readonly FoundRecord[]), own);
-    assert.deepEqual(textsIn((brought as { readonly records: readonly FoundRecord[] }).records), own);
+    assert.deepEqual(textsIn(brought as readonly FoundRecord[]), own);
 
     // Between the statement with the sizes and the one with the long texts, another action saves a new text.
     const sized = Promise.withResolvers<void>();
@@ -151,7 +150,7 @@ once(
       all,
       (data) => {
         tries += 1;
-        return data("ticket").find({ ...bodies, limit: 200 });
+        return data("ticket").page({ ...bodies, limit: 200 });
       },
       (session) =>
         sendingBy(session, (async (query, shape) => {
@@ -190,7 +189,7 @@ test(`${engine}: a text counts as in JSON, and with each record that brings it a
   // The first one is free. In JSON, each quote takes two bytes.
   await add(3, '"'.repeat(4_000_000));
   await asCode(all, async (data) => {
-    assert.equal((await data("ticket").find(bodies)).records.length, 3);
+    assert.equal((await data("ticket").find(bodies)).length, 3);
   });
   await add(1, "a");
   await assert.rejects(
@@ -202,7 +201,7 @@ test(`${engine}: a text counts as in JSON, and with each record that brings it a
   const theirs = { select: ["title"], where: { customer: idOf(20_003) }, include } as const;
   await add(16, "", { customer_id: idOf(20_003) });
   await asCode(all, async (data) => {
-    assert.equal((await data("ticket").find(theirs)).records.length, 16);
+    assert.equal((await data("ticket").find(theirs)).length, 16);
   });
   await add(1, "", { customer_id: idOf(20_003) });
   await assert.rejects(

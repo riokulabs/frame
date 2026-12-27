@@ -1,11 +1,14 @@
 // What `ctx.data` finds, counts and adds up, with the rights of the code (RFC 27 rules 46 to 50).
 import type { Asker, Principal } from "@unpublished/access";
 import {
+  checkList,
+  checkPage,
   Everything,
   eachOf,
   type FoundRecord,
   type Json,
   type Page,
+  type PageQuestion,
   type ReadCollection,
   type RecordValues,
   type Unavailable,
@@ -83,15 +86,18 @@ export function findingIn({
     const { asked, list } = prepared(question, certain, { several: "ids" });
     return { record: (await inSession(list)).records[0], asked };
   };
-  const find: Finding["find"] = async (question, options) => {
+  const ask = async (question: object, options: unknown, check: (question: object) => void): Promise<Page> => {
     if (entriesOf(question) === undefined) {
       throw new TypeError("Expected: an object with what to find. An empty one finds everything.");
     }
+    check(question);
     noneUndefined(question);
     if (Object.hasOwn(question, "from")) {
       throw new TypeError(`from: leave it out. ctx.data has named the collection already, which is ${from}.`);
     }
-    const where = Object.hasOwn(question, "where") && { where: longWhereOf(place.model, from, question.where) };
+    const where = Object.hasOwn(question, "where") && {
+      where: longWhereOf(place.model, from, (question as { where?: unknown }).where),
+    };
     const long = { ...question, ...where, ...longInclude(question) };
     const { certain } = knownIn(options);
     const loop = loopOf(question);
@@ -99,11 +105,13 @@ export function findingIn({
       return pageOf(long, certain);
     }
     leavePage(loop);
-    return largestThatFits((limit) => pageOf({ ...long, limit }, certain, loop), question.limit);
+    return largestThatFits((limit) => pageOf({ ...long, limit }, certain, loop), (question as PageQuestion).limit);
   };
+  const page: Finding["page"] = (question, options) => ask(question, options, checkPage);
   return {
-    find,
-    each: eachOf(find),
+    find: async (question, options) => (await ask(question, options, (given) => checkList(given, "find"))).records,
+    page,
+    each: eachOf(page),
     async findOne(values, options) {
       const known = knownIn(options, ["strong", "include"]);
       const { record, asked } = await first(values, known, { ...(options && longInclude(options)) });
@@ -345,7 +353,9 @@ function forCode(
   for (const { name, question } of include) {
     const value = record[name];
     const each = (one: FoundRecord) => forCode(model, question, one, saw);
-    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    if (Array.isArray(value)) {
+      Object.assign(own, { [name]: (value as readonly unknown[] as readonly FoundRecord[]).map(each) });
+    } else if (typeof value === "object" && value !== null) {
       const brought = value as FoundRecord | Pick<Page, "records" | "more"> | Unavailable;
       // A list has no ID, and neither has one that is unavailable.
       if ("id" in brought) {

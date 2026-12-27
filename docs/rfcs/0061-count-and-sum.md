@@ -102,6 +102,6 @@ await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.0000"
 | 2   | `sum` for numbers and `money`, compared on both databases with the sum in code | 1     |
 | 3   | `totals` in code, by RFC 27 rules 28 to 37                                     | 2     |
 
-They exist as `data.invoice.count` in a route (RFC 58), and as `ctx.data("invoice").count` in actions and hooks.
+They exist as `data.invoice.count` in a route (RFC 58), and as `ctx.data.invoice.count` in actions and hooks.
 
 **Tried:** the types with TypeScript 7. **Not tried:** the time that a sum over many records takes.

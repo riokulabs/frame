@@ -568,7 +568,7 @@ export const withPage = extend("GET /api/v1/invoices/:id", {
   after: ({ params, answer }) => ({ ...answer, page: `/invoices/${params.id}` }),
 });
 export const newest = replace("GET /api/v1/invoices", {
-  handle: ({ data }) => data.invoice.find({ limit: 10 }),
+  handle: ({ data }) => data.invoice.page({ limit: 10 }),
 });
 export const noDelete = remove("DELETE /api/v1/invoices/:id");
 ```
@@ -627,7 +627,7 @@ export const settle = route("POST /invoices/:invoice/settle", {
 
 ## 12. Go through a long list
 
-`find` without a `limit` gives every record, up to 10,000 in one answer with all that they bring along, and with 16 MB of long texts at most. Those of its first record do not count, so each record can be read by itself. A list with a `limit` has the same limit for its texts. If there are more, it fails with `data.query_too_large`, so a sum of your own is never too small without a word. For a list without an end there is `each`, and for a screen there is `limit`, with the next page later:
+`find` gives a list with every record, up to 10,000 in one answer with all that they bring along, and with 16 MB of long texts at most. Those of its first record do not count, so each record can be read by itself. A page has the same limit for its texts. If there are more, it fails with `data.query_too_large`, so a sum of your own is never too small without a word. For a list without an end there is `each`, and for a screen there is `page` with a `limit`, and the next page later:
 
 `routes/lists.ts`:
 
@@ -647,7 +647,7 @@ export const report = route("GET /reports/invoices.csv", {
 export const pages = route("GET /invoice-pages", {
   query: { after: text() },
   async handle({ query: { after }, data }) {
-    const { records, next } = await data.invoice.find({
+    const { records, next } = await data.invoice.page({
       sort: ["createdAt"],
       limit: 50,
       ...(after !== undefined && { after }),
@@ -659,7 +659,7 @@ export const pages = route("GET /invoice-pages", {
 
 - **How new an answer is:** what your caller saved before is there at once, and what others saved after 5 seconds at the latest. With `strong: true` in the question, that is there at once too. Today, with one database server, every answer is that new.
 - **`each` gives every record that fits,** one after another, however many there are. It asks for 200 at a time, so the whole list is never in memory. `break` ends it, and nothing more is asked.
-- **`where` says which records you mean,** in both: `data.invoice.each({ where: { status: "open" } })`. A plain value means "is equal". For all else there are functions, which you import from the SDK: `lt`, `lte`, `gt`, `gte`, `both`, `oneOf`, `empty`, `notEmpty` and more. For a field with a day, `today()` is today and `today("-7 days")` a week ago, as in `{ due: lte(today("-7 days")) }`. For one with a time, there are `now()`, `now("-2 hours")` and `startOf("month")`. `count`, `sum`, `findOne` and `exists` take the same condition, without the word `where`.
+- **`where` says which records you mean,** in each of them: `data.invoice.each({ where: { status: "open" } })`. A plain value means "is equal". For all else there are functions, which you import from the SDK: `lt`, `lte`, `gt`, `gte`, `both`, `oneOf`, `empty`, `notEmpty` and more. For a field with a day, `today()` is today and `today("-7 days")` a week ago, as in `{ due: lte(today("-7 days")) }`. For one with a time, there are `now()`, `now("-2 hours")` and `startOf("month")`. `count`, `sum`, `findOne` and `exists` take the same condition, without the word `where`.
 - **`not` turns a value or a comparison around:** `{ status: not("paid") }`, or `{ due: not(empty()) }`. An empty field is not paid either, so its record is found too.
 - **A name with a dot goes through a relation:** `{ "project.name": "Harbor" }` finds the invoices of this project. Two relations are the most. If an invoice has no project, `not("Harbor")` and `empty()` fit it. If it has one that your caller may not see, nothing fits: otherwise they would learn something about it.
 - **`some` and `none` ask about the records that point here.** You write the `plural` of their collection: `data.project.find({ where: { invoices: some({ status: "open" }) } })` gives the projects with an open invoice. With `none({ status: "open" })`, you get the others, and `none()` gives those without any invoice.

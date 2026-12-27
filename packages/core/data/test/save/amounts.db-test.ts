@@ -52,7 +52,7 @@ test(`${engine}: a filter finds the same by a calculated amount as by its text, 
   await act(asked(), async ({ data }) => {
     const samples = data("sample");
     const numbersOf = async (where: object) =>
-      (await samples.find({ where, sort: ["id"] })).records.map(({ id }) => Number(id.slice(-2)));
+      (await samples.find({ where, sort: ["id"] })).map(({ id }) => Number(id.slice(-2)));
     const [zero, small] = [Decimal.from("1").minus("1"), Decimal.from("0.5").minus("0.55")];
     assert.deepEqual(await numbersOf({ field: "rate", op: "gte", value: zero }), [20, 22, 23]);
     assert.deepEqual(await numbersOf({ field: "rate", op: "in", value: [zero, small] }), [21, 22]);

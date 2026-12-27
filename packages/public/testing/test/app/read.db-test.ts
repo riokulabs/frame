@@ -47,7 +47,7 @@ async function desk() {
 
 test("(S) S-053.1: a member gets exactly the half that they may read, and nothing tells of the others", async () => {
   const { red, door, phone } = await desk();
-  const page = await red.find({ from: "ticket", sort: ["title"], limit: 2 });
+  const page = await red.page({ from: "ticket", sort: ["title"], limit: 2 });
   assert.deepEqual(
     page.records.map(({ id }) => id),
     [door, phone],

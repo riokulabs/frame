@@ -9,7 +9,7 @@ import { html, route } from "@unpublished/sdk";
 
 export const listPage = route("GET /pages/invoices", {
   async handle({ data }) {
-    const { records } = await data.invoice.find({ sort: ["due"], limit: 50 });
+    const { records } = await data.invoice.page({ sort: ["due"], limit: 50 });
     const rows = records.map(({ customer, due }) => html`<li>${customer}, due ${due}</li>`);
     return html`<!doctype html>
       <title>Invoices</title>
@@ -102,7 +102,7 @@ import { redirect, route } from "@unpublished/sdk";
 
 export const latest = route("GET /invoices/latest", {
   async handle({ data }) {
-    const [invoice] = (await data.invoice.find({ sort: ["-createdAt"], limit: 1 })).records;
+    const [invoice] = (await data.invoice.page({ sort: ["-createdAt"], limit: 1 })).records;
     return invoice ? redirect(`/invoices/${invoice.id}/summary`) : "There is no invoice yet.";
   },
 });

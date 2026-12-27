@@ -157,7 +157,7 @@ Not tried: a collection from a real plugin, reading 500 schema files, and an edi
 ## Changes to other RFCs
 
 - **RFC 20:** `writeTypes`, rule 14 for `runApp`, and `mode?: AppMode` in both forms of `Prepared` for an app.
-- **RFC 23 and 43:** the code of an author gets `Data` or `ReadData`. `DataAccess` and `ReadAccess`, functions that take the name, stay inside the framework. Older examples still show `ctx.data("ticket")`, which is `ctx.data.ticket` since [RFC 58](./0058-routes.md).
+- **RFC 23 and 43:** the code of an author gets `Data` or `ReadData`. `DataAccess` and `ReadAccess`, functions that take the name, stay inside the framework./0058-routes.md).
 - **RFC 24:** the types of `ReadAccess` and `DataAccess`. Its example hands `ticket.customer` to `add`. From the second step on, it has to ask first whether that is a `string`.
 - **RFC 26:** `tsconfig.json` of a new app has the two entries of the example under `include`.
 - The page on types, SDK, errors and documentation says one file for each collection, and that plugins add to `Registry`. It changes in a PR of its own.

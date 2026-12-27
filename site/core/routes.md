@@ -40,7 +40,7 @@ export const list = route("GET /invoices", {
     limit: integer({ min: 1, max: 100, default: 20 }),
   },
   async handle({ query: { status, limit }, data }) {
-    const { records, more } = await data.invoice.find({ where: { status }, sort: ["due"], limit });
+    const { records, more } = await data.invoice.page({ where: { status }, sort: ["due"], limit });
     return { invoices: records, more };
   },
 });
@@ -190,21 +190,22 @@ export const one = route("GET /invoices/:invoice", {
 });
 ```
 
-| Method                            | Gives                                                         | If there is none      |
-| --------------------------------- | ------------------------------------------------------------- | --------------------- |
-| `get(id)`                         | The record                                                    | 404 `data.not_found`  |
-| `findOne({ customer: "Harbor" })` | The first that fits                                           | `undefined`           |
-| `find({ where, sort, limit })`    | `{ records, more, next }`: all that fit, or the first `limit` | An empty list         |
-| `each({ where, sort })`           | All of them, for `for await`                                  | No round              |
-| `exists(where)`, `count(where)`   | A yes or no, or the exact number                              | `false`, `0`          |
-| `sum("total", where)`             | The exact sum. For money, one for each currency               | `0`, or an empty list |
-| `history(id)`                     | Who changed it, when and what: the newest 100                 | 404 `data.not_found`  |
+| Method                            | Gives                                           | If there is none      |
+| --------------------------------- | ----------------------------------------------- | --------------------- |
+| `get(id)`                         | The record                                      | 404 `data.not_found`  |
+| `findOne({ customer: "Harbor" })` | The first that fits                             | `undefined`           |
+| `find({ where, sort })`           | A list of all that fit                          | An empty list         |
+| `page({ where, sort, limit })`    | `{ records, more, next }`: the first `limit`    | `records` is empty    |
+| `each({ where, sort })`           | All of them, for `for await`                    | No round              |
+| `exists(where)`, `count(where)`   | A yes or no, or the exact number                | `false`, `0`          |
+| `sum("total", where)`             | The exact sum. For money, one for each currency | `0`, or an empty list |
+| `history(id)`                     | Who changed it, when and what: the newest 100   | 404 `data.not_found`  |
 
-**Without `limit`, a list is complete.** If it has over 10,000 records, or over 16,000,000 bytes in fields of the type `text`, your code gets the error `data.query_too_large` and no part of it, and the caller a 500. Then go through them with `each`, or let the database add up with `sum`. The limit for texts also holds with a `limit`. The texts of the first record do not count, so each record can be read by itself.
+**The list of `find` is complete.** If it has over 10,000 records, or over 16,000,000 bytes in fields of the type `text`, your code gets the error `data.query_too_large` and no part of it, and the caller a 500. Then go through them with `each`, or let the database add up with `sum`. The limit for texts also holds for a page. The texts of the first record do not count, so each record can be read by itself.
 
 **All long texts together take at most half of the memory of a server,** and those of one company half of that. If there is no room, a question with more than 100,000 bytes of texts gets `system.busy`, which the caller may send again. A loop with `each` waits up to 10 seconds for room, but not in an action.
 
-**With `limit`, up to 200, it is a page.** `more` says whether there are others, and `next` as `after` gives them.
+**`page` needs a `limit`, up to 200.** `more` says whether there are others, and `next` as `after` gives them.
 
 **A sum of numbers is a text** with every digit, such as `"42"`. To calculate with it, write `Number(await data.booking.sum("people"))`.
 

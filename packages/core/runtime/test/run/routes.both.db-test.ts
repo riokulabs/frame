@@ -40,7 +40,7 @@ const files = {
       const ends: Record<string, () => unknown> = {
         unknown: () => data.project.find({ where: { colour: "red-7" } }),
         large: () => data.project.find({ sort: ["name", "id", "createdAt", "updatedAt"] }),
-        mark: () => data.project.find({ after: "made up" }),
+        mark: () => data.project.page({ after: "made up", limit: 5 }),
         missing: () => data.project.get("019b0000-0000-7000-8000-00000000dead"),
         hidden: () => data.invoice.find({ where: { margin: 7 } }),
       };
@@ -56,7 +56,7 @@ const files = {
     export const more = extend("GET /api/v1/projects", { after: ({ data }) => ask(data, "unknown") });
     export const some = route("GET /some", {
       query: { limit: integer({ required: true }) },
-      handle: ({ query, data }) => data.project!.find({ limit: query.limit }).then(({ records }) => records.length),
+      handle: ({ query, data }) => data.project!.page({ limit: query.limit }).then(({ records }) => records.length),
     });
     export const spreads = route("GET /spreads", {
       query: { key: string({ required: true }) },
@@ -73,7 +73,7 @@ const files = {
       params: { project: id("project") },
       async handle({ params, data }) {
         const project = await data.project!.get(params.project);
-        const { records } = await data.invoice!.find({
+        const records = await data.invoice!.find({
           where: { and: [{ field: "project", op: "eq", value: project.id }, { field: "open", op: "eq", value: true }] },
           sort: ["name"],
         });
@@ -82,29 +82,29 @@ const files = {
     });
     export const twice = route("GET /twice", {
       async handle({ data }) {
-        const names = async () => (await data.project!.find({ sort: ["name"] })).records.map(({ name }) => name);
+        const names = async () => (await data.project!.find({ sort: ["name"] })).map(({ name }) => name);
         const before = await names();
         await new Promise((goOn) => setTimeout(goOn, 2));
         return [before, await names()];
       },
     });
     export const margins = route("GET /margins", {
-      handle: async ({ data }) => (await data.invoice!.find({})).records.map((invoice) => invoice.margin),
+      handle: async ({ data }) => (await data.invoice!.find({})).map((invoice) => invoice.margin),
     });
     export const invoices = route("GET /invoices", {
       query: { open: boolean({ required: true }) },
       handle: async ({ query, data }) => (await data.invoice!.find({
-        where: { field: "open", op: "eq", value: query.open }, sort: ["name"] })).records,
+        where: { field: "open", op: "eq", value: query.open }, sort: ["name"] })),
     });
     export const welcome = route("GET /welcome", {
       from: "anyone", who: "optional", handle: ({ who }) => reply(who ?? "nobody"),
     });
     export const slow = route("GET /slow", {
       async handle({ data }) {
-        const before = (await data.project!.find({})).records.length;
+        const before = (await data.project!.find({})).length;
         console.log("waiting");
         await new Promise((goOn) => process.once("goOn" as never, goOn));
-        const again = async () => (await data.project!.find({})).records.length;
+        const again = async () => (await data.project!.find({})).length;
         void again();
         console.log("went on");
         return [before, await again()];

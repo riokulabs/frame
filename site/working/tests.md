@@ -57,9 +57,10 @@ The examples use the invoices of [Getting started](../getting-started.md). `npm 
 | `ana.run("invoice.create", input)`         | Runs an [action](../core/actions.md), and gives its output                         | It throws an `ActionError`        |
 | `ana.tryRun("invoice.create", input)`      | The same                                                                           | It gives `{ ok: false, code, … }` |
 | `ana.get("invoice", id)`                   | Reads one record                                                                   | It throws an `ActionError`        |
-| `ana.find({ from: "invoice" })`            | Gives `{ records }`, all that this person may see                                  | It throws an `ActionError`        |
+| `ana.find({ from: "invoice" })`            | Gives a list of all that this person may see                                       | It throws an `ActionError`        |
+| `ana.page({ from: "invoice", limit: 20 })` | Gives `{ records, more, next }`                                                    | It throws an `ActionError`        |
 
-A stranger has only the addresses, and `system` only the other four.
+A stranger has only the addresses, and `system` only the other five.
 
 A refusal is worth a test of its own, because it is what nobody notices by hand:
 

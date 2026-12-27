@@ -42,7 +42,7 @@ const files = {
     // In its first try it hands on a record that nobody has, like one that has gone since the code read its list.
     export const gone = job("ticket.gone", { input: { ticket: id("ticket", { required: true }) }, runsAs: "robot", run() { calls.push("told"); } });
     const gives = async (data: any, later: any, count: number) => {
-      const [first] = (await data.ticket.find({ limit: 1 })).records;
+      const [first] = (await data.ticket.page({ limit: 1 })).records;
       later(gone, { ticket: count === 1 ? "019b0000-0000-7000-8000-0000000000ff" : first.id });
     };
     export const reads = job("ticket.reads", { async run({ data, later, job }) { await gives(data, later, job.try); } });

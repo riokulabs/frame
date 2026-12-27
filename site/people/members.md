@@ -50,8 +50,8 @@ import { route } from "@unpublished/sdk";
 
 export const team = route("GET /team", {
   async handle({ data }) {
-    const { records } = await data["core.member"].find({ sort: ["name"] });
-    return records.map(({ id, name }) => ({ id, name: name ?? "No name yet" }));
+    const members = await data["core.member"].find({ sort: ["name"] });
+    return members.map(({ id, name }) => ({ id, name: name ?? "No name yet" }));
   },
 });
 ```

@@ -23,7 +23,7 @@ export const noReply = defineHook("legal.no-reply", {
   on: "ticket.reply",
   at: "before",
   async run(ctx, { input }) {
-    const held = await ctx.data("legal.hold").exists({ ticket: input.ticket });
+    const held = await ctx.data["legal.hold"].exists({ ticket: input.ticket });
     if (held) refuse("This ticket is under legal hold.");
   },
 });

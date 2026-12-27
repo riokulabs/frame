@@ -28,7 +28,7 @@ export function madeUp(answer: (sent: Sent) => ActionAnswer | undefined | Promis
     const other = () => assert.fail("Only tryRun is expected.");
     const caller = { get: other, query: other, post: other, put: other, patch: other, delete: other };
     const client = (by: string): TestClient => ({
-      ...{ run: other, get: other, find: other },
+      ...{ run: other, get: other, find: other, page: other },
       async tryRun(name, input) {
         const request = { workspace: id, by, action: name, input: input as Input };
         sent.push(request);

@@ -5,7 +5,7 @@ import type { LongWhere, ShortWhere, WhereValues } from "./where.ts";
 
 /** Where nothing is known of the fields. `true` brings all fields of what is there. */
 export type InCode = Readonly<Record<string, true | InQuestion>>;
-/** Without `limit`, a list has every record. */
+/** Without `limit`, it is a list with every record. With it, it is `{ records, more }`. */
 interface InQuestion extends Pick<Question, "where" | "select" | "sort" | "limit"> {
   readonly include?: InCode;
 }
@@ -78,8 +78,15 @@ type Shown<Name, Given> =
   EntryOf<Name> extends infer E extends Entry
     ? With<E, SelectIn<Name, Given> & keyof E["record"], IncludeIn<Given>> & Marks
     : FoundRecord;
+type PageOf<One> = { readonly records: readonly One[]; readonly more: boolean };
+/** Every record, or a page of them if there is a `limit`. Where nobody knows whether there is one, it can be both. */
+type Several<Given, One> = "limit" extends keyof Given
+  ? Given extends { readonly limit: number }
+    ? PageOf<One>
+    : PageOf<One> | readonly One[]
+  : readonly One[];
 type Brought<Link, Given, Value> = Link extends readonly [infer Name]
-  ? { readonly records: readonly Shown<Name, Given>[]; readonly more: boolean }
+  ? Several<Given, Shown<Name, Given>>
   : Shown<Link, Given> | Unavailable | Extract<Value, null>;
 type ValueIn<Values, Name> = Name extends keyof Values ? Values[Name] : never;
 

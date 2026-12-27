@@ -31,7 +31,7 @@ test(`${engine}: rule 50: a field in \`restricted\` throws when it is read by na
     [2, { title: "b", team: "blue", secret: "s3cret", customer_id: idOf(10) }],
   ]);
   await asCode([member("some")], async (data) => {
-    const { records } = await data("ticket").find({
+    const records = await data("ticket").find({
       ...{ select: ["title", "secret"], include: { customer: { select: ["name", "note"] } } },
     });
     const [open, closed] = records;
@@ -47,10 +47,10 @@ test(`${engine}: rule 50: a field in \`restricted\` throws when it is read by na
     }
     assert.ok(!JSON.stringify(records).includes("s3cret"));
     // A list that came along, from the other side.
-    const [kim] = (await data("customer").find({ include: { tickets: { select: ["secret"] } } })).records;
-    const list = kim?.["tickets"] as { readonly records: readonly Readonly<Record<string, unknown>>[] };
-    assert.equal(list.records[0]?.["secret"], "own");
-    assert.throws(() => list.records[1]?.["secret"], refused("secret"));
+    const [kim] = await data("customer").find({ include: { tickets: { select: ["secret"] } } });
+    const list = kim?.["tickets"] as readonly Readonly<Record<string, unknown>>[];
+    assert.equal(list[0]?.["secret"], "own");
+    assert.throws(() => list[1]?.["secret"], refused("secret"));
     const one = await data("ticket").findOne({ title: "b" });
     assert.throws(() => one?.["secret"], refused("secret"));
   });
@@ -89,7 +89,7 @@ test(`${engine}: (S) rule 46: the code of a plugin finds with the role of the pl
     [2, { title: "a", team: "blue" }],
   ]);
   const [person, plugin] = [[member("ana")], [system("plugin")]];
-  const numbers = async (data: DataAccess | typeof before) => numbersOf((await data("ticket").find({})).records);
+  const numbers = async (data: DataAccess | typeof before) => numbersOf(await data("ticket").find({}));
   const before = read(acme, plugin, undefined);
   assert.deepEqual(await asCode(person, numbers), [1, 2]);
   assert.deepEqual(await asCode(plugin, numbers), [1]);
@@ -148,7 +148,7 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
   // Page by page, while others add records before and behind the mark.
   const [seen, question] = [[] as number[], { select: ["title"], sort: ["createdAt"], limit: 150 }];
   for (let after: string | undefined, page = 1; page === 1 || after !== undefined; page += 1) {
-    const found = await tickets.find({ ...question, ...(after !== undefined && { after }) });
+    const found = await tickets.page({ ...question, ...(after !== undefined && { after }) });
     assert.equal(found.next !== undefined, found.more);
     seen.push(...numbersOf(found.records));
     after = found.next;
@@ -158,7 +158,7 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
   }
   assert.deepEqual(seen, [...whole, 1002]);
 
-  const { next: after = "" } = await tickets.find(question);
+  const { next: after = "" } = await tickets.page(question);
   const refused = { code: "data.page_mark_invalid" };
   const others = [
     read(acme, [member("all")], tom),
@@ -167,7 +167,7 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
     read(acme, [member("all")], undefined),
   ];
   for (const [index, other] of others.entries()) {
-    await assert.rejects(other("ticket").find({ ...question, after }), refused, String(index));
+    await assert.rejects(other("ticket").page({ ...question, after }), refused, String(index));
   }
   // In a transaction too, and there it is the same mark.
   const inAction = <T>(work: (data: DataAccess) => Promise<T>) =>
@@ -183,7 +183,7 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
         ).data,
       );
     });
-  assert.equal((await inAction((data) => data("ticket").find({ ...question, after }))).records.length, 150);
+  assert.equal((await inAction((data) => data("ticket").page({ ...question, after }))).records.length, 150);
   assert.equal((await inAction((data) => numbersFrom(data("ticket").each({})))).length, 404);
 });
 
@@ -198,7 +198,8 @@ test("each question takes `strong` and gives the same, in a route and in an acti
   const answersOf = async (data: DataAccess | ReadAccess, more: { readonly strong?: boolean }) => {
     const tickets = data("ticket");
     return [
-      numbersOf((await tickets.find({ where: red, ...more })).records),
+      numbersOf(await tickets.find({ where: red, ...more })),
+      numbersOf((await tickets.page({ where: red, limit: 2, ...more })).records),
       numbersOf(await Array.fromAsync(tickets.each({ where: red, ...more }))),
       (await tickets.findOne(red, more))?.id,
       (await tickets.get(idOf(1), more))["title"],
@@ -209,7 +210,7 @@ test("each question takes `strong` and gives the same, in a route and in an acti
   };
   const inRoute = makeRecordStore(database, options).read(acme, [member("all")], kim);
   for (const strong of [true, false]) {
-    assert.deepEqual(await answersOf(inRoute, { strong }), [[1, 2], [1, 2], idOf(1), "a", "a", 2, []]);
+    assert.deepEqual(await answersOf(inRoute, { strong }), [[1, 2], [1, 2], [1, 2], idOf(1), "a", "a", 2, []]);
     const [without, withIt] = await asCode([member("all")], async (data) => [
       await answersOf(data, {}),
       await answersOf(data, { strong }),

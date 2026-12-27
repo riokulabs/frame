@@ -114,7 +114,7 @@ export const home = route("GET /", {
 export const withPage = extend("GET /api/v1/invoices/:id", {
   after: ({ params, answer }) => ({ ...answer, page: `/invoices/${params.id}/page` }),
 });
-export const list = replace("GET /api/v1/invoices", { handle: ({ data }) => data.invoice.find({ limit: 10 }) });
+export const list = replace("GET /api/v1/invoices", { handle: ({ data }) => data.invoice.page({ limit: 10 }) });
 export const noDelete = remove("DELETE /api/v1/invoices/:id");
 ```
 

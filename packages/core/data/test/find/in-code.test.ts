@@ -17,7 +17,6 @@ const certain = { certain: true };
 test("rule 46: a key that is there with `undefined`, at any depth, is named with its place", async () => {
   const cases = [
     [{ where: undefined }, "where is undefined"],
-    [{ limit: undefined }, "limit is undefined"],
     [{ from: undefined }, "from is undefined"],
     [{ where: is("title", undefined) }, "where.value is undefined"],
     [{ where: { and: [is("title", "a"), { not: is("team", undefined) }] } }, "where.and[1].not.value is undefined"],
@@ -37,14 +36,14 @@ test("rule 46: a key that is there with `undefined`, at any depth, is named with
 test("`each` asks for fewer records only where that helps, and not for a condition that is too large", async () => {
   const mayHelp = (question: object) =>
     all("ticket")
-      .find(question)
+      .page({ limit: 200, ...question })
       .then(() => assert.fail("It was answered."), isTooManyRecords);
   const endless: { not?: unknown } = {};
   endless.not = endless;
   assert.equal(await mayHelp({ where: endless }), false);
   const theirs = { customer: { include: { tasks: { limit: 200 } } } };
-  assert.equal(await mayHelp({ limit: 200, include: theirs }), true);
-  assert.equal(await mayHelp({ limit: 200, include: theirs, where: endless }), false);
+  assert.equal(await mayHelp({ include: theirs }), true);
+  assert.equal(await mayHelp({ include: theirs, where: endless }), false);
 });
 
 test("(S) rule 46: `from` is refused, and what is no question finds nothing", async () => {
@@ -57,10 +56,17 @@ test("(S) rule 46: `from` is refused, and what is no question finds nothing", as
       says("Expected: an object with what to find"),
     );
   }
-  await assert.rejects(all("ticket").find({ after: "mark" }), { code: "data.page_mark_invalid" });
-  // What `each` decides by itself, and what would otherwise count as an empty question.
+  await assert.rejects(all("ticket").page({ after: "mark", limit: 5 }), { code: "data.page_mark_invalid" });
+  for (const question of [{}, { limit: undefined }, { offset: 5 }]) {
+    await assert.rejects(all("ticket").page(question as { limit: number }), says('limit: "page" needs one'));
+  }
+  // What `each` and `find` decide by themselves, and what would otherwise count as an empty question.
   for (const name of ["limit", "after", "offset", "count"]) {
     assert.throws(() => all("ticket").each({ [name]: 5 }), says(`${name}: leave it out.`));
+    // A limit that is undefined was meant as one, so it must not give everything.
+    for (const value of [5, undefined]) {
+      await assert.rejects(all("ticket").find({ [name]: value }), says(`${name}: leave it out.`));
+    }
   }
   for (const question of [undefined, null, "ticket", [], new Map()]) {
     assert.throws(
