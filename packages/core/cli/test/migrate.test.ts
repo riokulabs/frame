@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -74,6 +74,16 @@ test("RFC 26 rule 8: (S) a yes counts for the loss that it names, and for no oth
       `To say yes to all of it, the file for --answers holds: ${JSON.stringify(again.result.needed)}\n` +
       `error migration.confirm_loss\n  ${message}\n  Where: migrations/next.json: ticket: fields: reason\n  Fix: ${fix}\n`,
   );
+});
+
+test("(S) a yes to one field in which `field` is misspelled is refused, or it would be one to the whole collection", (t) => {
+  const app = finishedWith(t, note);
+  setTicket(app);
+  const { field, ...collectionAlone } = loss("fld_note");
+  writeFileSync(join(app, "yes.json"), JSON.stringify({ confirm: [{ ...collectionAlone, feild: field }] }));
+  const { status, problems } = asJson(app, "migrate", "plan", "--answers", "yes.json");
+  assert.deepEqual([status, problems[0].code], [2, "cli.invalid_value"]);
+  assert.equal(existsSync(join(app, "migrations/next.json")), false);
 });
 
 test("RFC 26 rule 49: (S) for the app of a stranger, nothing is connected to and nothing outside is shown", async (t) => {
