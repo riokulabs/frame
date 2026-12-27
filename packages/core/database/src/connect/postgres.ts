@@ -53,7 +53,7 @@ function answerOf({ rows, rowCount, fields }: QueryResult): Answer {
 export async function openPostgres(options: DatabaseOptions, socket: Socket): Promise<Line> {
   const { host, port = 5432, name, user, password, tls } = options;
   pg ??= (await import("pg")).default;
-  const { Client, types: parsers } = pg;
+  const { Client, Query, types: parsers } = pg;
   // Somebody can have given up while the driver was loaded, and connecting would open the socket again.
   if (socket.destroyed) {
     throw new Error("The connection was given up.");
@@ -85,7 +85,14 @@ export async function openPostgres(options: DatabaseOptions, socket: Socket): Pr
       }
       return answerOf(last);
     },
-    named: async (name, text, values) => answerOf(await client.query({ name, text, values: [...values] })),
+    // Given as an object with a name, the driver would copy each question once more, with all that describes its properties.
+    named: async (name, text, values) =>
+      answerOf(
+        await new Promise<QueryResult>((resolve, reject) => {
+          const query = new Query(text, [...values], (error, result) => (error ? reject(error) : resolve(result)));
+          client.query(Object.assign(query, { name }));
+        }),
+      ),
     async clean() {
       await client.query(cleaning);
       // Unlike DISCARD ALL, this goes through in an open transaction. The next caller would save what stands in it.
