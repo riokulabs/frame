@@ -15,6 +15,7 @@ export class RequestExchange implements Exchange {
   readonly address: string | undefined;
   readonly #request: Request;
   readonly #gone = new CallerGone();
+  #hearWhole: (bytes: number) => void = () => {};
   readonly #response = Promise.withResolvers<Response>();
   readonly #closed = Promise.withResolvers<void>();
   #hasBegun = false;
@@ -91,6 +92,7 @@ export class RequestExchange implements Exchange {
         headers.set(name, value);
       }
       const isEmpty = isWithoutBody(this.method, status) || body.length === 0;
+      this.#hearWhole(isEmpty ? 0 : Buffer.byteLength(body));
       // As bytes: for a text, a Response adds a type that nobody gave.
       this.#begin(new Response(isEmpty ? null : Buffer.from(body), { status, headers }));
     } else if (isWithoutBody(this.method, status)) {
@@ -102,6 +104,10 @@ export class RequestExchange implements Exchange {
     }
     this.#isAnswered = true;
     this.#end();
+  }
+
+  onWhole(listener: (bytes: number) => void): void {
+    this.#hearWhole = listener;
   }
 
   abort(): void {

@@ -2,6 +2,7 @@
 // the pool has to pass it on.
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Place, Refused } from "./fair-queue.ts";
+import { TextsOfRequest, textRoom } from "./text-room.ts";
 
 interface Standing {
   queue: string | undefined;
@@ -10,13 +11,29 @@ interface Standing {
   isJob: boolean;
   waitedMs: number;
   refused?: Refused;
+  readonly texts: TextsOfRequest;
 }
 
 const standing = new AsyncLocalStorage<Standing>();
 
 /** All that `run` begins shares one place, such as all of one request. It has none until `standIn` names the queue. */
-export const withPlace = <T>(run: () => T): T =>
-  standing.run({ queue: undefined, isFurther: false, isJob: false, waitedMs: 0 }, run);
+export function withPlace<T>(run: () => T): T {
+  const texts = new TextsOfRequest();
+  const end = () => texts.end();
+  let result: T;
+  try {
+    result = standing.run({ queue: undefined, isFurther: false, isJob: false, waitedMs: 0, texts }, run);
+  } catch (error) {
+    end();
+    throw error;
+  }
+  if (result instanceof Promise) {
+    result.then(end, end);
+  } else {
+    end();
+  }
+  return result;
+}
 
 /**
  * From now on, the request that runs waits in this queue. Call it again when more is known of whoever asks. `waitedMs`: for
@@ -33,7 +50,25 @@ export function standIn(
   own.queue = queue;
   own.isJob = asJob;
   own.waitedMs = waitedMs;
+  own.texts.moveTo(queue);
 }
+
+/**
+ * Whether there is room in memory for a question whose long texts have so many bytes. If so, they count until the answer of the
+ * request is made, or its try has ended. `loop`: only until the same loop asks for its next page.
+ */
+export const roomForTexts = (bytes: number, loop?: object): boolean =>
+  standing.getStore()?.texts.ask(bytes, loop) ?? true;
+
+/** The loop goes on, so nobody needs its page any more. */
+export const leavePage = (loop: object): void => standing.getStore()?.texts.leavePage(loop);
+
+/** The request that runs has made its answer. In place of its questions, this counts until `closed`. */
+export const holdAnswer = (bytes: number, closed: Promise<void>): void =>
+  standing.getStore()?.texts.answered(bytes, closed);
+
+/** The app has only this company, so nobody else would come in vain. */
+export const letHoldAllTexts = (company: string): void => textRoom.letHoldAll(company);
 
 export function placeOfNow(): Place | undefined {
   const own = standing.getStore();

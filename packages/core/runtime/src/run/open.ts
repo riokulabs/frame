@@ -12,6 +12,7 @@ import {
   DatabaseError,
   fits,
   type History,
+  letHoldAllTexts,
   listFits,
   type MigrationProblem,
   type NightlyWork,
@@ -212,6 +213,7 @@ async function makeWorkspace(options: Omit<AppDatabase, "controlName">): Promise
     if (id === undefined) {
       throw new TypeError("An app with one workspace has none.");
     }
+    letHoldAllTexts(id);
     return id;
   } finally {
     await directory.close();

@@ -46,3 +46,7 @@ export const notFound = (fields?: readonly string[]) =>
 export function notYet(what: string): never {
   throw new Error(`The framework cannot do this yet: ${what}.`);
 }
+
+/** The long texts of others fill the memory. Waiting for room would hold a connection. */
+export const tooBusy = () => new DataError("system.busy", "Too much is going on at once. Try again.");
+export const isTooBusy = (error: unknown): boolean => error instanceof DataError && error.code === "system.busy";

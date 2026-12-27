@@ -121,6 +121,8 @@ export interface AroundRequest {
   onLeft(listener: () => void): void;
   /** Fulfilled when nothing more is sent, whether all of the answer was or not. */
   readonly closed: Promise<void>;
+  /** Hears how many bytes an answer has that is sent as a whole, right before that. */
+  onWhole(listener: (bytes: number) => void): void;
 }
 
 const aroundOf = ({ number, exchange }: RunningRequest): AroundRequest => ({
@@ -130,6 +132,7 @@ const aroundOf = ({ number, exchange }: RunningRequest): AroundRequest => ({
   },
   onLeft: (listener) => exchange.onLeft(listener),
   closed: exchange.closed,
+  onWhole: (listener) => exchange.onWhole(listener),
 });
 
 export interface HttpServer {
