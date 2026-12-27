@@ -31,8 +31,8 @@ APP__CORE__DATABASE_NAME=desk              # and the rest of the database
 | ------------------------------------------- | ---------------------------------------- | --------------------- |
 | The settings are right                      | It ends, and names all faults at once    | RFC 10                |
 | The key and the address for people are safe | It ends with `security.unsafe_start`     | RFC 31 rules 5 to 7   |
+| The app has its port: "live", "not ready"   | It ends with `server.cannot_listen`      | RFC 36 rules 1 to 3   |
 | The database fits this release              | It waits, or ends if waiting cannot help | RFC 20 rules 36 to 38 |
-| The app has its port, and says "not ready"  | It ends with `server.cannot_listen`      | RFC 36 rules 1 to 3   |
 | The plugins have started: "ready"           | It ends, and nobody was sent to it       | RFC 11, RFC 36 rule 5 |
 
 A request comes from Ana at `198.51.100.7`, through the proxy at `127.0.0.1`. The proxy adds `X-Forwarded-For: 198.51.100.7`. The app takes that for her address, because it knows the proxy. If Ana had sent such a line herself, hers would stand before it, and would not count.

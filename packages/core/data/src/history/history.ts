@@ -13,5 +13,6 @@ export {
   type Target,
   targetsIn,
   visibleIn,
+  withinPage,
 } from "./shown-entry.ts";
 export { type WrittenEvent, writeHistory } from "./write-history.ts";
