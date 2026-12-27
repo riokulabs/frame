@@ -131,7 +131,7 @@ error app.invalid_config
 54. A plugin that does not fit gets `plugin.wrong_framework`. The error names the plugin, its range and the version that is there.
 55. This is looked at first, before `format` and before every other rule about a manifest. A plugin with this problem gets no other one, and nothing is resolved, because a newer plugin may have entries that this version does not know.
 56. All plugins that do not fit are named in one run, and no code of any plugin has run.
-57. `create` for a plugin, and each example in the documentation, writes the range `^` with the version that made it.
+57. `create` for a plugin, and each example in the documentation, writes the range `^` with the version that made it. Below 1.0 that is a narrow one: `^0.4.0` fits `0.4.x` alone. This is meant, because there each second number may break something. The plugins of this repository get their range raised in the change that raises the version.
 
 ### Where it lives
 
