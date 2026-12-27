@@ -40,6 +40,8 @@ Without a condition, `find({})`, `each({})`, `count()` and `sum("total")` mean e
 
 **`undefined` in a condition is an error,** and never "everything". So is an empty `where: {}`: leave it out if you mean all. That way, a value that you forgot cannot open the whole list.
 
+**`data` always gives what is stored,** as far as the caller may see it. No [plugin](../plugins/using.md) can change that. One that has something else to give, such as a text in another language, gives it only to whoever asks the plugin.
+
 ## Conditions
 
 A value means "is equal". Everything else has a function from the SDK:

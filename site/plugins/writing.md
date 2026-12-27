@@ -94,6 +94,8 @@ For a route, the manifest repeats what matters for the rights: `from`, `who`, `r
 { "routes": [{ "name": "POST /letters", "action": "letters.letter.write", "writes": ["letters.letter"] }] }
 ```
 
+**No plugin can change what `data` gives to others.** It always gives what is stored. If yours has something else to give, such as a text in another language, it gives that only to whoever asks it, for example at an address of its own.
+
 **Services and singletons are private.** The app and other plugins cannot use them, also if they import them.
 
 ## The manifest
