@@ -22,7 +22,6 @@ The examples use the invoices of [Getting started](../getting-started.md).
 | ---------------------------------- | ---------------------------------------------- | ----------------- |
 | `create({ customer, … })`          | Makes a record                                 | `{ id, version }` |
 | `update(id, { due })`              | Changes the fields that you name, and no other | `{ version }`     |
-| `add(id, { visits: 1 })`           | Adds to a number, see [below](#count)          | `{ version }`     |
 | `delete(id)`                       | [Into the trash](./deleting.md)                | nothing           |
 | `send(id)`, `accept(id)` and so on | A step of a [state](./states.md)               | `{ version }`     |
 
@@ -32,7 +31,7 @@ The examples use the invoices of [Getting started](../getting-started.md).
 
 - **Every value is checked** against the schema: 422 `input.invalid` for a caller who sent it, 500 if your code made it up.
 - **`null` empties a field.** A field that you leave out keeps its value, or gets its `default` in a new record.
-- **`undefined` is a mistake,** and not "leave it".
+- **`undefined` is the same as leaving the field out.** So look at a value that can be missing before you hand it on: `update(id, { customer: undefined })` changes nothing, and says nothing.
 - **Nothing is written if nothing differs.** Then the version stays too.
 - **An `id` of your own** is possible in `create`: `newId()` gives one. So two new records can point to each other.
 
@@ -129,13 +128,17 @@ If somebody was faster, the answer is 412 `data.version_conflict`, with the vers
 
 ## Count
 
-To add to a number, do not read it first. `add` never loses anything, also if a hundred people do it at once. It needs no lock and no version:
+To add to a number, lock the record, read the number, and save the new one. The lock makes the others wait, so nothing is lost if many do it at once:
 
 ```ts
-await data.product.add(product, { stock: -3 });
+const { stock } = await data.product.get(product, { lock: true });
+if (stock < 3) {
+  refuse("There are not enough left.");
+}
+await data.product.update(product, { stock: stock - 3 });
 ```
 
-It works for `integer`, `bigint` and `decimal`. An empty field counts as 0. A result outside `min` and `max` ends with an error, so a stock with `"min": 0` never goes below it.
+The editor also offers `data.product.add`, which is to do this in one call. It is [not there yet](../not-there-yet.md#data): every call ends with 500 `action.failed`.
 
 ## A value that is there once
 
@@ -176,7 +179,7 @@ For a field with `"unique": true`, the database itself refuses the second one: 4
 | ------------------------------------------ | ------------------------------------- |
 | `$transaction(async (tx) => …)`            | Nothing. A route with `writes` is one |
 | `update({ where: { id }, data })`          | `update(id, values)`                  |
-| `{ increment: 1 }`                         | `add(id, { visits: 1 })`              |
+| `{ increment: 1 }`                         | [Lock, read and save](#count)         |
 | `upsert`                                   | `findOne`, then `create` or `update`  |
 | `createMany`, `updateMany`                 | A loop                                |
 | `@VersionColumn()`, optimistic locking     | Built in                              |

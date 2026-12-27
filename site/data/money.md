@@ -59,19 +59,19 @@ price.compare({ amount: "20", currency: "EUR" }); // -1
 Money.sum(prices, "EUR"); // Of a list, also of an empty one.
 ```
 
-| Method                        | Gives                                       |
-| ----------------------------- | ------------------------------------------- |
-| `plus(other)`, `minus(other)` | A `Money`. Both need the same currency      |
-| `times(factor)`               | A `Money`. The factor is a number or a text |
-| `negated()`, `absolute()`     | A `Money`                                   |
-| `compare(other)`              | `-1`, `0` or `1`, for `sort` too            |
-| `equals(other)`               | `true` or `false`                           |
-| `format("en")`                | A text for people: `€120.00`                |
-| `amount`, `currency`          | The two parts                               |
+| Method                        | Gives                                             |
+| ----------------------------- | ------------------------------------------------- |
+| `plus(other)`, `minus(other)` | A `Money`. Both need the same currency            |
+| `times(factor)`               | A `Money`. The factor is a text or a whole number |
+| `negated()`, `absolute()`     | A `Money`                                         |
+| `compare(other)`              | `-1`, `0` or `1`, for `sort` too                  |
+| `equals(other)`               | `true` or `false`                                 |
+| `format("en")`                | A text for people: `€120.00`                      |
+| `amount`, `currency`          | The two parts                                     |
 
 `Decimal` does the same for numbers without a currency, such as hours or weights, but for `format`: `Decimal.from("1.5").times("0.1")`.
 
-**Give a factor as a text,** `"0.19"`. A number such as `0.19` works too, but one that JavaScript has calculated before may be a little off already.
+**Give a factor as a text,** `"0.19"`, or as a whole number. A number such as `0.19` ends with an error, because JavaScript cannot keep it exactly.
 
 To add up records, do not read them: `data.invoice.sum("total", { status: "open" }, { currency: "EUR" })` lets the database do it, exactly.
 

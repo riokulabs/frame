@@ -269,7 +269,7 @@ export const accountant = defineRole("accountant", {
 With `writes`:
 
 - **All of it is saved, or nothing.** The function runs in one transaction. An error, `refuse` or a status from 400 on undoes everything.
-- **`data` can change records too:** `create`, `update`, `delete`, and `add` for numbers, in the collections that `writes` names. What the route reads, the caller needs the right to read.
+- **`data` can change records too:** `create`, `update` and `delete`, in the collections that `writes` names. What the route reads, the caller needs the right to read.
 - **`lock: true`** keeps others from changing the record until you are done.
 - **The history** says who did it, under the name of the action.
 - **A client can safely try again.** With the header `Idempotency-Key`, the second request gets the answer of the first, and nothing happens twice.

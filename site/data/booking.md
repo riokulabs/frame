@@ -96,7 +96,7 @@ Restoring a deleted booking takes the tent again, or fails if somebody else has 
 { "takes": [{ "id": "tak_loan_chairs", "thing": "stock", "of": "chairs", "amount": "chairs", "during": "period" }] }
 ```
 
-`of` is a field of the stock, `amount` one of the loan, and both are an `integer`.
+`of` is a field of the stock, `amount` one of the loan. Both are an `integer` with `"required": true`, and `amount` has `"min": 1` or more.
 
 **A certain place.** For seats it matters which one it is. `value` names the field with the seat:
 

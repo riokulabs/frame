@@ -61,16 +61,31 @@ test("nobody sees an invoice of another company", async () => {
 
 ## Switch it on
 
-1. Make another database on the same server, and leave it empty. It gets the list of companies and the accounts of all people. The records stay where they are.
-2. Name it in the settings:
+1. Make another database on the same server, and leave it empty. It gets the list of companies and the accounts of all people. The records stay where they are. The account for migrations, which `create` has called `migrations`, needs all rights in it.
+
+   For PostgreSQL, after `docker compose exec database psql --username=postgres`:
+
+   ```sql
+   CREATE DATABASE my_app_control OWNER migrations TEMPLATE template0 ENCODING 'UTF8';
+   ```
+
+   For MariaDB, after `docker compose exec database sh -c 'mariadb --user=root --password="$MARIADB_ROOT_PASSWORD"'`:
+
+   ```sql
+   CREATE DATABASE my_app_control CHARACTER SET utf8mb4;
+   GRANT ALL PRIVILEGES ON my_app_control.* TO migrations@'%' WITH GRANT OPTION;
+   ```
+
+2. Take the line with `APP__CORE__SIGN_UP_ROLE` out of `.env`. With several companies, nobody gets a role by signing up, and the app does not start with it.
+3. Name the new database in `.env`:
 
    ```sh
    APP__CORE__WORKSPACES=many
    APP__CORE__CONTROL_DATABASE_NAME=my_app_control
    ```
 
-3. Stop every server of the app.
-4. Run `npx fw-dev migrate expand`.
+4. Stop every server of the app.
+5. Run `npx fw-dev migrate expand`.
 
 If your app had one company until now, it keeps its ID and is called `default`. Nobody has to sign in again. From then on, save both databases together in your backup: the one with the records knows the people only by their IDs.
 
@@ -109,13 +124,15 @@ If two of them name different companies, or there is no such company, or the cal
 
 ## Errors
 
-| `code`                     | When                                                                         | What to do                                      |
-| -------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
-| `workspace.not_found`      | See above                                                                    | Look at the name, and whether they are a member |
-| `migration.still_in_use`   | You switch, and a server still runs. One that was killed counts for a minute | Stop it, and run `expand` again                 |
-| `workspace.list_elsewhere` | The app was switched, and the settings say `one` or another database         | Put the settings back                           |
-| `workspace.other_app`      | Two apps name the same control database                                      | Give each its own                               |
-| `workspace.moved_before`   | The records come from a backup of before the switch                          | Take a later backup                             |
+| `code`                                          | When                                                                            | What to do                                      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `workspace.not_found`                           | See above                                                                       | Look at the name, and whether they are a member |
+| `migration.not_allowed`, `database.unavailable` | You switch, and the account for migrations has no rights in the second database | Give it those of step 1                         |
+| `settings.invalid_value`                        | `APP__CORE__SIGN_UP_ROLE` is still there                                        | Take it out                                     |
+| `migration.still_in_use`                        | You switch, and a server still runs. One that was killed counts for a minute    | Stop it, and run `expand` again                 |
+| `workspace.list_elsewhere`                      | The app was switched, and the settings say `one` or another database            | Put the settings back                           |
+| `workspace.other_app`                           | Two apps name the same control database                                         | Give each its own                               |
+| `workspace.moved_before`                        | The records come from a backup of before the switch                             | Take a later backup                             |
 
 ## Not there
 
