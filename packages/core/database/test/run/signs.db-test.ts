@@ -8,10 +8,12 @@ import { makeJournal, onServer } from "../../src/run/journal.ts";
 import { type SignLimits, startSigns, usualSignLimits } from "../../src/run/signs.ts";
 import { workspaceTable } from "../../src/tables/system.ts";
 import { createStatements, directoryTables } from "../../src/tables/tables.ts";
-import { emptyDatabase, engines } from "../support/empty-database.ts";
+import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
 import { proxyTo } from "../support/proxy.ts";
 import { acme, idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
+
+const once = onceOf(test);
 
 const hash = `sha256:${"1".repeat(64)}`;
 const history: History = { finished: [{ name: "20260101000000-step", migration: { hash } as Migration }] };
@@ -92,7 +94,7 @@ for (const engine of engines) {
     assert.deepEqual(await askServer(direct, "SELECT id FROM sys_process"), []);
   });
 
-  test(`${engine}: (S) a process that slept asks about its release before its next call`, async (t) => {
+  once(`${engine}: (S) a process that slept asks about its release before its next call`, async (t) => {
     const { direct, database, options } = await running(t, engine);
     const signs = startSigns(database, options, { ...usualSignLimits, silentMs: 300 });
     const problems: string[] = [];

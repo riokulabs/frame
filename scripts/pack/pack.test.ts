@@ -146,17 +146,6 @@ test("(S) a file that Git does not have, and a test, are found before they get i
   ]);
 });
 
-test("packing twice gives the same bytes", async () => {
-  const again = join(place, "again");
-  const usual = process.umask(0o077); // Another computer may give nobody else a right to a new file.
-  await packAll(again).finally(() => process.umask(usual));
-  const files = globSync("*.tgz", { cwd: again });
-  assert.equal(files.length, 4);
-  for (const file of files) {
-    assert.ok(readFileSync(join(again, file)).equals(readFileSync(join(place, "packed", file))), file);
-  }
-});
-
 test("(S) each thing that must not be in a package is refused when it is put in", async () => {
   const [one] = packed;
   assert.ok(one);

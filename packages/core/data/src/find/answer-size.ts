@@ -1,7 +1,8 @@
 // How large an answer is so far, in records and in the bytes of its texts.
 import type { FoundRecord } from "@unpublished/contracts";
+import { roomForTexts } from "@unpublished/database";
 import type { ConditionFault } from "@unpublished/schema";
-import { DataError, RaisedDataError } from "../error.ts";
+import { DataError, RaisedDataError, tooBusy } from "../error.ts";
 import { bytesInJson } from "../text-size.ts";
 import { most } from "./limits.ts";
 import type { Wanted } from "./statement.ts";
@@ -26,20 +27,30 @@ export interface CountedRecords {
 export class AnswerSize {
   #left = most.records;
   #bytesLeft = most.textBytes;
+  /** With the texts that do not count for the limit of an answer: they take memory too. */
+  #inMemory = 0;
+  readonly #loop: object | undefined;
+
+  /** `loop`: the answer is a page for this loop. */
+  constructor(loop?: object) {
+    this.#loop = loop;
+  }
 
   /** More records than this do not fit in any case. Whoever reads a complete list reads one more, so that `add` refuses it. */
   get left(): number {
     return this.#left;
   }
 
-  /** Refuses them if they do not fit. In place of a text, its size in bytes is good too. */
+  /** Refuses them if they do not fit, or if others fill the memory. In place of a text, its size in bytes is good too. */
   check({ records, wanted, timesOf, place, isFirstFree = false }: CountedRecords) {
     const texts = wanted.filter(({ field }) => field?.type === "text").map(({ name }) => name);
-    let [count, bytes] = [0, 0];
+    let [count, bytes, inMemory] = [0, 0, 0];
     for (const [index, record] of records.entries()) {
       const times = timesOf(record, index);
       count += times;
-      bytes += isFirstFree && index === 0 ? 0 : times * texts.reduce((sum, name) => sum + bytesIn(record[name]), 0);
+      const own = times * texts.reduce((sum, name) => sum + bytesIn(record[name]), 0);
+      inMemory += own;
+      bytes += isFirstFree && index === 0 ? 0 : own;
     }
     if (count > this.#left) {
       throw tooMuchIn(place, `${most.records} records, with all that come along`, fewerRecords);
@@ -47,12 +58,16 @@ export class AnswerSize {
     if (bytes > this.#bytesLeft) {
       throw tooMuchIn(place, `${most.textBytes} bytes in its fields of the type text`, lessText);
     }
-    return { count, bytes };
+    if (!roomForTexts(this.#inMemory + inMemory, this.#loop)) {
+      throw tooBusy();
+    }
+    return { count, bytes, inMemory };
   }
 
   /** Counts these records with the lists that they stand in. */
   add(counted: CountedRecords): TimesInAnswer {
-    const { count, bytes } = this.check(counted);
+    const { count, bytes, inMemory } = this.check(counted);
+    this.#inMemory += inMemory;
     this.#left -= count;
     this.#bytesLeft -= bytes;
     const times = new Map<string, number>();

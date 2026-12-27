@@ -77,6 +77,8 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
   readonly certain?: boolean;
   /** Only for code: what a field with several links gives, as for `listOf`. */
   readonly several?: "ids" | "rights";
+  /** Only for code: the question is for the next page of this loop. */
+  readonly loop?: object;
   /** Only for code: the name of a field that it adds up. */
   readonly sum?: string;
   /** A list without a limit has every record, or is refused if these are too many for one answer. */
@@ -89,7 +91,7 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
 export function prepare(
   { model, tables, access }: Place,
   question: unknown,
-  { bearers, now, zone, certain = false, several, sum, isComplete = false, ms = mostMs.usual }: Prepared,
+  { bearers, now, zone, certain = false, several, loop, sum, isComplete = false, ms = mostMs.usual }: Prepared,
 ) {
   const read = readQuestion(
     model,
@@ -122,7 +124,7 @@ export function prepare(
     /** With `ids`, only what fits among these records. */
     async list(whole: Session, mark?: LastRecord, ids?: readonly string[]) {
       const session = whole.within(ms);
-      const found = await listOf(session, place, { ...asked, several, ...(mark && { mark }) }, ids);
+      const found = await listOf(session, place, { ...asked, several, loop, ...(mark && { mark }) }, ids);
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
       return { ...found, ...(count && { count }) };
     },

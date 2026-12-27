@@ -1,17 +1,26 @@
 // In which queue for the database a request waits, from its first look at the sign-in to its end (RFC 64).
 import { type Caller, type Heard, type KnownCallers, type Turn, WaitedTooLong } from "@unpublished/control-plane";
-import { newSignIns, refuseNow, standIn, strangers, withPlace } from "@unpublished/database";
+import { holdAnswer, newSignIns, refuseNow, standIn, strangers, withPlace } from "@unpublished/database";
 import type { Counts } from "./in-progress.ts";
 import { togetherNow } from "./look.ts";
 import { isInRequest, perRequest } from "./request-context.ts";
 import { beginInLine, movePlaceTo } from "./request-place.ts";
 
-/** Until more is known, whoever asks is a stranger. */
-export const asStranger = <T>(run: () => T): T =>
+interface AnswerOnItsWay {
+  /** Fulfilled when nothing more of it is sent. */
+  readonly closed: Promise<void>;
+  /** Fulfilled when the code of the request has ended, or its time is over. */
+  readonly over: Promise<void>;
+  onWhole(listener: (bytes: number) => void): void;
+}
+
+/** Until more is known, whoever asks is a stranger. Once its answer is made, that is what a request has in memory. */
+export const asStranger = <T>(run: () => T, request?: AnswerOnItsWay): T =>
   withPlace(() => {
     standIn(strangers);
+    request?.onWhole((bytes) => holdAnswer(bytes, request.closed));
     return run();
-  });
+  }, request?.over);
 
 /** For the database, and with its place in the server. */
 function waitIn(line: string, waitedMs = 0): void {

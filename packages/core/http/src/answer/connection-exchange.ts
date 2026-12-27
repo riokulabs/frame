@@ -44,6 +44,7 @@ export class ConnectionExchange implements Exchange {
   #isGiven = false;
   #isClosed = false;
   readonly #gone = new CallerGone();
+  #hearWhole: (bytes: number) => void = () => {};
 
   /**
    * In milliseconds, `closing`: how long a connection stays half open if its body was not read to the end. `taking`: after
@@ -135,6 +136,7 @@ export class ConnectionExchange implements Exchange {
       this.#watch();
     }
     if (isWhole(body)) {
+      this.#hearWhole(isEmpty ? 0 : Buffer.byteLength(body));
       begin(lengthOf(status, body));
     } else if (isEmpty) {
       begin({});
@@ -194,6 +196,10 @@ export class ConnectionExchange implements Exchange {
       }
     }, eachMs).unref();
     response.once("close", () => clearInterval(timer));
+  }
+
+  onWhole(listener: (bytes: number) => void): void {
+    this.#hearWhole = listener;
   }
 
   abort(): void {

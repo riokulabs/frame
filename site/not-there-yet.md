@@ -24,16 +24,20 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 ## Data
 
-| Not there                                             | What you can do today                                                                                        |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Fields of type `json`, `file`, `secret` or `richText` | A collection of its own for a list, or `text`                                                                |
-| A relation to several records                         | A collection between the two, with one relation to each                                                      |
-| SQL of your own, or an ORM beside `data`              | `find`, `each`, `count` and `sum`                                                                            |
-| Changing many records with one call                   | A loop with `each`, and a job for each part of a long list                                                   |
-| Totals by group                                       | One `sum` for each group                                                                                     |
-| A migration that changes records with code            | A new field, a job that fills it, and later a migration that takes out the old one                           |
-| Search in texts                                       | `startsWith` on a field that comes first in an index, or `contains` beside a condition that narrows the list |
-| Another database than PostgreSQL and MariaDB          | Nothing                                                                                                      |
+| Not there                                                 | What you can do today                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Fields of type `json`, `file`, `secret` or `richText`     | A collection of its own for a list, or `text`                                                                |
+| A relation to several records                             | A collection between the two, with one relation to each                                                      |
+| SQL of your own, or an ORM beside `data`                  | `find`, `each`, `count` and `sum`                                                                            |
+| Changing many records with one call                       | A loop with `each`, and a job for each part of a long list                                                   |
+| `add`, which adds to a number in one call                 | [Lock the record, read the number and save the new one](./data/saving.md#count)                              |
+| Totals by group                                           | One `sum` for each group                                                                                     |
+| A migration that changes records with code                | A new field, a job that fills it, and later a migration that takes out the old one                           |
+| A field that becomes `unique` in a collection that exists | A new collection                                                                                             |
+| Removing a field or a collection from the database        | It stays there and does no harm, see [Migrations](./data/migrations.md#finish-it)                            |
+| Records that all companies share                          | Copy them into each                                                                                          |
+| Search in texts                                           | `startsWith` on a field that comes first in an index, or `contains` beside a condition that narrows the list |
+| Another database than PostgreSQL and MariaDB              | Nothing                                                                                                      |
 
 ## Everything around it
 

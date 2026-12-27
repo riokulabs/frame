@@ -8,15 +8,15 @@ import {
   type Page,
   type ReadCollection,
   type RecordValues,
-  takesFewer,
   type Unavailable,
 } from "@unpublished/contracts";
-import type { Session } from "@unpublished/database";
+import { leavePage, type Session } from "@unpublished/database";
 import { collectionIn, comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
 import { RaisedDataError } from "../error.ts";
 import { isTooManyRecords } from "./answer-size.ts";
 import { longIncludeOf } from "./include-in-code.ts";
 import { most } from "./limits.ts";
+import { loopOf } from "./loop.ts";
 import { type Place, prepare } from "./make-finder.ts";
 import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
@@ -57,13 +57,13 @@ export function findingIn({
   const prepared = (
     question: object,
     certain: boolean,
-    more: { readonly sum?: string; readonly several?: "ids" } = {},
+    more: { readonly sum?: string; readonly several?: "ids"; readonly loop?: object } = {},
   ) => prepare(place, { ...question, from }, { bearers, now, zone: "UTC", isComplete: true, certain, ...more });
   /** Only without an argument, or with one that says so: a filter that was forgotten must not mean everything. */
   const whereIn = (which: readonly unknown[]): object | undefined =>
     which.length === 0 || Everything.is(which[0]) ? undefined : whereOf(place.model, from, which[0]);
-  const pageOf = async (question: object, certain: boolean) => {
-    const { asked, list } = prepared(question, certain);
+  const pageOf = async (question: object, certain: boolean, loop?: object) => {
+    const { asked, list } = prepared(question, certain, { ...(loop && { loop }) });
     const about = {
       ...{ workspaceId, asker, order: orderMark(place.model, asked), after: asked.after },
       roles: bearers.flatMap((one) => (one.kind === "system" ? one.roles : [])),
@@ -94,9 +94,12 @@ export function findingIn({
     const where = Object.hasOwn(question, "where") && { where: longWhereOf(place.model, from, question.where) };
     const long = { ...question, ...where, ...longInclude(question) };
     const certain = isCertain(options);
-    return Object.hasOwn(question, takesFewer)
-      ? largestThatFits((limit) => pageOf({ ...long, limit }, certain), question.limit)
-      : pageOf(long, certain);
+    const loop = loopOf(question);
+    if (loop === undefined) {
+      return pageOf(long, certain);
+    }
+    leavePage(loop);
+    return largestThatFits((limit) => pageOf({ ...long, limit }, certain, loop), question.limit);
   };
   return {
     find,
