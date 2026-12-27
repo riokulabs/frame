@@ -26,7 +26,9 @@ async function start(app: string, variables: Variables = noServer) {
   }
   const [status] = await once(child, "close");
   const said = output.stderr.match(/^(?:error|warning|waiting) \S+$/gmu) ?? [];
-  return { status, stdout: output.stdout.trim(), said };
+  const lines = output.stdout.trim().split("\n");
+  const entries = lines.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line).event);
+  return { status, stdout: lines.filter((line) => !line.startsWith("{")).join("\n"), said, entries };
 }
 const waits = "waiting database.unavailable";
 
@@ -47,7 +49,8 @@ test("RFC 46 rule 14: in production nothing is written, also for test, no word, 
       return [name, await start(app, { ...production, ...variables }), existsSync(join(app, ".types"))];
     }),
   );
-  const good = { status: 0, stdout: "without", said: [waits] };
+  const entries = ["run.warning", "database.waiting", "stop.done"];
+  const good = { status: 0, stdout: "without", said: ["warning app.release_missing", waits], entries };
   assert.deepEqual(
     ended,
     cases.map(([name]) => [name, good, false]),

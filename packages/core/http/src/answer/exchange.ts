@@ -21,7 +21,7 @@ export interface Exchange extends RawRequest {
   readonly closed: Promise<void>;
   /** From then on, no other answer can be given. */
   readonly hasBegun: boolean;
-  /** Of the answer, once it has begun. */
+  /** Of the answer, once it has begun. If nobody was there any more to get one, it stays undefined. */
   readonly status: number | undefined;
   /** All of the answer was handed over. */
   readonly isAnswered: boolean;

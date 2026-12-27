@@ -100,10 +100,10 @@ test("a route for members that may do something outside has to name roles that t
     fix: 'write "accountant" if you mean that.',
   });
   // biome-ignore lint/suspicious/noSparseArray: this is the mistake.
-  assert.deepEqual(messagesOf(written("GET /x", { roles: ["owner", , "accountant"], handle })), [
+  assert.deepEqual(messagesOf(written("GET /x", { roles: ["core.owner", , "accountant"], handle })), [
     ["route.invalid", "roles has a wrong form."],
   ]);
-  assert.deepEqual(messagesOf(written("GET /x", { from: "anyone", roles: ["owner"], handle })), [
+  assert.deepEqual(messagesOf(written("GET /x", { from: "anyone", roles: ["core.owner"], handle })), [
     ["route.invalid", 'roles stands beside "from".'],
   ]);
 });
@@ -141,7 +141,7 @@ test("the routes of an app that is only checked answer nothing, because nobody k
 });
 
 test("(S) a route runs as a role that the app defines, never as an owner or as the role of a plugin", () => {
-  for (const runsAs of ["owner", "mail.system", "acountant"]) {
+  for (const runsAs of ["core.owner", "mail.system", "acountant"]) {
     assert.deepEqual(messagesOf(route("GET /x", { runsAs, handle })), [
       ["route.invalid", `The route GET /x runs as "${runsAs}", and that is no role of the app that code can have.`],
     ]);
@@ -224,7 +224,7 @@ test("a route that changes records says what it changes and how that is called, 
     ["POST /a", { writes: ["project"], handle }, "action is missing."],
     [
       "POST /a",
-      { roles: ["owner"], action: "project.rename", handle },
+      { roles: ["core.owner"], action: "project.rename", handle },
       "action is only for a route that changes records.",
     ],
     ["POST /a", { ...change, from: "anyone" }, "writes stands at a route that is open to anybody."],

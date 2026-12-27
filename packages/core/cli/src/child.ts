@@ -147,8 +147,11 @@ class Heard<Result extends Json> {
     return undefined;
   }
 
+  readonly #isResultOrNone = (value: unknown): value is Result | null => value === null || this.#isResult(value);
   readonly #isAnswer = (value: unknown): value is CliAnswer<Result> =>
-    has(value, { ok: isBoolean, result: this.#isResult, problems: isProblems }) &&
+    has(value, { ok: isBoolean, result: this.#isResultOrNone, problems: isProblems }) &&
+    // With a mistake in the app, a command may have no result at all.
+    (!value.ok || this.#isResult(value.result)) &&
     value.ok === (value.problems.length === 0);
 }
 

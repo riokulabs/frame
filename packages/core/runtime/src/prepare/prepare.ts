@@ -33,7 +33,7 @@ export { type AppModel, readModel } from "./read-model.ts";
 export interface PreparedApp extends Omit<AppModel, "warnings">, Catalog, Access {
   readonly app: LoadedApp;
   readonly history: History;
-  /** The names of the roles in `access/`. `owner` is a role of every app and does not stand here, nor does `test.all`. */
+  /** The names of the roles in `access/`. `core.owner` is a role of every app and does not stand here, nor does `test.all`. */
   readonly roles: readonly string[];
   /** What the code of the app brings through the registry, such as its routes. */
   readonly entries: PreparedEntries;

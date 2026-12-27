@@ -1,4 +1,4 @@
-// Compiles, checks and runs the code of the pages about services, clients, actions and hooks, in one app.
+// Compiles, checks and runs the code of the pages about your code, events and fixed times, in one app.
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -17,11 +17,13 @@ for (const [name, page] of Object.entries(pages)) {
 }
 `;
 
-test(`${engine}: the code of the pages about your code works`, { timeout: 60_000 }, async (t) => {
+test(`${engine}: the code of the pages about your code, events and fixed times works`, {
+  timeout: 60_000,
+}, async (t) => {
   process.env["PAYMENT_KEY"] = "only-for-this-computer"; // A test does not read `.env`.
   const app = await startedApp(t, engine);
   await startDatabase(t, app);
-  for (const page of ["services", "clients-and-secrets", "actions", "hooks"]) {
+  for (const page of ["services", "clients-and-secrets", "actions", "hooks", "events", "fixed-times"]) {
     await write(app, filesOf(await blocksOf(`core/${page}.md`)));
   }
   await cp(join(import.meta.dirname, "fixtures/site/code-pages.ts"), join(app, "tests/code-pages.ts"));

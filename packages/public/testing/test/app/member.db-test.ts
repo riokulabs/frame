@@ -59,7 +59,7 @@ test("RFC 33 rule 14: each member may do what their roles allow, and with two ro
     ],
     [[], [denied, denied]],
     // An owner has no right to a record of the app (RFC 38 rule 9).
-    [["owner"], [denied, denied]],
+    [["core.owner"], [denied, denied]],
   ];
   for (const [roles, says] of expected) {
     assert.deepEqual(await mayDo(await member({ roles }), id), says, roles.join());

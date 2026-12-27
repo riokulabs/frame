@@ -111,9 +111,8 @@ test("(S) with the .env of a new app, no server starts in production, and it say
   };
   const { status, stdout, stderr } = await runBeside(app, ["start"], onServer);
   assert.equal(status, 1, stdout);
-  const refused = `${stdout}${stderr}`;
-  assert.equal(refused.match(/security\.unsafe_start/gu)?.length, 2, refused);
-  assert.match(refused, /APP__CORE__SIGN_UP outside[\s\S]*APP__CORE__SIGN_UP_ROLE outside/u);
+  assert.equal(stderr.match(/security\.unsafe_start/gu)?.length, 2, stderr);
+  assert.match(stderr, /APP__CORE__SIGN_UP outside[\s\S]*APP__CORE__SIGN_UP_ROLE outside/u);
 });
 
 for (const [engine, port, image, version, data, password] of [

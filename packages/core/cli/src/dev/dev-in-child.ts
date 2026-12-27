@@ -5,12 +5,24 @@ import { createInterface } from "node:readline";
 import { runApp } from "@unpublished/runtime";
 import { fixOf } from "../answer.ts";
 import { endAsOrphan } from "../orphan.ts";
+import { closeDebugger } from "./debugger.ts";
+import { Words } from "./words-of-dev.ts";
 
 const [, , folder = ""] = process.argv;
 const events = new Socket({ fd: 3, readable: true, writable: true });
 // Each write hears of its own error. Without this, the first one would end the app.
 events.on("error", () => {});
-const heard = createInterface({ input: events })[Symbol.asyncIterator]();
+let openAgain: (() => void) | undefined;
+/** What `dev` says about the debugger comes at any time, and everything else in its order. */
+const heard = new Words(createInterface({ input: events }), (word) => {
+  if (word === "close") {
+    openAgain = closeDebugger();
+    tell("dev.debugger_closed");
+  } else {
+    openAgain?.();
+    openAgain = undefined;
+  }
+});
 const tell = (event: string) => events.write(`${JSON.stringify({ event })}\n`);
 
 /** With these, the system says that somebody else has the port, the file or the lock. */
@@ -29,13 +41,13 @@ let isReady = false;
 
 endAsOrphan();
 const first = await heard.next();
-if (first.done) {
+if (first === undefined) {
   process.exit(0); // `dev` has ended meanwhile.
 }
-const { link, isBesideAnother } = JSON.parse(first.value);
+const { link, isBesideAnother } = first as { link: { link: string; cookie: string }; isBesideAnother: boolean };
 /** First that it may listen, and then that it may take jobs. */
 async function nextWord(): Promise<void> {
-  if ((await heard.next()).done) {
+  if ((await heard.next()) === undefined) {
     await new Promise(() => {}); // The stop comes.
   }
 }

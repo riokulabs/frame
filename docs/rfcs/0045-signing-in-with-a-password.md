@@ -144,7 +144,7 @@ If the operator wants to let in everybody who signs up, one more setting does it
 ### Who comes in by signing up
 
 42. `core.signUpRole` is a new setting: the name of one role. By default it is absent, and then signing in makes nobody a member. Only the operator gives it. No plugin and no workspace can set or change it.
-43. The role has to be one of `access/`. `owner`, `public`, the role of a plugin and any other name give `settings.invalid_value`, which names the setting, and the app does not start. So does every value in an app with `workspaces` `many`, because nobody could say into which one a stranger belongs. The step `access` of RFC 20 tests this, once the roles were read. _Changed by [RFC 71](./0071-forms-in-code.md) rule 33._
+43. The role has to be one of `access/`. `core.owner`, `public`, the role of a plugin and any other name give `settings.invalid_value`, which names the setting, and the app does not start. So does every value in an app with `workspaces` `many`, because nobody could say into which one a stranger belongs. The step `access` of RFC 20 tests this, once the roles were read.
 44. Each transaction that adds a sign-in (rules 16 and 20, RFC 51 rule 17) looks for a row of this user in `sys_member`, without a lock. If there is one, whatever its state, nothing more happens: no role is added, and nobody who was suspended or removed gets in again. If there is none, `core.signUp` is `true` and rule 42 names a role, it makes them a member with this role alone, as RFC 35 rule 32 does, and without a name. RFC 35 rule 16 holds here too: if the workspace is suspended or deleted, this fails, and rule 45 follows.
 45. If that fails, there is no sign-in either, and the link still counts. So nobody is in without the role, and nobody is a member who did not get in.
 46. The rows of accounts are locked first and `sys_access` (RFC 38 rule 4) after them, here and in every later design that has both in one transaction. If two sign-ins of one person run at the same moment, the second one waits for the first, is repeated, and finds the member.
@@ -323,7 +323,7 @@ On both databases, with a function in place of the mail:
 - **(S) Who stays as they are:** an active member with another role, one whose role was taken away, a suspended and a removed one, each with all three ways: the rows of the member and their roles are the same before and after. In a suspended workspace nobody becomes a member, and there is no sign-in.
 - **Two browsers at the same moment,** from two processes: one member, one entry in the history, two sign-ins. The entry is of the kind `create`, and whoever listens for new members hears `created` once, and no `updated`.
 - **The database goes away** between the member and the sign-in, and between the sign-in and the end: neither is there, and the link still counts.
-- **The setting:** `owner`, `public`, the role of a plugin, one that is gone, and a good one with `many`: the app does not start. A plugin and a workspace that try to set it.
+- **The setting:** `core.owner`, `public`, the role of a plugin, one that is gone, and a good one with `many`: the app does not start. A plugin and a workspace that try to set it.
 - **Closing:** signed out through one server, refused by the other with the next request. 30 days, by the time of the database.
 - **The database is away:** `system.busy` at each address and for each request with a cookie.
 - **Other websites:** each address with `Sec-Fetch-Site: cross-site`, with a foreign `Origin`, with neither.

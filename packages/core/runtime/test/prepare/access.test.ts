@@ -272,7 +272,7 @@ test("(S) RFC 45 rule 43: only a role of the app itself can be the one for whoev
   const codesFor = async (folder: string, environment: Readonly<Record<string, string>>) =>
     (await failed(folder, environment)).problems.map(({ code, where }) => [code, ...where]);
   const wrong = [["settings.invalid_value", 'settings["core"]["signUpRole"]']];
-  for (const name of ["owner", "public", "csat.system", "agents", "Agent"]) {
+  for (const name of ["owner", "core.owner", "public", "csat.system", "agents", "Agent"]) {
     assert.deepEqual(await codesFor(own, { APP__CORE__SIGN_UP_ROLE: name }), wrong, name);
   }
   assert.deepEqual(await codesFor(await app({}), { APP__CORE__SIGN_UP_ROLE: "agent" }), wrong, "without access/");

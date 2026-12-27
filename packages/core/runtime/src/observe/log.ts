@@ -5,15 +5,7 @@ import type { ShownError } from "@unpublished/contracts";
 
 export type { ShownError };
 
-import {
-  type EventName,
-  events,
-  type LogEvent,
-  type ToldEvent,
-  type ValueType,
-  type WindowValues,
-  windowEvents,
-} from "./events.ts";
+import { type EventName, events, type LogEvent, type ToldEvent, type WindowValues, windowEvents } from "./events.ts";
 
 /** What the entry is about. A part that does not have its form, or that names nothing we know, is left out. */
 export interface About {
@@ -55,6 +47,8 @@ export interface LogOptions {
     readonly hook?: ReadonlySet<string>;
     readonly role?: ReadonlySet<string>;
     readonly field?: ReadonlySet<string>;
+    /** For values that are a `name`. */
+    readonly name?: ReadonlySet<string>;
   };
   /** For tests. Without it, standard output. */
   readonly output?: Output;
@@ -120,7 +114,7 @@ function makeBoth({ release, names, output = process.stdout, now = Date.now }: L
 
 function lineMaker({ release, names, now }: Required<Omit<LogOptions, "output">>) {
   return (name: string, { level, values: types }: ToldEvent, about: About): string => {
-    const { values, leftOut } = checked(types, about.values);
+    const { values, leftOut } = checked(types, about.values, names.name);
     const entry = {
       time: new Date(now()).toISOString(),
       ...{ level, event: name, release },
@@ -215,6 +209,10 @@ const number = /^[0-9a-f]{32}$/;
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const caller = /^(member|agent|token|service|user):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$|^(?:system|nobody)$/;
 
+const version = /^[A-Za-z0-9.+-]{1,64}$/;
+const serverCode = /^[A-Z0-9_]{1,64}$/;
+type TypeOfValue = NonNullable<ToldEvent["values"]>[string];
+
 const fitting = (text: string | undefined, form: RegExp) =>
   typeof text === "string" && form.test(text) ? text : undefined;
 const known = (name: string | undefined, all: ReadonlySet<string>) =>
@@ -227,14 +225,14 @@ function knownCounts(given: Readonly<Record<string, number>> = {}, all: Readonly
 }
 
 /** Takes only what is stated and fits its type, and counts the rest. None of the code in `given` runs. */
-function checked(types: ToldEvent["values"] = {}, given: unknown = {}) {
+function checked(types: ToldEvent["values"] = {}, given: unknown = {}, names: ReadonlySet<string> = new Set()) {
   if (typeof given !== "object" || given === null || isProxy(given)) {
     return { values: {}, leftOut: 1 };
   }
   const properties = Object.entries(Object.getOwnPropertyDescriptors(given));
   const isAbsent = (property: PropertyDescriptor) => "value" in property && property.value === undefined;
   const fits = properties.filter(
-    ([name, { value }]) => Object.hasOwn(types, name) && value !== undefined && fitsType(value, types[name]),
+    ([name, { value }]) => Object.hasOwn(types, name) && value !== undefined && fitsType(value, types[name], names),
   );
   return {
     values: Object.fromEntries(fits.map(([name, { value }]) => [name, value])),
@@ -242,7 +240,7 @@ function checked(types: ToldEvent["values"] = {}, given: unknown = {}) {
   };
 }
 
-function fitsType(value: unknown, type: ValueType | "text" | "texts" | undefined): boolean {
+function fitsType(value: unknown, type: TypeOfValue | undefined, names: ReadonlySet<string>): boolean {
   switch (type) {
     case "integer":
       return Number.isSafeInteger(value);
@@ -252,6 +250,12 @@ function fitsType(value: unknown, type: ValueType | "text" | "texts" | undefined
       return typeof value === "boolean";
     case "id":
       return typeof value === "string" && uuid.test(value);
+    case "version":
+      return typeof value === "string" && version.test(value);
+    case "server_code":
+      return typeof value === "string" && serverCode.test(value);
+    case "name":
+      return typeof value === "string" && names.has(value);
     case "text":
       return typeof value === "string";
     case "texts":

@@ -15,7 +15,7 @@ const routed = (...addresses: readonly Parameters<typeof route>[0][]) => ({
     ),
   ),
 });
-const owners = { roles: ["owner"] } as const;
+const owners = { roles: ["core.owner"] } as const;
 const usual = routed("GET /a", "GET /api", "GET /apis/:id");
 /** As somebody without TypeScript can write it. */
 const written = (...given: readonly unknown[]) => Reflect.apply(around, undefined, given) as AroundDefinition;
@@ -49,11 +49,11 @@ test("a rule that would do nothing at the address of a plugin is refused, and on
     assert.deepEqual(said(around(name, code)), would(name));
   }
   for (const name of ["*", "/api/*", "/:any/:version/*", "POST *"]) {
-    assert.deepEqual(said(around(name, { roles: ["owner"] })), would(name));
+    assert.deepEqual(said(around(name, { roles: ["core.owner"] })), would(name));
     assert.deepEqual(said(around(name, { limit: "100 per minute" })), would(name));
     assert.deepEqual(said(around(name, code)), would(name).slice(1));
   }
-  assert.deepEqual([...said(around("/api", { roles: ["owner"] })), ...said(around("/apis/*", code))], []);
+  assert.deepEqual([...said(around("/api", { roles: ["core.owner"] })), ...said(around("/apis/*", code))], []);
 });
 
 test("a rule with an address that no route can have, an unknown role or nothing to do is a problem", () => {

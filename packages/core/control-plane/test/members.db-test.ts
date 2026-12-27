@@ -110,11 +110,11 @@ test(`${engine}: RFC 35 rule 32: a member is there together with their roles, an
   const before = Date.now();
   // The clock of this computer is an hour behind, and that does not matter.
   t.mock.timers.enable({ apis: ["Date"], now: before - 3_600_000 });
-  const id = await add(["lead", "owner", "lead"], ana);
+  const id = await add(["lead", "core.owner", "lead"], ana);
   t.mock.timers.reset();
   assert.match(id, version7);
   assert.deepEqual(plain(await saved()), {
-    ...{ members: [memberOf(id, ana)], roles: [roleOf(id, "lead"), roleOf(id, "owner")], access: [1] },
+    ...{ members: [memberOf(id, ana)], roles: [roleOf(id, "core.owner"), roleOf(id, "lead")], access: [1] },
   });
   assert.deepEqual((await others()).sort(), ["sys_change", "sys_change_values", "sys_commit"]);
 
@@ -148,17 +148,17 @@ test(`${engine}: (S) RFC 35 rule 32: for somebody who is there already, the ID c
     ),
   );
   const before = await saved();
-  assert.deepEqual([await add(["owner"], ana), await add([], ana)], [id, id]);
+  assert.deepEqual([await add(["core.owner"], ana), await add([], ana)], [id, id]);
   assert.deepEqual(await saved(), before);
   assert.equal(before.members[0]?.state, "suspended");
 });
 
 test(`${engine}: RFC 35 rule 32: the same user in two workspaces is two members`, async (t) => {
   const { add, saved } = await open(t);
-  const [here, there] = [await add(["agent"], ana), await add(["owner"], ana, { workspace: birch })];
+  const [here, there] = [await add(["agent"], ana), await add(["core.owner"], ana, { workspace: birch })];
   assert.notEqual(here, there);
   const one = (id: string, role: string) => ({ members: [memberOf(id, ana)], roles: [roleOf(id, role)], access: [1] });
-  assert.deepEqual(plain([await saved(), await saved(birch)]), [one(here, "agent"), one(there, "owner")]);
+  assert.deepEqual(plain([await saved(), await saved(birch)]), [one(here, "agent"), one(there, "core.owner")]);
 });
 
 test(`${engine}: (S) RFC 38 rule 2: a role that the app does not have is named, and nothing is written`, async (t) => {

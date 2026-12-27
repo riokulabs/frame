@@ -59,7 +59,7 @@ test("(S) a route of a plugin writes what belongs to others only with a yes of t
     assert.deepEqual([action?.owner, action?.heldTo], ["survey", "survey.system"]);
     assert.ok(allowed.value.byRoute.has("survey.note.answer"));
   }
-  const own = await prepared({ writes: [], heldTo: "owner" });
+  const own = await prepared({ writes: [], heldTo: "core.owner" });
   assert.ok(!own.ok, "nothing that a plugin writes sets the mark");
 });
 
