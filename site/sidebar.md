@@ -51,6 +51,11 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Logs](./online/logs.md): find a failed request by its number
 - [Is it running?](./online/health.md): ready or not, `state`, and replacing a version
 
+## Examples
+
+- [Invoicing](./examples/invoicing.md): from the work on a project to an invoice that is paid, file by file
+- [Tent rental](./examples/tent-rental.md): give each thing out once, without code
+
 ## Reference
 
 - SDK: [`job`](./reference/sdk/job.md)

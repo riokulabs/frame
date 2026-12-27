@@ -4,7 +4,7 @@ import { globSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { does, site } from "./support/site.ts";
+import { blocksOf, does, site } from "./support/site.ts";
 
 const root = join(import.meta.dirname, "..");
 const command = join(root, "packages/core/cli/dist/command.js");
@@ -88,6 +88,18 @@ test("each link leads to a page and a heading that is there", async () => {
       const there = texts.get(target);
       assert.ok(there !== undefined, `${page} leads to ${target}`);
       assert.ok(anchor === undefined || anchorsIn(there).includes(anchor), `${page} leads to ${target}#${anchor}`);
+    }
+  }
+});
+
+test("the pages about the examples show the code that the examples have", async () => {
+  const plain = (code: string) => code.replaceAll(/^\s+/gmu, "").trim();
+  for (const example of ["invoicing", "tent-rental"]) {
+    const shown = (await blocksOf(`examples/${example}.md`)).filter(({ title }) => title !== undefined);
+    assert.ok(shown.length > 0);
+    for (const { title = "", content } of shown) {
+      const file = await readFile(join(root, "examples", example, title), "utf8");
+      assert.ok(plain(file).includes(plain(content)), `site/examples/${example}.md shows an older ${title}`);
     }
   }
 });
