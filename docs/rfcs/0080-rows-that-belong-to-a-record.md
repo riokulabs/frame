@@ -60,50 +60,58 @@ In NestJS with an ORM, somebody writes two columns, such as `subject_type` and `
 ### What a schema file says
 
 1. A relation can have `"onDelete": "follow"`. Its `target` is then a list of 1 to 20 collections, or a stand-in for that many. It is `required`, has no `many`, and may be `unique`: one row for each record.
-2. Only one relation of a collection can have `follow`. Each other one has `unlink`, or points to a `global` collection. `cascade` and `restrict` give `schema.invalid_value`: a row belongs to one record alone, goes with nothing else, and keeps nothing else from being deleted, which matters most while nobody can see it.
+2. Only one relation of a collection can have `follow`. Each other one has `"onDelete": "loose"` (rule 8), or points to a `global` collection. Anything else gives `schema.invalid_value`: a row belongs to one record alone, goes with nothing else, and keeps nothing else from being deleted, which matters most while nobody can see it.
 3. A target is a collection of the app or of an enabled plugin with the scope `workspace`. It is not the collection itself, and none that has such a relation. Otherwise it is `schema.invalid_target`.
 4. Several targets with another `onDelete` give `schema.invalid_value`: that is not built yet.
 5. No other collection points to one with `follow`, and no stored total counts it: `schema.invalid_target`. Its rows appear and vanish without an entry, and nobody would hear of that. The price: nobody can add likes, files or reports to the comments of a plugin. It can be allowed later without breaking anything.
-6. A relation to the collection itself is allowed with `unlink`, such as from an answer to the comment above it. Both rows have to belong to the same record. Otherwise it is `input.invalid`.
+6. A relation to the collection itself is allowed with `loose`, such as from an answer to the comment above it. Both rows have to belong to the same record. Otherwise it is `input.invalid`.
 7. `target` is one more place for a stand-in for collections (RFC 78 rule 3), and `rows` one more word for `asks` and `may`: rows of the plugin belong to these records. It never keeps anybody from deleting a record.
+
+### Loose links
+
+8. A relation with `loose` is only possible in a collection with `follow`. It is not `required`, and has one target and no `many`. **Deleting or restoring its target writes nothing to the rows,** however many they are. It does not count for the 500, needs no right, and gives no entry.
+9. While the target is not there, the value is `{ "unavailable": true }`, the same as for a hidden one. If the target is restored, the link is there again.
+10. Making such a link looks the target up and locks its row in `sys_record`, as rule 21 says for the record.
+11. Before the target leaves the trash for good, the links to it are emptied, at most 1,000 in one transaction, without a version and an entry. Rules 28, 30, 32 and 33 hold for that as they do for rows.
+12. No grant and no restriction can ask about a loose link: `access.invalid_rule`. Emptying one could otherwise open a row to others, with nobody having changed it.
 
 ### The value
 
-8. The value is `{ in, id }`, with the name of the collection and the ID, in code and over REST, also with one target. The model marks the relation by its list of targets.
-9. A wrong form, and an `in` that is no target, is `input.invalid`. An ID that `in` does not have, one in the trash and a hidden one give `data.not_found`.
-10. It cannot be changed. Another value is `input.invalid`.
-11. `where` takes the value, a list of up to 100 with `oneOf`, or `{ in: "page" }` alone for all of one kind. Over REST, that is `filter[of][in]=page&filter[of][id]=…`. No condition goes further, into the fields of the record.
-12. `include: { of: true }` gives the record under `of`, with `in` beside its fields, cut down by the rights of whoever asks. It has no `select`, because each kind has other fields.
+13. The value is `{ in, id }`, with the name of the collection and the ID, in code and over REST, also with one target. The model marks the relation by its list of targets.
+14. A wrong form, and an `in` that is no target, is `input.invalid`. An ID that `in` does not have, one in the trash and a hidden one give `data.not_found`.
+15. It cannot be changed. Another value is `input.invalid`.
+16. `where` takes the value, a list of up to 100 with `oneOf`, or `{ in: "page" }` alone for all of one kind. Over REST, that is `filter[of][in]=page&filter[of][id]=…`. No condition goes further, into the fields of the record.
+17. `include: { of: true }` gives the record under `of`, with `in` beside its fields, cut down by the rights of whoever asks. It has no `select`, because each kind has other fields.
 
 ### When a row is there
 
-13. A row is there if its record is. While the record is in the trash or gone, the row is in no list, count or search, reading it gives `data.not_found`, and so do each change and restoring one that somebody had deleted by itself.
-14. The same holds while the collection of the record is not among the targets, because the app took its name out. If it is named again, the rows are there again. So taking it out loses nothing, and needs no yes.
-15. Deleting and restoring a record writes nothing to its rows. They do not count for the 500 of a deletion (RFC 25 rule 5), need no right, set off no hook, give no event and get no entry in the history.
-16. Making a row reads the row of its record in `sys_record` with a shared lock. If somebody deletes the record at that moment, one of the two waits, and then the row is not made: `data.not_found`.
-17. A `unique` value of a row that is not there stays taken, as with a hidden record. Whoever wants it gets `data.conflict`.
+18. A row is there if its record is. While the record is in the trash or gone, the row is in no list, count or search, reading it gives `data.not_found`, and so do each change and restoring one that somebody had deleted by itself.
+19. The same holds while the collection of the record is not among the targets, because the app took its name out. If it is named again, the rows are there again. So taking it out loses nothing, and needs no yes.
+20. Deleting and restoring a record writes nothing to its rows. They do not count for the 500 of a deletion (RFC 25 rule 5), need no right, set off no hook, give no event and get no entry in the history.
+21. Making a row reads the row of its record in `sys_record` with a shared lock. If somebody deletes the record at that moment, one of the two waits, and then the row is not made: `data.not_found`.
+22. A `unique` value of a row that is not there stays taken, as with a hidden record. Whoever wants it gets `data.conflict`.
 
 ### Who sees it
 
-18. **A member, a token and an agent see a row only if they may read its record,** beside the right to the row itself. No role has to say that. It holds for reading, counting, changing, deleting and live updates.
-19. The role of the plugin that owns the collection sees all rows whose record is there, also if the app hides that record with a restriction. Otherwise the plugin could not look after its own rows. For this role, the value is always the whole `{ in, id }`, because it needs both to ask, and `include` goes by its rights as everywhere. Before it shows one, it asks what the person may see (RFC 79).
-20. Any other role, such as that of an app in `runsAs`, sees a row if it may read the record.
+23. **A member, a token and an agent see a row only if they may read its record,** beside the right to the row itself. No role has to say that. It holds for reading, counting, changing, deleting and live updates.
+24. The role of the plugin that owns the collection sees all rows whose record is there, also if the app hides that record with a restriction. Otherwise the plugin could not look after its own rows. For this role, the value is always the whole `{ in, id }`, because it needs both to ask, and `include` goes by its rights as everywhere. Before it shows one, it asks what the person may see (RFC 79).
+25. Any other role, such as that of an app in `runsAs`, sees a row if it may read the record.
 
-21. **Whoever listens to events of such a collection, or asks `whereIs` about it, has to be allowed to read all of each target as well,** by RFC 43 rules 101 and 116. Otherwise another plugin would hear of comments on pages that it may not read. The role of rule 19 needs that for no target.
-22. For `whereIs`, a row that is not there because of its record (rules 13 and 14) is in the `"trash"`: it can come back. It is `"gone"` once it was removed. As there is no event for that, whoever keeps copies of such rows finds it out by asking.
+26. **Whoever listens to events of such a collection, or asks `whereIs` about it, has to be allowed to read all of each target as well,** by RFC 43 rules 101 and 116. Otherwise another plugin would hear of comments on pages that it may not read. The role of rule 24 needs that for no target.
+27. For `whereIs`, a row that is not there because of its record (rules 18 and 19) is in the `"trash"`: it can come back. It is `"gone"` once it was removed. As there is no event for that, whoever keeps copies of such rows finds it out by asking.
 
 ### Before the record is gone for good
 
-23. Before a deletion leaves the trash (RFC 25 rule 44), the rows of its records are removed, at most 1,000 in one transaction. They are found by the ID alone, in each collection that has a relation with `follow`, whatever its targets are now. So also the drafts of a collection that the app has taken out go with their records. No new one can come meanwhile (rule 16). Links among them (rule 6) are emptied first, without a version and an entry. Only when none is left does the record go.
-24. A row that somebody had deleted by itself lies in the trash. It gets there in no other way (rule 2), and that was before its record was deleted (rule 13). So it is due earlier, and it goes and gives its `gone` like every other. A record leaves the trash only when no older deletion of its workspace is left that has rows with `follow`. So no copy of a row outlives its record.
-25. So a server that dies in between leaves nothing behind: the record is still in the trash, and the next night goes on.
-26. A removed row is removed for good at once. Its row in `sys_record` gets the state `gone` and the time, and its history goes with its months (RFC 63). It gives no `gone` event. Whoever listens hears that of the record.
-27. This is done by the last finished migration, which also has the collections of plugins that are off (RFC 18 rule 5). A process whose release does not know that migration does not empty the trash, and leaves it to a newer one. If there is none for 3 days, `database.old_trash_kept` says so.
-28. `forget` (RFC 25 rule 46) first removes the rows of the records that it forgets, in the same way. The plan that asks for the yes names the collections of plugins that lose rows by it.
+28. Before a deletion leaves the trash (RFC 25 rule 44), the rows of its records are removed, at most 1,000 in one transaction. They are found by the ID alone, in each collection that has a relation with `follow`, whatever its targets are now. So also the drafts of a collection that the app has taken out go with their records. No new one can come meanwhile (rule 21). Links among them need no order, because the database has no key for them. Only when none is left does the record go.
+29. A row that somebody had deleted by itself lies in the trash. It gets there in no other way (rule 2), and that was before its record was deleted (rule 18). So it is due earlier, and it goes and gives its `gone` like every other. A record leaves the trash only when no older deletion of its workspace is left that has rows with `follow`. So no copy of a row outlives its record.
+30. So a server that dies in between leaves nothing behind: the record is still in the trash, and the next night goes on.
+31. A removed row is removed for good at once. Its row in `sys_record` gets the state `gone` and the time, and its history goes with its months (RFC 63). It gives no `gone` event. Whoever listens hears that of the record.
+32. This is done by the last finished migration, which also has the collections of plugins that are off (RFC 18 rule 5). A process whose release does not know that migration does not empty the trash, and leaves it to a newer one. If there is none for 3 days, `database.old_trash_kept` says so.
+33. `forget` (RFC 25 rule 46) first removes the rows of the records that it forgets, in the same way. The plan that asks for the yes names the collections of plugins that lose rows by it.
 
 ## Tables and types
 
-The relation is one column, `of_id uuid NOT NULL`, with an index on `workspace_id, of_id`, unique if the field is. There is no foreign key: the collection stands in `sys_record`, and an ID is there only once in a workspace (RFC 24 rule 27). Each statement that reads rows joins `sys_record` by its key and asks for the state `live` and the collection.
+The relation is one column, `of_id uuid NOT NULL`, with an index on `workspace_id, of_id`, unique if the field is. A loose link is a column with an index too. Neither has a foreign key: the collection stands in `sys_record`, and an ID is there only once in a workspace (RFC 24 rule 27). Each statement that reads rows joins `sys_record` by its key and asks for the state `live` and the collection.
 
 ```ts
 /** The value of such a relation, for each collection that the app names. */
@@ -116,10 +124,10 @@ None is new. `schema.invalid_target` and `schema.invalid_value` say which rule i
 
 ## Security and tenancy
 
-- **A comment on a hidden page is hidden** without a rule in any role (rule 18). A forgotten one is the usual way in which such a plugin would leak.
-- **What stays visible:** a member who may read a row sees that its record is there. By rule 18 they may read that too.
+- **A comment on a hidden page is hidden** without a rule in any role (rule 23). A forgotten one is the usual way in which such a plugin would leak.
+- **What stays visible:** a member who may read a row sees that its record is there. By rule 23 they may read that too.
 - **Personal data** in a row goes when its record goes, whether or not the plugin is on, and without its code.
-- **Nobody can block a deletion** by writing many rows.
+- **Nobody can block a deletion** by writing many rows: neither that of the record, nor that of a row with many answers, nor that of something else to which they point.
 - **Workspaces:** each statement names the workspace, for the rows and for `sys_record`.
 
 ## What we did not choose, and why
@@ -127,6 +135,7 @@ None is new. `schema.invalid_target` and `schema.invalid_value` say which rule i
 | Alternative                               | Why not                                                                                                                                 |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `cascade` for several targets             | Each row counts for the 500 of a deletion. A stranger with 500 comments could keep a page from being deleted                            |
+| `unlink` for the other relations          | Each emptied link counts for the 500 as well. So 501 answers would keep an insult from being deleted                                    |
 | `cascade` from a second record            | A translation that belongs to its page and its language. If both are deleted, it can come back with the language after its page is gone |
 | The event `gone`, and a job of the plugin | It can be missed while the plugin is off, and a plugin may not hear of a collection with a restriction (RFC 43)                         |
 | A column for the collection beside the ID | It could say something else than `sys_record`. Reading would be faster only for a list of one kind                                      |
@@ -139,6 +148,7 @@ None is new. `schema.invalid_target` and `schema.invalid_value` say which rule i
 - A page with 5,000 rows is deleted, restored, deleted and cleared from the trash, on both databases. The server is killed in between, and the plugin is off the second time.
 - A row is made while its record is deleted, 1,000 times: none is left without its record.
 - **(S)** The app takes `post` out of the list, and a post is deleted and cleared from the trash: its drafts are gone from the table.
+- **(S)** 1,500 comments on pages in the trash name one product, and 1,500 answer one comment: the product and the comment are deleted at once, restored with all links, and cleared from the trash.
 - A comment answers one on another page: refused. A page goes with 1,500 comments that answer each other, on both databases.
 - An older release runs beside a newer one that has added such a collection: the older one clears nothing.
 - **Before the first release:** a list of 50 among a million rows with 1, 5 and 20 targets, for a member with a restriction on each. If 20 are too slow, the number in rule 1 goes down.
