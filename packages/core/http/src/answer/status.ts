@@ -44,7 +44,7 @@ const titles: ReadonlyMap<string, string> = new Map([
   ["workspace.not_found", "There is no such workspace, or you do not belong to it."],
   ["workspace.unavailable", "This workspace cannot be used right now. Try again later."],
   ["access.denied", "You may not do this."],
-  ["data.not_found", "There is no such record."],
+  ["data.not_found", "There is no such record, or you may not see it."],
   ["system.busy", "The app cannot take this request right now. Send it again."],
   ["system.outcome_unknown", "It is not known whether this was saved."],
   ["system.unexpected", "Something went wrong in the app."],

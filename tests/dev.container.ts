@@ -143,3 +143,25 @@ test(
     assert.deepEqual([dev.living(), dev.sockets()], [[], []]);
   },
 );
+
+test(
+  "a debugger finds the app at its port after a file was saved too, and the old app again after a mistake",
+  inTime,
+  async (t) => {
+    const dev = await Dev.started(t, { nodeOptions: ["--inspect=127.0.0.1:9230"] });
+    /** The app that the debugger finds. Each process has a name of its own. */
+    const found = async (): Promise<string | undefined> => {
+      const answer = await fetch("http://127.0.0.1:9230/json/list").catch(() => undefined);
+      return answer === undefined ? undefined : ((await answer.json()) as { id: string }[])[0]?.id;
+    };
+    await dev.runs();
+    const first = await found();
+    await dev.saves(hello, routes("two"));
+    const second = await found();
+    assert.ok(first !== undefined && second !== undefined && first !== second, dev.text);
+
+    await dev.saves(hello, "export const = 1;", /The app answers as before\./u);
+    assert.notEqual(await found(), undefined, dev.text);
+    assert.equal(await dev.get(), "two");
+  },
+);

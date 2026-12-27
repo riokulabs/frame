@@ -73,3 +73,31 @@ test("routes shows what is left of the addresses of a plugin, and check names th
     /POST \/api\/list is closed, and whoever has the right note\.add still gets there by: POST \/api\/list\/:id/u,
   );
 });
+
+test("(S) routes says which right a caller needs, and with a mistake in the app the same as check", async () => {
+  const pay = `import { route } from "@unpublished/sdk";
+    const changes = { action: "note.pay", writes: ["note"], handle: () => "" };
+    export const pay = route("POST /pay", changes);
+    export const settle = route("POST /settle", { ...changes, action: "note.settle", roles: ["reporter"] });`;
+  const grants = 'grants: [allow("note.read"), allow("note.pay"), allow("note.settle")]';
+  const roles = files["access/roles.ts"].replace('grants: [allow("note.read")]', grants);
+  const app = await appWith({}, { "routes/a.ts": pay, "access/roles.ts": roles });
+  const { stdout, stderr } = await runBeside(app, ["routes"]);
+  assert.deepEqual(
+    stdout.trimEnd().split("\n"),
+    [
+      'POST /pay in routes/a.ts, for members with the right "note.pay"',
+      'POST /settle in routes/a.ts, for members with the role reporter and the right "note.settle"',
+    ],
+    stderr,
+  );
+  const wrong = await appWith({}, { "access/roles.ts": roles.replace("note.read", "note.raed") });
+  const [ofRoutes, ofCheck] = await Promise.all(
+    ["routes", "check"].map(async (command) => {
+      const { status, stdout: json } = await runBeside(wrong, [command, "--json"]);
+      return { status, problems: JSON.parse(json).problems };
+    }),
+  );
+  assert.equal(ofRoutes?.problems[0].code, "access.invalid_rule");
+  assert.deepEqual(ofRoutes, ofCheck);
+});

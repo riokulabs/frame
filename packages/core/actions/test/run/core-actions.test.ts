@@ -137,7 +137,9 @@ test("a member who is not there is the same as a hidden one, and without the rig
   // One of another workspace is not there either: `data` asks in this one alone.
   const app = deskOf();
   const cause = "command";
-  const notFound = answer("data.not_found", "There is no such record: member.", { fields: ["member"] });
+  const notFound = answer("data.not_found", "There is no such record, or you may not see it: member.", {
+    fields: ["member"],
+  });
   for (const action of [give, take]) {
     for (const id of [gone, hidden]) {
       assert.deepEqual(await asked(app, action, { member: id, role: "agent" }, { cause }), notFound);

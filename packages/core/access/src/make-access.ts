@@ -26,7 +26,12 @@ import { type AboutRecord, type Uses, usesIn, type Wholly, whollyIn } from "./us
 import { type NamedRole, warningsOf } from "./warnings.ts";
 
 export interface AccessProblem {
-  readonly code: "access.invalid_rule" | "access.needs_yes" | "access.wide_child" | "access.cannot_create";
+  readonly code:
+    | "access.invalid_rule"
+    | "access.needs_yes"
+    | "access.wide_child"
+    | "access.cannot_create"
+    | "access.cannot_link";
   readonly message: string;
   readonly where: readonly string[];
   readonly fix: string;

@@ -132,7 +132,12 @@ test("(S) RFC 38 rules 2 and 15: what whoever asks does not have, a role that no
     missing: [{ right: "team.create", fields: ["name"] }],
   });
   const notFound = {
-    ...{ ok: false, code: "data.not_found", message: "There is no such record: member.", fields: ["member"] },
+    ...{
+      ok: false,
+      code: "data.not_found",
+      message: "There is no such record, or you may not see it: member.",
+      fields: ["member"],
+    },
   };
   for (const [by, member] of [
     [owner, elsewhere],
