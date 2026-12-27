@@ -229,20 +229,14 @@ Then allow the action in a role. Until then nobody may call the route, and `dev`
 import { allow, defineRole } from "@unpublished/sdk";
 
 export const accountant = defineRole("accountant", {
-  grants: [
-    allow("invoice.read"),
-    allow("invoice.create"),
-    allow("invoice.update"),
-    allow("invoice.settle"),
-    allow("invoice.add"),
-  ],
+  grants: [allow("invoice.read"), allow("invoice.create"), allow("invoice.settle"), allow("invoice.add")],
 });
 ```
 
 With `writes`:
 
 - **All of it is saved, or nothing.** The function runs in one transaction. An error, `refuse` or a status from 400 on undoes everything.
-- **`data` can change records too:** `create`, `update`, `delete`, and `add` for numbers. The caller needs the right to each, here `allow("invoice.update")`.
+- **`data` can change records too:** `create`, `update`, `delete`, and `add` for numbers, in the collections that `writes` names. The right to the action is enough for that: `allow("invoice.settle")` lets somebody settle an invoice who may not change one in any other way. To read a record, they need the right to read it, as always.
 - **`lock: true`** keeps others from changing the record until you are done.
 - **The history** says who did it, under the name of the action.
 - **A client can safely try again.** With the header `Idempotency-Key`, the second request gets the answer of the first, and nothing happens twice.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { engine, startDatabase } from "./support/new-app.ts";
-import { blocksOf, createApp, does, tsc, write } from "./support/site.ts";
+import { type Block, blocksOf, createApp, does, tsc, write } from "./support/site.ts";
 import { Reader } from "./support/terminals.ts";
 
 const command = join(import.meta.dirname, "../packages/core/cli/dist/command.js");
@@ -21,34 +21,43 @@ test(`${engine}: Getting started does what it says`, { timeout: 120_000 }, async
   await reader.does("npx fw-dev dev\n");
 
   let answered = "";
-  for (const { language, title, content } of blocks.slice(start + 2)) {
-    if (title !== undefined) {
-      await write(app, [[title, content]]);
-    } else if (language === "sh") {
-      const names = content.split("\n").filter((line) => /^[A-Z]+=/u.test(line));
-      if (names.some((line) => line.startsWith("LINK="))) {
-        // Until all that was saved is in the app that answers.
-        while (!/unpaid\.ts[\s\S]* is running again/u.test(reader.terminal?.window ?? "")) {
-          await new Promise((resolve) => setTimeout(resolve, 100));
-        }
-      }
-      if (names.some((line) => line.startsWith("CODE="))) {
-        await reader.news();
-      }
-      const { output, exitCode } = await reader.does(content);
-      assert.equal(exitCode, 0, `${content}\n${output}`);
-      answered = output;
-    } else if (language === "text") {
-      for (const line of content.trim().split("\n")) {
-        assert.ok(answered.includes(line), `${line}\nis not in\n${answered}`);
-      }
-    } else if (content.includes('"count"')) {
-      const last = answered.slice(answered.lastIndexOf('{"count"'));
-      assert.deepEqual(JSON.parse(last), JSON.parse(content));
+  for (const block of blocks.slice(start + 2)) {
+    if (block.title !== undefined) {
+      await write(app, [[block.title, block.content]]);
+    } else if (block.language === "sh") {
+      answered = await typeIn(reader, block.content);
     } else {
-      assert.equal(content, '{ "message": "Hello Ana!" }\n'); // A browser asks for it. Below, a test does.
+      compare(block, answered);
     }
   }
   await reader.terminal?.stop().catch(() => {}); // The window can hold a line about a route after its last start.
   await does(app, tsc);
 });
+
+async function typeIn(reader: Reader, content: string): Promise<string> {
+  if (/^LINK=/mu.test(content)) {
+    // Until all that was saved is in the app that answers.
+    while (!/unpaid\.ts[\s\S]* is running again/u.test(reader.terminal?.window ?? "")) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  if (/^CODE=/mu.test(content)) {
+    await reader.news();
+  }
+  const { output, exitCode } = await reader.does(content);
+  assert.equal(exitCode, 0, `${content}\n${output}`);
+  return output;
+}
+
+/** What the page shows as the answer to the commands before it. */
+function compare({ language, content }: Block, answered: string): void {
+  if (language === "text") {
+    for (const line of content.trim().split("\n")) {
+      assert.ok(answered.includes(line), `${line}\nis not in\n${answered}`);
+    }
+  } else if (content.includes('"count"')) {
+    assert.deepEqual(JSON.parse(answered.slice(answered.lastIndexOf('{"count"'))), JSON.parse(content));
+  } else {
+    assert.equal(content, '{ "message": "Hello Ana!" }\n'); // A browser asks for it. The fixture of Routes does too.
+  }
+}

@@ -181,7 +181,7 @@ export const repeat = job("invoice.repeat", {
 });
 ```
 
-- **It needs a right with its name:** `allow("invoice.repeat")` in a role of whoever starts it, or in its `runsAs`. And the right to what it does, such as `allow("invoice.create")`.
+- **It needs a right with its name:** `allow("invoice.repeat")` in a role of whoever starts it, or in its `runsAs`. It covers every change that `writes` names. To read a record, the right to read it is needed too.
 - **It has 5 seconds, and calls no other server,** because it can run several times before it is saved. Do both by writing two jobs: the first saves, and starts the second with `later`.
 
 ## Whose rights it has
@@ -194,13 +194,7 @@ With `runsAs: "mailer"`, it has the rights of that role instead. It needs one if
 import { allow, defineRole } from "@unpublished/sdk";
 
 export const accountant = defineRole("accountant", {
-  grants: [
-    allow("invoice.read"),
-    allow("invoice.create"),
-    allow("invoice.update"),
-    allow("invoice.receive"),
-    allow("invoice.repeat"),
-  ],
+  grants: [allow("invoice.read"), allow("invoice.create"), allow("invoice.receive"), allow("invoice.repeat")],
 });
 ```
 
@@ -278,17 +272,17 @@ npx fw-dev jobs retry --name=invoice.sendReceipt
 
 A job that has failed for good stays for 30 days. See [`fw-dev jobs`](../reference/cli/jobs.md).
 
-| `code`                | What happened                                               | What to do                                        |
-| --------------------- | ----------------------------------------------------------- | ------------------------------------------------- |
-| `job.failed`          | Your code threw an error. The log has the file and the line | Repair it, then `jobs retry`                      |
-| `job.given_up`        | Your code called `giveUp`                                   | Look at the line that the log names               |
-| `data.not_found`      | The record is gone, or the job may not see it               | Look at the role in `runsAs`                      |
-| `access.denied`       | No role allows it                                           | Allow it. With `writes`, also the name of the job |
-| `job.needs_role`      | Nobody was signed in when it was started                    | Give the job `runsAs`                             |
-| `job.too_slow`        | One try took more than 15 minutes                           | Split the work with `later`                       |
-| `job.too_many`        | Jobs start each other without an end                        | Look for a circle                                 |
-| `job.worker_lost`     | The server stopped in the middle of a try                   | Nothing. It is tried again                        |
-| `job.handler_missing` | The app has had no job of this name for 24 hours            | Bring the job back, then `jobs retry`             |
+| `code`                | What happened                                               | What to do                                                 |
+| --------------------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
+| `job.failed`          | Your code threw an error. The log has the file and the line | Repair it, then `jobs retry`                               |
+| `job.given_up`        | Your code called `giveUp`                                   | Look at the line that the log names                        |
+| `data.not_found`      | The record is gone, or the job may not see it               | Look at the role in `runsAs`                               |
+| `access.denied`       | No role allows it                                           | Allow what it reads, and with `writes` the name of the job |
+| `job.needs_role`      | Nobody was signed in when it was started                    | Give the job `runsAs`                                      |
+| `job.too_slow`        | One try took more than 15 minutes                           | Split the work with `later`                                |
+| `job.too_many`        | Jobs start each other without an end                        | Look for a circle                                          |
+| `job.worker_lost`     | The server stopped in the middle of a try                   | Nothing. It is tried again                                 |
+| `job.handler_missing` | The app has had no job of this name for 24 hours            | Bring the job back, then `jobs retry`                      |
 
 ## Options
 
