@@ -72,6 +72,7 @@ const plain = (text = "") =>
     .replaceAll(/(?<=\/\.try\/|Your code: )[\w-]{43}/gu, "<secret>")
     .replaceAll(/(?<="request":")[0-9a-f]{32}/gu, "<number>")
     .replaceAll(/\b\d{14}(?=-)/gu, "<time>")
+    .replaceAll(/(?<=^Database: ).*$/gmu, "<database>") // The name is shown only at a terminal.
     .replaceAll(/(?<=localhost:)\d+/gu, "<port>")
     .replaceAll(/(?<=, after )\d+\.\d(?= seconds$)/gmu, "<seconds>")
     .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "<moment>")

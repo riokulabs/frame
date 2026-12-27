@@ -96,6 +96,8 @@ warning route.open
   Anybody can call these routes, also without a sign-in: GET /hello/:name.
   Where: routes/hello.ts
   Fix: take out from: "anyone" where only members should get in.
+hello, without a version, framework 0.0.0, in development
+Signing up is off: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 hello is running at http://localhost:3000, after 0.4 seconds
@@ -306,6 +308,11 @@ warning route.for_all_members
   Every member can call these routes: GET /projects/:project/summary.
   Where: routes/project-summary.ts
   Fix: name roles where only some members should get in. Which records they see is limited by their rights in any case.
+invoices 0.1.0, framework 0.0.0, in development
+Database: PostgreSQL 16.15, invoices@localhost:5432
+Plugin: auth-better 0.0.0
+Plugin: rest 0.0.0
+Everybody who reaches this app can sign up: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-ends-with-other-letters-each-time
 invoices is running at http://localhost:3000, after 0.9 seconds
