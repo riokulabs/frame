@@ -33,8 +33,8 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 2. The steps of a form that was released never change. A mistake in them is repaired by the next form.
 3. A database that went through all forms has the same tables as a new one.
 4. Expanding only adds. A new column may be empty or has a fixed default, so an older version can go on writing rows without it.
-5. A step on a table that can grow costs `nothing` or is `instant` (RFC 18 rule 13), so it is never an index. These are all tables that get rows with the records, requests and jobs of an app: those that are split by month, `sys_record`, `sys_taken`, `sys_made`, `sys_job`, `sys_request_key`, `sys_trash` and `sys_trash_link`. A new table of this kind joins the list. Whatever needs more is written in a new form into new rows, and every version reads both.
-6. A column in one of the other tables is filled in groups of 1,000 rows: while expanding, and once more while contracting for what an older version has written since.
+5. A step on a table that can grow costs `nothing` or is `instant` (RFC 18 rule 13), so it is never an index. These are all tables that get rows with the records, requests and jobs of an app: those that are split by month, `sys_record`, `sys_taken`, `sys_made`, `sys_job`, `sys_request_key`, `sys_trash` and `sys_trash_link`. A new table of this kind joins the list. Whatever needs more is written in a new form into new rows, and every version reads both. And no form takes a field away from a member yet, because the history and the trash still have its values: that needs what removes values there for a migration of the app.
+6. A column in one of the other tables is filled in groups of 1,000 rows, and only where it is still empty. **A value that can change is filled while contracting only.** Until then every version writes and reads the old column, and the new one stays empty. Otherwise a member whom an older version suspends after expanding would be active again after contracting. While expanding, a form may fill only what never changes once the row is made, and says so (`neverChanges`). It is filled once more while contracting, for the rows that an older version has added since.
 
 ### What a person sees before
 
@@ -50,16 +50,35 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 
 ### Two versions side by side
 
-13. Each database has its own `oldest`, and a server writes into each the newest form that is not above it (RFC 42 rule 14). It reads this number before its first transaction there, and again before the next one if it has given a sign of life since. So one server can write form 2 into the shared database and form 1 into an isolated one that was not expanded. After 60 seconds without a sign of life, it gives up its open transactions, and reads `oldest` again before each database that it uses.
+13. Each database has its own `oldest` and `filled`, and a server goes by both in each (RFC 42 rule 14). It reads them in the first transaction that needs them, and again in the first one after each look at its open transactions (rule 16). For a column that takes the place of another one:
+
+    | From when                      | It writes                                   | It reads                                     |
+    | ------------------------------ | ------------------------------------------- | -------------------------------------------- |
+    | Its own form is above `oldest` | The old column, and **empties the new one** | The old one                                  |
+    | `oldest` is its form           | **Both**                                    | The new one, or the old one if that is empty |
+    | `filled` is its form           | The new one alone                           | The new one                                  |
+    - **Why three steps:** while `oldest` rises, some servers still count with the old number. If one of them wrote only the old column behind one that wrote only the new one, filling would skip the row, and the later change would be lost. And whoever still reads the old column would see a member as active who was just suspended.
+    - **The new column is never empty** once it is filled, so it is `required` in the same form. A value such as "nothing" is written as a value.
+    - **A form that only adds a column** needs none of this.
+    - So one server can write form 2 into the shared database and form 1 into an isolated one that was not contracted. After 60 seconds without a sign of life, it saves nothing any more until the next sign: a transaction that is still open is given up.
 14. Until contracting, the older version can be started again. It finds everything that was saved meanwhile, and leaves alone what it does not know.
 
 ### Contracting
 
-15. `contract` begins with a form under the conditions that hold for a migration of the app: no process that knows only an older form, and 24 hours since it was expanded (RFC 19 rule 43). Each database is looked at by itself.
-16. It first raises `oldest`. Then it waits until `settled_at` is later than that in the row of each process in `sys_process`, and only then fills, makes binding and removes. `settled_at` is the time of the last sign of life for which this holds: every transaction that the process began before it has ended, in every database. So by rule 13, whatever it writes from then on has the new form. A row without a sign of life is left out as RFC 63 does it, after `contract` has watched it for 60 seconds. A command that writes, such as `member add` or `key new`, has a row there too while it runs.
+15. If the own form of this version was not expanded yet, `contract` says `migration.not_applied` and does nothing. It begins with a form under the conditions that hold for a migration of the app: no process that knows only an older form, and 24 hours since it was expanded (RFC 19 rule 43). Each database is looked at by itself.
+16. In this order: it raises `oldest` and waits, fills, makes the new columns binding, lets the old ones be empty, raises `filled` and waits once more, and only then removes. Without the second wait, it would remove a column that somebody still writes. A form that removes nothing needs only the first one.
+    - **To wait** means: after the number is saved, it asks for the time, and goes on when `settled_at` is later than that, and not equal, in the row of each process in `sys_process`.
+    - **`oldest` rises in one transaction** that closes `sys_process` and looks for older versions a last time. A process writes its row first and reads the number after that, so one that starts behind it is refused. If `oldest` stands in another database, it rises and is saved there before that transaction ends. Otherwise an older version could come in between, and write the old column alone.
+    - **Before `filled` rises, the old column may be empty or gets a fixed value** that nobody reads. A version that no longer writes it could not add a row otherwise. On a table that can grow it is the fixed value, because MariaDB would write the whole table anew for the other one.
+    - **`settled_at`** is a time up to which every transaction of the process has ended, in every database. With each sign of life, the process asks for the time, and only then looks which transactions are open. One counts as open from before it reads `oldest`, and after the look each new one reads it anew. `settled_at` is the newest such time whose transactions have all ended, so a server that is never without one gets on too.
+    - **The order matters.** If the time were asked for after the look, a transaction could begin in between and read the old number. `contract` would then remove the old column, and that transaction would save into it.
+    - **One clock:** both times come from the database with `sys_process`, also when `oldest` was raised in another one.
+    - **A process without a sign of life** is left out after `contract` has watched it for 60 seconds. One that stops takes its row away only if none of its transactions is open.
+    - **A command that writes,** such as `member add` or `key new`, has a row there too while it runs, and never a `settled_at`: it can open several connections. So `contract` waits until it has ended.
+    - **After 4 minutes** `contract` stops with `migration.blocked` and names the process. The next run goes on there.
 17. The forms come before the migrations of the app, the oldest first. If one cannot be contracted yet, `contract` says why, leaves out the later forms, and goes on with the migrations of the app. Neither waits for the other.
 18. Before it asks for the name of the database, it says that no older version can be started afterwards. If a step removes something of the app or its people, it names that and asks for a yes. Where nobody sits at a terminal, `--target` is this yes, as for the name of the database, and `--try` names the loss before.
-19. The journal has both versions, what was removed and when.
+19. The journal has both versions, what was removed and when, and whether the yes to a loss came from a terminal or from `--target`. Right before each removal, the run asks whether it still holds the lease.
 
 ### From which version
 
@@ -74,7 +93,7 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 
 ## Tables and types
 
-`sys_process` gets `settled_at`, a time by the clock of the shared database, before the first release. No other table changes but by the forms to come.
+`sys_process` gets `settled_at`, a time by the clock of the shared database, and `sys_form` gets `filled`, both before the first release. No other table changes but by the forms to come.
 
 ```ts
 type ForEach = { readonly postgres: string; readonly mariadb: string }; // SQL that we wrote
@@ -100,13 +119,28 @@ export type FormStep =
       readonly on: readonly string[];
       readonly unique?: true;
     }
-  | { readonly kind: "fill"; readonly table: string; readonly column: string; readonly value: ForEach } // from the same row
-  | { readonly kind: "required"; readonly table: string; readonly column: string }
-  | { readonly kind: "remove"; readonly table: string; readonly column?: string; readonly index?: string };
+  | {
+      readonly kind: "fill";
+      readonly table: string;
+      readonly column: string;
+      readonly value: ForEach; // from the same row
+      readonly by: readonly string[]; // the primary key
+      readonly neverChanges?: true; // rule 6
+    }
+  // MariaDB takes the whole column anew, so it needs the type.
+  | { readonly kind: "required"; readonly table: string; readonly column: string; readonly type: ForEach }
+  | {
+      readonly kind: "remove";
+      readonly table: string;
+      // `type` is without NOT NULL. One of both, if the column is required (rule 16).
+      readonly column?: { readonly name: string; readonly type?: ForEach; readonly standard?: ForEach };
+      readonly index?: string;
+      readonly loses?: string; // what of the app or its people goes, in words (rule 18)
+    };
 ```
 
 ```text
-packages/core/database/src/run/         forms.ts  run-forms.ts
+packages/core/database/src/run/         forms.ts  run-forms.ts  contract-forms.ts
 tests/old-databases/kept/               <version>-<engine>.sql.gz  <version>-<engine>.json
 ```
 
@@ -118,6 +152,8 @@ tests/old-databases/kept/               <version>-<engine>.sql.gz  <version>-<en
 | `migration.release_too_old` | An old version after contracting | Start a newer one. Only a backup leads back            |
 | `migration.version_skipped` | Rule 21                          | Install the version that it names, expand and contract |
 | `migration.still_in_use`    | Rule 15                          | Stop the server that it names                          |
+| `migration.confirm_loss`    | Rule 18, without a yes           | Run it in a terminal, or name the database             |
+| `migration.blocked`         | Rule 16, after 4 minutes         | End the long transaction, or stop that server          |
 
 ## Security and tenancy
 

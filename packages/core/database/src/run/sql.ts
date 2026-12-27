@@ -36,7 +36,7 @@ export const addWrittenColumn = (engine: Engine, table: Table, name: string, tex
   alter(engine, table, `ADD COLUMN ${quoted(engine, name)} ${text}`, "instant"),
 ];
 
-export const dropColumn = (engine: Engine, table: Table, { name }: Column): Sql => [
+export const dropColumn = (engine: Engine, table: Table, { name }: Pick<Column, "name">): Sql => [
   alter(engine, table, `DROP COLUMN ${quoted(engine, name)}`, "instant"),
 ];
 
@@ -55,15 +55,31 @@ export function allowEmpty(engine: Engine, table: Table, column: Column): Sql {
   return [alter(engine, table, `${name} DROP NOT NULL${dropsDefault}`, "rebuild")];
 }
 
+/** Of a table of the framework. `text` is the whole column, as MariaDB takes it. */
+export const allowEmptyWritten = (engine: Engine, table: Table, column: string, text: string): Sql => [
+  engine === "mariadb"
+    ? alter(engine, table, `MODIFY COLUMN ${quoted(engine, column)} ${text}`, "rebuild")
+    : alter(engine, table, `ALTER COLUMN ${quoted(engine, column)} DROP NOT NULL`, "instant"),
+];
+
+/** Of a table of the framework, with the text of a fixed value. */
+export const setWrittenDefault = (engine: Engine, table: Table, column: string, value: string): Sql => [
+  alter(engine, table, `ALTER COLUMN ${quoted(engine, column)} SET DEFAULT ${value}`, "instant"),
+];
+
 /**
  * PostgreSQL reads the table while it validates the check, and writes go on. Then `NOT NULL` needs no reading. The check only
  * has to have a name of its own within the table.
  */
-export function requireColumn(engine: Engine, table: Table, column: Column): Sql {
+export const requireColumn = (engine: Engine, table: Table, column: Column): Sql =>
+  requireWrittenColumn(engine, table, column.name, columnText(engine, column));
+
+/** Of a table of the framework. `text` is the whole column, as MariaDB takes it. */
+export function requireWrittenColumn(engine: Engine, table: Table, column: string, text: string): Sql {
   if (engine === "mariadb") {
-    return [alter(engine, table, `MODIFY COLUMN ${columnText(engine, column)}`, "rebuild")];
+    return [alter(engine, table, `MODIFY COLUMN ${text}`, "rebuild")];
   }
-  const [name, constraint] = [quoted(engine, column.name), quoted(engine, keyName("ck", table.name, [column.name]))];
+  const [name, constraint] = [quoted(engine, column), quoted(engine, keyName("ck", table.name, [column]))];
   return [
     `ADD CONSTRAINT ${constraint} CHECK (${name} IS NOT NULL) NOT VALID`,
     `VALIDATE CONSTRAINT ${constraint}`,

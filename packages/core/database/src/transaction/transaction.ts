@@ -15,6 +15,7 @@ import {
   takesNoChanges,
   unavailable,
 } from "./errors.ts";
+import { type FormStage, formsOf, formTable, stageAlone } from "./form-in-use.ts";
 import { checkFor, type Keeping } from "./kept.ts";
 import { isConflict, repeat, runOnce, type Transaction, type Work } from "./repeat.ts";
 import { makeSession, type Session } from "./session.ts";
@@ -35,6 +36,7 @@ export {
   type ServerCause,
   unavailable,
 } from "./errors.ts";
+export { type FormInUse, formsOf, formTable, ownForm, trackForms } from "./form-in-use.ts";
 export type { Keeping } from "./kept.ts";
 export { type Reading, readingOn } from "./reading.ts";
 export { isConflict, tryAgain, type Work } from "./repeat.ts";
@@ -154,13 +156,14 @@ const outer = new WeakMap<Pick<Pool, "use">, AsyncLocalStorage<{ holds: boolean 
 
 /**
  * One transaction, begun again after a conflict. Inside this package only: nothing here looks for the workspace in a
- * statement, so whoever calls it does that, or reaches only tables that belong to none.
+ * statement, so whoever calls it does that, or reaches only tables that belong to none. `stage` says how this transaction
+ * writes and reads what a form of the framework's own tables has moved: an older version can still run beside this one.
  */
 export async function inTransaction<T>(
   engine: Engine,
   pool: Pick<Pool, "use" | "onRepeat">,
   kind: keyof Calls,
-  run: (query: Ask, work: Work) => Promise<T>,
+  run: (query: Ask, work: Work, stage: (form: number) => Promise<FormStage>) => Promise<T>,
   { statementMs = usualMs, signal, withoutNames = false }: CallOptions = {},
 ): Promise<T> {
   const beginning = beginnings[engine](kind, checkedMs(statementMs));
@@ -182,11 +185,36 @@ export async function inTransaction<T>(
       tries += 1;
       const part = { kind: "transaction", name: "transaction", values: { "fw.try": tries } } as const;
       const once = async (connection: Connection) => {
-        const transaction = await begin(engine, connection, kind, beginning, {
-          statementMs,
-          hasNames: hasNames && !withoutNames,
-        });
-        return runOnce(transaction, (work) => inside.run(own, run, transaction.query, work), signal);
+        // From before the transaction begins, so `contract` waits for each one that may have read an older form.
+        const open = formsOf(pool)?.enter();
+        try {
+          const transaction = await begin(engine, connection, kind, beginning, {
+            statementMs,
+            hasNames: hasNames && !withoutNames,
+          });
+          const commit = async () => {
+            if (kind === "transaction") {
+              open?.mayStillSave();
+            }
+            await transaction.commit();
+          };
+          return await runOnce(
+            { ...transaction, commit },
+            (work) => {
+              const read = async () => {
+                const [row] = (await transaction.query(`SELECT oldest, filled FROM ${formTable} WHERE one = 1`, []))
+                  .rows;
+                return { oldest: Number(row?.["oldest"]), filled: Number(row?.["filled"]) };
+              };
+              const stage = (form: number) =>
+                work(() => (open === undefined ? stageAlone(form, read) : open.stage(form, read)));
+              return inside.run(own, run, transaction.query, work, stage);
+            },
+            signal,
+          );
+        } finally {
+          open?.left(connection.works());
+        }
       };
       const inPart = (connection: Connection) => partOf(part, () => once(connection), endOfTry, faultIn);
       return await pool.use(inPart, signal, undefined, kind === "transaction");

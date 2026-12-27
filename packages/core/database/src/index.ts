@@ -71,6 +71,7 @@ export {
   storedNames,
 } from "./plan/plan.ts";
 export {
+  type AgreedLoss,
   announce,
   type ConnectionsFound,
   type ContractLook,
@@ -97,6 +98,7 @@ export {
   newIdAt,
   nightReasons,
   noRights,
+  type OpenForm,
   type OpenMigration,
   type ProcessAbout,
   type RecordWork,
@@ -107,6 +109,7 @@ export {
   startNightlyWork,
   startSigns,
   type TakeTask,
+  whileCommandRuns,
   withdraw,
 } from "./run/run.ts";
 export {

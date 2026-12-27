@@ -19,7 +19,7 @@ export const pay = route("POST /accounts/:account/check", {
   async handle({ params, data }) {
     const tickets = await data.ticket.find({ where: { account: params.account } }); // may be 5 seconds old
     const balance = await data.account.get(params.account, { strong: true }); // nothing older than this request
-    return { open: tickets.records.length, balance: balance.amount };
+    return { open: tickets.length, balance: balance.amount };
   },
 });
 ```

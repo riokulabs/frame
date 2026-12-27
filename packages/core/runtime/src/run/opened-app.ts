@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import type { Asker } from "@unpublished/access";
 import type { Runner } from "@unpublished/actions";
-import type { Page } from "@unpublished/contracts";
+import { checkList, checkPage, type FoundRecord, type Page } from "@unpublished/contracts";
 import { type AddMember, addMember } from "@unpublished/control-plane";
 import { makeTokenStore, TokenKeyRing, type TokenStore } from "@unpublished/data";
 import {
@@ -37,6 +37,11 @@ import { signingKeyOf } from "./routes.ts";
 import { planOf, runsOf } from "./schedules.ts";
 import { type AppServer, type ServerReporter, serve } from "./serve.ts";
 
+interface AskedOfApp {
+  readonly workspaceId: string;
+  readonly asker: Asker;
+  readonly question: object;
+}
 export interface OpenApp {
   /** Routes are not here: `fetch` calls them at their address. */
   readonly runner: Pick<Runner, "runAction" | "dryRun">;
@@ -49,10 +54,11 @@ export interface OpenApp {
   addMember(workspaceId: string, member: Pick<AddMember, "roles" | "name">): Promise<string>;
   /**
    * Answers a question of RFC 27. Which roles count for `asker` is worked out here, and nobody can say it. A refusal is a
-   * `DataError`. As in the code of an app, a list without a `limit` has every record, or there is an error. Whoever hands on
-   * a question that came from outside gives it a `limit`.
+   * `DataError`. As in the code of an app, it gives every record that fits, or there is an error.
    */
-  find(request: { readonly workspaceId: string; readonly asker: Asker; readonly question: unknown }): Promise<Page>;
+  find(request: AskedOfApp): Promise<readonly FoundRecord[]>;
+  /** The same for one page. The question needs a `limit`. */
+  page(request: AskedOfApp): Promise<Page>;
   /**
    * Answers a request for an address, as `fetch` of a running app does. Without `member`, nobody is signed in. Only here can
    * a program say who asks: `createApp` and `runApp` have no such way. With `isSigned`, the
@@ -117,6 +123,12 @@ function closing(
   options: OpenOptions,
 ): OpenApp {
   const { now, newIds, principalsOf } = options;
+  const ask = async ({ workspaceId, asker, question }: AskedOfApp): Promise<Page> => {
+    const at = (now?.() ?? new Date()).toISOString();
+    const bearers = await data.at(workspaceId, (session) => principalsOf(session, asker));
+    // A workspace has no setting for its zone yet.
+    return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC", isComplete: true });
+  };
   const addresses = addressesOf(app, database, rest, options);
   const atTimes = workAtTimes(app, database, options);
   const running = new Set<Promise<unknown>>();
@@ -158,12 +170,15 @@ function closing(
         addresses.signIn({ user, member, workspaceId });
         return member;
       }),
-    find: ({ workspaceId, asker, question }) =>
+    find: (request) =>
       run(async () => {
-        const at = (now?.() ?? new Date()).toISOString();
-        const bearers = await data.at(workspaceId, (session) => principalsOf(session, asker));
-        // A workspace has no setting for its zone yet.
-        return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC", isComplete: true });
+        checkList(request.question, "find");
+        return (await ask(request)).records;
+      }),
+    page: (request) =>
+      run(async () => {
+        checkPage(request.question);
+        return ask(request);
       }),
     fetch: (request, by) => run(() => addresses.fetch(request, by)),
     settle: (limitMs) =>

@@ -16,7 +16,7 @@ const files = {
     export const librarian = defineRole("librarian", { grants: [allow("song.read")] });`,
   "routes/songs.ts": `import { route, string, text } from "@unpublished/sdk";
     const pageOf = async (data: any, { after, sort = "name" }: any) => {
-      const { records, next } = await data.song.find({ sort: [sort], limit: 2, ...(after !== undefined && { after }) });
+      const { records, next } = await data.song.page({ sort: [sort], limit: 2, ...(after !== undefined && { after }) });
       return { names: records.map(({ name }: any) => name), next };
     };
     const query = { after: text(), sort: string() };
@@ -46,7 +46,7 @@ const files = {
           names.push(name);
           if (names.length % 100 === 0) counts.push(await data.song.count());
         }
-        const { records } = await data.song.find({ where: { name: names[7] } });
+        const records = await data.song.find({ where: { name: names[7] } });
         return { found: records.map(({ name }: any) => name === names[7]), all: names.length, cheeredOnce: names.filter((name) => /[^!]!$/.test(name)).length, counts };
       } });`,
 };

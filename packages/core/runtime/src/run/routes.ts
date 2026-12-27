@@ -664,12 +664,13 @@ export function readingAs(
     }
   };
   const collectionOf = (name: string): ReadCollection => {
-    const find: ReadCollection["find"] = (question, options) =>
-      ask(name, (collection) => collection.find(question, options));
+    const page: ReadCollection["page"] = (question, options) =>
+      ask(name, (collection) => collection.page(question, options));
     return {
       get: (id, options) => ask(name, (collection) => collection.get(id, options)),
-      find,
-      each: eachOf(find),
+      find: (question, options) => ask(name, (collection) => collection.find(question, options)),
+      page,
+      each: eachOf(page),
       findOne: (values, options) => ask(name, (collection) => collection.findOne(values, options)),
       exists: (values) => ask(name, (collection) => collection.exists(values)),
       count: (...which) => ask(name, (collection) => collection.count(...which)),

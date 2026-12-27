@@ -102,5 +102,15 @@ test(`${engine}: (S) rule 54: a hook reads what each reader may read, and a hidd
   }
   assert.equal((await readFor(birch, ofSupport, undefined)("ticket").get(theirs)).title, "Help");
   assert.throws(() => readFor(acme, worker, undefined)("sys_record"), /There is no such collection/);
-  assert.deepEqual(Object.keys(tickets), ["find", "each", "findOne", "exists", "count", "sum", "get", "history"]);
+  assert.deepEqual(Object.keys(tickets), [
+    "find",
+    "page",
+    "each",
+    "findOne",
+    "exists",
+    "count",
+    "sum",
+    "get",
+    "history",
+  ]);
 });

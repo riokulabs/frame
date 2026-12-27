@@ -26,8 +26,8 @@ export const readFrom =
     const inSession: InSession = (work) => database.read(workspaceId, work);
     if (typeof readers !== "function") {
       const own = reading({ ...options, workspaceId, asker, from, bearers: readers, inSession });
-      const find: ReadCollection["find"] = (question, more) => askedAgain(question, () => own.find(question, more));
-      return { ...own, find, each: eachOf(find) };
+      const page: ReadCollection["page"] = (question, more) => askedAgain(question, () => own.page(question, more));
+      return { ...own, page, each: eachOf(page) };
     }
     const ask = <T>(question: (collection: ReadCollection) => Promise<T>) =>
       inSession(async (session) =>
@@ -39,12 +39,13 @@ export const readFrom =
           }),
         ),
       );
-    const find: ReadCollection["find"] = (question, more) =>
-      askedAgain(question, () => ask((collection) => collection.find(question, more)));
+    const page: ReadCollection["page"] = (question, more) =>
+      askedAgain(question, () => ask((collection) => collection.page(question, more)));
     return {
       get: (...given) => ask((collection) => collection.get(...given)),
-      find,
-      each: eachOf(find),
+      find: (...given) => ask((collection) => collection.find(...given)),
+      page,
+      each: eachOf(page),
       findOne: (...given) => ask((collection) => collection.findOne(...given)),
       exists: (...given) => ask((collection) => collection.exists(...given)),
       count: (...given) => ask((collection) => collection.count(...given)),

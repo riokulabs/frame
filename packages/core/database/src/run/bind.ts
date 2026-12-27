@@ -44,7 +44,7 @@ const refuse = (query: Query, one: One, finds: readonly Find[]) =>
  * PostgreSQL would look at every record while nobody may write. So a check that counts only for new values comes first, then a
  * look while others write, and then the rule itself, which believes the check. A run can have ended after any of them.
  */
-async function makeRequired(
+export async function makeRequired(
   query: Query,
   engine: Engine,
   { table, name }: NewRule,

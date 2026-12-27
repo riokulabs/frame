@@ -1,5 +1,5 @@
 // The process that saves the rare values of each collection and asks for them, on one database (RFC 33 rule 32).
-import type { ActionAnswer, CatalogAction, CatalogField, Question } from "@unpublished/contracts";
+import type { ActionAnswer, CatalogAction, CatalogField } from "@unpublished/contracts";
 import type { AppProblem } from "@unpublished/runtime";
 import type { Collection, Field } from "@unpublished/schema";
 import { ActionError, type AnswerHeard, answers, openWorld, type TestClient, type World } from "../app/app.ts";
@@ -19,9 +19,9 @@ let running: string | undefined;
 answers.subscribe((heard) => recorder.hear(heard as AnswerHeard, running));
 
 /** A refusal is an answer, and is written down like every other one. */
-async function pageOf(client: TestClient, question: Question) {
+async function pageOf(client: TestClient, question: Parameters<TestClient["page"]>[0]) {
   try {
-    return await client.find(question);
+    return await client.page(question);
   } catch (error) {
     if (error instanceof ActionError) {
       return undefined;

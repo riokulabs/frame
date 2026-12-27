@@ -203,12 +203,12 @@ const withRepairs = {
     export const worker = defineRole("worker", { grants: [
       allow("repair.read"), allow("note.read"), allow("line.read", { where: ({ record }) => record.name.ne("Secret") }) ] });`,
   "routes/repairs.ts": `import { none, route, some } from "@unpublished/sdk";
-    const names = ({ records }: any) => records.map(({ name }: any) => name);
+    const names = (records: any) => records.map(({ name }: any) => name);
     const sort = ["name"];
     export const all = route("GET /repairs", { handle: async ({ data }) => {
       const repairs = await data.repair!.find({ include: { lines: { sort }, children: { sort } }, sort });
       return {
-        brought: repairs.records.map((one: any) => [one.name, names(one.lines), names(one.children)]),
+        brought: repairs.map((one: any) => [one.name, names(one.lines), names(one.children)]),
         parents: names(await data.repair!.find({ where: { children: some() } , sort })),
         secret: names(await data.repair!.find({ where: { lines: some({ name: "Secret" }) }, sort })),
         without: names(await data.repair!.find({ where: { lines: none() }, sort })),

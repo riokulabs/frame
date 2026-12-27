@@ -1,7 +1,7 @@
 // Reading a field that points to several records, and what is hidden behind it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { empty, type FoundRecord, includes, none, not, type Page, some } from "@unpublished/contracts";
+import { empty, type FoundRecord, includes, none, not, some } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import { DataError } from "../../src/error.ts";
 import { amongThese } from "../../src/find/find.ts";
@@ -12,11 +12,9 @@ import { engine } from "../support/database.ts";
 const ids = (...numbers: number[]) => numbers.map(idOf);
 const range = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
 const numberOf = (id: unknown) => Number(String(id).slice(-12));
-const pageIn = (record: object | undefined, name: string) =>
-  (record as Record<string, unknown> | undefined)?.[name] as Pick<Page, "records" | "more">;
 const brought = (record: object | undefined, name = "devices") => {
-  const value = pageIn(record, name);
-  return { found: value.records.map(({ id }) => numberOf(id)), more: value.more };
+  const list = (record as Record<string, unknown> | undefined)?.[name];
+  return (list as readonly FoundRecord[]).map(({ id }) => numberOf(id));
 };
 const heard = async (work: Promise<unknown>) => {
   const error = await work.then(
@@ -98,7 +96,7 @@ test(`${engine}: (S) one hidden link and a hundred give the same answer everywhe
   // Nothing that they may see.
   const [alone, , listed] = (await everything([11, 12], [])).all as FoundRecord[];
   assert.deepEqual([alone?.["devices"], alone?.moreHidden], [[], ["devices"]]);
-  assert.deepEqual([brought(listed), listed?.moreHidden], [{ found: [], more: false }, ["devices"]]);
+  assert.deepEqual([brought(listed), listed?.moreHidden], [[], ["devices"]]);
 });
 
 test(`${engine}: (S) where somebody may not read the field, nothing is looked up for it, and only \`restricted\` names it`, async (t) => {
@@ -110,7 +108,7 @@ test(`${engine}: (S) where somebody may not read the field, nothing is looked up
   const both = ["blind-when-shut", "of-red"] as const;
   const found = await reading(
     async (data, session) => {
-      const { records } = await data("service").find({ include: { ...withDevices, parts: true } });
+      const records = await data("service").find({ include: { ...withDevices, parts: true } });
       const sent = counting(session);
       await data("service").find({ where: { name: "shut" }, include: { devices: true } });
       const refused = sent.count;
@@ -128,7 +126,7 @@ test(`${engine}: (S) where somebody may not read the field, nothing is looked up
   assert.ok(shut?.restricted?.includes("devices"));
   assert.throws(() => shut?.["devices"], { code: "access.field_denied" });
   assert.deepEqual([open?.restricted?.includes("devices") ?? false, open?.moreHidden], [false, ["devices"]]);
-  assert.deepEqual(brought(open), { found: [1], more: false });
+  assert.deepEqual(brought(open), [1]);
   // Also of one record: whoever may not read the field does not hear that some of its links are hidden from them.
   for (const roles of [["blind", "of-red"], both] as const) {
     const answers = await reading(
@@ -169,7 +167,7 @@ test(`${engine}: (S) whoever may not read the field on every service gets no lis
   const certain = { certain: true } as const;
   const sure = (role: Role) => reading((data) => data("service").find({ include: { devices: true } }, certain), role);
   assert.equal((await heard(sure("of-red"))).code, "access.denied");
-  assert.equal((await sure("editor")).records.length, 2);
+  assert.equal((await sure("editor")).length, 2);
 });
 
 test(`${engine}: (S) such a field in a condition, an order or a sum is refused word for word, with or without the right to it`, async (t) => {

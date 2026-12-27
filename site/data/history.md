@@ -10,8 +10,8 @@ export const history = route("GET /invoices/:invoice/history", {
   async handle({ params, data }) {
     const { entries } = await data.invoice.history(params.invoice);
     const ids = entries.flatMap(({ by }) => (by && "member" in by ? [by.member] : []));
-    const { records } = await data["core.member"].find({ where: { id: oneOf([...new Set(ids)]) }, limit: 100 });
-    const names = new Map(records.map(({ id: member, name }) => [member, name]));
+    const members = await data["core.member"].find({ where: { id: oneOf([...new Set(ids)]) } });
+    const names = new Map(members.map(({ id: member, name }) => [member, name]));
     return entries.map(({ at, action, by, fields }) => ({
       at,
       action,

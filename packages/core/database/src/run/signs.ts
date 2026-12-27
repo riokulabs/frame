@@ -1,11 +1,12 @@
 // A running process says regularly that it uses its release, and hears when that release is too old.
 import { type AppPool, type Database, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
-import { DatabaseError, unavailable } from "../transaction/transaction.ts";
+import { DatabaseError, type FormInUse, trackForms, unavailable } from "../transaction/transaction.ts";
 import type { DatabaseClock } from "./clock.ts";
 import { type ConnectionsFound, connectionsOn } from "./connections.ts";
 import { elsewhereIn } from "./control.ts";
-import { announceOver, fitsOver, type ProcessAbout, type ServerAccess } from "./fits.ts";
+import { announceOver, fitsOver, momentIn, type ProcessAbout, type ServerAccess } from "./fits.ts";
+import { type FormRange, ownRange } from "./form.ts";
 import { readAsApp } from "./journal.ts";
 
 /** In milliseconds. A test makes them shorter. */
@@ -54,6 +55,8 @@ export interface SignOptions {
   readonly about?: ProcessAbout;
   /** The database with the list of companies, if it is another one. No call reaches it either once the release is too old. */
   readonly control?: Database;
+  /** It has transactions that nobody counts here, so it never says that all have ended. `contract` waits until its row is gone. */
+  readonly neverSettles?: boolean;
   /** All processes together may open more connections than the database allows. Called once, and again if it gets worse. */
   readonly onManyConnections?: (found: ConnectionsFound) => void;
 }
@@ -63,7 +66,8 @@ export const startSigns = (
   database: Database,
   options: SignOptions,
   limits: SignLimits = usualSignLimits,
-): SignsOfLife => new Signs(database, options, limits);
+  range = ownRange,
+): SignsOfLife => new Signs(database, options, limits, range);
 
 /** Counts on while somebody changes the clock, and also when the computer slept. */
 class Elapsed {
@@ -89,6 +93,12 @@ class Signs implements SignsOfLife {
   readonly #engine: Database["engine"];
   readonly #options: SignOptions;
   readonly #limits: SignLimits;
+  readonly #range: FormRange;
+  /** Of each database. */
+  readonly #forms: readonly FormInUse[];
+  /** The looks at the open transactions, the oldest first, each with a time from before it. */
+  #looks: { readonly at: string; readonly haveEnded: () => boolean }[] = [];
+  #settledAt: string | undefined;
   readonly #timer: NodeJS.Timeout;
   lastAt = performance.now();
   #sinceSign = new Elapsed();
@@ -102,12 +112,17 @@ class Signs implements SignsOfLife {
   /** So many connections were told. */
   #told = 0;
 
-  constructor(database: Database, options: SignOptions, limits: SignLimits) {
+  constructor(database: Database, options: SignOptions, limits: SignLimits, range: FormRange) {
     this.#pool = poolOf(database);
     this.#control = options.control && poolOf(options.control);
     this.#engine = database.engine;
     this.#options = options;
     this.#limits = limits;
+    this.#range = range;
+    const isSilent = () => this.#sinceSign.milliseconds >= limits.silentMs;
+    this.#forms = [this.#pool, this.#control].flatMap((pool) =>
+      pool === undefined ? [] : [trackForms(pool, range.own, isSilent)],
+    );
     this.#timer = setInterval(() => {
       this.lastAt = performance.now();
       this.#sign().catch(() => {}); // `onFailure` has it.
@@ -160,8 +175,13 @@ class Signs implements SignsOfLife {
     const { history, processId, onFailure, clock, about } = this.#options;
     const connections = this.#pool.mostConnections + (this.#control?.mostConnections ?? 0);
     try {
-      await announceOver(beside, history, processId, about && { ...about, connections });
-      const problem = this.#onTooOld && ((await this.#elsewhere(beside)) ?? (await fitsOver(beside, history)));
+      if (this.#options.neverSettles !== true) {
+        await this.#look(beside);
+      }
+      const upTo = { own: this.#range.own, settledAt: this.#settledAt };
+      await announceOver(beside, history, processId, about && { ...about, connections }, upTo);
+      const problem =
+        this.#onTooOld && ((await this.#elsewhere(beside)) ?? (await fitsOver(beside, history, this.#range)));
       if (problem !== undefined && endsProcess.has(problem.code) && !this.#isTooOld) {
         this.#isTooOld = true;
         this.#onTooOld?.(problem);
@@ -183,6 +203,19 @@ class Signs implements SignsOfLife {
     } finally {
       clearTimeout(limit);
     }
+  }
+
+  /**
+   * The time first, and only then the look. The other way round, a transaction that began in between could still save in an older form
+   * although this process had said that all of them have ended.
+   */
+  async #look({ pool, engine }: ServerAccess): Promise<void> {
+    const at = await readAsApp(pool, engine, (query) => momentIn(query, engine));
+    const each = this.#forms.map((forms) => forms.look());
+    this.#looks.push({ at, haveEnded: () => each.every((haveEnded) => haveEnded()) });
+    const last = this.#looks.findLastIndex(({ haveEnded }) => haveEnded());
+    this.#settledAt = this.#looks[last]?.at ?? this.#settledAt;
+    this.#looks = this.#looks.slice(last + 1);
   }
 
   /**

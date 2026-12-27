@@ -10,7 +10,7 @@ test("it bills the work of the whole week, once", async () => {
   const { accountant, project } = await harborIn(company);
   const worker = await company.member({ roles: ["worker"] });
   const work = (minutes: number) => worker.run("time.create", { project, minutes, day: "2026-01-05" });
-  const drafts = async () => (await accountant.find({ from: "invoice" })).records.map(({ total, due }) => [total, due]);
+  const drafts = async () => (await accountant.find({ from: "invoice" })).map(({ total, due }) => [total, due]);
   await work(60);
   const body = { due: "2026-02-01" };
   assert.equal((await accountant.post(`/projects/${project}/invoices/next-week`, { body })).status, 204);

@@ -28,9 +28,9 @@ The app has an action that raises a ticket and counts it at the customer:
 
 ```ts
 async run(ctx, input) {
-  const ticket = await ctx.data("ticket").get(input.ticket);
-  await ctx.data("ticket").update(input.ticket, { priority: ticket.priority === "low" ? "normal" : "high" });
-  await ctx.data("customer").add(ticket.customer, { escalations: 1 });
+  const ticket = await ctx.data.ticket.get(input.ticket);
+  await ctx.data.ticket.update(input.ticket, { priority: ticket.priority === "low" ? "normal" : "high" });
+  await ctx.data.customer.add(ticket.customer, { escalations: 1 });
   return {};
 }
 ```
