@@ -33,6 +33,7 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 | Changing many records with one call                       | A loop with `each`, and a job for each part of a long list                                                   |
 | `add`, which adds to a number in one call                 | [Lock the record, read the number and save the new one](./data/saving.md#count)                              |
 | Totals by group                                           | One `sum` for each group                                                                                     |
+| Sums, groups and a trial run over REST                    | A route of your own with `sum` and `count`                                                                   |
 | A migration that changes records with code                | A new field, a job that fills it, and later a migration that takes out the old one                           |
 | A field that becomes `unique` in a collection that exists | A new collection                                                                                             |
 | Removing a field or a collection from the database        | It stays there and does no harm, see [Migrations](./data/migrations.md#finish-it)                            |
