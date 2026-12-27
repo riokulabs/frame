@@ -6,8 +6,8 @@ import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { contentProblems, filesFrom, importProblems, textProblems } from "./contents.ts";
 import { packFrame } from "./frame.ts";
-import { frame, plugins } from "./names.ts";
-import { packPlugin } from "./plugin.ts";
+import { apart, frame } from "./names.ts";
+import { packApart } from "./plugin.ts";
 import { root, sourcesIn, strayFiles } from "./sources.ts";
 
 const run = promisify(execFile);
@@ -71,18 +71,18 @@ export async function packAll(out: string): Promise<{ packed: Packed[]; problems
   const ofFrame = join(out, "frame");
   const { sources, imports } = await packFrame(ofFrame, engines, command);
   const ours = sources.flatMap((source) => filesFrom(source, `${source.name}/`));
-  const available = new Map(sourcesIn("packages/plugins").map((source) => [source.name, source]));
-  const ofPlugins = plugins.map(async ({ folder: from, name }): Promise<Packed> => {
+  const available = new Map(sourcesIn("packages/plugins", "packages/public").map((source) => [source.name, source]));
+  const others = apart.map(async ({ folder: from, name }): Promise<Packed> => {
     const source = available.get(from);
     if (source === undefined) {
-      throw new Error(`There is no plugin packages/plugins/${from}.`);
+      throw new Error(`There is no package ${from} that could be packed by itself.`);
     }
     const folder = join(out, basename(name));
-    return { name, folder, ours: filesFrom(source), imports: await packPlugin(folder, source, name, ofFrame) };
+    return { name, folder, ours: filesFrom(source), imports: await packApart(folder, source, name, ofFrame) };
   });
   const packed = [
     { name: frame, folder: ofFrame, ours, imports },
-    ...(await Promise.all(ofPlugins)),
+    ...(await Promise.all(others)),
     packCreate(join(out, "create-frame"), ofFrame),
   ];
   packed.forEach(setRights);
