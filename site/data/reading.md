@@ -27,7 +27,15 @@ const open = await data.invoice.find({ where: { status: "open" }, strong: true }
 
 Today every answer is that new, with one database server. Write `strong` all the same where it matters: once the app also reads from copies of the database, only that is promised. An action always reads the newest, so there it changes nothing.
 
-**`strong` keeps nobody else out.** Two payouts at the same moment can both read that there is enough money, and both go through. Before you save something because of what you read, lock the record in the action or the route with `writes`: [`get(id, { lock: true })`](./saving.md#count).
+**`strong` keeps nobody else out.** Two payouts at the same moment can both read that there is enough money, and both go through. So before you save something because of what you read, lock the record first, all in one route with `writes`:
+
+```ts
+const { stock } = await data.product.get(product, { lock: true }); // Whoever comes second waits here.
+if (stock < 3) refuse("There are not enough left.");
+await data.product.update(product, { stock: stock - 3 });
+```
+
+[Count](./saving.md#count) says more about it.
 
 On this page: [which method](#which-method) · [conditions](#conditions) · [or](#or) · [older than](#older-than) · [the next page](#the-next-page) · [long lists](#long-lists) · [fields that are hidden](#fields-that-are-hidden) · [limits](#limits)
 
