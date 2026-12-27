@@ -4,7 +4,7 @@ A small product that you could sell: companies write down the time that they wor
 
 This page goes through it in the order in which you would build it. All of it is in [`examples/invoicing`](https://github.com/riokulabs/frame/tree/main/examples/invoicing), and its README says how to start it.
 
-On this page: [the data](#the-data) · [who may do what](#who-may-do-what) · [a summary](#a-summary-of-a-project) · [an invoice for the work](#an-invoice-for-the-work) · [sending it](#sending-it) · [being paid](#being-paid) · [the receipt](#the-receipt) · [reminders](#reminders) · [later](#an-invoice-in-a-week) · [who did what](#who-did-what) · [a file](#a-file-for-the-accountant) · [the page for paying](#where-to-pay) · [tests](#the-tests)
+On this page: [the data](#the-data) · [who may do what](#who-may-do-what) · [a summary](#a-summary-of-a-project) · [a page that updates itself](#a-page-that-updates-itself) · [an invoice for the work](#an-invoice-for-the-work) · [sending it](#sending-it) · [being paid](#being-paid) · [the receipt](#the-receipt) · [reminders](#reminders) · [later](#an-invoice-in-a-week) · [who did what](#who-did-what) · [a file](#a-file-for-the-accountant) · [the page for paying](#where-to-pay) · [tests](#the-tests)
 
 ## The data
 
@@ -109,6 +109,34 @@ export const summary = route("GET /projects/:project/summary", {
 
 - **A project of another company is 404.** `id("project")` and `get` see to that.
 - **The database adds up.** `sum` gives an exact amount, one for each currency, also for a thousand invoices.
+
+## A page that updates itself
+
+The page of a project shows its invoices. If a colleague sends one, it stands there a second later. This route says that something has changed:
+
+```ts title="routes/project-page.ts"
+/** Says which invoice of the project has changed, and never what stands in it. The page reads that itself, with its own rights. */
+export const live = route("GET /projects/:project/invoices/live", {
+  roles: ["accountant"],
+  params: { project: id("project") },
+  async handle({ params, data }) {
+    const project = await data.project.get(params.project); // Another company's project is 404, and no silent stream.
+    return data.invoice.changes({ where: { project: project.id } });
+  },
+});
+```
+
+The page listens, and reads again what a message names:
+
+```js title="pages/project.js"
+updates = new EventSource(`/projects/${project}/invoices/live`);
+updates.addEventListener("ready", () => next(readAll));
+updates.addEventListener("change", ({ data }) => next(() => readOne(JSON.parse(data).id)));
+updates.addEventListener("gone", ({ data }) => next(async () => invoices.delete(JSON.parse(data).id)));
+```
+
+- **A message has only an ID.** The page reads the invoice with its own rights, so nobody sees more than before.
+- **No Redis and no second program,** also with several servers. See [live updates](../core/routes.md#live-updates).
 
 ## An invoice for the work
 
