@@ -29,6 +29,7 @@ import {
   startNightlyWork,
   startSigns,
   tokenKeysOf,
+  whileCounted,
   withdraw,
 } from "@unpublished/database";
 import { scheduleTimes } from "@unpublished/jobs";
@@ -173,7 +174,9 @@ export function attemptsToOpen(
         }
         await tokenKeys.start();
         const tokens = makeTokenStore(database, tokenKeys);
-        const companies = await (other === undefined ? makeWorkspace(ofRecords).then(onlyCompany) : companiesOn(other));
+        const companies = await (other === undefined
+          ? whileCounted(database, () => makeWorkspace(ofRecords)).then(onlyCompany)
+          : companiesOn(other));
         nightly ??= startNightlyWork(database, onNightProblem, historyKept);
         const own = { database, control, processId, clock, signs, nightly, tokens, tokenKeys };
         return { ok: true, open: { ...own, ...keys, ...companies, ...(plan && { ownPlan: { plan, signs } }) } };
