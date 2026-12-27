@@ -157,5 +157,5 @@ With the form 2 of the tests, on both databases:
 
 1. `expand` is killed before, in and after each step, and goes on. Every row is still there, and the tables are those of a new database.
 2. An old and a new version write at the same time: jobs, members and changes. Each reads what the other wrote, and no job runs twice or is lost. After contracting, the same once more with the new one alone.
-3. A server of the old version runs: `contract` changes nothing. One that was killed does not hold it up. And with the new version alone, an action that began before `contract` suspends a member and is saved during it: the member stays suspended.
+3. A server of the old version runs: `contract` changes nothing. One that was killed does not hold it up. And with the new version alone, an action that began before `contract` suspends a member and is saved during it: the member stays suspended. The same at a company with a database of its own, which is contracted after the shared one.
 4. An old version after contracting: it does not start, and has written nothing.
