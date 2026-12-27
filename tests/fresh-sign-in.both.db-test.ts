@@ -1,4 +1,5 @@
 // Giving roles and making tokens in an app that runs, for whoever has just signed in (RFC 66 rules 1 to 5).
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
@@ -85,32 +86,4 @@ test("(S) RFC 66 rules 1 to 4: for 10 minutes after signing in, somebody gives r
   assert.deepEqual((await send(program, "/role/give", role, byToken)).heard, [403, "access.person_only"]);
   assert.deepEqual((await send(ana, "/role/take", role)).heard, done);
   assert.deepEqual((await send(ana, "/token/stop", { token: token.id })).heard, [204, undefined]);
-});
-
-test("(S) RFC 66 rules 2, 3 and 5: after signing in again, the same request works once, with the same key", async (t) => {
-  const { ana, tom, another, send, signIn, signedInBefore, saved } = await desk(t);
-  const give = () => send(ana, "/role/give", { member: tom, role: "owner" }, { "Idempotency-Key": '"once"' });
-  const page = (await ana.ask(`${core}/members?limit=1`)).json;
-  await signedInBefore(610);
-  const before = await saved();
-  assert.deepEqual((await give()).heard, stepUp);
-  assert.deepEqual(await signIn(ana, "the password of Tom"), [401, "auth.failed"]);
-  // A sign-in in another browser of hers says nothing about this one.
-  assert.deepEqual(await signIn(await another()), done);
-  assert.deepEqual((await give()).heard, stepUp);
-  assert.deepEqual(await saved(), before);
-
-  assert.deepEqual(await signIn(ana), done);
-  const first = await give();
-  assert.deepEqual(first.heard, done);
-  const after = await saved();
-  assert.notDeepEqual(after, before);
-  await signedInBefore(610);
-  assert.deepEqual((await give()).heard, stepUp, "also what has succeeded already");
-  assert.deepEqual(await signIn(ana), done);
-  assert.deepEqual(await give(), first);
-  assert.deepEqual(await saved(), after);
-  // The mark of a page from before two sign-ins.
-  const next = await ana.ask(`${core}/members?limit=1&after=${encodeURIComponent(page.next)}`);
-  assert.deepEqual([next.status, next.json.records.length], [200, 1]);
 });

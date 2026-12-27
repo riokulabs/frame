@@ -1,4 +1,5 @@
-// Follows docs/guides/your-first-route.md on each server. Its answers, and what Ben may not see, stand on the page itself.
+// Follows docs/guides/your-first-route.md. Its answers, and what Ben may not see, stand on the page itself.
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
