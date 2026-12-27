@@ -4,6 +4,7 @@ export { type AddedMember, writeAddedMember } from "./added-member.ts";
 export { changedSince } from "./changed-since.ts";
 export { type Collected, collect, type FieldChange, type RecordChange } from "./collect.ts";
 export { asKept, hashOfChange, type Kept } from "./hash.ts";
+export { agoFrom, type KeptFor, usuallyKept } from "./kept-for.ts";
 export { keptValues, lookThrough } from "./read-history.ts";
 export {
   type Reader,

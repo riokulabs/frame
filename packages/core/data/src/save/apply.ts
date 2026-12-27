@@ -5,7 +5,7 @@ import type { HistoryOptions, HistoryPage, Json, RecordValues, Seen } from "@unp
 import { type Collection, type Field, nameIn, plainForm, pointsToSeveral } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
 
-import type { Collected, FieldChange } from "../history/history.ts";
+import type { Collected, FieldChange, KeptFor } from "../history/history.ts";
 import { changeOf, type Filled } from "./content.ts";
 import type { Current } from "./current.ts";
 import type { Finals } from "./finals.ts";
@@ -76,6 +76,8 @@ export interface Removed {
 export interface Restoring extends Removing {
   readonly known: Known;
   readonly past?: StoredPast | undefined;
+  /** Absent: as long as in an app that says nothing about it. */
+  readonly keptFor?: KeptFor | undefined;
 }
 export interface Restored {
   /** The version of the record that was asked for. */
@@ -93,6 +95,8 @@ export type Remove = (removing: Removing, about: Omit<About, "move">, seen: Seen
 export interface PastPlace extends Pick<Place, "model" | "tables" | "session"> {
   readonly access: Pick<Access, "ruleOf" | "pastOf" | "wholly">;
   readonly past?: StoredPast | undefined;
+  /** Absent: as long as in an app that says nothing about it. */
+  readonly keptFor?: KeptFor | undefined;
 }
 export interface AskingPast {
   readonly collection: Collection;
@@ -105,7 +109,7 @@ export type ReadPast = (place: PastPlace, asking: AskingPast, options?: HistoryO
 
 /** Gives the version of now. The order of the refusals is that of S-049: the first that applies is told. */
 export async function update(changing: Updating, about: About, values: RecordValues, seen: Seen): Promise<number> {
-  const { access, session, locks } = changing;
+  const { access, locks } = changing;
   const { collection, part, bearers, id, move } = about;
   const right = `${collection.name}.${move?.transition.action ?? "update"}`;
   const changer = changerOf(rightBy(access, bearers, right, part.name));
@@ -133,7 +137,7 @@ export async function update(changing: Updating, about: About, values: RecordVal
   const change = changeFrom(changing, about, { given, linked, current, restricted });
   await checkRights(changing, about, changer, change);
   refuseFixed(collection, current, move);
-  await checkSeen(session, current, seen, openNames(collection, restricted));
+  await checkSeen(changing, current, seen, openNames(collection, restricted));
   if (isLate) {
     // The version has become right since. Nobody has locked the record, so nothing may be saved.
     throw versionConflict(current.version, []);

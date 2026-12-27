@@ -12,7 +12,7 @@ import type { Session, Table } from "@unpublished/database";
 import { type Collection, type Model, pointsToSeveral } from "@unpublished/schema";
 import { DataError, notYet } from "../error.ts";
 import { findingIn, type MarkKey } from "../find/find.ts";
-import { type Collected, collect, type RecordChange, writeHistory } from "../history/history.ts";
+import { type Collected, collect, type KeptFor, type RecordChange, writeHistory } from "../history/history.ts";
 import {
   type About,
   mostRecords,
@@ -52,6 +52,8 @@ interface Options {
   readonly jobsNow?: (() => Date) | undefined;
   /** For records in the trash. Without it, one that has other fields than the model is refused. */
   readonly past?: StoredPast | undefined;
+  /** How long the history is shown. */
+  readonly keptFor?: KeptFor | undefined;
 }
 
 type GiveOut = (

@@ -13,6 +13,7 @@ import {
   shownEntry,
   type Target,
   targetsIn,
+  usuallyKept,
   visibleIn,
   withinPage,
 } from "../history/history.ts";
@@ -29,7 +30,8 @@ export const historyOf: ReadPast = async (place, asking, options = {}) => {
   const before = numberIn(options, "before", Number.MAX_SAFE_INTEGER);
   const limit = numberIn(options, "limit", mostEntries) ?? mostEntries;
   const { reader, whenMade } = await openRecord(place, asking);
-  const asked = { id, collection: `${collection.owner}.${collection.id}`, now, before, limit };
+  const { keptFor = usuallyKept } = place;
+  const asked = { id, collection: `${collection.owner}.${collection.id}`, now, before, limit, keptFor };
   const looked = await lookThrough(place.session, asked, (entry) => visibleIn(reader, entry));
   const isText = (key: string) => reader.fields.get(key)?.field?.type === "text";
   // An append-only record has its values itself.

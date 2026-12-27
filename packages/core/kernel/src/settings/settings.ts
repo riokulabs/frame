@@ -9,6 +9,7 @@ import {
   type CoreRequest,
   coreWith,
   filesOfDeveloper,
+  keptTooLong,
   neededForMany,
   risksOf,
   unusedPassword,
@@ -169,7 +170,13 @@ function settle(
   const unused = unusedPassword(one.chosen, core.forMigrations === true);
   const many = neededForMany(one.chosen);
   const all = [...one.missing, ...many.missing, ...(isStart ? missing : [])];
-  return { ...one, ...found, unused, wrong: many.wrong, missing: outside ? all : [] };
+  return {
+    ...one,
+    ...found,
+    unused,
+    wrong: new Map([...many.wrong, ...keptTooLong(one.chosen)]),
+    missing: outside ? all : [],
+  };
 }
 
 const referencesIn = ({ chosen, unused }: Settled): string[] =>
