@@ -38,56 +38,53 @@ const linesOf = async (database: DatabaseOptions, name: string) =>
   (await journalOn(database)).filter((line) => line.part === "contract" && line.name === name).map(({ step }) => step);
 
 for (const engine of engines) {
-  once(
-    `${engine}: RFC 19 rules 43 to 45: each check in its order, and what fails leaves everything as it was`,
-    async (t) => {
-      const { database, history, add, change, last, names, filling } = await expanded(t, engine, first, stricter);
-      const run = { database, history, work: filling.work };
-      // 25 in one workspace and 2 in the other have a code that is there twice, and one has the same in a third place.
-      for (let number = 1; number <= 25; number += 1) {
-        await add("ticket", acme, number, { code: secret, place: "north" });
-      }
-      await add("ticket", birch, 1, { code: secret, place: "north" });
-      await add("ticket", birch, 2, { code: "a", place: "north" });
-      await add("ticket", birch, 3, { code: "a", place: "north" });
-      const before = await everything(database);
-      const old = release(history, 1);
-      await as(database, (one) => announce(one, old, idOf(1)));
+  test(`${engine}: RFC 19 rules 43 to 45: each check in its order, and what fails leaves everything as it was`, async (t) => {
+    const { database, history, add, change, last, names, filling } = await expanded(t, engine, first, stricter);
+    const run = { database, history, work: filling.work };
+    // 25 in one workspace and 2 in the other have a code that is there twice, and one has the same in a third place.
+    for (let number = 1; number <= 25; number += 1) {
+      await add("ticket", acme, number, { code: secret, place: "north" });
+    }
+    await add("ticket", birch, 1, { code: secret, place: "north" });
+    await add("ticket", birch, 2, { code: "a", place: "north" });
+    await add("ticket", birch, 3, { code: "a", place: "north" });
+    const before = await everything(database);
+    const old = release(history, 1);
+    await as(database, (one) => announce(one, old, idOf(1)));
 
-      const inUse = await refused(run);
-      assert.equal(inUse.code, "migration.still_in_use");
-      assert.deepEqual(inUse.where, [{ file: `migrations/${last}.json` }, { place: `release ${names[0]}` }]);
-      assert.deepEqual(await everything(database), before);
+    const inUse = await refused(run);
+    assert.equal(inUse.code, "migration.still_in_use");
+    assert.deepEqual(inUse.where, [{ file: `migrations/${last}.json` }, { place: `release ${names[0]}` }]);
+    assert.deepEqual(await everything(database), before);
 
-      await as(database, (one) => withdraw(one, idOf(1)));
-      const early = await refused(run);
-      assert.equal(early.code, "migration.too_early");
-      assert.match(early.fix, /^Wait until \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z, /);
-      assert.deepEqual(await everything(database), before);
+    await as(database, (one) => withdraw(one, idOf(1)));
+    const early = await refused(run);
+    assert.equal(early.code, "migration.too_early");
+    assert.match(early.fix, /^Wait until \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z, /);
+    assert.deepEqual(await everything(database), before);
 
-      await age(database, day, last);
-      const left = await refused(run);
-      assert.equal(left.code, "migration.records_left");
-      assert.match(left.message, /ticket\.code has the value of another record \(27\)/);
-      const places = Array.from({ length: 20 }, (_, index) => ({
-        place: `ticket.code: workspace ${acme}, record ${idOf(index + 1)}`,
-      }));
-      assert.deepEqual(left.where, [{ file: `migrations/${last}.json` }, ...places]);
-      assert.doesNotMatch(JSON.stringify(left), /a secret/);
-      assert.deepEqual(await everything(database), before);
-      assert.equal(await answer(database, old), "fits");
+    await age(database, day, last);
+    const left = await refused(run);
+    assert.equal(left.code, "migration.records_left");
+    assert.match(left.message, /ticket\.code has the value of another record \(27\)/);
+    const places = Array.from({ length: 20 }, (_, index) => ({
+      place: `ticket.code: workspace ${acme}, record ${idOf(index + 1)}`,
+    }));
+    assert.deepEqual(left.where, [{ file: `migrations/${last}.json` }, ...places]);
+    assert.doesNotMatch(JSON.stringify(left), /a secret/);
+    assert.deepEqual(await everything(database), before);
+    assert.equal(await answer(database, old), "fits");
 
-      // With all checks passed, this version stops before the first rule that it would make binding.
-      for (let number = 1; number <= 25; number += 1) {
-        await change("ticket", acme, number, { code: `a${number}` });
-      }
-      await change("ticket", birch, 3, { code: null });
-      const now = await everything(database);
-      assert.equal((await refused(run)).code, "migration.unsupported_change");
-      assert.deepEqual(await everything(database), now);
-      assert.equal(await answer(database, old), "fits");
-    },
-  );
+    // With all checks passed, this version stops before the first rule that it would make binding.
+    for (let number = 1; number <= 25; number += 1) {
+      await change("ticket", acme, number, { code: `a${number}` });
+    }
+    await change("ticket", birch, 3, { code: null });
+    const now = await everything(database);
+    assert.equal((await refused(run)).code, "migration.unsupported_change");
+    assert.deepEqual(await everything(database), now);
+    assert.equal(await answer(database, old), "fits");
+  });
 
   once(`${engine}: a silent process may still live, so it counts as gone only after it was watched`, async (t) => {
     const { database, history } = await expanded(t, engine, first, adding[0]);
