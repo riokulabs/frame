@@ -102,29 +102,25 @@ function decoded(text: string): string {
 /** Shorter ones are words such as the number of a customer. As a secret, a `1` would hide every text with a 1 in it. */
 const shortest = 8;
 const saysSecret = /auth|key|token|secret|pass|cookie/iu;
+const counts = (text: string, name = "") => text !== "" && (text.length >= shortest || saysSecret.test(name));
 
 /** As it stands and decoded, and also what follows a word such as `Basic`. */
-function secretsInHeader({ name, raw }: Entry): string[] {
-  return [raw, decoded(raw)].flatMap((text) => {
-    const [, behind] = /^\S+\s+(.+)$/u.exec(text) ?? [];
-    const isSecret = text !== "" && (text.length >= shortest || saysSecret.test(name));
-    return [...(isSecret ? [text] : []), ...(behind === undefined ? [] : [behind])];
-  });
-}
+const secretsInHeader = ({ name, raw }: Entry): string[] =>
+  [raw, decoded(raw)]
+    .flatMap((text) => [text, /^\S+\s+(.+)$/u.exec(text)?.[1] ?? ""])
+    .filter((text) => counts(text, name));
 
 /**
  * What stands before the host, and the path and the query unless everybody has them. Some tools have their key in the path, so
- * a long part of it counts by itself, too.
+ * each part of it counts by itself, too. A password always counts, and a user name always if it stands alone.
  */
 function secretsInAddress({ username, password, pathname, search }: URL): string[] {
   const path = pathname.replace(/\/+$/u, "");
-  const parts = [
-    ...[username, password, username && password && `${username}:${password}`],
-    ...[usualPaths.includes(path) ? "" : path, search.slice(1)],
-    ...path.split("/").filter((part) => part.length >= shortest),
-    ...new URLSearchParams(search).values(),
-  ];
-  return parts.flatMap((part) => [part, decoded(part)]).filter((text) => text !== "");
+  const always = password === "" ? [username] : [password, `${username}:${password}`];
+  const parts = [username, search.slice(1), ...(usualPaths.includes(path) ? [] : [path, ...path.split("/")])];
+  const inQuery = [...new URLSearchParams(search)].filter(([name, value]) => counts(value, name));
+  const found = [...always, ...parts.filter((part) => counts(part)), ...inQuery.map(([, value]) => value)];
+  return found.flatMap((part) => [part, decoded(part)]).filter((text) => text !== "");
 }
 
 const wrongAddress = (name: string): SettingsProblem => ({

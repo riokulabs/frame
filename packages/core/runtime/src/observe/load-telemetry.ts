@@ -1,12 +1,11 @@
 // Loads the package that sends what the app measures, if somebody has set an address for it.
 import { findPackageJSON } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import type { LoadedApp, NumberKind, NumberName, Telemetry } from "@unpublished/contracts";
 import { versionIn } from "@unpublished/kernel";
+import { versionOfFramework } from "./framework.ts";
 
 const sender = "@unpublished/frame-telemetry";
-/** All packages of the framework share one version. */
-const framework = join(import.meta.dirname, "../..");
 
 export interface TelemetryProblem {
   readonly code: "telemetry.missing" | "telemetry.wrong_version";
@@ -52,7 +51,7 @@ export async function loadTelemetry(
       `install it with "npm install ${sender}", ${orOff}`,
     );
   }
-  const [own, its] = await Promise.all([versionIn(framework), versionIn(dirname(manifest))]);
+  const [own, its] = await Promise.all([versionOfFramework(), versionIn(dirname(manifest))]);
   if (own !== its) {
     return problem(
       "telemetry.wrong_version",

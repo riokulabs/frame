@@ -3,6 +3,7 @@
 export { type AppEntry, type KnownToApp, makeAppLog, type OnlyForWindow } from "./app-log.ts";
 export { type ErrorText, openErrorText, sayStart, writeLast, writeNow } from "./error-text.ts";
 export { failedEvent } from "./failed-codes.ts";
+export { versionOfFramework } from "./framework.ts";
 export { loadTelemetry, type OpenedTelemetry, type TelemetryProblem } from "./load-telemetry.ts";
 export {
   type About,

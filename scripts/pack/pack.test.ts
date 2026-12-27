@@ -231,6 +231,15 @@ test("a program opens an app inside itself, and closes it", () => {
   process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4318";
   await createApp({ folder: "help-desk" }).catch(({ problems: [{ code, fix }] }) => console.log(code, fix));`;
   assert.match(run(sends), /^telemetry\.missing install it with "npm install @riokulabs\/frame-telemetry"/u);
+  // And with it: the two have the same version.
+  const sender = "@riokulabs/frame-telemetry";
+  mkdirSync(join(modules, sender));
+  const archive = join(place, "packed/riokulabs-frame-telemetry-0.0.0.tgz");
+  execFileSync("tar", ["-xf", archive, "-C", join(modules, sender), "--strip-components=1"]);
+  for (const name of ["api", "exporter-metrics-otlp-proto", "resources", "sdk-metrics"]) {
+    link(`@opentelemetry/${name}`, "packages/public/frame-telemetry");
+  }
+  assert.equal(run(`process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4318";\n${code}`), "app.closed\n");
 });
 
 test("an error names the file and the line of our TypeScript, and without source maps whole names", () => {
