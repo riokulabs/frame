@@ -37,7 +37,9 @@ test(`${engine}: (S) if names are lost in the middle of ten actions, each is sav
     );
     assert.deepEqual(new Set(answers.map(({ status }) => status)), new Set([204]), output.stderr);
   };
+  // A connection has the statement that ends an action only after its first one, so the second ten show it.
   await raiseTen("a");
+  await raiseTen("b");
   if (inPostgres) {
     const kept = (await sendRaw("SELECT DISTINCT statement FROM kept")).map(({ statement }) => String(statement));
     assert.ok(kept.some((statement) => statement.includes("sys_commit")));
@@ -52,16 +54,16 @@ test(`${engine}: (S) if names are lost in the middle of ten actions, each is sav
   if (inPostgres) {
     await sendRaw(atEachTicket("DEALLOCATE ALL"));
   }
-  await raiseTen("b");
   await raiseTen("c");
+  await raiseTen("d");
   const tickets = await sendRaw("SELECT name FROM ticket ORDER BY name");
-  const names = ["a", "b", "c"].flatMap((mark) => Array.from({ length: 10 }, (_, index) => `${mark}${index}`));
+  const names = ["a", "b", "c", "d"].flatMap((mark) => Array.from({ length: 10 }, (_, index) => `${mark}${index}`));
   assert.deepEqual(
     tickets.map(({ name }) => name),
     names,
   );
   for (const table of ["sys_commit WHERE action = 'ticket.raise'", "sys_job WHERE name = 'ticket.call'"]) {
-    assert.equal((await sendRaw(`SELECT id FROM ${table}`)).length, 30, table);
+    assert.equal((await sendRaw(`SELECT id FROM ${table}`)).length, 40, table);
   }
   assert.equal(output.stderr.match(/database\.names_off/g)?.length ?? 0, inPostgres ? 1 : 0, output.stderr);
 });

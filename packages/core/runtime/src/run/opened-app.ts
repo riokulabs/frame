@@ -328,6 +328,15 @@ function reporterFor({ report }: OpenOptions): ServerReporter {
     failure: (names, error, known) => tell(names, error, "", known),
     notAwaited: ({ error, request: _, refusal: __, ...names }) => tell(names, error, " did not wait for a promise. It"),
     lookFailed: (error) => report({ action: "The look for changes", error }),
-    ...{ requestsBrokenOff() {}, runsOn() {}, mail() {}, unknownProxy() {}, unknownSender() {}, warnings() {} },
+    ...{
+      refused() {},
+      endedRequest() {},
+      requestsBrokenOff() {},
+      runsOn() {},
+      mail() {},
+      unknownProxy() {},
+      unknownSender() {},
+      warnings() {},
+    },
   };
 }

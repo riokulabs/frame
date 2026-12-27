@@ -6,9 +6,11 @@ import type { RecordValues } from "@unpublished/contracts";
 import { type Session, stored } from "@unpublished/database";
 import { makeRecordStore } from "../../src/run/run.ts";
 import type { Attempt } from "../../src/save/save.ts";
-import { databaseFor, engine } from "../support/database.ts";
+import { databaseFor, engine, onceOf } from "../support/database.ts";
 import { access, acme, ana, anaId, birch, catalog, idOf, member, model, now } from "./support/desk.ts";
 import { everythingIn } from "./support/everything.ts";
+
+const once = onceOf(test);
 
 interface Sent {
   readonly collection?: string;
@@ -58,17 +60,20 @@ async function desk(t: TestContext) {
   return { store, send, write, everything: () => everythingIn(database, tables) };
 }
 
-test(`${engine}: the same new record sent again counts as done, has its version of now, and saves nothing`, async (t) => {
-  const { send, write, everything } = await desk(t);
-  assert.deepEqual(await send(help), saved);
-  await write(({ build, run }) =>
-    run(build.updateTable("ticket").set({ version: 3, title: "Other" }).where("workspace_id", "=", acme)),
-  );
-  const before = await everything();
-  assert.deepEqual([before.ticket?.length, before.sys_made?.length, before.sys_commit?.length], [1, 1, 1]);
-  assert.deepEqual(await send(help), { id, version: 3, repeated: true });
-  assert.deepEqual(await everything(), before);
-});
+once(
+  `${engine}: the same new record sent again counts as done, has its version of now, and saves nothing`,
+  async (t) => {
+    const { send, write, everything } = await desk(t);
+    assert.deepEqual(await send(help), saved);
+    await write(({ build, run }) =>
+      run(build.updateTable("ticket").set({ version: 3, title: "Other" }).where("workspace_id", "=", acme)),
+    );
+    const before = await everything();
+    assert.deepEqual([before.ticket?.length, before.sys_made?.length, before.sys_commit?.length], [1, 1, 1]);
+    assert.deepEqual(await send(help), { id, version: 3, repeated: true });
+    assert.deepEqual(await everything(), before);
+  },
+);
 
 test(`${engine}: (S) for everybody else and everything else a taken ID gives one and the same answer`, async (t) => {
   const { send, write, everything } = await desk(t);
@@ -110,7 +115,7 @@ const asMembers =
       ),
     );
 
-test(`${engine}: (S) the ID of a member is as taken as that of a record, also of one who was removed`, async (t) => {
+once(`${engine}: (S) the ID of a member is as taken as that of a record, also of one who was removed`, async (t) => {
   const { send, write, everything } = await desk(t);
   const [left, record] = [idOf(501), idOf(502)];
   await write(asMembers({ id }, { id: left, state: "removed" }));

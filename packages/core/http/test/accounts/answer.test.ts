@@ -179,7 +179,14 @@ test("RFC 45 rule 4: where nobody may sign up, each address of a person gets the
 
 test("RFC 45 rules 11 and 19: a refusal of the accounts goes on as it came, and sets no cookie", async (t) => {
   const failed = async () => ({ ok: false, code: "auth.failed" }) as const;
-  const { post, cookie } = await signingIn(t, { accounts: { lookAt: failed, finish: failed, signIn: failed } });
+  const ended: unknown[] = [];
+  const { post, cookie } = await signingIn(t, {
+    accounts: { lookAt: failed, finish: failed, signIn: failed },
+    async around(request, run) {
+      void request.closed.then(() => ended.push([request.ended()?.name, request.failure]));
+      await run();
+    },
+  });
   const sent = { cookies: [`${cookie}=${older}`], headers: ["Sec-Fetch-Site: same-origin"] };
   const texts = {
     link: "This link does not count, or not any more. Ask for a new one.",
@@ -190,6 +197,8 @@ test("RFC 45 rules 11 and 19: a refusal of the accounts goes on as it came, and 
     const body = { title: texts[address], status: 401, code: "auth.failed", retry: false };
     assert.deepEqual(failure(await post(address, sent)), { status: 401, headers: problem401, body }, address);
   }
+  // The log and the window hear the code too. The first request opened the app, and the second is surely over by now.
+  assert.deepEqual(ended[1], ["sign_up_link", "auth.failed"]);
   const faults = [{ field: "password", expected: "at least 15 characters" }];
   const short = await signingIn(t, {
     accounts: {

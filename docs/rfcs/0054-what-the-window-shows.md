@@ -31,6 +31,7 @@ This app runs in development. It answers only this computer, and only through th
 Next: make the first member, with "member add --roles owner"
 help-desk is running at http://localhost:3000, after 1.4 seconds
 
+09:12:41  GET  /tickets/:ticket/page  member:0192…  200  31 ms  1b2c7e90…
 09:12:44  POST  ticket.create  member:0192…  201  12 ms  0af76519…
 09:12:51  action.failed in ticket.close, at actions/close.ts:14:9  4bf92f35…
   the error says: Cannot read properties of undefined (reading 'id')
@@ -129,19 +130,20 @@ His assistant starts it with `start --json`. In place of the line about the data
 28. `request` in the event is the number of RFC 30 rule 1, so the one in the answer of a failed request.
 29. `kind` and `name` say what was asked for. The first line that fits counts:
 
-    | What happened                                                                      | `kind`       | `name`                |
-    | ---------------------------------------------------------------------------------- | ------------ | --------------------- |
-    | An edge began an action of the catalog                                             | `action`     | That of the first one |
-    | An edge asked for records of a collection, where only one with a given ID can come | `record`     | The collection        |
-    | An edge asked for records of a collection                                          | `list`       | The collection        |
-    | An edge has the address                                                            | `plugin`     | Its key               |
-    | The address belongs to the framework                                               | `framework`  | A word of rule 30     |
-    | Node.js could not read it                                                          | `unreadable` | Absent                |
-    | Anything else                                                                      | `no_address` | Absent                |
+    | What happened                                                                      | `kind`       | `name`                                                                                |
+    | ---------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------- |
+    | A route of the app or of a plugin has the address, with this method                | `route`      | Its method and address as its author wrote them, or its file if a secret stands in it |
+    | An edge began an action of the catalog                                             | `action`     | That of the first one                                                                 |
+    | An edge asked for records of a collection, where only one with a given ID can come | `record`     | The collection                                                                        |
+    | An edge asked for records of a collection                                          | `list`       | The collection                                                                        |
+    | An edge has the address                                                            | `plugin`     | Its key                                                                               |
+    | The address belongs to the framework                                               | `framework`  | A word of rule 30                                                                     |
+    | Node.js could not read it                                                          | `unreadable` | Absent                                                                                |
+    | Anything else                                                                      | `no_address` | Absent                                                                                |
 
-30. The words are `start_page` for `/`, `link` for every address below `/.try`, `sign_up`, `new_password`, `sign_up_link`, `finish`, `sign_in` and `sign_out` for those of RFC 45, `description` for a document of RFC 37 rule 28, and `browser_check` for the question of RFC 36 rule 21.
+30. The words are `start_page` for `/`, `link` for every address below `/.try`, `sign_up`, `new_password`, `sign_up_link`, `finish`, `sign_in` and `sign_out` for those of RFC 45, and `browser_check` for the question of RFC 36 rule 21. That question counts before the address of an edge, because no edge hears of it.
 31. The address is looked up for the event also if the request was refused before step 4 of RFC 36 rule 12. The answer does not change by that.
-32. `caller` is that of RFC 30 rule 7, `user:<ID>` for somebody who is signed in and in no workspace of the request, and `nobody` if nobody was found out.
+32. `caller` is that of RFC 30 rule 7, `user:<ID>` for somebody who is signed in and in no workspace of the request, and `nobody` if nobody was found out. At an open route nobody is asked for their workspace, so there it is `user:<ID>` too, or `nobody` if nobody had to find out.
 33. `status` is that of the answer. `code` is that of its failure, by RFC 30 rule 8: one that is not in the list of codes is `code.unknown`.
 34. `brokenOff` is `true` if the connection was closed before the whole answer was sent, or RFC 36 rule 38 broke the request off. `status` is absent if nothing was sent.
 35. `stranger` is `true` if the answer was that of RFC 31 rule 15. The words then say that the link was not used. Otherwise its 200 would look like a success.
@@ -172,7 +174,7 @@ export interface RequestEnded<Asker> {
   readonly event: "request.ended";
   readonly request: string;
   readonly method?: string;
-  readonly kind: "action" | "record" | "list" | "plugin" | "framework" | "no_address" | "unreadable";
+  readonly kind: "route" | "action" | "record" | "list" | "plugin" | "framework" | "no_address" | "unreadable";
   readonly name?: string;
   readonly who?: Asker | { readonly user: string }; // absent: nobody
   readonly status?: number;
@@ -191,7 +193,7 @@ export function whoIsThere(database: Database): Promise<"nobody" | "account" | "
 ```
 packages/core/cli/src/window/          window.ts  words.ts  printed.ts
 packages/core/runtime/src/observe/     events.ts  log.ts  start-events.ts
-packages/core/http/src/server/         request-ended.ts
+packages/core/http/src/server/         asked-for.ts    
 packages/core/control-plane/src/       who-is-there.ts
 ```
 

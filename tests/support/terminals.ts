@@ -9,7 +9,7 @@ import { type Block, runIn } from "./guide.ts";
 
 /** The first terminal: `window` is what stands there. The app also stops when this test is gone, because its input ends. */
 class Terminal {
-  window = "";
+  #shown = "";
   readonly #child;
   readonly #ended;
   #isOver = false;
@@ -23,12 +23,17 @@ class Terminal {
     const args = ["-c", command, process.execPath, `data:text/javascript,${encodeURIComponent(listener)}`];
     this.#child = spawn("sh", args, { cwd: app, timeout: 60_000 });
     this.#child.stdout.setEncoding("utf8").on("data", (text: string) => {
-      this.window += text;
+      this.#shown += text;
     });
     this.#ended = once(this.#child, "close").then(([code]) => {
       this.#isOver = true;
       return code;
     });
+  }
+
+  /** Without the lines of the requests: each comes when its answer is over, and the pages do not show them. */
+  get window(): string {
+    return this.#shown.replaceAll(/^\d\d:\d\d:\d\d {2}[A-Z]+ {2}.*\n/gmu, "");
   }
 
   /** After a test that failed. */

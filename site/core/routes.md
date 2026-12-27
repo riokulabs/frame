@@ -200,7 +200,7 @@ export const one = route("GET /invoices/:invoice", {
 | `sum("total", where)`             | The exact sum. For money, one for each currency               | `0`, or an empty list |
 | `history(id)`                     | Who changed it, when and what: the newest 100                 | 404 `data.not_found`  |
 
-**Without `limit`, a list is complete.** If it has over 10,000 records, or over 16,000,000 bytes in fields of the type `text`, your code gets the error `data.query_too_large` and no part of it, and the caller a 500. Then go through them with `each`, or let the database add up with `sum`.
+**Without `limit`, a list is complete.** If it has over 10,000 records, or over 16,000,000 bytes in fields of the type `text`, your code gets the error `data.query_too_large` and no part of it, and the caller a 500. Then go through them with `each`, or let the database add up with `sum`. The limit for texts also holds with a `limit`. The texts of the first record do not count, so each record can be read by itself.
 
 **With `limit`, up to 200, it is a page.** `more` says whether there are others, and `next` as `after` gives them.
 

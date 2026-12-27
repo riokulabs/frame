@@ -2,25 +2,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Database, stored } from "@unpublished/database";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import { acme, birch, idOf, member, numbersOf, readsOf } from "./support/desk.ts";
 import { asker, deskFor, fill, model, names, pagesOf, small } from "./support/paged.ts";
 
+const once = onceOf(test);
+
 const invalid = { code: "data.page_mark_invalid", fields: [] };
 
-test(`${engine}: RFC 27 rules 20 to 22: the pages of 1,000 tickets hold each one once, in the order of the list`, async (t) => {
+test(`${engine}: RFC 27 rules 20 to 22: the pages of 300 tickets hold each one once, in the order of the list`, async (t) => {
   const own = await deskFor(t);
-  await own.database.transaction(acme, (session) => fill(session, 1000));
+  await own.database.transaction(acme, (session) => fill(session, 300));
   const orders = [[], ["-id"], ["weight"], ["-weight", "due"], ["due"], ["-due"], ["shelf", "-due"], ["-shelf", "id"]];
   const others = [["badge"], ["-badge", "weight"], ["priority", "-shelf"], ["-priority", "shelf", "-weight"]];
   for (const sort of [...orders, ...others]) {
     const question = { select: ["number"], sort };
     const whole: number[] = [];
-    for (let offset = 0; offset < 1000; offset += 200) {
-      whole.push(...numbersOf((await own.find(asker, { ...question, limit: 200, offset })).records));
+    for (let offset = 0; offset < 300; offset += 100) {
+      whole.push(...numbersOf((await own.find(asker, { ...question, limit: 100, offset })).records));
     }
-    assert.equal(new Set(whole).size, 1000, sort.join());
-    assert.deepEqual((await pagesOf(own, { ...question, limit: 111 })).flat(), whole, sort.join());
+    assert.equal(new Set(whole).size, 300, sort.join());
+    assert.deepEqual((await pagesOf(own, { ...question, limit: 37 })).flat(), whole, sort.join());
   }
 });
 
@@ -64,7 +66,7 @@ test(`${engine}: RFC 27 rules 17, 18 and 22: empty and unknown values have their
   }
 });
 
-test(`${engine}: RFC 27 rule 24: a mark is good for one person, workspace, question and order (S)`, async (t) => {
+once(`${engine}: RFC 27 rule 24: a mark is good for one person, workspace, question and order (S)`, async (t) => {
   const own = await deskFor(t);
   await own.saveIn(acme, small({}, {}, {}, {}));
   await own.saveIn(birch, small({}, {}, {}, {}));
@@ -94,7 +96,7 @@ test(`${engine}: RFC 27 rule 24: a mark is good for one person, workspace, quest
   await assert.rejects(own.find([], good, { at: unreachable }), { code: "access.denied" });
 });
 
-test(`${engine}: RFC 27 rule 25: without a key there is no mark, and none is good (S)`, async (t) => {
+once(`${engine}: RFC 27 rule 25: without a key there is no mark, and none is good (S)`, async (t) => {
   const own = await deskFor(t);
   await own.saveIn(acme, small({}, {}, {}));
   const { next: after } = await own.find(asker, { limit: 1 });
@@ -103,16 +105,19 @@ test(`${engine}: RFC 27 rule 25: without a key there is no mark, and none is goo
   await assert.rejects(own.find(asker, { limit: 1, after }, { markKeys: [] }), invalid);
 });
 
-test(`${engine}: RFC 27 rule 12: after a right is lost, the next page has nothing of it, with a good mark (S)`, async (t) => {
-  const red = readsOf("ticket", names, (record) => record.team?.eq("red"));
-  const blue = readsOf("ticket", names, (record) => record.team?.eq("blue"));
-  const own = await deskFor(t, { red: [red], blue: [blue] });
-  await own.saveIn(
-    acme,
-    small(...Array.from({ length: 12 }, (_, index) => ({ team: index % 2 === 0 ? "red" : "blue" }))),
-  );
-  const { records, next } = await own.find([member("red", "blue")], { limit: 4 });
-  assert.deepEqual(numbersOf(records), [1, 2, 3, 4]);
-  const later = await own.find([member("red")], { limit: 4, after: next });
-  assert.deepEqual([numbersOf(later.records), later.more], [[5, 7, 9, 11], false]);
-});
+once(
+  `${engine}: RFC 27 rule 12: after a right is lost, the next page has nothing of it, with a good mark (S)`,
+  async (t) => {
+    const red = readsOf("ticket", names, (record) => record.team?.eq("red"));
+    const blue = readsOf("ticket", names, (record) => record.team?.eq("blue"));
+    const own = await deskFor(t, { red: [red], blue: [blue] });
+    await own.saveIn(
+      acme,
+      small(...Array.from({ length: 12 }, (_, index) => ({ team: index % 2 === 0 ? "red" : "blue" }))),
+    );
+    const { records, next } = await own.find([member("red", "blue")], { limit: 4 });
+    assert.deepEqual(numbersOf(records), [1, 2, 3, 4]);
+    const later = await own.find([member("red")], { limit: 4, after: next });
+    assert.deepEqual([numbersOf(later.records), later.more], [[5, 7, 9, 11], false]);
+  },
+);

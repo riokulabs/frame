@@ -73,7 +73,7 @@ test("a dry run that fails has the same number as its report, under the same nam
   assert.match(request ?? "", /^[1-9][0-9]{11}$/);
   const message = "The action failed, and nothing was saved. Tell the operator the number.";
   assert.deepEqual(answer, { ok: false, code: "action.failed", message, request });
-  assert.deepEqual(app.reports, [{ action: "note.odd", request, error: lost }]);
+  assert.deepEqual(app.reports, [{ action: "note.odd", request, code: "action.failed", error: lost }]);
 });
 
 test("code that fails after it created a record saves nothing", async () => {

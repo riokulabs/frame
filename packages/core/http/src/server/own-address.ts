@@ -3,10 +3,12 @@ import { asksWhetherReady } from "../answer/answer.ts";
 import { type EdgeAddresses, splitWorkspace } from "../checks/checks.ts";
 import { readAddress } from "../request/request.ts";
 
-interface OwnAddresses {
-  readonly edges: readonly EdgeAddresses[];
+export interface OwnAddresses<Edge extends EdgeAddresses = EdgeAddresses> {
+  readonly edges: readonly Edge[];
   /** Gives something for an address with a route, also when the route is for another method. */
-  readonly findRoute?: ((method: string, path: readonly string[]) => object | undefined) | undefined;
+  readonly findRoute?:
+    | ((method: string, path: readonly string[]) => { readonly name?: string | undefined } | undefined)
+    | undefined;
   readonly isTaken?: ((method: string, path: readonly string[]) => boolean) | undefined;
   readonly workspaces: "one" | "many";
   /** What may stand behind `/.auth/`. */

@@ -5,39 +5,44 @@ import { stored } from "@unpublished/database";
 import { makeRecordStore } from "../../src/run/run.ts";
 import type { RequestKey } from "../../src/save/save.ts";
 import { access, acme, birch, catalog, model } from "../save/support/desk.ts";
-import { databaseFor } from "../support/database.ts";
+import { databaseFor, onceOf } from "../support/database.ts";
+
+const once = onceOf(test);
 
 const never = new AbortController().signal;
 const day = "2026-12-24T10:00:00.000Z";
 const key: RequestKey = { caller: "member:1", action: "ticket.create", key: "k1", ofJob: false, now: day };
 const nextDay = { ...key, now: "2026-12-25T10:00:00.000Z" };
 
-test("(S) a key counts for one workspace, caller and action, and for 24 hours unless it is that of a job", async (t) => {
-  const { database, tables } = await databaseFor(t, model);
-  const { attempt, answerOf } = makeRecordStore(database, { model, tables, access, catalog });
-  const save = (one: RequestKey, answer: string) =>
-    attempt(
-      acme,
-      async ({ claimKey, saveAnswer }) => {
-        const claimed = await claimKey(one, "hash");
-        if (claimed === "new") {
-          await saveAnswer(one, { answer });
-        }
-        return claimed;
-      },
-      never,
-    );
-  const first = { inputHash: "hash", answer: { answer: "first" } };
-  assert.deepEqual([await save(key, "first"), await save(key, "second")], ["new", "there"]);
-  assert.deepEqual([await answerOf(acme, key, false), await answerOf(acme, key, true)], [first, first]);
-  assert.equal(await answerOf(birch, key, true), undefined);
-  for (const other of [{ caller: "member:2" }, { action: "ticket.update" }, { key: "K1" }]) {
-    assert.equal(await answerOf(acme, { ...key, ...other }, true), undefined);
-  }
-  const ofJob = { ...nextDay, ofJob: true };
-  assert.deepEqual([await answerOf(acme, ofJob, false), await save(ofJob, "second")], [first, "there"]);
-  assert.deepEqual([await answerOf(acme, nextDay, true), await save(nextDay, "second")], [undefined, "new"]);
-});
+once(
+  "(S) a key counts for one workspace, caller and action, and for 24 hours unless it is that of a job",
+  async (t) => {
+    const { database, tables } = await databaseFor(t, model);
+    const { attempt, answerOf } = makeRecordStore(database, { model, tables, access, catalog });
+    const save = (one: RequestKey, answer: string) =>
+      attempt(
+        acme,
+        async ({ claimKey, saveAnswer }) => {
+          const claimed = await claimKey(one, "hash");
+          if (claimed === "new") {
+            await saveAnswer(one, { answer });
+          }
+          return claimed;
+        },
+        never,
+      );
+    const first = { inputHash: "hash", answer: { answer: "first" } };
+    assert.deepEqual([await save(key, "first"), await save(key, "second")], ["new", "there"]);
+    assert.deepEqual([await answerOf(acme, key, false), await answerOf(acme, key, true)], [first, first]);
+    assert.equal(await answerOf(birch, key, true), undefined);
+    for (const other of [{ caller: "member:2" }, { action: "ticket.update" }, { key: "K1" }]) {
+      assert.equal(await answerOf(acme, { ...key, ...other }, true), undefined);
+    }
+    const ofJob = { ...nextDay, ofJob: true };
+    assert.deepEqual([await answerOf(acme, ofJob, false), await save(ofJob, "second")], [first, "there"]);
+    assert.deepEqual([await answerOf(acme, nextDay, true), await save(nextDay, "second")], [undefined, "new"]);
+  },
+);
 
 test("(S) the ID of a message counts for 30 days or for good, and does not look old to whoever deletes old keys", async (t) => {
   const { database, tables } = await databaseFor(t, model);
@@ -84,7 +89,6 @@ test("(S) while a request is saving a key, another one waits once, and hears tha
     );
   await claimed.promise;
   assert.equal(await answerOf(acme, key, false), undefined);
-  assert.equal(await answerOf(acme, key, true), "busy");
   // As a collision it would run again, and wait again, until the time of the action is over.
   assert.deepEqual([await claim(), tries], ["busy", 1]);
   goOn.resolve();

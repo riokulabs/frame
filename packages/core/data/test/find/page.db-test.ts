@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FoundRecord } from "@unpublished/contracts";
 import { type Database, DatabaseError } from "@unpublished/database";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
 import { acme, agent, birch, desk, idOf, member, numbersOf, reads } from "./support/desk.ts";
+
+const once = onceOf(test);
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
 const denied = {
@@ -18,7 +20,7 @@ const unreachable = {
 } as unknown as Database;
 const titles = (records: readonly FoundRecord[]) => records.map(({ title }) => title);
 
-test(`${engine}: RFC 27 rules 12 and 19: hidden records are left out before the page is cut`, async (t) => {
+once(`${engine}: RFC 27 rules 12 and 19: hidden records are left out before the page is cut`, async (t) => {
   const { find, saveIn } = await desk(t, { agent: [reads(["title"], "red")] });
   const hidden = [3, 10, 20, 28];
   const rows = range(1, 30).map((number) => [number, { team: hidden.includes(number) ? "blue" : "red" }] as const);
@@ -36,7 +38,7 @@ test(`${engine}: RFC 27 rules 12 and 19: hidden records are left out before the 
   assert.deepEqual(await find([member("agent")], { offset: 26 }), { records: [], more: false });
 });
 
-test(`${engine}: RFC 27 rule 11: who may read nothing hears one answer, and nothing reaches the server`, async (t) => {
+once(`${engine}: RFC 27 rule 11: who may read nothing hears one answer, and nothing reaches the server`, async (t) => {
   const { find, saveIn } = await desk(t, { agent: [reads(["title"])], other: [] });
   await saveIn(acme, [[1, { title: "Printer" }]]);
   const at = { at: unreachable };
@@ -72,7 +74,7 @@ test(`${engine}: RFC 27 rule 14: a field that a grant covers on some records is 
   assert.deepEqual(all.records[1]?.restricted, ["team", "secret", "fee", "shift", "visit", "status", "customer"]);
 });
 
-test(`${engine}: RFC 27 rules 11, 12 and 14: an agent and its person each have to be allowed`, async (t) => {
+once(`${engine}: RFC 27 rules 11, 12 and 14: an agent and its person each have to be allowed`, async (t) => {
   const { find, saveIn } = await desk(t, {
     person: [reads(["title"], "red"), reads(["title", "secret"], "green"), reads(["title", "secret"], "white")],
     helper: [reads(["title", "secret"], "blue"), reads(["title"], "green"), reads(["title", "secret"], "white")],
@@ -92,7 +94,7 @@ test(`${engine}: RFC 27 rules 11, 12 and 14: an agent and its person each have t
   assert.deepEqual(titles((await find([member("person")], question)).records), ["red", "green", "white"]);
 });
 
-test(`${engine}: RFC 27 rule 12: of two records with the same ID, only that of the own workspace comes`, async (t) => {
+once(`${engine}: RFC 27 rule 12: of two records with the same ID, only that of the own workspace comes`, async (t) => {
   const { find, saveIn } = await desk(t, { agent: [reads(["title"])] });
   await saveIn(acme, [[1, { title: "of acme" }]]);
   await saveIn(birch, [
@@ -104,7 +106,7 @@ test(`${engine}: RFC 27 rule 12: of two records with the same ID, only that of t
   assert.deepEqual(titles(there.records), ["of birch", "also of birch"]);
 });
 
-test(`${engine}: S-052.2: a database that fails gives an error, and never an empty list`, async (t) => {
+once(`${engine}: S-052.2: a database that fails gives an error, and never an empty list`, async (t) => {
   const { database, find } = await desk(t, { agent: [reads(["title"])] });
   const failing = (code: string) =>
     ({ read: () => Promise.reject(new DatabaseError(code as DatabaseError["code"], "of the server")) }) as never;
