@@ -335,10 +335,10 @@ Only `handle` is needed.
 | `from`       | `"anyone"` or `signed(…)`       | members                         | Opens the route to people without a sign-in, or to a program that signs |
 | `roles`      | list of roles                   | every member                    | Only members with one of them                                           |
 | `who`        | `"optional"`                    | off                             | Tells an open `GET` route who is signed in                              |
-| `limit`      | `"60 per minute"`               | none, open routes 60 per minute | How often                                                               |
+| `limit`      | `"60 per minute"`               | none, open routes 60 per minute | How often. An open route with `writes` needs it                         |
 | `runsAs`     | name of a role                  | the caller                      | Whose rights `data` has                                                 |
 | `load`       | list                            | none                            | Fetches what many routes need, before `handle`                          |
-| `writes`     | list of collections or fields   | only reads                      | What it changes. Not with `GET`, `QUERY` or `from: "anyone"`            |
+| `writes`     | list of collections or fields   | only reads                      | What it changes. Not with `GET` or `QUERY`                              |
 | `action`     | text such as `"invoice.settle"` | needed with `writes`            | The name for roles and the history                                      |
 | `calls`      | list of actions                 | none                            | The actions that it runs with `run`                                     |
 | `emits`      | list of events                  | none                            | The events that it emits with `emit`                                    |
@@ -349,20 +349,21 @@ Only `handle` is needed.
 
 ## What `handle` gets
 
-| Name                      | What it is                                                                            | When                                  |
-| ------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------- |
-| `params`, `query`, `body` | The input, checked                                                                    | Always                                |
-| `data`                    | The records                                                                           | Not in an open route without `runsAs` |
-| `use`                     | Gives a service: `use(pricing).totalFor(id)`                                          | Always                                |
-| `log`                     | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request | Always                                |
-| `linkTo`                  | The whole address of a path: `linkTo("/invoices/7")`                                  | Always                                |
-| `who`                     | `{ id, name }` of the member, or `undefined`                                          | With `who`                            |
-| `round`, `divide`         | Exact amounts, by a rule in `rounds`                                                  | With `rounds`                         |
-| `later`                   | Starts a job once the change is saved                                                 | With `writes`                         |
-| `run`                     | Runs an action, inside the same transaction                                           | With `writes`                         |
-| `emit`                    | Says that something has happened                                                      | With `writes`                         |
-| `newId`                   | A new ID                                                                              | With `writes`                         |
-| `now`                     | When the request began, as an ISO text                                                | With `writes`                         |
+| Name                      | What it is                                                                                                     | When                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `params`, `query`, `body` | The input, checked                                                                                             | Always                                |
+| `data`                    | The records                                                                                                    | Not in an open route without `runsAs` |
+| `use`                     | Gives a service: `use(pricing).totalFor(id)`                                                                   | Always                                |
+| `log`                     | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request                          | Always                                |
+| `measure`                 | [Runs a function, and says how long it took](../online/logs.md#measure-a-part-yourself) if the request is slow | Always                                |
+| `linkTo`                  | The whole address of a path: `linkTo("/invoices/7")`                                                           | Always                                |
+| `who`                     | `{ id, name }` of the member, or `undefined`                                                                   | With `who`                            |
+| `round`, `divide`         | Exact amounts, by a rule in `rounds`                                                                           | With `rounds`                         |
+| `later`                   | Starts a job once the change is saved                                                                          | With `writes`                         |
+| `run`                     | Runs an action, inside the same transaction                                                                    | With `writes`                         |
+| `emit`                    | Says that something has happened                                                                               | With `writes`                         |
+| `newId`                   | A new ID                                                                                                       | With `writes`                         |
+| `now`                     | When the request began, as an ISO text                                                                         | With `writes`                         |
 
 ## Errors
 

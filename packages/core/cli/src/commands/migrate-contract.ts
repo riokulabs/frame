@@ -152,7 +152,7 @@ export const migrateContract: Command<Contracted> = {
     "Finish the migrations in the database, once no older release of the app runs any more",
     "New rules become binding, and what was taken out of the app is removed for good. No older release can use the database",
     "afterwards. It runs no code of the app or a plugin, but it sends the password of the database to the host that the app",
-    "names. This version cannot make a rule binding or remove something yet: such a migration stays as it is, and it says so.",
+    "names. This version cannot remove something yet: such a migration stays as it is, also its new rules, and it says so.",
   ],
   options: {
     try: { type: "boolean", help: "Show what it would do and what stands in its way. It changes nothing" },

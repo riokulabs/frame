@@ -6,7 +6,7 @@ import type { Log } from "../observe/observe.ts";
 import { runOthers } from "./first-process.ts";
 import { heapFor, type ProcessesProblem, shareSettings } from "./shares.ts";
 
-export { onlyProcess, otherProcess, type ProcessRole } from "./other-process.ts";
+export { onlyProcess, otherProcess, type ProcessRole, type ProcessState } from "./other-process.ts";
 export type { ProcessesProblem };
 
 /** Gives the exit code, once all of them have ended. */

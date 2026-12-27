@@ -15,6 +15,7 @@ console.log("app=" + process.pid + ".");
 const open = { from: "anyone", limit: "100000 per minute" };
 export const hello = route("GET /hello", { ...open, handle: () => "hello" });
 export const slow = route("GET /slow", { ...open, handle: async () => { console.log("begun"); await setTimeout(1500); return "slow"; } });
+export const loop = route("GET /loop", { ...open, handle: () => { console.log("looping"); for (;;) {} } });
 export const long = route("GET /long/:letter", { ...open, handle: ({ params }) => {
   for (let count = 0; count < 20; count += 1) console.log(params.letter.repeat(9000));
   return "written";
@@ -55,18 +56,26 @@ export async function started(t: TestContext, count = 4) {
     assert.equal(app.child.exitCode, null, app.text);
     return app.text.includes('"event":"processes.running"');
   });
-  const processes = [...app.text.matchAll(/^app=(\d+)\.$/gmu)].map(([, id]) => Number(id));
+  const processes = processesIn(app.text);
   assert.equal(processes.length, count);
   return { ...app, app, processes };
 }
 
-export async function so(app: { readonly text: string }, what: string, isSo: () => boolean): Promise<void> {
-  const limit = performance.now() + 15_000;
+export async function so(
+  app: { readonly text: string },
+  what: string,
+  isSo: () => boolean,
+  seconds = 15,
+): Promise<void> {
+  const limit = performance.now() + seconds * 1_000;
   while (!isSo()) {
     assert.ok(performance.now() < limit, `Not so: ${what}.\n${app.text}`);
     await pause(5);
   }
 }
+
+/** Every process that ever ran the app. */
+export const processesIn = (text: string) => [...text.matchAll(/^app=(\d+)\.$/gmu)].map(([, id]) => Number(id));
 
 /** Over a connection of its own. The answer, or the code of the error. */
 export const ask = (path: string): Promise<string> =>

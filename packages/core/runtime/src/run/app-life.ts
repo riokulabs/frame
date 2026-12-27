@@ -7,6 +7,7 @@ import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
+import type { ProcessState } from "../processes/processes.ts";
 import { openStateSocket, type StateSocket, usualStateOptions, type WatchedState, watchState } from "../state/state.ts";
 import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime } from "./open.ts";
 import { appKeysOf } from "./page-key.ts";
@@ -27,6 +28,8 @@ export interface LifeOptions {
   readonly tellsState?: boolean;
   /** Which process it is, if one start runs several. */
   readonly process?: number | undefined;
+  /** Called when the app begins to wait for its database, and when that is over. */
+  readonly onState?: (state: ProcessState) => void;
   /** Only for tests: who asks without the cookie of a sign-in. */
   readonly whoAsks?: WhoAsks | undefined;
   /** For an app that takes the place of another one, or that somebody works on at this moment. */
@@ -191,16 +194,18 @@ export class AppLife {
         renamed = names; // Told once, however often the app tries.
       },
     });
-    const { follows } = this.#options;
+    const { follows, onState } = this.#options;
     const { signal } = this.#noStart;
     const say = (problem: Parameters<Reporter["waiting"]>[0], seconds: number) => {
       this.#hasWaited = true;
       reporter.waiting(problem, seconds);
       follows?.waits();
+      onState?.("waiting");
     };
     const pauseShortly = (milliseconds: number) =>
       pause(Math.min(milliseconds, longestPauseBesidePerson), undefined, { signal }).catch(() => undefined);
     const opened = await waitUntilOpen(attempts, say, signal, follows && pauseShortly);
+    onState?.("starting");
     reporter.warnings(renamed === undefined ? [] : [renamedControl(renamed)]);
     return opened;
   }

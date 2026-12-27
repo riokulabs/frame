@@ -64,6 +64,10 @@ export interface KnownRoute {
   /** With `writes`: the action that it is. */
   readonly action?: string;
 }
+/** An open one that saves, for people of whom nobody knows who they are. A signed message is none of these. */
+export const isOpenChange = ({ isOpen, signed, action }: Pick<KnownRoute, "isOpen" | "signed" | "action">): boolean =>
+  isOpen && signed === undefined && action !== undefined;
+
 export type RouteResult = { readonly route: KnownRoute } | { readonly problems: readonly EntryProblem[] };
 
 type Entry = RegistryEntry<RouteDefinition>;
@@ -166,7 +170,7 @@ function readWritten(entry: Entry, model: RoutedModel, written: unknown): RouteR
   };
   const [params, query, body] = [formOf("params"), formOf("query"), formOf("body")];
   const isOpen = good.has("from");
-  const asWritten = { report, address, good, at, parts: { params, query, body } };
+  const asWritten = { report, address, good, at, parts: { params, query, body }, isOfPlugin: entry.owner !== "app" };
   const signed = readSigned({ ...asWritten, body });
   checkParts(asWritten);
   checkChange(asWritten);
@@ -216,6 +220,7 @@ export interface WrittenRoute {
   readonly good: ReadonlyMap<string, unknown>;
   readonly at: (part: keyof typeof forms) => ReturnType<typeof inside>;
   readonly parts: Readonly<Record<InputPlace, InputForm | undefined>>;
+  readonly isOfPlugin: boolean;
 }
 
 /** What cannot stand beside each other. */
@@ -234,7 +239,7 @@ function checkParts({ report, address, good, at, parts: { query } }: WrittenRout
 }
 
 /** What only a route that changes records can have, and what such a route cannot be. */
-function checkChange({ report, address, good, at, parts }: WrittenRoute): void {
+function checkChange({ report, address, good, at, parts, isOfPlugin }: WrittenRoute): void {
   if (!good.has("writes")) {
     for (const part of (["action", "calls", "emits"] as const).filter((name) => good.has(name))) {
       report.refuse(
@@ -249,17 +254,31 @@ function checkChange({ report, address, good, at, parts }: WrittenRoute): void {
     report.refuse(at("action"), "is missing", 'give the change a name, such as action: "invoice.send". Roles use it');
   }
   if (good.get("from") === "anyone") {
-    report.refuse(
-      at("writes"),
-      "stands at a route that is open to anybody",
-      "take one of them out: this cannot be done yet",
-    );
+    checkOpenChange({ report, good, at, isOfPlugin });
   }
   if (address !== undefined && readingMethods.includes(address.method)) {
     const fix = "take POST, PUT, PATCH or DELETE. A browser or a cache may repeat a request that only reads";
     report.refuse(at("writes"), `stands at a route with ${address.method}`, fix);
   }
   checkNames({ report, address, at, parts });
+}
+
+/** Nobody knows who sends it. So the route itself says with which rights it saves, and how often one sender may do it. */
+function checkOpenChange({ report, good, at, isOfPlugin }: Omit<WrittenRoute, "address" | "parts">): void {
+  if (isOfPlugin) {
+    const fix =
+      "take one of them out: this cannot be done yet. An app that opens a route for reading has not agreed to more";
+    report.refuse(at("writes"), "stands at a route of a plugin that is open to anybody", fix);
+    return;
+  }
+  if (!good.has("runsAs")) {
+    const fix = 'name a role with few rights, such as runsAs: "booking-form", and allow the action in it';
+    report.refuse(at("runsAs"), "is missing. Nobody is signed in here, so a role has to have the right to save", fix);
+  }
+  if (!good.has("limit")) {
+    const fix = 'say how often one sender may do it, such as limit: "30 per hour"';
+    report.refuse(at("limit"), "is missing. Anybody could save here as often as they like", fix);
+  }
 }
 
 /**
@@ -294,7 +313,7 @@ function fieldNamesOf(form: InputForm = { fields: {} }): readonly string[] | und
 }
 
 /** All parts together are the input of the action, so a name can stand in one of them. */
-function checkNames({ report, address, at, parts }: Omit<WrittenRoute, "good">): void {
+function checkNames({ report, address, at, parts }: Omit<WrittenRoute, "good" | "isOfPlugin">): void {
   const known = new Map<string, InputPlace>();
   for (const place of ["params", "query", "body"] as const) {
     const fields = fieldNamesOf(parts[place]);

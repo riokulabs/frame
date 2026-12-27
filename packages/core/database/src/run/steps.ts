@@ -28,7 +28,7 @@ export type Step = { readonly name: string } & (
 /** What has to be there, or gone, after the step. A step without it can be done twice. */
 export type About = { readonly table: Table } & (
   | { readonly does: "make-table" }
-  | { readonly does: "add-column"; readonly name: string }
+  | { readonly does: "add-column" | "require"; readonly name: string }
   | { readonly does: "add-index" | "drop-index" | "add-foreign-key" | "drop-foreign-key"; readonly key: Key }
 );
 export interface Fill {
@@ -215,7 +215,13 @@ const findAll: Stage = (engine, pair, on) => [
 ];
 
 const requireColumns: Stage = (engine, pair, table) =>
-  stricter(pair).map((column) => step(`require ${of(table, column)}`, sql.requireColumn(engine, table, column)));
+  stricter(pair).map((column) =>
+    step(`require ${of(table, column)}`, sql.requireColumn(engine, table, column), {
+      does: "require",
+      table,
+      name: column.name,
+    }),
+  );
 
 const addUnique: Stage = (engine, pair, table) =>
   newlyUnique(pair).map((key) =>

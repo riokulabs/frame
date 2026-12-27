@@ -134,7 +134,7 @@ The connection breaks off, and you do not know whether the invoice was made. Sen
 curl "$APP/api/v1/invoices" --header "Idempotency-Key: order-4711" --json '{ … }'
 ```
 
-The second request changes nothing, and gets the answer of the first one. The key counts for the one who sends it. With another body, it is 422 `request.key_reused`.
+The second request changes nothing, and gets the answer of the first one. The key counts for the one who sends it, and for 24 hours. With another body, it is 422 `request.key_reused`.
 
 ## Hidden things
 

@@ -19,7 +19,7 @@ export {
 } from "./changes/changes.ts";
 export { makeRequestCounts, type RequestCounts } from "./limits/limits.ts";
 export type { OpenedByApp } from "./opened.ts";
-export type { KnownRoute } from "./read-route.ts";
+export { isOpenChange, type KnownRoute } from "./read-route.ts";
 export { type RoutedApp, routeKind } from "./route-kind.ts";
 export type { FoundRoute, Router, WrongMethod } from "./router.ts";
 export type { RouteChanges } from "./run-change.ts";
