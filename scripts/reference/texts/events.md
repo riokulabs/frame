@@ -182,6 +182,14 @@ All running apps together may open more connections than the database allows. Lo
 
 The database did not keep a statement that the app had prepared, as behind PgBouncer. Everything works, only a little slower. Set `max_prepared_statements` of PgBouncer to 100 or more, and start the app again.
 
+## numbers.not_sent
+
+What the app measures did not arrive at your [monitoring](../online/numbers.md). The app goes on, and tries again each minute. Look whether the tool runs, and whether the address and the key are right.
+
+## numbers.sent_again
+
+It arrives again. `failed` says how many sendings did not. The numbers count from the start of the app, so only the moments between are missing.
+
 ## database.keys_not_read
 
 The app could not read the keys for tokens again. A key that was ended meanwhile counts here for up to a minute more.

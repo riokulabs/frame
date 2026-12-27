@@ -144,7 +144,7 @@ const outer = new WeakMap<Pick<Pool, "use">, AsyncLocalStorage<{ holds: boolean 
  */
 export async function inTransaction<T>(
   engine: Engine,
-  pool: Pick<Pool, "use">,
+  pool: Pick<Pool, "use" | "onRepeat">,
   kind: keyof Calls,
   run: (query: Ask, work: Work) => Promise<T>,
   { statementMs = usualMs, signal, withoutNames = false }: CallOptions = {},
@@ -156,7 +156,12 @@ export async function inTransaction<T>(
     // It would wait for a second connection while it holds the first (rule 22).
     throw new TypeError("A call stands inside the function of another one on the same database. Use its session.");
   }
+  let before: boolean | undefined;
   return repeat(async (hasNames) => {
+    if (before === hasNames) {
+      pool.onRepeat?.(); // Not after a try that failed because of a name: nobody was in its way.
+    }
+    before = hasNames;
     const own = { holds: true };
     try {
       const once = async (connection: Connection) => {

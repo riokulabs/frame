@@ -1,0 +1,23 @@
+# Rules for Prometheus, for an app that sends its numbers (site/online/numbers.md). Prometheus takes them as they come, started
+# with --web.enable-otlp-receiver: `job` is then the name of the app. Each rule names the page that says what to do.
+groups:
+  - name: app
+    rules:
+      - alert: WorkWaits
+        expr: max by (job) (fw_job_oldest_age_seconds) > 60
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.job }}: the oldest job has waited for {{ $value | humanizeDuration }}, and nobody has begun it."
+          runbook: docs/operations/work-waits.md
+      - alert: RequestsFail
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[5m])) > 0.01
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.job }}: {{ $value | humanizePercentage }} of the requests fail by a fault of the app."
+          runbook: docs/operations/requests-fail.md

@@ -63,7 +63,7 @@ So give it 45 seconds before you use force. Docker waits only 10 and Kubernetes 
 
 An address that says whether the process lives, and checks of your own. For the first one, take `/.ready` with a long patience, or let the app be started again when it ends: it ends by itself after an error that it cannot survive.
 
-How long requests take goes to your monitoring with [one package and one address](./numbers.md).
+[Numbers](./numbers.md) about requests, jobs and the database go to your monitoring with one package and one address.
 
 ## Related
 
