@@ -44,6 +44,8 @@ BEGIN
     WHERE n.nspname = 'public' AND c.relname = part AND c.relispartition) THEN
     RETURN;
   END IF;
+  -- Before anything else, so that two at once never each hold what the other one waits for. The second then finds it empty.
+  EXECUTE format('LOCK TABLE public.%I IN ACCESS EXCLUSIVE MODE', part);
   EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I)', part) INTO is_full;
   IF NOT is_full THEN
     RETURN;
