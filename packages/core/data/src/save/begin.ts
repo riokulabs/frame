@@ -10,7 +10,7 @@ import type {
 } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import { type Collection, type Model, pointsToSeveral } from "@unpublished/schema";
-import { DataError, notYet } from "../error.ts";
+import { notYet, RaisedDataError } from "../error.ts";
 import { findingIn, type MarkKey } from "../find/find.ts";
 import { type Collected, collect, type KeptFor, type RecordChange, writeHistory } from "../history/history.ts";
 import {
@@ -238,7 +238,7 @@ function counting(history: Collected): Collected & { readonly checkMany: () => v
   const changed = new Set<string>();
   const checkMany = () => {
     if (changed.size > mostRecords) {
-      throw new DataError("data.too_many_records", `One action changes ${mostRecords} records at most.`);
+      throw new RaisedDataError("data.too_many_records", `One action changes ${mostRecords} records at most.`);
     }
   };
   return {

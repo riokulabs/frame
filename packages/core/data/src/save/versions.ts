@@ -2,7 +2,7 @@
 import type { Seen } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import { type Collection, nameIn } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { agoFrom, changedSince, type KeptFor, usuallyKept } from "../history/history.ts";
 import type { Locks } from "./lock.ts";
 
@@ -102,7 +102,7 @@ export const hasVersion = ({ version, expectedEditVersion }: Seen): boolean =>
   version !== undefined || expectedEditVersion !== undefined;
 
 export const versionNeeded = () =>
-  new DataError("data.version_required", "This replaces a value, so it needs the version that you have seen.");
+  new RaisedDataError("data.version_required", "This replaces a value, so it needs the version that you have seen.");
 
 interface Current {
   readonly id: string;
@@ -120,7 +120,7 @@ export function openNames(collection: Collection, restricted: ReadonlySet<string
 }
 
 export const versionConflict = (version: number, changed: readonly string[]) =>
-  new DataError("data.version_conflict", "This record was changed after you read it.", [], { version, changed });
+  new RaisedDataError("data.version_conflict", "This record was changed after you read it.", [], { version, changed });
 
 interface Checking {
   readonly session: Session;

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ActionContext, defineAction, target } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import type { MemoryOptions } from "../support/memory-data.ts";
 import { appOf } from "../support/runner.ts";
 
@@ -31,7 +31,7 @@ test("(S) the right to a called action holds for its target, with the rights of 
   const asked: unknown[] = [];
   const refuseOn: MemoryOptions["refuseOn"] = (record, action) => {
     asked.push([record, action]);
-    return new DataError("access.restricted", "It stays closed.");
+    return new RaisedDataError("access.restricted", "It stays closed.");
   };
   const app = appOf({ definitions: [calling("note.close", { note }), close], there, refuseOn });
   assert.deepEqual(await app.run("note.outer", {}), {

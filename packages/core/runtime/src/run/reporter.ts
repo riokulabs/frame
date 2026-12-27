@@ -1,7 +1,7 @@
 // Who hears what goes wrong in an app, and what it does: the terminal of the command `start`, or the program that opened
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
-import type { ConnectionsFound, NightProblem } from "@unpublished/database";
+import type { ConnectionsFound, Database, NightProblem } from "@unpublished/database";
 import type { EndedRequest, HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
@@ -33,6 +33,7 @@ import {
 } from "./report.ts";
 import type { RunsOn } from "./request-place.ts";
 import type { JobReporter } from "./run-job.ts";
+import { readStart } from "./start-events.ts";
 
 type WaitingProblem = Parameters<typeof whyItWaits>[0];
 
@@ -95,7 +96,7 @@ const stopEvent = (code: string) =>
 
 export interface Reporter extends JobReporter {
   /** Called once, before the first entry of the log. */
-  openLog(): Promise<void>;
+  openLog(database?: Database): Promise<void>;
   warnings(warnings: readonly Warning[]): void;
   waiting(problem: WaitingProblem): void;
   restingHooks(hooks: PreparedApp["resting"]): void;
@@ -448,6 +449,7 @@ export class TerminalReporter implements Reporter {
   #ended: Promise<unknown> | undefined;
   #log: Log | undefined;
   #window: WindowLog | undefined;
+  #tellStart: ((window: WindowLog) => void) | undefined;
   readonly #is = { listening: false, running: false };
 
   constructor(prepared: PreparedApp, options: TerminalOptions) {
@@ -455,7 +457,7 @@ export class TerminalReporter implements Reporter {
     this.#options = options;
   }
 
-  async openLog(): Promise<void> {
+  async openLog(database?: Database): Promise<void> {
     const { events } = this.#options;
     if (isDevelopment(this.#prepared.app) && events === undefined) {
       return;
@@ -467,6 +469,7 @@ export class TerminalReporter implements Reporter {
       addAllowed(this.#log, this.#prepared.app);
     } else if (events !== undefined) {
       this.#window = makeWindowLog({ ...options, output: events });
+      this.#tellStart = await readStart(this.#prepared, database);
     }
   }
 
@@ -479,7 +482,9 @@ export class TerminalReporter implements Reporter {
   }
 
   restingHooks(hooks: PreparedApp["resting"]): void {
-    this.#errors.write(restingInWords(hooks));
+    if (this.#options.events === undefined || !isDevelopment(this.#prepared.app)) {
+      this.#errors.write(restingInWords(hooks)); // A window hears of them once the app is running.
+    }
   }
 
   signFailure(code: string): void {
@@ -673,6 +678,7 @@ export class TerminalReporter implements Reporter {
     if (this.#window === undefined) {
       sayStart(runningInWords(app, start));
     } else {
+      this.#tellStart?.(this.#window);
       this.#window.tell("window.link", { link });
       this.#window.tell("app.running", start);
     }

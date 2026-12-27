@@ -64,7 +64,7 @@ There, whoever forgets `orgId` shows the repairs of other companies, and a role 
 
 ### Moments
 
-15. `now` and `today` take a length of time in words: `now("-7 days")`, `today("1 week")`. The words are those of `after` in jobs, with a `-` in front for the past, and with weeks. `today` takes only days and weeks. A number is a `TypeError`.
+15. `now` and `today` take a length of time in words: `now("-7 days")`, `today("1 week")`. The words are those of `after` in jobs, with a `-` in front for the past, and with weeks. `today` takes only days and weeks. A number is a `TypeError`, and so is more than 10,000 days.
 16. `today()` beside a field with a time is the beginning of that day. `now()` beside a field with a day is that day.
 
 ### Names of the way back

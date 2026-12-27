@@ -3,7 +3,7 @@
 import type { Principal } from "@unpublished/access";
 import type { RunnerOptions } from "@unpublished/actions";
 import type { Json, RecordValues, Seen } from "@unpublished/contracts";
-import { DataError, type NamedRecord, type RequestKey } from "@unpublished/data";
+import { type NamedRecord, RaisedDataError, type RequestKey } from "@unpublished/data";
 import { changed, collectionIn, mayRead, type Rules, readableIn } from "./change.ts";
 import type { Kept } from "./help-desk.ts";
 
@@ -99,11 +99,11 @@ function beginner(rules: Rules, versionsOf: (place: Place) => readonly Kept[], w
           get: async (id: string, { select }: { select?: readonly string[] } = {}) => {
             const record = versionsOf({ collection, id }).at(-1);
             if (record === undefined || !mayRead(rules, bearers, record)) {
-              throw new DataError("data.not_found", "There is no such record.");
+              throw new RaisedDataError("data.not_found", "There is no such record.");
             }
             const values = shown(bearers, record);
             if (select?.some((name) => !Object.hasOwn(values, name))) {
-              throw new DataError("access.field_denied", "You may not read this field.");
+              throw new RaisedDataError("access.field_denied", "You may not read this field.");
             }
             return { ...values, id, version: record["version"] };
           },

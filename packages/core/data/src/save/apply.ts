@@ -3,7 +3,7 @@ import { type Access, type Decision, decide, type Principal } from "@unpublished
 import type { Loaded } from "@unpublished/conditions";
 import type { HistoryOptions, HistoryPage, Json, RecordValues, Seen } from "@unpublished/contracts";
 import { type Collection, type Field, nameIn, plainForm, pointsToSeveral } from "@unpublished/schema";
-import { DataError, notFound } from "../error.ts";
+import { notFound, RaisedDataError } from "../error.ts";
 
 import type { Collected, FieldChange, KeptFor } from "../history/history.ts";
 import { changeOf, type Filled } from "./content.ts";
@@ -163,7 +163,7 @@ function checkGiven(
   // Before any link is looked at: at the limit, the answer would tell whether one is there.
   const unread = given.filter((one) => isSingle(one) && restricted.has(one.name)).map(({ name }) => name);
   if (unread.length > 0) {
-    throw new DataError("access.field_denied", "You may not write this field.", unread);
+    throw new RaisedDataError("access.field_denied", "You may not write this field.", unread);
   }
 }
 

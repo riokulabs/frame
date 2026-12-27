@@ -4,7 +4,7 @@
 import { fold } from "@unpublished/conditions";
 import { AmountError, amountFor, type RecordValues, safeText } from "@unpublished/contracts";
 import { type Collection, checkValue, entriesOf, type Field, nameIn } from "@unpublished/schema";
-import { DataError, notYet } from "../error.ts";
+import { notYet, RaisedDataError } from "../error.ts";
 import { checkSeveral } from "./several-links.ts";
 
 type OfType<T extends Field["type"]> = Extract<Field, { type: T }>;
@@ -42,7 +42,7 @@ export function changeOf(
 ): readonly Filled[] {
   const entries = entriesOf(given);
   if (entries === undefined) {
-    throw new DataError("input.invalid", "Expected: an object with the fields that change.");
+    throw new RaisedDataError("input.invalid", "Expected: an object with the fields that change.");
   }
   const fields = new Map(collection.fields.map((field) => [nameIn(collection, field), field]));
   if (isFromCode) {
@@ -77,7 +77,7 @@ function refuseOwn(collection: Collection, given: ReadonlyMap<string, unknown>):
     const name = nameIn(collection, field);
     if ((field.type === "state" || field.type === "number") && given.get(name) !== undefined) {
       const how = field.type === "state" ? "It changes only by its transitions." : "It is counted.";
-      throw new DataError("action.undeclared", `Code gives a value for ${collection.name}.${name}. ${how}`);
+      throw new RaisedDataError("action.undeclared", `Code gives a value for ${collection.name}.${name}. ${how}`);
     }
   }
 }
@@ -87,7 +87,7 @@ export function refuseFaults(faults: ReadonlyMap<string, string>): void {
     // One that is a whole sentence already stands as it is.
     const sentenceOf = (one: string) => (/^[A-Z]/.test(one) ? one : `Expected: ${one}.`);
     const text = [...faults].map(([name, one]) => `${safeText(name)}: ${sentenceOf(one)}`).join(" ");
-    throw new DataError("input.invalid", text, [...faults.keys()]);
+    throw new RaisedDataError("input.invalid", text, [...faults.keys()]);
   }
 }
 
@@ -99,7 +99,7 @@ export function contentOf(
 ): Content {
   const entries = entriesOf(given);
   if (entries === undefined) {
-    throw new DataError("input.invalid", "Expected: an object with the fields of the record.");
+    throw new RaisedDataError("input.invalid", "Expected: an object with the fields of the record.");
   }
   if (isFromCode) {
     refuseOwn(collection, entries);
