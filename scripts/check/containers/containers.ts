@@ -27,6 +27,8 @@ export interface Settings {
   program: string;
   /** For each file. */
   seconds: number;
+  /** So many files run beside each other. */
+  atOnce: number;
   cases: RealCase[];
   report: (line: string) => void;
 }
@@ -150,9 +152,9 @@ async function runTests({ program, root, seconds, report }: Settings, file: stri
   return false;
 }
 
-/** One after the other, so that they do not take each other's time. The last line says how it ended. */
+/** The known cases come first and one after the other. The last line says how it ended. */
 export async function testInContainers(settings: Settings): Promise<boolean> {
-  const { program, files, cases, report } = settings;
+  const { program, files, atOnce, cases, report } = settings;
   const missing = await fetchImage(program, image, report);
   if (missing !== undefined) {
     report(`test:container FAILED: ${missing}`);
@@ -164,11 +166,16 @@ export async function testInContainers(settings: Settings): Promise<boolean> {
       failed.push(realCase.name);
     }
   }
-  for (const file of files) {
-    if (!(await runTests(settings, file))) {
-      failed.push(file);
+  const waiting = files.values();
+  const runNext = async () => {
+    // All of them take their files from the same list.
+    for (const file of waiting) {
+      if (!(await runTests(settings, file))) {
+        failed.push(file);
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: atOnce }, runNext));
   if (failed.length > 0) {
     report(`test:container FAILED: ${failed.join(", ")}`);
   } else {
