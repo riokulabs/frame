@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type AroundDefinition, around, route } from "@unpublished/contracts";
+import { type AroundDefinition, around, route, signed, standardWebhooks } from "@unpublished/contracts";
 import { aroundKind } from "@unpublished/routes";
 import { foundIn, routerFor, entriesFor as routesOf, app as withoutRoutes } from "../support/routed-app.ts";
 
@@ -128,4 +128,27 @@ test("nothing is said of a rule that fits, of one for all routes, and while a ro
   assert.deepEqual(said(around("*", owners), { ...withoutRoutes, edges: [] }), []);
   const broken = { ...there, routes: routesOf(route("GET /internal/:Wrong", { handle: code })) };
   assert.deepEqual(said(around("/internl/*", owners), broken), []);
+});
+
+test("(S) a rule with roles over a webhook stops the start, or everybody who sends it would be refused without a word", () => {
+  const webhook = route("POST /hooks/payments", {
+    from: signed(standardWebhooks, { secret: "env:SECRET" }),
+    writes: ["project"],
+    action: "project.close",
+    runsAs: "core.owner",
+    once: () => "1",
+    handle: code,
+  });
+  const there = {
+    ...withoutRoutes,
+    edges: [],
+    routes: routesOf(webhook, route("GET /", { from: "anyone", handle: code }), route("GET /a", { handle: code })),
+  };
+  const closes = (rule: string, routes: string) =>
+    `The rule around "${rule}" asks for a role, so nobody could call: ${routes}. A route with "from" has no caller with a role.`;
+  assert.deepEqual(said(around("/hooks/*", owners), there), [closes("/hooks/*", "POST /hooks/payments")]);
+  assert.deepEqual(said(around("*", owners), there), [closes("*", "POST /hooks/payments, GET /")]);
+  for (const good of [around("/a", owners), around("/hooks/*", { limit: "5 per minute" }), around("*", code)]) {
+    assert.deepEqual(said(good, there), [], good.name);
+  }
 });

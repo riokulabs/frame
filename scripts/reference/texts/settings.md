@@ -71,7 +71,7 @@ The certificate of whoever signed that of the database, if Node.js does not know
 
 ## databaseConnections
 
-How many connections each running app opens at most. All apps together have to stay below what the database allows.
+How many connections each running app opens at most. All apps together have to stay below what the database allows. With several `processes`, they share this number. If you do not set it, each of them has 10.
 
 ## databaseStatements
 
@@ -101,6 +101,10 @@ The programs in front of the app, such as nginx. What they say about the sender 
 
 The address at which people reach the app. Links in answers begin with it. In production it has to be there, with `https://`.
 
+## allowOrigins
+
+The addresses of other websites whose pages may use the app, such as `["https://shop.example.com"]`. See [a page at another address](../people/signing-in.md#a-page-at-another-address).
+
 ## bodyLimit
 
 How many bytes the body of a request can have: 1 MiB without it, and 16 MiB at most.
@@ -115,11 +119,15 @@ Whether a request can name the company in the header `X-Workspace`. Switch it on
 
 ## jobPlaces
 
-How many jobs each running app works on at once. With 0, it works on none, and another one has to.
+How many jobs each running app works on at once. With 0, it works on none, and another one has to. With several `processes`, they share this number. If you do not set it, each of them has 5.
+
+## processes
+
+How many processes [`start`](./cli/start.md) runs behind one port, in production. Each uses one processor. See [Use every processor](../online/processes.md).
 
 ## requestsAtOnce
 
-How many requests each running app has in progress at once. The next one gets 503 `system.busy` at once.
+How many requests each running app has in progress at once. The next one gets 503 `system.busy` at once. With several `processes`, they share this number. If you do not set it, each of them has 1000.
 
 ## signUp
 

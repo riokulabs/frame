@@ -88,7 +88,7 @@ A request that waits for something else, such as another server, holds no connec
 
 ### How much at once
 
-18. A server has at most `core.requestsAtOnce` requests in progress, from 10 to 100,000 and normally 1,000. The next one gets `system.busy` at once. But a line with fewer than 20 in progress still gets in, until there are a tenth more in all. So nobody is shut out because another one filled the server first. This protects the memory, also from requests that need no database.
+18. A server has at most `core.requestsAtOnce` requests in progress, from 10 to 100,000 and normally 1,000. If it runs several processes, they share that number ([RFC 73](./0073-several-processes.md) rule 6). The next one gets `system.busy` at once. But a line with fewer than 20 in progress still gets in, until there are a tenth more in all. So nobody is shut out because another one filled the server first. This protects the memory, also from requests that need no database.
 19. While another company asked for anything within the last 60 seconds, one line has at most half of these. That holds also for a line with fewer than 20, so with `requestsAtOnce` 10 it is 5. The next one gets `limit.exceeded` with the limit `core.requestsAtOnce`, or `system.busy` as in rule 15.
 20. A request is in progress until its answer is over and its code has ended, and never for longer than 30 seconds after its answer is over.
     - The answer is over when its last byte is sent or the connection is gone. If bytes wait to be sent and the other side takes none of them for 2 minutes, the connection is cut. Not sooner: the system says only in steps of a megabyte or more that something was taken, and somebody who reads 30 KB a second would be cut in the middle.

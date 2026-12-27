@@ -2,6 +2,7 @@
 // It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { get } from "../support/started-app.ts";
 import { appOf } from "./support/people-app.ts";
 import {
   ana,
@@ -13,7 +14,9 @@ import {
   ofBen,
   placeFor,
   signedUp,
+  signUpOn,
   started,
+  textOf,
   unknown,
 } from "./support/signing-up.ts";
 
@@ -41,5 +44,30 @@ test("(S) S-033.2: after ten wrong passwords everybody else is refused, and Ana 
   assert.deepEqual(await other.post("/.auth/sign-in", right), [429, "limit.exceeded"]);
   await hers.post("/.auth/sign-out");
   assert.equal((await hers.post("/.auth/sign-in", right))[0], 200);
+  await app.stop();
+});
+
+test("(S) a page of an address that is named signs in and saves, and one of another address neither saves nor reads", async (t) => {
+  const place = await placeFor(t, await appOf());
+  const named = "http://localhost:5173";
+  const app = await started(t, place, {
+    ...signUpOn,
+    APP__CORE__SIGN_UP_ROLE: "agent",
+    APP__CORE__ALLOW_ORIGINS: JSON.stringify([named]),
+  });
+  const page = await browserAt(place.port, app, new Map(), named);
+  await signedUp(page, app, ana, ofAna);
+  assert.equal((await page.post(door))[0], 201);
+  // The browser of Ana opens another page. It brings her cookies along.
+  const ask = (origin: string) => {
+    const headers = { Cookie: textOf(page.cookies), Origin: origin, Host: `localhost:${place.port}` };
+    return get(place.port, door, { ...headers, "Content-Type": "application/json" }, "POST", "{}");
+  };
+  const mayRead = async (origin: string) => {
+    const { status, headers } = await ask(origin);
+    return [status, headers["access-control-allow-origin"], headers["access-control-allow-credentials"]];
+  };
+  assert.deepEqual(await mayRead(named), [201, named, "true"]);
+  assert.deepEqual(await mayRead("http://localhost:5174"), [200, undefined, undefined]); // Only that the app is ready.
   await app.stop();
 });

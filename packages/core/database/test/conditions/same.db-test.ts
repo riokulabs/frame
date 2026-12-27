@@ -102,8 +102,8 @@ for (const engine of engines) {
         }
       }
     });
-    // 14 for each of the 2 texts, 10 for each of the 7 with an order, 4 for true and false, 6 for an amount, 4 for its currency.
-    assert.equal(outcomes.size, 112);
+    // 14 for each of the 2 texts, 10 for each of the 8 with an order, 4 for true and false, 6 for an amount, 4 for its currency.
+    assert.equal(outcomes.size, 122);
     const without = [...outcomes].filter(([, outcome]) => outcome.size < 2).map(([about]) => about);
     assert.deepEqual(without, []);
   });

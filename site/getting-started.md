@@ -238,3 +238,4 @@ Every message of the framework names what is wrong, where, and what to do.
 
 - [Routes](./core/routes.md): input, answers, rights and errors
 - [Jobs](./core/jobs.md): send a mail after an invoice is paid
+- To look things up: [Commands](./reference/cli/all.md) · [Types of fields](./reference/field-types.md) · [Settings](./reference/settings.md)

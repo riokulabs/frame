@@ -12,7 +12,7 @@ import {
 import { amountFor, type Form, type Ref } from "@unpublished/contracts";
 import type { Collection, CoreCollection, Field, Model, State, SystemField } from "../model.ts";
 import { listOf, shownValue } from "../shown.ts";
-import { checkValue, type ValueShape } from "../values/values.ts";
+import { checkValue, momentIn, type ValueShape } from "../values/values.ts";
 import { longestList } from "./limits.ts";
 
 export type AnyCollection = Collection | CoreCollection;
@@ -38,7 +38,7 @@ const inside: readonly Operator[] = ["contains", "startsWith"];
 /** Only in a filter: a right does not depend on what counts as the same letter (RFC 28 rules 18 and 19). */
 const folded: readonly Operator[] = ["ieq", "icontains", "istartsWith"];
 
-/** Of a type with several columns, the form is that of the first. */
+/** Of a type with several columns, the form is that of the one that is compared. */
 const types: Readonly<Record<ComparedType, readonly [form: Form, operators: readonly Operator[]]>> = {
   id: ["id", equal],
   string: ["text", [...equal, ...order, ...inside, ...folded]],
@@ -57,11 +57,17 @@ const types: Readonly<Record<ComparedType, readonly [form: Form, operators: read
   money: ["decimal", ["isEmpty", ...order]],
   currency: ["text", ["eq", "in"]],
   period: ["datetime", ["isEmpty"]],
-  zonedDatetime: ["localDatetime", ["isEmpty"]],
+  // By its moment. No "eq": 8 in Berlin and 7 in London are one moment and two appointments.
+  zonedDatetime: ["datetime", ["isEmpty", ...order]],
 };
 export const formOf = ({ type }: Compared): Form => types[type][0];
 export const operatorsOf = ({ type }: Compared, kind: Kind = "filter"): readonly Operator[] =>
-  types[type][1].filter((op) => kind === "filter" || !folded.includes(op));
+  types[type][1].filter((op) => kind === "filter" || !(folded.includes(op) || isOnlyInFilter(type, op)));
+/**
+ * A rule for access is also worked out in memory, from the time and the zone. If the rules of a zone have changed since the
+ * field was saved, that would be another moment than the one in the database, and the same right would have two answers.
+ */
+const isOnlyInFilter = (type: ComparedType, op: Operator) => type === "zonedDatetime" && order.includes(op);
 
 const systemFields: Readonly<Record<SystemField, "id" | "integer" | "datetime">> = {
   id: "id",
@@ -137,6 +143,9 @@ export function readItem(
     const isCurrency = checkValue(shape, { amount: "0", currency: given }).ok;
     return isCurrency ? { item: given as string } : { expected: "Expected: three letters from A to Z." };
   }
+  if (type === "zonedDatetime") {
+    return momentFrom(given);
+  }
   // Only code can give an amount that it has calculated. With too many decimal places, each rounding would find other records.
   const outcome = checkValue(shape, amountFor(shape, given));
   if (!outcome.ok) {
@@ -144,6 +153,16 @@ export function readItem(
     return expected(given, givesNames && options ? `one of these: ${listOf(options)}` : outcome.faults.join(", "));
   }
   return { item: itemOf(outcome.value) };
+}
+
+/** A moment as text, or a time and a zone, which become the moment that saving them gives. */
+function momentFrom(given: unknown): { readonly item: Item } | { readonly expected: string } {
+  const outcome = checkValue({ type: "zonedDatetime" }, given);
+  const { local, zone } = (outcome.ok ? outcome.value : {}) as { readonly local?: string; readonly zone?: string };
+  const moment = local === undefined || zone === undefined ? given : momentIn(local, zone);
+  return checkValue({ type: "datetime" }, moment).ok
+    ? { item: String(moment) }
+    : expected(given, 'a time in UTC, such as "2027-03-01T07:00:00Z", or { "local", "zone" }');
 }
 
 /** Every type that has a comparison with a value is a text, a number, a boolean or an amount, which is a copy here. */

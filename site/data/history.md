@@ -103,3 +103,4 @@ A `limit` over 100, or a `before` that is no whole number, is a fault of your co
 ## Related
 
 - [Saving](./saving.md) · [Deleting and restoring](./deleting.md)
+- Reference: [Settings](../reference/settings.md)

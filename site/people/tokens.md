@@ -92,3 +92,4 @@ A new secret for a token that you have, a list of the tokens over REST, rights f
 ## Related
 
 - [Signing up and in](./signing-in.md): for people · [Routes](../core/routes.md#who-may-call-it): signed messages, for Stripe and others
+- Reference: [`fw-dev key`](../reference/cli/key.md)

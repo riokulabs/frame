@@ -81,7 +81,7 @@ export const closed = around("POST /invoices/*", async ({ now }, next) => {
 
 It cannot change what was sent, and it cannot hand anything on to the route. For that, there is [`load`](./load.md).
 
-**Never put `roles` around an open or a signed route.** Nobody is signed in there, so everybody gets 401: also a member with the role, and also Stripe. The start does not warn you. Keep such routes at an address of their own, such as `/webhooks/`, outside of the rule.
+**Never put `roles` around an open or a signed route.** Nobody is signed in there, so everybody gets 401: also a member with the role, and also Stripe. So the app does not start with such a rule, and names the routes. Keep such routes at an address of their own, such as `/webhooks/`, outside of the rule.
 
 ## In which order
 
@@ -111,6 +111,7 @@ All of these stop the start, but the last:
 
 | `code`                 | When                                                                                                |
 | ---------------------- | --------------------------------------------------------------------------------------------------- |
+| `around.closes_open`   | A rule with `roles` covers open or signed routes, which nobody could call then                      |
 | `around.fits_nothing`  | There is no route at this address. It names the closest. Without `roles`, it is a warning           |
 | `around.not_covered`   | The rule would not hold for an address that it seems to hold for, such as `/api/v1`                 |
 | `around.invalid`       | Something in the rule is wrong, such as a `limit` that cannot be read                               |
@@ -129,3 +130,4 @@ All of these stop the start, but the last:
 ## Related
 
 - [Limits](./limits.md) · [Load before a route](./load.md) · [Hooks](../core/hooks.md): around a change, wherever it comes from
+- Reference: [`fw-dev routes`](../reference/cli/routes.md)
