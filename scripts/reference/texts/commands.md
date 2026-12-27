@@ -129,6 +129,10 @@ The folder has to be empty, or not there yet. [Getting started](../../getting-st
 
 For somebody who has cloned an app: Git holds neither of the two files.
 
+## key new
+
+Write `tokens` behind it: `npx fw-dev key new tokens`. Without this word, the command does nothing. There is no other key that it could make.
+
 ## dev
 
 It shows a link that lets your browser in. The app answers only your own computer.
