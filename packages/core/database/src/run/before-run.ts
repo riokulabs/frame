@@ -4,6 +4,7 @@ import type { Engine, Pool } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
 import { type Finished, hashOf } from "./carry-out.ts";
 import { type ControlFound, elsewhereIn, lookAtControl, notMoved } from "./control.ts";
+import { askForm } from "./form.ts";
 import { type Line, namesOnServer, onServer, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 import { madeBefore } from "./months.ts";
@@ -24,7 +25,7 @@ export async function listOf(pool: Pool, control: Pool | undefined, engine: Engi
     }
     return undefined;
   }
-  const looked = await lookAtControl({ pool, engine }, { pool: control, engine }, onServer);
+  const looked = await lookAtControl({ pool, engine }, { pool: control, engine }, { ask: onServer, use: "change" });
   if ("problem" in looked) {
     throw stop(looked.problem);
   }
@@ -46,6 +47,10 @@ export function refuseUnknown(lines: readonly Line[], finished: Finished): void 
 
 /** Whether this database is one of this app, and of a version that this framework knows. */
 export async function refuseOther(pool: Pool, engine: Engine, finished: Finished): Promise<void> {
+  const problem = await askForm({ pool, engine }, onServer, "change");
+  if (problem !== undefined) {
+    throw stop(problem);
+  }
   await onServer(pool, engine, async (query) => {
     if ((await namesOnServer(query, engine)).has("sys_migration")) {
       refuseUnknown(await readJournal(query), finished);

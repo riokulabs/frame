@@ -13,6 +13,7 @@ import { elsewhereIn, homeTable } from "./control.ts";
 import { emptyingMonth } from "./empty-month.ts";
 import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
+import { endForm, formProblem } from "./form.ts";
 import {
   isChanging,
   journalTables,
@@ -142,7 +143,11 @@ async function runWith(
     const lease = await takeLease(pool, engine);
     try {
       await untilStill(lease, engine, waits.quietMs, signal);
-      // Once more: another run of this app can have ended since the first look.
+      // Once more: another run can have ended since the first look, also one of a newer version.
+      const newer = await lease.hold((query) => formProblem(query, engine, "change"));
+      if (newer !== undefined) {
+        throw stop(newer);
+      }
       const list = await listOf(pool, control, engine);
       const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work, historyDays };
       const runIt = (makesKey: boolean) => run({ ...means, makesKey }, finished);
@@ -261,6 +266,7 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
   const later = finished.filter((one) => !past.includes(one) && !expanded.has(hashOf(one.migration)));
   await expandLater(means, finished, later);
   await finish(means, finished);
+  await lease.hold(endForm);
   return { ok: true, done: [...past, ...later].map(({ name }) => name) };
 }
 

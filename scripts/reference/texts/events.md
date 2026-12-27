@@ -194,6 +194,10 @@ The app could not look for changes, so pages with live updates hear of none for 
 
 The database belongs to a newer version of the app by now, so this one stops.
 
+## app.unknown_database
+
+The database has tables of the framework, and nothing in it says for which version they are, such as after half a restore. So the app stops. Bring back the whole backup.
+
 ## app.list_elsewhere
 
 The app was switched to several companies while this server did not answer, so it stops. Start it with the new settings.

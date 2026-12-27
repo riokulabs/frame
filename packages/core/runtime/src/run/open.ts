@@ -132,22 +132,24 @@ export function attemptsToOpen(
   const processId = randomUUID();
   const about: ProcessAbout | undefined = whatItIs && { ...whatItIs, ...(plan && { plan: plan.id }) };
   const { ofRecords, ofControl, open, begun } = databasesOf({ ...options, onNamesOff: calledOnce(onNamesOff) });
-  let announcing: Promise<void> | undefined;
+  let announcing: Promise<unknown> | undefined;
   let clock: DatabaseClock | undefined;
   let signs: SignsOfLife | undefined;
   let tokenKeys: TokenKeyRing | undefined;
   let nightly: NightlyWork | undefined;
+  /** Right behind the sign, and before anything is made: a list that is made here would hide the real one. */
+  const refusalOf = async (announced: ReturnType<typeof announce>, database: Database) =>
+    (await announced) ?? listFits(database, ofControl, onRenamedControl);
   return {
     async attempt() {
       try {
         const { records: database, control: other } = await open();
         const control = other ?? database;
-        announcing = announce(database, history, processId, about, other);
-        await announcing;
-        // Right behind the sign, and before anything is made: a list that is made here would hide the real one.
-        const elsewhere = await listFits(database, ofControl, onRenamedControl);
-        if (elsewhere !== undefined) {
-          return { ok: false, problem: elsewhere };
+        const announced = announce(database, history, processId, about, other);
+        announcing = announced;
+        const refused = await refusalOf(announced, database);
+        if (refused !== undefined) {
+          return { ok: false, problem: refused };
         }
         clock ??= clockOf(database, onSlowClock);
         if (!clock.isRight) {

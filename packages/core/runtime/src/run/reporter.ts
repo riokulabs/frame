@@ -123,8 +123,12 @@ export interface NotAwaitedEntry extends FailedCode {
 }
 
 /** Why a running app stops itself. */
-const stopEvent = (code: string) =>
-  code === "workspace.list_elsewhere" ? "app.list_elsewhere" : "app.release_too_old";
+function stopEvent(code: string) {
+  if (code === "migration.unknown_version") {
+    return "app.unknown_database";
+  }
+  return code === "workspace.list_elsewhere" ? "app.list_elsewhere" : "app.release_too_old";
+}
 
 export interface Reporter extends JobReporter {
   /** Called once, before the first entry of the log. */

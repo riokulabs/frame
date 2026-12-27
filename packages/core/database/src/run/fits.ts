@@ -2,6 +2,7 @@
 import { type Database, type Engine, type Pool, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
 import { quoted } from "../tables/tables.ts";
+import { askForm, ownForm } from "./form.ts";
 import { isOnlyChecking, namesOnServer, type Query, readAsApp, readJournal, saveAsApp } from "./journal.ts";
 import { isLeased } from "./lease.ts";
 import { madeBefore } from "./months.ts";
@@ -19,7 +20,12 @@ export interface ServerAccess {
   readonly engine: Engine;
 }
 
-export function fitsOver({ pool, engine }: ServerAccess, { finished }: History): Promise<MigrationProblem | undefined> {
+export async function fitsOver(server: ServerAccess, { finished }: History): Promise<MigrationProblem | undefined> {
+  const { pool, engine } = server;
+  const problem = await askForm(server, readAsApp, "serve");
+  if (problem !== undefined) {
+    return problem;
+  }
   return readAsApp(pool, engine, async (query) => {
     const names = await namesOnServer(query, engine);
     const isThere = names.has("sys_migration");
@@ -95,11 +101,6 @@ interface ProcessRow extends ProcessAbout {
   /** All that it may open at once, also the one for its signs of life. */
   readonly connections: number;
 }
-/**
- * The form of the database that this release knows. From the first release on, it rises with each change to a table of the
- * framework, so `contract` can see who knows an older one.
- */
-const ownForm = 1;
 /** A sign that cannot be written would make a process that runs look gone. So the name always fits. */
 function nameThatFits({ name, number }: Pick<ProcessAbout, "name" | "number">): string {
   const end = number === undefined ? "" : `/${number}`;
@@ -126,7 +127,8 @@ const withProcesses = ({ pool, engine }: ServerAccess, work: (query: Query) => P
 
 /**
  * Says that this process uses this release. Call it before `fits`, and let `startSigns` repeat it after that. It also takes
- * away the rows of those that did not say so for a day.
+ * away the rows of those that did not say so for a day. If this version must not use one of the databases, it gives the reason, and has
+ * written nothing.
  */
 export async function announce(
   database: Database,
@@ -135,14 +137,22 @@ export async function announce(
   about?: ProcessAbout,
   /** The database with the list of companies, if it is another one. Its connections count too. */
   control?: Database,
-): Promise<void> {
+): Promise<MigrationProblem | undefined> {
   const { engine } = database;
   const pool = poolOf(database);
+  for (const one of control === undefined ? [database] : [database, control]) {
+    const problem = await askForm({ pool: poolOf(one), engine: one.engine }, readAsApp, "serve");
+    // A list that no run has finished yet is looked at behind this: it can be the wrong one, and then waiting does not help.
+    if (problem !== undefined && (one === database || problem.code !== "migration.not_applied")) {
+      return problem;
+    }
+  }
   // The table of such a database has no place for this. `fits` says what to do.
   if ((await readAsApp(pool, engine, (query) => madeBefore(query, engine))) === undefined) {
     const connections = pool.mostConnections + (control === undefined ? 0 : poolOf(control).mostConnections);
     await announceOver({ pool, engine }, history, processId, about && { ...about, connections });
   }
+  return undefined;
 }
 
 export async function announceOver(

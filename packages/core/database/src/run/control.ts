@@ -4,7 +4,8 @@ import { type Database, type DatabaseOptions, type Engine, openPool, poolOf } fr
 import type { MigrationProblem } from "../plan/plan.ts";
 import { accountTables, directoryTables, quoted, type Table } from "../tables/tables.ts";
 import type { ServerAccess } from "./fits.ts";
-import { type Asks, namesOnServer, type Query, readAsApp } from "./journal.ts";
+import { type FormUse, formProblem } from "./form.ts";
+import { type Asks, formTables, namesOnServer, type Query, readAsApp } from "./journal.ts";
 import { madeBefore } from "./months.ts";
 
 /** All tables of the control database. What others point to comes first. */
@@ -134,15 +135,20 @@ export interface ControlFound {
   /** Another name than now, which the control database had when the list went there. It was renamed, or this is a copy. */
   readonly before?: string;
 }
+/** A run asks another way than an app, and may use fewer databases. */
+export interface Looking {
+  readonly ask: Asks;
+  readonly use: FormUse;
+}
 type Looked = { readonly found: ControlFound } | { readonly problem: MigrationProblem };
 
 /**
  * Changes nothing. `records` is the database with the records. It asks two servers one after the other, and a run can end
  * the move in between. So what looks wrong is looked at once more.
  */
-export async function lookAtControl(records: ServerAccess, control: ServerAccess, ask: Asks): Promise<Looked> {
-  const looked = await lookOnce(records, control, ask);
-  return "problem" in looked ? lookOnce(records, control, ask) : looked;
+export async function lookAtControl(records: ServerAccess, control: ServerAccess, how: Looking): Promise<Looked> {
+  const looked = await lookOnce(records, control, how);
+  return "problem" in looked ? lookOnce(records, control, how) : looked;
 }
 
 /** The order counts, because a move can end in between: first the companies, then their list, then where it went. */
@@ -156,13 +162,23 @@ async function lookBeside(query: Query, engine: Engine): Promise<Here> {
   return { name, hasCompanies: companies, hasOld, gone, hasStray };
 }
 
-async function lookOnce(records: ServerAccess, control: ServerAccess, ask: Asks): Promise<Looked> {
+/** `behind`: a run would help. But it helps only in the right database, so that is found out first. */
+async function versionOf(query: Query, engine: Engine, use: FormUse) {
+  const form = await formProblem(query, engine, use);
+  if (form?.code === "migration.not_applied") {
+    return { behind: form };
+  }
+  return { refused: form ?? (await madeBefore(query, engine)) };
+}
+
+async function lookOnce(records: ServerAccess, control: ServerAccess, how: Looking): Promise<Looked> {
+  const { ask, use } = how;
   const { engine } = records;
   const here = await ask(records.pool, engine, (query) => lookBeside(query, engine));
   return ask(control.pool, engine, async (query): Promise<Looked> => {
-    const old = await madeBefore(query, engine);
-    if (old !== undefined) {
-      return { problem: old };
+    const { refused, behind } = await versionOf(query, engine, use);
+    if (refused !== undefined) {
+      return { problem: refused };
     }
     const names = await namesOnServer(query, engine);
     const [name, home] = [await nameIn(query, engine), names.has(homeTable) ? await homeIn(query) : undefined];
@@ -170,9 +186,13 @@ async function lookOnce(records: ServerAccess, control: ServerAccess, ask: Asks)
     if (problem !== undefined) {
       return { problem };
     }
+    const next = nextOf(home, here);
+    if (behind !== undefined && next === "none") {
+      return { problem: behind };
+    }
     const before = here.gone?.directory;
     const renamed = before === undefined || before === name ? {} : { before };
-    return { found: { next: nextOf(home, here), control: name, records: here.name, ...renamed } };
+    return { found: { next, control: name, records: here.name, ...renamed } };
   });
 }
 function nextOf(home: Home | undefined, { hasOld, gone }: Here): ControlFound["next"] {
@@ -210,7 +230,12 @@ function withoutHome(
   here: Here,
 ): MigrationProblem | undefined {
   // On PostgreSQL an index has a name among the tables.
-  const own = new Set(controlTables(engine).flatMap(({ name, keys }) => [name, ...keys.map((key) => key.name)]));
+  const own = new Set(
+    [...controlTables(engine), ...formTables(engine)].flatMap(({ name, keys }) => [
+      name,
+      ...keys.map((key) => key.name),
+    ]),
+  );
   const strange = [...names].filter((one) => !own.has(one) && !isHarmless(one));
   if (strange.length > 0) {
     const shown = strange.toSorted().slice(0, 20);
@@ -281,7 +306,7 @@ export async function listFits(
   }
   const pool = await openPool({ ...control, max: 1 });
   try {
-    const looked = await lookAtControl(here, { engine, pool }, readAsApp);
+    const looked = await lookAtControl(here, { engine, pool }, { ask: readAsApp, use: "serve" });
     if ("problem" in looked) {
       return looked.problem;
     }
