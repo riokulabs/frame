@@ -119,5 +119,13 @@ test("(S) RFC 47 rule 12: an app that does not say where it runs is in productio
   // Signing up is open, so the log says it before the app listens.
   const { entry: allowed, rest } = listening(stdout);
   assert.deepEqual([allowed.event, allowed.values], ["security.allowed", { setting: "signUp" }]);
-  assert.deepEqual([status, listening(rest).rest, stderr], [0, "helpdesk is running\n", ""]);
+  assert.deepEqual([status, stderr], [0, ""]);
+  // One entry for each of the nine requests, and nothing else, such as a link.
+  const [running, ...entries] = listening(rest).rest.trimEnd().split("\n");
+  assert.equal(running, "helpdesk is running");
+  assert.deepEqual(
+    entries.map((line) => JSON.parse(line)).map(({ event, level }) => [event, level]),
+    Array.from({ length: 9 }, () => ["request.unknown_address", "info"]),
+  );
+  assert.doesNotMatch(stdout, /\.auth|\.try/u);
 });
