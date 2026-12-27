@@ -68,6 +68,7 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 ## Other programs
 
 - [REST](./programs/rest.md): the ready-made addresses of each collection, lists, questions and changes
+- [A web page with React or Vue](./programs/web-pages.md): sign in from a page at its own address, and ask the app
 
 ## Working on an app
 

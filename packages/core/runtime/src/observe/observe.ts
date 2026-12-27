@@ -13,5 +13,6 @@ export {
   type ShownError,
   type WindowLog,
 } from "./log.ts";
+export { makeMeasure, otherName } from "./measure.ts";
 export { saidInWords } from "./said-by-errors.ts";
 export { errorShower, namesInModel } from "./shown-error.ts";

@@ -40,6 +40,7 @@ export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
 export { readAsApp } from "./journal.ts";
 export { type LookedAt, lookAtDatabases } from "./look.ts";
 export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";
+export { hasNoRights, noRights } from "./no-rights.ts";
 export { type SignsOfLife, startSigns } from "./signs.ts";
 export { type Fill, type Step, type Steps, stepsOf } from "./steps.ts";
 

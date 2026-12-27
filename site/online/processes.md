@@ -73,9 +73,14 @@ Send `SIGTERM` to the process that you started. It tells the others, and ends wh
 
 Each line has `process`, with a number from 1 on. The lines of all processes come out at one place, and none is cut by another.
 
-## Not there yet
+## When one ends or hangs
 
-A process that ends or hangs is not replaced. The others go on without it, and the app ends when none is left.
+- **A process that ends is replaced at once,** and the others go on answering. What it was doing is lost, as with a server that dies, and its [jobs](../core/jobs.md) begin again after a minute.
+- **One that hangs is ended after 30 seconds,** and then replaced. That happens to code that never ends, such as an endless loop.
+- **One that ends before it runs** is tried again after 1, 2, 4, 8 and 16 seconds, and then every 30.
+- **If none has run for a minute,** the app ends with exit code 1, so Docker or systemd see it. It goes on while they wait for the database.
+
+The log says each time which one it was: `process.ended` and `process.silent`. If one of them comes again and again, look at the lines before it with the same `process`.
 
 ## Coming from NestJS
 

@@ -4,7 +4,7 @@
 import type { Kinds } from "../action.ts";
 import type { ActionContext } from "../action-context.ts";
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
-import type { Log } from "../app-log.ts";
+import type { Log, Measure } from "../app-log.ts";
 import type { Data, ListenData, ReadData } from "../data-access.ts";
 import type { Shapes, Values } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
@@ -105,6 +105,8 @@ export interface RouteInput<Of extends RouteTypes> extends RoundingCode<keyof Of
   readonly use: UseService;
   /** Each entry has the number of this request by itself. */
   readonly log: Log;
+  /** Runs a function, and the line of a slow request says how long that took: `measure("mail company", () => fetch(url))`. */
+  readonly measure: Measure;
   /**
    * The whole address of a path of the app, for a page or a mail, such as "https://app.example.com/projects/7". With many
    * companies it leads to that of the request, however the request has named it.

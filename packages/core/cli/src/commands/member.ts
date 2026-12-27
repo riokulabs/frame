@@ -19,7 +19,7 @@ import { addressOf } from "@unpublished/runtime";
 import { checkValue, coreMember } from "@unpublished/schema";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
 import { forAppCode, has, inChild, isTexts } from "../child.ts";
-import { databaseProblem } from "../database-problem.ts";
+import { appProblem } from "../database-problem.ts";
 import type { Command } from "../options.ts";
 import { program } from "../program.ts";
 import { targetOfApp } from "../target.ts";
@@ -195,7 +195,7 @@ function problemOf(error: unknown, known: readonly string[]): CliProblem {
       fix: `write names of these, with a comma between two: ${names.map(quoted).join(", ")}.`,
     };
   }
-  return databaseProblem(error instanceof WorkspaceError ? error.cause : error, "database", "Then run this again.");
+  return appProblem(error instanceof WorkspaceError ? error.cause : error, "Then run this again.");
 }
 
 /** Loads the app only once the password is there, and connects only once its roles are known. */

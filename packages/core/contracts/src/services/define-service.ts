@@ -1,7 +1,7 @@
 // How an app developer writes a service: code that routes, actions, hooks and other services share. Nothing here checks
 // anything or throws: every mistake is reported at once when the app is prepared.
 import type { NoRounds, RoundingCode, Rounds } from "../amounts/amounts.ts";
-import type { Log } from "../app-log.ts";
+import type { Log, Measure } from "../app-log.ts";
 import type { Data } from "../data-access.ts";
 import { copyWith } from "../define-action.ts";
 import { noteDefinition } from "../noted.ts";
@@ -14,6 +14,8 @@ export interface ServiceInput<Names extends string = never> extends RoundingCode
   readonly use: UseService;
   /** Each entry has the number of the request by itself. */
   readonly log: Log;
+  /** Runs a function, and the line of a slow request says how long that took: `measure("mail company", () => fetch(url))`. */
+  readonly measure: Measure;
 }
 
 /** A service has methods and nothing else, because it is made only when the first of them is called. */
