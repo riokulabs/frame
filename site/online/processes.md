@@ -38,7 +38,7 @@ Answers in a second, on PostgreSQL 16 and MariaDB 11.8:
 | 8         | 32,622 / 33,270         | 2,418 / 2,057        | 1,452 / 1,225 | 1,385 / 1,175 |
 
 - **Two processes answer almost twice as much as one,** four about three times as much, and eight four to five times.
-- **With eight, the app itself is the limit,** and neither the database nor the callers. Its processes are nearly as busy as one alone, and each answer costs them up to twice the time of a processor. Why that is so is not known yet. The computer is not the reason: plain arithmetic in eight processes loses almost nothing.
+- **With eight, the limit is mainly the app.** Its processes are nearly as busy as one alone, and each answer costs them up to twice the time of a processor. A part of that is the computer: the processes share its memory and caches, and a program that makes many objects gets slower by that, also without the framework. How much of the rest is the app is not known yet. For lists and changes, the database was busy too: about 4 processors were at work on its 4 cores.
 - **These numbers are for comparing, not for planning.** 128 people sent the next request as soon as they had an answer, so everybody waited: with one process, 0.2 to 0.5 seconds for a list or a change.
 
 It was measured on 2026-12-27, on a computer with 16 cores (AMD Threadripper 1950X). The app had 8 of them, and the database and the callers 4 each. In every row, all processes together had 40 connections to the database. Each number is the middle of three rounds of 8 seconds. Repeat it on a computer on which nothing else runs, in a clone of the framework:
