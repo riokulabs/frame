@@ -4,7 +4,7 @@ import { type Database, type DatabaseOptions, type Engine, openPool, poolOf } fr
 import type { MigrationProblem } from "../plan/plan.ts";
 import { accountTables, directoryTables, quoted, type Table } from "../tables/tables.ts";
 import type { ServerAccess } from "./fits.ts";
-import { type FormUse, formProblem } from "./form.ts";
+import { type FormRange, type FormUse, formProblem } from "./form.ts";
 import { type Asks, formTables, namesOnServer, type Query, readAsApp } from "./journal.ts";
 import { madeBefore } from "./months.ts";
 
@@ -139,6 +139,8 @@ export interface ControlFound {
 export interface Looking {
   readonly ask: Asks;
   readonly use: FormUse;
+  /** Absent: the forms of this version. */
+  readonly range?: FormRange;
 }
 type Looked = { readonly found: ControlFound } | { readonly problem: MigrationProblem };
 
@@ -163,8 +165,8 @@ async function lookBeside(query: Query, engine: Engine): Promise<Here> {
 }
 
 /** `behind`: a run would help. But it helps only in the right database, so that is found out first. */
-async function versionOf(query: Query, engine: Engine, use: FormUse) {
-  const form = await formProblem(query, engine, use);
+async function versionOf(query: Query, engine: Engine, { use, range }: Looking) {
+  const form = await formProblem(query, engine, use, range);
   if (form?.code === "migration.not_applied") {
     return { behind: form };
   }
@@ -172,11 +174,11 @@ async function versionOf(query: Query, engine: Engine, use: FormUse) {
 }
 
 async function lookOnce(records: ServerAccess, control: ServerAccess, how: Looking): Promise<Looked> {
-  const { ask, use } = how;
+  const { ask } = how;
   const { engine } = records;
   const here = await ask(records.pool, engine, (query) => lookBeside(query, engine));
   return ask(control.pool, engine, async (query): Promise<Looked> => {
-    const { refused, behind } = await versionOf(query, engine, use);
+    const { refused, behind } = await versionOf(query, engine, how);
     if (refused !== undefined) {
       return { problem: refused };
     }

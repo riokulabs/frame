@@ -14,6 +14,7 @@ import { emptyingMonth } from "./empty-month.ts";
 import type { RecordWork } from "./fill.ts";
 import { createAll, tablesFor } from "./first-run.ts";
 import { endForm, formProblem } from "./form.ts";
+import { type Form, type KnownForms, ourForms } from "./forms.ts";
 import {
   isChanging,
   journalTables,
@@ -31,6 +32,7 @@ import { makeProcedure } from "./procedures.ts";
 import { hasProgramBetween, programBetween } from "./program-between.ts";
 import { oldMonths, removeIfEmpty } from "./remove-months.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
+import { expandControlForms, expandForms } from "./run-forms.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
 export type { ConnectionsFound } from "./connections.ts";
@@ -38,6 +40,7 @@ export { type ContractLook, lookAtContract, type OpenMigration } from "./contrac
 export { listFits, type RenamedControl } from "./control.ts";
 export type { FillTask, GivenOutTask, RecordWork, TakeTask } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
+export { changesOfForms, type Form, type FormChange, type FormStep } from "./forms.ts";
 export { readAsApp } from "./journal.ts";
 export { type LookedAt, lookAtDatabases } from "./look.ts";
 export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";
@@ -69,6 +72,8 @@ export interface RunResult {
   readonly done: readonly string[]; // the names of the files
   /** The control database has another name than the one to which the list went: it was renamed, or this is a copy. */
   readonly renamed?: { readonly before: string; readonly now: string };
+  /** The forms to which the framework's own tables were brought. */
+  readonly framework?: readonly Form[];
   /** Why `contract` left the next one as it was. */
   readonly stopped?: MigrationProblem;
 }
@@ -82,9 +87,9 @@ const againMs = 200;
  */
 export const expand = (options: RunOptions): Promise<Outcome<RunResult>> => expandWithin(options, usualWaits);
 
-/** For tests: `index.ts` does not offer it, so nobody else can change how long a step waits. */
-export const expandWithin = (options: RunOptions, waits: Waits): Promise<Outcome<RunResult>> =>
-  runWith(options, waits, expandWith);
+/** For tests: `index.ts` does not offer it, so nobody else can change how long a step waits, or which forms there are. */
+export const expandWithin = (options: RunOptions, waits: Waits, known = ourForms): Promise<Outcome<RunResult>> =>
+  runWith(options, waits, expandWith, known);
 
 /**
  * Contracts the migrations that were expanded, the oldest first, and each only when no process needs what was there before
@@ -95,12 +100,13 @@ export const contract = (options: RunOptions): Promise<Outcome<RunResult>> => co
 
 /** For tests, as `expandWithin`. */
 export const contractWithin = (options: RunOptions, waits: Waits): Promise<Outcome<RunResult>> =>
-  runWith(options, waits, contractWith);
+  runWith(options, waits, contractWith, ourForms);
 
 async function runWith(
   { database, app, controlName, history, historyDays, work, signal, onWarning }: RunOptions,
   waits: Waits,
   run: (means: Means, finished: Finished) => Promise<Outcome<RunResult>>,
+  known: KnownForms,
 ): Promise<Outcome<RunResult>> {
   const { engine } = database;
   const given = checkGiven(history);
@@ -127,9 +133,9 @@ async function runWith(
       onWarning?.(programBetween);
     }
     // Before anything is written: this can be the database of another app.
-    await refuseOther(pool, engine, finished);
+    await refuseOther(pool, engine, finished, known);
     // Before anything is written, also the table of the lease.
-    const first = await listOf(pool, control, engine);
+    const first = await listOf(pool, control, engine, known);
     if (run === contractWith) {
       refuseNotMoved(first);
     }
@@ -138,18 +144,18 @@ async function runWith(
     }
     await onServer(pool, engine, async (query) => {
       await tryTables(query, engine);
-      await makeJournal(query, engine);
+      await makeJournal(query, engine, undefined, known.own);
     });
     const lease = await takeLease(pool, engine);
     try {
       await untilStill(lease, engine, waits.quietMs, signal);
       // Once more: another run can have ended since the first look, also one of a newer version.
-      const newer = await lease.hold((query) => formProblem(query, engine, "change"));
+      const newer = await lease.hold((query) => formProblem(query, engine, "change", known));
       if (newer !== undefined) {
         throw stop(newer);
       }
-      const list = await listOf(pool, control, engine);
-      const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work, historyDays };
+      const list = await listOf(pool, control, engine, known);
+      const means = { lease, engine, app, give: rightsFor(engine, app), signal, waits, work, historyDays, known };
       const runIt = (makesKey: boolean) => run({ ...means, makesKey }, finished);
       return await (list === undefined
         ? runIt(true)
@@ -169,16 +175,18 @@ async function runWith(
 
 /** Takes the control database first, and moves the list there once the tables beside the records are right. */
 async function besideList(
-  means: Parameters<typeof claimControl>[0],
+  means: Omit<Means, "makesKey">,
   { records, control, found }: ControlList & { readonly records: Pool },
   work: () => Promise<Outcome<RunResult>>,
 ): Promise<Outcome<RunResult>> {
   const moves = found.next === "move" || found.next === "new";
   const watched = moves ? await untilGone(means) : new Set<string>();
-  await claimControl(means, control, found);
+  await claimControl(means, control, found, means.known.own);
+  // Before the records: without the list, no server of the new version can answer anybody.
+  await expandControlForms({ ...means, makesKey: false }, control, means.known);
   const outcome = await work();
   if (outcome.ok) {
-    await bringControl(means, { records, control }, found, watched);
+    await bringControl(means, { records, control }, found, watched, means.known.own);
   }
   const { before, control: now } = found;
   return outcome.ok && before !== undefined ? { ...outcome, renamed: { before, now } } : outcome;
@@ -244,6 +252,7 @@ interface Means {
   readonly work: RecordWork | undefined;
   readonly historyDays: number | undefined;
   readonly makesKey: boolean;
+  readonly known: KnownForms;
 }
 
 async function expandWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {
@@ -254,6 +263,7 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
   ]);
   refuseUnknown(lines, finished);
   await giveOwn(means, finished);
+  const framework = await expandForms(means, means.known);
   const expanded = new Set(lines.filter(({ part, step }) => part === "expand" && step === "end").map(hashIn));
   // A first run that stopped goes on with the model that it began with, also when there are more files now (rule 61).
   const begun = lines.find(({ part, step }) => part === "expand" && step === "begin");
@@ -266,8 +276,11 @@ async function expandWith(means: Means, finished: Finished): Promise<Outcome<Run
   const later = finished.filter((one) => !past.includes(one) && !expanded.has(hashOf(one.migration)));
   await expandLater(means, finished, later);
   await finish(means, finished);
-  await lease.hold(endForm);
-  return { ok: true, done: [...past, ...later].map(({ name }) => name) };
+  await lease.hold((query) => endForm(query, means.known.own));
+  return {
+    ...{ ok: true, done: [...past, ...later].map(({ name }) => name) },
+    ...(framework.length > 0 && { framework }),
+  };
 }
 
 async function contractWith(means: Means, finished: Finished): Promise<Outcome<RunResult>> {

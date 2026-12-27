@@ -10,6 +10,13 @@ import type { Asks, Query } from "./journal.ts";
 export const ownForm = 1;
 export const formTable = "sys_form";
 
+/** Which forms a version knows: its own, and the oldest that it can bring along, with the last version that has that one. */
+export interface FormRange {
+  readonly own: number;
+  readonly reaches: { readonly form: number; readonly version: string };
+}
+const ownRange: FormRange = { own: ownForm, reaches: { form: 1, version: "1" } };
+
 /** `serve`: to use the database. `change`: to expand or contract it. */
 export type FormUse = "serve" | "change";
 
@@ -48,18 +55,26 @@ async function readForm(query: Query, engine: Engine): Promise<{ readonly form?:
 }
 
 /** Why this version must not use the database, or nothing. An empty database is no problem here: whoever serves finds no migration in it. */
-export async function formProblem(query: Query, engine: Engine, use: FormUse): Promise<MigrationProblem | undefined> {
+export async function formProblem(
+  query: Query,
+  engine: Engine,
+  use: FormUse,
+  { own, reaches }: FormRange = ownRange,
+): Promise<MigrationProblem | undefined> {
   const { form, others } = await readForm(query, engine);
   if (form === undefined) {
     return others.length === 0 ? undefined : unknown(others);
   }
-  if (form.oldest > ownForm) {
-    return tooOld(`This database needs form ${form.oldest} or newer of the framework.`);
+  if (form.oldest > own) {
+    return tooOld(own, `This database needs form ${form.oldest} or newer of the framework.`);
   }
-  if (use === "change" && form.begun > ownForm) {
-    return tooOld(`A newer version of the framework has changed this database to form ${form.begun}.`);
+  if (use === "change" && form.begun > own) {
+    return tooOld(own, `A newer version of the framework has changed this database to form ${form.begun}.`);
   }
-  return use === "serve" && form.expanded < ownForm ? notExpanded : undefined;
+  if (use === "change" && form.expanded > 0 && form.expanded < reaches.form) {
+    return skipped(form.expanded, reaches);
+  }
+  return use === "serve" && form.expanded < own ? notExpanded : undefined;
 }
 
 /**
@@ -70,8 +85,9 @@ export async function askForm(
   { pool, engine }: { readonly pool: Pick<Pool, "use">; readonly engine: Engine },
   ask: Asks,
   use: FormUse,
+  range?: FormRange,
 ): Promise<MigrationProblem | undefined> {
-  const look = () => ask(pool, engine, (query) => formProblem(query, engine, use));
+  const look = () => ask(pool, engine, (query) => formProblem(query, engine, use, range));
   const problem = await look();
   return problem?.code === "migration.unknown_version" ? look() : problem;
 }
@@ -83,11 +99,18 @@ const unknown = (tables: readonly string[]): MigrationProblem => ({
   fix: "Bring back the whole backup, and not a part of it. In development, make an empty database, and expand it.",
 });
 
-const tooOld = (what: string): MigrationProblem => ({
+const tooOld = (own: number, what: string): MigrationProblem => ({
   code: "migration.release_too_old",
-  message: `${what} This version knows form ${ownForm}.`,
+  message: `${what} This version knows form ${own}.`,
   where: [{ place: `table ${formTable}` }],
   fix: "Start a newer version of the framework. Only a backup leads back.",
+});
+
+const skipped = (found: number, { version }: FormRange["reaches"]): MigrationProblem => ({
+  code: "migration.version_skipped",
+  message: `This database has form ${found} of the framework, and this version cannot bring it along from there.`,
+  where: [{ place: `table ${formTable}` }],
+  fix: `Install version ${version} first, and expand and contract with it. Then come back to this one.`,
 });
 
 const notExpanded: MigrationProblem = {
@@ -100,14 +123,23 @@ const notExpanded: MigrationProblem = {
 const unlessThere = { postgres: "ON CONFLICT DO NOTHING", mariadb: "ON DUPLICATE KEY UPDATE one = one" };
 
 /** Right after its table, and before any other table of the framework. A row that is there stays as it is. */
-export async function beginForm(query: Query, engine: Engine): Promise<void> {
+export async function beginForm(query: Query, engine: Engine, own = ownForm): Promise<void> {
   await query(
-    `INSERT INTO ${formTable} (one, begun, expanded, oldest) VALUES (1, ${ownForm}, 0, 1) ${unlessThere[engine]}`,
+    `INSERT INTO ${formTable} (one, begun, expanded, oldest) VALUES (1, ${own}, 0, 1) ${unlessThere[engine]}`,
     [],
   );
 }
 
-/** Once all tables of this form are there. */
-export async function endForm(query: Query): Promise<void> {
-  await query(`UPDATE ${formTable} SET expanded = ${ownForm} WHERE expanded < ${ownForm}`, []);
+/** The highest form whose expanding has ended. 0 in a database whose first run has not. */
+export async function expandedForm(query: Query): Promise<number> {
+  const [row] = (await query(`SELECT expanded FROM ${formTable} WHERE one = 1`, [])).rows;
+  return Number(row?.["expanded"] ?? 0);
 }
+
+/** `begun` before the first step of a form, and `expanded` after its last one. It never goes back. */
+export async function formReached(query: Query, what: "begun" | "expanded", form: number): Promise<void> {
+  await query(`UPDATE ${formTable} SET ${what} = ${form} WHERE ${what} < ${form}`, []);
+}
+
+/** Once all tables of this version are there. */
+export const endForm = (query: Query, own = ownForm): Promise<void> => formReached(query, "expanded", own);

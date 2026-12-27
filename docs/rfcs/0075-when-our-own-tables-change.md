@@ -45,7 +45,7 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 
 9. `expand` brings a database through each form that is missing, one after the other and each to its end, before the migrations of the app.
 10. `begun` becomes the number of a form before its first step, and `expanded` after its last one.
-11. The journal, the lease, waiting for a table and going on after a stop are those of RFC 19 rules 15 to 25.
+11. The journal, the lease, waiting for a table and going on after a stop are those of RFC 19 rules 15 to 25. In the journal, a form stands as `form 2` where a migration of the app has its hash. The database with the list of companies has no journal, so there each step looks whether it is done.
 12. With several companies, the list of them comes first, then the shared database, then each isolated one. If one fails, the others go on, and only its company is unavailable (RFC 35 rule 27). If it is the list, no server of the new version answers anybody.
 
 ### Two versions side by side
@@ -106,7 +106,7 @@ export type FormStep =
 ```
 
 ```text
-packages/core/database/src/run/forms/   forms.ts  run-forms.ts
+packages/core/database/src/run/         forms.ts  run-forms.ts
 tests/old-databases/                    <version>-<engine>.sql.gz
 ```
 

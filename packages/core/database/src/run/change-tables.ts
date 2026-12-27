@@ -148,7 +148,7 @@ export const walkOf = (
 ): Walk =>
   step.kind === "fill" ? fillRecords(run.engine, step, work, one.migration.model) : takeAll(run, step, work, one);
 
-type SqlStep = Extract<Step, { kind: "sql" }>;
+export type SqlStep = Extract<Step, { kind: "sql" }>;
 type ExpandStep = Extract<Step, { kind: "sql" | "fill" | "take" }>;
 
 /**
@@ -188,7 +188,7 @@ function taskOf(run: Run, step: ExpandStep, work: RecordWork | undefined, one: F
   return { name: step.name, walk: walkOf(run, step, work, one) };
 }
 
-const changeOf = ({ engine, give, makesKey }: Run, { name, sql, about }: SqlStep): Task => ({
+export const changeOf = ({ engine, give, makesKey }: Run, { name, sql, about }: SqlStep): Task => ({
   name,
   // PostgreSQL builds and drops an index while others write. Only its constraint takes the table for itself.
   isQuiet:

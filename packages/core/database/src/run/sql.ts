@@ -31,6 +31,11 @@ export function addColumn(engine: Engine, table: Table, { default: _, ...column 
   return [alter(engine, table, `ADD COLUMN ${columnText(engine, { ...column, required: false })}`, "instant")];
 }
 
+/** Of a table of the framework, with the text that a form has for it. */
+export const addWrittenColumn = (engine: Engine, table: Table, name: string, text: string): Sql => [
+  alter(engine, table, `ADD COLUMN ${quoted(engine, name)} ${text}`, "instant"),
+];
+
 export const dropColumn = (engine: Engine, table: Table, { name }: Column): Sql => [
   alter(engine, table, `DROP COLUMN ${quoted(engine, name)}`, "instant"),
 ];

@@ -8,6 +8,7 @@ import { movedTables } from "../../src/run/control.ts";
 import { announce, contractWithin, expandWithin, listFits } from "../../src/run/run.ts";
 import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
 import { letLeaseEnd } from "../support/history.ts";
+import { laterForms } from "../support/later-forms.ts";
 import { accountsOf, appWithOne, at, codeOf, hash, homeOf, later, nothing, rowsOf, waits } from "../support/moving.ts";
 import { proxyTo } from "../support/proxy.ts";
 import { idOf } from "../support/tables.ts";
@@ -235,6 +236,19 @@ for (const engine of engines) {
       assert.deepEqual(await rowsOf(records), before);
     },
   );
+
+  once(`${engine}: S-076.2 with many companies, their list is brought along too`, async (t) => {
+    const { records, control, history, many } = await appWithOne(t, engine);
+    assert.deepEqual(await many(), []);
+    const run = { database: records, controlName: control.name, history };
+    assert.deepEqual(await expandWithin(run, waits, laterForms), { ok: true, done: [], framework: laterForms.forms });
+    const nicks = await askServer(control, "SELECT DISTINCT nick FROM sys_user");
+    assert.deepEqual(nicks, [{ nick: "nobody" }]);
+    for (const options of [records, control]) {
+      const [row = {}] = await askServer(options, "SELECT begun, expanded, oldest FROM sys_form");
+      assert.deepEqual(Object.values(row).map(Number), [3, 3, 1]);
+    }
+  });
 }
 
 /** What a process of the app does first when it starts. */
