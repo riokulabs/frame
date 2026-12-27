@@ -55,7 +55,7 @@ error app.invalid_config
    passed over.
 4. For text that is not JSON, the error also names the line and the column of the first character with which it cannot be JSON any more. Both count from 1, in Unicode
    characters. It shows nothing of the text, so the message of `JSON.parse` is not passed on.
-5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13), `mayOpen` (RFC 59) and `$schema`, and no others.
+5. The file holds an object. Its names are `app`, `plugins`, `providers`, `settings` (RFC 10), `mayWrite` (RFC 14), `mayUse` (RFC 22), `mayHold` (RFC 13), `mayOpen` (RFC 59), `mayHear` (RFC 43) and `$schema`, and no others.
 6. `app` and `plugins` are required.
 7. `app` is a text of 1 to 100 Unicode characters.
 8. `plugins` is a list of package names. It may be empty.
@@ -126,7 +126,7 @@ error app.invalid_config
 
 ### For which versions of the framework a plugin is made
 
-52. A manifest has `framework`, a range of versions such as `"^1.2"`. Without it, the plugin gets `plugin.invalid_manifest`. So does a text that `semver` does not read as a range, and a range that never ends, which is one that `9999.0.0` fits, such as `*` or `>=1`: nobody can promise that.
+52. A manifest has `framework`, a range of versions such as `"^1.2"`. Without it, the plugin gets `plugin.invalid_manifest`. So does a text of more than 100 characters, one that `semver` does not read as a range, and a range that never ends, which is one that `9999.0.0` fits, such as `*` or `>=1`: nobody can promise that.
 53. The version of the framework is that of the package `sdk`. It fits if `semver.satisfies` says so. A version before a release, such as `1.2.0-beta.1`, counts as `1.2.0`.
 54. A plugin that does not fit gets `plugin.wrong_framework`. The error names the plugin, its range and the version that is there.
 55. This is looked at first, before `format` and before every other rule about a manifest. A plugin with this problem gets no other one, and nothing is resolved, because a newer plugin may have entries that this version does not know.
