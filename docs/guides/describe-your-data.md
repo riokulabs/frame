@@ -2,6 +2,8 @@
 
 # Describe your data
 
+> **There are newer pages about this:** [Collections and fields](../../site/data/collections.md) and [States](../../site/data/states.md).
+
 You describe the data of a small help desk: customers and their tickets. A ticket points to a customer and has a status that only moves in the ways you allow. Then you ask the framework whether
 all of it fits together, without starting anything. From your description, it also makes the actions with which people will create, change and close a ticket. At the end you add an action of your own.
 
