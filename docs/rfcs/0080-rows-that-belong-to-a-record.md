@@ -84,17 +84,20 @@ In NestJS with an ORM, somebody writes two columns, such as `subject_type` and `
 
 ### Who sees it
 
-17. **A member, a token and an agent see a row only if they may read its record,** beside the right to the row itself. No role has to say that. It holds for reading, counting, changing and deleting.
+17. **A member, a token and an agent see a row only if they may read its record,** beside the right to the row itself. No role has to say that. It holds for reading, counting, changing, deleting and live updates.
 18. The role of the plugin that owns the collection sees all rows whose record is there, also if the app hides that record with a restriction. Otherwise the plugin could not look after its own rows. Before it shows one, it asks what the person may see (RFC 79).
 19. Any other role, such as that of an app in `runsAs`, sees a row if it may read the record.
 
+20. **Whoever listens to events of such a collection, or asks `whereIs` about it, has to be allowed to read all of each target as well,** by RFC 43 rules 101 and 116. Otherwise another plugin would hear of comments on pages that it may not read. The role of rule 18 needs that for no target.
+21. For `whereIs`, a row that is not there because of its record (rules 12 and 13) is in the `"trash"`: it can come back. It is `"gone"` once it was removed. As there is no event for that, whoever keeps copies of such rows finds it out by asking.
+
 ### Before the record is gone for good
 
-20. Before a deletion leaves the trash (RFC 25 rule 44), the rows of its records are removed, at most 1,000 in one transaction. No new one can come meanwhile (rule 15). Only when none is left does the record go.
-21. So a server that dies in between leaves nothing behind: the record is still in the trash, and the next night goes on.
-22. A removed row is removed for good at once. Its row in `sys_record` gets the state `gone` and the time, and its history goes with its months (RFC 63). It gives no `gone` event. Whoever listens hears that of the record.
-23. This is done by the last finished migration, which also has the collections of plugins that are off (RFC 18 rule 5). A process whose release does not know that migration does not empty the trash, and leaves it to a newer one. If there is none for 3 days, `database.old_trash_kept` says so.
-24. `forget` (RFC 25 rule 46) first removes the rows of the records that it forgets, in the same way.
+22. Before a deletion leaves the trash (RFC 25 rule 44), the rows of its records are removed, at most 1,000 in one transaction. They are found by the ID alone, in each collection that has a relation with `follow`, whatever its targets are now. So also the drafts of a collection that the app has taken out go with their records. No new one can come meanwhile (rule 15). Only when none is left does the record go.
+23. So a server that dies in between leaves nothing behind: the record is still in the trash, and the next night goes on.
+24. A removed row is removed for good at once. Its row in `sys_record` gets the state `gone` and the time, and its history goes with its months (RFC 63). It gives no `gone` event. Whoever listens hears that of the record.
+25. This is done by the last finished migration, which also has the collections of plugins that are off (RFC 18 rule 5). A process whose release does not know that migration does not empty the trash, and leaves it to a newer one. If there is none for 3 days, `database.old_trash_kept` says so.
+26. `forget` (RFC 25 rule 46) first removes the rows of the records that it forgets, in the same way.
 
 ## Tables and types
 
@@ -132,5 +135,6 @@ None is new. `schema.invalid_target` and `schema.invalid_value` say which rule i
 - **(S)** For each kind of asker and each target, with random restrictions: a row is seen exactly if the record is read.
 - A page with 5,000 rows is deleted, restored, deleted and cleared from the trash, on both databases. The server is killed in between, and the plugin is off the second time.
 - A row is made while its record is deleted, 1,000 times: none is left without its record.
+- **(S)** The app takes `post` out of the list, and a post is deleted and cleared from the trash: its drafts are gone from the table.
 - An older release runs beside a newer one that has added such a collection: the older one clears nothing.
 - **Before the first release:** a list of 50 among a million rows with 1, 5 and 20 targets, for a member with a restriction on each. If 20 are too slow, the number in rule 1 goes down.
