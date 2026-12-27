@@ -31,6 +31,11 @@ export async function writeMember(
     throw tryAgain();
   }
   const { build, workspaceId } = session;
+  const record = build.selectFrom("sys_record").select("id").where("workspace_id", "=", workspaceId);
+  if ((await session.rows(record.where("id", "=", id), { id: "id" })).length > 0) {
+    // The two would have one history. The next try has another ID.
+    throw tryAgain();
+  }
   const [own, at] = [{ workspace_id: workspaceId }, stored("datetime", now)];
   const member = {
     ...{ ...own, id, user_id: user ?? null, kind: "person", state: "active", version: 1, edit_version: 1 },

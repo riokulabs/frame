@@ -25,11 +25,11 @@ const mostIds = 10_000;
 
 /** One that is hidden or unknown is not found, as for `get`. It locks nothing. */
 export const historyOf: ReadPast = async (place, asking, options = {}) => {
-  const { id, now, bearers } = asking;
+  const { id, now, bearers, collection } = asking;
   const before = numberIn(options, "before", Number.MAX_SAFE_INTEGER);
   const limit = numberIn(options, "limit", mostEntries) ?? mostEntries;
   const { reader, whenMade } = await openRecord(place, asking);
-  const asked = { id, now, before, limit };
+  const asked = { id, collection: `${collection.owner}.${collection.id}`, now, before, limit };
   const { page, next } = await lookThrough(place.session, asked, (entry) => visibleIn(reader, entry));
   // An append-only record has its values itself.
   const values = reader.isAppendOnly ? new Map() : await keptValues(place.session, asked, page);
