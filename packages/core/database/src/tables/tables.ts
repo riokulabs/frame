@@ -15,7 +15,7 @@ import { indexCount, keysOf, memberKeys, type Table } from "./keys.ts";
 import { isSeveralLinks, linkTablesOf } from "./several-links.ts";
 import { accessTables, accountTables, directoryTables, jobTables, savingTables, workspaceTable } from "./system.ts";
 
-export type { Column, StoredNames } from "./columns.ts";
+export { type Column, comparedColumns, type StoredNames } from "./columns.ts";
 export {
   addForeignKey,
   columnText,

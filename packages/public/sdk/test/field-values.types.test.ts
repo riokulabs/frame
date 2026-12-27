@@ -8,7 +8,7 @@ declare module "@unpublished/sdk" {
   interface Registry {
     ticket: {
       record: { readonly id: string; readonly title: string; readonly count: number | null; readonly status: "open" | "done";
-        readonly due: Kinds["datetime"] | null; readonly customer: string | Unavailable | null; readonly fee: Kinds["money"] };
+        readonly due: Kinds["datetime"] | null; readonly customer: string | Unavailable | null; readonly fee: Kinds["money"]; readonly visit: Kinds["zonedDatetime"] };
       create: object; update: object; numbers: never;
       links: { readonly customer: "customer"; readonly "line.ticket": readonly ["line"] };
     };
@@ -34,6 +34,8 @@ const long = { and: [{ field: "status", op: "eq", value: "open" }] } as const;
 const right = [
   ...["{ title: 'a', count: 5, status: 'open' }", "{ status }", "open", "{ status: oneOf(['open', 'done']) }"],
   ...["{ due: lt(now()), customer: empty() }", "{ count: both(gte(1), lt(5)) }", "{ due: now(), customer: 'a' }"],
+  ...["{ visit: gte(now()) }", "{ visit: both(gte('2027-03-01T07:00:00Z'), lt(now())) }", "{ visit: empty() }"],
+  ...["{ visit: lt({ local: '2027-03-01T08:00:00', zone: 'Europe/Berlin' }) }"],
   ...["{ fee: lt({ amount: '5', currency: 'EUR' }) }", "{ status: not('open'), due: not(lt(now())) }"],
   ...["{ status: not(oneOf(['open'])), title: not(status) }", "{ fee: not(lt({ amount: '5', currency: 'EUR' })) }"],
   ...["{ 'customer.name': 'a', 'customer.kind': not('shop') }", "{ 'customer.parent.kind': oneOf(['shop']) }"],
@@ -42,6 +44,7 @@ const right = [
 const wrong = [
   ...["{ titel: 'a' }", "{ status: 'opne' }", "{ status: oneOf(['open', 'opne']) }", "{ status: 5 }"],
   ...["{ count: null }", "{ count: '5' }", "{ count: lt('5') }", "{ title: { isEmpty: false } }", "{ title: ['a'] }"],
+  ...["{ visit: { local: '2027-03-01T08:00:00', zone: 'Europe/Berlin' } }", "{ visit: '2027-03-01T07:00:00Z' }"],
   ...["{ fee: { amount: '5', currency: 'EUR' } }", "{ title: 'a', titel: 'a' }"],
   ...["{ status: not('opne') }", "{ 'customer.nobody': 'a' }", "{ 'customer.kind': 'shpo' }", "{ 'customer.name': 5 }"],
   ...["{ 'customer.parent.nobody': 'a' }", "{ 'title.name': 'a' }", "{ 'customer.name': { a: 'b' } }"],

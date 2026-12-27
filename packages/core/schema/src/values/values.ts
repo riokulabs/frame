@@ -6,6 +6,7 @@ import { checkParts, isParted } from "./parts.ts";
 import type { PartedType, ValueShape, ValueType } from "./shape.ts";
 import { checkString, checkText } from "./texts.ts";
 
+export { momentIn } from "./moments.ts";
 export type { ValueShape } from "./shape.ts";
 
 /** Version 7 stands at the start of the third group, the variant at the start of the fourth. */
