@@ -150,3 +150,4 @@ Your app can run behind it. `migrate expand` and `migrate contract` cannot: give
 
 - [Collections and fields](./collections.md)
 - [Getting started](../getting-started.md#add-your-data)
+- Reference: [`fw-dev migrate`](../reference/cli/migrate.md)

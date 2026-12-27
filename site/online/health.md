@@ -66,3 +66,4 @@ An address that says whether the process lives, checks of your own, and numbers 
 ## Related
 
 - [Logs](./logs.md) · [Settings and secrets](./settings.md) · [Migrations](../data/migrations.md)
+- Reference: [`fw-dev state`](../reference/cli/state.md) · [`fw-dev start`](../reference/cli/start.md)

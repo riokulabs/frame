@@ -142,3 +142,4 @@ error schema.unknown_collection
 
 - [States](./states.md) · [Amounts of money](./money.md) · [Migrations](./migrations.md)
 - [Saving](./saving.md): create and change records
+- Reference: [Types of fields](../reference/field-types.md) · [`fw-dev check`](../reference/cli/check.md)

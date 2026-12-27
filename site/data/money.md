@@ -126,3 +126,4 @@ The first two are faults of your code: the caller hears 422 with the number of t
 ## Related
 
 - [Services](../core/services.md) · [Collections and fields](./collections.md#types)
+- Reference: [Types of fields](../reference/field-types.md)
