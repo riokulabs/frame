@@ -1,0 +1,104 @@
+// node --run trial -- killed-servers [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
+import { execFileSync } from "node:child_process";
+import { randomInt } from "node:crypto";
+import { rmSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { faults } from "./killed-servers/faults.ts";
+import { runTrial, type TrialResult } from "./killed-servers/trial.ts";
+import { repository } from "./support/app.ts";
+import { type Engine, engines } from "./support/database.ts";
+
+const usage = `node --run trial -- killed-servers [options]
+
+  --database=postgres   one of ${engines.join(" and ")}. Without it, both, one after the other
+  --minutes=60          how long people use the app. In less than an hour, too little is hit to show anything
+  --seed=4711           the same servers are killed at the same times as in the trial that printed this number
+  --prove               four short trials with a planted fault each. Every one has to be found`;
+
+const report = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)}  ${line}`);
+let close = async () => {};
+const onOpen = (how: () => Promise<void>) => {
+  close = how;
+};
+
+function printed({ count, database, kills }: TrialResult): void {
+  console.log(`\n${database}, ${kills} kills`);
+  console.table(count.rows.map(({ row, checked, wrong }) => ({ row, checked, wrong })));
+  console.table(count.hits);
+  for (const { row, wrong, examples } of count.rows.filter((one) => one.wrong > 0)) {
+    console.log(`${row}: ${wrong} wrong, such as\n  ${examples.join("\n  ")}`);
+  }
+}
+
+function commitNow(): string {
+  const git = (...args: readonly string[]) => execFileSync("git", ["-C", repository, ...args], { encoding: "utf8" });
+  return (
+    git("rev-parse", "HEAD").trim() +
+    (git("status", "--porcelain") === "" ? "" : ", with changes that are in no commit")
+  );
+}
+
+async function killServers(chosen: readonly Engine[], minutes: number, seed: number): Promise<boolean> {
+  const results: string[] = [];
+  let isPassed = true;
+  for (const engine of chosen) {
+    const result = await runTrial({ engine, minutes, seed, report, onOpen });
+    printed(result);
+    isPassed &&= result.count.result === "passed";
+    results.push(`${result.database}: ${result.count.result}`);
+    if (result.count.result === "passed") {
+      rmSync(result.folder, { recursive: true, force: true });
+    } else {
+      console.log(`The lists and the logs are in ${result.folder}`);
+    }
+  }
+  console.log(`\n${results.join(", ")}. ${minutes} minutes, seed ${seed}, commit ${commitNow()}`);
+  return isPassed;
+}
+
+/** Long enough for two kills, and for a job of a killed server to begin again. */
+const minutesToProve = 5;
+
+async function prove(chosen: readonly Engine[], seed: number): Promise<boolean> {
+  let isProven = true;
+  for (const engine of chosen) {
+    for (const fault of faults) {
+      report(`planted: ${fault.name}`);
+      const { count, folder } = await runTrial({ engine, minutes: minutesToProve, seed, fault, report, onOpen });
+      const found = count.rows.filter(({ wrong }) => wrong > 0).map(({ row }) => row);
+      const isFound = found.includes(fault.row);
+      isProven &&= isFound;
+      report(`${isFound ? "ok    " : "FAILED"} ${engine}, ${fault.name}: ${found.join("; ") || "nothing was found"}`);
+      if (isFound) {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    }
+  }
+  return isProven;
+}
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    report("stopping, and removing all containers of this trial");
+    close().finally(() => process.exit(130));
+  });
+}
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    database: { type: "string" },
+    minutes: { type: "string", default: "60" },
+    seed: { type: "string", default: String(randomInt(1, 1_000_000)) },
+    prove: { type: "boolean", default: false },
+  },
+});
+const chosen = engines.filter((engine) => values.database === undefined || values.database === engine);
+const [minutes, seed] = [Number(values.minutes), Number(values.seed)];
+if (positionals[0] !== "killed-servers" || chosen.length === 0 || !(minutes > 0) || !Number.isInteger(seed)) {
+  console.log(usage);
+  process.exitCode = 2;
+} else {
+  const isGood = values.prove ? await prove(chosen, seed) : await killServers(chosen, minutes, seed);
+  process.exitCode = isGood ? 0 : 1;
+}
