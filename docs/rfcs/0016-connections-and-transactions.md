@@ -225,7 +225,7 @@ not repeated.
     - **On MariaDB** they are sent before the beginning, each statement alone. They count for the session, and the reset of rule 88 takes them away. The driver never gets the option to send several statements in one text (`multipleStatements`): it would count for every statement, and a text with a `;` in it could then add one of somebody else.
 85. On PostgreSQL, a kept statement has a name, so that the server reads and checks its text once for each connection. It still makes a new plan each time (`plan_cache_mode` is `force_custom_plan`, with the settings of rule 84): one plan for a small and a huge workspace made a list 59 times slower.
 86. The name is made from the whole text of the statement, and from the types of its values if the driver sends them. It is a hash of at least 128 bits, and has at most 63 characters with all that stands in front of it, because PostgreSQL compares no more. No value stands in the text (rule 31). So one name never means two statements.
-87. A connection has at most 100 names. Further statements go without one. None is taken away again.
+87. A connection has at most 100 names. Further statements go without one. None is taken away again. A name takes about 17 KB on the server.
 88. After each use, a connection is cleaned of all but its names: `CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD TEMP; DISCARD SEQUENCES`. On MariaDB the reset of its protocol takes the statements too, and there they have no names.
 89. If cleaning fails, or a transaction is still open afterwards, the connection is closed and nobody gets it. On PostgreSQL this has to be looked for: unlike `DISCARD ALL`, the list of rule 88 goes through in an open transaction and leaves it open, and the next caller would save what stands in it. The server says with each answer whether a transaction is open.
 90. If the server does not know a name (`26000`) or has it already (`42P05`), this database gets no names any more until it is opened again, and the log says so once (`database.names_off`). This happens behind PgBouncer if its `max_prepared_statements` is 0.
@@ -401,27 +401,3 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 
 ## Changes
 
-- 2026-12-23, rule 42: no `Date` between us and a driver. Tried with three time zones.
-- 2026-12-23, by RFC 17: rule 42 names the `sql_mode` and switches `foreign_key_checks` on. On a MariaDB server that has it off, a record that points to nobody was saved.
-- 2026-12-23, before it is built: rules 60 to 68, and rules 12, 53 and 56 follow them. Reading Kysely 0.29.9 and trying rule 61 on both databases showed statements that look tied and are not.
-- 2026-12-23, by RFC 21: rule 40 also names `bigint` and `decimal`, and rule 56 allows the `cast` for them. As text, MariaDB compares them as a `double`: 12 of 2,000 conditions found wrong records.
-- 2026-12-23, by RFC 21: rule 69. The limit is from the protocols, and has to be tried on both databases.
-- 2026-12-23, by RFC 35 and ADR 5: rules 11 and 12, and `placeOf`. Each database has a pool of its own, also on MariaDB.
-- 2026-12-23, by RFC 23: `claim`, rules 68 and 70.
-- 2026-12-23, by RFC 24: `tryAgain` in rule 18. A new record whose ID somebody else saves at that moment has to begin again.
-- 2026-12-23, by RFC 25: `whole` and `fromOther`, rules 71 and 72. `data` has to keep a column that a newer release added.
-- 2026-12-23, rule 56 allows the place of empty values in an order, and rule 68 names `whole`.
-- 2026-12-23, by RFC 27: rule 56 allows `row_number`.
-- 2026-12-23, rules 42, 49 and 58: settings of a server that changed a result in a trial, two codes for an idle connection, and JSON that the two servers treat differently.
-- 2026-12-23, rule 34: on MariaDB, a statement with a list of IDs names the primary key. In a trial on MariaDB 11.8, one with 500 IDs stood still behind rows that it had not asked for, up to about 2,000 rows in the table.
-- 2026-12-23, rules 52, 56 and 63: what follows a refused statement, that a join has an `on`, and brackets around the half of a `union`. Found while the check of ties was built.
-- 2026-12-23, rule 42: `client_encoding`, `unique_checks` and `pg_temp`. No setting of the account decides how text is read, whether doubles are found and which table is meant.
-- 2026-12-23, rule 63: a half in brackets of its own is allowed.
-- 2026-12-24, rule 70: what `claim` says about other indexes and relations, and what is left after it. `Session` has `now`, for times that several servers compare.
-- 2026-12-24, by RFC 58, rule 15: `read` sees one moment. A request asks for the rights once in a transaction and no longer with each question. At READ COMMITTED, somebody could then get a record that was written after their right had ended. Tried on PostgreSQL 16 and MariaDB 11.8.
-- 2026-12-24, rules 73 to 83, and the connection of rule 5 stays open. RFC 20 rule 28: `databaseConnections` has no default any more. A slow server made every try to connect fail, and after an outage each waiting caller tried ten times a second. Not tried yet: the numbers in rules 74 and 77. The slice that builds them does, with 20 processes and room for 60 connections.
-- 2026-12-24, rule 77: the younger try is given up, and when "away" begins. With the older one given up, a server that needs 10 seconds to open a connection never got one through. And if all connections broke without a try that failed, each process began with `max`.
-- 2026-12-24, rule 18: 1412. MariaDB gives it to a `read` when a migration has rebuilt a table since the first statement, such as for a field that became required. The table is newer than the moment that the `read` sees (rule 15). The next try sees a newer moment and has its rows. At READ COMMITTED it could not happen. Tried on MariaDB 11.8, and PostgreSQL goes on without an error there.
-- 2026-12-25, by RFC 64, rule 5: 0.2 seconds in place of 2, while far too many wait.
-- 2026-12-25, rules 84 to 92: what stays on a connection, and what is cleaned. Until now no rule said it. Not measured yet: what the names alone save. If it is less than 40 µs for a list, rules 85 to 87 and 90 to 92 are taken out again, and rule 88 becomes `DISCARD ALL`.
-- 2026-12-26, rules 89 to 92, while building them: an open transaction has to be looked for after the narrower cleaning, names are switched off for the opened database and not for the process, and the repeat has no names at all. Measured side by side with the version before, all of it together saves about 100 µs of the database for a list, 8 in 100, and 11 to 13 in 100 for a write. In an earlier measurement the names alone saved about 190 µs for a list. So they stay. A name takes about 17 KB on the server, so a connection with 100 names 1.7 MB.
