@@ -25,12 +25,13 @@ export function knownToApp(
     ...jobs.keys(),
   ]);
   // `pregnant` says something about a person, also if another field has the same word.
-  for (const word of personal.flatMap(wordsOf)) {
+  const personalWords = new Set(personal.flatMap(wordsOf));
+  for (const word of personalWords) {
     words.delete(word);
   }
   const personalNames = new Set(personal.map(({ name }) => sameName(name)));
   return {
-    ...{ texts: written.texts, names: written.words, words, show },
+    ...{ texts: written.texts, names: written.words, words, personalWords, show },
     isPersonal: (name) => personalNames.has(sameName(name)),
     holdsSecret: app.holdsSecret,
   };

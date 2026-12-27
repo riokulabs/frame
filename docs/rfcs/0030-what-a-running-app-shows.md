@@ -140,8 +140,8 @@ Problem: 1 of 4 parts
 67. A value whose name is that of a field with `personal: true` is left out, of whatever kind it is: a salary is a number, and `pregnant: true` says something about a person too. With `shown` it is there, as a text. The guide says that numbers are for counts and times.
 68. For a plugin, `shown` does nothing: what it gives fits no type of rule 14.
 69. The guide says what gets around these rules with good intent: `shown(error.message)`, because a driver writes the address of a customer into it.
-70. A word that is an option or a state of a field with `personal: true` is left out, also if another field has the same word: `health: "pregnant"` says something about a person as a sentence does. With `shown` it is there.
-71. A number has at most 15 digits before its point. That leaves out the number of a card, and no measured time.
+70. A word that is an option or a state of a field with `personal: true` is left out, also if another field has the same word: `health: "pregnant"` says something about a person as a sentence does. With `shown` it is there. Such a word is no text of rule 54 either.
+71. A number has at most 13 digits before its point. That leaves out the number of a card, which has 14 to 19, and no moment in milliseconds.
 72. A `bigint` is written as a number. `NaN` and `Infinity` are left out, because JSON has none of them.
 
 ### Nothing waits for the log

@@ -15,6 +15,7 @@ function logging(texts: readonly string[], options: { readonly mayShow?: boolean
   const log = makeAppLog({
     known: {
       ...{ texts: new Set(texts), names: new Set(names), words: new Set(["paid", "invoice.create"]) },
+      personalWords: new Set(["pregnant"]),
       isPersonal: (name) => name === "salary",
       holdsSecret: (text) => text.includes(secret),
       show: () => ({ at: ["routes/pay.ts:7:3"] }),
@@ -27,17 +28,20 @@ function logging(texts: readonly string[], options: { readonly mayShow?: boolean
 }
 
 test("(S) S-057.4 what a customer typed is not in the log, whatever way the code takes", () => {
-  const { entries, log } = logging(["paid"]);
+  const { entries, log } = logging(["paid", "pregnant"]);
   const typed = "ana@example.com";
   log.info(`paid by ${typed}`);
   log.info("paid", { to: typed, [typed]: 1, invoice: id, status: "paid" });
-  // The number of a card, a field about a person, and an option of such a field, which is no word that counts.
-  log.info("paid", { count: 4111111111111111, big: 4111111111111111n, salary: 5000, other: "pregnant" });
+  // An option of a field about a person stands in the code too, and says something about them.
+  log.info("pregnant", { invoice: id });
+  // The numbers of two cards, a field about a person, and such an option under the name of another field.
+  log.info("paid", { count: 30569309025904, big: 4111111111111111n, salary: 5000, other: "pregnant" });
   log.info("paid", { invoice: { typed }, status: [typed], count: Number.NaN });
   log.info("paid", typed);
   assert.deepEqual(entries, [
     { level: "info", at: "routes/pay.ts:7:3" },
     { level: "info", text: "paid", values: { invoice: id, status: "paid" }, leftOut: 2 },
+    { level: "info", at: "routes/pay.ts:7:3", values: { invoice: id } },
     { level: "info", text: "paid", leftOut: 4 },
     { level: "info", text: "paid", leftOut: 3 },
     { level: "info", text: "paid", leftOut: 1 },
@@ -92,4 +96,12 @@ lines${"`"}); log.info(${"`"}paid by ${"$"}{name}${"`"});${'log.info("mini");'}`
     assert.ok(texts.has(text), text);
   }
   assert.ok(![...texts].some((text) => text.startsWith("paid by")));
+});
+
+test("a file with one long text and many quotes in it does not hold up the start", () => {
+  const texts = new Set<string>();
+  const began = performance.now();
+  addTexts(`JSON.parse("${'{\\"a\\":1}'.repeat(100_000)}"); log.info("paid")`, texts);
+  assert.ok(performance.now() - began < 5_000);
+  assert.ok(texts.has("paid"));
 });

@@ -84,7 +84,7 @@ In the line, `event` is `app.log`. It has the text, the values, and the number o
 
 | Value                             | Example                                    |
 | --------------------------------- | ------------------------------------------ |
-| A number of at most 15 digits     | `count: 3`                                 |
+| A number of at most 13 digits     | `count: 3`                                 |
 | `true`, `false` or `null`         | `isFirst: true`                            |
 | An ID                             | `invoice: params.id`                       |
 | A word of your app                | A state, an option, a role, an action      |

@@ -20,6 +20,8 @@ export interface KnownToApp {
   readonly names: ReadonlySet<string>;
   /** What a value can be: a collection, a field, a state, an option, a role, an action or a job. */
   readonly words: ReadonlySet<string>;
+  /** The options and states of fields that say something about a person. None of them can be a text either. */
+  readonly personalWords: ReadonlySet<string>;
   /** Whether a field with this name says something about a person. */
   readonly isPersonal: (name: string) => boolean;
   readonly holdsSecret: (text: string) => boolean;
@@ -36,8 +38,8 @@ const mostValues = 20;
 const longestText = 200;
 const nameForm = /^[a-z][A-Za-z0-9]{0,39}$/u;
 const idForm = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-/** The number of a card has 16 digits, and no measured time has as many. */
-const tooLarge = 1e15;
+/** The number of a card has 14 digits or more, and a moment in milliseconds has 13. */
+const tooLarge = 1e13;
 
 /** Without half a character at its end. */
 const cut = (text: string) => text.slice(0, longestText).replace(/[\uD800-\uDBFF]$/u, "");
@@ -53,8 +55,8 @@ export function makeAppLog({ known, write, mayShow }: AppLogOptions): Log {
   return Object.freeze({ info: writeAt("info"), warn: writeAt("warn"), error: writeAt("error") }) as Log;
 }
 
-function textIn({ texts, holdsSecret, show }: KnownToApp, text: unknown): Pick<AppEntry, "text" | "at"> {
-  if (typeof text === "string" && texts.has(text) && !holdsSecret(text)) {
+function textIn({ texts, personalWords, holdsSecret, show }: KnownToApp, text: unknown): Pick<AppEntry, "text" | "at"> {
+  if (typeof text === "string" && texts.has(text) && !personalWords.has(text) && !holdsSecret(text)) {
     return { text: cut(text) };
   }
   const { at } = show(new Error("Only for its place."));

@@ -144,7 +144,7 @@ export async function inRequest<T>(
 
 export const isInRequest = (): boolean => moments.getStore() !== undefined;
 
-/** The number of the request in which this is called, for the log. Nothing may be decided by it. */
+/** The number of the request in which this is called, for the log and for the jobs that it causes. */
 export const requestNumber = (): string | undefined => moments.getStore()?.request.number;
 
 /** Gives the one of the request in which it is called. It is made at the first call, and ends with the request. */
