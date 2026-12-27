@@ -226,11 +226,11 @@ docker compose down --volumes
 
 ## If something goes wrong
 
-| You see                         | What to do                                                                        |
-| ------------------------------- | --------------------------------------------------------------------------------- |
-| `ready` in place of the answer  | Open the link that `dev` shows, in the same browser                               |
-| `error migration.missing`       | The schema has changed. Run the three `migrate` commands                          |
-| `waiting migration.not_applied` | Run `npx fw-dev migrate expand`. The app goes on by itself                        |
+| You see                         | What to do                                                 |
+| ------------------------------- | ---------------------------------------------------------- |
+| `ready` in place of the answer  | Open the link that `dev` shows, in the same browser        |
+| `error migration.missing`       | The schema has changed. Run the three `migrate` commands   |
+| `waiting migration.not_applied` | Run `npx fw-dev migrate expand`. The app goes on by itself |
 
 Every message of the framework names what is wrong, where, and what to do.
 

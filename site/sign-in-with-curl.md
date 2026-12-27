@@ -42,7 +42,7 @@ curl --silent --cookie .env.cookies --cookie-jar .env.cookies "$APP/.auth/sign-i
 
 | You see                        | What to do                                                                        |
 | ------------------------------ | --------------------------------------------------------------------------------- |
-| `ready` in place of the answer | Open the link that `dev` shows now, as above |
+| `ready` in place of the answer | Open the link that `dev` shows now, as above                                      |
 | `401 auth.required`            | Sign in, or send the cookies: `--cookie .env.cookies`                             |
 | `403 auth.cross_site`          | A request that changes something needs the header `Origin`, as a browser sends it |
 | `403 access.denied`            | Your member has no role that allows it: `npx fw-dev member add …`                 |
