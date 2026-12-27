@@ -66,7 +66,12 @@ const roles = {
     ...[allow("report.create"), allow("report.read"), allow("report.update")],
   ],
   /** Sees only the devices of the team red. */
-  "of-red": [...saves, reads, allow("device.read", { fields: ["team"], where: isRed })],
+  "of-red": [
+    ...[...saves, reads, allow("device.read", { fields: ["team"], where: isRed })],
+    allow("report.read", { fields: ["devices"] }),
+  ],
+  /** Reads nothing but the links. */
+  "sees-links": [allow("service.read", { fields: ["devices"] }), seesAll],
   "of-the-flat": [...saves, reads, allow("device.read", { fields: ["team"], where: isFlat })],
   /** May change the links, and not read them. */
   blind: [...saves, allow("service.read", { fields: ["name", "status"] }), seesAll],
