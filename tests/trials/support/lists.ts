@@ -34,8 +34,13 @@ export interface SentEntry {
    * or paid. For a new customer, the ID that the sender chose, if it did.
    */
   readonly about?: string;
-  /** Sent on purpose with something wrong in it. */
+  /** Sent on purpose with something wrong in it, or by somebody who may not do it. */
   readonly expectsRefusal?: true;
+  /** In which company, and who asks. Absent in a trial with one company and one person. */
+  readonly company?: string;
+  readonly member?: string;
+  /** Several change the same record from this version at once. One hears yes, and the others that it has changed. */
+  readonly from?: number;
 }
 export interface EndedEntry {
   readonly event: "ended";
@@ -50,6 +55,8 @@ export interface EndedEntry {
   readonly code?: string;
   /** What the answer says about the record. */
   readonly record?: { readonly id: string; readonly version?: number };
+  /** Every company whose name stands in the answer. Each record has the name of its company in its text. */
+  readonly companies?: readonly string[];
 }
 /** The app asked for a letter to be sent. Written when the request for it arrives, before it is answered. */
 export interface LetterEntry {
@@ -83,9 +90,40 @@ export type ServerEntry =
   /** Each entry with the code of an error in the log of a server, of whatever level, such as the failed try of a job. */
   | { readonly event: "error"; readonly at: number; readonly server: string; readonly code: string };
 
+export const faultKinds = [
+  "killed",
+  "replaced",
+  "standing still",
+  "connection cut",
+  "database killed",
+  "database away",
+  "silent network",
+  "slow network",
+  "disk full",
+] as const;
+export type FaultKind = (typeof faultKinds)[number];
+/** Something that the trial has broken on purpose. Written when it is over. A killed server stands in the list of the servers. */
+export interface FaultEntry {
+  readonly kind: Exclude<FaultKind, "killed">;
+  readonly at: number;
+  /** From then on nothing is broken any more. The servers may still need a moment to notice. */
+  readonly until: number;
+  /** Those that it hits. What hits the database hits all of them. */
+  readonly servers: readonly string[];
+}
+
 interface StoredRecord {
   readonly id: string;
   readonly version: number;
+  /** The company whose name stands in its text. */
+  readonly company?: string;
+}
+export interface HistoryEntry {
+  readonly record: string;
+  readonly version: number;
+  readonly at: number;
+  /** The member who made the change. Absent if it was a job. */
+  readonly by?: string;
 }
 /** Read with SQL when all servers have stopped. */
 export interface StoredState {
@@ -93,7 +131,7 @@ export interface StoredState {
   readonly projects: readonly (StoredRecord & { readonly name: string })[];
   readonly invoices: readonly (StoredRecord & { readonly project: string; readonly status: string })[];
   /** Each change of a record that the history has. */
-  readonly history: readonly { readonly record: string; readonly version: number; readonly at: number }[];
+  readonly history: readonly HistoryEntry[];
   /** Each job that still has a row, whatever its state is. */
   readonly jobs: readonly {
     readonly id: string;
