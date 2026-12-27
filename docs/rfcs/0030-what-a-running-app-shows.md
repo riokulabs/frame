@@ -167,16 +167,16 @@ Problem: 1 of 4 parts
     | ------------------------------ | --------- | ----------------------------------------------------------------------- |
     | `http.server.request.duration` | Histogram | Those of the standard, with the pattern of the route and never its path |
     | `fw.action.duration`           | Histogram | `action`, `result`: `ok`, `refused` or `failed`                         |
-    | `fw.job.duration`              | Histogram | `job`, `result`                                                         |
+    | `fw.job.duration`              | Histogram | `name`, `result`                                                        |
     | `fw.job.oldest_age`            | Gauge     | None                                                                    |
     | `fw.db.pool.wait`              | Histogram | None                                                                    |
     | `fw.db.transaction.retries`    | Counter   | None                                                                    |
     | `fw.log.dropped`               | Counter   | None                                                                    |
 
-27. `result` is `failed` if the fault is ours by rule 8, and otherwise `refused`.
-28. A label has only values that are known when the app starts: the names in the catalog, the routes, and the words above. Any other becomes `other`. So no label can hold a workspace, a person or a record, and their number does not grow.
+27. `result` is `failed` if the fault is ours by rule 8, and otherwise `refused`. For a job, it says how the try ended ([RFC 43](./0043-jobs.md) rule 51).
+28. No label is called `job` or `instance`: Prometheus gives these names to the app and its process, and would put all jobs into one number. A label has only values that are known when the app starts: the names in the catalog, the routes, and the words above. Any other becomes `other`. So no label can hold a workspace, a person or a record, and their number does not grow.
 29. The limit of combinations for each number is set to what rule 28 gives, plus 1. The packages put everything above their own limit of 2,000 into one, and an app with many actions would lose its labels.
-30. If sending fails, no request notices. The entry `numbers.not_sent` comes once, and `numbers.sent_again` with how often it failed. The numbers count from the start of the process, so nothing is missing afterwards but the moments between.
+30. If sending fails, no request notices. The entry `numbers.not_sent` comes once, and `numbers.sent_again` with how many sendings failed. Neither says why: the reason can hold the key. The numbers count from the start of the process, so nothing is missing afterwards but the moments between.
 31. `docs/operations/alerts.yaml` has the rules of S-057.3 for Prometheus: `fw.job.oldest_age` above 60 for 5 minutes, and more than 1 of 100 requests in `http.server.request.duration` with a status of 500 or above for 5 minutes. Every failure that is ours by rule 8 gets such a status, and no other does. Each names its page in `docs/operations/`, which says what to do.
 
 ### The state

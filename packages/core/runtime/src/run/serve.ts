@@ -1,6 +1,6 @@
 // Lets an app answer over HTTP (RFC 36 rules 1 to 3, RFC 31 rules 11 to 14, RFC 47 rules 1, 2, 4 and 9).
 import type { Asker } from "@unpublished/access";
-import type { LoadedApp, Telemetry } from "@unpublished/contracts";
+import type { LoadedApp } from "@unpublished/contracts";
 import { knownCallers } from "@unpublished/control-plane";
 import { isInForm, readSecret } from "@unpublished/data";
 import { changesSince, refusedOfNow, SpentTime, strangers } from "@unpublished/database";
@@ -17,6 +17,7 @@ import { edgesOf } from "./edge-context.ts";
 import { countRequests } from "./in-progress.ts";
 import { loggedCaller } from "./logged-caller.ts";
 import { lookAtAll, togetherNow } from "./look.ts";
+import type { AppNumbers } from "./numbers.ts";
 import type { ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { FailedCode, KnownCause, Reporter } from "./reporter.ts";
@@ -30,7 +31,6 @@ import {
   outsideRequests,
   requestNumber,
 } from "./request-context.ts";
-import { labelsOfRequest } from "./request-numbers.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
@@ -149,8 +149,8 @@ export interface ServeOptions {
   readonly inDevelopment?: boolean;
   readonly link?: ServerOptions<unknown>["link"];
   readonly onClosed?: ServerOptions<unknown>["onClosed"];
-  /** Who sends what the app measures. Absent: nobody has set an address for it. */
-  readonly telemetry?: Telemetry;
+  /** What the app counts. Absent: nobody has set an address for it. */
+  readonly numbers?: AppNumbers;
   /** Who hears of jobs. Absent: the app runs none. */
   readonly jobs?: JobReporter;
 }
@@ -165,7 +165,7 @@ export function serve(
     newIds,
     countedAt,
     jobsNow,
-    telemetry,
+    numbers,
     link,
     onClosed,
     jobs,
@@ -229,9 +229,9 @@ export function serve(
     request.onLeft(end);
     void request.closed.then(() => {
       end();
-      const ended = telemetry && request.ended();
+      const ended = numbers && request.ended();
       if (ended !== undefined) {
-        telemetry?.number("http.server.request.duration", took / 1_000, labelsOfRequest(ended, scheme));
+        numbers?.request(ended, scheme, took, request.failure);
       }
     });
     return time;
@@ -239,7 +239,12 @@ export function serve(
   const failed = (singleton: string, error: ShownError) => failure({ singleton }, error);
   const logged: ServicesOptions["logged"] = (entry, { leftOut, ...whose }) =>
     reporter.appLogged(entry, { ...momentForLog(), ...whose }, leftOut);
-  const services = given ?? servicesOf(prepared, { outsideRequests, failed, logged });
+  const services =
+    given ??
+    servicesOf(prepared, {
+      ...{ outsideRequests, failed, logged },
+      measured: numbers && ((...told) => numbers.measure(...told)),
+    });
   const { ways, runner, reading } = edgesOf(
     prepared,
     open,
@@ -249,14 +254,14 @@ export function serve(
       failure(names, error, known);
     },
     runsOn,
-    { newIds, onJobDue: () => worker?.look(), ...(jobsNow && { jobsNow }) },
+    { newIds, numbers, onJobDue: () => worker?.look(), ...(jobsNow && { jobsNow }) },
   );
   const notAwaited = ({ error, ...entry }: NotAwaited) =>
     reporter.notAwaited({ ...entry, error: show(error), refusal: refusalIn(error) });
   const settings = settingsOf(app, open?.workspaces ?? "one");
   const runJob = open && runner && jobRunnerOf(prepared, open, { runner, services, notAwaited, links: settings });
   // Also without a job: this release may have dropped the work at fixed times of the one before.
-  const worker = open && runJob && jobs && workerOf(prepared, open, runJob, { show, reporter: jobs });
+  const worker = open && runJob && jobs && workerOf(prepared, open, runJob, { show, reporter: jobs, numbers });
   const report = ({ route, rule, error, known }: RouteFailure) =>
     failure({ route, ...(rule !== undefined && { rule }) }, error, known);
   /** While it goes on, once a minute. */

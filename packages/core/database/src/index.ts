@@ -22,6 +22,7 @@ export {
   letHoldAllTexts,
   newSignIns,
   openDatabase,
+  type PoolWatch,
   queueOfNow,
   type Refused,
   refusedOfNow,

@@ -72,6 +72,8 @@ export interface Log {
   addOfApp(entry: AppEntry, about: Omit<About, "values" | "error">): void;
   /** `dropped` counts the entries that no `log.missing` has told of yet. */
   state(): { readonly isClosed: boolean; readonly dropped: number };
+  /** How many entries did not arrive since the start. */
+  lost(): number;
   /** Waits until everything is written, but 1 second at most. Then the process may end. */
   end(): Promise<void>;
 }
@@ -101,7 +103,7 @@ export const makeWindowLog = (options: LogOptions & { readonly output: Output })
 
 function makeBoth({ output = process.stdout, now = Date.now, ...about }: LogOptions): WindowLog {
   const lineOf = lineMaker({ ...about, now });
-  const { write, state, end } = writer(output, now, (dropped, seconds) =>
+  const { write, state, lost, end } = writer(output, now, (dropped, seconds) =>
     lineOf("log.missing", events["log.missing"], { values: { dropped, seconds } }),
   );
   const addStated = (name: string, event: ToldEvent, about: About = {}, ofApp?: AppEntry) => {
@@ -118,6 +120,7 @@ function makeBoth({ output = process.stdout, now = Date.now, ...about }: LogOpti
     addOfApp: (entry, about) => addStated("app.log", { level: entry.level }, about, entry),
     tell: (event, values, about) => addStated(event, windowEvents[event], { ...about, values }),
     state,
+    lost,
     end,
   };
 }
@@ -162,6 +165,7 @@ function lineMaker({
 export function writer(output: Output, now: () => number, missing: (dropped: number, seconds: number) => string) {
   let isClosed = false;
   let dropped = 0;
+  let allLost = 0;
   let droppedSince = 0;
   let open = 0;
   /** Several apps in a process can wait for the same output. */
@@ -170,10 +174,11 @@ export function writer(output: Output, now: () => number, missing: (dropped: num
   let hasBrokenLine = false;
 
   /** `count` and `since` are what is missing when this line does not arrive. */
-  function write(line: string, count = 1, since = now()): void {
+  function write(line: string, count = 1, since = now(), isReport = false): void {
     const drop = () => {
       droppedSince = dropped === 0 ? since : Math.min(droppedSince, since);
       dropped += count;
+      allLost += isReport ? 0 : count; // What a report tells of was lost before.
     };
     const text = hasBrokenLine ? `\n${line}` : line;
     if (output.writableLength + text.length > mostWaiting) {
@@ -202,7 +207,7 @@ export function writer(output: Output, now: () => number, missing: (dropped: num
   function tellMissing(): void {
     const [count, since] = [dropped, droppedSince];
     dropped = 0;
-    write(missing(count, Math.max(0, now() - since) / 1_000), count, since);
+    write(missing(count, Math.max(0, now() - since) / 1_000), count, since, true);
   }
 
   async function end(): Promise<void> {
@@ -217,7 +222,12 @@ export function writer(output: Output, now: () => number, missing: (dropped: num
   }
 
   output.on("error", () => {}); // Each write hears of its own error. Without this, the first one would end the app.
-  return { write: (line: string) => write(line), state: () => ({ isClosed, dropped }), end };
+  return {
+    write: (line: string) => write(line),
+    state: () => ({ isClosed, dropped }),
+    lost: () => allLost,
+    end,
+  };
 }
 
 /** Nobody reads it any more, and nobody will. */
