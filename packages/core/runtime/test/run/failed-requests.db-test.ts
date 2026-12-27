@@ -32,6 +32,7 @@ test("(S) S-103.3: each failed request has one entry with the number of its answ
   await fails("POST /api/v1/tickets", ana, { [typed]: typed });
   assert.equal((await send("POST", "/api/v1/tickets", { as: ana, body: { name: typed } })).status, 201);
   await fails("GET /no", ana);
+  await fails("DELETE /no", ana);
   await fails("POST /api/v1/tickets/leak", ana);
   await Promise.all(["/text", "/empty", "/error"].map((path) => fails(`GET ${path}`, ana)));
   tell("SIGTERM");
@@ -46,17 +47,18 @@ test("(S) S-103.3: each failed request has one entry with the number of its answ
     entries.map(({ request, level, event, route, plugin }) => [request, [level, event, route ?? plugin]]),
   );
   assert.deepEqual([entries.length, told.size], [numbers.length, numbers.length]);
-  const failed = numbers.slice(0, 6).map((number) => told.get(number));
+  const failed = numbers.slice(0, 7).map((number) => told.get(number));
   assert.deepEqual(failed, [
     ["info", "auth.required", undefined],
     ["info", "request.invalid", "rest"],
     ["info", "request.unknown_address", undefined],
     ["info", "input.invalid", "rest"],
     ["info", "action.refused", "GET /no"],
+    ["info", "request.wrong_method", undefined],
     ["error", "action.failed", undefined],
   ]);
   assert.deepEqual(
-    numbers.slice(6).flatMap((number) => told.get(number)?.slice(0, 2)),
+    numbers.slice(7).flatMap((number) => told.get(number)?.slice(0, 2)),
     Array(3).fill(["error", "system.unexpected"]).flat(),
   );
   for (const hidden of [typed, ...secret, "0".repeat(32)]) {

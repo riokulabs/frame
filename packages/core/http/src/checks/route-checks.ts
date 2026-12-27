@@ -88,7 +88,7 @@ export interface RouteChecks<Asker> {
   readonly maybeStranger: boolean;
   readonly ready: OwnAnswer;
   readonly headers: Readonly<Record<string, string>>;
-  readonly failed: (failure: Failure) => { readonly answer: OwnAnswer };
+  readonly failed: (failure: Failure) => Answered;
   readonly checkSite: (request: ReadRequest) => SiteRefusal | undefined;
   readonly whoIs: () => Promise<Who<Asker>>;
   readonly meantWorkspace: (
@@ -99,7 +99,13 @@ export interface RouteChecks<Asker> {
   readonly links: Links;
 }
 
-type Checked<Asker> = { readonly routed: PassedToRoute<Asker> } | { readonly answer: OwnAnswer };
+/** What a request gets in place of the code that it asked for. */
+export interface Answered {
+  readonly answer: OwnAnswer;
+  /** The code, if this answer says no. The log needs it, so nobody can leave it out without a word. */
+  readonly failure: string | undefined;
+}
+type Checked<Asker> = { readonly routed: PassedToRoute<Asker> } | Answered;
 
 /** `routed`, or the answer that the request gets in its place. */
 export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<Checked<Asker>> {
@@ -109,11 +115,11 @@ export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<
   const isForMembers = "isOpen" in match && !match.isOpen;
   const who = maybeStranger || isForMembers ? await knownFor(checks) : undefined;
   if (maybeStranger && who !== undefined && "refusal" in who) {
-    return who.refusal.code === "system.busy" ? checks.failed(who.refusal) : { answer: ready };
+    return who.refusal.code === "system.busy" ? checks.failed(who.refusal) : { answer: ready, failure: undefined };
   }
   if ("allowed" in match) {
-    const { answer } = checks.failed({ code: "request.wrong_method" });
-    return { answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
+    const { answer, failure } = checks.failed({ code: "request.wrong_method" });
+    return { failure, answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
   }
   if (isOpen) {
     return match.asksWho
