@@ -3,7 +3,7 @@ import { randomBytes, type webcrypto } from "node:crypto";
 import type { Asker } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
 import { plainForm } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { seal, sealKey, unseal } from "../seal.ts";
 
 /** Good for the purpose `page-mark` alone. `mark` says which `core.appKey` it came from. */
@@ -65,7 +65,7 @@ export async function readMark(keys: readonly MarkKey[], about: MarkFor, mark: s
     made &&
     (await unseal(await sealKey(made.key, about.workspaceId), mark.slice(made.mark.length + 1), boundTo(about)));
   if (text === undefined) {
-    throw new DataError(
+    throw new RaisedDataError(
       "data.page_mark_invalid",
       "This mark is not good for this question. Begin with the first page.",
     );

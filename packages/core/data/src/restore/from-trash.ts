@@ -3,7 +3,7 @@ import { decide, type Principal } from "@unpublished/access";
 import type { Json } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import { type Collection, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import {
   type AskingPast,
   hasCondition,
@@ -183,14 +183,14 @@ async function isDeleted({ build, rows, workspaceId }: Session, collection: Coll
 export function refuseUnknown({ name }: Collection, { ofModel, isKnown: isWhole }: ReadValues): void {
   if (!isWhole) {
     const message = `This record of ${name} has values that only a newer release knows. A server of that release can restore it.`;
-    throw new DataError("migration.release_too_old", message);
+    throw new RaisedDataError("migration.release_too_old", message);
   }
   const isKnown = [...ofModel].every(
     ([field, value]) => field.type !== "state" || field.states.some(({ id }) => id === value),
   );
   if (!isKnown) {
     const message = `This record of ${name} is in a state that only a newer release knows.`;
-    throw new DataError("migration.unknown_state", message);
+    throw new RaisedDataError("migration.unknown_state", message);
   }
 }
 
@@ -203,7 +203,7 @@ export function collectionOf(place: Pick<Restoring, "model">, row: Trashed): Col
   if (found === undefined) {
     const message =
       "A record that was deleted with this one is of a collection that is not here: it was removed, or its plugin is not enabled.";
-    throw new DataError("migration.release_too_old", message);
+    throw new RaisedDataError("migration.release_too_old", message);
   }
   return found;
 }
