@@ -316,9 +316,3 @@ No package is added. `cli` starts the program for containers with a list of argu
 | S-090.5 | 36, 52              | **(S)** A line break in the name of a field, and the passwords: in no line                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 **Tried so far** with Node.js 26.15.1 on Linux: `fs.watch` with `recursive` hears a plain save, a file that an editor replaces, a new folder and ten files at once. After a folder was removed and made again, it said nothing about saves in it. Not tried: macOS and Windows, and `compose` of either program.
-
-## Changes
-
-- 2026-12-26, rules 53 to 58: a first part without rules 4 to 8 and 27 to 51. This RFC is older than routes, services and jobs. As long as the tables do not change, the new app can get ready beside the old one, so the port is closed for a moment only.
-- 2026-12-26, rules 3, 14, 15, 56 and the new rule 59: as building the first part showed. With 10 seconds, rule 15 slowed whoever has an editor that saves by itself.
-- 2026-12-26, rule 57: an error that nobody caught no longer ends the old app, unless the system says that somebody else has what it wants.

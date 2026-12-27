@@ -377,21 +377,3 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 **Tried so far:** Node.js 26.15.1 on Linux, 1,000 lines of 1,000 bytes to a pipe whose reader stood still. The app went on, and the process ended when told to.
 
 **Not tried yet:** the table of rule 39, and a path outside the app in rule 11.
-
-## Changes
-
-- 2026-12-23, rules 7, 20 and 21 say what the first code had to choose.
-- 2026-12-23, by RFC 37: `core.description.read` is a right of the same kind as that of rule 42, but it counts in each workspace.
-- 2026-12-23, by RFC 23 rule 42: `action.output_cut` is gone, because a further field makes the action fail.
-- 2026-12-23, by RFC 48, rule 14: a name from a list that is fixed at the start.
-- 2026-12-23, by RFC 51: the part `mail`, in rule 32.
-- 2026-12-24, by RFC 54, rules 5, 9 and 14: the window in development, and versions in an entry.
-- 2026-12-24, rule 7: where the release comes from. Rule 25 sends the same one.
-- 2026-12-24, rules 50 to 52: standard error while the app runs. An app stopped for up to 1 second at each error if nobody read it.
-- 2026-12-26, by RFC 31, rule 7: an entry can name a role of the app.
-- 2026-12-26, rule 7: `actions`, which RFC 36 rule 41 asks for. Rule 36: schedules, by RFC 43.
-- 2026-12-26, rules 33 to 36 and 39, from building the state: when `since` begins anew, a full server, companies that are not active, and that nobody looks at `survives` yet.
-- 2026-12-26, rules 34, 45, 46 and 48, from building the command `state`: the order of the looks and when they go out, a `.run` that is a link, 12 seconds, and what of an answer counts.
-- 2026-12-26, rule 11: the fields of a wrong question.
-- 2026-12-26, rules 7, 13, 15 and the new 53 to 72: the code of the app writes to the log without stating it before. A text gets in only with `shown`.
-- 2026-12-26, by [RFC 72](./0072-times-numbers-and-traces.md): rules 25 to 31 are the work of the package `@riokulabs/frame-telemetry`, no longer of the core. The table of rule 26 gets four more.

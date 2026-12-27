@@ -201,7 +201,3 @@ packages/core/runtime/src/invitations/               the key, the job
 - A second proof, such as a code of an app on the phone (S-034.3). It changes rule 1. From then on, `auth.step_up_required` has to name the ways that count, as S-034 wants. Until then there is one.
 - Mail in the kit for tests, so a test of an app cannot invite yet.
 - Suspending and removing members.
-
-## Changes
-
-- 2026-12-26: first version.

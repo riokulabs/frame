@@ -341,19 +341,3 @@ On both databases, with a function in place of the mail:
 - With 40 sign-ins at once, no pause of the process was longer than 5 ms.
 
 **Not tried:** the addresses over HTTP, the cookie in a browser, a sign-in in separate connections while a hash is computed, MariaDB 12.3 and Galera. The [trial of the library](../spikes/Q-IDN-2-sign-in.md) had passwords on those two.
-
-## Changes
-
-- 2026-12-23, after the reviews: the address in the example, rule 20 for a cookie that comes twice, and the cookie in development.
-- 2026-12-23, both `hash` columns are text, as every other hash.
-- 2026-12-23, rule 20: all older sign-ins end in the transaction of the new one, so `finish`, `signIn` and `signOut` take a list. A cookie that the server did not set stays in the browser.
-- 2026-12-23, by RFC 51: sending mail, and a new password. Rules 14, 20, 21, 32 and 34, and "Not yet".
-- 2026-12-23, by RFC 52: rules 1, 17 and 39, and "Not yet".
-- 2026-12-24, by S-089: rules 42 to 50, letting in whoever signs up. Nobody could use an app that they had signed up for before somebody added them by hand.
-- 2026-12-25, by RFC 64: rules 26 and 28. The secret of a sign-in has a seal.
-- 2026-12-25, rule 40: RFC 35 rule 9 says how the tables move.
-- 2026-12-26, rule 20: signing out looks twice if there was nothing to delete.
-- 2026-12-26, rule 20: several cookies end one after the other, as it is built.
-- 2026-12-26, by RFC 38 rule 28, rule 50: whom the operator names while sign-up is closed.
-- 2026-12-26, by RFC 66, rules 27 and 49: the fresh proof, and an account that is made by an invitation.
-- 2026-12-26, by RFC 66, rules 44 and 50: `core.signUpRole` counts only while everybody may sign up. Otherwise whoever may invite could give this role without holding it.

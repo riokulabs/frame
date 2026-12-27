@@ -312,33 +312,3 @@ All problems of the RFCs that a command rests on: 1, except rule 8.
 | 50            | A new field with a default, with and without a fill value                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 **Tried so far:** rule 23 with Node.js 26.15.1 on Linux. A child wrote a name with `writeSync` to a fourth pipe and then went into an endless loop. The parent had the name, and `SIGKILL` ended the child. Nothing else was run yet.
-
-## Changes
-
-- 2026-12-23, by RFC 37: the commands `api accept` and `api describe`.
-- 2026-12-23, by RFC 30: the command `state`, and `.run/` in the `.gitignore` of a new app.
-- 2026-12-23, after the reviews: the example has the port, rules 23, 27, 28, 34 and 36 say more, and RFC 10, 19 and 20 have what this one adds to them.
-- 2026-12-23, rule 50: a new field that a role gets without anybody deciding it.
-- 2026-12-23, rule 20: `migrations` can be among what was not checked (RFC 20 rule 30).
-- 2026-12-23, rule 1: the commands for members and tokens (RFC 38 and 39).
-- 2026-12-23, rule 27: from where `databaseTls: false` counts. Rule 47: who reads `.env`, now that `start` comes before the other commands.
-- 2026-12-23, rule 27: a `databaseTls: false` that does not count means `true`.
-- 2026-12-23, by RFC 50, rule 1: `--name` for a new member.
-- 2026-12-23, by RFC 51: the command `mail test`.
-- 2026-12-24, rule 3: `cli.no_app`, and whose folders and links count. Without an app, the program went on with the present folder, and could load one that was put there after the look. An image gives its files to root.
-- 2026-12-24, rules 18, 20 and 26: the text of an error, the secrets that nobody looked for, and which names a host and a database can have.
-- 2026-12-24, rules 1, 44, 49, 51 and 52: what a new app has, the commands that come next, and the types. Until now nobody could use the types before the first start.
-- 2026-12-24, rules 42 and 46: a new app in or below a folder of somebody else, and two apps with the same name.
-- 2026-12-24, rules 20, 42, 46, 51 and 52: `notFollowed` in the example, owners on Windows, and how to test the new rules.
-- 2026-12-24, by S-089, rules 44 and 45: whoever signs up in a new app can use it at once, and one command makes them its owner.
-- 2026-12-24, by RFC 54, rule 2: `start --json`.
-- 2026-12-24, by RFC 55, rules 1 and 44: `dev`. A new app needs one command, and no longer four.
-- 2026-12-25, by RFC 63, rule 2: `key new tokens`. Its `--old-ends=now` asks a person for a yes, and takes `--target` otherwise (rule 30).
-- 2026-12-25, by RFC 35, rule 2: `workspace create`.
-- 2026-12-26, rules 2, 44 to 46 and 53 to 56: a new app comes with a test and an account for it, and `env create` for an app that somebody cloned. The name of the project stands in `.env`, so new passwords come with a new database.
-- 2026-12-26, rules 45 and 56: the name of the database for tests, and how a secret that is missing is written. "Write the value" would have led to an app that does not start.
-- 2026-12-26, rules 44 and 53: `.dockerignore`, and what `env create` says of the role in an app with many companies.
-- 2026-12-26, by RFC 38, rule 38: `member add` in production, and `cli.sign_up_first`.
-- 2026-12-26, by RFC 43, rule 2: `jobs` and `jobs retry`.
-- 2026-12-26, rule 31, from building `migrate contract`: what `--try` shows, and when nobody is asked.
-- 2026-12-26, by RFC 30, rule 2: `state`.

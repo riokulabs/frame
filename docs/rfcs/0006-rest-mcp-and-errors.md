@@ -108,8 +108,3 @@ These are the errors that closing a ticket can produce:
 ## Open
 
 - Should a 412 include the fields that changed? It helps people, but may reveal a field they cannot read. Proposal: only the readable ones.
-
-## Changes
-
-- 2026-12-23, by RFC 36: `request` in place of `trace`, and no `type` yet.
-- 2026-12-23, by RFC 37: `fields` in an address is called `select`, as in a question. A filter in the address works only for a field that is not personal.
