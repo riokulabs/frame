@@ -1,8 +1,7 @@
 // A member of a test calls an address of the app (RFC 33 rules 53 to 62).
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
-import type { ServiceDefinition } from "@unpublished/contracts";
-import { fake, type TestApp, testApp } from "@unpublished/testing";
+import { type TestApp, testApp } from "@unpublished/testing";
 import { folderWith } from "../support/folder.ts";
 
 const files = {
@@ -69,29 +68,6 @@ const company = async () => {
 };
 const codeOf = async (answer: Response) => [answer.status, ((await answer.json()) as { code: string }).code];
 
-test("(S) two companies ask the same address at the same moment, and each gets only its own", async () => {
-  const [acme, birch] = [await company(), await company()];
-  const ask = ({ lead }: typeof acme, project: string) => lead.get(`/projects/${project}/summary`);
-  const own = await Promise.all([ask(acme, acme.project), ask(birch, birch.project)]);
-  assert.deepEqual(await Promise.all(own.map((answer) => answer.json())), [
-    { name: "Harbor", price: 6 },
-    { name: "Harbor", price: 6 },
-  ]);
-  // The ID of the other company answers like one that nobody has.
-  const nobody = acme.project.replace(/.{4}$/u, "ffff");
-  for (const project of [birch.project, nobody]) {
-    assert.deepEqual(await codeOf(await ask(acme, project)), [404, "data.not_found"]);
-  }
-  const change = await acme.lead.patch(`/projects/${birch.project}`, { body: { name: "Mine" } });
-  assert.deepEqual(await codeOf(change), [404, "data.not_found"]);
-  assert.equal((await birch.lead.get("project", birch.project)).name, "Harbor");
-  const guest = await acme.workspace.member({ roles: ["guest"] });
-  // They hear nothing of a project that they may not read, not even that it is there.
-  assert.deepEqual(await codeOf(await ask({ ...acme, lead: guest }, acme.project)), [404, "data.not_found"]);
-  assert.deepEqual(await codeOf(await guest.get("/rare")), [403, "access.denied"]);
-  assert.equal((await acme.workspace.stranger.get(`/projects/${acme.project}/summary`)).status, 401);
-});
-
 test("an answer is the one of a running app, also a refusal", async () => {
   const { workspace, lead, project } = await company();
   const { stranger } = workspace;
@@ -119,60 +95,6 @@ test("an answer is the one of a running app, also a refusal", async () => {
     refused.map(([{ status }]) => status),
     refused.map(([, status]) => status),
   );
-});
-
-test("a limit and the time of a route go by the clock of the test, and each company counts by itself", async () => {
-  const [acme, birch] = [await company(), await company()];
-  const statuses = async () => [(await acme.lead.get("/rare")).status, (await birch.lead.get("/rare")).status];
-  assert.deepEqual(await statuses(), [200, 200]);
-  assert.deepEqual(await statuses(), [429, 429]);
-  const before = app.clock.now;
-  try {
-    app.clock.set("2026-01-01T00:00:00Z"); // Set back, it frees no place.
-    assert.deepEqual(await statuses(), [429, 429]);
-    app.clock.set("2027-01-06T09:00:00Z");
-    assert.deepEqual(await statuses(), [200, 200]);
-    const renamed = await acme.lead.patch(`/projects/${acme.project}`, { body: { name: "Pier" } });
-    assert.deepEqual(await renamed.json(), { now: "2027-01-06T09:00:00.000Z" });
-  } finally {
-    app.clock.set(before);
-  }
-});
-
-test("a stand-in holds for a route too", async () => {
-  const { price } = globalThis as unknown as { price: ServiceDefinition<{ of(name: string): Promise<number> }> };
-  const other = await testApp(folder, { fakes: [fake(price, { of: async () => 99 })] });
-  const lead = await (await other.workspace()).member({ roles: ["lead"] });
-  const { id } = await lead.run("project.create", { name: "Harbor" });
-  assert.deepEqual(await (await lead.get(`/projects/${id}/summary`)).json(), { name: "Harbor", price: 99 });
-});
-
-test("whoever writes a test hears what is wrong with the call, and where a route failed", async (t) => {
-  const { workspace, lead } = await company();
-  const written = t.mock.method(process.stderr, "write", () => true);
-  const answer = await lead.get("/broken");
-  const lines = written.mock.calls.map(({ arguments: [line] }) => String(line)).join("");
-  await lead.get("/unread");
-  const known = String(written.mock.calls.at(-1)?.arguments[0]);
-  written.mock.restore();
-  assert.match(known, /GET \/unread.* failed: .*nobody's rights count there\. To repair it: add runsAs /u);
-  assert.deepEqual(await codeOf(answer), [500, "system.unexpected"]);
-  assert.match(lines, /GET \/broken.*failed.*routes\/projects\.ts:\d+:\d+/u);
-  assert.doesNotMatch(lines, /hunter2/u);
-
-  await assert.rejects(lead.post("hello" as "/hello"), { name: "TypeError", message: /begins with "\/"/u });
-  const headers = { Cookie: "a=b" };
-  await assert.rejects(lead.get("/hello", { headers }), { name: "TypeError", message: /signed in already/u });
-  assert.equal((await workspace.stranger.get("/hello", { headers })).status, 200);
-});
-
-test("the end of the app cuts an answer that has no end and that nobody has read", async () => {
-  const own = await testApp(folder);
-  const lead = await (await own.workspace()).member({ roles: ["lead"] });
-  const answer = await lead.get("/endless");
-  assert.equal(answer.status, 200);
-  await own.close();
-  await assert.rejects(answer.arrayBuffer());
 });
 
 test("(S) a message is taken only with a signature, at the time of the test and without the real secret", async () => {

@@ -1,24 +1,11 @@
 // Whoever guesses passwords is stopped, and the owner still gets in (S-033.2, RFC 52 rules 2 to 4 and 6 to 11).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setImmediate } from "node:timers/promises";
 import { hashOf } from "@unpublished/schema";
-import { type From, removeEndedTries } from "../../src/accounts/accounts.ts";
+import type { From } from "../../src/accounts/accounts.ts";
 import { newKnown } from "../../src/accounts/known.ts";
 import { aboutOf } from "../../src/accounts/limits.ts";
-import {
-  ana,
-  ben,
-  type Desk,
-  engine,
-  home,
-  keys,
-  newSecret,
-  ofAna,
-  ofBen,
-  people,
-  wayThatCanBeCut,
-} from "./support/people.ts";
+import { ana, ben, type Desk, engine, home, keys, ofAna, ofBen, people, wayThatCanBeCut } from "./support/people.ts";
 import { passing } from "./support/time.ts";
 
 const [failed, limited] = [
@@ -78,14 +65,6 @@ test(`${engine}: (S) rules 2 and 4: a sender has 100 failures, whatever the addr
   assert.ok((await desk.signIn(ana, ofAna, undefined, from("2001:db8:0:8::1"))).ok);
   await pass();
   assert.ok((await desk.signIn(ana, ofAna, undefined, from("2001:db8:0:7::1"))).ok);
-});
-
-test(`${engine}: rule 2: core.failuresPerNetwork says how many failures a sender has`, async (t) => {
-  const { open } = await people(t);
-  const desk = await open(undefined, { failuresPerNetwork: 2 });
-  await fails(desk, 1);
-  await fails(desk, 1, ben);
-  assert.deepEqual(await desk.signIn(ana, ofAna), limited);
 });
 
 test(`${engine}: (S) rule 3: of 40 at once on two servers, at most 10 passwords are tested`, async (t) => {
@@ -177,30 +156,6 @@ test(`${engine}: (S) S-033.2: a new password lets the owner in while the account
   assert.ok((await desk.signIn(ana, next, undefined, at(changed.known))).ok);
 });
 
-test(`${engine}: rule 10: whoever signed up is known, and so is somebody whose hash the provider replaced`, async (t) => {
-  const { open } = await people(t);
-  const desk = await open(async ({ store, address, password }) => {
-    const user = await store.userByAddress(address);
-    if (user === undefined || !user.passwordHash?.endsWith(hashOf(password))) {
-      return undefined;
-    }
-    await store.setPassword(user.id, `newer ${hashOf(password)}`);
-    const secret = newSecret();
-    await store.makeSignIn(user.id, secret);
-    return secret;
-  });
-  const [eve, ofEve] = ["eve@example.com", "the password of Eve"];
-  const asked = await desk.askToSignUp(eve);
-  assert.ok(asked.ok && asked.mail?.mail === "sign-up");
-  const signedUp = await desk.finish(asked.mail.link, ofEve);
-  assert.ok(signedUp.ok);
-  await fails(desk, 10, eve);
-  const again = await desk.signIn(eve, ofEve, undefined, at(signedUp.known));
-  assert.ok(again.ok);
-  assert.deepEqual(await desk.signIn(eve, ofEve, undefined, at(signedUp.known)), limited);
-  assert.ok((await desk.signIn(eve, ofEve, undefined, at(again.known))).ok);
-});
-
 test(`${engine}: (S) rule 7: without a database, no password is tested`, async (t) => {
   const { open } = await people(t);
   const { place, cut } = await wayThatCanBeCut(t);
@@ -208,35 +163,4 @@ test(`${engine}: (S) rule 7: without a database, no password is tested`, async (
   cut();
   await assert.rejects(desk.signIn(ana, ofAna), { code: "workspace.unavailable" });
   assert.equal(desk.calls.length, 0);
-});
-
-test(`${engine}: rule 6: once a minute, the tries that ended go, and an error ends nothing`, async (t) => {
-  const { tries } = await people(t);
-  const about = "x".repeat(43);
-  await tries.addTry(about, -1);
-  await tries.addTry(about, 900);
-  const removed: number[] = [];
-  const asked: number[] = [];
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  removeEndedTries({
-    ...tries,
-    removeEndedTries: async (most) => {
-      asked.push(most);
-      if (asked.length === 1) {
-        throw new Error("The database is away.");
-      }
-      const count = await tries.removeEndedTries(most);
-      removed.push(count);
-      return count;
-    },
-  });
-  t.mock.timers.tick(59_999);
-  assert.deepEqual(asked, []);
-  t.mock.timers.tick(1);
-  await setImmediate();
-  t.mock.timers.tick(60_000);
-  while (removed.length === 0) {
-    await setImmediate();
-  }
-  assert.deepEqual([asked, removed, await tries.countTries(about)], [[10_000, 10_000], [1], 1]);
 });

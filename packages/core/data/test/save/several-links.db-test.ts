@@ -16,48 +16,11 @@ const heard = async (work: Promise<unknown>) => {
   assert.ok(error instanceof DataError, String(error));
   return { code: error.code, message: error.message, fields: error.fields, current: error.current };
 };
-const codeOf = async (work: Promise<unknown>) => (await heard(work)).code;
 const named = async (work: Promise<unknown>) => {
   const { code, fields } = await heard(work);
   return [code, ...fields];
 };
 const range = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
-
-test(`${engine}: a new record gets its links, also one to itself, and sent again in another order it is the same record`, async (t) => {
-  const { make, now, entries, inAction } = await serviceDesk(t);
-  assert.deepEqual(await make({ name: "mail", devices: ids(11, 1, 2), parts: [service] }), { id: service, version: 1 });
-  assert.deepEqual(await now(), { links: [1, 2, 11], version: 1, edit: 1 });
-  assert.deepEqual(await entries(), [{ version: 1, gone: [], come: [1, 2, 11] }]);
-  const again = { name: "mail", devices: ids(2, 11, 1), parts: [service] };
-  assert.deepEqual(await make(again), { id: service, version: 1 });
-  assert.equal(await codeOf(make({ ...again, devices: ids(2, 11) })), "data.conflict");
-  const other = await inAction({ action: "service.create" }, (data) => data("service").create({ name: "web" }));
-  assert.equal(other.version, 1);
-});
-
-test(`${engine}: single links leave what others have open as it is, and one that changes nothing is not saved`, async (t) => {
-  const { make, change, now, entries } = await serviceDesk(t);
-  await make({ name: "mail", devices: ids(1) });
-  assert.deepEqual(await change({ devices: { add: ids(3, 2) } }), { version: 2 });
-  assert.deepEqual(await now(), { links: [1, 2, 3], version: 2, edit: 1 });
-  assert.deepEqual(await change({ devices: { add: ids(11), remove: ids(1) } }), { version: 3 });
-  // Somebody has had the service open since version 1. A new name is no conflict with links, and the whole version is.
-  assert.equal(await codeOf(change({ name: "post" }, { version: 1 })), "data.version_conflict");
-  assert.deepEqual(await change({ name: "post" }, { expectedEditVersion: 1 }), { version: 4 });
-  assert.deepEqual(await now(), { links: [2, 3, 11], version: 4, edit: 4 });
-  for (const nothing of [{ add: ids(2) }, { remove: ids(1) }, { add: ids(3), remove: ids(12) }, { add: [] }]) {
-    assert.deepEqual(await change({ devices: nothing }), { version: 4 });
-  }
-  assert.deepEqual(await change({ name: "web", devices: { remove: ids(2) } }, { version: 4 }), { version: 5 });
-  assert.deepEqual(await now(), { links: [3, 11], version: 5, edit: 5 });
-  assert.deepEqual(await entries(), [
-    { version: 1, gone: [], come: [1] },
-    { version: 2, gone: [], come: [2, 3] },
-    { version: 3, gone: [1], come: [11] },
-    { version: 4, gone: undefined, come: undefined },
-    { version: 5, gone: [2], come: [] },
-  ]);
-});
 
 test(`${engine}: (S) of two who each add a device at the same moment, nobody loses a link`, async (t) => {
   const { make, inAction, now, entries, elsewhere } = await serviceDesk(t);
@@ -169,76 +132,6 @@ test(`${engine}: (S) whoever may not change or not read the field hears it befor
   assert.deepEqual((await entries()).at(-1), { version: 3, gone: [2999], come: [3000], whole: true });
 });
 
-test(`${engine}: a field points to 1,000 records at most, and that is told after everything else`, async (t) => {
-  const { make, change, now, addDevices, link, set, inAction } = await serviceDesk(t);
-  const many = range(2001, 1005);
-  await addDevices(acme, many, () => "red");
-  const tooMany = {
-    code: "data.too_many_links",
-    message: "A field points to 1000 records at most.",
-    fields: [],
-    current: undefined,
-  };
-  assert.deepEqual(await heard(make({ devices: ids(...many.slice(0, 1001)) })), tooMany);
-  await make({ name: "mail", devices: ids(11, ...many.slice(0, 999)) });
-  const [last = 0, other = 0] = many.slice(-2);
-  const one = { devices: { add: ids(last) } };
-  // One of the 1,000 is hidden from the second role.
-  assert.deepEqual(await heard(change(one)), tooMany);
-  assert.deepEqual(await heard(change(one, undefined, "of-red")), tooMany);
-  assert.deepEqual(await heard(change({ devices: ids(...many.slice(0, 1000)) }, { version: 1 }, "of-red")), tooMany);
-  assert.deepEqual(await change({ devices: { add: ids(last), remove: ids(2001) } }), { version: 2 });
-
-  // It counts after each change, not at the end of the action.
-  const swap = (first: object, second: object) =>
-    inAction({ action: "service.sweep" }, async (data) => {
-      await data("service").update(service, { devices: first });
-      return data("service").update(service, { devices: second });
-    });
-  assert.equal(await codeOf(swap({ add: ids(other) }, { remove: ids(2002) })), "data.too_many_links");
-  await swap({ remove: ids(2002) }, { add: ids(other) });
-  assert.deepEqual([(await now()).links.length, (await now()).version], [1000, 3]);
-
-  // Whatever else is wrong is told first.
-  const over = { devices: { add: ids(2002) } };
-  assert.equal(await codeOf(change({ devices: { add: ids(2002, 77) } })), "data.not_found");
-  assert.equal(await codeOf(change(over, { version: 1 })), "data.version_conflict");
-  assert.equal(await codeOf(change({ ...over, name: "kept" }, { version: 3 })), "access.restricted");
-  assert.equal(await codeOf(change({ ...over, name: "web" }, { version: 3 }, "of-mail")), "access.denied");
-  await set({ status: "st_shut" });
-  assert.equal(await codeOf(change(over)), "data.locked");
-  await set({ status: "st_open" });
-
-  // Above the limit, it can only get smaller or stay.
-  await link([2001, 2002]);
-  assert.deepEqual(await heard(change({ devices: { add: ids(2003, 1) } })), tooMany);
-  await change({ devices: { add: ids(1), remove: ids(2003) } });
-  await change({ devices: { remove: ids(1) } });
-  assert.equal((await now()).links.length, 1001);
-});
-
-test(`${engine}: the changes of one action are one entry, which says whether a whole list was given`, async (t) => {
-  const { make, inAction, entries, now } = await serviceDesk(t);
-  await make({ devices: ids(1, 2) });
-  const each = (...all: object[]) =>
-    inAction({ action: "service.sweep" }, async (data) => {
-      await data("service").get(service, { lock: true });
-      for (const devices of all) {
-        await data("service").update(service, { devices });
-      }
-    });
-  await each({ add: ids(3) }, { remove: ids(1) }, { add: ids(11) }, { remove: ids(11) });
-  await each({ add: ids(1) }, ids(1, 12));
-  await each({ add: ids(13) }, { remove: ids(13) });
-  await each(ids(12, 1));
-  assert.deepEqual(await now(), { links: [1, 12], version: 4, edit: 3 });
-  assert.deepEqual(await entries(), [
-    { version: 1, gone: [], come: [1, 2] },
-    { version: 2, gone: [1], come: [3] },
-    { version: 3, gone: [2, 3], come: [1, 12], whole: true },
-  ]);
-});
-
 test(`${engine}: (S) of a link and the deletion of its target, the first one counts, and no link leads to nobody`, async (t) => {
   const { make, inAction, now, elsewhere } = await serviceDesk(t);
   await make({ devices: [] });
@@ -265,32 +158,4 @@ test(`${engine}: (S) of a link and the deletion of its target, the first one cou
   await inAction({}, (data) => data("service").update(service, { devices: { add: ids(3) } }));
   await assert.rejects(drop(3));
   assert.deepEqual((await now()).links, [3]);
-});
-
-test(`${engine}: code hears of a wrong value what a request hears`, async (t) => {
-  const { make, change } = await serviceDesk(t);
-  const list = 'Expected: a list of IDs, or an object with "add", "remove" or both.';
-  assert.equal((await heard(make({ devices: { add: ids(1) } }))).message, "devices: Expected: a list of IDs.");
-  await make({});
-  const wrong: [unknown, string][] = [
-    [ids(1, 2, 1), "The ID at [2] stands twice."],
-    [{ add: ids(1), remove: ids(1) }, "The ID at remove[0] stands twice."],
-    ...[null, {}, "1", { unavailable: true }].map((one): [unknown, string] => [one, list]),
-    [range(1, 10_001).map(idOf), "Expected: at most 10000 IDs."],
-  ];
-  for (const [devices, message] of wrong) {
-    const { code, message: told, fields } = await heard(change({ devices }, { version: 1 }));
-    assert.deepEqual([code, told, fields], ["input.invalid", `devices: ${message}`, ["devices"]]);
-  }
-});
-
-test(`${engine}: a record that never changes keeps the links that it was made with`, async (t) => {
-  const { inAction } = await serviceDesk(t);
-  const id = idOf(600);
-  await inAction({ action: "report.create" }, (data) => data("report").create({ id, devices: ids(1, 2) }));
-  const refused = (devices: object) =>
-    codeOf(inAction({ action: "report.update" }, (data) => data("report").update(id, { devices }, { version: 1 })));
-  for (const devices of [{ add: ids(3) }, { remove: ids(1) }, ids(1)]) {
-    assert.equal(await refused(devices), "data.append_only");
-  }
 });

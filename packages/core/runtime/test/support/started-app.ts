@@ -27,7 +27,7 @@ export const variablesFor = (name: string, port: number) => ({
 
 /** Of a database that has the migrations of the app. All stand in one place, so the app can be in development. */
 export async function addressFor(t: TestContext, app: string) {
-  const { name, remove } = await makeTestDatabase({ ...setup, name: first });
+  const { name, remove, send: sendRaw } = await makeTestDatabase({ ...setup, name: first });
   atEnd(t, remove);
   const read = await readHistory(app);
   assert.ok(read.ok);
@@ -38,7 +38,7 @@ export async function addressFor(t: TestContext, app: string) {
     const directory = await openDirectory({ ...setup, name });
     return directory.list().finally(directory.close);
   };
-  return { variables: variablesFor(name, port), ...between, workspaces, name };
+  return { variables: variablesFor(name, port), ...between, workspaces, name, sendRaw };
 }
 
 /** The line of an app in development, without its port and the time that it took. */

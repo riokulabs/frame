@@ -258,7 +258,7 @@ jobs:
   );
 });
 
-test("the check runs for each pull request, for main and for the queue, each time on the commit itself", () => {
+test("the check runs for each pull request and for the queue, each time on the commit itself", () => {
   const ci = withoutComments(readFileSync(join(workflows, "ci.yml"), "utf8"));
   assert.equal(
     ci.slice(0, ci.indexOf("      - uses: actions/setup-node")),
@@ -267,8 +267,6 @@ test("the check runs for each pull request, for main and for the queue, each tim
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  push:
-    branches: [main]
   merge_group:
     types: [checks_requested]
 
@@ -322,6 +320,8 @@ test("the check is green only when every part of it passed", () => {
         run: node --run build
       - name: Run the tests that need a database
         env:
+          COMPARED_WITH: \${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: \${{ github.event_name == 'pull_request' }}
           DATABASE_PART: \${{ matrix.part }}/7
         run: node --run test:db
 

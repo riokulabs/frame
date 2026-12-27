@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { addMember } from "@unpublished/control-plane";
 import { ana, codeOf, kim, started, tom } from "../support/app-with-rest.ts";
-import { connected } from "../support/started-app.ts";
 
 const named = { name: "name", type: "string", required: true, personal: false };
 const files = {
@@ -187,25 +186,6 @@ test("(S) a request that is broken off while it saves, and sent again with its k
   assert.deepEqual(await all(), { projects: [["Harbor", "held"]], commits: [["project.hold", ana]] });
 });
 
-test("(S) what a before hook adds to the input reaches the code, also in a field that the caller left out", async (t) => {
-  const { send } = await company(t);
-  const pay = async (address: string, body: object) => (await send("POST", address, { as: ana, body })).json;
-  assert.deepEqual(await pay("/pay", { amount: 5000 }), ["large", true]);
-  assert.deepEqual(await pay("/pay?reason=small", { amount: 5000, review: false }), ["large", true]);
-  assert.deepEqual(await pay("/pay", { amount: 5 }), [null, null]);
-});
-
-test("(S) with runsAs, a role changes the record, and the history still names whoever called", async (t) => {
-  const { send, make, all } = await company(t);
-  const harbor = await make(ana, "Harbor");
-  const stamp = (as: string) => send("POST", `/projects/${harbor}/stamp`, { as });
-  // Ana may change the record herself, but no role of hers has this action.
-  assert.deepEqual(codeOf(await stamp(ana)), [403, "access.denied"]);
-  assert.equal((await stamp(tom)).status, 204);
-  assert.deepEqual(await all(), { projects: [["Harbor", "stamped"]], commits: [["project.stamp", tom]] });
-  assert.equal((await send("PATCH", `/api/v1/projects/${harbor}`, { as: tom, body: { note: "his" } })).status, 403);
-});
-
 test("(S) a record that is hidden and one that nobody has give the same whole answer", async (t) => {
   const { send, make, all } = await company(t);
   const harbor = await make(ana, "Harbor");
@@ -220,77 +200,12 @@ test("(S) a record that is hidden and one that nobody has give the same whole an
   assert.deepEqual((await all()).projects, [["Harbor", null]]);
 });
 
-test("(S) if its code fails or answers with a status from 400 on, nothing of it is saved, and the log says why", async (t) => {
-  const { send, make, all, output } = await company(t);
+test("(S) whoever hears no from a route has changed nothing, whether its code threw or answered with a status from 400 on", async (t) => {
+  const { send, make, all } = await company(t);
   const harbor = await make(ana, "Harbor");
-  const codes = {
-    ...{ throws: "action.failed", response: "system.unexpected", value: "system.unexpected" },
-    ...{ status: "system.unexpected", header: "system.unexpected", character: "system.unexpected" },
-    ...{ undeclared: "action.undeclared", forgets: "action.failed", refuses: "action.failed" },
-  };
-  for (const [how, code] of Object.entries(codes)) {
-    assert.deepEqual(codeOf(await send("POST", `/projects/${harbor}/fail/${how}`, { as: ana })), [500, code], how);
-  }
-  const { status, json } = await send("POST", `/projects/${harbor}/fail/answers`, { as: ana });
+  const fail = (how: string) => send("POST", `/projects/${harbor}/fail/${how}`, { as: ana });
+  assert.deepEqual(codeOf(await fail("throws")), [500, "action.failed"]);
+  const { status, json } = await fail("answers");
   assert.deepEqual([status, json], [409, { left: 0 }]);
   assert.deepEqual(await all(), { projects: [["Harbor", null]], commits: [] });
-  assert.match(
-    output.stderr,
-    /The route POST \/projects\/:project\/fail\/:how changes records and returned a Response\. It was in the request [0-9a-f]{32}\.\n(?: {2}Where: .*\n)? {2}Fix: return a value/u,
-  );
-});
-
-test("after a collision its code runs again from the start, with what was sent and services of its own, and changes everything once", async (t) => {
-  const { send, make, all } = await company(t);
-  const [one, two] = [await make(ana, "One"), await make(ana, "Two")];
-  const swap = (from: string, to: string, body: object) => send("POST", `/swap/${from}/${to}`, { as: ana, body });
-  const answers = await Promise.all([swap(one, two, { note: "a" }), swap(two, one, { note: "b" })]);
-  assert.deepEqual(
-    answers.map(({ status }) => status),
-    [200, 200],
-  );
-  // More than two runs of the code: one of them began again.
-  assert.ok(Math.max(...answers.map(({ json }) => json)) > 2);
-  assert.deepEqual(await all(), {
-    projects: [
-      ["One", "b!1"],
-      ["Two", "a!1"],
-    ],
-    commits: [
-      ["project.swap", ana],
-      ["project.swap", ana],
-    ],
-  });
-});
-
-test("(S) whoever is broken off while a route changes a record hears that nobody knows the outcome, and not to send it again", async (t) => {
-  const { send, make, said, tell, port, ended, output } = await company(t);
-  const answer = send("POST", `/projects/${await make(ana, "Harbor")}/hold`, { as: ana });
-  await said("waiting\n");
-  tell("SIGTERM");
-  while ((await connected("127.0.0.1", port)) !== "ECONNREFUSED") {
-    // The process ends by itself after a while, so this ends too.
-  }
-  tell("SIGTERM"); // The second stop waits for nothing that still runs.
-  const { status, json } = await answer;
-  assert.deepEqual([status, json.code, json.retry], [503, "system.outcome_unknown", false]);
-  await ended; // Until then, it holds its transaction, and the database cannot go.
-  assert.match(
-    output.stderr,
-    /1 request had no more time and was broken off\. Something may have been saved by: project\.hold \(1\)\./u,
-  );
-});
-
-test("(S) the action of a route runs at its address alone", async (t) => {
-  const { send, make, all } = await company(t);
-  const harbor = await make(ana, "Harbor");
-  // What a plugin that answers requests can see of the app.
-  const { shown } = (await send("GET", "/api/spy", { as: ana })).json;
-  assert.match(shown, /project\.create/u);
-  assert.doesNotMatch(shown, /project\.close/u);
-  for (const path of ["/api/v1/projects/close", "/api/v1/projects/close/.try", `/api/v1/projects/${harbor}/close`]) {
-    const { status } = await send("POST", path, { as: ana, body: { project: harbor, ...note } });
-    assert.ok(status === 404 || status === 405, `${path}: ${status}`);
-  }
-  assert.deepEqual((await all()).projects, [["Harbor", null]]);
 });

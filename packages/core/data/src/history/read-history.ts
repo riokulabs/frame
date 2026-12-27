@@ -1,5 +1,6 @@
 // Reads the entries of one record (RFC 25 rules 29 and 51 to 54, RFC 63 part 1).
 import { type Session, stored } from "@unpublished/database";
+import { bytesInJson } from "../text-size.ts";
 import type { StoredEntry, StoredValues, Visible } from "./shown-entry.ts";
 
 const day = 24 * 60 * 60 * 1000;
@@ -80,26 +81,107 @@ async function entriesOf({ build, rows, workspaceId }: Session, asked: Asked, mo
   }));
 }
 
-/** By the version of each entry. One whose values are too old, or gone, is missing. */
+/** What one page may have of old and new texts, and what is read of all values at a time, in bytes. */
+const mostBytes = 16_000_000;
+
+export interface KeptValues {
+  /** The entries that fit into one page with their texts, and at least the first one. */
+  readonly page: readonly Visible[];
+  /** By the version of each entry. One whose values are too old, or gone, is missing. */
+  readonly values: ReadonlyMap<number, StoredValues>;
+}
+
+/**
+ * The values of these entries, as far as their texts fit into one page. `isText` says which keys count: only those that the
+ * reader sees, so the end of a page tells nothing of a hidden one. `given` are values that are there already.
+ */
 export async function keptValues(
-  { build, rows, workspaceId }: Session,
+  session: Session,
   asked: Asked,
   page: readonly Visible[],
-): Promise<ReadonlyMap<number, StoredValues>> {
-  const times = new Map(page.flatMap(({ entry, keys }) => (keys.length > 0 ? [[entry.version, entry.at]] : [])));
+  isText: (key: string) => boolean,
+  given: (one: Visible) => StoredValues | undefined,
+): Promise<KeptValues> {
+  const sizes = await sizesOf(session, asked, page);
+  const values = new Map<number, StoredValues>();
+  let bytes = 0;
+  for (let from = 0; from < page.length; ) {
+    const part = partFrom(page, from, sizes);
+    const found = await valuesOf(
+      session,
+      asked,
+      part.filter(({ entry }) => sizes.has(entry.version)),
+    );
+    for (const [index, one] of part.entries()) {
+      const stored = given(one) ?? found.get(one.entry.version);
+      const seen = stored && Object.fromEntries(one.keys.flatMap((key) => (stored[key] ? [[key, stored[key]]] : [])));
+      bytes += seen === undefined ? 0 : textBytesIn(seen, isText);
+      if (bytes > mostBytes && from + index > 0) {
+        return { page: page.slice(0, from + index), values };
+      }
+      if (seen !== undefined) {
+        values.set(one.entry.version, seen);
+      }
+    }
+    from += part.length;
+  }
+  return { page, values };
+}
+
+/** As many entries as fit with all that is stored of them, and one at least. */
+function partFrom(page: readonly Visible[], from: number, sizes: ReadonlyMap<number, number>): readonly Visible[] {
+  let bytes = 0;
+  const end = page.findIndex(({ entry }, index) => {
+    bytes += index < from ? 0 : (sizes.get(entry.version) ?? 0);
+    return index > from && bytes > mostBytes;
+  });
+  return page.slice(from, end === -1 ? undefined : end);
+}
+
+const textBytesIn = (values: StoredValues, isText: (key: string) => boolean): number =>
+  Object.entries(values)
+    .filter(([key]) => isText(key))
+    .flatMap(([, [old, now]]) => [old, now])
+    .reduce((sum, kept) => sum + ("value" in kept && typeof kept.value === "string" ? bytesInJson(kept.value) : 0), 0);
+
+/** How many bytes the values of each entry have in the database, by its version. */
+async function sizesOf(session: Session, asked: Asked, page: readonly Visible[]): Promise<ReadonlyMap<number, number>> {
+  const times = timesOf(page);
   if (times.size === 0) {
     return new Map();
   }
-  const query = build
+  const query = storedFor(session, asked, times).select(["version", "at", session.jsonSize("values").as("size")]);
+  const found = await session.rows(query, { version: "integer", at: "datetime", size: "integer" });
+  return new Map(ownOf(times, found).map(({ version, size }) => [Number(version), Number(size)]));
+}
+
+async function valuesOf(session: Session, asked: Asked, page: readonly Visible[]) {
+  const times = timesOf(page);
+  if (times.size === 0) {
+    return new Map<number, StoredValues>();
+  }
+  const query = storedFor(session, asked, times).select(["version", "at", "values"]);
+  const found = await session.rows(query, { version: "integer", at: "datetime", values: "json" });
+  return new Map(
+    ownOf(times, found).map(({ version, values }) => [Number(version), values as unknown as StoredValues]),
+  );
+}
+
+/** The time of each entry of which the reader sees something, by its version. */
+const timesOf = (page: readonly Visible[]): ReadonlyMap<number, string> =>
+  new Map(page.flatMap(({ entry, keys }) => (keys.length > 0 ? [[entry.version, entry.at]] : [])));
+
+const storedFor = ({ build, workspaceId }: Session, asked: Asked, times: ReadonlyMap<number, string>) =>
+  build
     .selectFrom("sys_change_values")
-    .select(["version", "at", "values"])
     .where("workspace_id", "=", workspaceId)
     .where("record", "=", asked.id)
     .where("version", "in", [...times.keys()])
     .where("at", ">=", ago(asked, valuesMs))
     .where("at", "<", ago(asked, -day));
-  const found = await rows(query, { version: "integer", at: "datetime", values: "json" });
-  // They stand there without their collection. Those of one entry have its time.
-  const own = found.filter(({ version, at }) => times.get(Number(version)) === String(at));
-  return new Map(own.map(({ version, values }) => [Number(version), values as unknown as StoredValues]));
-}
+
+/** They stand there without their collection. Those of one entry have its time. */
+const ownOf = <Row extends { readonly version: unknown; readonly at: unknown }>(
+  times: ReadonlyMap<number, string>,
+  found: readonly Row[],
+) => found.filter(({ version, at }) => times.get(Number(version)) === String(at));

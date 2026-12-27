@@ -11,7 +11,7 @@ import { modelOf } from "../fixtures/helpdesk-model.ts";
 import { emptyDatabase } from "./empty-database.ts";
 import { acme, idOf } from "./tables.ts";
 
-export interface JobRow {
+interface JobRow {
   readonly workspace?: string;
   readonly state?: string;
   /** In how many seconds, or how many ago when it is below zero. */

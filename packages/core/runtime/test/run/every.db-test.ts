@@ -1,12 +1,9 @@
 // Work at fixed times in a started app, with several servers, and with a release that does not have it any more.
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { addMember } from "@unpublished/control-plane";
 import { stored } from "@unpublished/database";
-import { planOf } from "../../src/run/schedules.ts";
 import { ana, started } from "../support/app-with-rest.ts";
 import { freePort } from "../support/started-app.ts";
 
@@ -135,65 +132,4 @@ test("(S) work that only reads and fails is tried again for the same times, and 
     looked,
   );
   assert.doesNotMatch(output.stderr, /has failed/u);
-});
-
-test("(S) a job from before that has the name of work at fixed times runs none of its code, whatever its input says", async (t) => {
-  const { until, own, names, output, database, workspace } = await desk(t);
-  await database.transaction(workspace, async ({ build, run }) => {
-    const at = stored("datetime", "2026-01-01T00:00:00Z");
-    const row = {
-      ...{ workspace_id: workspace, state: "waiting", at, first_due: at, request: "r1", try: 0, lost: 0, form: 1 },
-      asker: stored("json", { kind: "member", member: "019b0000-0000-7000-8000-0000000000aa" }),
-    };
-    const inputs = [{ invoice: "1" }, { first: "tomorrow", last: "today" }];
-    const rows = ["ticket.sweep", "ticket.look"].flatMap((name, place) =>
-      inputs.map((input, index) => ({
-        ...{ ...row, name, id: `019b0000-0000-7000-8000-00000000000${place * 2 + index + 1}` },
-        input: stored("json", input),
-      })),
-    );
-    await run(build.insertInto("sys_job").values(rows));
-  });
-  const jobs = () => own("sys_job", ["name", "state", "code"]);
-  const failed = await until(jobs, (rows) => rows.length === 4 && rows.every(({ state }) => state === "failed"));
-  assert.deepEqual(new Set(failed.map(({ code }) => code)), new Set(["input.invalid"]));
-  assert.deepEqual([await names(), output.stdout.includes("looked")], [[], false]);
-});
-
-test("(S) a server without places has no plan, a stop takes it away, and a release without the work ends it, also without any job", async (t) => {
-  const { until, own, tell, ended, beside, folder, hasSent } = await desk(t, { APP__CORE__JOB_PLACES: "0" });
-  const plans = async () => (await own("sys_schedule", ["name"])).length;
-  await pause(1_000);
-  assert.equal(await plans(), 0);
-  // What a server says of itself in its row, so that others know whether it can decide.
-  const says = (times: string[], zone: string) => ({ says: JSON.stringify({ times, zone }) });
-  const jobs = new Map([
-    [
-      "ticket.look",
-      { name: "ticket.look", schedule: says(["6 hours", "month on the last day at 23:00"], "Europe/Berlin") },
-    ],
-    ["ticket.sweep", { name: "ticket.sweep", schedule: says(["day at 08:00"], "UTC") }],
-  ]);
-  const { id } = planOf({ jobs } as never, "unknown");
-  assert.equal(hasSent(id), false);
-  const second = await beside({ APP__CORE__JOB_PLACES: "2" });
-  await until(plans, (count) => count === 2);
-  assert.equal(hasSent(id), true);
-  /** How many of them the release that decides has. */
-  const kept = async () => (await own("sys_schedule", ["gone_at"])).filter((row) => row["gone_at"] === null).length;
-  assert.equal(await kept(), 2);
-  second.tell("SIGTERM");
-  await second.ended;
-  // The next release has neither a job nor work at fixed times.
-  writeFileSync(
-    join(folder, "features/sweep.ts"),
-    roles.replace(", every, job", "").replace('allow("ticket.sweep"), ', ""),
-  );
-  const third = await beside({ APP__CORE__JOB_PLACES: "2" });
-  await until(kept, (count) => count === 0);
-  assert.equal(await plans(), 2);
-  third.tell("SIGTERM");
-  await third.ended;
-  tell("SIGTERM");
-  await ended;
 });

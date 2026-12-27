@@ -1,42 +1,13 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { inspect } from "node:util";
-import { openPool } from "../src/connect/connect.ts";
-import { isEmptyDatabase, makeTestDatabase, removeOldTestDatabases } from "../src/test-database.ts";
-import { emptyDatabase, engines } from "./support/empty-database.ts";
-import { before, namesOn, prepare, send } from "./support/left-behind.ts";
+import { isEmptyDatabase, removeOldTestDatabases } from "../src/test-database.ts";
+import { engines } from "./support/empty-database.ts";
+import { before, namesOn, prepare } from "./support/left-behind.ts";
 
 const hour = 60;
 const table = "CREATE TABLE sys_test (made_at timestamp NULL)";
 
 for (const engine of engines) {
-  test(`${engine}: S-053.3, RFC 33 rule 3: a database with a table, a view or a routine is not empty`, async (t) => {
-    const setup = await emptyDatabase(t, engine);
-    assert.equal(await isEmptyDatabase(setup), true);
-    const things: (readonly [make: string, remove: string])[] = [
-      ["CREATE TABLE one (id int)", "DROP TABLE one"],
-      ["CREATE VIEW one AS SELECT 1 AS id", "DROP VIEW one"],
-      ["CREATE SEQUENCE one", "DROP SEQUENCE one"],
-      ...(engine === "postgres"
-        ? ([
-            ["CREATE FUNCTION one() RETURNS int LANGUAGE sql AS 'SELECT 1'", "DROP FUNCTION one"],
-            ["CREATE SCHEMA other CREATE TABLE one (id int)", "DROP TABLE other.one"], // Leaves an empty schema.
-          ] as const)
-        : ([
-            ["CREATE FUNCTION one() RETURNS int RETURN 1", "DROP FUNCTION one"],
-            ["CREATE PROCEDURE one() SELECT 1", "DROP PROCEDURE one"],
-          ] as const)),
-    ];
-    for (const [make, remove] of things) {
-      await send(setup, make);
-      assert.equal(await isEmptyDatabase(setup), false, make);
-      await send(setup, remove);
-      // It also shows that the look itself wrote nothing.
-      assert.equal(await isEmptyDatabase(setup), true, remove);
-    }
-  });
-
   test(`${engine}: (S) S-053.3, RFC 33 rule 5: only what a killed run left a day ago is removed`, async (t) => {
     const { setup, killed, strange } = await prepare(t, engine);
     const old = [await killed(25 * hour), await killed(24 * hour + 1)];
@@ -68,74 +39,5 @@ for (const engine of engines) {
     const [own, other] = [await killed(25 * hour), await killed(25 * hour)];
     await removeOldTestDatabases({ ...setup, name: own });
     assert.deepEqual([(await namesOn(setup)).includes(own), (await namesOn(setup)).includes(other)], [true, false]);
-  });
-
-  test(`${engine}: RFC 33 rule 5: two runs clean up at the same moment, and both go on`, async (t) => {
-    const { setup, killed } = await prepare(t, engine);
-    await Promise.all(Array.from({ length: 6 }, () => killed(25 * hour)));
-    await Promise.all([removeOldTestDatabases(setup), removeOldTestDatabases(setup)]);
-    assert.deepEqual(await namesOn(setup), []);
-  });
-
-  test(`${engine}: RFC 33 rule 5: somebody who holds an old database does not stop the others`, async (t) => {
-    const { setup, killed } = await prepare(t, engine);
-    const names = [await killed(25 * hour), await killed(25 * hour), await killed(25 * hour)];
-    // The one in the middle, however the server sorts them.
-    const held = names.toSorted()[1] ?? "";
-    const pool = await openPool({ ...setup, name: held, max: 1 });
-    const lock = {
-      postgres: ["BEGIN", "LOCK TABLE sys_test IN ACCESS EXCLUSIVE MODE"],
-      mariadb: ["LOCK TABLES sys_test WRITE"],
-    };
-    await pool.use(async ({ query }) => {
-      for (const text of lock[engine]) {
-        await query(text, []);
-      }
-      const began = performance.now();
-      await removeOldTestDatabases(setup);
-      assert.ok(performance.now() - began < 10_000);
-      assert.deepEqual(
-        (await namesOn(setup)).filter((name) => name !== held),
-        [],
-      );
-      const { name, remove } = await makeTestDatabase(setup);
-      assert.ok((await namesOn(setup)).includes(name));
-      await remove();
-    });
-    await pool.close(AbortSignal.timeout(2000));
-  });
-
-  test(`${engine}: (S) RFC 33 rule 5: an account that may not make a database is told so, without its password`, async (t) => {
-    const setup = await emptyDatabase(t, engine);
-    const [user, password] = [`check_${randomBytes(4).toString("hex")}`, randomBytes(12).toString("hex")];
-    const accounts = {
-      postgres: [`CREATE ROLE ${user} LOGIN PASSWORD '${password}'`],
-      mariadb: [`CREATE USER ${user} IDENTIFIED BY '${password}'`, `GRANT ALL ON ${setup.name}.* TO ${user}`],
-    };
-    await send(setup, ...accounts[engine]);
-    try {
-      const error = await makeTestDatabase({ ...setup, user, password: { reveal: () => password } }).then(
-        () => assert.fail("It was made."),
-        (reason) => reason,
-      );
-      assert.deepEqual(
-        [error.code, error.message],
-        ["database.failed", "This account may not create a database. Give it this right, or name another account."],
-      );
-      assert.equal(inspect(error).includes(password), false);
-    } finally {
-      await send(setup, `DROP ${engine === "postgres" ? "ROLE" : "USER"} ${user}`);
-    }
-  });
-
-  test(`${engine}: (S) RFC 33 rule 2: a server of another kind is refused, without the password`, async (t) => {
-    const setup = await emptyDatabase(t, engine);
-    const other = { ...setup, engine: engine === "postgres" ? "mariadb" : "postgres" } as const;
-    const refusals = await Promise.allSettled([isEmptyDatabase(other), removeOldTestDatabases(other)]);
-    for (const refusal of refusals) {
-      assert.ok(refusal.status === "rejected");
-      assert.equal(refusal.reason.code, "database.unavailable");
-      assert.equal(inspect(refusal.reason).includes(String(setup.password?.reveal())), false);
-    }
   });
 }

@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, matchesGlob } from "node:path";
+import { testsToRun } from "../affected.ts";
 import { repositoryFiles } from "../files.ts";
 import { testOnDatabases } from "./databases.ts";
 import { filesOf } from "./parts.ts";
@@ -15,9 +16,17 @@ if (patterns.length === 0) {
 const isOnGitHub = process.env["GITHUB_ACTIONS"] === "true";
 const root = join(import.meta.dirname, "../../..");
 const all = repositoryFiles(root).filter((file) => patterns.some((pattern) => matchesGlob(file, pattern)));
-const files = filesOf(all, process.env["DATABASE_PART"]);
-if (files.length < all.length) {
-  console.log(`Part ${process.env["DATABASE_PART"]}: ${files.length} of ${all.length} files`);
+const needed = testsToRun(root, all);
+if (needed.length > 0 && needed.length < all.length) {
+  console.log(`This change can break ${needed.length} of ${all.length} files. The merge queue runs all of them.`);
+}
+const files = filesOf(needed, process.env["DATABASE_PART"]);
+if (files.length < needed.length) {
+  console.log(`Part ${process.env["DATABASE_PART"]}: ${files.length} of ${needed.length} files`);
+}
+if (files.length === 0 && all.length > 0) {
+  console.log("No test on a database can notice this change here.");
+  process.exit();
 }
 const folder = mkdtempSync(join(tmpdir(), "database-tests-"));
 try {

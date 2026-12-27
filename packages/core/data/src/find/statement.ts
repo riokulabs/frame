@@ -37,6 +37,11 @@ export interface Listed {
   readonly offset: number;
   /** The last record of the page before. */
   readonly after?: LastRecord;
+  /**
+   * "short": in the place of a text with more than `bytes`, its size. "long": only the texts with more. Absent: each text. One that
+   * whoever asks may not read never comes, and neither does its size.
+   */
+  readonly texts?: { readonly only: "short" | "long"; readonly bytes: number };
 }
 
 /** Of a list whose size somebody else decides, or whose records are only counted or added up. */
@@ -53,6 +58,8 @@ export interface Wanted {
   readonly needs: readonly (readonly string[])[];
   /** For a relation: the column that says whether each bearer may read the target. Absent: nobody can read it. */
   readonly target?: string;
+  /** For a text of which only the size may come: its column. */
+  readonly size?: string;
 }
 export type Values = Readonly<Record<string, Forms[keyof Forms] | null>>;
 
@@ -92,22 +99,16 @@ export interface Link {
   readonly ids: readonly string[];
   /** For each of the records. Absent: all. */
   readonly limit: number | undefined;
-  /** For all of them together. */
-  readonly most: number;
-  /** No list of the question is complete, so its limits see to it that no more than `most` come. */
-  readonly isLimited: boolean;
+  /** All lists together give no more rows. Absent: their own limits see to that. */
+  readonly rows?: number;
 }
 
 /**
  * For each of these records, one more than the limit, in the order of the question. `parent` says to which one a row
  * belongs. The rights and the condition stand in the inner query, so nothing that is hidden takes a place. Without
- * a limit, all come. If they are more than `most` together, some are missing, and still more than that come.
+ * a limit, all come.
  */
-export async function readSeveral(
-  session: Session,
-  listed: Unlimited,
-  { field, through, ids, limit, most, isLimited }: Link,
-) {
+export async function readSeveral(session: Session, listed: Unlimited, { field, through, ids, limit, rows }: Link) {
   const { table } = listed;
   // Two halves would be two statements, so all stand in one order.
   const { joined, halves } = orderOf({ ...listed, isFirst: false });
@@ -133,7 +134,7 @@ export async function readSeveral(
     const query = half.steps
       .map((step) => orderedBy(session, step))
       .reduce((sorted, { value, direction }) => sorted.orderBy(value, direction), own)
-      .limit(most + 1);
+      .$if(rows !== undefined, (list) => list.limit(rows ?? 0));
     return { wanted, rows: await rowsOf(session, listed, query, { ...shape, parent: "id" }) };
   }
   const numbered = own.select(({ fn }) =>
@@ -152,8 +153,7 @@ export async function readSeveral(
     .select(names)
     .where("place", "<=", limit + 1)
     .orderBy("place")
-    // The one more of each list stands behind all that count.
-    .$if(!isLimited, (list) => list.limit(most + ids.length + 1));
+    .$if(rows !== undefined, (list) => list.limit(rows ?? 0));
   return { wanted, rows: await rowsOf(session, listed, query, { ...shape, parent: "id" }) };
 }
 
@@ -170,6 +170,20 @@ async function rowsOf(
       ? new DataError("data.query_too_large", tooLargeWith(where?.condition))
       : error;
   }
+}
+
+/** The fields of the question that can hold a long text. */
+export const textsIn = (listed: Unlimited): readonly Part[] =>
+  fieldsOf(listed)
+    .filter(isText)
+    .map(({ part }) => part);
+const isText = ({ field }: { readonly field: Field | undefined }) => field?.type === "text";
+
+interface TextColumn {
+  readonly column: string;
+  readonly as: string;
+  /** Of each bearer, one has to fit the record. */
+  readonly grants: readonly (readonly Granted[])[];
 }
 
 /** What the statement gives, and what it means. */
@@ -196,22 +210,37 @@ function givenIn(listed: Unlimited) {
     return { target: flag };
   };
   const columns: string[] = [];
+  const texts: TextColumn[] = [];
   const wanted = fieldsOf(listed).map(({ name, part, field }): Wanted => {
     const needs = field === undefined ? [] : needsOf(rule, field, flagOf);
     const isHidden = needs.some((grants) => grants.length === 0);
     const own = isHidden ? [] : columnsOf(table, part);
     const names = own.map(({ name: column, form }) => {
-      const as = `value${columns.length}`;
-      columns.push(`t.${column} as ${as}`);
+      const as = `value${columns.length + texts.length}`;
+      if (field !== undefined && isText({ field }) && (listed.texts !== undefined || needs.length > 0)) {
+        texts.push({ column: `t.${column}`, as, grants: needsOf(rule, field, (grant) => grant) });
+      } else {
+        columns.push(`t.${column} as ${as}`);
+      }
       shape[as] = form;
       return as;
     });
+    const [text] = names;
+    const size = listed.texts?.only === "short" && text !== undefined && isText({ field }) ? `${text}size` : undefined;
+    if (size !== undefined) {
+      shape[size] = "integer";
+    }
     const target = isHidden ? {} : targetOf(field);
-    return { ...{ name, columns: names, needs }, ...(field === undefined ? {} : { field }), ...target };
+    return {
+      ...{ name, columns: names, needs },
+      ...(field === undefined ? {} : { field }),
+      ...target,
+      ...(size !== undefined && { size }),
+    };
   });
-  return { shape, flags, targets, columns, wanted };
+  return { shape, flags, targets, columns, texts, wanted };
 }
-type Given = Pick<ReturnType<typeof givenIn>, "columns" | "flags" | "targets"> & {
+type Given = Pick<ReturnType<typeof givenIn>, "columns" | "texts" | "flags" | "targets"> & {
   joined: readonly Joined[];
   half: Half;
 };
@@ -254,11 +283,39 @@ function shownIn(session: Session, { tables, table, rule, where, readable }: Unl
 }
 
 /** Which records come, with their columns, and in no order yet. */
-function selectionOf(session: Session, listed: Unlimited, { columns, flags, targets, joined, half }: Given) {
-  const { tables, table, rule, readable, ids } = listed;
+function selectionOf(session: Session, listed: Unlimited, { columns, texts, flags, targets, joined, half }: Given) {
+  const { tables, table, rule, readable, ids, texts: which } = listed;
   const at = { tables, collection: table.collection, name: "t" };
   let query = shownIn(session, listed)
     .select(["t.id", "t.version", ...columns])
+    // The text, and the size of one that is too long, each only for a record of which whoever asks may read it.
+    .select((build) => {
+      const mayRead = ({ grants }: TextColumn) =>
+        grants.map((some) => build.or(some.map(({ before }) => whereOf(at, before, rule.params))));
+      const textOf = (text: TextColumn, fits: ReturnType<typeof mayRead>) =>
+        build
+          .case()
+          .when(build.and([...mayRead(text), ...fits]))
+          .then(build.ref(text.column))
+          .end()
+          .as(text.as);
+      return texts.flatMap((text) => {
+        if (which === undefined) {
+          return [textOf(text, [])];
+        }
+        const size = build.fn<number>("octet_length", [text.column]);
+        const isLong = build(size, ">", which.bytes);
+        if (which.only === "long") {
+          return [textOf(text, [isLong])];
+        }
+        const sizeOfLong = build
+          .case()
+          .when(build.and([...mayRead(text), isLong]))
+          .then(size)
+          .end();
+        return [textOf(text, [build(size, "<=", which.bytes)]), sizeOfLong.as(`${text.as}size`)];
+      });
+    })
     .select(({ and }) => [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, rule.params)]).as(flag)))
     .select(({ and }) => targets.map(({ plain, flag }) => and([whereOf(at, plain, rule.params)]).as(flag)))
     .$if(ids !== undefined, (all) => all.where("t.id", "in", ids ?? []));
@@ -338,7 +395,7 @@ function targetIn({ tables, readable }: Pick<Listed, "tables" | "readable">, fie
 }
 
 /** Only grants that decide about it: where each one of a bearer covers the field, one of them fits every record that comes. */
-function needsOf({ sides }: Rule, field: Ref, flagOf: (grant: Granted) => string): string[][] {
+function needsOf<T>({ sides }: Rule, field: Ref, flagOf: (grant: Granted) => T): T[][] {
   return sides.flatMap(({ parts }) => {
     const covering = parts.filter(({ fields }) => fields.has(keyOf(field)));
     const isCertain = parts.length > 0 && covering.length === parts.length;

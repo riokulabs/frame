@@ -1,7 +1,7 @@
 // Reads a record from the trash as this release knows its collection: fields can have come and gone since it was deleted.
 import type { Json } from "@unpublished/contracts";
 import { fromOther, isFromPlugin, storedCollections, type Table } from "@unpublished/database";
-import { type Collection, columnNames, type Field, nameIn } from "@unpublished/schema";
+import { type Collection, columnNames, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { valueFrom } from "../find/find.ts";
 import { asSaved, type NextRecord, type StoredPast, tableIn } from "../save/save.ts";
@@ -130,6 +130,10 @@ export function completed({ collection, byKey }: KnownFields, { ofModel }: Pick<
   const filled = collection.fields.map((field): Filled => {
     const name = nameIn(collection, field);
     const before = ofModel.get(field);
+    if (pointsToSeveral(field)) {
+      // A field that is new since then begins without links, as in every other record.
+      return { name, field, value: before ?? [], isGiven: false };
+    }
     const isNeeded = "required" in field && field.required;
     if (before !== undefined && (before !== null || !isNeeded)) {
       return { name, field, value: before, isGiven: false }; // Empty stays empty, whatever the default is.

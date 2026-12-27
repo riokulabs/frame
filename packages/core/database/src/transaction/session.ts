@@ -2,7 +2,9 @@
 // 37, 38 and 40).
 import { checkValue } from "@unpublished/schema";
 import {
+  type AliasableExpression,
   type Compilable,
+  expressionBuilder,
   Kysely,
   MysqlAdapter,
   MysqlIntrospector,
@@ -14,7 +16,7 @@ import {
 } from "kysely";
 import type { Answer, Engine } from "../connect/connect.ts";
 import { type Claimed, claimWith } from "./claim.ts";
-import type { Check } from "./kept.ts";
+import { asKept, type Check, isKept } from "./kept.ts";
 import { lockStatement } from "./lock.ts";
 import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
@@ -30,6 +32,8 @@ export interface Session {
    * the index of a field only for a list that says it (RFC 17 rule 16).
    */
   emptyLowest(descending: boolean): (order: OrderByItemBuilder) => OrderByItemBuilder;
+  /** For a selection: how many bytes the JSON in this column takes as a text. PostgreSQL knows that only of a text. */
+  jsonSize(column: string): AliasableExpression<number>;
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
@@ -76,8 +80,8 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
   const { engine, check } = server;
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
-  const send = <A>({ sql, parameters }: ReturnType<Check>, take: (answer: Answer) => A) =>
-    work(async () => take(await query(sql, parameters)));
+  const send = <A>(statement: ReturnType<Check>, take: (answer: Answer) => A) =>
+    work(async () => take(await query(statement.sql, statement.parameters, undefined, isKept(statement))));
   const checked = (statement: Compilable<unknown>) => check(statement, workspaceId);
   const own = { workspaceId, build: builderFor(engine) };
   return {
@@ -86,6 +90,10 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
       const directed = descending ? order.desc() : order.asc();
       // MariaDB has no words for it, and always does it.
       return engine === "mariadb" ? directed : descending ? directed.nullsLast() : directed.nullsFirst();
+    },
+    jsonSize: (column) => {
+      const { fn, cast, ref } = expressionBuilder<Record<string, Record<string, unknown>>, string>();
+      return fn<number>("octet_length", [engine === "postgres" ? cast<string>(ref(column), "text") : ref(column)]);
     },
     rows: (statement, shape) => send(checked(statement), (answer) => rowsOf(answer, shape)),
     run: (statement) => send(checked(statement), ({ count }) => count),
@@ -101,10 +109,10 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
     },
     within: (allMs) => makeSession(server, workspaceId, sharing(query, allMs), work),
     now: () =>
-      send({ sql: clocks[engine], parameters: [] }, (answer) =>
+      send(asKept({ sql: clocks[engine], parameters: [] }), (answer) =>
         String(rowsOf(answer, { moment: "datetime" })[0]?.moment),
       ),
-    tokenKeys: () => send({ sql: tokenKeyStatements[engine], parameters: [] }, tokenKeysFrom),
+    tokenKeys: () => send(asKept({ sql: tokenKeyStatements[engine], parameters: [] }), tokenKeysFrom),
     whole: (table, ids, shape) =>
       ids.length === 0
         ? Promise.resolve([])

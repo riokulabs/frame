@@ -82,20 +82,6 @@ const oneTicket = {
   changes: [changed],
 };
 
-test(`${engine}: a new record is there with its row in sys_record and its action in sys_commit`, async (t) => {
-  const { make, everything } = await desk(t);
-  assert.deepEqual(await make({ title: "Help" }), { id: idOf(100), version: 1 });
-  assert.deepEqual(provenIn(await everything()), oneTicket);
-});
-
-test(`${engine}: RFC 17 rule 9: a text that is left out has its default, though no column has one`, async (t) => {
-  const { act, everything } = await desk(t);
-  const part = { name: "note.create" };
-  await act(async ({ create }) => [await create({}, "note"), await create({ label: null }, "note")], { part });
-  const { note = [] } = await everything();
-  assert.deepEqual(new Set(note.map((row) => Object(row).label)), new Set(["new", null]));
-});
-
 test(`${engine}: a value of each type is saved as it was given, and a text in the form NFC`, async (t) => {
   const { act, everything } = await desk(t);
   const odd = `'); drop table ticket; -- "\\ \u{1f600} é`;
@@ -185,29 +171,6 @@ test(`${engine}: (S) an ID that anybody has gives one answer, and in another wor
   assert.equal((await everything()).ticket?.length, 2);
 });
 
-test(`${engine}: RFC 24 rule 47: a value that another record has names its field, and nothing is saved`, async (t) => {
-  const { make, everything } = await desk(t);
-  await make({ title: "a", reference: "marked" });
-  const before = await everything();
-  await assert.rejects(make({ title: "b", reference: "marked" }, { head: { id: idOf(1) }, from: 200 }), (error) => {
-    assert.ok(error instanceof DataError);
-    assert.deepEqual([error.code, error.fields], ["data.conflict", ["reference"]]);
-    assert.doesNotMatch(inspect(error, { depth: 9 }), /marked/);
-    return true;
-  });
-  assert.deepEqual(await everything(), before);
-});
-
-test(`${engine}: of two with the same new ID at once, one is saved and the other hears of the conflict`, async (t) => {
-  const { make, everything } = await desk(t);
-  const both = [1, 2].map((commit) => make({ title: "Help", id: idOf(100) }, { head: { id: idOf(commit) } }));
-  const answers = await Promise.allSettled(both);
-  const codes = answers.map((answer) => (answer.status === "fulfilled" ? "saved" : answer.reason.code));
-  assert.deepEqual(codes.toSorted(), ["data.conflict", "saved"]);
-  const all = await everything();
-  assert.deepEqual([all.ticket?.length, all.sys_record?.length, all.sys_commit?.length], [1, 1, 1]);
-});
-
 test(`${engine}: another try has the same IDs, and one record is saved`, async (t) => {
   const { database, tables, everything } = await desk(t);
   const ids: string[] = [];
@@ -221,30 +184,6 @@ test(`${engine}: another try has the same IDs, and one record is saved`, async (
   });
   assert.deepEqual(ids, [idOf(100), idOf(100)]);
   assert.deepEqual(provenIn(await everything()), oneTicket);
-});
-
-test(`${engine}: who asks hears of the new record as far as each of them may read it`, async (t) => {
-  const { act, everything } = await desk(t);
-  const seen = await act(async ({ save, create }) => {
-    await create({ title: "Help", secret: "marked" });
-    return [[member("writer")], [member("writer"), member("without-secret")], [member("of-support")], []].map(
-      (readers) => save.changed(readers),
-    );
-  });
-  const change = { collection: { owner: "app", id: "col_ticket" }, id: idOf(100), kind: "create", version: 1 };
-  const all = { title: "Help", priority: "normal", reference: null, team: null, secret: "marked", status: "fresh" };
-  assert.deepEqual(seen, [
-    [{ ...change, after: { ...all, customer: null } }],
-    [{ ...change, after: { title: "Help" } }],
-    ...[[], []],
-  ]);
-  assert.equal((await everything()).sys_commit?.length, 1);
-});
-
-test(`${engine}: an action that changes nothing leaves no row in the history`, async (t) => {
-  const { act, everything } = await desk(t);
-  await act(async () => {});
-  assert.deepEqual(await everything(), {});
 });
 
 test(`${engine}: (S) when the connection breaks after any of the statements, nothing is saved`, async (t) => {

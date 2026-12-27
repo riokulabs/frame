@@ -112,6 +112,8 @@ const shapes = {
   OperatorNode: { operator: oneOf(...operators) },
   "OperatorNode of one side": { operator: oneOf("not", "exists", "not exists") },
   FunctionNode: { func: functions, arguments: nodes(...values) },
+  // RFC 27: how large a text is, before it is fetched. Only of a column that the statement could give as well.
+  "FunctionNode of a size": { func: oneOf("octet_length"), arguments: nodes("ReferenceNode of a column") },
   AggregateFunctionNode: { func: functions, aggregated: nodes(...values, "SelectionNode of all") },
   // RFC 27: over a part and an order, which name only columns and `case`.
   "AggregateFunctionNode of row_number": {
@@ -132,6 +134,13 @@ const nulls = oneOf("first", "last");
 const shapesOf: Readonly<Record<Engine, Readonly<Record<string, Shape>>>> = {
   postgres: {
     ...shapes,
+    // The server knows how large JSON is only once it is a text.
+    "FunctionNode of a size": {
+      ...shapes["FunctionNode of a size"],
+      arguments: nodes("ReferenceNode of a column", "CastNode of a column"),
+    },
+    "CastNode of a column": { expression: node("ReferenceNode of a column"), dataType: node("DataTypeNode") },
+    DataTypeNode: { dataType: oneOf("text") },
     OrderByItemNode: { ...shapes.OrderByItemNode, nulls },
     "OrderByItemNode of a part": { ...shapes["OrderByItemNode of a part"], nulls },
   },
@@ -145,7 +154,9 @@ const shapesOf: Readonly<Record<Engine, Readonly<Record<string, Shape>>>> = {
 /** Every kind of node that may stand in a statement, and every name of a part. */
 export const wordsOfNodes: readonly string[] = [
   ...new Set(
-    Object.entries(shapesOf.mariadb).flatMap(([name, shape]) => [name.replace(/ .*/, ""), ...Object.keys(shape)]),
+    [shapesOf.postgres, shapesOf.mariadb]
+      .flatMap(Object.entries<Shape>)
+      .flatMap(([name, shape]) => [name.replace(/ .*/, ""), ...Object.keys(shape)]),
   ),
   ...["kind", "nulls"],
 ];
@@ -170,10 +181,7 @@ function forbiddenIn(
   const entries = found as Readonly<Record<string, unknown>>;
   // A list with the name of a kind in it is no kind, though Kysely takes it for one.
   const given = typeof entries.kind === "string" ? allowed.get(entries.kind) : undefined;
-  const name =
-    given === "AggregateFunctionNode of a column"
-      ? `AggregateFunctionNode${entries.func === "row_number" ? " of row_number" : ""}`
-      : given;
+  const name = given === undefined ? undefined : shapeNameOf(given, entries.func);
   const shape = name === undefined ? undefined : shapesOf[engine][name];
   if (shape === undefined || !holdsTogether(entries)) {
     return place;
@@ -192,6 +200,14 @@ function forbiddenIn(
     }
   }
   return undefined;
+}
+
+/** Two functions have a shape of their own. */
+function shapeNameOf(given: string, func: unknown): string {
+  if (given === "AggregateFunctionNode of a column") {
+    return `AggregateFunctionNode${func === "row_number" ? " of row_number" : ""}`;
+  }
+  return given === "FunctionNode" && func === "octet_length" ? "FunctionNode of a size" : given;
 }
 
 function forbiddenContent(content: unknown, part: Part, at: string, engine: Engine): string | undefined {
@@ -219,6 +235,8 @@ function holdsTogether(entries: Readonly<Record<string, unknown>>): boolean {
     case "ValueNode":
       // An immediate value goes into the text of the statement (rule 66).
       return !entries.immediate || entries.value === null || typeof entries.value === "boolean";
+    case "CastNode":
+      return entries.expression !== undefined && entries.dataType !== undefined;
     case "DeleteQueryNode":
       return (entries.from as { froms?: { length?: unknown } } | undefined)?.froms?.length === 1;
     case "AggregateFunctionNode":

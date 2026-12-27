@@ -77,6 +77,7 @@ export const good = (build: Builder): Record<string, Statement> => {
       ])
       .groupBy(["team", "person"])
       .having((e) => e.fn.count("id"), ">", 1),
+    "how large a text is": tickets.select((e) => e.fn("octet_length", ["ticket.subject"]).as("size")),
     "the rows of a group, numbered": numbered(build),
     "a page": tickets.orderBy("n", "desc").orderBy("m", "asc").orderBy("id").limit(10).offset(20),
     "sets of rows": tickets

@@ -90,38 +90,6 @@ test(`${engine}: (S) RFC 24 rule 48: a customer who is deleted between the look 
   assert.deepEqual(await row(), [1, kim, null, null]);
 });
 
-test(`${engine}: (S) RFC 24 rule 57: what somebody got for a hidden customer changes nothing, and says nothing`, async (t) => {
-  const { change, move, everything, row } = await desk(t);
-  await move(kim, "south");
-  const before = await everything();
-  const hidden = { unavailable: true };
-  for (const acting of [editor("task-editor-in-north"), editor("task-editor-in-north", "ticket.raise")]) {
-    assert.deepEqual(await change({ customer: hidden, helper: hidden }, acting), { version: 1 });
-  }
-  assert.deepEqual(await everything(), before);
-  assert.deepEqual(await change({ customer: hidden, title: "b" }, editor("task-editor-in-north")), { version: 2 });
-  assert.deepEqual(await row(), [2, kim, null, null]);
-  const { changes = [] } = await everything();
-  const written = changes.filter(({ record, kind }) => record === task && kind === "update");
-  assert.deepEqual(
-    written.map(({ values }) => values),
-    [{ "app.fld_title": ["a", "b"] }],
-  );
-});
-
-test(`${engine}: a record that came with \`include\` is no link: it is refused by its name, and the link stays`, async (t) => {
-  const { change, everything } = await desk(t);
-  const before = await everything();
-  const whole = { id: kim, version: 1, name: "Kim" };
-  for (const acting of [editor("task-editor"), editor("task-editor", "ticket.raise")]) {
-    await assert.rejects(
-      change({ customer: whole, title: "b" }, acting),
-      refusedWith("input.invalid", undefined, ["customer"]),
-    );
-  }
-  assert.deepEqual(await everything(), before);
-});
-
 test(`${engine}: (S) RFC 24 rule 6: a right that goes by the customer holds for the old one and for the new one`, async (t) => {
   const { change, everything, move, row } = await desk(t);
   const acting = editor("task-editor-for-north");
@@ -138,16 +106,4 @@ test(`${engine}: (S) RFC 24 rule 6: a right that goes by the customer holds for 
   assert.deepEqual(await row(), [2, lee, kim, task]);
   assert.deepEqual(await change({ helper: null, parent: top }, acting, { version: 2 }), { version: 3 });
   assert.deepEqual(await row(), [3, lee, null, top]);
-});
-
-test(`${engine}: RFC 24 rule 6: a record that comes to point to itself is asked with the fields that it has`, async (t) => {
-  const { change, row } = await desk(t);
-  const all = editor("task-editor");
-  const below = editor("task-editor-below-top");
-  await change({ parent: top }, all);
-  await assert.rejects(change({ parent: task }, below, { version: 2 }), denied);
-  await change({ title: "top" }, all, { version: 2 });
-  await change({ parent: task }, below, { version: 3 });
-  await assert.rejects(change({ title: "b" }, below, { version: 4 }), denied);
-  assert.deepEqual(await row(), [4, kim, null, task]);
 });

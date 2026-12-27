@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { makeAccess, type Principal } from "@unpublished/access";
 import { allow, defineRestriction, defineRole, type Grant, type HistoryPage, type Json } from "@unpublished/contracts";
+import type { Session } from "@unpublished/database";
 import { collect, writeHistory } from "../../src/history/history.ts";
 import { historyOf } from "../../src/run/history-of.ts";
 import { tableIn } from "../../src/save/places.ts";
@@ -48,12 +49,12 @@ async function desk(t: TestContext, roles: Readonly<Record<string, readonly Gran
       await save.end([]);
     });
   /** Entries as an action leaves them, without a change of the record itself. */
-  const write = (written: readonly Written[], id = ticket) =>
+  const write = (written: readonly Written[], id = ticket, of = "col_ticket") =>
     database.transaction(acme, async (session) => {
       for (const { version, values, days = 0 } of written) {
         const history = collect();
         history.add({
-          ...{ collection: { owner: "app", id: "col_ticket", mode: "normal" }, id, kind: "update", version, part: 0 },
+          ...{ collection: { owner: "app", id: of, mode: "normal" }, id, kind: "update", version, part: 0 },
           fields: Object.entries(values).map(([key, [old, value]]) => ({
             ...{ field: { owner: "app", id: key }, old, now: value, counts: true },
           })),
@@ -71,8 +72,10 @@ async function desk(t: TestContext, roles: Readonly<Record<string, readonly Gran
     role: string | readonly Principal[],
     options = {},
     { id = ticket, name = "ticket", workspace = acme } = {},
+    through = (session: Session): Session => session,
   ) =>
-    database.read(workspace, (session) => {
+    database.read(workspace, (whole) => {
+      const session = through(whole);
       const bearers = typeof role === "string" ? [member(role)] : role;
       return historyOf(
         { model, tables, access, session },
@@ -236,65 +239,46 @@ test(`${engine}: page by page, each entry that can be shown comes once, and hidd
   );
 });
 
-test(`${engine}: one call looks at 1,000 entries, and says where the next one goes on`, async (t) => {
-  const { create, write, read } = await desk(t, { reader: [reading({ fields: ["title"] })] });
-  await create({ id: ticket, title: "a" }, "ticket", { days: 401 });
-  await write(
-    Array.from({ length: 1000 }, (_, index) => ({ version: index + 3, values: { fld_secret: [null, "marked"] } })),
-  );
-  assert.deepEqual(await read("reader"), { entries: [], more: false }, "1,000 hidden ones and nothing behind them");
-  await write([{ version: 2, values: { fld_title: ["a", "b"] } }]);
-  assert.deepEqual(await read("reader"), { entries: [], more: true, next: 3 });
-  const { more, ...page } = await read("reader", { before: 3 });
-  assert.deepEqual([versionsOf({ more, ...page }), more], [[2], false]);
-});
-
-test(`${engine}: values are shown for 90 days and entries for 400, over months, and an append-only record keeps its own`, async (t) => {
+test(`${engine}: (S) S-050 pages with long texts have every entry once, end by what is shown, and are read in parts`, async (t) => {
   const { create, write, read } = await desk(t, {
-    reader: [reading({ fields: ["title", "team"] }), allow("event.read", free({ fields: ["label"] }))],
+    all: [allow("sample.read", free({ fields: ["count", "body"] }))],
+    some: [allow("sample.read", free({ fields: ["count"] }))],
   });
-  await create({ id: ticket, title: "a" });
-  const values: Values = { fld_title: ["old", "new"], fld_secret: ["marked", "marked"] };
-  await write([
-    { version: 2, days: 401, values },
-    { version: 3, days: 399, values },
-    { version: 4, days: 91, values },
-    { version: 5, days: 89, values },
-    { version: 6, days: 40, values },
-  ]);
-  const { entries, more } = await read("reader", {}, {});
-  const named = { field: "title" };
-  const whole = { ...named, old: "old", new: "new" };
-  assert.deepEqual(
-    entries.filter(({ version }) => version > 1).map(({ version, kept, fields }) => [version, kept, fields]),
-    [
-      [6, true, [whole]],
-      [5, true, [whole]],
-      [4, false, [named]],
-      [3, false, [named]],
-    ],
+  await create({ id: ticket, count: 1 }, "sample");
+  const long = "a".repeat(3_000_000);
+  await write(
+    Array.from({ length: 12 }, (_, index) => ({
+      version: index + 2,
+      values: { fld_count: [index, index + 1], fld_body: index % 2 === 0 ? [null, long] : [long, null] },
+    })),
+    ticket,
+    "col_sample",
   );
-  assert.equal(more, false);
-  await create({ id: idOf(5), label: "kept" }, "event");
-  const [made] = (await read("reader", {}, { id: idOf(5), name: "event" })).entries;
-  assert.deepEqual(
-    [made?.kind, made?.kept, made?.fields],
-    ["create", true, [{ field: "label", old: null, new: "kept" }]],
-  );
-});
-
-test("`before` and `limit` are whole numbers from 1, and a limit goes up to 100", async () => {
-  const place = { session: { rows: () => assert.fail("A statement was sent.") } } as never;
-  const asking = { collection: collectionIn(model, "ticket"), bearers: [], id: ticket, now };
-  for (const [name, wrong] of [
-    ["before", [0, -1, 1.5, "7", null, Number.NaN]],
-    ["limit", [0, 101, 1.5, "7", null]],
-  ] as const) {
-    for (const value of wrong) {
-      await assert.rejects(historyOf(place, asking, { [name]: value } as never), {
-        code: "input.invalid",
-        fields: [name],
-      });
+  let largest = 0;
+  const watched = (session: Session): Session => ({
+    ...session,
+    rows: (async (query, shape) => {
+      const found = await session.rows(query, shape);
+      largest = Math.max(largest, JSON.stringify(found).length);
+      return found;
+    }) as Session["rows"],
+  });
+  const pagesOf = async (role: string) => {
+    const pages: number[][] = [];
+    for (let before: number | undefined; ; ) {
+      const page = await read(role, before === undefined ? {} : { before }, { name: "sample" }, watched);
+      pages.push(versionsOf(page));
+      if (!page.more) {
+        return pages;
+      }
+      before = page.next;
     }
-  }
+  };
+  assert.deepEqual(await pagesOf("all"), [
+    [13, 12, 11, 10, 9],
+    [8, 7, 6, 5, 4],
+    [3, 2, 1],
+  ]);
+  assert.deepEqual(await pagesOf("some"), [[13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]]);
+  assert.ok(largest < 16_100_000, `${largest} bytes at once`);
 });

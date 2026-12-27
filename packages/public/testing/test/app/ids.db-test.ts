@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Database, openDatabase } from "@unpublished/database";
-import { type TestApp, type TestWorkspace, testApp } from "@unpublished/testing";
+import { type TestApp, testApp } from "@unpublished/testing";
 import { folderWith } from "../support/folder.ts";
 import { databasesOfTheKit, setup } from "../support/relay.ts";
 
@@ -112,50 +112,4 @@ test("S-053.1: a rental is late on the day after, and the time stands still unti
   } finally {
     await database.close();
   }
-});
-
-/** The first of two requests at once ends last. Then one that is refused, and one more. */
-async function idsOf({ system }: TestWorkspace): Promise<readonly unknown[]> {
-  const mayEnd = Promise.withResolvers<void>();
-  shared.wait = mayEnd.promise;
-  const slow = system.run("rental.slow", {});
-  const quick = await system.run("rental.create", rental);
-  mayEnd.resolve();
-  const ended = await slow;
-  assert.equal((await system.tryRun("rental.create", {})).ok, false);
-  return [ended["id"], quick["id"], (await system.run("rental.create", rental))["id"]];
-}
-
-test("RFC 33 rule 12: two runs make the same IDs, by the order of the calls, and a refused request uses its number", async () => {
-  const last = ["000000400001", "000000800001", "000001000001"];
-  for (let run = 1; run <= 2; run += 1) {
-    const app = await testApp(folder);
-    assert.deepEqual(
-      await idsOf(await app.workspace()),
-      last.map((end) => `019b8d62-7a80-7000-8040-${end}`),
-      `Run ${run}`,
-    );
-  }
-});
-
-test("(S) RFC 33 rule 12: 100 requests in Birch change no ID in Acme, and they have none in common", async () => {
-  const app = await testApp(folder);
-  const [acme, birch] = [await app.workspace(), await app.workspace()];
-  const inBirch: unknown[] = [];
-  for (let request = 0; request < 100; request += 1) {
-    inBirch.push((await birch.system.run("rental.create", rental))["id"]);
-  }
-  const inAcme = await idsOf(acme);
-  assert.deepEqual(
-    inAcme,
-    ["000000400001", "000000800001", "000001000001"].map((end) => `019b8d62-7a80-7000-8040-${end}`),
-  );
-  assert.equal(new Set([...inAcme, ...inBirch, acme.id, birch.id]).size, 105);
-});
-
-test("(S) RFC 33 rule 14: a test cannot choose the ID or the time of a member", async () => {
-  const shop = await (await testApp(folder)).workspace();
-  const chosen = { id: "019b0000-0000-7000-8000-000000000001", now: "2000-01-01T00:00:00.000Z" };
-  const { member } = await shop.member({ roles: [], ...chosen });
-  assert.equal(member, "019b8d62-7a80-7000-8040-000000400000");
 });

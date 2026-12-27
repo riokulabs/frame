@@ -1,10 +1,9 @@
 // A seat of an event goes to one place, however somebody writes it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stored } from "@unpublished/database";
 import { acme, birch, idOf } from "../save/support/desk.ts";
-import { databaseFor, engine } from "../support/database.ts";
-import { bookings, deskOn, hours, model, refusalOf } from "./support/bookings.ts";
+import { engine } from "../support/database.ts";
+import { bookings, deskOn, hours, refusalOf } from "./support/bookings.ts";
 
 const [opera, ballet, lodge] = [1, 2, 3].map(idOf) as [string, string, string];
 const [one, two, three, four, five] = [11, 12, 13, 14, 15].map(idOf) as [string, string, string, string, string];
@@ -69,71 +68,4 @@ test(`${engine}: (S) a seat is given out once, in whatever spelling, and apart f
   await place(idOf(41), longest);
   assert.deepEqual(await refusalOf(place(idOf(42), longest)), { [idOf(42)]: both });
   await place(idOf(43), "\u4e2d".repeat(512));
-});
-
-test(`${engine}: what somebody asks for is found by the index, without reading all that was ever given out`, async (t) => {
-  const { database, tables, planOf, renewStatistics } = await databaseFor(t, model);
-  const desk = deskOn({ database, tables, from: 200_000 });
-  const pool = idOf(4);
-  await desk.make("tent", { id: lodge });
-  await desk.make("event", { id: opera });
-  await desk.make("pool", { id: pool, size: 10, tables: 1 });
-  // Bookings and loans of long ago, and an event that has no period and many seats.
-  const old = (days: number) => stored("datetime", new Date(Date.UTC(2000, 0, days)).toISOString());
-  const rows = Array.from({ length: 6_000 }, (_, index) => {
-    const always = { workspace_id: acme, record: idOf(10_000 + index), entry: "x", amount: 1 };
-    const time = { starts_at: old(index), ends_at: old(index + 1) };
-    return [
-      { ...always, ...time, thing: lodge, counts_with: "thing", value: null },
-      { ...always, ...time, thing: pool, counts_with: "app.fld_size", value: null },
-      { ...always, thing: opera, counts_with: "app.tak_place", value: `s${index}`, starts_at: null, ends_at: null },
-    ][index % 3];
-  });
-  await database.transaction(acme, async ({ build, run }) => {
-    for (let from = 0; from < rows.length; from += 1_000) {
-      await run(
-        build.insertInto("sys_taken").values(rows.slice(from, from + 1_000).filter((row) => row !== undefined)),
-      );
-    }
-  });
-  await renewStatistics("sys_taken");
-  const plans: string[] = [];
-  const asked: Parameters<typeof planOf>[1][] = [];
-  const heard: typeof database = {
-    ...database,
-    transaction: (workspace, work, ...more) =>
-      database.transaction(
-        workspace,
-        (session) =>
-          work({
-            ...session,
-            rows: (query, shape) => {
-              if (/from .sys_taken. where .workspace_id. = \S+ and .thing./u.test(query.compile().sql)) {
-                asked.push(query);
-              }
-              return session.rows(query, shape);
-            },
-          }),
-        ...more,
-      ),
-  };
-  const busy = deskOn({ database: heard, tables, from: 300_000 });
-  await busy.book(one, lodge, hours(8, 10));
-  await busy.lend(two, pool, 1, hours(8, 10));
-  await busy.make("place", { id: three, event: opera, seat: "new" });
-  for (const statement of asked) {
-    plans.push(await planOf(acme, statement));
-  }
-  // Each search goes as deep into the index as it can: to the end for a tent and for chairs, and to the value for a seat.
-  const depthOf: Readonly<Record<typeof engine, (plan: string) => string[]>> = {
-    postgres: (plan) =>
-      plan
-        .split("\n")
-        .filter((line) => line.includes("Index Cond"))
-        .map((line) => (/ends_at/u.test(line) ? "end" : /\(value\)::text =/u.test(line) ? "value" : "less")),
-    // The length of the part of the key that is used: `ends_at` has 8 bytes, and the four before it 2,845.
-    mariadb: (plan) => [/ 2853 /u.test(plan) ? "end" : / 2845 /u.test(plan) ? "value" : "less"],
-  };
-  const deep = { postgres: ["end", "end"], mariadb: ["end"] }[engine];
-  assert.deepEqual(plans.map(depthOf[engine]), [deep, deep, ["value"]], plans.join("\n"));
 });

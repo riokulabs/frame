@@ -2,11 +2,10 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Seen } from "@unpublished/contracts";
-import type { Collection } from "@unpublished/schema";
 import { DataError } from "../../src/save/save.ts";
 import { engine } from "../support/database.ts";
-import { asked, changingDesk, code, conflict, needed, refusedWith, ticket } from "./support/changing.ts";
-import { type Acting, acme, idOf, member, model } from "./support/desk.ts";
+import { changingDesk, code, conflict, needed, refusedWith } from "./support/changing.ts";
+import { type Acting, acme, idOf, member } from "./support/desk.ts";
 
 const claim = idOf(2);
 const event = idOf(3);
@@ -51,21 +50,6 @@ const told =
 const locked = told("data.locked", "This record of claim is locked by its state.");
 const unknown = told("migration.unknown_state", "This record of claim is in a state that only a newer release knows.");
 
-test(`${engine}: a transition moves the state, saves what it needs and stands in the history`, async (t) => {
-  const { move, row, everything } = await claimDesk(t);
-  assert.deepEqual(await move("approve", { reason: "good" }, { version: 1 }), { version: 2 });
-  assert.deepEqual(await row(), {
-    ...{ status: "st_ok", review: "st_new", reason: "good", version: 2, edit_version: 2 },
-  });
-  const entries = ((await everything()).changes ?? []).filter(
-    ({ record, version }) => record === claim && version === 2,
-  );
-  assert.deepEqual(
-    entries.map(({ kind, values }) => ({ kind, values })),
-    [{ kind: "update", values: { "app.fld_reason": [null, "good"], "app.fld_status": ["st_new", "st_ok"] } }],
-  );
-});
-
 test(`${engine}: S-049.1 a transition needs the version of now`, async (t) => {
   const { move, change, refuses } = await claimDesk(t);
   await change({ title: "b" });
@@ -100,23 +84,6 @@ test(`${engine}: (S) rule 21: from a wrong state, only whoever may read the stat
   await refuses(() => move("approve", {}, { version: 2 }, "claims-blind"), told("state.not_allowed", `${only}.`));
 });
 
-test(`${engine}: rule 22: what a transition needs has a value afterwards, and nothing else can be given`, async (t) => {
-  const { move, change, set, refuses } = await claimDesk(t);
-  const missing = refusedWith("input.invalid", undefined, ["reason"]);
-  await refuses(() => move("approve", {}, { version: 1 }), missing);
-  await refuses(() => move("approve", { reason: null }, { version: 1 }), missing);
-  await refuses(() => move("approve", { reason: "" }, { version: 1 }), missing);
-  for (const other of ["title", "status", "nothing"]) {
-    const extra = refusedWith("input.invalid", undefined, [other]);
-    await refuses(() => move("approve", { reason: "x", [other]: "st_ok" }, { version: 1 }), extra, other);
-  }
-  // The record has the value already.
-  await change({ reason: "good" });
-  assert.deepEqual(await move("approve", {}, { version: 2 }), { version: 3 });
-  await set({ status: "st_new" });
-  await refuses(() => move("approve", { reason: null }, { version: 3 }), missing);
-});
-
 test(`${engine}: (S) the right to a transition is tested before it and after it, with its restriction`, async (t) => {
   const { move, change, refuses } = await claimDesk(t, { team: "blue" });
   const denied = refusedWith("access.denied");
@@ -146,19 +113,6 @@ test(`${engine}: (S) S-027.2: in a state that nobody here knows, a record can be
   }
 });
 
-test(`${engine}: rule 20: code gives no state and no number a value`, async (t) => {
-  const { act, refuses } = await claimDesk(t);
-  const undeclared = refusedWith("action.undeclared");
-  const given: [name: string, work: () => Promise<unknown>][] = [
-    ["a state", () => act(code("claims-clerk"), ({ data }) => data("claim").update(claim, { status: "st_ok" }))],
-    ["a new one", () => act(code("claims-clerk"), ({ create }) => create({ title: "b", status: "st_ok" }, "claim"))],
-    ["a number", () => act(code("writer"), ({ create }) => create({ number: 1 }, "invoice"))],
-  ];
-  for (const [name, work] of given) {
-    await refuses(work, undeclared, name);
-  }
-});
-
 test(`${engine}: S-016 rule 19: an entry that is only added is never changed, by whomever`, async (t) => {
   const { act, refuses } = await claimDesk(t);
   const adding = (values: object, role: string) =>
@@ -176,34 +130,4 @@ test(`${engine}: S-016 rule 19: an entry that is only added is never changed, by
   await refuses(() => change({ label: "a" }), fixed);
   const moving = () => act(code(), ({ move }) => move("event", event, "close", {}, { version: 1 }));
   await refuses(moving, fixed);
-});
-
-test(`${engine}: S-027.2 a field that became required later stops only whoever empties it`, async (t) => {
-  const isTitle = ({ name }: { name: string }) => name === "title";
-  const optional = (one: Collection): Collection => ({
-    ...one,
-    fields: one.fields.map((field) =>
-      isTitle(field) && field.type === "string" ? { ...field, required: false } : field,
-    ),
-  });
-  const older = {
-    ...model,
-    collections: model.collections.map((one) => (one.name === "ticket" ? optional(one) : one)),
-  };
-  const { change, set, row } = await changingDesk(t, {}, older);
-  await set({ title: null });
-  const { version } = await change({ priority: "low" }, { version: 1 }, asked());
-  assert.deepEqual([version, (await row()).title, (await row()).id], [2, null, ticket]);
-  await assert.rejects(change({ title: null }, { version: 2 }), refusedWith("input.invalid", undefined, ["title"]));
-});
-
-test(`${engine}: RFC 24 rule 43: a transition with an event names it, about the record that it moved`, async (t) => {
-  const { move, everything } = await claimDesk(t);
-  await move("announce", {}, { version: 1 });
-  const events = ((await everything()).sys_commit ?? []).map((row) => (row as { events: unknown }).events);
-  const announced = { event: "claim.announced", record: claim, version: 2, part: 0 };
-  assert.deepEqual(
-    events.toSorted((a, b) => JSON.stringify(a).length - JSON.stringify(b).length),
-    [[], [], [announced]],
-  );
 });

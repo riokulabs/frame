@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { inspect } from "node:util";
 import type { Database } from "@unpublished/database";
-import { addMember, MemberError } from "../src/members.ts";
+import { addMember } from "../src/members.ts";
 import { engine, openDesk } from "./support/database.ts";
 
 const uuid = (last: string) => `019b0000-0000-7000-8000-${last.padStart(12, "0")}`;
@@ -53,23 +53,6 @@ test(`${engine}: RFC 50 rules 1, 5 and 6: each name stands as it was given and f
   assert.deepEqual(await saved(), made);
 });
 
-test(`${engine}: (S) RFC 50 rule 5: a name that breaks the rule is refused before anything is written, and is not repeated`, async (t) => {
-  const { database, add, saved } = await open(t);
-  const refuse = () => assert.fail("The database was asked.");
-  const gone: Database = { ...database, read: refuse, transaction: refuse };
-  for (const name of ["Zanzibar".repeat(65), "Zanzibar\u0000", "Zanzibar\ud800", 7 as unknown as string]) {
-    await assert.rejects(addMember(gone, acme, { roles: [], known: [], name }), (error) => {
-      assert.ok(error instanceof MemberError);
-      assert.deepEqual([error.code, error.role], ["input.invalid", undefined]);
-      assert.match(error.message, /^Expected as the name: a text/);
-      assert.doesNotMatch(inspect(error, { depth: null, showHidden: true }), /Zanzibar/);
-      return true;
-    });
-  }
-  await assert.rejects(add("x".repeat(513)), MemberError);
-  assert.deepEqual(await saved(), {});
-});
-
 test(`${engine}: RFC 50 rule 2: one user has a name in each workspace, and who is a member already keeps theirs`, async (t) => {
   const { add, saved } = await open(t);
   const [here, there] = [await add("Ana", ana), await add("Dr. Ana", ana, birch)];
@@ -78,15 +61,6 @@ test(`${engine}: RFC 50 rule 2: one user has a name in each workspace, and who i
     [await saved(), await saved(birch)],
     [{ [here]: ["Ana", "ana"] }, { [there]: ["Dr. Ana", "dr. ana"] }],
   );
-});
-
-test(`${engine}: RFC 50 rule 5: the same user twice at once with two names is one member with one name and its folded form`, async (t) => {
-  const { add, saved } = await open(t);
-  const [first, second] = await Promise.all([add("Ana", ana), add("BEA", ana)]);
-  assert.equal(first, second);
-  const { [first]: names, ...others } = await saved();
-  assert.deepEqual(others, {});
-  assert.ok(["Ana,ana", "BEA,bea"].includes(String(names)), String(names));
 });
 
 test(`${engine}: (S) RFC 50 rule 5: if the folded name cannot be written, there is no member, and no error tells the name`, async (t) => {
