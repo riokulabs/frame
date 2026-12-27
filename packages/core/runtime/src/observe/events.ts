@@ -149,6 +149,13 @@ export const events = {
   /** It arrives again, after so many sendings that did not. Nothing is missing but the moments between. */
   "numbers.sent_again": { level: "info", values: { failed: "integer" } },
   /**
+   * Traces did not arrive at the tool of whoever runs it, or there were too many at once. Once, until all arrive again. No request
+   * notices.
+   */
+  "traces.not_sent": { level: "warn" },
+  /** All arrive again. `dropped` traces are missing. */
+  "traces.sent_again": { level: "info", values: { dropped: "integer" } },
+  /**
    * The app could not read the keys for tokens, although its database takes its signs of life. A key that was ended meanwhile
    * goes on here for up to a minute. Once for each time that this lasts. The code is in `error`.
    */

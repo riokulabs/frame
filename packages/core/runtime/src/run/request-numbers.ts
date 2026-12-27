@@ -6,6 +6,7 @@ const methods: readonly string[] = [
   ...["CONNECT", "DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "QUERY", "TRACE"],
 ];
 
+export type RequestLabels = ReturnType<typeof labelsOfRequest>;
 export function labelsOfRequest({ method, status, kind, name }: EndedRequest, scheme: string) {
   return {
     "http.request.method": method !== undefined && methods.includes(method) ? method : "_OTHER",

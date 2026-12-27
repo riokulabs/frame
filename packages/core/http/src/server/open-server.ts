@@ -275,6 +275,9 @@ export function makeServer<Asker>(options: ServerOptions<Asker>): HttpServer {
       heardOf: (user: string) => {
         running.user = user;
       },
+      foundRoute: (name: string | undefined) => {
+        running.route = name;
+      },
     };
     const checked: Checked<Asker, Edge> = await check(exchange, moment).catch((error: unknown) => {
       if (!isGone(error, exchange.signal)) {

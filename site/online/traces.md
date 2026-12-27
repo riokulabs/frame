@@ -54,9 +54,25 @@ No path that somebody typed, no value, no header, no text of a question or an er
 
 If a request comes with a `traceparent`, its trace has a link to that one. It never takes the number, because anybody can send that header.
 
+## Which ones are kept
+
+Each request that failed, each that was [slow](./logs.md#slow-requests), and each job that failed. Of all others, one of ten. Another share, such as one of a hundred:
+
+```sh
+OTEL_TRACES_SAMPLER_ARG=0.01
+```
+
+It goes from 0 to 1, for none and for all. A request is chosen by its number, and a job by that of the request that started it. So of the usual ones, both are there or neither.
+
+A request that a limit or a rush has refused, with 429 or 503, counts as neither failed nor slow here. The same goes for one that could not reach the database. There can be thousands of them, and the [log](./logs.md) and the [numbers](./numbers.md) show them too.
+
+## If the tool is away
+
+No request waits, and none notices. 10,000 parts wait in the memory for the next sending, and half of that is kept free for failed and slow requests. What comes then is dropped. The [log](../reference/log-events.md) says `traces.not_sent` once, and `traces.sent_again` with the number of the missing ones when all arrive again.
+
 ## Not there yet
 
-- Every request is sent. Later, only those that failed or were slow, and a share of the others.
+- An app that has set up OpenTelemetry itself still gets a sending of ours beside it.
 - A command such as `migrate expand` has no trace.
 
 ## Related

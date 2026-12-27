@@ -82,7 +82,8 @@ export interface TelemetryWarning {
 }
 export interface TelemetrySettings {
   readonly numbers?: TelemetryTarget;
-  readonly traces?: TelemetryTarget;
+  /** `share`: how many of the traces are sent that neither failed nor were slow, from 0 to 1. */
+  readonly traces?: TelemetryTarget & { readonly share: number };
   readonly warnings: readonly TelemetryWarning[];
 }
 
