@@ -33,7 +33,7 @@ export default changeRecords<Before, After>()("customer", {
 
 ```text
 $ npx fw-dev migrate try
-customer: 48,210 records. 48,195 get a value, 12 become empty, 3 are left
+customer: 48,210 records. 48,195 get a value, 0 become empty, 12 have nothing to read, 3 are left
   too long for "fullName": 0198c1… (Acme), 0198c4… (Acme), 0199a0… (Birch, in the trash)
 ```
 
@@ -47,63 +47,67 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 2. `migrate plan` writes `next.types.ts` beside it, with the fields of each collection before and after this migration. `finish` gives it the new name too, also in the line that imports it. So the code still compiles when the schema of today is another one.
 3. `from` names fields before the migration, also one that it removes. `to` names fields that are new in it. A field stands in `to` once in the whole migration.
 4. A field in `to` is a `string`, `text`, `integer`, `decimal`, `money`, `boolean`, `date`, `datetime` or `enum`. Any other one, a `unique` one, and a collection that is append-only give `migration.unsupported_change`.
-5. A field of a plugin, also of one that comes back, may stand in both.
+5. A field in `to` has no fill value besides, and needs none if it is required. One gives `migration.invalid_fill`.
 6. `change` gets the values in `from` as `data` gives them, `null` for a missing one, and nothing else. It gives each field in `to` and no other one.
-7. The file imports only `changeRecords` and its types.
+7. The file imports only from the framework: `changeRecords`, `Decimal`, `Money`, and its types.
 8. What breaks rule 1, 3 or 7 gives `migration.invalid_code`, when planning and when finishing.
-9. A required field in `to` needs no fill value.
 
 ### What the plan says
 
-10. The plan shows each `from` and `to`. It asks no database.
-11. The plan names a role and both fields if the role may read a field in `to`, and may not read one in `from` for the same records. Only the same condition for both, or none for `from`, counts as the same. If an access rule compares a field in `to`, it names the role and the field.
-12. If a field in `from` is `personal` and one in `to` is not, `finish` gives `migration.confirm_loss` until there is a yes.
+9. The plan shows each `from` and `to`. It asks no database.
+10. The plan names a role and both fields if the role may read a field in `to`, and may not read one in `from` for the same records. Only the same condition for both, or none for `from`, counts as the same. If an access rule compares a field in `to`, it names the role and the field.
+11. If a field in `from` is `personal` and one in `to` is not, `finish` gives `migration.confirm_loss` until there is a yes.
 
 ### Correcting it
 
-13. The `hash` of a finished migration covers its code. `finish` can be called again for the last migration if only its code changed.
-14. A database where the migration was expanded to its end with another hash gives `migration.changed`. Where it was not, `expand` begins anew with the corrected code.
+12. The file of the migration gets `code`: the SHA-256 of the code, with `\n` at the end of each line. It does not count for `hash`, so the migration stays the same one for the journal and for the migrations after it.
+13. If the code is missing, or is another one than `code` says, everything that reads the migrations gives `migration.changed`. `finish` writes `code` anew for a migration that is finished.
+14. The journal keeps `code` too, once the migration was expanded to its end. If it is another one then, and the migration is not contracted, `expand` and `contract` give `migration.changed`. A database that was made without running the code (rule 23) has none there, and takes each.
+15. Where it was not expanded to its end, `expand` begins anew with the corrected code.
 
 ### Where it runs
 
-15. The function runs in a process of its own, with the permissions of Node.js: it can read this file and the framework, and can write nothing, start nothing and reach no network. It gets no variable of the environment, and at most 128 MB for its heap. The folder of the framework is named by its real path.
-16. The clock and `Math.random()` throw there: `Date.now()`, `new Date()` without a value, and all of `Temporal.Now`.
-17. The run gives it the values of 1,000 records at a time, and all of one company. For each group, the file is loaded anew, so a variable in it never reaches another company. The code never sees a connection or a password.
-18. If no answer comes for 30 seconds, the process is ended. These records are then given one by one, with a second for each, and one that gets no answer is left.
+16. The file is only ever loaded in a process of its own, also by `plan` and `finish`, which get `from` and `to` from there. It has the permissions of Node.js: it can read this file and the framework, by their real paths, and can write nothing, start nothing and reach no network. It gets no variable of the environment, and at most 128 MB for its heap.
+17. Its time zone is UTC. The clock and chance throw there: `Date()`, `Date.now()`, `new Date()` without a value, `Temporal.Now`, `performance.now()`, `Math.random()`, `crypto.randomUUID()` and `crypto.getRandomValues()`.
+18. The run gives it at most 1,000 records at a time, of 8 MB together and all of one company. For each group, the file is loaded anew, so a variable in it never reaches another company. The code never sees a connection or a password.
+19. If no answer comes for 30 seconds, or the process ends, the records of this group are given one by one, with a second for each. One that gets no answer is left. After 100 of these in a row, the run ends with `migration.invalid_code`.
 
 ### What comes back
 
-19. Each group is worked out twice, the second time in the opposite order and with the file loaded anew. If a record gets two different results, `expand` ends with `migration.invalid_code`, and nothing of this group is saved. So code that remembers something from one record for the next, or makes a random value, is noticed.
-20. The run itself checks the answer, outside of that process: as many results as records, only the fields in `to`, and values that fit. An answer that nobody asked for ends it with `migration.invalid_code`.
-21. What the code prints goes nowhere. The run says that it printed something, and not what.
+20. Each group is worked out twice, the second time in the opposite order and with the file loaded anew. If a record gets two different results, the run ends with `migration.invalid_code`, and nothing of this group is saved.
+21. The run itself checks the answer, outside of that process: as many results as records, only the fields in `to`, and values that fit. An answer that nobody asked for ends it with `migration.invalid_code`.
+22. What the code prints goes nowhere. The run says that it printed something, and not what.
 
 ### While expanding
 
-22. After the new columns are there, each record is worked out, also those in the trash. A new, empty database does not run the code.
-23. The run saves by [RFC 19](./0019-running-a-migration.md) rules 31 to 35: in groups, with the history, and without permissions, hooks and guards. The cause in the history is `migration`.
-24. No lock is held while the code works. If a field in `from` changed meanwhile, the record is worked out again.
-25. If anything but a migration has set a field in `to`, the record keeps what it has.
-26. If the result is what the record has already, nothing is saved. So a run that goes on after a stop, or begins anew, changes nothing twice.
+23. After the new columns are there, the run goes through all records. A new, empty database does not run the code.
+24. The table gets a column `sys_by_code` until `contract`. In it stands, for each field in `to`, a digest of the value that the run has saved there last.
+25. **A record keeps what it has in a field in `to` if that is not what the run has saved there last.** So what a person entered stays, however short the history is kept. A field that is empty and was never worked out is worked out.
+26. If the result is what the record has already, nothing is saved but the digest. So a run that goes on after a stop, or begins anew, changes nothing twice.
+27. The run saves in groups, in the way of [RFC 19](./0019-running-a-migration.md) rules 31, 34 and 35: `version` rises, `edit_version` does not, the cause in the history is `migration`, and no permission, hook or guard is asked. Its rules 32 and 33, which pass on what is not empty, do not hold here.
+28. No lock is held while the code works. If a field in `from` or `to` changed meanwhile, the record is worked out again.
+29. For a record in the trash, the value and the digest go into its row in `sys_trash`. Its version stays, and the history gets no entry: restoring gives it one, and the next version ([RFC 25](./0025-deleting-restoring-and-history.md) rule 24).
 
 ### What is left
 
-27. A record is left if `change` throws, or gives a promise, nothing at all, or a value that its field does not allow. It stays as it is, and the others go on.
-28. If any is left, `expand` ends with `migration.records_left`. The new release does not start, and the old one goes on.
-29. For each reason it gives the number, and the workspace and ID of 20 at most, with a word for those in the trash. It also says how many had a value to read and now have none.
-30. After records were corrected in the old release, `expand` works out what is left. It goes through all of them, and rule 26 keeps the rest as it is.
-31. No message has a value of a record, or the text of what `change` threw. It has the line and the column in the code, as two numbers.
+30. A record is left if `change` throws, or gives a promise, nothing at all, or a value that its field does not allow. It stays as it is, and the others go on.
+31. If any is left, `expand` ends with `migration.records_left`. The new release does not start, and the old one goes on.
+32. The run says how many records got a value, had something to read and are empty now, had nothing to read, kept what was entered, and are left. For each reason why one is left, it gives the number, and the workspace and ID of 20 at most, with a word for those in the trash.
+33. After records were corrected in the old release, `expand` works out what is left. It goes through all of them, and rule 26 keeps the rest as it is.
+34. No message has a value of a record, or the text of what `change` threw. It has the line and the column in the code, as two numbers.
 
 ### While contracting
 
-32. Before anything is made binding or removed, all of it happens once more, by rules 24 to 31. So what the old release wrote since comes along.
+35. Before anything is made binding or removed, all of it happens once more, by rules 25 to 34. Then `sys_by_code` goes.
+36. A change of a field in `from` counts whichever release made it, because nobody can tell them apart. So if somebody changes `last` in the new release, `fullName` follows with `contract`, unless they entered another one. The guide says so.
 
 ### Trying it
 
-33. `migrate try` works everything out on a database, by rules 27, 29 and 31, and saves nothing. It works before the migration is finished, and needs none of the new columns.
+37. `migrate try` works everything out on a database, by rules 25, 30, 32 and 34, and saves nothing. It works before the migration is finished, and needs none of the new columns.
 
 ## Tables and types
 
-No table changes.
+`sys_by_code` is `jsonb` or `json` and may be empty, so it is added at once, and an older release can go on writing rows without it. The file of a migration gets `code` after `hash` ([RFC 18](./0018-planning-a-migration.md) rule 3). RFC 18 rule 31 compares `from` and `to` as well.
 
 ```ts
 export declare function changeRecords<Before, After>(): <
@@ -127,20 +131,22 @@ packages/core/cli/src/commands/           migrate-try.ts
 
 ## Errors
 
-| Code                           | When               | What to do                                                    |
-| ------------------------------ | ------------------ | ------------------------------------------------------------- |
-| `migration.invalid_code`       | Rules 8, 19 and 20 | Change the code. The message names the line and what is wrong |
-| `migration.unsupported_change` | Rule 4             | Another field, or an action of the app                        |
-| `migration.confirm_loss`       | Rule 12            | Say yes, or mark the new field `personal`                     |
-| `migration.changed`            | Rule 14            | Bring the code back as it was, and write a new migration      |
-| `migration.records_left`       | Rules 28 and 32    | Correct these records or the code, and run it again           |
+| Code                           | When                 | What to do                                                                                                                          |
+| ------------------------------ | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `migration.invalid_code`       | Rules 8 and 19 to 21 | Change the code. The message names the line and what is wrong                                                                       |
+| `migration.unsupported_change` | Rule 4               | Another field, or an action of the app                                                                                              |
+| `migration.invalid_fill`       | Rule 5               | Take the fill value out                                                                                                             |
+| `migration.confirm_loss`       | Rule 11              | Say yes, or mark the new field `personal`                                                                                           |
+| `migration.changed`            | Rule 13              | Bring the code along to this server, or `finish` it again                                                                           |
+| `migration.changed`            | Rule 14              | Contract this database with the code as it was. After that, it asks for the code no more. One that is only for testing is made anew |
+| `migration.records_left`       | Rules 31 and 35      | Correct these records or the code, and run it again                                                                                 |
 
 ## Security and tenancy
 
-- **`expand` runs with the account that may change tables.** That is why the code runs where rule 15 puts it. Until now, `expand` runs no code of the app at all, and its help has to say what is different.
-- **Two companies are kept apart** by rule 17, and rule 19 notices what gets past it. The code could still put something into `globalThis` on purpose. It is the code of the app, which its developer writes and reviews.
-- **The closed process is there for mistakes.** `--permission` is no wall against somebody who means harm, and does not stop signals to other programs of the same account. So no foreign code may ever run there.
-- **A value goes into the history** like any other change, with `migration` as the cause. A `personal` value does not become an ordinary one without a yes (rule 12).
+- **`expand` runs with the account that may change tables.** That is why the code runs where rule 16 puts it. Until now, `expand` runs no code of the app at all, and its help has to say what is different.
+- **Two companies are kept apart** by rule 18, and rule 20 notices what gets past it. The code could still put something into `globalThis` on purpose. It is the code of the app, which its developer writes and reviews.
+- **The closed process is there for mistakes.** `--permission` is no wall against somebody who means harm, and does not stop signals to other programs of the same account, also not to the run. So no foreign code may ever run there.
+- **A value goes into the history** like any other change, with `migration` as the cause. A `personal` value does not become an ordinary one without a yes (rule 11).
 - **Two runs at once** are kept apart by the lease (RFC 19 rule 16).
 
 ## What we did not choose, and why
@@ -150,7 +156,8 @@ packages/core/cli/src/commands/           migrate-try.ts
 | The code gets `data` and can ask for others | It would depend on the schema and the rights of today, and its result on the order. It can come later, for reading only |
 | SQL of the developer                        | Faster, but different on both databases, without a history, and it can reach every company                              |
 | Only while contracting                      | Simple. But the new release would run for a day without its values                                                      |
-| A table that says which records are done    | A row for each record. Working out a value again costs little, and rule 26 saves nothing then                           |
+| The history says what a person entered      | An app may keep it for 30 days only, and contract later. Then the run would write over what somebody entered            |
+| The digest counts for `hash`                | A corrected code would then be another migration, for which the journal has no start                                    |
 
 ## Left out
 
@@ -162,17 +169,17 @@ packages/core/cli/src/commands/           migrate-try.ts
 
 | Slice | What                                               | After                     |
 | ----- | -------------------------------------------------- | ------------------------- |
-| 1     | Rules 1 to 31: writing it, the plan, and expanding |                           |
-| 2     | Rule 33: `migrate try`                             | 1                         |
-| 3     | Rule 32: contracting                               | 1, and rules made binding |
+| 1     | Rules 1 to 34: writing it, the plan, and expanding |                           |
+| 2     | Rule 37: `migrate try`                             | 1                         |
+| 3     | Rules 35 and 36: contracting                       | 1, and rules made binding |
 
 ## How to test it
 
 On both databases:
 
 1. Killed in the middle of 3,000 records, and gone on: each has its value, and one entry for it in the history.
-2. Somebody enters another `fullName` in the new release, and the old one changes `last` of that record and of another, then `contract`: the first keeps what was entered, and the second has the new name.
+2. Somebody enters another `fullName` in the new release, and the old one changes `last` of that record and of another, then the history is emptied, then `contract`: the first keeps what was entered, and the second has the new name.
 3. (S) A variable that keeps the last name, with two companies: no value gets from one to the other, and the run ends with `migration.invalid_code`. Code that reads a file, connects, starts a program and looks for the password: it gets nothing.
-4. One record does not fit: all others are done, the new release does not start, and no message has a value of it, also if the code prints it. After it was corrected, `expand` ends well.
+4. One record does not fit: all others are done, the new release does not start, and no message has a value of it, also if the code prints it. After the code was corrected, `expand` ends well, and a value that was worked out with the old code is the new one.
 
-**Tried** with Node.js 26: the process of rule 15 starts in 76 ms and changes 200,000 records in 0.7 seconds without a database. In it, reading a file, writing, starting a program, `connect` and `fetch` all gave `ERR_ACCESS_DENIED`. Rules 16, 17 and 19 noticed a kept variable, `randomUUID` and the time of day. Loading the file anew took about 1 ms for each company, and working out 200,000 records twice 1 second. **Not tried:** a database.
+**Tried** with Node.js 26: the process of rule 16 starts in 76 ms and changes 200,000 records in 0.7 seconds without a database. In it, reading a file, writing, starting a program, `connect` and `fetch` all gave `ERR_ACCESS_DENIED`. Rules 17, 18 and 20 noticed a kept variable, `randomUUID` and the time of day. Loading the file anew took about 1 ms for each company, and working out 200,000 records twice 1 second. **Not tried:** a database.
