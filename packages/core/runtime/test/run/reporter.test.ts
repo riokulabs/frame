@@ -143,3 +143,17 @@ test("(S) the log names the job and the field of a hidden record, and only names
   );
   assert.doesNotMatch(lines.join(), /gave the job|example|a value/u);
 });
+
+test("a request that was refused is an entry in production alone", () => {
+  const entriesOf = (mode: "development" | "production") => {
+    const lines: string[] = [];
+    const output = { write: (line: string) => lines.push(line) };
+    const reporter = new ProgramReporter(appIn(mode), { release: "1", names }, output);
+    reporter.refused("access.denied", { plugin: "rest", request: "a".repeat(32) });
+    return lines.map((line) => ({ ...JSON.parse(line), time: "" }));
+  };
+  assert.deepEqual(entriesOf("production"), [
+    { ...{ time: "", level: "info", event: "access.denied", release: "1" }, request: "a".repeat(32), plugin: "rest" },
+  ]);
+  assert.deepEqual(entriesOf("development"), []);
+});

@@ -246,7 +246,7 @@ export const circle = route("GET /circle", { from: "anyone", handle() { const on
   );
   assert.match(
     stderr,
-    /The route GET \/circle returned a value that cannot be written as JSON\.\n(?: {2}Where: .*\n)? {2}Fix: return texts, /u,
+    /The route GET \/circle returned a value that cannot be written as JSON\. It was in the request [0-9a-f]{32}\.\n(?: {2}Where: .*\n)? {2}Fix: return texts, /u,
   );
 });
 
@@ -263,6 +263,7 @@ test("a route passes on what another server answered, and the log says why an an
   const { port } = other.address() as AddressInfo;
   const folder = await appWithRoutes(`import { html, reply, route } from "@unpublished/sdk";
 export const far = route("GET /far", { from: "anyone", handle: () => fetch("http://127.0.0.1:${port}") });
+export const away = route("GET /away", { from: "anyone", handle: () => fetch("http://nobody.invalid/kim@example.com") });
 export const part = route("GET /part", { from: "anyone", handle: () => ({ part: html\`<b>\${"<"}</b>\` }) });
 export const broken = route("GET /broken", {
   from: "anyone",
@@ -272,23 +273,57 @@ export const status = route("GET /status", { from: "anyone", handle: () => reply
 export const size = route("GET /size", { from: "anyone", handle: () => reply("x", { headers: { "content-length": "7" } }) });
 export const open = route("GET /open", { from: "anyone", handle: () => new Response("x", { headers: { "access-control-allow-origin": "*" } }) });`);
   const { status, stderr, reports } = await program(
-    asking(["/far", "/part", "/status", "/size", "/open", "/broken"]),
+    asking(["/far", "/part", "/status", "/size", "/open", "/broken", "/away"]),
     folder,
   );
   const failed = [500, "system.unexpected"];
   assert.equal(status, 0, stderr);
-  assert.deepEqual(reports, [[203, "from there"], [200, '{"part":"<b>&lt;</b>"}'], failed, failed, failed, failed]);
+  assert.deepEqual(reports, [
+    [203, "from there"],
+    [200, '{"part":"<b>&lt;</b>"}'],
+    failed,
+    failed,
+    failed,
+    failed,
+    failed,
+  ]);
   assert.match(
     stderr,
-    /The route GET \/status gave an answer whose status is no whole number from 200 to 599\.\n(?: {2}Where: .*\n)? {2}Fix: /u,
+    /The route GET \/status gave an answer whose status is no whole number from 200 to 599\. It was in the request [0-9a-f]{32}\.\n(?: {2}Where: .*\n)? {2}Fix: /u,
   );
   assert.match(
     stderr,
-    /The route GET \/size gave an answer with the header content-length\.\n(?: {2}Where: .*\n)? {2}Fix: /u,
+    /The route GET \/size gave an answer with the header content-length\. It was in the request [0-9a-f]{32}\.\n(?: {2}Where: .*\n)? {2}Fix: /u,
   );
   assert.match(stderr, /The route GET \/open gave an answer with a header that begins with access-control-\./u);
   assert.match(stderr, /The route GET \/broken had an error that nobody caught/u);
-  assert.doesNotMatch(stderr, /The server had an error/u);
+  assert.match(
+    stderr,
+    /The route GET \/away had .*\. A server that it asked was not reached: its name is not known\..*\n {2}Where: routes\/hello\.ts:/u,
+  );
+  assert.doesNotMatch(stderr, /The server had an error|kim@example/u);
+});
+
+test("two routes that fail at the same moment are each named with the number of their own answer", async () => {
+  const folder = await appWithRoutes(`import { route } from "@unpublished/sdk";
+let goOn = () => {};
+const both = new Promise<void>((resolve) => { goOn = resolve; });
+export const left = route("GET /left", { from: "anyone", async handle() { await both; throw new Error("no"); } });
+export const right = route("GET /right", { from: "anyone", async handle() { goOn(); await both; throw new Error("no"); } });`);
+  const { status, stderr, reports } = await program(
+    `${opened}
+    const ask = async (path) => (await (await fetch(link.origin + path, { headers: { cookie } })).json()).request;
+    const left = ask("/left");
+    report(await Promise.all([left, ask("/right")]));
+    await app.close();`,
+    folder,
+  );
+  assert.equal(status, 0, stderr);
+  const told = ["left", "right"].map(
+    (name) => new RegExp(`route GET /${name} had .* in the request ([0-9a-f]{32})\\.`, "u").exec(stderr)?.[1],
+  );
+  assert.deepEqual(told, reports[0]);
+  assert.notEqual(told[0], told[1]);
 });
 
 test("(S) a route that fails is named by its file when a secret stands in its address", async () => {

@@ -9,6 +9,7 @@ import { checkIdentity } from "./identity/identity.ts";
 import { checkInstalledVersions } from "./installed-versions.ts";
 import { checkPackageAge } from "./package-age/package-age.ts";
 import { explain, type Result } from "./result.ts";
+import { checkTestSize } from "./test-size/test-size.ts";
 
 const root = join(import.meta.dirname, "../..");
 
@@ -34,6 +35,7 @@ const steps: [name: string, step: () => Result | Promise<Result>][] = [
 type InstalledSteps = typeof import("./installed-steps.ts");
 const installedSteps: [name: string, step: (installed: InstalledSteps) => Result][] = [
   ["test files", (installed) => installed.testFiles()],
+  ["size of the tests", () => checkTestSize(root)],
   ["layout", (installed) => installed.layout()],
   ["imports", (installed) => installed.imports()],
   ["duplicate code", (installed) => installed.duplicateCode()],
