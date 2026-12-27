@@ -25,6 +25,9 @@ export interface KnownSingletons {
   find(owner: string, singleton: SingletonDefinition): SingletonDefinition | undefined;
 }
 
+/** What `create` gets beside its secrets. */
+const taken: readonly string[] = ["settings", "log", "measure"];
+
 export const singletonKind = defineKind<SingletonDefinition, KnownSingletons, AppWithSecrets>({
   kind: "singleton",
   fromPlugins: true, // Its manifest says what stands in `pluginKinds`.
@@ -67,7 +70,7 @@ function problemsOf(
   }
   return Object.entries(references).flatMap(([secret, reference]): EntryProblem[] => {
     const which = `its secret ${safeValue(secret)}`;
-    if (secret === "settings" || secret === "log") {
+    if (taken.includes(secret)) {
       const fix = "give it another name.";
       return [invalid(`The singleton ${name} has a secret with the name ${secret}, which stands there already.`, fix)];
     }

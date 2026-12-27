@@ -157,8 +157,9 @@ test("(S) S-057.4 in production, each line that the app logs has its text, and t
 const typed = "zebrafish-token";
 const slowRoutes = {
   "routes/slow.ts": `import { route } from "@unpublished/sdk";
-    export const waits = route("GET /waits/:token", { from: "anyone", async handle() {
-      await new Promise((goOn) => setTimeout(goOn, 600)); return ["waited"]; } });
+    export const waits = route("GET /waits/:token", { from: "anyone", handle({ params, measure }) {
+      const name = params.token === "b" ? "mail company" : \`mail \${params.token}\`;
+      return measure(name as "mail", () => new Promise((goOn) => setTimeout(() => goOn(["waited"]), 600))); } });
     export const computes = route("GET /computes", { from: "anyone", handle() {
       const until = performance.now() + 600; while (performance.now() < until); return ["computed"]; } });
     export const asks = route("GET /asks", { async handle({ data }) {
@@ -202,15 +203,21 @@ test("(S) S-057.1 each slow request names where its time went, and nothing of an
     const { ms, waited, database: inDatabase, measured, rest } = values as Readonly<Record<string, number>>;
     assert.equal(ms, (waited ?? 0) + (inDatabase ?? 0) + (measured ?? 0) + (rest ?? 0));
   }
-  const most = all.map(({ values: { route, database: inDatabase, rest, busy } }) => [
+  const most = all.map(({ values: { route, database: inDatabase, measured, longest, rest, busy } }) => [
     route,
-    Number(inDatabase) >= 500 ? "database" : Number(rest) >= 500 ? "rest" : "nothing",
+    Number(inDatabase) >= 500
+      ? "database"
+      : Number(measured) >= 500
+        ? longest
+        : Number(rest) >= 500
+          ? "rest"
+          : "nothing",
     Number(busy) >= 500,
   ]);
   assert.deepEqual(most, [
     ["GET /asks", "database", false],
-    ["GET /waits/:token", "rest", false],
-    ["GET /waits/:token", "rest", false],
+    ["GET /waits/:token", "other", false],
+    ["GET /waits/:token", "mail company", false],
     ["GET /computes", "rest", true],
   ]);
   assert.deepEqual([all[0]?.values["questions"], all[0]?.caller], [2, `member:${member}`]);

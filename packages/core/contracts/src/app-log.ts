@@ -32,9 +32,9 @@ export const textOfShown = (value: unknown): unknown =>
 
 type LogValue = number | bigint | boolean | string | null | undefined | Shown;
 /** A text that TypeScript does not know to the last letter is no key of its own, and so it is told apart. */
-type Fixed<T extends string> =
+type Fixed<T extends string, Otherwise = "Write the text out, and put what changes into the values."> =
   // biome-ignore lint/complexity/noBannedTypes: any object, also one without this key, is what is asked here.
-  {} extends Record<T, 1> ? "Write the text out, and put what changes into the values." : T;
+  {} extends Record<T, 1> ? Otherwise : T;
 type Checked<V> = string extends keyof V
   ? "Write the names out."
   : {
@@ -56,6 +56,21 @@ export interface Log {
   readonly warn: Write;
   readonly error: Write;
 }
+
+/** A promise of the same value, without what a client may have added to its own, such as `.json()`. */
+type Measured<Given> = Given extends Promise<unknown> ? Promise<Awaited<Given>> : Given;
+
+/**
+ * Runs `run` once and gives what it gives, or throws what it throws. For a promise, it gives one of the same value. If the request is slow, its line in the log says how long
+ * this took. The name has to be written out in the code, and has 60 characters at most.
+ */
+export type Measure = <const T extends string, Given>(
+  name: T & Fixed<T, "Write the name out.">,
+  run: () => Given,
+) => Measured<Given>;
+
+/** For whoever runs code of an app and measures nothing. */
+export const noMeasure = ((_, run) => run()) as Measure;
 
 /** For whoever runs code of an app and keeps no log. */
 export const noLog: Log = Object.freeze({ info() {}, warn() {}, error() {} });
