@@ -1,5 +1,5 @@
 // Runs the jobs of a started app: for whom, with which records, and what the code of a job gets.
-import { randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { Asker } from "@unpublished/access";
 import {
   HiddenFromJob,
@@ -56,6 +56,10 @@ export interface JobOptions {
   readonly links: LinkSettings;
 }
 
+/** The number of one try. Whoever knows which try it is finds the same one, so all entries of it have it. */
+const runOf = ({ id, try: count }: Pick<TakenJob, "id" | "try">): string =>
+  createHash("sha256").update(`${id} ${count}`).digest("hex").slice(0, 32);
+
 /** Runs a job in its line and with its own end, wherever it was taken. */
 export function jobRunnerOf(
   app: PreparedApp,
@@ -66,6 +70,7 @@ export function jobRunnerOf(
   return async (job, signal, begins) => {
     const running = {
       number: job.request,
+      run: runOf(job),
       signal,
       onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
     };
@@ -106,7 +111,7 @@ export function workerOf(
     run,
     onFailedTry: ({ error, ...failed }) =>
       reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
-    onEndedTry: (ended) => reporter.endedTry({ ...ended, run: randomBytes(16).toString("hex") }),
+    onEndedTry: (ended) => reporter.endedTry({ ...ended, run: runOf(ended) }),
     onUnknown: (name) => reporter.unknownJob(name),
     onBrokenOff: (name, count) => reporter.jobsBrokenOff(name, count),
     onTrouble: (error) => reporter.jobsNotTaken(show(error)),

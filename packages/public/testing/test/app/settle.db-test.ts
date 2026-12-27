@@ -19,7 +19,7 @@ const files = {
       grants: [...both, allow("rental.read", { where: ({ record }) => record.name.eq("Boat") })] });`,
   "jobs/count.ts": `import { job } from "@unpublished/sdk";
     export const count = job("rental.count", {
-      async run({ data, now }) { throw new Error("sees " + (await data.rental.count()) + " at " + now); } });
+      async run({ data, now, log }) { log.info("counting", { name: "Boat" as never, count: 1 }); throw new Error("sees " + (await data.rental.count()) + " at " + now); } });
     export const first = job("rental.first", { run({ later }) { later(count, {}); } });`,
   "actions/report.ts": `import { defineAction } from "@unpublished/sdk";
     import { first } from "../jobs/count.ts";
@@ -63,7 +63,7 @@ async function report(folder: string) {
         ),
       )
       .finally(() => database.close());
-    return { told, kept, acme: acme.id, birch: birch.id };
+    return { told, kept, logged: world.logged, acme: acme.id, birch: birch.id };
   } finally {
     await world.close();
   }
@@ -71,7 +71,7 @@ async function report(folder: string) {
 
 test("(S) S-055.3: each job sees only its own company, with the rights of whoever caused it, also if another job started it, and two runs are the same", async () => {
   const folder = await folderWith(files);
-  const { told, kept, acme, birch } = await report(folder);
+  const { told, kept, logged, acme, birch } = await report(folder);
   const about = { job: "rental.count", state: "waiting", tries: 1, code: "job.failed" } as const;
   assert.deepEqual(
     told.map(({ id: _, error, ...one }) => ({ ...one, error: error instanceof Error && error.message })),
@@ -93,6 +93,11 @@ test("(S) S-055.3: each job sees only its own company, with the rights of whoeve
   assert.deepEqual(
     kept.map((one) => ({ ...one })),
     told.slice(0, 2).map(({ id }) => ({ id, ...row, code: "job.failed" })),
+  );
+  // As in production: the name is no word of the app, so it is not there.
+  assert.deepEqual(
+    logged,
+    told.map(() => ({ level: "info", text: "counting", values: { count: 1 }, leftOut: 1 })),
   );
   const again = await report(folder);
   assert.deepEqual([again.told, again.kept], [told, kept]);

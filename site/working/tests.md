@@ -94,6 +94,14 @@ assert.deepEqual(await app.settle(), []);
 assert.deepEqual(await app.settle({ after: "7 days" }), []); // Moves the clock first.
 ```
 
+## The log
+
+`app.logged` has every line that your code wrote to the [log](../online/logs.md#your-own-lines), in order and as production has it:
+
+```ts
+assert.deepEqual(app.logged, [{ level: "info", text: "payment begins", values: { invoice: id } }]);
+```
+
 ## Other servers
 
 A test should call nobody outside. `fake` puts something in the place of a [service](../core/services.md) or a [singleton](../core/clients-and-secrets.md):

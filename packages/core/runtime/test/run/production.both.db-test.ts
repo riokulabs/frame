@@ -123,6 +123,7 @@ test("(S) S-057.4 in production, each line that the app logs has its text, and t
       ["job runs", ...whose],
     ],
   );
+  assert.match(entries.at(-1).run, /^[0-9a-f]{32}$/u); // A second try of the job would have another one.
   const { values, shown, leftOut } = entries[1];
   assert.deepEqual([values, shown, leftOut], [{ to: "zebrafish" }, ["to"], 1]);
 });

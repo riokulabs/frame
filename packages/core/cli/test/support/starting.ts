@@ -52,7 +52,7 @@ export async function start(
   for (const name of ["stdout", "stderr"] as const) {
     child[name].setEncoding("utf8").on("data", (text: string) => {
       output[name] += text;
-      if (/is running(?: at .*)?\n$/u.test(output.stdout) && own === undefined) {
+      if (/is running at .*\n$|"event":"app\.running".*\n$/u.test(output.stdout) && own === undefined) {
         own = (async () => whileRunning())().finally(stop);
         own.catch(() => {}); // Heard below, once the program has ended.
       } else if (/^waiting .*\n {2}Fix: .*\n$/su.test(output.stderr) && !child.stdin.writableEnded) {
@@ -93,7 +93,7 @@ export function partsOf(stdout: string) {
   };
 }
 /** What it gives for an app that ran and was stopped. */
-export const running = { code: 0, stdout: "survey started\nhelpdesk is running\n", stderr: "" };
+export const running = { code: 0, stdout: "survey started\n", stderr: "" };
 /** In production. The log stands in the output too: that the app listens is looked at here, and gives its text alone. */
 export async function startOnServer(
   app: string,

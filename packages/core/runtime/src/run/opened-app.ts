@@ -87,7 +87,11 @@ export async function openApp(app: PreparedApp, options: OpenOptions): Promise<O
   });
   try {
     const failed = (name: string, error: ShownError) => options.report({ action: `The singleton ${name}`, error });
-    const services = servicesOf(app, { outsideRequests, failed, logged() {} }, options.fakes);
+    const services = servicesOf(
+      app,
+      { outsideRequests, failed, logged: (entry) => options.logged?.(entry) },
+      options.fakes,
+    );
     // Nothing renews the keys beside the requests, so they are read again by themselves when they are old.
     const tokenKeys = new TokenKeyRing(
       (isFirst) => tokenKeysOf(database, isFirst),

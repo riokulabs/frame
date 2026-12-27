@@ -9,7 +9,7 @@ import { addMember } from "@unpublished/control-plane";
 import { type Database, openDatabase } from "@unpublished/database";
 import { atEnd } from "./at-end.ts";
 import { appWith, example, migrated } from "./example-app.ts";
-import { addressFor, development, freePort, get, run } from "./started-app.ts";
+import { addressFor, development, freePort, get, run, runs } from "./started-app.ts";
 import { setup } from "./watched-server.ts";
 
 const packages = join(import.meta.dirname, "../../../..");
@@ -124,7 +124,7 @@ export async function started(
     const all = Object.entries({ ...development, ...variables, ...secrets, ...more, ...changed });
     const given = all.flatMap(([key, value]) => (value === undefined ? [] : [[key, value] as const]));
     const running = run(t, folder, port, Object.fromEntries(given), script);
-    await running.said("helpdesk is running");
+    await running.said(runs);
     return running;
   };
   const app = await start();

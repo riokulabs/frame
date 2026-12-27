@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { listening, production } from "../support/example-app.ts";
-import { development, get, run } from "../support/started-app.ts";
+import { development, get, run, runs } from "../support/started-app.ts";
 import { appOf } from "./support/people-app.ts";
 import {
   ana,
@@ -43,7 +43,7 @@ test("(S) without core.signUp nobody can sign up, and a link that was sent befor
 test("(S) RFC 47 rule 12: an app that does not say where it runs is in production: no address for signing in, and no link", async (t) => {
   const { app, port, variables } = await placeFor(t, await appOf());
   const { said, tell, ended } = run(t, app, port, { ...production, ...variables, ...signUpOn }, script);
-  await said("helpdesk is running\n");
+  await said(runs);
   const body = JSON.stringify({ address: ana, password: ofAna });
   const headers = { "Content-Type": "application/json", Origin: "https://desk.example.com" };
   const all = ["sign-up", "new-password", "link", "finish", "sign-in", "sign-out"].map((name) => `/.auth/${name}`);
@@ -59,11 +59,7 @@ test("(S) RFC 47 rule 12: an app that does not say where it runs is in productio
   assert.deepEqual([status, stderr], [0, ""]);
   // One entry for each of the nine requests, and nothing else, such as a link.
   const lines = listening(rest).rest.trimEnd().split("\n");
-  assert.deepEqual(
-    lines.filter((line) => !line.startsWith("{")),
-    ["helpdesk is running"],
-  );
-  const entries = lines.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line));
+  const entries = lines.map((line) => JSON.parse(line)); // Every line is an entry.
   assert.deepEqual(
     entries.map(({ event, level }) => [event, level]).filter(([event]) => !/^(?:start|app|stop)\./u.test(event)),
     Array.from({ length: 9 }, () => ["request.unknown_address", "info"]),

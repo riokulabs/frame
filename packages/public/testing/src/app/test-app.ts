@@ -29,6 +29,7 @@ import {
 } from "@unpublished/database";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
+  type AppEntry,
   type AppReport,
   openApp,
   type PreparedApp,
@@ -54,6 +55,11 @@ export interface TestApp {
    * empty.
    */
   settle(options?: { readonly after?: Duration }): Promise<readonly UnfinishedJob[]>;
+  /**
+   * What the code of the app has written to its log, in order and as production has it. So a value that is missing here is
+   * missing there too.
+   */
+  readonly logged: readonly AppEntry[];
   /** Removes the database. It also happens when the tests of the file are over. */
   close(): Promise<void>;
 }
@@ -235,7 +241,9 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
     }
     const clock = testClock();
     const ids = testIds(clock);
+    const logged: AppEntry[] = [];
     const open = await openApp(app, {
+      logged: (entry) => logged.push(entry),
       ...{ database, principalsOf: roleStore.principalsOf, report, fakes },
       ...{ now: () => new Date(clock.now), newIds: ids.newIds, markKeys: [await markKey()] },
       membersJustSignedIn: true,
@@ -245,7 +253,7 @@ async function openIn(app: PreparedApp, setup: DatabaseOptions, fakes: readonly 
     const reached = { ...open, origin, seen };
     let closed: Promise<void> | undefined;
     return {
-      ...{ clock, prepared: app, database },
+      ...{ clock, prepared: app, database, logged },
       async workspace() {
         if (closed !== undefined) {
           throw new Error("This app is closed. Open it again with testApp.");
@@ -294,8 +302,8 @@ const afterAll = AsyncResource.bind(after);
  * programs and workers stay possible.
  */
 export async function testApp(folder: string, options: TestAppOptions = {}): Promise<TestApp> {
-  const { clock, workspace, settle, close } = await openWorld(folder, options);
-  const app: TestApp = { clock, workspace, settle, close };
+  const { clock, workspace, settle, logged, close } = await openWorld(folder, options);
+  const app: TestApp = { clock, workspace, settle, logged, close };
   if (opened.push(app) === 1) {
     afterAll(async () => {
       await Promise.all(opened.map((one) => one.close()));

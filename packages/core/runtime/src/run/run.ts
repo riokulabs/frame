@@ -85,7 +85,8 @@ async function sayLast(life: AppLife, { appFolder, fixOf, events, problems, warn
     return;
   }
   await writeLast(reportInWords(problems, warnings, fixOf));
-  if (life.mode === "production") {
+  // Without its settings, the app does not know where it runs. Then it is production, unless the word says otherwise.
+  if ((life.mode ?? process.env["APP__CORE__ENVIRONMENT"]) !== "development") {
     const log = makeLog({ release, names: noNames });
     addCodes(log, "run.problem", problems);
     addCodes(log, "run.warning", warnings);

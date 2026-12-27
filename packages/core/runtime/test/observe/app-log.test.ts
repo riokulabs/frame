@@ -12,6 +12,7 @@ const names = ["invoice", "status", "salary", "count", "to", "error", "big", "ot
 /** Whatever is wrong for the types still compiles after `any`, so the tests give it like that. */
 function logging(texts: readonly string[], options: { readonly mayShow?: boolean } = {}) {
   const entries: AppEntry[] = [];
+  const leftOut: unknown[] = [];
   const log = makeAppLog({
     known: {
       ...{ texts: new Set(texts), names: new Set(names), words: new Set(["paid", "invoice.create"]) },
@@ -21,10 +22,14 @@ function logging(texts: readonly string[], options: { readonly mayShow?: boolean
       show: () => ({ at: ["routes/pay.ts:7:3"] }),
     },
     mayShow: true,
-    write: (entry) => entries.push(entry),
+    isDevelopment: true,
+    write(entry, more) {
+      entries.push(entry);
+      leftOut.push(more);
+    },
     ...options,
   });
-  return { entries, log: log as unknown as Record<keyof Log, (text: unknown, values?: unknown) => void> };
+  return { entries, leftOut, log: log as unknown as Record<keyof Log, (text: unknown, values?: unknown) => void> };
 }
 
 test("(S) S-057.4 what a customer typed is not in the log, whatever way the code takes", () => {
@@ -55,6 +60,23 @@ test("(S) S-057.4 a secret of the app is not in the log, also with shown and in 
   assert.deepEqual(entries, [
     { level: "warn", at: "routes/pay.ts:7:3", leftOut: 2 },
     { level: "warn", text: "paid", values: { to: "b".repeat(199) }, shown: ["to"] },
+  ]);
+});
+
+test("(S) S-057.4 the window of development shows what production leaves out, but no secret, and the entry has none of it", () => {
+  const { entries, leftOut, log } = logging(["paid"]);
+  log.info("paid by Ana", { to: "Ana", other: { deep: [secret] }, status: `with ${secret}`, count: 1, [secret]: 1 });
+  assert.deepEqual(entries, [{ level: "info", at: "routes/pay.ts:7:3", values: { count: 1 }, leftOut: 4 }]);
+  assert.deepEqual(leftOut, [
+    {
+      text: "'paid by Ana'",
+      values: [
+        { name: "to", value: "'Ana'" },
+        { name: "other", value: "[not shown]" },
+        { name: "status", value: "[not shown]" },
+        { name: "[not shown]", value: "1" },
+      ],
+    },
   ]);
 });
 
