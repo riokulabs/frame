@@ -37,8 +37,8 @@ export interface JobStore {
   lose(job: HeldJob): Promise<TakenBack["state"] | undefined>;
   /** This release does not have its name. It waits for one that does, and this was no try. */
   park(job: HeldJob): Promise<boolean>;
-  /** Nobody tries it again. */
-  fail(job: HeldJob, code: string): Promise<boolean>;
+  /** Nobody tries it again. `reason` has 200 characters at most, and nothing that somebody typed. */
+  fail(job: HeldJob, code: string, reason?: string): Promise<boolean>;
   /** Whether `again` or `fail` was written for this very try. For whoever did not hear their answer. */
   isFailed(job: HeldJob): Promise<boolean>;
   /** Jobs whose time has come are waiting now, at most 500. Call it again until it gives fewer. */
@@ -86,7 +86,7 @@ export function jobStoreOf(database: Database, now?: () => Date): JobStore {
       return end(job, { state: "back", afterMs });
     },
     lose: (job) => inOne(job.workspaceId, (table) => loseJob(table, job)),
-    fail: (job, code) => end(job, { state: "failed", code }),
+    fail: (job, code, reason) => end(job, { state: "failed", code, reason }),
     isFailed: (job) => inOne(job.workspaceId, (table) => isFailedTry(table, job)),
     wakeDue: () => inAll("transaction", wakeDue),
     takeBack: () => inAll("transaction", takeBack),

@@ -207,6 +207,7 @@ export function jobTables(engine: Engine): Table[] {
       token: optional(id), // of the try that has it, or that failed last
       ...{ try: whole, lost: whole },
       code: optional(name), // of the last failure
+      reason: optional(text(engine, "varchar(200)")), // only when its code gave up, as it stands in that code
       form: whole,
     }),
     shared(jobName, ["name"], [], { name, known: at }),

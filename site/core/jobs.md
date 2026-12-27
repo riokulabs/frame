@@ -162,6 +162,12 @@ If `run` throws, the job is tried again after a pause: up to 5 seconds, then up 
 
 A record that is not there, or that the job may not see, ends it at once too: another try would not help.
 
+**Write the text of `giveUp` out in your code.** It stands in the window, in the log and in `fw-dev jobs`, so it must not hold what a customer typed. What changes goes into the values, with the same rules as in [`log`](../online/logs.md#your-own-lines), and stands in the log alone:
+
+```ts
+job.giveUp("The address does not exist.", { invoice: input.invoice });
+```
+
 **A job can run twice.** If a server dies after the mail went out and before the job is marked as done, another one tries again. `job.id` is the same in each try, so give it to whoever you call. Most services take it as an idempotency key and do the work once.
 
 ## Jobs that change data
@@ -275,7 +281,7 @@ A job that has failed for good stays for 30 days. See [`fw-dev jobs`](../referen
 | `code`                | What happened                                                             | What to do                                                 |
 | --------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `job.failed`          | Your code threw an error. The log names the place in your code, if it can | Repair it, then `jobs retry`                               |
-| `job.given_up`        | Your code called `giveUp`                                                 | Look at the line that the log names                        |
+| `job.given_up`        | Your code called `giveUp`, with the text behind the code                  | Repair what the text says, then `jobs retry`               |
 | `data.not_found`      | The record is gone, or the job may not see it                             | Look at the role in `runsAs`                               |
 | `access.denied`       | No role allows it                                                         | Allow what it reads, and with `writes` the name of the job |
 | `job.needs_role`      | Nobody was signed in when it was started                                  | Give the job `runsAs`                                      |

@@ -30,6 +30,7 @@ type Failed = {
   name: string;
   workspace: { id: string; name: string | null };
   code: string | null;
+  reason: string | null;
   since: string;
 };
 type Listed = { failed: Failed[]; more: boolean };
@@ -243,7 +244,8 @@ export const jobs: Command<Listed | Scheduled> = {
   name: "jobs",
   about: [
     "List the jobs that have failed for good, the newest first, 100 at most",
-    "It shows the ID, the name, the workspace, the code of the error and when that was, and never what a job was given.",
+    "It shows the ID, the name, the workspace, the code of the error and when that was. Of a job that gave up, it shows the",
+    "text that stands in its code for that, and never what a job was given.",
     ...safety,
   ],
   options: {
@@ -260,8 +262,10 @@ export const jobs: Command<Listed | Scheduled> = {
     if (all.length === 0) {
       return ["No job has failed."];
     }
-    const lines = all.map(({ id, name, workspace, code, since }) =>
-      [since, id, name, workspace.name ?? workspace.id, code ?? "no code"].map(safeText).join("  "),
+    const lines = all.map(({ id, name, workspace, code, reason, since }) =>
+      [since, id, name, workspace.name ?? workspace.id, code ?? "no code", ...(reason === null ? [] : [reason])]
+        .map(safeText)
+        .join("  "),
     );
     return [
       ...lines,

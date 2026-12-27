@@ -24,6 +24,7 @@ import { type AppEntry, errorShower, namesInModel, type ShownError } from "../ob
 import type { PreparedApp } from "../prepare/prepare.ts";
 
 export { type RunningServices, type ServicesOptions, servicesOf } from "./app-services.ts";
+export { knownToApp, type LoggingApp } from "./known-to-app.ts";
 export type { CloseProblem } from "./singletons.ts";
 
 /** `error` has the code and the places of what was thrown, and never its text (RFC 30 rule 11). */

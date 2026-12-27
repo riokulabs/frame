@@ -64,8 +64,8 @@ export interface LogOptions {
 }
 
 export interface Log {
-  /** Never throws, and nobody waits for it. */
-  add(event: EventName, about?: About): void;
+  /** Never throws, and nobody waits for it. `ofApp`: what the code of the app said about it. It was checked. */
+  add(event: EventName, about?: About, ofApp?: AppEntry): void;
   /** For an event that is stated elsewhere. `name` is a whole name, and was checked. */
   addStated(name: string, event: LogEvent, about?: About): void;
   /** For what the code of the app or of a plugin writes. It was checked. */
@@ -104,22 +104,18 @@ function makeBoth({ output = process.stdout, now = Date.now, ...about }: LogOpti
   const { write, state, end } = writer(output, now, (dropped, seconds) =>
     lineOf("log.missing", events["log.missing"], { values: { dropped, seconds } }),
   );
-  const addStated = (name: string, event: ToldEvent, about: About = {}) => {
+  const addStated = (name: string, event: ToldEvent, about: About = {}, ofApp?: AppEntry) => {
     if (!state().isClosed) {
-      write(lineOf(name, event, about));
+      write(lineOf(name, event, about, ofApp));
     }
   };
   return {
-    add: (event, about) =>
+    add: (event, about, ofApp) =>
       Object.hasOwn(events, event)
-        ? addStated(event, events[event], about)
+        ? addStated(event, events[event], about, ofApp)
         : addStated("log.unknown_event", events["log.unknown_event"], about),
     addStated,
-    addOfApp(entry, about) {
-      if (!state().isClosed) {
-        write(lineOf("app.log", { level: entry.level }, about, entry));
-      }
-    },
+    addOfApp: (entry, about) => addStated("app.log", { level: entry.level }, about, entry),
     tell: (event, values, about) => addStated(event, windowEvents[event], { ...about, values }),
     state,
     end,
@@ -133,7 +129,7 @@ function lineMaker({
   process: number,
 }: Omit<LogOptions, "output" | "now"> & { readonly now: () => number }) {
   return (name: string, { level, values: types }: ToldEvent, about: About, ofApp?: AppEntry): string => {
-    const { values, leftOut } = checked(names, types, about.values);
+    const { values, shown: shownNames, leftOut } = allValues(checked(names, types, about.values), ofApp);
     const entry = {
       time: new Date(now()).toISOString(),
       ...{ level, event: name, release, process: about.process ?? number },
@@ -149,12 +145,12 @@ function lineMaker({
       plugin: known(about.plugin, names.plugin),
       route: known(about.route, names.route ?? new Set()),
       role: known(about.role, names.role ?? new Set()),
-      error: ofApp?.error ?? about.error,
+      error: about.error ?? ofApp?.error,
       text: ofApp?.text,
       at: ofApp?.at,
-      values: ofApp?.values ?? (Object.keys(values).length === 0 ? undefined : values),
-      shown: ofApp?.shown,
-      leftOut: ofApp?.leftOut ?? (leftOut === 0 ? undefined : leftOut),
+      values: Object.keys(values).length === 0 ? undefined : values,
+      shown: shownNames,
+      leftOut: leftOut === 0 ? undefined : leftOut,
     };
     // Shown as in RFC 8 rule 39, so a terminal cannot be made to show something else.
     const shown = (unit: string) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`;
@@ -244,6 +240,19 @@ const known = (name: string | undefined, all: ReadonlySet<string>) =>
 function knownCounts(given: Readonly<Record<string, number>> = {}, all: ReadonlySet<string>) {
   const counts = Object.entries(given).filter(([name, count]) => all.has(name) && Number.isSafeInteger(count));
   return counts.length === 0 ? undefined : Object.fromEntries(counts);
+}
+
+/** Those of the framework stay. One of the app that has the same name is counted as left out. */
+function allValues(own: ReturnType<typeof checked>, ofApp: AppEntry | undefined) {
+  const isFree = (name: string) => !Object.hasOwn(own.values, name);
+  const given = Object.entries(ofApp?.values ?? {});
+  const free = given.filter(([name]) => isFree(name));
+  const shown = (ofApp?.shown ?? []).filter(isFree);
+  return {
+    values: { ...own.values, ...Object.fromEntries(free) },
+    shown: shown.length === 0 ? undefined : shown,
+    leftOut: own.leftOut + (ofApp?.leftOut ?? 0) + given.length - free.length,
+  };
 }
 
 /** Takes only what is stated and fits its type, and counts the rest. None of the code in `given` runs. */

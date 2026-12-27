@@ -39,7 +39,7 @@ export type End =
   | { readonly state: "back"; readonly afterMs: number }
   /** For a release that knows its name. Taking it was no try. */
   | { readonly state: "parked" }
-  | { readonly state: "failed"; readonly code: string }
+  | { readonly state: "failed"; readonly code: string; readonly reason: string | undefined }
   | { readonly state: "later"; readonly code: string; readonly afterMs: number };
 
 /** Whether it was written. */
@@ -61,6 +61,9 @@ export async function isFailedTry({ send, words }: Table, { workspaceId, id, tok
   return rows.length === 1;
 }
 
+/** No database takes half a character, and PostgreSQL no zero. The end of a job is not to fail by its text. */
+const storable = (text: string) => text.toWellFormed().replaceAll("\0", "");
+
 function statementFor(words: Words, end: End): readonly [text: string, values: readonly (string | number)[]] {
   const update = `UPDATE sys_job ${words.byId} SET`;
   const change = `${update} token = NULL`;
@@ -76,7 +79,10 @@ function statementFor(words: Words, end: End): readonly [text: string, values: r
     case "later":
       return [`${update} state = 'later', lost = 0, at = ${words.later}, code = ?`, [end.afterMs, end.code]];
     case "failed":
-      return [`${update} state = 'failed', lost = 0, at = ${words.now}, code = ?`, [end.code]];
+      return [
+        `${update} state = 'failed', lost = 0, at = ${words.now}, code = ?, reason = ${end.reason === undefined ? "NULL" : "?"}`,
+        [end.code, ...(end.reason === undefined ? [] : [storable(end.reason)])],
+      ];
   }
 }
 

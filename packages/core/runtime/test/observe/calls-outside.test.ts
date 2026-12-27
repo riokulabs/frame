@@ -4,7 +4,7 @@ import { type AddressInfo, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { errorShower } from "../../src/observe/shown-error.ts";
-import { through, together, waits, wraps } from "../support/asks-outside.ts";
+import { both, through, together, waits, wraps } from "../support/asks-outside.ts";
 
 const show = errorShower({ folder: join(import.meta.dirname, "../support"), plugins: [], holdsSecret: () => false });
 /** A place in the file that asks. */
@@ -55,6 +55,13 @@ test("the line is known without await, for one of several, and behind an error o
   assert.deepEqual(await shown(together(closed, waits(other))), failedAt("refused", line("2:24"), line("7:87")));
   const { at, cause } = await shown(wraps(closed));
   assert.deepEqual([at, cause], [[line("12:11")], failedAt("refused", line("2:24"), line("10:18"))]);
+});
+
+test("two calls that end by one signal have the same error, so both lines are named", async () => {
+  const silent = await serverWith(() => {});
+  const [one, other] = both(silent, { signal: AbortSignal.timeout(50) });
+  const [{ at }] = await Promise.all([shown(one), shown(other)]);
+  assert.deepEqual(at, [line("15:61"), line("15:82")]);
 });
 
 test("(S) a code that is not on the list is not shown, nor one that a getter gives, and a circle of causes ends", () => {

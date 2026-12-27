@@ -104,7 +104,7 @@ A job did not succeed, and is tried again. `try` says which try it was.
 
 ## job.failed
 
-A job has failed for good. Repair the cause, then start it again with `fw-dev jobs retry`.
+A job has failed for good. If its code gave up, `text` and the values are what it gave to `giveUp`. Repair the cause, then start it again with `fw-dev jobs retry`.
 
 ## server.broken_off
 

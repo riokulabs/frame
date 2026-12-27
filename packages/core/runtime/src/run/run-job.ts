@@ -27,6 +27,7 @@ import type { ShownError } from "../observe/observe.ts";
 import { contextsOf } from "../open/open.ts";
 import type { AppJob, PreparedApp } from "../prepare/prepare.ts";
 import { runChangeOfJob } from "./change-of-job.ts";
+import { GivenUp, type GivenUpWith, giveUpIn } from "./give-up.ts";
 import { loggedCaller } from "./logged-caller.ts";
 import { namingWrites } from "./only-reads.ts";
 import type { ServedDatabase } from "./open.ts";
@@ -36,7 +37,8 @@ import { scheduleWork } from "./schedules.ts";
 
 /** Who hears what goes wrong with jobs. */
 export interface JobReporter {
-  failedTry(failed: Omit<FailedTry, "error"> & { readonly error?: ShownError }): void;
+  /** `given`: what the code said when it gave up. */
+  failedTry(failed: Omit<FailedTry, "error"> & { readonly error?: ShownError; readonly given?: GivenUpWith }): void;
   /** Each try, for the window of a developer. `run` is its own number. */
   endedTry(ended: Omit<EndedTry, "id" | "token"> & { readonly run: string }): void;
   /** Jobs with this name wait in the table, and this release has none. Called once for each name. */
@@ -113,7 +115,11 @@ export function workerOf(
     ...(open.ownPlan && { schedules: scheduleWork(app, { database: open.database, ...open.ownPlan }) }),
     run,
     onFailedTry: ({ error, ...failed }) =>
-      reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
+      reporter.failedTry({
+        ...failed,
+        ...(error !== undefined && { error: show(error) }),
+        ...(error instanceof GivenUp && error.given !== undefined && { given: error.given }),
+      }),
     onEndedTry: ({ id, token, ...ended }) => reporter.endedTry({ ...ended, run: runOf({ id, token }) }),
     onUnknown: (name) => reporter.unknownJob(name),
     onBrokenOff: (name, count) => reporter.jobsBrokenOff(name, count),
@@ -139,6 +145,7 @@ function runJobWith(
     return { saved, values: checked.values, due };
   };
   const runReading = readingJobs(app, services);
+  const giveUpOf = giveUpIn(app);
   return async (taken: TakenJob, signal: AbortSignal, begins: () => void): Promise<SaveEnd | undefined> => {
     const { name, workspaceId, id } = taken;
     const known = app.jobs.get(name);
@@ -156,7 +163,7 @@ function runJobWith(
     const { saved, values, due } = readInput(known, taken.input);
     const linkTo = await linksOf(open, links, workspaceId);
     await open.clock.ready();
-    const job = Object.freeze({ id, try: taken.try, signal, giveUp });
+    const job = Object.freeze({ id, try: taken.try, signal, giveUp: giveUpOf(known.owner) });
     signal.throwIfAborted(); // The try is over already, so none of its code runs.
     const by = asker === undefined ? ofSystem(role) : withSecret(asker, taken.secret);
     const running = runningOf(taken, known);
@@ -299,10 +306,6 @@ const roleOf = (job: AppJob): string | undefined =>
 const ofSystem = (role = ""): Asker => ({ kind: "system", role });
 const withSecret = (asker: Asker, secret: string | undefined): Asker =>
   asker.kind === "token" && secret !== undefined ? { ...asker, secret } : asker;
-
-function giveUp(message: string): never {
-  throw new JobEnded("job.given_up", message);
-}
 
 const ofRole =
   (role = ""): BearersIn =>
