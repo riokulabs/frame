@@ -1,68 +1,52 @@
-// The short examples of the pages in site/data/ as routes, so that the compiler and a test see them.
-import {
-  all,
-  both,
-  contains,
-  empty,
-  gt,
-  gte,
-  icontains,
-  id,
-  ieq,
-  lt,
-  now,
-  oneOf,
-  route,
-  startOf,
-  startsWith,
-  today,
-} from "@unpublished/sdk";
+// The short examples of the pages in site/data/ as routes, and what those pages say that ends with an error.
+import { Decimal, id, Money, type MoneyInput, route } from "@unpublished/sdk";
 
-export const conditions = route("GET /check/conditions", {
+const params = { invoice: id("invoice") };
+export const unlocked = route("POST /check/unlocked", {
+  action: "invoice.checkUnlocked",
+  writes: ["invoice"],
   async handle({ data }) {
-    const namesOf = async (where: Exclude<Parameters<typeof data.invoice.count>[0], undefined>) => data.invoice.count(where);
+    const { records } = await data.invoice.find({ limit: 1 });
+    for (const { id: invoice } of records) {
+      await data.invoice.update(invoice, { status: "paid" });
+    }
+  },
+});
+export const undeclared = route("POST /check/:invoice/undeclared", {
+  params,
+  action: "invoice.checkUndeclared",
+  writes: ["invoice.due"],
+  async handle({ params: { invoice }, data }) {
+    await data.invoice.update(invoice, { status: "paid" });
+  },
+});
+export const past = route("GET /check/:invoice/history", {
+  params,
+  handle: ({ params: { invoice }, data }) => data.invoice.history(invoice, { limit: 20 }),
+});
+const euro = (amount: string) => Money.from({ amount, currency: "EUR" });
+export const money = route("GET /check/money", {
+  rounds: {
+    up: { digits: 2, rule: "half away from zero" },
+    even: { digits: 2, rule: "half to even" },
+    zero: { digits: 2, rule: "toward zero" },
+  },
+  handle({ round, divide }) {
+    const price = euro("19.99");
+    const prices: MoneyInput[] = [price, { amount: "4.99", currency: "EUR" }];
+    const texts = ["2.345", "2.355", "-2.345"];
+    const by = (name: "up" | "even" | "zero") => texts.map((text) => String(round(Decimal.from(text), name)));
     return {
-      equal: await namesOf({ status: "open" }),
-      oneOf: await namesOf({ customer: oneOf(["Harbor", "Bridge"]) }),
-      both: await namesOf({ due: both(gte("2026-01-01"), lt("2026-02-01")) }),
-      amount: await namesOf({ total: gt({ amount: "100", currency: "EUR" }) }),
-      starts: await namesOf({ customer: startsWith("Har") }),
-      folded: await namesOf({ customer: ieq("harbor") }),
-      week: await namesOf({ due: lt(today(-7)) }),
-      made: await namesOf({ createdAt: gte(startOf("day")) }),
-      now: await namesOf({ createdAt: lt(now()) }),
-      sum: await data.invoice.sum("total", { status: "open" }, { currency: "EUR" }),
-      sumAll: await data.invoice.sum("total", all(), { currency: "EUR" }),
-      sums: await data.invoice.sum("total"),
-      first: (await data.invoice.find({})).records.map(({ customer }) => customer),
+      three: price.times(3).amount,
+      plus: price.plus({ amount: "5", currency: "EUR" }).amount,
+      compare: price.compare({ amount: "20", currency: "EUR" }),
+      sum: Money.sum(prices, "EUR").amount,
+      empty: Money.sum([], "EUR").amount,
+      share: divide(euro("100"), 3, "up").amount,
+      decimal: String(Decimal.from("1.5").times("0.1")),
+      en: euro("120").format("en"),
+      de: euro("120").format("de"),
+      rules: { up: by("up"), even: by("even"), zero: by("zero") },
     };
   },
 });
-export const containsAlone = route("GET /check/contains", {
-  handle: ({ data }) => data.invoice.find({ where: { customer: contains("arb") } }),
-});
-export const containsBeside = route("GET /check/contains/:invoice", {
-  params: { invoice: id("invoice") },
-  handle: ({ data, params }) => data.invoice.find({ where: { id: params.invoice, customer: icontains("ARB") } }),
-});
-export const todayForTime = route("GET /check/today", {
-  handle: ({ data }) => data.invoice.find({ where: { createdAt: lt(today()) } }),
-});
-export const nothingGiven = route("GET /check/undefined", {
-  handle: ({ data }) => data.invoice.count({ customer: undefined } as never),
-});
-export const exists = route("GET /check/exists", {
-  async handle({ data }) {
-    return {
-      exists: await data.invoice.exists({ customer: "Nobody" }),
-      one: await data.invoice.findOne({ customer: "Nobody" }),
-    };
-  },
-});
-export const seen = route("GET /check/hidden", {
-  async handle({ data }) {
-    const [first] = (await data.invoice.find({ limit: 1 })).records;
-    return { total: first?.total };
-  },
-});
-export const noEmptyTotals = route("GET /check/empty", { handle: ({ data }) => data.invoice.count({ due: empty() }) });

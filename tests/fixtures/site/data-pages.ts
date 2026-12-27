@@ -1,95 +1,130 @@
-// What the pages in site/data/ say of their examples. Each runs in an app with the files of its page.
+// What the pages in site/data/ say of their examples. It runs in an app that has the files of all of them.
 import assert from "node:assert/strict";
-import type { TestApp, TestMember } from "@unpublished/testing";
+import type { TestApp, TestMember, TestWorkspace } from "@unpublished/testing";
 
-const invoice = { email: "a@example.com", total: { amount: "120.00", currency: "EUR" }, due: "2026-01-20" };
-const create = async (member: TestMember, values: object = {}) =>
-  String((await member.run("invoice.create", { customer: "Harbor", ...invoice, ...values }))["id"]);
+const invoice = {
+  ...{ customer: "Harbor", email: "a@example.com", due: "2026-02-01" },
+  total: { amount: "120.00", currency: "EUR" },
+};
+const create = async (member: TestMember, name: string, values: object) =>
+  String((await member.run(`${name}.create`, values))["id"]);
 const jsonOf = async (answer: Response) => (await answer.json()) as Record<string, unknown>;
 const codeOf = async (answer: Response) => [answer.status, (await jsonOf(answer))["code"]];
-const customersIn = (records: unknown) => (records as { customer: string }[]).map(({ customer }) => customer).sort();
+const seen = (version: number) => ({ headers: { "if-match": `"${version}"` } });
+const allIn = (company: TestWorkspace) => company.member({ roles: ["all"], name: "Ana" });
 
-export async function readingPage(app: TestApp): Promise<void> {
-  app.clock.set("2026-02-01T09:00:00Z");
-  const company = await app.workspace();
-  const ana = await company.member({ roles: ["accountant"] });
-  const harbor = await create(ana);
-  await create(ana, { customer: "Bridge", due: "2026-03-01", total: { amount: "80.50", currency: "EUR" } });
-  await create(ana, { customer: "Tower", status: "paid", total: { amount: "10", currency: "USD" } });
-  await create(ana, { customer: "Hartmann" });
-
-  const listOf = async (path: `/${string}`) => customersIn(await (await ana.get(path)).json());
-  assert.deepEqual(await listOf("/invoices/late"), ["Harbor", "Hartmann"]);
-  assert.deepEqual(await listOf("/invoices/not-paid"), ["Bridge", "Harbor", "Hartmann"]);
-  // The page says that a test does not move `Date.now()`: for it, February is long ago.
-  assert.equal((await listOf("/invoices/old")).length, 4);
-  assert.deepEqual(await (await ana.get("/invoices/customers")).json(), ["Bridge", "Harbor", "Hartmann", "Tower"]);
-  assert.deepEqual(await jsonOf(await ana.get("/check/conditions")), {
-    ...{ equal: 3, oneOf: 2, both: 3, amount: 2, starts: 2, folded: 1, week: 3, made: 4, now: 0 },
-    sum: { amount: "320.5000", currency: "EUR" },
-    sumAll: { amount: "320.5000", currency: "EUR" },
-    sums: [
-      { amount: "320.5000", currency: "EUR" },
-      { amount: "10.0000", currency: "USD" },
-    ],
-    first: ["Harbor", "Bridge", "Tower", "Hartmann"],
-  });
-
-  const page = await jsonOf(await ana.get("/invoices/pages?limit=3"));
-  assert.equal((page["records"] as unknown[]).length, 3);
-  const last = await jsonOf(await ana.get(`/invoices/pages?limit=3&after=${encodeURIComponent(String(page["next"]))}`));
-  assert.deepEqual([(last["records"] as unknown[]).length, last["next"]], [1, undefined]);
-  assert.deepEqual(await codeOf(await ana.get("/invoices/pages?after=x")), [422, "data.page_mark_invalid"]);
-
-  assert.deepEqual(await codeOf(await ana.get("/check/contains")), [422, "data.query_too_large"]);
-  assert.deepEqual(customersIn((await jsonOf(await ana.get(`/check/contains/${harbor}`)))["records"]), ["Harbor"]);
-  assert.deepEqual(await codeOf(await ana.get("/check/today")), [422, "input.invalid"]);
-  assert.deepEqual(await codeOf(await ana.get("/check/undefined")), [500, "system.unexpected"]);
-  assert.deepEqual(await jsonOf(await ana.get("/check/exists")), { exists: false });
-
-  const ben = await company.member({ roles: ["clerk"] });
-  assert.deepEqual(await jsonOf(await ben.get("/invoices/summary")), { count: 4 });
-  assert.equal(((await jsonOf(await ana.get("/invoices/summary")))["total"] as unknown[]).length, 2);
-  assert.deepEqual(await codeOf(await ben.get("/check/hidden")), [403, "access.field_denied"]);
-  const [shown] = (await (await ben.get("/invoices/not-paid")).json()) as Record<string, unknown>[];
-  assert.deepEqual([shown?.["total"], shown?.["restricted"]], [undefined, ["total"]]);
-  const cy = await company.member({ roles: ["part"] });
-  assert.deepEqual(await codeOf(await cy.get("/check/exists")), [403, "access.denied"]);
+export async function collectionsPage(app: TestApp): Promise<void> {
+  const ana = await allIn(await app.workspace());
+  const id = await create(ana, "customer", { name: "Harbor", code: "H1" });
+  const record = await ana.get("customer", id);
+  assert.deepEqual([record["kind"], record["since"], record["number"]], ["company", null, 1]);
+  const next = await ana.get("customer", await create(ana, "customer", { name: "Tower", code: "T1" }));
+  assert.equal(next["number"], 2);
+  const again = await ana.post("/api/v1/customers", { body: { name: "Bridge", code: "H1" } });
+  assert.deepEqual(await codeOf(again), [409, "data.conflict"]);
+  const list = await ana.get("/api/v1/customers?filter[name]=Harbor");
+  assert.deepEqual(await codeOf(list), [400, "request.invalid"]); // The name is personal.
 }
 
-export async function relationsPage(app: TestApp): Promise<void> {
+export async function statesPage(app: TestApp): Promise<void> {
   const company = await app.workspace();
-  const ana = await company.member({ roles: ["accountant"], name: "Ana" });
-  const [one, two] = [await create(ana), await create(ana, { customer: "Bridge" })];
-  const chair = String((await ana.run("product.create", { name: "Chair" }))["id"]);
-  await ana.run("product.create", { name: "Table", madeBy: ana.member });
-  const body = { product: chair, pieces: 2, price: { amount: "40.00", currency: "EUR" } };
-  const added = await jsonOf(await ana.post(`/invoices/${one}/lines`, { body }));
-  await ana.post(`/invoices/${one}/lines`, { body: { ...body, pieces: 1 } });
-  const wrong = await ana.post(`/invoices/${one}/lines`, { body: { ...body, product: one } });
-  assert.deepEqual(await codeOf(wrong), [404, "data.not_found"]);
+  const ana = await allIn(company);
+  const id = await create(ana, "offer", { customer: "Harbor" });
+  assert.deepEqual(await codeOf(await ana.post(`/api/v1/offers/${id}/send`, seen(1))), [422, "input.invalid"]);
+  await ana.run("offer.update", { id, total: invoice.total, version: 1 });
+  const early = await ana.post(`/offers/${id}/accept-by-phone`);
+  assert.deepEqual(await codeOf(early), [409, "state.not_allowed"]);
+  assert.equal((await ana.post(`/api/v1/offers/${id}/send`, seen(2))).status, 200);
+  assert.equal((await ana.post(`/offers/${id}/accept-by-phone`)).status, 204);
+  assert.deepEqual(await app.settle(), []);
+  const late = await ana.patch(`/api/v1/offers/${id}`, { body: { reason: "x" }, ...seen(4) });
+  assert.deepEqual(await codeOf(late), [409, "data.locked"]);
+  assert.deepEqual(await codeOf(await ana.delete(`/api/v1/offers/${id}`, seen(4))), [409, "data.locked"]);
+}
 
-  assert.partialDeepStrictEqual(await jsonOf(await ana.get(`/lines/${added["id"]}`)), {
-    pieces: 2,
-    price: { amount: "40.0000", currency: "EUR" },
-    invoice: { customer: "Harbor" },
-    product: { name: "Chair", madeBy: null },
-  });
-  const lines = (await (await ana.get(`/invoices/${one}/lines`)).json()) as { pieces: number }[];
-  assert.deepEqual(lines.map(({ pieces }) => pieces).sort(), [1, 2]);
-  assert.deepEqual(await jsonOf(await ana.get(`/check/invoices/${one}/sums`)), { pieces: "3", found: 2 });
-  assert.equal(await (await ana.get(`/check/lines/${added["id"]}`)).text(), "Chair");
-  assert.deepEqual(customersIn(await (await ana.get("/products/Chair/invoices")).json()), ["Harbor"]);
-  assert.deepEqual(await jsonOf(await ana.get("/check/lines")), {
-    ...{ some: ["Harbor"], every: ["Bridge"], none: ["Bridge"], sorted: 2 },
-  });
-  assert.deepEqual(await codeOf(await ana.get("/check/dotted")), [422, "input.invalid"]);
+export async function savingPage(app: TestApp): Promise<void> {
+  const ana = await allIn(await app.workspace());
+  const id = await create(ana, "invoice", invoice);
+  assert.equal((await ana.post(`/invoices/${id}/postpone`, { body: { due: "2026-03-01" } })).status, 204);
+  const copies = await jsonOf(await ana.post(`/invoices/${id}/repeat`, { body: { times: 3 } }));
+  const last = await ana.get("invoice", String((copies["ids"] as string[]).at(-1)));
+  assert.equal(last["due"], "2026-06-01");
+  const edit = (version: number) =>
+    ana.put(`/invoices/${id}/customer`, { body: { customer: "Bridge", seen: version } });
+  assert.deepEqual(await codeOf(await edit(1)), [412, "data.version_conflict"]);
+  assert.equal((await edit(2)).status, 200);
+  const unlocked = await ana.post("/check/unlocked");
+  assert.deepEqual(await codeOf(unlocked), [428, "data.version_required"]);
+  assert.deepEqual(await codeOf(await ana.post(`/check/${id}/undeclared`)), [500, "action.undeclared"]);
+  assert.equal((await ana.post(`/invoices/${id}/settle`)).status, 204);
+  assert.deepEqual(await codeOf(await ana.post(`/invoices/${id}/settle`)), [409, "action.refused"]);
+  assert.equal((await ana.post("/invoices/settle-oldest")).status, 204);
+  assert.equal(
+    (await ana.find({ from: "invoice", where: { field: "status", op: "eq", value: "paid" } })).records.length,
+    2,
+  );
+  const answer = await ana.get(`/api/v1/invoices/${id}`);
+  assert.equal(answer.headers.get("etag"), '"4"');
+}
 
-  const ben = await company.member({ roles: ["remover"] });
-  await assert.rejects(ben.run("product.create", { name: "Lamp", madeBy: ana.member }), { code: "data.not_found" });
-  await assert.rejects(ben.run("product.delete", { id: chair, version: 1 }), { code: "data.in_use" });
-  assert.equal((await ben.delete(`/check/invoice/${one}`)).status, 204);
-  assert.equal((await ana.find({ from: "line" })).records.length, 0);
-  assert.equal((await ben.delete(`/check/invoice/${two}`)).status, 204);
-  await ben.run("product.delete", { id: chair, version: 1 }); // Nothing points to it any more.
+export async function deletingPage(app: TestApp): Promise<void> {
+  const company = await app.workspace();
+  const ana = await company.member({ roles: ["accountant"] });
+  const id = await create(ana, "invoice", invoice);
+  assert.equal((await ana.delete(`/invoices/${id}`)).status, 204);
+  assert.deepEqual(await codeOf(await ana.get(`/api/v1/invoices/${id}`)), [404, "data.not_found"]);
+  assert.equal((await ana.post(`/invoices/${id}/bring-back`)).status, 204);
+  assert.equal((await ana.get("invoice", id))["customer"], "Harbor");
+
+  const all = await allIn(company);
+  const tent = await create(all, "tent", { name: "Large" });
+  await all.post(`/tents/${tent}/book`, { body: { from: "2099-01-01T10:00:00Z", to: "2099-01-02T10:00:00Z" } });
+  assert.deepEqual(await codeOf(await all.delete(`/api/v1/tents/${tent}`, seen(1))), [409, "data.in_use"]);
+}
+
+export async function historyPage(app: TestApp): Promise<void> {
+  const company = await app.workspace();
+  const ana = await allIn(company);
+  const id = await create(ana, "invoice", invoice);
+  await ana.post(`/invoices/${id}/settle`);
+  const [newest] = (await (await ana.get(`/invoices/${id}/history`)).json()) as unknown[];
+  assert.partialDeepStrictEqual(newest, {
+    ...{ action: "invoice.settle", who: "Ana" },
+    fields: [{ field: "status", old: "open", new: "paid" }],
+  });
+  const over = await jsonOf(await ana.get(`/api/v1/invoices/${id}/.history`));
+  assert.equal((over["entries"] as unknown[]).length, 2);
+  const part = await company.member({ roles: ["part"] });
+  assert.deepEqual(await codeOf(await part.get(`/check/${id}/history`)), [403, "access.denied"]);
+}
+
+export async function moneyPage(app: TestApp): Promise<void> {
+  const ana = await allIn(await app.workspace());
+  const id = await create(ana, "invoice", invoice);
+  assert.deepEqual(await jsonOf(await ana.get(`/invoices/${id}/with-tax`)), {
+    net: { amount: "120", currency: "EUR" },
+    tax: { amount: "22.8", currency: "EUR" },
+    gross: { amount: "142.8", currency: "EUR" },
+  });
+  assert.deepEqual(await jsonOf(await ana.get("/check/money")), {
+    ...{ three: "59.97", plus: "24.99", compare: -1, sum: "24.98", empty: "0", share: "33.33", decimal: "0.15" },
+    ...{ en: "€120.00", de: "120,00\u00a0€" },
+    rules: { up: ["2.35", "2.36", "-2.35"], even: ["2.34", "2.36", "-2.34"], zero: ["2.34", "2.35", "-2.34"] },
+  });
+}
+
+export async function bookingPage(app: TestApp): Promise<void> {
+  const company = await app.workspace();
+  const all = await allIn(company);
+  const ana = await company.member({ roles: ["customer"] });
+  const tent = await create(all, "tent", { name: "Large" });
+  const book = (from: string, to: string) => ana.post(`/tents/${tent}/book`, { body: { from, to } });
+  const first = await jsonOf(await book("2099-01-01T10:00:00Z", "2099-01-02T10:00:00Z"));
+  const second = await book("2099-01-02T11:00:00Z", "2099-01-03T10:00:00Z"); // It is being cleaned.
+  assert.partialDeepStrictEqual(await second.json(), {
+    ...{ title: "It is taken.", status: 409, code: "allocation.taken", fields: ["tent"] },
+  });
+  assert.equal((await book("2099-01-02T12:00:00Z", "2099-01-03T10:00:00Z")).status, 200);
+  assert.equal((await ana.post(`/api/v1/bookings/${first["id"]}/cancel`, seen(1))).status, 200);
+  assert.equal((await book("2099-01-01T10:00:00Z", "2099-01-02T09:00:00Z")).status, 200);
 }

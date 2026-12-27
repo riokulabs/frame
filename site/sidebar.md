@@ -21,8 +21,15 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 ## Data
 
-- [Reading](./data/reading.md): find, count and add up records, conditions, pages of a list
-- [Relations](./data/relations.md): records that belong together, from both sides
+- [Collections and fields](./data/collections.md): describe your data, each type of field, names and IDs
+- [States](./data/states.md): a status that changes only in steps, and can lock a record
+- [Saving](./data/saving.md): create and change records, and two people at once
+- [Deleting and restoring](./data/deleting.md): the trash, and what goes along
+- [History](./data/history.md): who changed what, and when
+- [Amounts of money](./data/money.md): calculate, round and show them
+- [Booking something once](./data/booking.md): a tent, a seat or a chair that never goes to two people
+- [Migrations](./data/migrations.md): change the tables while the app runs
+- [Several companies](./data/companies.md): one app for many customers
 
 ## Work that happens later
 
