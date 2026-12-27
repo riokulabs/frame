@@ -3,7 +3,7 @@ import type { Access, Principal } from "@unpublished/access";
 import type { HistoryOptions, Json, Ref } from "@unpublished/contracts";
 import { collectionIn } from "@unpublished/schema";
 import { notFound, RaisedDataError } from "../error.ts";
-import { pageOf, readableBy, readRows, withIds } from "../find/find.ts";
+import { checkStrong, pageOf, readableBy, readRows, withIds } from "../find/find.ts";
 import {
   keptValues,
   lookThrough,
@@ -29,6 +29,7 @@ export const historyOf: ReadPast = async (place, asking, options = {}) => {
   const { id, now, bearers, collection } = asking;
   const before = numberIn(options, "before", Number.MAX_SAFE_INTEGER);
   const limit = numberIn(options, "limit", mostEntries) ?? mostEntries;
+  checkStrong(place.session, options.strong);
   const { reader, whenMade } = await openRecord(place, asking);
   const { keptFor = usuallyKept } = place;
   const asked = { id, collection: `${collection.owner}.${collection.id}`, now, before, limit, keptFor };

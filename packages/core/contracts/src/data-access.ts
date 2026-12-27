@@ -24,6 +24,14 @@ export type Got = RecordValues & { readonly id: string; readonly version: number
 export interface FindOptions {
   readonly certain?: boolean;
 }
+/**
+ * An answer can lack what somebody else saved in the last 5 seconds. With `strong: true`, it has everything that was saved
+ * before this request began, or in a job, before this try. For `find` and `each`, it stands in the question. An action
+ * never reads anything old, so it changes nothing there.
+ */
+export interface StrongOption {
+  readonly strong?: boolean;
+}
 
 /** What the relations bring along: `{ customer: true }`, or a question for each, as in `find`. */
 export interface IncludeOptions {
@@ -33,6 +41,9 @@ export interface IncludeOptions {
 /** What code asks without the ID of a record (RFC 27 rules 46 to 50). A record that is hidden is as good as none. */
 interface Finding {
   /**
+   * What whoever asks has saved before is there at once, and what others saved after 5 seconds at the latest. With
+   * `strong: true` in the question, that is there at once too.
+   *
    * As from outside, but without `from`. `where` can also say for each field a value or a comparison, as in `findOne`. A key that is there with `undefined` throws a `TypeError`. What it found is not
    * locked. A field in `restricted` throws `access.field_denied` when the code reads it. While there is `more`, the
    * same question with `next` as its `after` gives the page behind this one. Such a mark is good only for whoever asked,
@@ -52,14 +63,17 @@ interface Finding {
    * `undefined` or `null`, it throws a `TypeError`. So does an object or a list that no function for comparing made.
    * With `include`, what its relations lead to comes along, as in `get`.
    */
-  findOne(values: RecordValues, options?: FindOptions & IncludeOptions): Promise<FoundRecord | undefined>;
-  /** Whether a record fits, said as in `findOne`. It is always `certain`. Only a `unique` field stops two at the same moment. */
+  findOne(
+    values: RecordValues,
+    options?: FindOptions & StrongOption & IncludeOptions,
+  ): Promise<FoundRecord | undefined>;
+  /** Whether a record fits, said as in `findOne`. It is always `certain` and `strong`. Only a `unique` field stops two at the same moment. */
   exists(values: RecordValues): Promise<boolean>;
   /**
    * How many records fit, said as in `findOne`: the exact number of those that whoever asks may see. `count()` and
    * `count(all())` count every one. It locks nothing.
    */
-  count(...which: [] | [values: RecordValues | Everything, options?: FindOptions]): Promise<number>;
+  count(...which: [] | [values: RecordValues | Everything, options?: FindOptions & StrongOption]): Promise<number>;
   /**
    * Who changed this record, when, and what: the newest entries first, 100 at most. A field that somebody for whom the code
    * runs may not read is missing, with its name. Fails with `data.not_found` if the record is not there for them, and with
@@ -72,7 +86,7 @@ interface Finding {
 }
 
 /** With `currency`, only amounts in this one are added up, and there is one sum. */
-type OneCurrency = FindOptions & { readonly currency: string };
+type OneCurrency = FindOptions & StrongOption & { readonly currency: string };
 
 export interface ReadCollection extends Finding {
   /**
@@ -82,9 +96,7 @@ export interface ReadCollection extends Finding {
    * one that is compared, is hidden on any record that whoever asks may see, also on one that does not fit.
    */
   sum(
-    ...which:
-      | [field: string]
-      | [field: string, values: RecordValues | Everything, options?: FindOptions & Partial<OneCurrency>]
+    ...which: [field: string] | [field: string, values: RecordValues | Everything, options?: Partial<OneCurrency>]
   ): Promise<string | Kinds["money"] | readonly Kinds["money"][]>;
   /**
    * Gives the fields that everybody may read for whom the code runs, or those of `select`. Fails with `data.not_found` if
@@ -97,7 +109,7 @@ export interface ReadCollection extends Finding {
    * A field with several links has the IDs of all records behind it that whoever asks may read. If there are others, its
    * name stands in `moreHidden`. With `include`, it has `{ records, more }` in place of the IDs.
    */
-  get(id: string, options?: { readonly select?: readonly string[] } & IncludeOptions): Promise<Got>;
+  get(id: string, options?: { readonly select?: readonly string[] } & StrongOption & IncludeOptions): Promise<Got>;
 }
 
 /** What `data` has besides, in the code of a GET route for members. */
@@ -114,7 +126,7 @@ export interface Collection extends ReadCollection {
   /** `lock` is for the record itself, and not for what `include` brings along. */
   get(
     id: string,
-    options?: { readonly select?: readonly string[]; readonly lock?: boolean } & IncludeOptions,
+    options?: { readonly select?: readonly string[]; readonly lock?: boolean } & StrongOption & IncludeOptions,
   ): Promise<Got>;
   create(values: RecordValues & { readonly id?: string }): Promise<{ readonly id: string; readonly version: number }>;
   update(id: string, values: RecordValues, seen?: Seen): Promise<{ readonly version: number }>;
@@ -169,13 +181,13 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
   /** As in `ReadCollection`: the first record by its ID that fits. */
   findOne<const Where extends WhereValues<E["record"]>, const Include extends Including<E> = None>(
     values: ShortWhere<E, Where>,
-    options?: FindOptions & { readonly include?: Exactly<E, Include> },
+    options?: FindOptions & StrongOption & { readonly include?: Exactly<E, Include> },
   ): Promise<Found<E, FieldOf<E>, Include> | undefined>;
-  /** As in `ReadCollection`. It is always `certain`. */
+  /** As in `ReadCollection`. It is always `certain` and `strong`. */
   exists<const Where extends WhereValues<E["record"]>>(values: ShortWhere<E, Where>): Promise<boolean>;
   /** As in `ReadCollection`: how many records fit. */
   count<const Where extends WhereValues<E["record"]>>(
-    ...which: [] | [values: ShortWhere<E, Where> | Everything, options?: FindOptions]
+    ...which: [] | [values: ShortWhere<E, Where> | Everything, options?: FindOptions & StrongOption]
   ): Promise<number>;
   /** As in `ReadCollection`. */
   sum<const Where extends WhereValues<E["record"]>>(
@@ -185,16 +197,16 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
   ): Promise<Kinds["money"]>;
   sum<const Where extends WhereValues<E["record"]>>(
     field: NamesOf<E["record"], Kinds["money"]>,
-    ...which: [] | [values: ShortWhere<E, Where> | Everything, options?: FindOptions]
+    ...which: [] | [values: ShortWhere<E, Where> | Everything, options?: FindOptions & StrongOption]
   ): Promise<readonly Kinds["money"][]>;
   sum<const Where extends WhereValues<E["record"]>>(
     field: Numbers<E>,
-    ...which: [] | [values: ShortWhere<E, Where> | Everything, options?: FindOptions]
+    ...which: [] | [values: ShortWhere<E, Where> | Everything, options?: FindOptions & StrongOption]
   ): Promise<string>;
   /** As in `ReadCollection`. With `select`, the type has the fields that were named, `id` and `version`. */
   get<Name extends FieldOf<E> = FieldOf<E>, const Include extends Including<E> = None>(
     id: string,
-    options?: { readonly select?: readonly Name[]; readonly include?: Exactly<E, Include> },
+    options?: { readonly select?: readonly Name[]; readonly include?: Exactly<E, Include> } & StrongOption,
   ): Promise<With<E, Name, Include> & Pick<Marks, "moreHidden">>;
 }
 interface Fields<E extends Entry> extends ReadFields<E> {

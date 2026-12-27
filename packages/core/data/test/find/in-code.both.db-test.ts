@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import type { DataAccess, FoundRecord } from "@unpublished/contracts";
+import type { DataAccess, FoundRecord, ReadAccess } from "@unpublished/contracts";
 import { stored } from "@unpublished/database";
 // From the source: a mark is made with a key of the module, and the built package would be another one.
 import { remove } from "../../src/delete/delete.ts";
@@ -185,4 +185,47 @@ test(`${engine}: \`each\` gives every record once in questions of 200, and \`fin
     });
   assert.equal((await inAction((data) => data("ticket").find({ ...question, after }))).records.length, 150);
   assert.equal((await inAction((data) => numbersFrom(data("ticket").each({})))).length, 404);
+});
+
+test("each question takes `strong` and gives the same, in a route and in an action, and refuses a text in its place", async (t) => {
+  const { database, saveIn, options, asCode } = await coding(t, { all: [reads(fields)] });
+  await saveIn(acme, [
+    [1, { title: "a", team: "red" }],
+    [2, { title: "b", team: "red" }],
+  ]);
+  const kim = { kind: "member", member: ana } as const;
+  const red = { team: "red" };
+  const answersOf = async (data: DataAccess | ReadAccess, more: { readonly strong?: boolean }) => {
+    const tickets = data("ticket");
+    return [
+      numbersOf((await tickets.find({ where: red, ...more })).records),
+      numbersOf(await Array.fromAsync(tickets.each({ where: red, ...more }))),
+      (await tickets.findOne(red, more))?.id,
+      (await tickets.get(idOf(1), more))["title"],
+      (await tickets.get(idOf(1), { include: {}, ...more }))["title"],
+      await tickets.count(red, more),
+      (await tickets.history(idOf(1), more)).entries,
+    ];
+  };
+  const inRoute = makeRecordStore(database, options).read(acme, [member("all")], kim);
+  for (const strong of [true, false]) {
+    assert.deepEqual(await answersOf(inRoute, { strong }), [[1, 2], [1, 2], idOf(1), "a", "a", 2, []]);
+    const [without, withIt] = await asCode([member("all")], async (data) => [
+      await answersOf(data, {}),
+      await answersOf(data, { strong }),
+    ]);
+    assert.deepEqual(withIt, without);
+  }
+  const wrong = { strong: "yes" as unknown as boolean };
+  const tickets = inRoute("ticket");
+  await assert.rejects(tickets.find({ where: red, ...wrong }), { code: "input.invalid", fields: ["strong"] });
+  for (const ask of [
+    () => tickets.findOne(red, wrong),
+    () => tickets.get(idOf(1), wrong),
+    () => tickets.count(red, wrong),
+    () => tickets.sum("title", red, wrong),
+    () => tickets.history(idOf(1), wrong),
+  ]) {
+    await assert.rejects(ask, { name: "TypeError", message: /strong/u });
+  }
 });

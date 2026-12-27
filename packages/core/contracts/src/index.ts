@@ -162,6 +162,7 @@ export type {
   RecordValues,
   Registry,
   Seen,
+  StrongOption,
 } from "./data-access.ts";
 export {
   type ActionCode,

@@ -53,7 +53,7 @@ With TypeORM or Prisma, whoever adds a copy of the database finds out by their c
 ### What it means today
 
 14. On one database server, rule 9 holds for every question of a request. So `strong` is taken and costs nothing.
-15. On a Galera cluster, a `strong` question waits as RFC 16 rule 29 says. Until that is built, it stays an error there.
+15. On a Galera cluster, a `strong` question waits as RFC 16 rule 29 says. Until that is built, it stays an error there, also in an action. The app knows a cluster by what each server says of itself when it is connected to. `exists` answers there as before.
 16. The guide and the page on reading say rules 1, 2 and 9 in the first lines about `find`, and that today's answers are newer than promised.
 
 ### In tests
@@ -76,11 +76,10 @@ With TypeORM or Prisma, whoever adds a copy of the database finds out by their c
 No tables.
 
 ```ts
-interface FindOptions {
-  readonly certain?: boolean;
+/** For `findOne`, `get`, `count`, `sum` and `history`. `Question` has it already, for `find` and `each`. */
+interface StrongOption {
   readonly strong?: boolean;
 }
-// `get` and `history` get `strong` too. `Question` has it already.
 export function testApp(folder: string, options?: { readonly oldReads?: boolean }): Promise<TestApp>;
 ```
 
