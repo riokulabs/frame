@@ -72,6 +72,8 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Behind a proxy](./online/proxy.md): Caddy and nginx, `https`, and who is asking
 - [Logs](./online/logs.md): find a failed request by its number
 - [Is it running?](./online/health.md): ready or not, `state`, and replacing a version
+- [Inside another server](./online/inside-another-server.md): the app in Node.js, Express, Hono or Next.js
+- [When something goes wrong](./online/when-something-goes-wrong.md): from what you see to the reason
 
 ## Examples
 
