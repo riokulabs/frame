@@ -75,7 +75,7 @@ const clocks: Readonly<Record<Engine, string>> = {
 export interface Server {
   readonly engine: Engine;
   readonly check: Check;
-  readonly isInCluster: boolean;
+  readonly isInCluster: () => boolean;
 }
 
 /** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
@@ -89,7 +89,7 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
   const own = { workspaceId, build: builderFor(engine) };
   return {
     ...own,
-    isInCluster,
+    isInCluster: isInCluster(),
     emptyLowest: (descending) => (order) => {
       const directed = descending ? order.desc() : order.asc();
       // MariaDB has no words for it, and always does it.

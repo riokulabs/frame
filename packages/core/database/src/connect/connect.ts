@@ -304,6 +304,7 @@ const versions = new WeakMap<Database, string>();
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
   let version = "";
+  /** Also what a later connection hears: a server can join a cluster, or another one can take its place. */
   let isInCluster = false;
   const hearsVersion = (said: string, isMember: boolean) => {
     version ||= said;
@@ -313,7 +314,7 @@ export async function openDatabase(options: DatabaseOptions): Promise<Database> 
   const database = {
     engine: options.engine,
     close: pool.close,
-    ...callsOf(options.engine, pool, options.statements, isInCluster),
+    ...callsOf(options.engine, pool, options.statements, () => isInCluster),
   };
   pools.set(database, pool);
   versions.set(database, /^\d+(?:\.\d+)*/u.exec(version)?.[0] ?? "");

@@ -24,8 +24,9 @@ const questions = {
   postgres: /(?:SELECT|INSERT|UPDATE|DELETE|CALL|SET) (?!client_encoding)[^\0]*/gu,
   mariadb: /(?:SELECT|INSERT|UPDATE|DELETE|CALL) [^\0]*/gu,
 };
-/** Asked when a connection is opened, and to hear if the server is there. They set nothing and read no table. */
-const ofTheLine = /^SELECT (?:1|VERSION\(\) AS version|current_setting\('server_version_num'\).*)$/u;
+/** Asked when a connection is opened, and to hear if the server is there. They set nothing and read no table of the app. */
+const ofTheLine =
+  /^SELECT (?:1|VERSION\(\) AS version, \(SELECT VARIABLE_VALUE FROM information_schema\.GLOBAL_STATUS\s+WHERE VARIABLE_NAME = 'WSREP_CLUSTER_SIZE'\) AS members|current_setting\('server_version_num'\).*)$/u;
 /** The last month that is there. */
 const last = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 6, 1)).toISOString().slice(0, 7);
 const dropLast = {
