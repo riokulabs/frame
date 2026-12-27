@@ -41,6 +41,7 @@ export function makeApp(port: number): App {
         whoAsks: async () => ({ user: "ada", proven: true }),
       },
       sendMail: () => assert.fail(),
+      seenMember: () => assert.fail(),
     },
     report: (entry) => seen.push("error" in entry ? `${entry.event}: ${String(entry.error)}` : entry.event),
   });

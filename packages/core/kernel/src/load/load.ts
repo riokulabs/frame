@@ -209,6 +209,7 @@ export async function loadApp(
     return settled;
   }
   const { holdsSecret, add } = secretsOf(plugins, settled); // Of the whole app, also with `only`.
+  settled.telemetry.secrets.forEach(add);
   if (!outside) {
     forgetSecrets("not read"); // It has found none, but the code of a plugin can still know one.
   }
@@ -247,6 +248,7 @@ export async function loadApp(
       core: settled.core,
       mode: settled.mode,
       settingsMark: settled.mark,
+      ...(settled.telemetry.settings && { telemetry: settled.telemetry.settings }),
       folder: await realpath(folder),
       holdsSecret,
       ...(only === undefined ? {} : { only: [...only] }),

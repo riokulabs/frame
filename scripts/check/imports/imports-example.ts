@@ -18,10 +18,12 @@ const design = `
   calls: contracts
   mail: contracts
   routes: contracts schema actions
-  runtime: contracts conditions schema kernel database access data actions jobs control-plane http calls mail routes
+  runtime: contracts conditions schema kernel database access data actions jobs control-plane http calls mail routes frame-telemetry
   cli: contracts conditions schema kernel database access data actions jobs control-plane http calls mail routes runtime
   testing: contracts conditions schema kernel database access data actions jobs control-plane http calls mail routes runtime
   app: contracts runtime
+  telemetry: contracts
+  frame-telemetry: telemetry
 `;
 /** Which of these packages may import which. */
 export const mayImport: Record<string, string[]> = Object.fromEntries(
@@ -45,10 +47,10 @@ export const tsconfig = (names: string[], changes: object = {}) =>
     ...changes,
   });
 
-export const folderOf = (name: string) =>
-  `packages/${name === "testing" || name === "app" ? "public" : "core"}/${name}`;
+const inPublic = ["testing", "app", "telemetry", "frame-telemetry"];
+export const folderOf = (name: string) => `packages/${inPublic.includes(name) ? "public" : "core"}/${name}`;
 
-/** The packages in `table`: those of the core, `testing` and `app`. They follow every rule and list all they may import. */
+/** The packages in `table`: those of the core, and those in public but `sdk`. They follow every rule and list all they may import. */
 export const corePackages = (table: Record<string, string[]> = mayImport): Record<string, string> =>
   Object.fromEntries(
     Object.entries(table).flatMap(([name, others]) => [

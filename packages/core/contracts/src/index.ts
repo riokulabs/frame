@@ -80,7 +80,9 @@ export type {
   Opened,
   SafetyCode,
   SettingsCode,
+  TelemetrySettings,
   TelemetryTarget,
+  TelemetryWarning,
 } from "./app.ts";
 export { type Log, type Measure, noLog, noMeasure, Shown, shown, textOfShown } from "./app-log.ts";
 export type { AppState, StatePart } from "./app-state.ts";
@@ -163,6 +165,7 @@ export type {
   RecordValues,
   Registry,
   Seen,
+  StrongOption,
 } from "./data-access.ts";
 export {
   type ActionCode,

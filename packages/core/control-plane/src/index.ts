@@ -18,3 +18,4 @@ export { ListElsewhereError, makeDefaultWorkspace } from "./default-workspace.ts
 export { type By, isWorkspaceName, makeFinder, UnknownPlacementError, type Workspace, WorkspaceError } from "./find.ts";
 export { type Caller, type Heard, type KnownCallers, knownCallers, type Turn, WaitedTooLong } from "./known-callers.ts";
 export { type AddedOrGiven, type AddMember, addMember, addOrGiveRoles, MemberError } from "./members.ts";
+export { type ShownMember, shownMember } from "./shown-member.ts";

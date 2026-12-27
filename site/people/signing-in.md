@@ -4,14 +4,16 @@ Every app has accounts with an address and a password. The plugin `@unpublished/
 
 **It works only in development today.** On a server, these addresses give 404: see [what is not there yet](../not-there-yet.md#you-cannot-go-live-with-it). There are no pages either, so [your own page](../programs/web-pages.md) sends the requests:
 
-| Address, all with `POST` | You send              | What happens                                                                           |
-| ------------------------ | --------------------- | -------------------------------------------------------------------------------------- |
-| `/.auth/sign-up`         | `address`             | A code is on its way to this address. In development, it stands in the window of `dev` |
-| `/.auth/link`            | `link`                | Says what the code is for: `for` and `address`. It uses nothing up                     |
-| `/.auth/finish`          | `link`, `password`    | Makes the account, or sets the new password, and signs in                              |
-| `/.auth/sign-in`         | `address`, `password` | Signs in                                                                               |
-| `/.auth/sign-out`        | nothing               | Signs out                                                                              |
-| `/.auth/new-password`    | `address`             | A code for a new password is on its way                                                |
+| Address, with `POST`  | You send              | What happens                                                                           |
+| --------------------- | --------------------- | -------------------------------------------------------------------------------------- |
+| `/.auth/sign-up`      | `address`             | A code is on its way to this address. In development, it stands in the window of `dev` |
+| `/.auth/link`         | `link`                | Says what the code is for: `for` and `address`. It uses nothing up                     |
+| `/.auth/finish`       | `link`, `password`    | Makes the account, or sets the new password, and signs in                              |
+| `/.auth/sign-in`      | `address`, `password` | Signs in                                                                               |
+| `/.auth/sign-out`     | nothing               | Signs out                                                                              |
+| `/.auth/new-password` | `address`             | A code for a new password is on its way                                                |
+
+One more, `GET /.auth/me`, says [who is signed in](#who-is-signed-in).
 
 ## Sign up
 
@@ -57,6 +59,32 @@ await send("/.auth/sign-out", {});
 - **It lasts for 30 days,** and ends earlier with `sign-out` or a new password.
 - **Every request asks the database** who it is. So whoever signs out is out at once, on each server.
 - **The cookie is not for your code.** JavaScript in the browser cannot read it.
+
+## Who is signed in
+
+A page asks this first, to show a name or its form:
+
+```js
+const { data } = await (await fetch("/.auth/me")).json();
+if (!data.signedIn) {
+  showForm();
+} else if (data.member) {
+  greet(data.member.name ?? "you", data.member.roles);
+}
+```
+
+| Answer                                           | What it means                                                                     |
+| ------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `{ "signedIn": false }`                          | Nobody is signed in, or not any more. It is no error: the status is 200           |
+| `{ "signedIn": true }`                           | Somebody is, and they are [no member](./members.md) here                          |
+| `{ "signedIn": true, "member": { "id": …, … } }` | With `name`, if the member has one, and `roles`: the names of their roles, sorted |
+
+With [several companies](../data/companies.md), ask below the address of the company: `/w/acme/.auth/me`. Then `member` has its name in `workspace`, too. For a company to which the person does not belong, the answer is the same as for one that there is not.
+
+- **It gives no right.** A page can hide a button by it. Whether somebody may do something is decided by the request that does it.
+- **Every member can read the names of their own roles** here. So give a role no name that they should not see.
+- **A 503 does not mean that nobody is signed in:** the database is away. Ask again, and do not show the form.
+- **A page that your server makes** can ask too: hand on the `Cookie` of the visitor.
 
 ## A new password
 
