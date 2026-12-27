@@ -44,6 +44,7 @@ const tables = `CREATE TABLE "sys_record" (
   "turn" bigint NOT NULL DEFAULT 0,
   "leads_to" uuid,
   "marks" jsonb,
+  "ended_at" timestamptz(3),
   CONSTRAINT "PK sys_record" PRIMARY KEY ("workspace_id", "id")
 )
 CREATE TABLE "sys_taken" (

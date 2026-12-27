@@ -22,6 +22,12 @@ const month = (from: number) => {
 };
 const partOf = (day: string) => day.slice(0, 7).replace("-", "");
 const add = (table: string, day: string) => `CALL sys_add_month('${table}', '${day}')`;
+const empty = (table: string, day: string) => `CALL sys_empty_month('${table}', '${day}')`;
+/** The first day of the month in which that day was, or of one before it. */
+const monthOfDaysAgo = (days: number, from: number) => {
+  const then = new Date(Date.now() - days * 24 * 3_600_000);
+  return utc(new Date(Date.UTC(then.getUTCFullYear(), then.getUTCMonth() + from, 1)));
+};
 
 /** The parts of a table, each by the month in its name. */
 const partsOf: Readonly<Record<Engine, (table: string) => string>> = {
@@ -102,6 +108,46 @@ for (const engine of engines) {
     }
     assert.deepEqual(await everything(), before);
     await askServer(database, "SELECT COUNT(*) AS n FROM ticket");
+  });
+
+  test(`${engine}: (S) S-049 only a month that ended 30 days ago can be emptied, so an error in the app takes no young history`, async (t) => {
+    const database = await madeDatabase(t, engine);
+    const [young, old] = [monthOfDaysAgo(29, 0), monthOfDaysAgo(29, -1)];
+    const days = [old, young, month(0)];
+    for (const [index, day] of days.entries()) {
+      await askServer(database, add("sys_commit", day), commit(idOf(index + 1), zoned(`${day} 12:00:00`)));
+    }
+    const kept = async () => (await askServer(database, "SELECT id FROM sys_commit ORDER BY id")).map(({ id }) => id);
+    const refused = [
+      ...["CALL sys_empty_month(NULL, CURRENT_DATE)", "CALL sys_empty_month('sys_commit', NULL)"],
+      ...["ticket", "sys_member", "sys_commit_rest", "SYS_COMMIT", "sys_commit; DROP TABLE ticket"].map((table) =>
+        empty(table, old),
+      ),
+      ...[young, month(0), month(1), "9999-12-01", "ALL", "rest", ""].map((day) => empty("sys_commit", day)),
+      ...(engine === "postgres" ? ["-infinity", "infinity", `${old} BC`].map((day) => empty("sys_commit", day)) : []),
+    ];
+    for (const call of refused) {
+      await assert.rejects(askServer(database, call), DatabaseError, call);
+    }
+    assert.deepEqual(await kept(), [idOf(1), idOf(2), idOf(3)]);
+    // The last one is not there, and counts as empty.
+    await askServer(database, empty("sys_commit", old), empty("sys_commit", month(-60)));
+    assert.deepEqual(await kept(), [idOf(2), idOf(3)]);
+  });
+
+  test(`${engine}: S-049 a run takes old months away only if they are empty, so no history goes with them`, async (t) => {
+    const database = await emptyDatabase(t, engine);
+    const history = await historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
+    assert.ok((await expand({ database, history })).ok);
+    const [empties, filled, young] = [month(-16), month(-15), month(-3)];
+    await askServer(database, ...[empties, filled, young].map((day) => add("sys_commit", day)));
+    await askServer(database, commit(one, zoned(`${filled} 12:00:00`)));
+    assert.ok((await expand({ database, history, historyDays: 400 })).ok);
+    const rows = await rowsIn(database, "sys_commit");
+    assert.deepEqual(
+      [empties, filled, young].map((day) => rows[partOf(day)]),
+      [undefined, 1, 0],
+    );
   });
 
   test(`${engine}: each month is made at the first try while eight connections save without a pause`, async (t) => {

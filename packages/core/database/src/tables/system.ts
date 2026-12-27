@@ -23,6 +23,8 @@ export function savingTables(engine: Engine): Table[] {
       turn: { ...whole, default: 0 }, // rises whenever somebody asks for this record, as for a room
       leads_to: optional(id),
       marks: optional(json),
+      // Of a deleted one, when it was deleted. Its row goes once nothing of its history is left, and not before.
+      ended_at: optional(at),
     }),
     // What each record takes, such as a booking its room, and from when to when. An empty start or end: it has none.
     // `counts_with` is `thing`, or the field of the thing that says how many there are, such as chairs, or the entry that gives

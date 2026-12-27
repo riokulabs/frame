@@ -81,7 +81,7 @@ const older = await data.invoice.history(id, { limit: 20, before: first.next });
 | The old and new values            | 90 days  | `keepValues`          |
 | Who changed which field, and when | 400 days | `keepHistory`         |
 
-Both take 30 to 3,650 days, such as `"keepValues": "30 days"` in `app.config.json`, and values are never kept for longer than their entry. After that time, no answer has them any more, for nobody. **They still stand in the database,** because taking old months out is not built yet. So do not promise a customer that they are deleted.
+Both take 30 to 3,650 days, such as `"keepValues": "30 days"` in `app.config.json`, and values are never kept for longer than their entry. After that time, no answer has them any more, for nobody. The one exception is the first entry of a record that never changes: its values are those of the record itself, so they are shown as long as the entry is. **They still stand in the database,** because taking old months out is not built yet. So do not promise a customer that they are deleted.
 
 A deleted record keeps its history. If you need something for longer, such as for the tax office, save it in a collection of your own, with `"mode": "append-only"`.
 

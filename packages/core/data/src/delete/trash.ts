@@ -95,10 +95,12 @@ export async function moveToTrash(session: Session, deletion: Deletion, order: O
   await removeRows(session, deletion, order);
   const all = order.steps.flat();
   const { build, workspaceId } = session;
-  const entries = build.updateTable("sys_record").set({ state: "deleted" }).where("workspace_id", "=", workspaceId);
+  const at = stored("datetime", deletion.at);
+  const ended = { state: "deleted", ended_at: at };
+  const entries = build.updateTable("sys_record").set(ended).where("workspace_id", "=", workspaceId);
   const ids = all.map(({ id }) => id);
   checkCount(await session.run(entries.where("id", "in", ids)), ids);
-  const always = { workspace_id: workspaceId, deletion: deletion.id, at: stored("datetime", deletion.at), form };
+  const always = { workspace_id: workspaceId, deletion: deletion.id, at, form };
   for (const group of inGroups(all.map(trashOf), ({ values, columns }) => [values, columns])) {
     const rows = group.map(({ values, columns, ...row }) => ({
       ...{ ...always, ...row, values: stored("json", values), columns: columns && stored("json", columns) },
