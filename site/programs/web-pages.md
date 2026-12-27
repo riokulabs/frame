@@ -8,7 +8,7 @@ While you develop, the page is mostly at an address of its own, such as `http://
 APP__CORE__ALLOW_ORIGINS=["http://localhost:5173"]
 ```
 
-Without that, the browser gets no answer that it may show to your page. A page that you name can do all that its visitor may do, so name only your own. [Signing up and in](../people/signing-in.md) has the rules for an address.
+Without that, the browser gets no answer that it may show to your page. A page that you name can do all that its visitor may do, so name only your own. [A page at another address](../people/signing-in.md#a-page-at-another-address) has the rules.
 
 ## Ask the app
 

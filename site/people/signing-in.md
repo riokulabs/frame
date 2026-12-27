@@ -75,7 +75,7 @@ Giving a [role](./members.md#give-and-take-roles) and making a [token](./tokens.
 
 ## A page at another address
 
-A page that does not come from the app itself, such as a React app at `https://shop.example.com`, can use it once it is named. This is CORS, and there is no code to write for it:
+A page that does not come from the app itself, such as a React app at `https://shop.example.com`, can use it once it is named. This is CORS, and there is no code to write for it. [A web page with React or Vue](../programs/web-pages.md) shows the whole of it:
 
 ```sh
 APP__CORE__ALLOW_ORIGINS=["https://shop.example.com"]
