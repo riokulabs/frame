@@ -175,7 +175,7 @@ export const welcome = route("GET /welcome", {
 });
 ```
 
-One rule for many routes, such as everything below `/admin/`, is written once with `around`.
+One rule for many routes, such as everything below `/admin/`, is written once with [`around`](../routes/around.md). [Open and signed routes](../routes/open-and-signed.md) has the last two in full.
 
 ## Reading data
 
@@ -312,7 +312,7 @@ For another status, return `reply({ … }, { status: 403 })`. Anything that you 
 
 ## Limits
 
-`limit: "10 per hour"` takes `minute`, `hour` or `day`. It counts for each member, each token, and each sender who is not signed in. Over it, the answer is 429 with `Retry-After`. Each server counts by itself.
+[`limit: "10 per hour"`](../routes/limits.md) takes `minute`, `hour` or `day`. It counts for each member, each token, and each sender who is not signed in. Over it, the answer is 429 with `Retry-After`. Each server counts by itself.
 
 | What                           | Limit                                                               |
 | ------------------------------ | ------------------------------------------------------------------- |

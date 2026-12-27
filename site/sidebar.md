@@ -13,6 +13,13 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 ## Routes
 
 - [Routes](./core/routes.md): address, input, answers, who may call, changing data
+- [How a request runs](./routes/how-a-request-runs.md): each step from the address to the answer
+- [Open and signed routes](./routes/open-and-signed.md): for everybody, and for Stripe, GitHub and others
+- [Rules around routes](./routes/around.md): roles, limits and code for many routes at once
+- [Load before a route](./routes/load.md): fetch the record in the address once, for many routes
+- [Limits](./routes/limits.md): how often, and who counts together
+- [Pages, files and redirects](./routes/answers.md): everything that is no JSON
+- [Change a ready-made address](./routes/ready-made.md): add to it, put your own there, or close it
 
 ## Your code
 
@@ -34,6 +41,14 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Booking something once](./data/booking.md): a tent, a seat or a chair that never goes to two people
 - [Migrations](./data/migrations.md): change the tables while the app runs
 - [Several companies](./data/companies.md): one app for many customers
+
+## People
+
+- [Signing up and in](./people/signing-in.md): address and password, a new password, signing out
+- [Members](./people/members.md): who is in the company, and who gives roles
+- [Roles and grants](./people/roles.md): what a role may do, with which records and fields
+- [Restrictions](./people/restrictions.md): what nobody may do, whatever their role
+- [Tokens](./people/tokens.md): access for a program
 
 ## Work that happens later
 

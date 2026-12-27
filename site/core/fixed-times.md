@@ -77,7 +77,7 @@ export const remind = every("day at 09:00", "invoice.remind", {
 });
 ```
 
-**It asks for all days from `due.first` to `due.last`,** and not for `today()`. On most days these are the same. After a pause, one run stands for several days, and with `today()` everybody whose day was in between would never hear anything.
+**It counts from `due.first` and `due.last`,** and not from `today()`. On most days these are the same. After a pause, one run stands for several days, and with `today()` everybody whose day was in between would never hear anything.
 
 A run starts 10,000 jobs at most, and 100 with `writes`. For more, let it start one job that takes the first part and starts itself with the place where it stopped.
 
