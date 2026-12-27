@@ -31,8 +31,9 @@ test("(S) each secret to which the configuration or a variable points is known, 
     TOKEN: "the token",
     OTHER: "env:KEY2",
     KEY2: "no",
+    OTEL_EXPORTER_OTLP_METRICS_HEADERS: "api-key=tool",
   };
-  assert.deepEqual([...secretsOf(app, variables)].sort(), ["from a file", "the key", "the token"]);
+  assert.deepEqual([...secretsOf(app, variables)].sort(), ["from a file", "the key", "the token", "tool"]);
 });
 
 test("(S) the file of APP_SETTINGS_FILE is read too, also with a byte order mark", () => {

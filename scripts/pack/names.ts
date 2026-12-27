@@ -1,6 +1,8 @@
 // The names that people see, in place of those of the repository. Each name on npm stands in this list.
 
 export const frame = "@riokulabs/frame";
+/** Sends what an app measures. The framework loads it, if somebody has installed it. */
+export const sender = "@riokulabs/frame-telemetry";
 
 /** What each package of the repository is called outside. Any other one is a part of `@riokulabs/frame` that nobody can import. */
 const outside: Readonly<Record<string, string>> = {
@@ -9,7 +11,7 @@ const outside: Readonly<Record<string, string>> = {
   testing: `${frame}/testing`,
   app: `${frame}/app`,
   telemetry: `${frame}/telemetry`, // Only for the package that sends.
-  "frame-telemetry": "@riokulabs/frame-telemetry",
+  "frame-telemetry": sender,
   "auth-better": "@riokulabs/frame-auth-better",
   "edge-rest": "@riokulabs/frame-rest",
 };

@@ -101,6 +101,11 @@ export class SpentTime {
     this.#questions += 1;
   }
 
+  /** The whole time until now, or until its end, with its fraction. */
+  get tookMs(): number {
+    return Object.values(this.#parts).reduce((sum, part) => sum + part, 0);
+  }
+
   /** Nothing that comes later counts. */
   end(): Spent {
     this.#count();
@@ -111,9 +116,8 @@ export class SpentTime {
       Math.round(this.#parts.database),
       Math.round(this.#parts.measured),
     ];
-    const whole = Object.values(this.#parts).reduce((sum, part) => sum + part, 0);
     // The rest takes what the others lost by rounding, so that the sum is right.
-    const ms = Math.max(Math.round(whole), waited + database + measured);
+    const ms = Math.max(Math.round(this.tookMs), waited + database + measured);
     const rest = ms - waited - database - measured;
     const [longest] = [...this.#byName].reduce((one, other) => (other[1] > one[1] ? other : one), ["", 0]);
     return {

@@ -127,6 +127,8 @@ const properties: Statement["properties"] = {
   requestsAtOnce: { type: "integer", minimum: 10, maximum: 100_000, default: 1000 },
   /** In milliseconds. A request that takes as long has a line in the log. */
   slowMs: { type: "integer", minimum: 1, maximum: 60_000, default: 1000 },
+  /** `false`: nothing of what the app measures leaves the computer, whatever address a platform has set. */
+  telemetry: { type: "boolean", default: true },
   /** How long the history of a record says who changed what, and how long it has the old and new values. */
   keepHistory: { type: "string", form: days, default: usuallyKept.keepHistory },
   keepValues: { type: "string", form: days, default: usuallyKept.keepValues },
