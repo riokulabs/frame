@@ -60,16 +60,16 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 
 ### Correcting it
 
-12. The file of the migration gets `code`: the SHA-256 of the code, with `\n` at the end of each line. It does not count for `hash`, so the migration stays the same one for the journal and for the migrations after it.
-13. If the code is missing, or is another one than `code` says, everything that reads the migrations gives `migration.changed`. `finish` writes `code` anew for a migration that is finished.
+12. The file of the migration gets `code`: the SHA-256 of the code, with `\n` at the end of each line, what stands in `from` for each field in `to`, and the yeses of rule 11. None of it counts for `hash`, so the migration stays the same one for the journal and for the migrations after it.
+13. If the code is missing, or is another one than `code` says, everything that reads the migrations gives `migration.changed`. `finish` writes `code` anew for a migration that is finished. The correction may change `change` and `from`, and asks for the yes of rule 11 again if `from` has another `personal` field. If it changes the collections or `to`, that is `migration.invalid_code`.
 14. The journal keeps `code` too, once the migration was expanded to its end. If it is another one then, and the migration is not contracted, `expand` and `contract` give `migration.changed`. A database that was made without running the code (rule 23) has none there, and takes each.
 15. Where it was not expanded to its end, `expand` begins anew with the corrected code.
 
 ### Where it runs
 
 16. The file is only ever loaded in a process of its own, also by `plan` and `finish`, which get `from` and `to` from there. It has the permissions of Node.js: it can read this file and the framework, by their real paths, and can write nothing, start nothing and reach no network. It gets no variable of the environment, and at most 128 MB for its heap.
-17. Its time zone is UTC. The clock and chance throw there: `Date()`, `Date.now()`, `new Date()` without a value, `Temporal.Now`, `performance.now()`, `Math.random()`, `crypto.randomUUID()` and `crypto.getRandomValues()`.
-18. The run gives it at most 1,000 records at a time, of 8 MB together and all of one company. For each group, the file is loaded anew, so a variable in it never reaches another company. The code never sees a connection or a password.
+17. Its time zone is UTC. The clock and chance throw there: `Date()`, `Date.now()`, `new Date()` without a value, `Temporal.Now`, `performance.now()`, `Math.random()`, `crypto.randomUUID()` `crypto.getRandomValues()`, and `Intl.DateTimeFormat` without a value.
+18. The run gives it at most 1,000 records at a time, of 8 MB together and all of one company. A record that is larger goes alone. For each group, the file is loaded anew, so a variable in it never reaches another company. After 5,000 groups, a new process begins, because each loading keeps some memory. The code never sees a connection or a password.
 19. If no answer comes for 30 seconds, or the process ends, the records of this group are given one by one, with a second for each. One that gets no answer is left. After 100 of these in a row, the run ends with `migration.invalid_code`.
 
 ### What comes back
@@ -81,12 +81,12 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 ### While expanding
 
 23. After the new columns are there, the run goes through all records. A new, empty database does not run the code.
-24. The table gets a column `sys_by_code` until `contract`. In it stands, for each field in `to`, a digest of the value that the run has saved there last.
-25. **A record keeps what it has in a field in `to` if that is not what the run has saved there last.** So what a person entered stays, however short the history is kept. A field that is empty and was never worked out is worked out.
+24. The table gets a column `sys_by_code` until `contract`. In it stands, for each field in `to`, a digest of the value that the run has saved there last, with a random salt. Nobody can ask for this column. If somebody's values are removed from the history (RFC 25 rule 36), their digests go too.
+25. **A record keeps what it has in a field in `to` if that is not what the run has saved there last.** So what a person entered stays, however short the history is kept. A field that is empty and was never worked out is worked out. So that the database never fills it for the older release, the column of a field in `to` gets its `default` only while contracting, and not by RFC 19 rule 3.
 26. If the result is what the record has already, nothing is saved but the digest. So a run that goes on after a stop, or begins anew, changes nothing twice.
 27. The run saves in groups, in the way of [RFC 19](./0019-running-a-migration.md) rules 31, 34 and 35: `version` rises, `edit_version` does not, the cause in the history is `migration`, and no permission, hook or guard is asked. Its rules 32 and 33, which pass on what is not empty, do not hold here.
 28. No lock is held while the code works. If a field in `from` or `to` changed meanwhile, the record is worked out again.
-29. For a record in the trash, the value and the digest go into its row in `sys_trash`. Its version stays, and the history gets no entry: restoring gives it one, and the next version ([RFC 25](./0025-deleting-restoring-and-history.md) rule 24).
+29. For a record in the trash, the value and the digest go into its row in `sys_trash`. Its version stays, and the history gets no entry: restoring gives it one, and the next version ([RFC 25](./0025-deleting-restoring-and-history.md) rule 24). Restoring knows `sys_by_code`: it comes back if the table has it, and is left out if not. It never counts as a column of a newer release (RFC 25 rule 27).
 
 ### What is left
 
@@ -98,7 +98,7 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 
 ### While contracting
 
-35. Before anything is made binding or removed, all of it happens once more, by rules 25 to 34. Then `sys_by_code` goes.
+35. Before anything is made binding or removed, all of it happens once more, by rules 25 to 34. At the end, the digests of this migration's fields go, and the column itself when no other migration that was expanded needs it.
 36. A change of a field in `from` counts whichever release made it, because nobody can tell them apart. So if somebody changes `last` in the new release, `fullName` follows with `contract`, unless they entered another one. The guide says so.
 
 ### Trying it
@@ -107,7 +107,7 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 
 ## Tables and types
 
-`sys_by_code` is `jsonb` or `json` and may be empty, so it is added at once, and an older release can go on writing rows without it. The file of a migration gets `code` after `hash` ([RFC 18](./0018-planning-a-migration.md) rule 3). RFC 18 rule 31 compares `from` and `to` as well.
+`sys_by_code` is `jsonb` or `json` and may be empty, so it is added at once, and an older release can go on writing rows without it. The file of a migration gets `code` after `hash` ([RFC 18](./0018-planning-a-migration.md) rule 3). `changes` has nothing of the code: RFC 18 rule 31 stays as it is.
 
 ```ts
 export declare function changeRecords<Before, After>(): <
@@ -143,7 +143,7 @@ packages/core/cli/src/commands/           migrate-try.ts
 
 ## Security and tenancy
 
-- **`expand` runs with the account that may change tables.** That is why the code runs where rule 16 puts it. Until now, `expand` runs no code of the app at all, and its help has to say what is different.
+- **`expand` runs with the account that may change tables.** That is why the code runs where rule 16 puts it. Until now, no command for migrations runs code of the app, and their help says so. From now on, `plan`, `finish`, `try`, `expand` and `contract` do, and it has to say what the closed process keeps out.
 - **Two companies are kept apart** by rule 18, and rule 20 notices what gets past it. The code could still put something into `globalThis` on purpose. It is the code of the app, which its developer writes and reviews.
 - **The closed process is there for mistakes.** `--permission` is no wall against somebody who means harm, and does not stop signals to other programs of the same account, also not to the run. So no foreign code may ever run there.
 - **A value goes into the history** like any other change, with `migration` as the cause. A `personal` value does not become an ordinary one without a yes (rule 11).
@@ -180,6 +180,8 @@ On both databases:
 1. Killed in the middle of 3,000 records, and gone on: each has its value, and one entry for it in the history.
 2. Somebody enters another `fullName` in the new release, and the old one changes `last` of that record and of another, then the history is emptied, then `contract`: the first keeps what was entered, and the second has the new name.
 3. (S) A variable that keeps the last name, with two companies: no value gets from one to the other, and the run ends with `migration.invalid_code`. Code that reads a file, connects, starts a program and looks for the password: it gets nothing.
-4. One record does not fit: all others are done, the new release does not start, and no message has a value of it, also if the code prints it. After the code was corrected, `expand` ends well, and a value that was worked out with the old code is the new one.
+4. Two migrations with code for one collection, and only the first is contracted: what the old release then writes still reaches the field of the second. A record that is deleted in between can be restored.
+5. (S) The plan names a role that reads everything `except` the old field, and one that reads it only for its own customers.
+6. One record does not fit: all others are done, the new release does not start, and no message has a value of it, also if the code prints it. After the code was corrected, `expand` ends well, and a value that was worked out with the old code is the new one.
 
 **Tried** with Node.js 26: the process of rule 16 starts in 76 ms and changes 200,000 records in 0.7 seconds without a database. In it, reading a file, writing, starting a program, `connect` and `fetch` all gave `ERR_ACCESS_DENIED`. Rules 17, 18 and 20 noticed a kept variable, `randomUUID` and the time of day. Loading the file anew took about 1 ms for each company, and working out 200,000 records twice 1 second. **Not tried:** a database.
