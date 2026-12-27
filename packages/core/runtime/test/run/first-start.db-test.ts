@@ -54,7 +54,14 @@ interface Start {
   readonly onWaiting?: (stderr: string, stop: () => void) => void;
 }
 async function run(app: string, start: Start) {
-  const { port, name, user = server.user, password = server.password, before = "", onWaiting = (_: string, stop) => stop() } = start;
+  const {
+    port,
+    name,
+    user = server.user,
+    password = server.password,
+    before = "",
+    onWaiting = (_: string, stop) => stop(),
+  } = start;
   const { environment = { ...production, APP__CORE__PORT: String(await freePort()) } } = start;
   // Told that it waits, the test asks it to stop.
   const stop = `process.stdin.once("data", () => { ${signal} });`;
