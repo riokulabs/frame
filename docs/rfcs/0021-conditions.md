@@ -52,14 +52,14 @@ The words `some`, `every` and `none` ask about related records:
 3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket. _Changed by [RFC 71](./0071-forms-in-code.md) rule 17._
 4. These comparisons exist:
 
-   | `op`                              | For                                                                                                                    |
-   | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-   | `isEmpty`, without `value`        | Every field                                                                                                            |
-   | `eq`                              | Every type but `text`, `float`, `money`, `period` and `zonedDatetime`                                                  |
-   | `in`, with a list                 | The same, but not `boolean`                                                                                            |
-   | `lt`, `lte`, `gt`, `gte`          | `string`, `integer`, `number`, `bigint`, `decimal`, `float`, `date`, `time`, `datetime`, and `money` by rules 32 to 38 |
-   | `ieq`, `icontains`, `istartsWith` | `string`, only in the kind `filter`: without regard to case and accents (RFC 28)                                       |
-   | `contains`, `startsWith`          | `string`, `text`                                                                                                       |
+   | `op`                              | For                                                                                                                                                       |
+   | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `isEmpty`, without `value`        | Every field                                                                                                                                               |
+   | `eq`                              | Every type but `text`, `float`, `money`, `period` and `zonedDatetime`                                                                                     |
+   | `in`, with a list                 | The same, but not `boolean`                                                                                                                               |
+   | `lt`, `lte`, `gt`, `gte`          | `string`, `integer`, `number`, `bigint`, `decimal`, `float`, `date`, `time`, `datetime`, `money` by rules 32 to 38, and `zonedDatetime` by rules 39 to 44 |
+   | `ieq`, `icontains`, `istartsWith` | `string`, only in the kind `filter`: without regard to case and accents (RFC 28)                                                                          |
+   | `contains`, `startsWith`          | `string`, `text`                                                                                                                                          |
 
    `id`, `createdBy`, `updatedBy` and a relation are compared with an ID, and only by `isEmpty`, `eq` and `in`. `version` counts as `integer`, `createdAt` and `updatedAt` as `datetime`.
 5. A value has the form of RFC 14 rule 45. It is never `null`. A question can also have a time such as "now", which is worked out before (RFC 27 rule 3). For `contains` and `startsWith`, an empty text is a fault: it would fit every record that has a value. A text is brought into the form NFC, and one with the character U+0000 is refused, because PostgreSQL takes none.
@@ -111,6 +111,15 @@ The words `some`, `every` and `none` ask about related records:
 36. `fee.currency` stands for the currency of `fee`. It has `eq` and `in`, with three letters A to Z, and the value is never a `param`. A difference is certain here: 7 USD fits "not in EUR". If a plugin with the key `fee` has added a field `currency` to the collection, the name is a fault that names both. In SQL and in the plain form it has the form of a text.
 37. In the plain form, each comparison of an amount needs the currency of its value. Its opposite does too, so `lte` becomes `gt` in the same currency. Where rule 23 needs "not certain", `isOther` is added, with the same value or `param`: there is an amount, and its currency is another one. A `param` without a value passes it as little as any other. Without it, "every fee is at most 100 EUR" would fit a ticket with a fee of 5 USD.
 38. In SQL, a comparison of an amount becomes `(t.fee_currency = $1 and t.fee_amount <= $2)`, with the `cast` of rule 29 for the amount. `isOther` becomes `t.fee_currency <> $1`. `needsOf` names the field `fee` for both of its parts, and `holds` takes the currency from its value. So whoever may not read `fee` cannot ask for its currency either.
+
+### Times with a zone
+
+39. A `zonedDatetime` is compared by its moment, as a list is sorted by it (RFC 27 rule 8). That is the one that was saved with the field, in its column `_utc` (RFC 13 rule 60).
+40. The value is a moment in the form of a `datetime`, a time of RFC 27 rule 3 as for a `datetime`, or `{ "local": "2027-03-01T08:00:00", "zone": "Europe/Berlin" }`. The last one becomes its moment in the same way as when it is saved. For a time that the clocks have twice, that is the first, and for one that they skip, the one later by the gap.
+41. It has no `eq` and no `in`. 8 in Berlin and 7 in London are one moment and two appointments, and nobody could know which is meant. "Exactly then" is `gte` and `lte` together. In code, a plain value beside such a field does not compile.
+42. Only the kind `filter` has `lt`, `lte`, `gt` and `gte` for it. In the kind `access` they are a fault, and `isEmpty` stays the only one: a rule for access is also worked out in memory, from the time and the zone. If the rules of a zone have changed since the field was saved, memory and database would answer differently about the same right.
+43. When the rules of a zone change, the time and the zone stay, and so does what a person sees. The saved moment stays too, until the field is written again. Until then the record can be missing at the edge of a list, or stand in the wrong place. Working these moments out anew is left out here.
+44. In SQL, each comparison and `isEmpty` name the one column `_utc`, so an index on the field serves them (RFC 17 rule 12).
 
 ## Tables and types
 
@@ -257,6 +266,7 @@ The test that decides is generated: random conditions of both kinds over random 
 | 26       | A field and a relation that were not loaded                                                                                                                                                                                                          |
 | 27 to 31 | A related table behind a global one, and one with nothing to tie it. A task of another workspace that points to a ticket of this one, written past the framework, is never found. An empty list. Rule 29 without the `cast` fails the generated test |
 | 32 to 38 | The generated test, with amounts. By hand: 100 KWD with "at most" and "not above 100 EUR", as a grant, a restriction and a filter. An amount without a currency. "Every fee is at most 100 EUR" with one in USD. A plugin with the key `fee`         |
+| 39 to 44 | 9 in Berlin and 8 in New York: Berlin comes first by the moment. Both after a moment and exactly at it. `eq`, and a rule for access. The plan of the database for the list names the index                                                           |
 
 **Tried so far:** 9,000 generated conditions with hidden and deleted records, and 6,000 without, on 120 tickets, PostgreSQL 16 and MariaDB 11.8: no difference. With numbers sent as text and no `cast`, 12 of 2,000 were wrong on MariaDB. Two rules broken on purpose were noticed. Another 6,000, of which the 3,000 for access could have missing values for a `param`, in memory and on both databases: no difference. Without `isMissing`, 21 of 1,200 were wrong, in all three alike. The SQL was written directly, without Kysely and without workspaces. How fast it is on many records was not measured.
 
@@ -264,7 +274,8 @@ The test that decides is generated: random conditions of both kinds over random 
 
 ## Left out
 
-- Comparing `period` and `zonedDatetime` by more than `isEmpty`, and converting between currencies.
+- Comparing a `period` by more than `isEmpty`, and converting between currencies.
+- Working out the saved moments of a `zonedDatetime` anew when the rules of a zone have changed (rule 43).
 - Asking for the number of related records, and for the category of a state.
 - Relations to several records (S-054) and files (S-058). How such links are stored and read is in [RFC 67](./0067-fields-with-several-links.md), and the conditions on them come later. Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
 - Comparisons that a plugin adds.

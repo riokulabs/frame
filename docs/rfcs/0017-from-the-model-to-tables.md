@@ -60,7 +60,7 @@ CREATE INDEX "sys_ix_ticket_17926293fb" ON "ticket" ("workspace_id", "team_id" N
 
 ### Indexes and foreign keys
 
-12. An index starts with `workspace_id` and ends with `id`. An `id` that is there already is not added again. Indexes that come out with the same columns are one: `["team"]` and `["team", "id"]` give one index.
+12. An index starts with `workspace_id` and ends with `id`. Of a `zonedDatetime` it has the moment alone, `_utc`, because lists are sorted and narrowed by it. An `id` that is there already is not added again. Indexes that come out with the same columns are one: `["team"]` and `["team", "id"]` give one index.
 13. A `unique` field and a `number` get a unique index on `workspace_id` and their column, with nothing behind.
 14. Each relation gets an index on its column, unless another index of the table starts with `workspace_id` and that column. So no database makes one by itself.
 15. A table has at most 63 indexes beside its primary key, because MariaDB takes no more. More gives `database.too_many_indexes`, on both databases.
