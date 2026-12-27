@@ -66,7 +66,7 @@ test("the tables name every option that there is, and no other", async () => {
 test("the sidebar has each page once", async () => {
   const text = await readFile(join(site, "sidebar.md"), "utf8");
   const listed = [...text.matchAll(/\]\(\.\/([^)]+)\)/gu)].map(([, page = ""]) => page);
-  const pages = globSync("**/*.md", { cwd: site }).filter((page) => page !== "sidebar.md");
+  const pages = globSync("**/*.md", { cwd: site }).filter((page) => !["README.md", "sidebar.md"].includes(page));
   assert.deepEqual(listed.sort(), pages.sort());
 });
 

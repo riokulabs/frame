@@ -1,5 +1,7 @@
 # Finish a migration
 
+> **There is a newer page about this:** [Migrations](../../site/data/migrations.md).
+
 This page says how the second part of a migration works, and what it cannot do yet. You need an app whose migrations are in a
 database already ([Your first route](./your-first-route.md) shows how).
 

@@ -1,5 +1,7 @@
 # One app for many companies
 
+> **There is a newer page about this:** [Several companies](../../site/data/companies.md).
+
 An app has one company from its first start, and you never have to think about it. This page is for an app that serves several customers. Each of them is a **workspace**: it has its own records, members and history, and sees nothing of the others.
 
 **Not built yet:** signing up does not make a company. You make each one, and add its first member, with the commands below.

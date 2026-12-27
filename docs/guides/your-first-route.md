@@ -2,6 +2,8 @@
 
 # Your first own route
 
+> **There are newer pages about this:** [Getting started](../../site/getting-started.md) and [Routes](../../site/core/routes.md).
+
 A **route** is an address with a function of yours behind it. You write one that says hello, in an empty folder and without a database. Then you write one that a real product needs: what is still unpaid in a project. It shows each person only what they may see, and you write no code for that.
 
 A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it stays true.
@@ -9,7 +11,7 @@ A test follows this page from top to bottom on PostgreSQL and on MariaDB, so it 
 ## What does not work yet
 
 - **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names `@unpublished/…` and `fw-dev` will change.
-- **A route of your own only reads your records.** One that changes them comes next. Until then, [an action](./write-an-action.md) does that.
+- **This page only reads records.** A route can change them too: see [Changing data](../../site/core/routes.md#changing-data).
 - **There is no license.** You may read the code, but not use it ([README](../../README.md)).
 
 ## Before you begin
