@@ -2,6 +2,8 @@
 
 Experience is what people see and use.
 
+**The admin comes after version 1, as a plugin** ([ADR 13](../../decisions/adr/0013-drafts-languages-and-admin-come-later.md)). Where these pages say "version 1" or "First apps", they mean the first version of the admin.
+
 ## Main parts
 
 | Part                      | What it covers                                                        |

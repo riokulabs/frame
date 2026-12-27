@@ -90,7 +90,7 @@ On PostgreSQL, this is what runs:
 
 ### Running
 
-14. `expand` and `contract` use an account that may change tables. It can be another one than that of the app. Its connections go straight to the server: a pooler that shares them between transactions loses their settings.
+14. `expand` and `contract` use an account that may change tables. It can be another one than that of the app. Its connections go straight to the server: a pooler that shares them between transactions loses their settings, and leaves them on connections that others get. The server gives each connection a number when it opens. If it says another one when it is asked, a program such as PgBouncer stands in between. `expand` and `contract` ask before they change anything, and then warn with `migration.shared_connection` and go on: some of these programs keep one connection for as long as the client stays, and there a run works. With the question of rule 18, a run asks for the number again before each statement. If it is another one than before on the same connection, that program shares it, and the run stops with the same code, as when it lost its lease. What was finished stays, and the next run goes on there. The other way round it proves nothing: with little load, the same connection comes again. On MariaDB only the lowest 4 bytes of the number count, because more do not arrive at the opening. If the server does not answer the question, the run goes on.
 15. A run first makes a small table with an index, changes it, and drops it. Its name is `sys_try_` and 10 random hexadecimal digits. A table that was there before is never touched: if the name is taken, the run takes another one. If that is refused, or it does not own a table that it has to change, it gives `migration.not_allowed`. After that and before the lease, it makes the three tables of the journal that are missing. If another run makes one at the same moment, PostgreSQL answers with `23505`: that counts as made. A journal without a line counts as none (rule 29), because a run can end before it has the lease.
 16. A run has the only lease of the database. It ends 60 seconds after it was last renewed, and is renewed every 15 seconds on a connection of its own. If that connection breaks, it is opened again until the 60 seconds are over. Giving the lease back ends its time and keeps the row, so that `holder` never counts from the beginning again.
 17. While another run has the lease, a run gives `migration.running`.
@@ -255,22 +255,23 @@ packages/core/database/src/
 
 ## Errors
 
-| Code                        | When                    | What the person can do                                                                         |
-| --------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
-| `migration.too_large`       | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                                    |
-| `migration.wrong_start`     | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                                  |
-| `migration.changed`         | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                         |
-| `migration.not_allowed`     | Rules 15, 55 and 63     | Use an account that may change tables                                                          |
-| `migration.running`         | Rule 17                 | Wait for the other run                                                                         |
-| `migration.lost_lease`      | Rule 18                 | Start again. It goes on where it stopped                                                       |
-| `migration.unknown_table`   | Rule 23                 | Rename that table, or the collection                                                           |
-| `migration.too_slow`        | Rules 9 and 11          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours          |
-| `migration.blocked`         | Rules 19, 24 and 25     | Find the long transaction, or wait until the change of an older run has ended, and start again |
-| `migration.not_applied`     | Rule 38                 | Expand                                                                                         |
-| `migration.release_too_old` | Rule 38                 | Start a newer release, or go back to a backup                                                  |
-| `migration.still_in_use`    | Rule 43                 | Stop the processes of the release that it names                                                |
-| `migration.too_early`       | Rule 43                 | Wait until the time that it names                                                              |
-| `migration.records_left`    | Rules 12, 43 and 48     | Correct these records. It gives their number, and workspace and ID of 20 at most               |
+| Code                          | When                    | What the person can do                                                                         |
+| ----------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `migration.too_large`         | Rule 28, RFC 18 rule 22 | Contract first. Or remove now, and add in a later migration                                    |
+| `migration.wrong_start`       | Rule 27, RFC 18 rule 8  | Take one of the two files away and plan again                                                  |
+| `migration.changed`           | Rule 27, RFC 18 rule 9  | Bring the file back from Git, or plan and finish again                                         |
+| `migration.not_allowed`       | Rules 15, 55 and 63     | Use an account that may change tables                                                          |
+| `migration.running`           | Rule 17                 | Wait for the other run                                                                         |
+| `migration.lost_lease`        | Rule 18                 | Start again. It goes on where it stopped                                                       |
+| `migration.shared_connection` | Rule 14                 | Give the address of the server itself for this command                                         |
+| `migration.unknown_table`     | Rule 23                 | Rename that table, or the collection                                                           |
+| `migration.too_slow`          | Rules 9 and 11          | On a cluster: wait for a version that can do it. Otherwise report it: a fault in ours          |
+| `migration.blocked`           | Rules 19, 24 and 25     | Find the long transaction, or wait until the change of an older run has ended, and start again |
+| `migration.not_applied`       | Rule 38                 | Expand                                                                                         |
+| `migration.release_too_old`   | Rule 38                 | Start a newer release, or go back to a backup                                                  |
+| `migration.still_in_use`      | Rule 43                 | Stop the processes of the release that it names                                                |
+| `migration.too_early`         | Rule 43                 | Wait until the time that it names                                                              |
+| `migration.records_left`      | Rules 12, 43 and 48     | Correct these records. It gives their number, and workspace and ID of 20 at most               |
 
 A lost connection gives the error of RFC 16. After it, the run can be started again.
 
@@ -324,20 +325,3 @@ On PostgreSQL 16 and MariaDB 11.8, rule 18: a run that slept for 21 to 45 second
 - The commands, and what they show while a run goes on.
 - What an older release does with an option, a state or a field that it does not know (S-027.2, with `migration.unknown_state`), and that a stricter rule is checked only for the fields that a change writes. That is part of the RFCs on
   reads and writes.
-
-## Changes
-
-- 2026-12-23, before it is built: rule 24 waits 1 second instead of 3, because everybody else who uses the table waits as long. That was measured on both databases. Rule 15 gives its table a name that nobody has.
-- 2026-12-23, by RFC 35: rules 37 and 53, and a new isolated database begins with the last migration that was contracted in the shared one.
-- 2026-12-23, rule 63: `public` is refused. In a trial on PostgreSQL 17, `GRANT ... TO "public"` gave an account without any right all tickets.
-- 2026-12-23, by RFC 25: rule 49 also takes the trash, one workspace at a time.
-- 2026-12-23, rules 15, 16, 18, 23 and 29: when the journal is made, how the lease is given back and opened again, and that a run which slept cannot do a step of another. Two first runs at once failed on PostgreSQL in a trial.
-- 2026-12-23, rules 9, 64 and 65: a unique field is a constraint on PostgreSQL, and `DROP INDEX` refuses to drop its index.
-- 2026-12-23, by RFC 26: `resetDatabase`. Rule 65 speaks of the end of `contract`.
-- 2026-12-23, rule 3: no step for the default of a `string` (RFC 17 rule 9).
-- 2026-12-23, rule 18 was tried on both servers.
-- 2026-12-23, by RFC 40: entries of `takes`, in rule 2.
-- 2026-12-23, by RFC 28, `fold` in `RecordWork`.
-- 2026-12-24, rules 19 and 30: how long a run waits, and where filling stops.
-- 2026-12-24, by RFC 63: rules 66 and 67.
-- 2026-12-25, by RFC 63: rules 37 and 67, and the columns of `sys_process`.

@@ -3,25 +3,35 @@ import type { Asker } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
 import { knownCallers } from "@unpublished/control-plane";
 import { isInForm, readSecret } from "@unpublished/data";
-import { refusedOfNow, strangers } from "@unpublished/database";
+import { changesSince, refusedOfNow, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
 import type { Worker, WorkerOptions } from "@unpublished/jobs";
 import { routeKind } from "@unpublished/routes";
-import { errorShower, type ShownError } from "../observe/observe.ts";
+import { makeLiveUpdates } from "../live/live.ts";
+import { errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
 import { type OpenOptions, type RunningServices, servicesOf } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { signingInOf } from "./accounts.ts";
 import { addToAnswers } from "./added-answers.ts";
 import { edgesOf } from "./edge-context.ts";
 import { countRequests } from "./in-progress.ts";
+import { lookAtAll, togetherNow } from "./look.ts";
 import type { ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
-import type { Reporter } from "./reporter.ts";
-import { inRequest, type NotAwaited, outsideRequests } from "./request-context.ts";
+import type { FailedCode, KnownCause, Reporter } from "./reporter.ts";
+import {
+  inRequest,
+  type NotAwaited,
+  namesIfUntold,
+  noteTold,
+  outsideRequests,
+  requestNumber,
+} from "./request-context.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
 
+type RequestOfServer = Parameters<NonNullable<ServerOptions<Asker>["around"]>>[0];
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
 export const byToken =
@@ -37,7 +47,9 @@ export const byToken =
     if (workspaceId !== undefined && !(await enterQueue(entrance, { secret: bearer, workspaceId, seal: "token" }))) {
       return { kind: "nobody", code: "system.busy" };
     }
-    const answer = await open.tokens.whoAsks(bearer).catch((error: unknown) => {
+    const together = togetherNow();
+    const asked = together ? together.ask("token", bearer, open.tokens.whoAskEach) : open.tokens.whoAsks(bearer);
+    const answer = await asked.catch((error: unknown) => {
       heardOfCaller(undefined);
       throw error;
     });
@@ -59,6 +71,16 @@ export function whyRefused() {
 }
 
 const minuteMs = 60_000;
+function onceIn<Given>(ms: number, tell: (given: Given) => void): (given: Given) => void {
+  let toldAt: number | undefined;
+  return (given) => {
+    const now = performance.now();
+    if (toldAt === undefined || now - toldAt >= ms) {
+      toldAt = now;
+      tell(given);
+    }
+  };
+}
 /** Each request could say it again. */
 function onceAMinute(tell: (whose: RunsOn) => void): (whose: RunsOn) => void {
   const told = new Map<string, number>();
@@ -77,6 +99,8 @@ export interface AppServer {
   readonly server: HttpServer;
   /** Ends what goes on beside the requests. */
   readonly end: () => void;
+  /** Nobody hears of changes any more. Before the database is closed. */
+  readonly stopLive: () => Promise<void>;
   /** Closes what the app made once, after everything that could use it. */
   readonly closeServices: RunningServices["close"];
   /** Runs jobs once it is started. Absent for an app without a database. */
@@ -88,7 +112,16 @@ export interface AppServer {
 /** What a server says while it answers. */
 export type ServerReporter = Pick<
   Reporter,
-  "failure" | "mail" | "notAwaited" | "requestsBrokenOff" | "runsOn" | "unknownProxy" | "unknownSender" | "warnings"
+  | "failure"
+  | "refused"
+  | "lookFailed"
+  | "mail"
+  | "notAwaited"
+  | "requestsBrokenOff"
+  | "runsOn"
+  | "unknownProxy"
+  | "unknownSender"
+  | "warnings"
 >;
 /** For whoever is no running app. `runApp` and `createApp` give nothing of it, and no setting leads here. */
 export interface ServeOptions {
@@ -130,14 +163,31 @@ export function serve(
   const runsOn = onceAMinute((whose) => reporter.runsOn(whose));
   const entrance = { known: knownCallers(), counts };
   const signingIn = signingInOf(prepared, open, entrance, (mail) => reporter.mail(mail));
-  const show = errorShower(app);
-  const failed = (singleton: string, error: ShownError) => reporter.failure({ singleton }, error);
+  const show = errorShower({ ...app, names: namesInModel(prepared.model) });
+  /** With the number that stands in the answer, so that a person who has that finds the place. */
+  const failure = (names: FailedCode, error: ShownError, known?: KnownCause, request = requestNumber()) => {
+    if (names.event !== "action.hook_skipped") {
+      noteTold(); // After a hook that was passed over, the request can still fail for another reason.
+    }
+    reporter.failure({ ...names, ...(request !== undefined && { request }) }, error, known);
+  };
+  /** At the end of its answer: the code of one that was broken off can go on for ever. */
+  const tellRefused = ({ number, failure: code }: RequestOfServer) => {
+    const names = namesIfUntold();
+    if (code !== undefined && names !== undefined) {
+      reporter.refused(code, { ...names, request: number });
+    }
+  };
+  const failed = (singleton: string, error: ShownError) => failure({ singleton }, error);
   const services = given ?? servicesOf(prepared, { outsideRequests, failed });
   const { ways, runner, reading } = edgesOf(
     prepared,
     open,
     services,
-    ({ action, error, known }) => reporter.failure({ action }, error, known),
+    ({ action, hook, code: event, error, known }) => {
+      const names = { action, ...(event && { event }), ...(hook !== undefined && !app.holdsSecret(hook) && { hook }) };
+      failure(names, error, known);
+    },
     runsOn,
     { newIds, onJobDue: () => worker?.look(), ...(jobsNow && { jobsNow }) },
   );
@@ -148,10 +198,25 @@ export function serve(
   // Also without a job: this release may have dropped the work at fixed times of the one before.
   const worker = open && runJob && jobs && workerOf(prepared, open, runJob, { show, reporter: jobs });
   const report = ({ route, rule, error, known }: RouteFailure) =>
-    reporter.failure({ route, ...(rule !== undefined && { rule }) }, error, known);
+    failure({ route, ...(rule !== undefined && { rule }) }, error, known);
+  /** While it goes on, once a minute. */
+  const tellLook = onceIn(minuteMs, (error: ShownError) => reporter.lookFailed(error));
+  const live =
+    open &&
+    makeLiveUpdates({
+      ask: (asked, signal) => changesSince(open.database, asked, signal),
+      clock: open.clock,
+      outside: outsideRequests,
+      look: (of) => lookAtAll(of, notAwaited),
+      onFailure: (error) => tellLook(show(error)),
+    });
   const server = makeServer<Asker>({
     core: settings,
-    ...{ inDevelopment, link, onClosed },
+    ...{ inDevelopment, link },
+    onClosed() {
+      live?.end(); // Otherwise the pages that are open would hold up the stop.
+      onClosed?.();
+    },
     signInCookies: [],
     whoAsks: whoAsks(byToken(open, entrance)),
     whyRefused,
@@ -162,7 +227,7 @@ export function serve(
     mayStream: beginStream,
     report(entry) {
       if (entry.event === "system.unexpected") {
-        reporter.failure("edge" in entry ? { plugin: entry.edge } : {}, show(entry.error));
+        failure("edge" in entry ? { plugin: entry.edge } : {}, show(entry.error), undefined, entry.request);
       } else if (entry.event === "server.unknown_proxy") {
         reporter.unknownProxy();
       } else if (entry.event === "server.sender_unknown") {
@@ -174,14 +239,16 @@ export function serve(
     around: (request, run) =>
       inRequest(request, notAwaited, () => {
         closeWith(request.closed);
+        void request.closed.then(() => tellRefused(request));
         const ready = open?.clock.ready();
         // Without an answer, `mayBegin` refuses it.
         return ready === undefined ? asStranger(run) : ready.catch(() => {}).then(() => asStranger(run));
       }),
     ...ways,
     findRoute: findRouteIn(prepared, open, {
-      ...{ show, runner, services, report },
+      ...{ show, runner, services, report, live },
       ...{ runsOn, countedAt },
+
       warn: (warning) => inDevelopment && reporter.warnings([warning]),
     }),
     isTaken: (method, path) => prepared.entries.of(routeKind).changed.isTaken(method, path),
@@ -191,6 +258,7 @@ export function serve(
   return {
     server,
     end: () => signingIn?.end(),
+    stopLive: async () => live?.stop(),
     closeServices: services.close,
     ...(runJob && { runJob }),
     ...(worker && { worker }),

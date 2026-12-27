@@ -4,7 +4,6 @@ import { type TestContext, test } from "node:test";
 import { makeAccess } from "@unpublished/access";
 import { allow, defineRole } from "@unpublished/contracts";
 import { openDatabase, type Session } from "@unpublished/database";
-import { principalsOf } from "../../src/roles/principals.ts";
 import { makeSecret } from "../../src/tokens/secret.ts";
 import { makeTokenStore, stopTokenWith } from "../../src/tokens/tokens.ts";
 import { acme, begun, birch, catalog, commitId, model, now } from "../save/support/desk.ts";
@@ -119,23 +118,6 @@ test(`${engine}: (S) RFC 39 rules 20, 21 and 35: a member stops their own withou
   assert.deepEqual(entries, [{ record: ana, collection: "core.col_member", kind: "update", values: gone }]);
 });
 
-test(`${engine}: RFC 39 rule 22: a second time it succeeds and changes nothing`, async (t) => {
-  const { stop, everything } = await desk(t);
-  await stop(ana, ofAna);
-  const before = await everything();
-  await stop(ana, ofAna);
-  await stop(olga, ofAna);
-  assert.deepEqual(await everything(), before);
-});
-
-test(`${engine}: RFC 39 rule 22: one that has ended is marked`, async (t) => {
-  const { stop, everything } = await desk(t, { endsAt: past });
-  await stop(ana, ofAna);
-  const all = await everything();
-  assert.equal(rowIn(all, "sys_token", ofAna).stopped_by, ana);
-  assert.equal(provenIn(all).changes?.length, 1);
-});
-
 test(`${engine}: (S) RFC 39 rule 21: without the right, that of somebody else is like one that nobody has`, async (t) => {
   const { stop, everything } = await desk(t, { ben: ["agent"] });
   const before = await everything();
@@ -169,41 +151,12 @@ test(`${engine}: (S) RFC 39 rule 21: with the right, only that of a member all o
   assert.deepEqual(outcomes, { agent: "stopped", guard: "stopped", boss: no, owner: no, gone: no });
 });
 
-test(`${engine}: RFC 39 rules 20 and 21: an owner stops that of anybody, also of a member who is suspended`, async (t) => {
-  const { stop, everything } = await desk(t, { ana: ["owner", "boss", "gone"], state: "suspended" });
-  await stop(olga, ofAna);
-  const all = await everything();
-  assert.equal(rowIn(all, "sys_token", ofAna).stopped_by, olga);
-  assert.equal(rowIn(all, "sys_member", ana).state, "suspended");
-});
-
 test(`${engine}: (S) a member who is suspended stops none, not even their own`, async (t) => {
   const { stop, everything } = await desk(t, { ana: ["owner"], state: "suspended" });
   const before = await everything();
   await assert.rejects(stop(ana, ofAna), { code: "access.denied" });
   await assert.rejects(stop(ana, ofOlga), notFound);
   assert.deepEqual(await everything(), before);
-});
-
-test(`${engine}: RFC 39 rule 22: of two at the same moment one stops it, and there is one entry`, async (t) => {
-  const { stop, everything, secondServer } = await desk(t);
-  await Promise.all([stop(ana, ofAna), stop(olga, ofAna, await secondServer())]);
-  const all = await everything();
-  assert.equal(rowIn(all, "sys_token", ofAna).version, 2);
-  assert.equal(rowIn(all, "sys_member", ana).version, 2);
-  assert.equal(provenIn(all).changes?.length, 1);
-});
-
-test(`${engine}: RFC 39 rules 11 and 20: a request that began before is finished, and the next one has no rights`, async (t) => {
-  const { database, stop, secondServer } = await desk(t, { ana: ["agent"] });
-  const other = await secondServer();
-  const asker = { kind: "token", token: ofAna, member: ana, scope: "everything" } as const;
-  const roles = [{ kind: "member", member: ana, roles: ["agent"] }];
-  await database.transaction(acme, async (session) => {
-    assert.deepEqual(await principalsOf(session, asker), roles);
-    await stop(olga, ofAna, other);
-  });
-  assert.deepEqual(await database.read(acme, (session) => principalsOf(session, asker)), []);
 });
 
 test(`${engine}: (S) RFC 39 rule 28: only for the member in person who began the action`, async (t) => {

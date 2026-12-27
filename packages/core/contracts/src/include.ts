@@ -1,19 +1,17 @@
 // What code names in `include`, and the type of the record that comes back with it.
-import type { FieldValues } from "./comparing.ts";
 import type { FoundRecord, Question, Unavailable } from "./data/data.ts";
-import type { Entry, EntryOf } from "./listed.ts";
-import type { LongWhere, ShortWhere } from "./where.ts";
+import type { Entry, EntryOf, LinksOf } from "./listed.ts";
+import type { LongWhere, ShortWhere, WhereValues } from "./where.ts";
 
 /** Where nothing is known of the fields. `true` brings all fields of what is there. */
 export type InCode = Readonly<Record<string, true | InQuestion>>;
+/** Without `limit`, a list has every record. */
 interface InQuestion extends Pick<Question, "where" | "select" | "sort" | "limit"> {
   readonly include?: InCode;
 }
 /** Nothing is included. */
 export type None = Readonly<Record<never, never>>;
 
-/** An app whose file was written before it had this says nothing of its relations. Then each name is taken. */
-type LinksOf<E> = E extends { readonly links: infer Links extends object } ? Links : unknown;
 type RecordOf<Name> = EntryOf<Name> extends { readonly record: infer Fields extends object } ? Fields : FoundRecord;
 type NameOf<Name> = keyof RecordOf<Name> & string;
 
@@ -23,7 +21,7 @@ interface OfOne<Name> {
   readonly include?: Including<EntryOf<Name>>;
 }
 interface OfSeveral<Name> extends OfOne<Name> {
-  readonly where?: FieldValues<RecordOf<Name>> | LongWhere<RecordOf<Name>>;
+  readonly where?: WhereValues<RecordOf<Name>> | LongWhere<RecordOf<Name>>;
   readonly sort?: readonly string[];
   readonly limit?: number;
 }
@@ -44,11 +42,11 @@ type ExactlyIn<Link, Given> = Given extends true
         ? Key extends "include"
           ? Exactly<EntryOf<TargetOf<Link>>, Given[Key]>
           : Key extends "where"
-            ? WhereIn<RecordOf<TargetOf<Link>>, Given[Key]>
+            ? WhereIn<TargetOf<Link>, Given[Key]>
             : Given[Key]
         : never;
     };
-type WhereIn<Values extends object, Given> = Given extends LongWhere<Values> ? Given : ShortWhere<Values, Given>;
+type WhereIn<Name, Given> = Given extends LongWhere<RecordOf<Name>> ? Given : ShortWhere<EntryOf<Name>, Given>;
 /** Takes the place of each name that nobody has, on each level, so that the error stands there. */
 export type Exactly<E, Given> =
   unknown extends LinksOf<E>

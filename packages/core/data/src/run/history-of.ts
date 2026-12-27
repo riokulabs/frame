@@ -3,7 +3,7 @@ import type { Access, Principal } from "@unpublished/access";
 import type { HistoryOptions, Json, Ref } from "@unpublished/contracts";
 import { collectionIn } from "@unpublished/schema";
 import { DataError, notFound } from "../error.ts";
-import { pageOf, readableBy, readRows } from "../find/find.ts";
+import { pageOf, readableBy, readRows, withIds } from "../find/find.ts";
 import {
   keptValues,
   lookThrough,
@@ -14,30 +14,43 @@ import {
   type Target,
   targetsIn,
   visibleIn,
+  withinPage,
 } from "../history/history.ts";
 import { pastOfDeleted } from "../restore/restore.ts";
 import { type AskingPast, inReach, isId, type PastPlace, type ReadPast, tableIn } from "../save/save.ts";
 
 const mostEntries = 100;
+/** In one page, of all fields with several links together. */
+const mostIds = 10_000;
 
 /** One that is hidden or unknown is not found, as for `get`. It locks nothing. */
 export const historyOf: ReadPast = async (place, asking, options = {}) => {
-  const { id, now, bearers } = asking;
+  const { id, now, bearers, collection } = asking;
   const before = numberIn(options, "before", Number.MAX_SAFE_INTEGER);
   const limit = numberIn(options, "limit", mostEntries) ?? mostEntries;
   const { reader, whenMade } = await openRecord(place, asking);
-  const asked = { id, now, before, limit };
-  const { page, next } = await lookThrough(place.session, asked, (entry) => visibleIn(reader, entry));
+  const asked = { id, collection: `${collection.owner}.${collection.id}`, now, before, limit };
+  const looked = await lookThrough(place.session, asked, (entry) => visibleIn(reader, entry));
+  const isText = (key: string) => reader.fields.get(key)?.field?.type === "text";
   // An append-only record has its values itself.
-  const values = reader.isAppendOnly ? new Map() : await keptValues(place.session, asked, page);
-  const valuesFor = ({ entry }: (typeof page)[number]): StoredValues | undefined =>
-    entry.kind === "create" && whenMade !== undefined ? whenMade : values.get(entry.version);
+  const { page, values } = reader.isAppendOnly
+    ? { page: looked.page, values: new Map<number, StoredValues>() }
+    : await keptValues(place.session, asked, looked.page, isText, ({ entry }) =>
+        entry.kind === "create" ? whenMade : undefined,
+      );
+  const next = page.length < looked.page.length ? page.at(-1)?.entry.version : looked.next;
+  const valuesFor = ({ entry }: (typeof page)[number]): StoredValues | undefined => values.get(entry.version);
   const isThere = await reachOf(
     place,
     bearers,
     page.flatMap((one) => targetsIn(reader, one, valuesFor(one))),
   );
   const entries = page.map((one) => shownEntry(reader, one, valuesFor(one), isThere));
+  const given = withinPage(entries, mostIds);
+  const last = given.at(-1);
+  if (given.length < entries.length && last !== undefined) {
+    return { entries: given, more: true, next: last.version };
+  }
   return next === undefined ? { entries, more: false } : { entries, more: true, next };
 };
 
@@ -69,7 +82,12 @@ async function openRecord(place: PastPlace, asking: AskingPast): Promise<Opened>
       ...{ limit: 1, offset: 0, readable: readableBy({ model, access }, bearers) },
       ...(select !== undefined && { select }),
     });
-    return pageOf(wanted, rows, 1).records[0];
+    const [found] = pageOf(wanted, rows, 1).records;
+    // One that never changes has no values in its entries, so its links of now are those that it was made with.
+    const isRead = found !== undefined && select === undefined && collection.mode === "append-only";
+    return isRead
+      ? withIds(session, { model, tables, access, bearers }, { collection, fields: collection.fields }, found)
+      : found;
   };
   if (!isId(id)) {
     throw notFound();

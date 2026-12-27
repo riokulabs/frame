@@ -31,8 +31,8 @@ APP__CORE__DATABASE_NAME=desk              # and the rest of the database
 | ------------------------------------------- | ---------------------------------------- | --------------------- |
 | The settings are right                      | It ends, and names all faults at once    | RFC 10                |
 | The key and the address for people are safe | It ends with `security.unsafe_start`     | RFC 31 rules 5 to 7   |
+| The app has its port: "live", "not ready"   | It ends with `server.cannot_listen`      | RFC 36 rules 1 to 3   |
 | The database fits this release              | It waits, or ends if waiting cannot help | RFC 20 rules 36 to 38 |
-| The app has its port, and says "not ready"  | It ends with `server.cannot_listen`      | RFC 36 rules 1 to 3   |
 | The plugins have started: "ready"           | It ends, and nobody was sent to it       | RFC 11, RFC 36 rule 5 |
 
 A request comes from Ana at `198.51.100.7`, through the proxy at `127.0.0.1`. The proxy adds `X-Forwarded-For: 198.51.100.7`. The app takes that for her address, because it knows the proxy. If Ana had sent such a line herself, hers would stand before it, and would not count.
@@ -128,9 +128,3 @@ packages/core/http/src/accounts/cookie.ts
 | 10 to 12 | The cookie in both modes, compared whole, and each one in the other mode: `auth.required`. `Origin` with `http` in production: `auth.cross_site`. Each address for signing in, in production: `request.unknown_address`                                       |
 
 **Tried** with Node.js 26: rules 6 and 7 with `net.BlockList`, on 15 cases, and two lines of the header over real connections to `127.0.0.1`, `0.0.0.0` and `::`. All give the right sender once an address of IPv4 in the form of IPv6 is changed back in both ways to write it. Node.js itself gives the proxy as `::ffff:127.0.0.1` when the app listens at `::`. A search through 1,800 entries took 1.5 ms.
-
-## Changes
-
-- 2026-12-23, rule 5: a network of IPv6 can hold all addresses of IPv4. `net.BlockList` finds `198.51.100.7` in `::ffff:0:0/96` and in `::/7`.
-- 2026-12-23, by RFC 51 and 52: rule 12.
-- 2026-12-24, rule 8: headers of one provider, as in RFC 36 rule 27.

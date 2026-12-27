@@ -178,6 +178,7 @@ export class AppLife {
       onNightProblem: (problem) => reporter.nightProblem(problem),
       onSlowClock: (tookMs) => reporter.slowClock(tookMs),
       onManyConnections: (found) => reporter.manyConnections(found),
+      onNamesOff: () => reporter.namesOff(),
       onDamagedKey: (id) => reporter.damagedKey(id),
       onKeysFailure: (code) => reporter.keysFailure(code),
       onRenamedControl: (names) => {
@@ -350,6 +351,7 @@ export class AppLife {
 
   async #leave(): Promise<void> {
     this.#server?.end();
+    await this.#server?.stopLive();
     const telling = await this.#telling?.catch(() => undefined);
     await telling?.socket?.close();
     await telling?.watched.stop(); // Before the database is closed.

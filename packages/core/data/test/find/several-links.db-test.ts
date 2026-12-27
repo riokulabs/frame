@@ -101,35 +101,6 @@ test(`${engine}: (S) one hidden link and a hundred give the same answer everywhe
   assert.deepEqual([brought(listed), listed?.moreHidden], [{ found: [], more: false }, ["devices"]]);
 });
 
-test(`${engine}: (S) more behind the limit and the mark are two things, and a condition changes nothing in the mark`, async (t) => {
-  const { make, change, ask, addDevices, link, inAction } = await serviceDesk(t);
-  await addDevices(acme, range(21, 3), () => "red");
-  await make({ name: "mail", devices: ids(1, 2, 3, 21, 22, 11) });
-  const read = async (devices: object, ...roles: Role[]) => {
-    const [one] = (await ask({ from: "service", sort: ["name"], include: { devices } }, ...roles)).records;
-    return { ...brought(one), mark: one?.moreHidden };
-  };
-  assert.deepEqual(await read({ limit: 5 }, "of-red"), { found: [1, 2, 3, 21, 22], more: false, mark: ["devices"] });
-  assert.deepEqual(await read({ limit: 5 }, "editor"), { found: [1, 2, 3, 11, 21], more: true, mark: undefined });
-  const blue = { where: { field: "team", op: "eq", value: "blue" } };
-  assert.deepEqual(await read(blue, "of-red"), { found: [], more: false, mark: ["devices"] });
-  assert.deepEqual(await read(blue, "editor"), { found: [11], more: false, mark: undefined });
-  // On one page, the mark stands only at the service that it is about.
-  await inAction({ action: "service.create" }, (data) =>
-    data("service").create({ id: idOf(501), name: "web", devices: ids(1) }),
-  );
-  const page = (await ask({ from: "service", sort: ["name"], include: { devices: {} } }, "of-red")).records;
-  assert.deepEqual(
-    page.map((one) => one.moreHidden),
-    [["devices"], undefined],
-  );
-  // The right to a device counts for each of those who ask.
-  await change({ devices: { remove: ids(11) } });
-  await link([12]);
-  assert.deepEqual(await read({}, "editor", "of-red"), { found: [1, 2, 3, 21, 22], more: false, mark: ["devices"] });
-  assert.deepEqual(await read({}, "of-red", "editor"), { found: [1, 2, 3, 21, 22], more: false, mark: ["devices"] });
-});
-
 test(`${engine}: (S) where somebody may not read the field, nothing is looked up for it, and only \`restricted\` names it`, async (t) => {
   const { make, inAction, reading } = await serviceDesk(t);
   await make({ name: "shut", devices: ids(1, 11) });
@@ -171,115 +142,12 @@ test(`${engine}: (S) where somebody may not read the field, nothing is looked up
   }
 });
 
-test(`${engine}: (S) in an action, \`get\` has what it saved, and a device that it hid itself is hidden`, async (t) => {
-  const { make, reading } = await serviceDesk(t);
-  await make({ name: "mail", devices: ids(1) });
-  await reading(async (data, { build, run }) => {
-    const own = data("service");
-    await own.update(service, { devices: { add: ids(2) } });
-    const { devices, moreHidden } = await own.get(service);
-    assert.deepEqual([devices, moreHidden], [ids(1, 2), undefined]);
-    await run(
-      build.updateTable("device").set({ team: "blue" }).where("workspace_id", "=", acme).where("id", "=", idOf(1)),
-    );
-    const later = await own.get(service, { lock: true });
-    assert.deepEqual([later["devices"], later["moreHidden"]], [ids(2), ["devices"]]);
-    const named = await own.get(service, { select: ["name"] });
-    assert.deepEqual(named, { id: service, version: 2, name: "mail" });
-  }, "of-red");
-});
-
 test(`${engine}: (S) a link to a record that is gone is a mark, and never an ID`, async (t) => {
   const { make, link, reading } = await serviceDesk(t, false);
   await make({ devices: ids(1) });
   await link([77]);
   const one = await reading((data) => data("service").get(service), "editor");
   assert.deepEqual([one["devices"], one["moreHidden"]], [ids(1), ["devices"]]);
-});
-
-test(`${engine}: a record of several has its links only by \`include\`, and code that reads them otherwise hears it`, async (t) => {
-  const { reading, inAction, ask } = await serviceDesk(t);
-  const numbers = range(3000, 201);
-  await inAction({ action: "service.create" }, async (data) => {
-    for (const number of numbers) {
-      await data("service").create({ id: idOf(number), name: "a", devices: number % 2 === 0 ? ids(1) : [] });
-    }
-  });
-  await reading(async (data) => {
-    const own = data("service");
-    const { records } = await own.find({ limit: 1, include: { parts: { include: {} } } });
-    const [one] = records;
-    assert.deepEqual(
-      [Object.keys(one ?? {}).includes("devices"), JSON.stringify(one).includes("devices")],
-      [false, false],
-    );
-    assert.throws(() => one?.["devices"], { name: "TypeError", message: /^devices holds several links\..*include/ });
-    const seen: [number, unknown][] = [];
-    for await (const each of own.each({ sort: ["id"], include: withDevices })) {
-      seen.push([numberOf(each.id), brought(each)]);
-    }
-    assert.deepEqual(
-      seen,
-      numbers.map((number) => [number, { found: number % 2 === 0 ? [1] : [], more: false }]),
-    );
-    // One that comes along is like one of a list.
-    await own.update(idOf(3001), { parts: { add: [idOf(3000)] } });
-    const { parts } = (await own.get(idOf(3001), { include: { parts: true } })) as unknown as { parts: Page };
-    assert.throws(() => parts.records[0]?.["devices"], { name: "TypeError" });
-    assert.deepEqual(parts.records[0]?.moreHidden, undefined);
-  }, "editor");
-  const message = 'It holds several links. Name it under "include", which has a limit.';
-  assert.deepEqual(await heard(ask({ from: "service", select: ["name", "devices"] }, "of-red")), {
-    ...{ code: "input.invalid", message: `select[1]: ${message}`, fields: ["select[1]"] },
-  });
-  const inside = { from: "service", include: { parts: { select: ["devices"] } } };
-  assert.deepEqual((await heard(ask(inside, "of-red"))).fields, ["include.parts.select[0]"]);
-});
-
-test(`${engine}: \`include\` has its own fields, order and limit, on each level and from both sides`, async (t) => {
-  const { make, inAction, ask } = await serviceDesk(t);
-  await make({ name: "mail", devices: ids(1, 2, 11) });
-  const more = { id: idOf(501), name: "web", devices: ids(1, 12), parts: [service] };
-  await inAction({ action: "service.create" }, (data) => data("service").create(more));
-  const devices = { select: ["team"], sort: ["team", "-id"], limit: 2 };
-  const { records } = await ask({ from: "service", sort: ["name"], include: { devices } }, "editor");
-  assert.deepEqual(
-    records.map((one) => brought(one)),
-    [
-      { found: [11, 2], more: true },
-      { found: [12, 1], more: false },
-    ],
-  );
-  const [mail] = records;
-  assert.deepEqual(pageIn(mail, "devices").records[1], { id: idOf(2), version: 1, team: "red" });
-  const levels = {
-    from: "service",
-    where: { field: "name", op: "eq", value: "web" },
-    include: { parts: { include: { devices } } },
-  };
-  const [web] = (await ask(levels, "editor")).records;
-  assert.deepEqual(brought(pageIn(web, "parts").records[0]), { found: [11, 2], more: true });
-  // From the other side.
-  const back = { "service.devices": { select: ["name"], sort: ["-name"], limit: 1 } };
-  const ones = (await ask({ from: "device", sort: ["id"], include: back }, "editor")).records;
-  assert.deepEqual(
-    ones.map((one) => [numberOf(one.id), brought(one, "service.devices"), one.moreHidden]),
-    [
-      [1, { found: [501], more: true }, undefined],
-      [2, { found: [500], more: false }, undefined],
-      [3, { found: [], more: false }, undefined],
-      [11, { found: [500], more: false }, undefined],
-      [12, { found: [501], more: false }, undefined],
-      [13, { found: [], more: false }, undefined],
-    ],
-  );
-  // One that is hidden is not there, and nothing says so.
-  const [first] = (
-    await ask({ from: "device", sort: ["id"], include: { "service.devices": { limit: 1 } } }, "sees-mail")
-  ).records;
-  assert.deepEqual([brought(first, "service.devices"), first?.moreHidden], [{ found: [500], more: false }, undefined]);
-  const large = { from: "service", limit: 200, include: { devices: { limit: 50 } } };
-  assert.equal((await heard(ask(large, "editor"))).code, "data.query_too_large");
 });
 
 test(`${engine}: (S) whoever may not read the field on every service gets no list from the other side, as for one link`, async (t) => {

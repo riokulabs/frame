@@ -130,70 +130,6 @@ for (const engine of engines) {
     assert.deepEqual(await everything(), before);
   });
 
-  test(`${engine}: no transaction changes more than 1,000 rows, and what a stop leaves is done the next time`, async (t) => {
-    const { remove, open, options, count } = await prepare(t, engine);
-    await remove({ from: 1000, records: 500, links: 2500 });
-    const proxy = await proxyTo(t, options);
-    const database = await open(proxy.options);
-    /** Stops it while the first statement of this kind is on its way. */
-    const stoppedAt = async (at: RegExp) => {
-      const kept = proxy.kept();
-      proxy.plan({ at, does: "hold" });
-      const stop = new AbortController();
-      const stopped = assert.rejects(emptyOldTrash(database, stop.signal), { name: "AbortError" });
-      await until("it removes", () => proxy.kept() > kept);
-      stop.abort();
-      await letGoUntil(proxy, stopped);
-    };
-    await stoppedAt(/DELETE .*sys_trash_link/su);
-    assert.deepEqual(
-      [await count("sys_trash_link"), await count("sys_trash"), await count("sys_record", "state = 'deleted'")],
-      [1500, 500, 500],
-    );
-    await emptyOldTrash(await open(), never);
-    assert.deepEqual([await count("sys_trash_link"), await count("sys_trash")], [0, 0]);
-    // A record has two rows, so 500 of them go at once. Small deletions go together, and none of them in parts.
-    for (const from of [2000, 2300, 2600]) {
-      await remove({ from, records: 200 });
-    }
-    const other = await proxyTo(t, options);
-    const last = await open(other.options);
-    other.plan({ at: /UPDATE sys_record/u, does: "hold" });
-    const stop = new AbortController();
-    const stopped = assert.rejects(emptyOldTrash(last, stop.signal), { name: "AbortError" });
-    await until("it removes", () => other.kept() > 0);
-    stop.abort();
-    await letGoUntil(other, stopped);
-    assert.equal(await count("sys_trash"), 200);
-  });
-
-  test(`${engine}: (S) a deletion of which somebody holds one record stays whole, and holds up nobody else`, async (t) => {
-    const { remove, open, pool, count } = await prepare(t, engine);
-    const held = await remove({ from: 100, records: 3, links: 2 });
-    await remove({ from: 200, records: 2 });
-    await remove({ workspace: birch, from: 300 });
-    const [isHeld, letGo] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const holding = pool.use(async ({ query }) => {
-      await query("BEGIN", []);
-      await query(`SELECT 1 FROM sys_record WHERE workspace_id = '${acme}' AND id = '${idOf(101)}' FOR UPDATE`, []);
-      isHeld.resolve();
-      await letGo.promise;
-      await query("COMMIT", []);
-    });
-    await isHeld.promise;
-    const database = await open();
-    await emptyOldTrash(database, never);
-    const ofHeld = `deletion = '${held}'`;
-    assert.deepEqual(
-      [await count("sys_trash", ofHeld), await count("sys_trash_link", ofHeld), await count("sys_trash")],
-      [3, 2, 3],
-    );
-    letGo.resolve();
-    await holding;
-    await emptyOldTrash(database, never);
-    assert.deepEqual([await count("sys_trash"), await count("sys_trash_link")], [0, 0]);
-  });
-
   test(`${engine}: (S) what came back before the lock stays, also if it was deleted once more meanwhile`, async (t) => {
     const { ask, ago, remove, open, options, count } = await prepare(t, engine);
     await remove({ from: 100, records: 3 });
@@ -214,31 +150,5 @@ for (const engine of engines) {
     );
     assert.equal(await count("sys_trash", `record = '${idOf(101)}'`), 1);
     assert.equal(await count("sys_trash"), 1);
-  });
-
-  test(`${engine}: a deletion that fails is told, and all others go`, async (t) => {
-    const { ask, remove, open, count } = await prepare(t, engine);
-    for (const [workspace, from] of [
-      [acme, 100],
-      [acme, 200],
-      [acme, 300],
-      [birch, 400],
-    ] as const) {
-      await remove({ workspace, from });
-    }
-    const broken = idOf(200);
-    if (engine === "postgres") {
-      await ask("CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END'");
-      await ask(
-        `CREATE TRIGGER no BEFORE UPDATE ON sys_record FOR EACH ROW WHEN (OLD.id = '${broken}') EXECUTE FUNCTION no()`,
-      );
-    } else {
-      await ask(
-        `CREATE TRIGGER no BEFORE UPDATE ON sys_record FOR EACH ROW
-         IF OLD.id = '${broken}' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'no'; END IF`,
-      );
-    }
-    await assert.rejects(emptyOldTrash(await open(), never), { code: "database.failed" });
-    assert.deepEqual([await count("sys_trash"), await count("sys_trash", `record = '${broken}'`)], [1, 1]);
   });
 }

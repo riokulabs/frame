@@ -9,7 +9,6 @@ import { makeRecordStore } from "@unpublished/data";
 import {
   type Database,
   type DatabaseOptions,
-  type Engine,
   keyOf,
   makeTestDatabase,
   openDatabase,
@@ -18,12 +17,9 @@ import {
 } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
 import { atEnd } from "../../support/at-end.ts";
+import { testServer } from "../../support/test-server.ts";
 
-const { TEST_DATABASE: text } = process.env;
-if (text === undefined) {
-  throw new Error("TEST_DATABASE is missing. Run these tests with: node --run test:db");
-}
-const server: { engine: Engine; host: string; port: number; user: string; password: string } = JSON.parse(text);
+const server = testServer;
 export const { engine } = server;
 
 /** No two of them have the same code, so whoever takes one that another action just took has to wait. */
@@ -41,7 +37,7 @@ const room = {
 const model: Model = {
   ...{ format: 1, hash: `sha256:${"0".repeat(64)}`, core: [] },
   collections: [
-    collectionNamed("note"),
+    { ...collectionNamed("note"), pointedAtBy: [{ collection: ref("col_stay"), field: ref("fld_room") }] },
     collectionNamed("task"),
     {
       ...{ ...collectionNamed("stay"), fields: [room], takes: [{ id: "tak_room", thing: ref("fld_room") }] },
@@ -114,7 +110,10 @@ function rightsAndActions(code: Readonly<Record<string, Code>>, tries: readonly 
   assert.ok(made.ok, JSON.stringify(made));
   const { catalog } = made.actions;
   const makes = ["note.create", "task.create", "stay.create"].map((name) => allow(name));
-  const grants = [...makes, ...["note.read", "task.read", ...Object.keys(code)].map((name) => allow(name))];
+  const grants = [
+    ...makes,
+    ...["note.read", "task.read", "stay.read", ...Object.keys(code)].map((name) => allow(name)),
+  ];
   const outcome = makeAccess({
     ...{ model, catalog, plugins: [], shown: () => ({ and: [] }), holdsSecret: () => false },
     own: [

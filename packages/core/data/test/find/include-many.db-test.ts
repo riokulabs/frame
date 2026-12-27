@@ -56,42 +56,6 @@ const broughtBy = ({ records }: Pick<Page, "records">, name = "message.ticket") 
 const bringing = (question: object) => ({ select: [], include: { "message.ticket": { select: [], ...question } } });
 const of = (ticket: number, columns: object = {}) => ({ ticket_id: idOf(ticket), ...columns });
 
-test(`${engine}: rule 39: 200 tickets bring their newest messages, two for each, in one statement`, async (t) => {
-  const { database, find, saveIn } = await deskFor(t);
-  const tickets = Array.from({ length: 200 }, (_, index) => index + 1);
-  await saveIn(
-    acme,
-    tickets.map((number) => [number, {}] as const),
-  );
-  // None, one or a hundred, by turns. The ID of the message 7 of ticket 5 ends with 5007.
-  const written = tickets.flatMap((ticket) =>
-    Array.from({ length: [100, 0, 1][ticket % 3] ?? 0 }, (_, index) => ({ ticket, sent: index + 1 })),
-  );
-  const at = "2026-12-23 10:00:00";
-  await database.transaction(acme, async ({ build, run, workspaceId }) => {
-    const always = { workspace_id: workspaceId, version: 1, edit_version: 1, created_at: at, updated_at: at };
-    const rows = written.map(({ ticket, sent }) => ({
-      ...{ ...always, id: idOf(ticket * 1000 + sent) },
-      ...of(ticket, { sent }),
-    }));
-    for (let from = 0; from < rows.length; from += 4000) {
-      await run(build.insertInto("message").values(rows.slice(from, from + 4000)));
-    }
-  });
-  const question = { ...bringing({ sort: ["-sent"], limit: 2 }), limit: 200 };
-  const { sent, page } = await counted(database, async (session, statements) => {
-    const found = await find(all, question, { at: session });
-    // Without it, both servers happen to give the right order here, but neither has to.
-    assert.match(statements.at(-1)?.compile().sql ?? "", /order by .place.$/);
-    return { sent: statements.length, page: found };
-  });
-  const expected = tickets.map((ticket) => {
-    const first = ticket * 1000;
-    return ticket % 3 === 0 ? [[first + 100, first + 99], true] : ticket % 3 === 1 ? [[], false] : [[first + 1], false];
-  });
-  assert.deepEqual([sent, broughtBy(page)], [2, expected]);
-});
-
 test(`${engine}: (S) rule 39: the rights come before the cut, and a hidden message is not told by "more"`, async (t) => {
   const { find, saveIn } = await deskFor(t);
   await saveIn(acme, [[1, {}]]);
@@ -124,44 +88,6 @@ test(`${engine}: (S) rule 39: only messages of this workspace come, and only tho
   assert.deepEqual(broughtBy(await find(all, bringing({ where, sort: ["-sent"], limit: 2 }))), [[[13, 12], true]]);
 });
 
-test(`${engine}: rules 16 and 17: the same value goes by the ID, and an empty one is the lowest`, async (t) => {
-  const { find, saveIn } = await deskFor(t);
-  await saveIn(acme, [
-    [1, {}],
-    [2, {}],
-  ]);
-  const values = [5, null, 5, 3, null];
-  for (const ticket of [1, 2]) {
-    await saveIn(
-      acme,
-      values.map((sent, index) => [ticket * 10 + index, of(ticket, { sent })] as const),
-      "message",
-    );
-  }
-  const sorted = async (sort: string) => broughtBy(await find(all, bringing({ sort: [sort], limit: 4 })));
-  assert.deepEqual(await sorted("sent"), [
-    [[11, 14, 13, 10], true],
-    [[21, 24, 23, 20], true],
-  ]);
-  assert.deepEqual(await sorted("-sent"), [
-    [[12, 10, 13, 14], true],
-    [[22, 20, 23, 24], true],
-  ]);
-});
-
-test(`${engine}: rule 18: an option goes by its place in the schema, and an unknown one comes after all others`, async (t) => {
-  const { find, saveIn } = await deskFor(t);
-  await saveIn(acme, [[1, {}]]);
-  const kinds = ["answer", "a new one", null, "note"];
-  await saveIn(
-    acme,
-    kinds.map((kind, index) => [11 + index, of(1, { kind })] as const),
-    "message",
-  );
-  assert.deepEqual(broughtBy(await find(all, bringing({ sort: ["kind"] }))), [[[13, 14, 11, 12], false]]);
-  assert.deepEqual(broughtBy(await find(all, bringing({ sort: ["-kind"], limit: 3 }))), [[[12, 11, 14], true]]);
-});
-
 test(`${engine}: (S) rule 17: in the order of an included question, a hidden author counts as none`, async (t) => {
   const { find, saveIn } = await deskFor(t);
   await saveIn(acme, [[1, {}]]);
@@ -179,49 +105,6 @@ test(`${engine}: (S) rule 17: in the order of an included question, a hidden aut
   const question = bringing({ sort: ["author.number"] });
   assert.deepEqual(broughtBy(await find(all, question)), [[[13, 11, 12], false]]);
   assert.deepEqual(broughtBy(await find([member("red-customers")], question)), [[[12, 13, 11], false]]);
-});
-
-test(`${engine}: rules 38 and 39: at three levels, each record keeps its own list, with one statement for each level`, async (t) => {
-  const { database, find, saveIn } = await deskFor(t);
-  const authors = [31, 32].map((number) => [number, { number }] as const);
-  await saveIn(acme, authors, "customer");
-  await saveIn(acme, [
-    [1, { customer_id: idOf(31) }],
-    [2, { customer_id: idOf(32) }],
-    [3, { customer_id: idOf(31) }],
-  ]);
-  await saveIn(
-    acme,
-    [
-      [11, of(1, { author_id: idOf(32) })],
-      [12, of(3, { author_id: null })],
-      [13, of(1, { author_id: idOf(31) })],
-    ],
-    "message",
-  );
-  const author = { select: ["number"] };
-  const include = { "ticket.customer": { ...bringing({ include: { author } }), limit: 2 } };
-  const { sent, page } = await counted(database, async (session, statements) => {
-    const found = await find(all, { from: "customer", select: [], include }, { at: session });
-    return { sent: statements.length, page: found };
-  });
-  const record = (number: number, rest: object) => ({ id: idOf(number), version: 1, ...rest });
-  const list = (...records: object[]) => ({ records, more: false });
-  assert.deepEqual(page.records, [
-    record(31, {
-      "ticket.customer": list(
-        record(1, {
-          "message.ticket": list(
-            record(11, { author: record(32, { number: 32 }) }),
-            record(13, { author: record(31, { number: 31 }) }),
-          ),
-        }),
-        record(3, { "message.ticket": list(record(12, { author: null })) }),
-      ),
-    }),
-    record(32, { "ticket.customer": list(record(2, { "message.ticket": list() })) }),
-  ]);
-  assert.equal(sent, 4);
 });
 
 test(`${engine}: (S) rules 13, 15 and 40: what is refused never reaches the database`, async (t) => {

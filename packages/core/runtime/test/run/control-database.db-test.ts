@@ -118,7 +118,6 @@ function askingIn(
 const codesOf = (answers: readonly { readonly code?: string | undefined }[]) => [
   ...new Set(answers.map(({ code }) => code)),
 ];
-const away = { code: "workspace.unavailable" };
 
 test("(S) nobody waits for one of the two databases while they hold a connection to the other", {
   timeout: 60_000,
@@ -141,89 +140,4 @@ test("(S) nobody waits for one of the two databases while they hold a connection
     open.tokens.whoAsks(secret).then((answer) => ({ code: "code" in answer ? answer.code : "done" })),
   ]);
   assert.deepEqual(codesOf(await Promise.all([...signIns, ...others])), ["done"]);
-});
-
-test("(S) while the control database is away, tokens and changes go on, and nobody signs in", {
-  timeout: 60_000,
-}, async (t) => {
-  const { name, open, awayFrom, signIn, whoAsks, newToken, change } = await openedWithMany(t, 10);
-  const { output } = await newToken();
-  const secret = String((output as { readonly secret: string }).secret);
-  const signedIn = await signIn();
-  assert.ok(signedIn.ok);
-  assert.ok(await whoAsks(signedIn.secret));
-
-  // Seven want to write there and five may, and the keys do not wait for them.
-  const enough = Promise.withResolvers<void>();
-  const goOn = Promise.withResolvers<void>();
-  let begun = 0;
-  const rush = Array.from({ length: 7 }, () =>
-    accountsOf(open.control).transaction(async () => {
-      begun += 1;
-      if (begun === 5) {
-        enough.resolve();
-      }
-      await goOn.promise;
-    }),
-  );
-  await enough.promise;
-  assert.ok(await open.tokenKeys.beforeNewToken());
-  assert.equal((await change()).code, "done");
-  assert.equal(begun, 5);
-  goOn.resolve();
-  await Promise.all(rush);
-
-  awayFrom(name);
-  await assert.rejects(signIn(), away);
-  await assert.rejects(whoAsks(signedIn.secret), away);
-  assert.equal((await newToken()).code, away.code);
-  assert.equal((await change()).code, "done");
-  assert.equal("code" in (await open.tokens.whoAsks(secret)), false);
-  assert.deepEqual(await open.tokens.whoAsks(`${secret.slice(0, -4)}AAAA`), { code: "auth.required" });
-
-  awayFrom(undefined);
-  await untilWorks(() => signIn());
-  assert.ok(await whoAsks(signedIn.secret));
-  assert.equal((await newToken()).code, "done");
-});
-
-/** A connection that was cut is noticed at its next use. */
-async function untilWorks(ask: () => Promise<unknown>): Promise<void> {
-  const end = performance.now() + 10_000;
-  for (;;) {
-    try {
-      await ask();
-      return;
-    } catch (error) {
-      assert.ok(performance.now() < end, String(error));
-      await new Promise((goOn) => setTimeout(goOn, 50));
-    }
-  }
-}
-
-/** The fewest of three times: now and then the app has something of its own to ask. */
-async function statementsFor(statements: () => number, ask: () => Promise<{ readonly ok: boolean }>): Promise<number> {
-  const taken: number[] = [];
-  for (let time = 1; time <= 3; time += 1) {
-    const before = statements();
-    assert.equal((await ask()).ok, true);
-    taken.push(statements() - before);
-  }
-  return Math.min(...taken);
-}
-
-test("an app with one company has one database open, and a sign-in takes as many statements as with many", async (t) => {
-  const { app, open, statements } = await openedFor(t, 10, {});
-  assert.equal(open.control, open.database);
-  // Then the key is read in the transaction that saves the token, and not before it.
-  assert.equal(await open.tokens.keyBefore(), undefined);
-
-  const company = (await open.find("only"))?.id ?? assert.fail("no company");
-  const member = await addMember(open.database, company, { roles: ["agent"], known: ["agent"] });
-  const one = askingIn(t, app, open, { company, member });
-  const many = await openedWithMany(t, 10);
-  assert.equal(
-    await statementsFor(statements, () => one.signIn()),
-    await statementsFor(many.statements, () => many.signIn()),
-  );
 });

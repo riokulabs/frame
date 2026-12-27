@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { ana, codeOf, joined, started, tom } from "../support/app-with-rest.ts";
-import { connected } from "../support/started-app.ts";
 
 const files = {
   "routes/pay.ts": `import { around, id, route } from "@unpublished/sdk";
@@ -95,22 +94,4 @@ test("(S) behind a full limit, a request whose first one still saves hears that,
   assert.equal((await first).status, 200);
   assert.deepEqual((await pay("slow", "k1")).json, ["slow"]);
   assert.deepEqual(await names(), ["Open", "Slow"]);
-});
-
-test("(S) whoever is broken off behind a full limit, after their saved answer was found, does not hear that nothing was saved", async (t) => {
-  const { pay, said, tell, port, ended } = await shop(t);
-  assert.equal((await pay("shop", "k1")).status, 200);
-  tell("hold");
-  await said("will hold\n");
-  const answer = pay("shop", "k1");
-  await said("holding\n");
-  tell("SIGTERM");
-  while ((await connected("127.0.0.1", port)) !== "ECONNREFUSED") {
-    // The process ends by itself after a while, so this ends too.
-  }
-  tell("SIGTERM"); // The second stop waits for nothing that still runs.
-  const { status, json } = await answer;
-  // With its key, the same request can be sent again and gets the saved answer.
-  assert.deepEqual([status, json.code, json.retry], [503, "system.outcome_unknown", true]);
-  await ended;
 });

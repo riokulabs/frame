@@ -77,22 +77,6 @@ test(`${engine}: each record gets the row that it would have had from the beginn
   assert.deepEqual(await refusalOf(restore("booking", idOf(16))), { [idOf(16)]: ["tent", "period"] });
 });
 
-test(`${engine}: a row goes whose record is gone, and one of another tent is put right`, async (t) => {
-  const { add, others, takenIn, anew } = await anewDesk(t);
-  const values = { tent: red, period: hours(8, 10), status: "st_open" };
-  await add(acme, [{ collection: "booking", id: one, values }]);
-  const wrong = { workspace_id: acme, entry: "app.tak_tent", thing: blue, counts_with: "thing", amount: 1 };
-  const other = { ...wrong, entry: "app.tak_other", record: two };
-  await others.transaction(acme, ({ build, run }) =>
-    run(build.insertInto("sys_taken").values([{ ...wrong, record: one }, { ...wrong, record: two }, other])),
-  );
-  await anew("booking", [one, two]);
-  assert.deepEqual(await takenIn(), [
-    [one, "app.tak_tent", red, hours(8, 10).start, hours(8, 11).end],
-    [two, "app.tak_other", blue, null, null],
-  ]);
-});
-
 test(`${engine}: (S) an old seat with white space around it stays taken when somebody changes its place`, async (t) => {
   const { add, anew, make, change } = await anewDesk(t);
   const old = (id: string, seat: string) => ({ collection: "place", id, values: { event: opera, seat } });

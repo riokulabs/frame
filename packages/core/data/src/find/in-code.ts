@@ -8,17 +8,19 @@ import {
   type Page,
   type ReadCollection,
   type RecordValues,
+  takesFewer,
   type Unavailable,
 } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import { collectionIn, comparedIn, entriesOf, type Model, nameIn, placeIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
+import { isTooManyRecords } from "./answer-size.ts";
 import { longIncludeOf } from "./include-in-code.ts";
 import { most } from "./limits.ts";
 import { type Place, prepare } from "./make-finder.ts";
 import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
-import type { ReadQuestion } from "./read-question.ts";
+import { type ReadQuestion, readQuestion } from "./read-question.ts";
 import { linkNames } from "./several-links.ts";
 import { longWhereOf, whereOf } from "./where-of-values.ts";
 
@@ -56,7 +58,7 @@ export function findingIn({
     question: object,
     certain: boolean,
     more: { readonly sum?: string; readonly several?: "ids" } = {},
-  ) => prepare(place, { ...question, from }, { bearers, now, zone: "UTC", certain, ...more });
+  ) => prepare(place, { ...question, from }, { bearers, now, zone: "UTC", isComplete: true, certain, ...more });
   /** Only without an argument, or with one that says so: a filter that was forgotten must not mean everything. */
   const whereIn = (which: readonly unknown[]): object | undefined =>
     which.length === 0 || Everything.is(which[0]) ? undefined : whereOf(place.model, from, which[0]);
@@ -90,7 +92,11 @@ export function findingIn({
       throw new TypeError(`from: leave it out. ctx.data has named the collection already, which is ${from}.`);
     }
     const where = Object.hasOwn(question, "where") && { where: longWhereOf(place.model, from, question.where) };
-    return pageOf({ ...question, ...where, ...longInclude(question) }, isCertain(options));
+    const long = { ...question, ...where, ...longInclude(question) };
+    const certain = isCertain(options);
+    return Object.hasOwn(question, takesFewer)
+      ? largestThatFits((limit) => pageOf({ ...long, limit }, certain), question.limit)
+      : pageOf(long, certain);
   };
   return {
     find,
@@ -127,6 +133,19 @@ export function findingIn({
   };
 }
 
+/** With `first` records, or with a quarter of them as often as they are too many for one answer with all that they bring along. */
+async function largestThatFits(pageWith: (limit: number) => Promise<Page>, first = most.limit): Promise<Page> {
+  for (let limit = first; ; limit = Math.ceil(limit / 4)) {
+    try {
+      return await pageWith(limit);
+    } catch (error) {
+      if (limit === 1 || !isTooManyRecords(error)) {
+        throw error;
+      }
+    }
+  }
+}
+
 /**
  * One record with what its relations bring along, by the rules of a list with this one record. Nothing if it is not there for
  * all of them. A key that is there with `undefined` throws.
@@ -145,7 +164,13 @@ export async function oneWith(
     include: longIncludeOf(place.model, from, asked.include),
     limit: 1,
   };
-  const { asked: read, list } = prepare(place, question, { bearers, now, zone: "UTC", several: "ids" });
+  const { asked: read, list } = prepare(place, question, {
+    bearers,
+    now,
+    zone: "UTC",
+    isComplete: true,
+    several: "ids",
+  });
   const [record] = (await list(session, undefined, [id])).records;
   return record && forCode(place.model, read, record, saw, true);
 }
@@ -165,6 +190,66 @@ export function amongThese(
   };
   const { list } = prepare(place, question, { bearers, now, zone: "UTC", several: "rights" });
   return async (session, ids) => (await list(session, undefined, ids)).records;
+}
+
+/** What a fixed filter asks, if that is the same at every moment. */
+const askedAlways = new WeakMap<object, { text?: string }>();
+
+/**
+ * The filter in its long form, as it is now. It is asked again and again, and by then the code can have changed its own
+ * object.
+ */
+export function fixedWhere(model: Model, from: string, where: unknown): unknown {
+  noneUndefined({ where });
+  const fixed = copyOf(longWhereOf(model, from, where));
+  if (typeof fixed === "object" && fixed !== null) {
+    askedAlways.set(fixed, {});
+  }
+  return fixed;
+}
+/** An amount or a time that was made by a function never changes. */
+function copyOf(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return Array.from(value, copyOf);
+  }
+  const given = entriesOf(value);
+  return given === undefined ? value : Object.fromEntries([...given].map(([key, one]) => [key, copyOf(one)]));
+}
+
+/**
+ * What `where` asks at this moment, as a text: the same for two of them only if they ask the same. `today()` is a date in it.
+ * Nothing for one that is refused.
+ */
+export function askedIn({ model, from, now }: Pick<InCode, "model" | "from" | "now">, where: unknown) {
+  if (where === undefined) {
+    return "";
+  }
+  const always = typeof where === "object" && where !== null ? askedAlways.get(where) : undefined;
+  if (always?.text !== undefined) {
+    return always.text;
+  }
+  let usesNow = false;
+  const moment = {
+    zone: "UTC",
+    get now() {
+      usesNow = true;
+      return Date.parse(now);
+    },
+  };
+  try {
+    noneUndefined({ where });
+    const read = readQuestion(model, { from, where: longWhereOf(model, from, where) }, moment);
+    const text = read.ok ? JSON.stringify(read.question.where?.condition) : undefined;
+    if (always !== undefined && !usesNow && text !== undefined) {
+      always.text = text;
+    }
+    return text;
+  } catch (error) {
+    if (error instanceof TypeError) {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 /**

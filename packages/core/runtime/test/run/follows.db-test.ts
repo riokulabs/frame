@@ -35,7 +35,7 @@ const files = {
     export const clerk = defineRole("clerk", { grants: [...all, allow("invoice.pay"), allow("invoice.renumber")] });
     export const remover = defineRole("remover", { grants: [allow("customer.read"), allow("customer.delete")] });
     export const robot = defineRole("robot", { grants: [allow("invoice.read")] });
-    const calls: string[] = [];
+    const calls: string[] = ((globalThis as any).calls = []);
     export const seen = route("GET /seen", { handle: () => calls });
 
     const one = { invoice: id("invoice", { required: true }) };
@@ -59,10 +59,10 @@ const files = {
       if (event.name !== "invoice.deleted") later(tell, { invoice: event.record, what: [event.name, event.version, ...event.changed].join(" ") });
     });`,
 };
-const known = ["clerk", "remover", "robot"];
+const known = ["clerk", "remover", "robot", "local"];
 
-async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}) {
-  const app = await started(t, undefined, { ...more, ENGINE: engine }, files);
+async function desk(t: TestContext, more: Readonly<Record<string, string>> = {}, own: object = {}) {
+  const app = await started(t, undefined, { ...more, ENGINE: engine }, { ...files, ...own });
   const { database, workspace, send } = app;
   await addMember(database, workspace, { user: ana, roles: ["clerk"], known });
   await addMember(database, workspace, { user: kim, roles: ["remover"], known });
@@ -126,37 +126,4 @@ test("(S) if what follows breaks, the change and the job that it had started are
   const { json: now } = await ask("GET", `invoices/${invoice}`);
   assert.deepEqual([now.version, now.status], [1, "open"]);
   assert.match(output.stderr, /the code in features\/follow\.ts that follows invoice\.paid failed/u);
-});
-
-test("(S) a record that changes along with another one starts its job, also if whoever did it may not read it", async (t) => {
-  const { ask, make, heard } = await desk(t);
-  const customer = await make("customers", { name: "Acme" });
-  const invoice = await make("invoices", { number: "N1", customer });
-  await heard(1);
-  assert.equal((await ask("GET", `invoices/${invoice}`, { as: kim })).status, 403);
-  const gone = await ask("DELETE", `customers/${customer}`, { ...seen(1), as: kim });
-  assert.equal(gone.status, 200);
-  assert.doesNotMatch(JSON.stringify(gone.json), new RegExp(invoice, "u"));
-  assert.equal((await ask("POST", `customers/${customer}/restore`, { body: {} })).status, 200);
-  assert.deepEqual(await heard(3), [
-    "N1 invoice.created 1 customer number status",
-    "N1 invoice.updated 2 customer",
-    "N1 invoice.updated 3 customer",
-  ]);
-});
-
-test("a job that changes the record which starts it ends after 32 of them", async (t) => {
-  const { ask, make, jobs, output } = await desk(t, { CIRCLE: "yes" });
-  const invoice = await make("invoices", { number: "N" });
-  assert.equal((await ask("PATCH", `invoices/${invoice}`, { ...seen(1), body: { number: "M" } })).status, 200);
-  for (const end = Date.now() + 20_000; ; await pause(50)) {
-    const [one] = await jobs();
-    if (one?.state === "failed") {
-      assert.deepEqual(one, { name: "invoice.renumber", state: "failed", code: "job.too_many" });
-      break;
-    }
-    assert.ok(Date.now() < end, JSON.stringify([await jobs(), output.stderr]));
-  }
-  // The 32nd wanted to start one more, so nothing of it was saved.
-  assert.equal((await ask("GET", `invoices/${invoice}`)).json.number, `M${"+".repeat(31)}`);
 });

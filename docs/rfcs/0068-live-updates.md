@@ -79,7 +79,7 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 22. Of any other changed record, `change` is sent only if the question finds it and the listener may read at least one of the changed fields on it. Otherwise nothing is sent: a message would tell that something hidden changed, and when. A field that this release does not know counts as one that they may not read.
 23. The question is asked in a transaction that begins after the look. So whoever lost a right before a change was saved never hears of that change.
 24. Nothing is sent to a listener, and nobody else learns, that something was left out: no message, no count, no pause, no other time for rule 13, and no end of the stream (rule 30).
-25. If a stream would get more than 100 messages at once, it gets `ready` in their place. Only messages for this listener count. What rules 35 and 36 say of the remembered IDs happens all the same.
+25. If a stream would get more than 100 messages at once, it gets `ready` in their place. Only messages for this listener count. What rules 35 and 36 say of the remembered IDs happens all the same. If a look by rule 14 takes longer than 5 seconds, because much was saved or the database is slow, nobody knows what was missed. Then every stream of the companies in this look gets `ready` if its listener may go on, also where nothing was saved. It says only that the database was slow.
 26. `ready` by rule 25 comes at most once in 10 seconds. Until then the changes are kept, and one `ready` stands for all of them.
 
 ### Who may go on listening
@@ -87,13 +87,13 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 27. **The look at the listener** has four parts, and each reads and changes nothing, so it makes no sign-in longer:
     - the check of who asks (RFC 36 rule 22), with the cookie or the token that opened the stream, still gives the same asker
     - the company is still found, as for a request. What a server remembers of a company counts here too (RFC 35 rule 12)
-    - the member is still active, and has one of the `roles` that the route names, if it names any
+    - the member is still active, and has one of the `roles` that the route names, if it names any, and one of those of each rule around it ([RFC 60](./0060-around.md)). The code of a rule runs only once, when the stream begins. So whoever has to be kept out for good is named by `roles`
     - the records that the request named, and that the route looked up before its code ran (RFC 58), are still there for the same readers. So whoever lost the project in the address hears nothing more, also with `runsAs`
 
     The cookie or the token stays in memory for this, as that of a request: it is in no log, in no error, and nothing that code gets.
 28. It is done after the look of rule 14 and before anything is sent. So whoever signed out, or whose token was stopped or ended, before a change was saved never hears of that change.
 29. It is also done every 60 seconds after the beginning of each stream, whatever happens in the app, together with the question of rule 20 for all remembered IDs (rule 33), or for no record if there are none. So a stream without messages ends too.
-30. If one part says no, or the question is refused, nothing more is sent, and the stream ends at its next time by rule 29, without a word. So its end does not tell when something was saved. The browser comes back, and hears the refusal as an ordinary answer.
+30. If one part says no at a change, or the question is refused, nothing is sent for what changed until then, also if the right is back later. Whether the stream ends is decided at the next time by rule 29 alone: if one part says no there, it ends without a word. So its end does not tell when something was saved. The browser comes back, and hears the refusal as an ordinary answer.
 31. If it cannot be done, because a database does not answer or the check of who asks says `system.busy`, that is no "no". Nothing is sent until it is done. If that is so at two times of rule 29 in a row, the stream ends at the second.
 32. Every stream ends after a random time between 10 and 15 minutes. So the rules around the route, its `params` and everything else are tested anew, and what a look missed is read.
 
@@ -108,7 +108,12 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 ### Limits
 
 38. The places for streams are those of RFC 64 rule 20, with its rules 18 and 19: ten times as many as for requests, and at most half of them for one company while another one is there. If there is none, the answer is `system.busy` or `limit.exceeded`, as those rules say. There is no limit for a session.
-39. For the streams of a company, a server does one thing at a time: a look at a listener (rule 27) or a question (rule 20). Each stands in the line of the company behind its requests, as its jobs do (RFC 64 rule 22), in every database that it asks. So these streams have one connection of a server at most, and never one of each database at once. What is asked for several listeners may go in one statement, if each hears what they would hear alone.
+39. For the streams of a company, a server does one thing at a time: a look at a listener (rule 27) or a question (rule 20). Each stands in the line of the company behind its requests, as its jobs do (RFC 64 rule 22), in every database that it asks. So these streams have one connection of a server at most, and never one of each database at once. What is asked for several listeners goes together, and each hears what they would hear alone:
+    - Listeners share the question of rule 20 if they ask for the same collection with the same `where` and its values, about the same changes, at the same moment, and have the same roles, side by side (RFC 22 rules 52 to 54). Whoever has a rule that names the member is asked about alone.
+    - The checks of rule 27 ask for up to 200 listeners in one statement: the sign-ins, the tokens, the members with their roles. The records that a request named are looked up in groups too, by the same rule. Each check is the one that a request takes, with a list in place of one.
+    - All of it stands behind the look of rule 14, in this order: who asks, the member with their roles, the named records, the question. Whoever loses a role after it was read there can still hear of what was saved before the loss, and never of what is saved after it.
+    - If a question takes too long, it is asked again for each group by itself. Only the streams of the slow one hear nothing. They are not asked about again, and end at their next time by rule 29: the browser comes back and reads all. So one slow filter does not silence a company. The other questions of a look go by IDs. If one of them takes too long, it cannot be done, as rule 31 says.
+    - A shared answer counts for one look and is then gone. What rule 33 remembers belongs to each stream alone.
 40. If this is slower than the changes, messages come later, and one message stands for several changes.
 41. While a browser has not taken the last message, nothing is asked for its stream. What changed meanwhile is asked for afterwards, and after 60 seconds the stream ends. How much changed has no part in this: it would tell of hidden records.
 
@@ -136,8 +141,10 @@ interface Changes {
 packages/core/
   contracts/src/live/          Changes
   database/src/live/           live.ts (rules 15, 18 and 19)
-  data/src/live/               heard-by.ts (rules 20 to 22)
-  runtime/src/live/            watcher.ts (14, 16, 17)   listener.ts (27 to 37, 41)   messages.ts (7 to 13)
+  data/src/live/               heard-by.ts (rules 20 to 22 and 39)
+  runtime/src/live/            watcher.ts (14, 16, 17)   listener.ts (25 to 37, 41)   messages.ts (7 to 13)
+                               updates.ts (28)   together.ts (39)
+  runtime/src/run/             look.ts (27, 39)
 ```
 
 ## Errors
@@ -171,7 +178,9 @@ Two servers, both databases, two companies.
 | 20 to 26   | **(S)** Ana's change: the streams of Ben, who may read no invoice, of somebody who sees only their own, and of Eve in another company have the same bytes as without it. The same for a field that the listener may not read                                                                                                                           |
 | 27 to 32   | **(S)** One case each: signed out, the sign-in ended, the password changed, the token stopped, ended and replaced, the role lost, a role of the route lost, the project in the address lost (also with `runsAs`), the member removed. Then a change is saved: not one byte of it arrives, and the stream ends at the same second as without the change |
 | 33 to 37   | **(S)** Deleted, moved to another project, hidden: `gone` for who could see it, nothing for all others. The right to a record was lost first, and then the record is changed: `gone` comes at the same second as without the change                                                                                                                    |
-| 38 to 43   | A browser that reads nothing. A stop with an open stream takes no longer than one without                                                                                                                                                                                                                                                              |
+| 38         | A company with half of the places hears `limit.exceeded` while another one is there, and `system.busy` if all are taken. What was given back can be taken again                                                                                                                                                                                        |
+| 39         | **(S)** Many listeners together hear what each hears alone (RFC 22 rules 52 to 54). One question that takes too long: all others hear                                                                                                                                                                                                                  |
+| 40 to 43   | A browser that reads nothing. A stop with an open stream takes no longer than one without                                                                                                                                                                                                                                                              |
 | To measure | 1,000 people listen in one company while an invoice changes each second. 100 busy companies, 90 seconds back. Marks: 95 of 100 messages within 2 seconds, less than a tenth more work for the database, and no request waits noticeably longer                                                                                                         |
 
 ## What we did not choose
@@ -187,7 +196,3 @@ Two servers, both databases, two companies.
 ## Left out
 
 Several collections in one stream, open routes, REST, a client for the browser, going on after a gap, webhooks, and who else is looking at a page.
-
-## Changes
-
-- 2026-12-26, rules 14, 15, 17 and 18, and the files: the question of a look stands in `database`, because a session of `data` belongs to one company. It asks for fewer companies at once when much was saved: 99,000 rows of 100 companies took 4.6 seconds on MariaDB, and take 1.4 with 10 at a time.

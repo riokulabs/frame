@@ -6,6 +6,7 @@ import type { HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
   type ErrorText,
+  failedEvent,
   type Log,
   type LogOptions,
   makeLog,
@@ -13,9 +14,11 @@ import {
   type Output,
   openErrorText,
   type ShownError,
+  saidInWords,
   sayStart,
   type WindowLog,
 } from "../observe/observe.ts";
+import type { AppReport } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { loggedRoute } from "./logged-route.ts";
 import { releaseOf } from "./release.ts";
@@ -35,6 +38,8 @@ type WaitingProblem = Parameters<typeof whyItWaits>[0];
 
 /** Whose code threw what nobody caught. Without both, it is the server itself. */
 export interface FailedCode {
+  /** The number of the request, which also stands in its answer. */
+  readonly request?: string;
   readonly action?: string;
   /** A before hook of this action. */
   readonly hook?: string;
@@ -46,6 +51,8 @@ export interface FailedCode {
   readonly rule?: string;
   /** Something that the app makes once, by its name. It stands in the text alone. */
   readonly singleton?: string;
+  /** What became of the action, if `actions` has decided it. */
+  readonly event?: AppReport["code"];
 }
 
 /** `actions`: in how many of these requests each action was begun that may have saved something. */
@@ -90,6 +97,8 @@ export interface Reporter extends JobReporter {
   slowClock(tookMs: number): void;
   /** All processes together may open more connections than the database allows. */
   manyConnections(found: ConnectionsFound): void;
+  /** The database keeps no names of statements, so they go on without. */
+  namesOff(): void;
   /** The key for tokens with this ID is damaged. */
   damagedKey(id: string): void;
   /** The keys for tokens could not be read. */
@@ -98,6 +107,8 @@ export interface Reporter extends JobReporter {
   mustStop(problem: LifeProblem): void;
   /** `known` stands in the text alone. */
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
+  /** A request was answered with this code, and nothing was thrown. In production alone. */
+  refused(code: string, whose: FailedCode): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
   /** Code that still runs 30 seconds after the end of its answer. */
@@ -108,6 +119,8 @@ export interface Reporter extends JobReporter {
   unknownSender(): void;
   /** Requests that got no answer of their own: they took too long, or a stop had no more time for them. */
   requestsBrokenOff(entry: RequestsBrokenOff): void;
+  /** Nobody hears of changes while this lasts. */
+  lookFailed(error: ShownError): void;
   listening(server: HttpServer): void;
   running(server: HttpServer): void;
   /** Somebody may ask now. Called for each request that a program hands in. */
@@ -120,13 +133,36 @@ export interface Reporter extends JobReporter {
   end(): Promise<void>;
 }
 
+function codeInWords({ code, fields = [], leftOut }: Omit<ShownError, "at">): string {
+  const all = [...fields, ...(leftOut === undefined ? [] : [`${leftOut} not shown`])];
+  return code === undefined ? "" : `: ${code}${all.length > 0 ? ` (${all.join(", ")})` : ""}`;
+}
+
 /** The text of an error may hold anything, so only its code and its places are shown. */
-function failureInWords(names: FailedCode, { code, at }: ShownError, known?: KnownCause): string {
+function failureInWords(names: FailedCode, error: ShownError, known?: KnownCause): string {
   const subject = whoseCode(names);
-  const what = known?.what ?? `had an error that nobody caught${code === undefined ? "" : `: ${code}`}`;
-  const where = typeof at === "string" ? [] : at;
-  const fix = known?.fix ?? "look at these places. The app goes on.";
-  return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix });
+  const { why, where } = knownOf(error);
+  const what = known?.what ?? `had an error that nobody caught${codeInWords(error)}`;
+  const outside = why === "" ? "" : `${lookAtServer}. `;
+  const places =
+    where.length > 0 ? "look at these places" : "look at its code: no line of the app is known for this error";
+  const fix = known?.fix ?? `${outside}${places}. The app goes on.`;
+  const inRequest = names.request === undefined ? "" : ` It was in the request ${names.request}.`;
+  // The action went on without this hook, and nothing failed for whoever asked.
+  const isSkipped = names.event === "action.hook_skipped";
+  const problem = {
+    code: isSkipped ? "action.hook_skipped" : "system.unexpected",
+    message: `The ${subject} ${what}${isSkipped ? ", and the action went on without it" : ""}.${why}${inRequest}`,
+    where,
+    fix,
+  };
+  return (isSkipped ? warningInWords : inWords)(problem) + (known === undefined ? saidInWords(error) : ""); // What is known says it better.
+}
+
+function failureEntry({ event, ...names }: FailedCode, error: ShownError, { job, field }: Partial<KnownCause> = {}) {
+  const about = { ...names, ...(job !== undefined && { job }), ...(field !== undefined && { field }), error };
+  const name = event ?? (names.action === undefined ? "system.unexpected" : "action.failed");
+  return [name, { level: name === "action.hook_skipped" ? "warn" : "error" }, about] as const;
 }
 
 /** Such as "route GET /projects of the app", for a sentence. */
@@ -146,14 +182,14 @@ export function whoseCode({ action, hook, plugin, job, route, rule, singleton }:
 
 function notAwaitedInWords({ request, error, refusal, ...names }: NotAwaitedEntry): string {
   const { code = refusal, at } = error;
-  const what = `did not wait for a promise that was rejected${code === undefined ? "" : `: ${code}`}`;
+  const what = `did not wait for a promise that was rejected${codeInWords({ ...error, ...(code !== undefined && { code }) })}`;
   const problem = {
     code: "app.not_awaited",
     message: `In the request ${request}, the ${whoseCode(names)} ${what}.`,
     where: typeof at === "string" ? [] : at,
     fix: "write await before the call, or wait for several together with Promise.all.",
   };
-  return refusal === undefined ? inWords(problem) : warningInWords(problem);
+  return (refusal === undefined ? inWords(problem) : warningInWords(problem)) + saidInWords(error);
 }
 
 const addNotAwaited = (log: Log, { refusal, error, ...about }: NotAwaitedEntry): void =>
@@ -192,6 +228,13 @@ const nightEntry = ({ reason, code, months }: NightProblem) => ({
   error: { code, at: "not known" as const },
 });
 
+const lookFailedInWords = ({ code }: ShownError): string =>
+  inWords({
+    code: "live.look_failed",
+    message: `The app could not look for changes, so pages that listen hear of none: ${code}.`,
+    where: ['settings["core"]'],
+    fix: "look whether the database runs, and into its log. The app tries again each second.",
+  });
 function slowClockInWords(tookMs: number): string {
   const message = `The database took ${Math.round(tookMs)} milliseconds to say what time it is. The times that the app saves can be wrong by half of that.`;
   const fix = "look why the database or the network to it is so slow. The app asks again every 15 seconds.";
@@ -213,6 +256,14 @@ function manyConnectionsInWords({ together, allowed }: ConnectionsFound): string
 const manyConnectionsEntry = ({ together, allowed }: ConnectionsFound) => ({
   values: { connections: together, allowed },
 });
+
+function namesOffInWords(): string {
+  const message =
+    "The database did not keep the name of a statement, as behind PgBouncer if it keeps none. The app goes on without names.";
+  const fix =
+    "set max_prepared_statements of PgBouncer to 100 or more, and start the app again. Without it all works too, only a little slower.";
+  return inWords({ code: "database.names_off", message, where: ['settings["core"]'], fix });
+}
 
 function damagedKeyInWords(id: string): string {
   const message = `The key ${safeText(id)} in the table sys_token_key is damaged. The app refuses each token that was made with it.`;
@@ -245,6 +296,35 @@ function runsOnInWords({ route, plugin }: RunsOn): string {
 
 type FailedJobTry = Parameters<JobReporter["failedTry"]>[0];
 
+const whyNotReached: Readonly<Record<NonNullable<ShownError["unreached"]>, string>> = {
+  refused: "nobody listens at its port",
+  unknown_name: "its name is not known",
+  no_way: "there is no way to it from here",
+  no_answer: "it gave no answer in time",
+  broken_off: "the connection broke off",
+};
+const withCauses = (error: ShownError | undefined): readonly ShownError[] =>
+  error === undefined ? [] : [error, ...withCauses(error.cause)];
+
+/** Why a server was not reached, as a sentence or nothing, and the places of an error with those of its causes. */
+function knownOf(error: ShownError | undefined): { readonly why: string; readonly where: readonly string[] } {
+  const all = withCauses(error);
+  const [unreached] = all.flatMap((one) => one.unreached ?? []);
+  return {
+    why: unreached === undefined ? "" : ` A server that it asked was not reached: ${whyNotReached[unreached]}.`,
+    where: [...new Set(all.flatMap(({ at }) => (typeof at === "string" ? [] : at)))],
+  };
+}
+const lookAtServer = "see whether that server runs and has this address";
+
+function fixOfTry(name: string, isUnreached: boolean, hasPlaces: boolean): string {
+  const outside = isUnreached ? lookAtServer : "look at what the job calls outside of the app";
+  const places = hasPlaces
+    ? "Look at these places too."
+    : `No line of the app is known for this error, so look at the code of the job ${safeText(name)}.`;
+  return `${outside}. ${places}`;
+}
+
 function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJobTry): string {
   if (code === "job.handler_missing") {
     return inWords({
@@ -255,10 +335,10 @@ function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJ
     });
   }
   const next = isLast ? "It has failed, and nobody tries it again." : "It is tried again later.";
-  const message = `The job ${safeText(name)} (${safeText(id)}) did not succeed in try ${count}: ${code}. ${next}`;
-  const where = error === undefined || typeof error.at === "string" ? [] : error.at;
-  const problem = { code, message, where, fix: "look at these places, and at what the job calls outside of the app." };
-  return isLast ? inWords(problem) : warningInWords(problem);
+  const { why, where } = knownOf(error);
+  const message = `The job ${safeText(name)} (${safeText(id)}) did not succeed in try ${count}: ${code}.${why} ${next}`;
+  const problem = { code, message, where, fix: fixOfTry(name, why !== "", where.length > 0) };
+  return (isLast ? inWords(problem) : warningInWords(problem)) + saidInWords(error);
 }
 const failedTryEntry = ({ name, id, try: count, code, error }: FailedJobTry) => ({
   job: name,
@@ -406,6 +486,14 @@ export class TerminalReporter implements Reporter {
     }
   }
 
+  namesOff(): void {
+    if (this.#log === undefined) {
+      this.#errors.write(namesOffInWords());
+    } else {
+      this.#log.add("database.names_off");
+    }
+  }
+
   keysFailure(code: string): void {
     if (this.#log === undefined) {
       this.#errors.write(keysFailureInWords(code));
@@ -444,7 +532,24 @@ export class TerminalReporter implements Reporter {
   }
 
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
-    this.#errors.write(failureInWords(code, error, known));
+    if (this.#log === undefined) {
+      this.#errors.write(failureInWords(code, error, known));
+    } else {
+      this.#log.addStated(...failureEntry(code, error, known));
+    }
+  }
+
+  lookFailed(error: ShownError): void {
+    if (this.#log === undefined) {
+      this.#errors.write(lookFailedInWords(error));
+    } else {
+      this.#log.add("live.look_failed", { error });
+    }
+  }
+
+  refused(code: string, whose: FailedCode): void {
+    const { name, level } = failedEvent(code);
+    this.#log?.addStated(name, { level }, whose);
   }
 
   requestsBrokenOff({ requests, actions }: RequestsBrokenOff): void {
@@ -685,6 +790,15 @@ export class ProgramReporter implements Reporter {
     }
   }
 
+  namesOff(): void {
+    if (this.#writesText) {
+      this.#errors.write(namesOffInWords());
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.names_off");
+    }
+  }
+
   keysFailure(code: string): void {
     if (this.#writesText) {
       this.#errors.write(keysFailureInWords(code));
@@ -735,9 +849,23 @@ export class ProgramReporter implements Reporter {
       this.#errors.write(failureInWords(code, error, known));
     }
     if (this.#hasTarget) {
-      const { job, field } = known ?? {};
-      const about = { ...(job !== undefined && { job }), ...(field !== undefined && { field }) };
-      this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, ...about, error });
+      this.#log.addStated(...failureEntry(code, error, known));
+    }
+  }
+
+  lookFailed(error: ShownError): void {
+    if (this.#writesText) {
+      this.#errors.write(lookFailedInWords(error));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("live.look_failed", { error });
+    }
+  }
+
+  refused(code: string, whose: FailedCode): void {
+    if (this.#hasTarget && !isDevelopment(this.#app)) {
+      const { name, level } = failedEvent(code);
+      this.#log.addStated(name, { level }, whose);
     }
   }
 

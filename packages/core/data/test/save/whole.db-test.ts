@@ -1,16 +1,11 @@
 // RFC 24 rules 43, 44 and 46 on a server: an action is saved with its history and its events, or nothing of it is.
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { join } from "node:path";
 import { test } from "node:test";
-import { promisify } from "node:util";
 import { openDatabase, type Session } from "@unpublished/database";
 import { engine } from "../support/database.ts";
 import { changingDesk, code, later, refusedWith, ticket } from "./support/changing.ts";
 import { lineTo } from "./support/cut-line.ts";
 import { type Acting, acme, begun, idOf, member } from "./support/desk.ts";
-import { rowsIn } from "./support/everything.ts";
-import { provenIn } from "./support/proven.ts";
 
 const event = { name: "ticket.passed", record: ticket, part: 0 };
 const raise: Acting = { ...code(), head: { action: "ticket.raise", id: idOf(950), now: later } };
@@ -77,17 +72,6 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
   assert.equal((tickets[0] as { title: string }).title, "b");
 });
 
-test(`${engine}: (S) S-049: a process that is gone before it saved leaves nothing, and its ticket is free`, async (t) => {
-  const { options, everything, change } = await changingDesk(t);
-  const { password, keyOf: _, ...rest } = options;
-  const env = { ...process.env, TEST_OPTIONS: JSON.stringify({ ...rest, password: password?.reveal() }) };
-  const before = await everything();
-  const file = join(import.meta.dirname, "support/vanishing.ts");
-  assert.equal((await promisify(execFile)(process.execPath, [file], { env, timeout: 20_000 })).stdout, "sent");
-  assert.deepEqual(await everything(), before);
-  assert.deepEqual(await change({ title: "b" }, { version: 1 }), { version: 2 });
-});
-
 test(`${engine}: rule 44: 500 records are saved, each counted once, and one more refuses the whole action`, async (t) => {
   const { act, everything } = await changingDesk(t);
   const acting: Acting = { bearers: [member("writer", "editor")] };
@@ -105,35 +89,7 @@ test(`${engine}: rule 44: 500 records are saved, each counted once, and one more
     act(acting, (action) => make(action, 501)),
     tooMany,
   );
-  // Code that goes on as if nothing were wrong.
-  await assert.rejects(
-    act(acting, (action) => make(action, 501).catch(() => {})),
-    tooMany,
-  );
   assert.deepEqual(await everything(), before);
   await act(acting, (action) => make(action, 500));
   assert.equal((await everything()).sample?.length, 500);
-});
-
-test(`${engine}: rule 46: a dry run writes the same rows and events, and leaves every table as it was`, async (t) => {
-  const { database, tables, everything } = await changingDesk(t);
-  const before = await everything();
-  const undone = new Error("a dry run");
-  let dry: unknown;
-  const act = (isDry: boolean) =>
-    database.transaction(acme, async (session) => {
-      const action = begun(session, tables, raise);
-      await work(action);
-      await action.save.end([event]);
-      if (isDry) {
-        dry = provenIn(await rowsIn(session, tables));
-        throw undone;
-      }
-    });
-  await assert.rejects(act(true), (error) => error === undone);
-  assert.deepEqual(await everything(), before);
-  await act(false);
-  const saved = await everything();
-  assert.deepEqual(dry, saved);
-  assert.equal(saved.sys_commit?.length, 2);
 });

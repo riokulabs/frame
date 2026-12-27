@@ -135,7 +135,3 @@ These three come in the order of S-076: `migration.unknown_version` before `migr
 - **RFC 19:** `sys_form` before rule 15, rule 9 before rules 27 and 38, `form` in `sys_process`, and `sys_form` among the tables of its rule 53, which the account of the app may read. **RFC 20:** rule 10 before its rule 36, and `migration.unknown_version` in its rule 38.
 - **RFC 35:** `sys_form` as the first table in its rule 18, step 2. **RFC 26:** rule 12 beside its rules 33 to 35.
 - **RFC 39:** an unknown `scope`, in its rule 6.
-
-## Changes
-
-None yet.

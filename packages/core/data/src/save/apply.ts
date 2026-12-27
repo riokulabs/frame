@@ -24,7 +24,7 @@ import {
   rightBy,
 } from "./rights.ts";
 import type { CommitHead } from "./save.ts";
-import { checkCount, differenceOf, isSingle, withLinks, writeLinks } from "./several-links.ts";
+import { checkCount, differenceOf, forgetLost, isSingle, withLinks, writeLinks } from "./several-links.ts";
 import { checkEnd, checkStart, givenBy, type Move, refuseFixed } from "./transition.ts";
 import {
   checkSeen,
@@ -286,6 +286,10 @@ async function save(changing: Updating, about: About, { rule }: Changer, change:
   );
   for (const { filled, ...difference } of several) {
     await writeLinks(session, tables, { collection, id }, filled, difference);
+    if (version === current.version && given.some((one) => one.field === filled.field && !isSingle(one))) {
+      // A deletion of the same step can have taken links away, and by the version alone nobody knows which came first.
+      await forgetLost(session, head.id, { id, field: filled.field });
+    }
   }
   finals.changed({ collection, id, rule });
   changing.seen.changed(id, current.version, version);

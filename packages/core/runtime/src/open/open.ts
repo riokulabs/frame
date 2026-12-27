@@ -20,7 +20,7 @@ import {
   type Table,
   tablesOf,
 } from "@unpublished/database";
-import { errorShower, type ShownError } from "../observe/observe.ts";
+import { errorShower, namesInModel, type ShownError } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 
 export { type RunningServices, servicesOf } from "./app-services.ts";
@@ -101,7 +101,7 @@ const unfit = (problems: readonly { readonly message: string; readonly fix: stri
 
 function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]): Runner {
   const { now, newIds, principalsOf, report, tokens, inOwnContext, onJobDue, services } = options;
-  const show = errorShower(app.app);
+  const show = errorShower({ ...app.app, names: namesInModel(app.model) });
   const made = makeRunner({
     ...{
       actions: app.actions,

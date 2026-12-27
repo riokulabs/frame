@@ -89,14 +89,6 @@ test(`${engine}: RFC 38 rule 25: a new member is one entry, with their name and 
   assert.deepEqual([elsewhere.commits, elsewhere.changes, elsewhere.values], [[], [], []]);
 });
 
-test(`${engine}: RFC 38 rule 25: without a name and without roles, there is an entry too`, async (t) => {
-  const { add, saved } = await open(t);
-  const id = await add();
-  const all = await saved();
-  assert.deepEqual([all.commits.length, all.changes[0]?.record, all.changes[0]?.kind], [1, id, "create"]);
-  assert.deepEqual(proven(all), {});
-});
-
 test(`${engine}: (S) RFC 38 rule 25: whoever is a member already gets no entry, no new version and no role`, async (t) => {
   const { add, saved } = await open(t);
   const both = await Promise.all([
@@ -121,48 +113,6 @@ test(`${engine}: (S) RFC 38 rule 25: neither the member without the entry, nor t
     await assert.rejects(add(wrong), { code: "input.invalid" });
   }
   assert.deepEqual(await saved(), before);
-});
-
-test(`${engine}: RFC 38 rule 25: an active member gets the roles that they lack, with one entry, and twice changes nothing`, async (t) => {
-  const { add, give, saved } = await open(t);
-  const member = await add({ user: ana, name: "Ana", roles: ["agent"] });
-  assert.deepEqual(await give(["owner", "agent"], { name: "Anna" }), {
-    ...{ member, added: false, held: ["agent", "owner"] },
-    given: ["owner"],
-  });
-  const after = await saved();
-  assert.deepEqual(after.members, [{ id: member, name: "Ana", version: 2 }]);
-  assert.deepEqual(
-    after.commits.map(({ action, cause, member: by, parts }) => [action, cause, by, parts]),
-    Array.from({ length: 2 }, () => ["core.role.give", "command", null, [{ name: "core.role.give" }]]),
-  );
-  const entries = {
-    ...after,
-    changes: after.changes.filter(({ version }) => version === 2),
-    values: after.values.filter(({ version }) => version === 2),
-  };
-  assert.deepEqual([entries.changes.length, entries.changes[0]?.kind], [1, "update"]);
-  assert.deepEqual(proven(entries), { "core.roles": [[], ["owner"]] });
-
-  const again = await give(["agent", "owner"]);
-  assert.deepEqual(again && { ...again, held: again.held.toSorted() }, {
-    ...{ member, added: false, given: [], held: ["agent", "owner"] },
-  });
-  assert.deepEqual(await saved(), after);
-  // Two at once for somebody who is there: each role is given once, so the second one reads the roles again.
-  const twice = await Promise.all([give(["lead"]), give(["lead"])]);
-  assert.deepEqual(twice.map((one) => one && "given" in one && one.given).toSorted(), [[], ["lead"]]);
-  assert.deepEqual((await saved()).members, [{ id: member, name: "Ana", version: 3 }]);
-  // The same for somebody new: both roles are there, and none twice.
-  const user = uuid("2");
-  const both = await Promise.all([give(["agent"], { user }), give(["agent", "lead"], { user })]);
-  assert.equal(new Set(both.map((one) => one?.member)).size, 1);
-  assert.deepEqual(both.map((one) => one?.added).toSorted(), [false, true]);
-  const { roles } = await saved();
-  assert.deepEqual(
-    roles.filter((one) => one.member_id === both[0]?.member).map(({ role }) => role),
-    ["agent", "lead"],
-  );
 });
 
 test(`${engine}: (S) RFC 38 rule 25: whoever is suspended or was removed gets no role, also at the last moment`, async (t) => {

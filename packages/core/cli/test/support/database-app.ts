@@ -1,7 +1,7 @@
 // An app and a database of its own, on the server that the tests were given, and what stands between the two.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -17,13 +17,15 @@ import { lockApp } from "@unpublished/kernel";
 import { readModel } from "@unpublished/runtime";
 import { folderWith, runBeside } from "./program.ts";
 
-const given = process.env["TEST_DATABASE"];
-assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
 interface Server extends Pick<DatabaseOptions, "engine" | "host" | "user"> {
   readonly port: number;
   readonly password: string;
 }
-export const { engine, host, port, user, password }: Server = JSON.parse(given);
+const { TEST_DATABASE: one, APP_TEST_SETUPS_FILE: list } = process.env;
+/** A test that runs once gets a list of both servers, and takes the first one. */
+const [server = assert.fail("Run this test with: node --run test:db")]: readonly Server[] =
+  one !== undefined ? [JSON.parse(one)] : list !== undefined ? JSON.parse(readFileSync(list, "utf8")) : [];
+export const { engine, host, port, user, password } = server;
 export const setup = { engine, host, port, user, tls: false, password: { reveal: () => password } } as const;
 
 export const files = {
@@ -71,8 +73,8 @@ export async function appAfter(t: TestContext, ...steps: readonly Step[]) {
 /** Before what the program sent goes on to the server. `cut` closes each connection, and `cutThis` the one it came over. */
 type Before = (sent: string, cut: () => void, cutThis: () => void) => Promise<void> | void;
 
-/** Between the program and the server. */
-export async function line(t: TestContext, before: Before = () => {}) {
+/** Between the program and the server. `answered` may change what the server said. */
+export async function line(t: TestContext, before: Before = () => {}, answered: (said: Buffer) => void = () => {}) {
   const open = new Set<Socket>();
   const cut = () => {
     for (const socket of open) {
@@ -93,6 +95,7 @@ export async function line(t: TestContext, before: Before = () => {}) {
           other.destroy();
         });
     }
+    real.on("data", answered);
     real.pipe(client);
     client.on("data", async (sent) => {
       client.pause();
@@ -109,6 +112,19 @@ export async function line(t: TestContext, before: Before = () => {}) {
     cut();
   });
   return { port: (between.address() as AddressInfo).port, cut };
+}
+
+/** When a connection opens, the server says its number. A program that shares connections says one of its own there. */
+export function otherNumber(said: Buffer): void {
+  if (engine === "postgres") {
+    const at = said.indexOf(Buffer.from([0x4b, 0, 0, 0, 12]));
+    if (at !== -1) {
+      said.writeInt32BE(said.readInt32BE(at + 5) + 1, at + 5);
+    }
+  } else if (said[3] === 0 && said[4] === 10) {
+    const at = said.indexOf(0, 5) + 1; // Behind the version.
+    said.writeUInt32LE(said.readUInt32LE(at) + 1, at);
+  }
 }
 
 export const addressOf = (name: string, at = port): Record<string, string> => ({

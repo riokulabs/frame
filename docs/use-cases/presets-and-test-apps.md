@@ -1,6 +1,6 @@
 # Application presets and test applications
 
-Three small sample applications test the framework: an equipment inventory, a rental desk and ticketing (UCS-01). They exist to prove that the framework works.
+**The framework is tested with two other examples now,** invoicing and tent rental ([ADR 14](../decisions/adr/0014-two-example-products-then-real-apps.md)). This page keeps the three applications of the earlier plan, an equipment inventory, a rental desk and ticketing, for the cases that are worth testing.
 
 ## Presets
 
@@ -127,7 +127,7 @@ It takes requests by email or form and sees them through to an answer. It has at
 ## Depends on
 
 - FND-03, FND-04: presets are lists of capabilities.
-- UCS-01: it names the three test applications.
+- UCS-01: it says what the framework is tested with.
 - UCS-02, UCS-03, UCS-04: the rental desk tests these.
 - UCS-08: version 1 plugins follow from these presets.
 - DAT-15: exit test 1 covers only supported Galera setups.
@@ -135,6 +135,5 @@ It takes requests by email or form and sees them through to an answer. It has at
 
 ## Affects
 
-- Roadmap: the stage First apps has three applications, and the stage Data has race, ledger and decimal tests.
 - Developer experience: each preset becomes a starter template.
 - Plugins: presets are the clearest examples for plugin authors.

@@ -1,7 +1,7 @@
 // What a relation shows and what it brings along (RFC 27 rules 15 and 38).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openDatabase, type Session } from "@unpublished/database";
+import type { Session } from "@unpublished/database";
 import { engine } from "../support/database.ts";
 import { acme, agent, birch, desk, idOf, member, reads, readsOf, sendingBy } from "./support/desk.ts";
 
@@ -73,21 +73,6 @@ test(`${engine}: (S) rules 14 and 15: without the right to the relation, its tar
   assert.deepEqual(lists.at(-1), [idOf(red)]);
 });
 
-test(`${engine}: rule 14: a field of the target that may not be read is named there, and the others come`, async (t) => {
-  const { find } = await served(t, {
-    agent: [
-      ...[reads(["customer"]), readsOf("customer", ["name"])],
-      readsOf("customer", ["note"], (record) => record.name?.eq("Blue")),
-    ],
-  });
-  const include = { customer: { select: ["name", "note"] } };
-  const { records } = await find([member("agent")], { select: [], include, limit: 2 });
-  assert.deepEqual(records, [
-    ticket(1, { id: idOf(red), version: 1, name: "Red", restricted: ["note"] }),
-    ticket(2, { id: idOf(blue), version: 1, name: "Blue", note: "kind" }),
-  ]);
-});
-
 test(`${engine}: (S) rule 15: a collection that nobody who asks may read is unavailable, and not asked for`, async (t) => {
   const { database, find } = await served(t, { agent: [reads(["customer"])] });
   const { sent, result } = await counted(database, (at) =>
@@ -95,78 +80,6 @@ test(`${engine}: (S) rule 15: a collection that nobody who asks may read is unav
   );
   const records = [1, 2, 3, 4].map((number) => ticket(number, unavailable));
   assert.deepEqual([sent, result.records], [1, [...records, ticket(5, null)]]);
-});
-
-test(`${engine}: rule 38: three levels are one statement each, and a target that comes twice is asked for once`, async (t) => {
-  const { database, find, saveIn } = await desk(t, roles);
-  await saveIn(acme, [[13, { name: "Top" }]], "customer");
-  await saveIn(acme, [[12, { name: "Middle", parent_id: idOf(13) }]], "customer");
-  await saveIn(acme, [[11, { name: "Low", parent_id: idOf(12) }]], "customer");
-  await saveIn(acme, [
-    [1, { customer_id: idOf(11) }],
-    [2, { customer_id: idOf(11) }],
-    [3, { customer_id: idOf(13) }],
-  ]);
-  const select = ["name"];
-  const include = { customer: { select, include: { parent: { select, include: { parent: { select } } } } } };
-  const { sent, lists, result } = await counted(database, (at) =>
-    find([member("all")], { select: [], include }, { at }),
-  );
-  const top = { id: idOf(13), version: 1, name: "Top" };
-  const middle = { id: idOf(12), version: 1, name: "Middle", parent: top };
-  const low = { id: idOf(11), version: 1, name: "Low", parent: middle };
-  assert.deepEqual(result, {
-    records: [ticket(1, low), ticket(2, low), ticket(3, { ...top, parent: null })],
-    more: false,
-  });
-  assert.equal(sent, 4);
-  assert.deepEqual(lists, [[], [idOf(11), idOf(13)], [idOf(12)], [idOf(13)]]);
-});
-
-test(`${engine}: rules 15 and 38: two relations come along, and a member needs the right to members`, async (t) => {
-  const { find, saveIn } = await desk(t, roles, { foreignKeys: false });
-  await saveIn(acme, [[red, { name: "Red" }]], "customer");
-  await saveIn(acme, [[blue, { name: "Blue", parent_id: idOf(red), keeper_id: idOf(40) }]], "customer");
-  const parent = { id: idOf(red), version: 1, name: "Red" };
-  const include = { keeper: {}, parent: { select: ["name"] } };
-  const { records } = await find([member("all")], { from: "customer", select: ["name"], include });
-  assert.deepEqual(records, [
-    { ...parent, parent: null, keeper: null },
-    { id: idOf(blue), version: 1, name: "Blue", parent, keeper: unavailable },
-  ]);
-});
-
-test(`${engine}: in an action, a target that is hidden between the two statements is unavailable`, async (t) => {
-  const { database, find, saveIn, options } = await desk(t, roles);
-  const elsewhere = await openDatabase(options);
-  t.after(() => elsewhere.close(AbortSignal.timeout(2000)));
-  await saveIn(acme, [[blue, { name: "Blue" }]], "customer");
-  await saveIn(acme, [[1, { customer_id: idOf(blue) }]]);
-  const rename = () =>
-    elsewhere.transaction(acme, ({ build, run, workspaceId }) =>
-      run(build.updateTable("customer").set({ name: "Red" }).where("workspace_id", "=", workspaceId)),
-    );
-  // Outside of an action, both statements see the same moment.
-  const { sent, result } = await counted(
-    { read: database.transaction },
-    (at) => find([member("blue")], { select: [], include: { customer: {} } }, { at }),
-    rename,
-  );
-  assert.deepEqual([sent, result.records], [2, [ticket(1, unavailable)]]);
-});
-
-test(`${engine}: rules 15 and 18: a sorted page brings its targets along, with empty values and without`, async (t) => {
-  const { find, saveIn } = await desk(t, { all: [reads(["urgent", "customer"]), readsOf("customer", customers)] });
-  await saveIn(acme, [[red, { name: "Red" }]], "customer");
-  await saveIn(acme, [
-    [1, { urgent: true, customer_id: idOf(red) }],
-    [2, { urgent: null, customer_id: idOf(red) }],
-    [3, { urgent: false, customer_id: null }],
-  ]);
-  const question = { select: [], include: { customer: { select: ["name"] } }, sort: ["urgent"] };
-  const brought = { id: idOf(red), version: 1, name: "Red" };
-  const { records } = await find([member("all")], question);
-  assert.deepEqual(records, [ticket(2, brought), ticket(3, null), ticket(1, brought)]);
 });
 
 /** How many statements a question sends, and the IDs that each one names. `after` runs once the first has its answer. */

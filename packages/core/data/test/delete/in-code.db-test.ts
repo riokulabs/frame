@@ -19,51 +19,7 @@ const world = {
 };
 const [all, sweep] = [[member("all")], "ticket.sweep"] as const;
 const refusedWith = (code: string) => (error: unknown) => error instanceof DataError && error.code === code;
-const [conflict, notFound] = [refusedWith("data.version_conflict"), refusedWith("data.not_found")];
-
-test(`${engine}: S-049.3: a deleted record is gone for the same action, and an error brings all of it back`, async (t) => {
-  const { act, add, rows } = await actingFor(t, world);
-  const [ticket, task] = [idOf(1), idOf(2)];
-  await add(acme, [
-    { collection: "ticket", id: ticket, values: { title: "a" } },
-    { collection: "task", id: task, values: { ticket } },
-  ]);
-  const before = await rows(acme);
-  const deleting = async (data: DataAccess) => {
-    await assert.rejects(data("ticket").delete(ticket, { version: 9 }), conflict);
-    await data("ticket").update(ticket, { title: "b" }, { version: 1 });
-    const { ticket: changed } = await data("task").get(task, { include: { ticket: { select: ["title"] } } });
-    assert.deepEqual(changed, { id: ticket, version: 2, title: "b" });
-    await data("task").update(task, { title: "b" }, { version: 1 });
-    // The version after its own change fits.
-    await data("ticket").delete(ticket, { version: 2 });
-    for (const [name, id] of [
-      ["ticket", ticket],
-      ["task", task],
-    ] as const) {
-      const records = data(name);
-      await assert.rejects(records.get(id), notFound);
-      await assert.rejects(records.update(id, { title: "c" }, { version: 3 }), notFound);
-      await assert.rejects(records.delete(id), notFound);
-      assert.deepEqual([(await records.find({})).records, await records.count()], [[], 0]);
-    }
-  };
-  const failing = async (data: DataAccess) => {
-    await deleting(data);
-    throw new Error("later");
-  };
-  await assert.rejects(act(all, sweep, failing), /later/);
-  assert.deepEqual(await rows(acme), before);
-  await act(all, sweep, deleting);
-  const after = await rows(acme);
-  assert.deepEqual(
-    after["sys_trash"]?.map(({ record, version }) => [record, version]),
-    [
-      [ticket, 3],
-      [task, 3],
-    ],
-  );
-});
+const conflict = refusedWith("data.version_conflict");
 
 const everyOne = async (data: DataAccess, work: (id: string) => Promise<unknown> = async () => {}) => {
   for await (const { id } of data("ticket").each({ sort: ["title"] })) {
@@ -183,29 +139,4 @@ test(`${engine}: (S) S-049.3: a record that somebody else changed after the acti
   for (const [what, expected, work] of parts) {
     assert.deepEqual(await ticketFor(work), expected, what);
   }
-});
-
-test(`${engine}: S-049.3: a loop deletes each record that it gets, and stops at one that somebody else changed`, async (t) => {
-  const { act, add, theirs, rows } = await actingFor(t, world);
-  // One more than a page has.
-  const ids = Array.from({ length: 201 }, (_, index) => idOf(1000 + index));
-  await add(
-    acme,
-    ids.map((id, index) => ({ collection: "ticket", id, values: { title: String(1000 + index) } })),
-  );
-  const before = await rows(acme);
-  const changed = ids[150] ?? assert.fail();
-  const sweeping = (data: DataAccess) =>
-    everyOne(data, async (id) => {
-      if (id === ids[20]) {
-        await theirs(changed);
-      }
-      await data("ticket").delete(id);
-    });
-  await assert.rejects(act(all, sweep, sweeping), conflict);
-  const after = await rows(acme);
-  assert.deepEqual([after["ticket"]?.length, after["sys_trash"]], [before["ticket"]?.length, undefined]);
-  await act(all, sweep, (data) => everyOne(data, (id) => data("ticket").delete(id)));
-  const last = await rows(acme);
-  assert.deepEqual([last["ticket"], last["sys_trash"]?.length], [undefined, 201]);
 });

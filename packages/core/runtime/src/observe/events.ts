@@ -87,12 +87,19 @@ export const events = {
    */
   "database.many_connections": { level: "warn", values: { connections: "integer", allowed: "integer" } },
   /**
+   * The database did not keep a name that the app had given a statement, as behind PgBouncer if it keeps none. Nothing failed.
+   * Until the app starts again, the database reads each statement anew, which is a little slower. Once.
+   */
+  "database.names_off": { level: "warn" },
+  /**
    * The app could not read the keys for tokens, although its database takes its signs of life. A key that was ended meanwhile
    * goes on here for up to a minute. Once for each time that this lasts. The code is in `error`.
    */
   "database.keys_not_read": { level: "warn" },
   /** A key for tokens in the table `sys_token_key` is no key any more, so each token with its seal is refused. Once. */
   "database.damaged_token_key": { level: "error", values: { key: "id" } },
+  /** The app could not look for changes, so pages that listen hear of none. Once a minute while it lasts. The code is in `error`. */
+  "live.look_failed": { level: "warn" },
   /** The database was changed for a newer release, so the app stops. */
   "app.release_too_old": { level: "error" },
   /** The app was switched to many companies while this server was silent, so it stops. */

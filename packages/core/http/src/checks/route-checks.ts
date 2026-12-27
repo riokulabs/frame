@@ -12,7 +12,16 @@ export interface RouteMember<Asker> {
   /** For links. */
   readonly name?: string;
   readonly asker: Asker;
+  /**
+   * Looks up anew who asks, with the sign-in or the token of this request, for an answer that lasts. It changes nothing, and
+   * makes no sign-in longer. Absent on an open route.
+   */
+  readonly now?: AskerNow<Asker>;
 }
+/** The way of `memberOf` belongs to one request, and this one may be over for the database. */
+export type AskerNow<Asker> = (
+  memberOf: RouteCall<Asker>["memberOf"],
+) => Promise<{ readonly member: RouteMember<Asker> } | { readonly failure: Failure }>;
 /** What came behind the address. */
 export interface RouteRequest extends ReceivedRequest, Pick<EdgeRequest, "query"> {
   /** What stands in `Idempotency-Key`, without its quotes. An empty text is none that counts, and gets a refusal. */
@@ -79,7 +88,7 @@ export interface RouteChecks<Asker> {
   readonly maybeStranger: boolean;
   readonly ready: OwnAnswer;
   readonly headers: Readonly<Record<string, string>>;
-  readonly failed: (failure: Failure) => { readonly answer: OwnAnswer };
+  readonly failed: (failure: Failure) => Answered;
   readonly checkSite: (request: ReadRequest) => SiteRefusal | undefined;
   readonly whoIs: () => Promise<Who<Asker>>;
   readonly meantWorkspace: (
@@ -90,7 +99,13 @@ export interface RouteChecks<Asker> {
   readonly links: Links;
 }
 
-type Checked<Asker> = { readonly routed: PassedToRoute<Asker> } | { readonly answer: OwnAnswer };
+/** What a request gets in place of the code that it asked for. */
+export interface Answered {
+  readonly answer: OwnAnswer;
+  /** The code, if this answer says no. The log needs it, so nobody can leave it out without a word. */
+  readonly failure: string | undefined;
+}
+type Checked<Asker> = { readonly routed: PassedToRoute<Asker> } | Answered;
 
 /** `routed`, or the answer that the request gets in its place. */
 export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<Checked<Asker>> {
@@ -100,11 +115,11 @@ export async function checkForRoute<Asker>(checks: RouteChecks<Asker>): Promise<
   const isForMembers = "isOpen" in match && !match.isOpen;
   const who = maybeStranger || isForMembers ? await knownFor(checks) : undefined;
   if (maybeStranger && who !== undefined && "refusal" in who) {
-    return who.refusal.code === "system.busy" ? checks.failed(who.refusal) : { answer: ready };
+    return who.refusal.code === "system.busy" ? checks.failed(who.refusal) : { answer: ready, failure: undefined };
   }
   if ("allowed" in match) {
-    const { answer } = checks.failed({ code: "request.wrong_method" });
-    return { answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
+    const { answer, failure } = checks.failed({ code: "request.wrong_method" });
+    return { failure, answer: { ...answer, headers: { ...answer.headers, allow: match.allowed.join(", ") } } };
   }
   if (isOpen) {
     return match.asksWho
@@ -166,7 +181,7 @@ const memberIn = <Asker>({
 }: Extract<MeantWorkspace<Asker>, { readonly ok: true }>): RouteMember<Asker> => member;
 
 async function inWorkspace<Asker>(
-  { request, headers, failed, meantWorkspace, namedWorkspace, links }: RouteChecks<Asker>,
+  { request, headers, failed, meantWorkspace, whoIs, namedWorkspace, links }: RouteChecks<Asker>,
   call: RouteCall<Asker>,
   who: Known<Asker>,
 ): Promise<Checked<Asker>> {
@@ -177,7 +192,15 @@ async function inWorkspace<Asker>(
       return failed({ code: meant.code });
     }
     isPassed = true;
-    return { routed: { request, call, member: memberIn(meant), headers, namedWorkspace, links } };
+    const askerNow: AskerNow<Asker> = async (memberOf) => {
+      const again = await whoIs();
+      if (again.kind === "nobody") {
+        return { failure: { code: again.code } };
+      }
+      const now = await meantWorkspace(again, memberOf);
+      return now.ok ? { member: memberIn(now) } : { failure: { code: now.code } };
+    };
+    return { routed: { request, call, member: { ...memberIn(meant), now: askerNow }, headers, namedWorkspace, links } };
   } finally {
     if (!isPassed) {
       call.end("answered");

@@ -67,7 +67,7 @@ await ctx.data.ticket.update(id, { subjekt: "Printer on fire" }, { version });
 
 ### Fields
 
-15. In place of `unknown`, a collection has an `Entry` with these parts: `record`, what `get` gives; `create` and `update`, what these two take; `numbers`, the names that `add` takes; and `links`, where its relations lead (rule 18). A collection whose entry is `unknown` works as after the first step.
+15. In place of `unknown`, a collection has an `Entry` with these parts: `record`, what `get` gives; `create` and `update`, what these two take; `numbers`, the names that `add` takes; and `links`, where its relations lead (rule 18). A collection whose entry is `unknown` works as after the first step. _Changed by [RFC 71](./0071-forms-in-code.md) rule 17._
 16. The type of a value is that of `Kinds` for the type of the field. An `enum` has its options and a `state` its states, each as one text. A relation to one record is `string | Unavailable` in all three parts, because `get` gives `{ "unavailable": true }` for one that the code may not see, and `update` takes that back (RFC 24 rule 57). A relation to several is `readonly string[]`: hidden ones are left out there, and `moreHidden` names the field ([RFC 67](./0067-fields-with-several-links.md)). In `update` it can also be an object with `add`, `remove` or both (RFC 14 rule 71). In `create` and `update`, a `decimal` can also be a `Decimal`, and a `money` a `Money` (RFC 24 rule 23). A `file` is `unknown` in `record` and missing in the other parts, until files have a design.
 17. In `record`, each field of the schema is there, and what every record has (RFC 22 rule 9): `id`, `version`, `createdAt`, `createdBy`, `updatedAt` and `updatedBy`. The two with a member can be `null`. A field of the schema can be `null` if it is not `required`, but not if it is a `state`, a `number` or a relation to several records. A field that the code may not read is there too, because reading it throws and never gives nothing (RFC 24). Two cases differ from the type while two releases run side by side, and the guide names both. A record from before a field became `required` can still have `null` there (RFC 24 rule 22). And a `state` can be one that only the newer release knows (RFC 24 rule 56).
 18. With `select`, `get`, `find` and `each` give only what was named, with `id` and `version`. Any name in `record` can stand there. Another one does not compile. With `include`, these three and `findOne` give in place of a relation the record behind it or `Unavailable`, and `null` if the field can be empty. So its fields can be read once the code has asked for `unavailable`. A name that is no relation does not compile. For that, `links` says of each relation of RFC 21 rule 3 where it leads: the name of the collection, or a list with this name if there can be several records. A file that was written before has no `links`. Then any name can stand in `include`, and what comes back for it is `unknown`.
@@ -168,10 +168,3 @@ Not tried: a collection from a real plugin, reading 500 schema files, and an edi
 - **Other names that code writes:** those in `writes`, `id(…)`, `target(…)`, `allow(…)` and `ctx.run(…)`. A wrong one is refused at the start or when it runs, as today.
 - **Types for the code of a plugin** by itself. It takes every text, as today.
 - **Questions** (`where`, `sort`), types for a client outside (DEV-07), and fields that a workspace adds (DAT-14): with their designs.
-
-## Changes
-
-- 2026-12-23, by RFC 50, rule 21: `core.member` has a field.
-- 2026-12-24, "Not decided here": the commands that write the types are in RFC 26 rules 51 and 52.
-- 2026-12-26, by RFC 27, rules 15 and 18: `links`, and what `include` gives. `findOne` has the types of the fields too.
-- 2026-12-26, rule 18: the records of `find` and `each` have the types of the fields too. A misspelled field in a loop compiled.

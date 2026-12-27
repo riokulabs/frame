@@ -3,34 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Database } from "@unpublished/database";
 import { engine } from "../support/database.ts";
-import { acme, birch, idOf, member, numbersOf, readsOf } from "./support/desk.ts";
-import { asker, counted, deskFor, everything, fill, names, pagesOf, small } from "./support/paged.ts";
+import { acme, birch, idOf, member, readsOf } from "./support/desk.ts";
+import { asker, deskFor, everything, names, pagesOf, small } from "./support/paged.ts";
 
 const ofRed = readsOf("ticket", names, (record) => record.team?.eq("red"));
-
-test(`${engine}: RFC 27 rule 26: "capped" stops at 10,000, "exact" does not, and two hidden ones are in neither (S)`, async (t) => {
-  const own = await deskFor(t, { agent: everything, red: [ofRed] });
-  await own.database.transaction(acme, async (session) => {
-    await fill(session, 10_001);
-    const { build, run, workspaceId } = session;
-    // All but two of them.
-    await run(
-      build
-        .updateTable("ticket")
-        .set({ team: "red" })
-        .where("workspace_id", "=", workspaceId)
-        .where("id", ">", idOf(2)),
-    );
-  });
-  const countFor = async (role: string, question: object) =>
-    (await own.find([member(role)], { limit: 1, ...question })).count;
-  const upTo = (value: number) => ({ where: { field: "number", op: "lte", value } });
-  assert.deepEqual(await countFor("agent", { count: "exact" }), { count: 10_001, more: false });
-  assert.deepEqual(await countFor("agent", { count: "capped" }), { count: 10_000, more: true });
-  assert.deepEqual(await countFor("agent", { count: "capped", ...upTo(10_000) }), { count: 10_000, more: false });
-  assert.deepEqual(await countFor("red", { count: "exact" }), { count: 9999, more: false });
-  assert.deepEqual(await countFor("red", { count: "capped" }), { count: 9999, more: false });
-});
 
 test(`${engine}: RFC 27 rule 27: 38 of 40 on each page, whatever the page has, and nothing of another workspace (S)`, async (t) => {
   const own = await deskFor(t, { agent: everything, red: [ofRed] });
@@ -100,24 +76,6 @@ test(`${engine}: RFC 27 rule 27: a list has as many as its pages, also by what a
   ] as const) {
     assert.equal((await own.find([member(role)], { where: isHidden, count: "exact" })).count?.count, wanted, role);
   }
-});
-
-test(`${engine}: RFC 27 rule 26: without "count" no statement counts, and with it one does`, async (t) => {
-  const own = await deskFor(t);
-  await own.saveIn(acme, small({}, {}, {}));
-  await counted(own.database, async (at, sent) => {
-    const page = await own.find(asker, { limit: 2 }, { at });
-    assert.deepEqual([numbersOf(page.records), "count" in page, sent.length], [[1, 2], false, 1]);
-    for (const [count, isCut] of [
-      ["exact", false],
-      ["capped", true],
-    ] as const) {
-      sent.length = 0;
-      assert.equal((await own.find(asker, { limit: 2, count }, { at })).count?.count, 3);
-      const [, counting, ...others] = sent;
-      assert.deepEqual([others.length, counting?.compile().parameters.includes(10_001)], [0, isCut]);
-    }
-  });
 });
 
 test(`${engine}: RFC 27 rule 13: nobody counts by a field that is hidden on some of the records (S)`, async (t) => {

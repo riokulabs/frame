@@ -2,13 +2,25 @@
 import type { Access, Principal } from "@unpublished/access";
 import type { Part } from "@unpublished/conditions";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
-import type { Session, Table } from "@unpublished/database";
-import { collectionIn, type Model, pointsToSeveral } from "@unpublished/schema";
+import { type Session, type Table, tryAgain } from "@unpublished/database";
+import { collectionIn, type Model, placeIn, pointsToSeveral } from "@unpublished/schema";
+import { AnswerSize, type CountedRecords, type TimesInAnswer } from "./answer-size.ts";
+import { placeOf } from "./expected.ts";
+import { most, mostAtFirst } from "./limits.ts";
 import type { LastRecord } from "./mark.ts";
 import { pageOf } from "./page.ts";
 import type { Included, ReadQuestion } from "./read-question.ts";
 import { withIds, withLists } from "./several-links.ts";
-import { type Link, type Listed, readRows, readSeveral } from "./statement.ts";
+import {
+  type Link,
+  type Listed,
+  readRows,
+  readSeveral,
+  textsIn,
+  type Unlimited,
+  type Values,
+  type Wanted,
+} from "./statement.ts";
 
 export interface Place {
   readonly model: Model;
@@ -30,21 +42,32 @@ type Asked = Pick<ReadQuestion, "collection" | "where" | "select" | "sort" | "in
 /** `last` is there only if more follow. */
 export type Found = Pick<Page, "records" | "more"> & { readonly last?: LastRecord };
 
+/** The records at one place of the answer, and what is known of the whole answer. */
+interface Level {
+  readonly size: AnswerSize;
+  /** The name of the list, or where it stands in `include`. */
+  readonly at: string;
+  readonly times: TimesInAnswer;
+}
+
 export async function listOf(session: Session, place: Place, asked: Asked, ids?: readonly string[]): Promise<Found> {
   const { include, limit, offset = 0, mark, several } = asked;
-  const { wanted, rows, last } = await readRows(session, {
-    ...{ ...listedOf(place, asked), offset },
-    ...(ids === undefined ? {} : { ids }),
-    ...(mark === undefined ? {} : { after: mark }),
-  });
-  const page = pageOf(wanted, rows, limit);
-  const brought = await withIncluded(session, place, include, page.records);
+  const size = new AnswerSize();
+  const listed = { ...listedOf(place, asked), ...(ids && { ids }), ...(mark && { after: mark }) };
+  const about = { place: collectionIn(place.model, asked.collection).name, timesOf: () => 1, isFirstFree: true };
+  const taken = ({ wanted, rows }: Read) => ({ ...about, wanted, ...pageOf(wanted, rows, limit ?? rows.length) });
+  const read = await readFitting(session, size, listed, { most: limit, taken }, (some, rows) =>
+    readRows(session, { ...some, offset, limit: limit ?? rows - 1 }),
+  );
+  const page = taken(read);
+  const times = size.add(page);
+  const brought = await withIncluded(session, place, include, page.records, { size, at: "", times });
   const alone = several === "ids" ? idsIn(place, asked) : undefined;
   const records =
     alone === undefined || alone.fields.length === 0
       ? brought
       : await Promise.all(brought.map((record) => withIds(session, place, alone, record)));
-  return { ...page, records, ...(last === undefined ? {} : { last }) };
+  return { records, more: page.more, ...(read.last === undefined ? {} : { last: read.last }) };
 }
 
 /** The fields with several links that this record gives as IDs: those that were asked for, and that no `include` brings along. */
@@ -65,9 +88,9 @@ export function listedOf({ model, tables, access, bearers, readable }: Place, as
   if (table === undefined) {
     throw new TypeError("The model and the tables are not of the same app.");
   }
-  const { where, select, sort, include, limit, several } = asked;
+  const { where, select, sort, include, several } = asked;
   return {
-    ...{ model, collection, tables, table, readable, sort, limit },
+    ...{ model, collection, tables, table, readable, sort },
     ...(several === undefined && {
       links: include.flatMap(({ links, relation }) => (links && "to" in relation ? [links.field] : [])),
     }),
@@ -77,19 +100,26 @@ export function listedOf({ model, tables, access, bearers, readable }: Place, as
   };
 }
 
-async function withIncluded(session: Session, place: Place, include: ReadQuestion["include"], of: Page["records"]) {
+async function withIncluded(
+  session: Session,
+  place: Place,
+  include: ReadQuestion["include"],
+  of: Page["records"],
+  { at, ...level }: Level,
+) {
   let records = of;
   for (const { name, relation, question, links } of include) {
+    const here = { ...level, at: placeOf(placeIn(at, "include"), name) };
     if (links !== undefined) {
       const isOwn = "to" in relation;
       const through = { field: links.field, through: { holder: links.holder, isOwn } };
       records = await withLists(session, place, { name, links, isOwn }, records, (ids) =>
-        listsOf(session, place, question, { ...through, ids }),
+        listsOf(session, place, question, { ...through, ids }, here),
       );
     } else {
       records = await ("to" in relation
-        ? withTargets(session, place, { name, question }, records)
-        : withSeveral(session, place, { name, question, field: relation.from.field }, records));
+        ? withTargets(session, place, { name, question }, records, here)
+        : withSeveral(session, place, { name, question, field: relation.from.field }, records, here));
     }
   }
   return records;
@@ -106,13 +136,32 @@ async function withTargets(
   place: Place,
   { name, question }: Pick<Included, "name" | "question">,
   records: Page["records"],
+  { size, at, times }: Level,
 ) {
-  const ids = [...new Set(records.map((record) => record[name]).filter((id) => typeof id === "string"))];
+  const timesOf = new Map<string, number>();
+  // One that stands in several lists has the sum of all in `times`.
+  for (const { id, [name]: target } of new Map(records.map((record) => [record.id, record])).values()) {
+    if (typeof target === "string") {
+      timesOf.set(target, (timesOf.get(target) ?? 0) + (times.get(id) ?? 1));
+    }
+  }
+  const ids = [...timesOf.keys()];
   if (ids.length === 0) {
     return records;
   }
-  const found = await listOf(session, place, { ...question, limit: ids.length }, ids);
-  const targets = new Map(found.records.map((target) => [target.id, target]));
+  const about = { place: at, timesOf: ({ id }: FoundRecord) => timesOf.get(id) ?? 1 };
+  const taken = ({ wanted, rows }: Read) => ({ ...about, wanted, records: pageOf(wanted, rows, ids.length).records });
+  const read = await readFitting(
+    session,
+    size,
+    { ...listedOf(place, question), ids },
+    { most: ids.length, taken },
+    (some, rows) => readRows(session, { ...some, offset: 0, limit: Math.min(ids.length, rows - 1) }),
+  );
+  const found = taken(read);
+  const own = size.add(found);
+  const complete = await withIncluded(session, place, question.include, found.records, { size, at, times: own });
+  const targets = new Map(complete.map((target) => [target.id, target]));
   return records.map((record): FoundRecord => {
     const id = record[name];
     // It can have been deleted or hidden since the page was read.
@@ -126,25 +175,145 @@ async function withSeveral(
   place: Place,
   { name, question, field }: Pick<Included, "name" | "question"> & { readonly field: Ref },
   records: Page["records"],
+  level: Level,
 ) {
   if (records.length === 0) {
     return records;
   }
-  const lists = await listsOf(session, place, question, { field, ids: records.map(({ id }) => id) });
+  const lists = await listsOf(session, place, question, { field, ids: records.map(({ id }) => id) }, level);
   return records.map(
     (record): FoundRecord => ({ ...record, [name]: lists.get(record.id) ?? { records: [], more: false } }),
   );
 }
 
 /** By the ID of the record that each list belongs to. One without a list has none. */
-async function listsOf(session: Session, place: Place, question: ReadQuestion, link: Link) {
-  const { wanted, rows } = await readSeveral(session, listedOf(place, question), link);
-  const pages = [...Map.groupBy(rows, ({ parent }) => parent)].map(
-    ([parent, own]) => [parent, pageOf(wanted, own, question.limit)] as const,
+async function listsOf(
+  session: Session,
+  place: Place,
+  question: ReadQuestion,
+  link: Omit<Link, "limit" | "rows">,
+  { size, at, times }: Level,
+) {
+  const { limit } = question;
+  const pagesIn = ({ wanted, rows }: Read) =>
+    [...Map.groupBy(rows, ({ parent }) => parent)].map(
+      ([parent, own]) => [String(parent), pageOf(wanted, own, limit ?? own.length)] as const,
+    );
+  const taken = (read: Read) => {
+    const counted = pagesIn(read).flatMap(([parent, { records }]) =>
+      records.map((record) => ({ record, times: times.get(parent) ?? 1 })),
+    );
+    return {
+      ...{ place: at, wanted: read.wanted, records: counted.map(({ record }) => record) },
+      timesOf: (_: FoundRecord, index: number) => counted[index]?.times ?? 1,
+    };
+  };
+  const most = limit === undefined ? undefined : limit * link.ids.length;
+  // With a limit, each list gives one row more, and those stand behind all that count.
+  const others = limit === undefined ? 0 : link.ids.length;
+  const read = await readFitting(session, size, listedOf(place, question), { most, taken, others }, (some, rows) =>
+    // The limits of the lists see to it that no more come, if all of them together fit.
+    readSeveral(session, some, { ...link, limit, ...((most === undefined || most > size.left) && { rows }) }),
   );
+  const pages = pagesIn(read);
   const inside = pages.flatMap(([, page]) => page.records);
-  const complete = (await withIncluded(session, place, question.include, inside)).slice();
+  const own = size.add(taken(read));
+  const complete = (await withIncluded(session, place, question.include, inside, { size, at, times: own })).slice();
   return new Map(
     pages.map(([parent, page]) => [parent, { ...page, records: complete.splice(0, page.records.length) }]),
   );
+}
+
+interface Read {
+  readonly wanted: readonly Wanted[];
+  readonly rows: readonly Values[];
+}
+interface HowMany {
+  /** At most as many records come. Absent: nobody knows. */
+  readonly most: number | undefined;
+  /** What of it counts. */
+  readonly taken: (read: Read) => CountedRecords;
+  /** Rows that come besides and do not count. */
+  readonly others?: number;
+}
+
+/**
+ * Reads a list that fits into what is left of the answer, or refuses it. Of a long text only the size comes at first. The long ones
+ * follow in a second statement once it is known that they fit, so the database never sends more than that. A list with short texts
+ * stays one statement.
+ */
+async function readFitting<R extends Read>(
+  session: Session,
+  size: AnswerSize,
+  listed: Unlimited,
+  { most: atMost, taken, others = 0 }: HowMany,
+  read: (listed: Unlimited, rows: number) => Promise<R>,
+): Promise<R> {
+  const rows = size.left + others + 1;
+  const texts = textsIn(listed);
+  if (texts.length === 0) {
+    return read(listed, rows);
+  }
+  const readShort = async (given: number, asked: number) => {
+    const bytes = Math.floor(mostAtFirst / (given * texts.length));
+    return { ...(await read({ ...listed, texts: { only: "short", bytes } }, asked)), bytes };
+  };
+  let found: R & { readonly bytes: number };
+  if (atMost === undefined) {
+    // Nobody knows how many there are. Most lists are short.
+    found = await readShort(most.limit + 1, most.limit + 1);
+    if (found.rows.length > most.limit) {
+      found = await readShort(rows, rows);
+    }
+  } else {
+    found = await readShort(Math.min(rows, atMost + Math.max(others, 1)), rows);
+  }
+  const sized = { ...found, rows: found.rows.map((row) => withSizes(found.wanted, row)) };
+  const counted = taken(sized);
+  size.check(counted);
+  const names = counted.wanted.flatMap(({ name, size: own }) => (own === undefined ? [] : [name]));
+  const isLong = (record: FoundRecord) => names.some((name) => typeof record[name] === "number");
+  const ids = [...new Set(counted.records.filter(isLong).map(({ id }) => id))];
+  if (ids.length === 0) {
+    return sized;
+  }
+  const { where: _where, after: _after, ...rest } = listed;
+  const long = await readRows(session, {
+    ...{ ...rest, ids, select: texts, links: [], sort: [], offset: 0, limit: ids.length },
+    texts: { only: "long", bytes: found.bytes },
+  });
+  return { ...sized, rows: withLongTexts(sized, long, new Set(ids)) };
+}
+
+/** In the place of a long text stands its size. */
+const withSizes = (wanted: readonly Wanted[], row: Values): Values => ({
+  ...row,
+  ...Object.fromEntries(
+    wanted.flatMap(({ columns: [column], size }) =>
+      column !== undefined && size !== undefined && typeof row[size] === "number" ? [[column, row[size]]] : [],
+    ),
+  ),
+});
+
+/** In the place of each size its text. The rows that no answer has keep theirs. */
+function withLongTexts({ wanted, rows }: Read, long: Read, ids: ReadonlySet<string>): readonly Values[] {
+  const texts = new Map(long.rows.map((row) => [row["id"], row]));
+  const columnOf = new Map(long.wanted.map(({ name, columns }) => [name, columns[0] ?? ""]));
+  const places = wanted.flatMap(({ name, columns: [column], size }) =>
+    column === undefined || size === undefined ? [] : [{ column, from: columnOf.get(name) ?? "" }],
+  );
+  return rows.map((row) => {
+    if (!ids.has(String(row["id"]))) {
+      return row;
+    }
+    const found = texts.get(row["id"]);
+    const own = places
+      .filter(({ column }) => typeof row[column] === "number")
+      .map(({ column, from }) => [column, found?.[from] ?? null] as const);
+    // Somebody changed, hid or deleted it between the two statements. Half of the old record and half of the new one is neither.
+    if (found?.["version"] !== row["version"] || own.some(([, text]) => text === null)) {
+      throw tryAgain();
+    }
+    return { ...row, ...Object.fromEntries(own) };
+  });
 }

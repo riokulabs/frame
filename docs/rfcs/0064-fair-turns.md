@@ -176,14 +176,3 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | 5   | Jobs: rule 22                                                                            | 1, the worker               |
 
 **How it is proven,** on both databases, with four servers: the first criterion of S-056.1; fifty changes of one record beside a quiet company; and three times too much for 60 seconds, once from one company and once from 250. There, 95 % of what the server can do with these rules is still finished if the connections are the limit. If the processor is the limit, that holds for a third too much, and three times too much is measured and written down. A refusal costs at most a quarter of the time of an answered request. And after the first 2 seconds refusals take less than 300 ms, with 250 companies 8 of 10 of them, and 5 seconds later everything is as before. And a server that one company has filled with 1,000 calls that wait for another server: a second company, which had not asked before, is not refused. Of 500 callers who ask again at once, nobody is refused, and nobody is refused early after the database stood still for 1 second. And while a stranger keeps the line of those who are not signed in full, it is measured how often somebody can still sign in.
-
-## Changes
-
-- 2026-12-25, rules 8, 15 and 19: strangers and new sign-ins are a second line only in rule 8, and there only while one of them waits for a connection or has one. Before, a single sign-in took a fifth of the connections from a company that was alone, for a minute.
-- 2026-12-25, rules 13 and 14: the short wait depends on how long somebody would probably wait, and no longer on whether somebody was waiting at every moment. It begins only when the wait comes near the 2 seconds after which everybody is refused. A measurement with 200 callers who ask again at once showed 42 of 100 refused who had all been answered before. Both rules come with slice 2, because in one line for all, one company could shut out the others with them.
-- 2026-12-25, rule 1: the line of the app itself. Rule 15: when nobody hears that they may send it again. Rules 19 to 21: small numbers, code that goes on after its answer, and a line that changes. What is measured on a full processor.
-- 2026-12-25, rule 20: an answer that nobody takes is cut after 2 minutes, and no longer after 30 seconds. Measured with callers who read slowly.
-- 2026-12-25, rules 24 to 26: one answer at a time on a connection. Rule 6: a message with a right signature.
-- 2026-12-25, rule 6: in which line the company of a sign-in is looked for.
-- 2026-12-25, rules 3 and 6: with many companies too, the line of a sign-in comes from what the server remembers of it.
-- 2026-12-26, by RFC 43, rule 22: once the code of a job has begun, no connection is a failed try. Otherwise a job that has sent a mail would send it again without an end.

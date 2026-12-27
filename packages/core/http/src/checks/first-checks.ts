@@ -14,7 +14,7 @@ import {
 import { type RawRequest, type ReadRequest, readRequest } from "../request/request.ts";
 import type { Link, Visitor } from "../try-out/try-out.ts";
 import type { Sites } from "./cross-site.ts";
-import { checkForRoute, type FindRoute, type PassedToRoute } from "./route-checks.ts";
+import { type Answered, checkForRoute, type FindRoute, type PassedToRoute } from "./route-checks.ts";
 import { type WhoAsks, whoIs } from "./who.ts";
 import { type FindMeantWorkspace, type NamedWorkspace, splitWorkspace } from "./workspace.ts";
 
@@ -71,12 +71,11 @@ export type Checked<Asker, Edge extends EdgeAddresses = EdgeAddresses> =
   | { readonly passed: Passed<Asker, Edge> }
   | { readonly passed?: undefined; readonly routed: PassedToRoute<Asker> }
   | { readonly passed?: undefined; readonly routed?: undefined; readonly signingIn: SigningIn }
-  | {
+  | ({
       readonly passed?: undefined;
       readonly routed?: undefined;
       readonly signingIn?: undefined;
-      readonly answer: OwnAnswer;
-    };
+    } & Answered);
 
 /** What the server knows of this moment. */
 export interface Moment {
@@ -99,18 +98,19 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
   return async (raw: RawRequest, moment: Moment): Promise<Checked<Asker, Edge>> => {
     const begun = early(raw, moment);
     if (begun.answer !== undefined) {
-      return { answer: begun.answer };
+      return begun;
     }
     const { request, maybeStranger } = begun;
     const headers = sites.headersFor(request);
     const failed = (failure: Failure) => ({
       answer: withHeaders(problemOf(withReason(failure, options.whyRefused), { request: moment.number }), headers),
+      failure: failure.code,
     });
 
     const address = signInAddress(request, options.signInAddresses);
     if (address !== undefined) {
       if (maybeStranger) {
-        return { answer: readyAnswer(moment.isReady) }; // Also with a sign-in (RFC 45 rule 22).
+        return { answer: readyAnswer(moment.isReady), failure: undefined }; // Also with a sign-in (RFC 45 rule 22).
       }
       const { code, message } = sites.checkSigningIn(request) ?? {};
       return code === undefined
@@ -138,7 +138,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
     }
     const isAtStart = request.method === "GET" && request.path.length === 0;
     if (options.tryOut !== undefined && found === undefined && isAtStart && !maybeStranger) {
-      return { answer: withHeaders(options.tryOut.startPage, headers) };
+      return { answer: withHeaders(options.tryOut.startPage, headers), failure: undefined };
     }
     const refusal: Failure | undefined =
       found === undefined ? { code: "request.unknown_address" } : sites.check(request);
@@ -150,7 +150,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
     if (!("kind" in who) || who.kind === "nobody") {
       const { code, message } = who;
       return maybeStranger && code !== "system.busy"
-        ? { answer: readyAnswer(moment.isReady) }
+        ? { answer: readyAnswer(moment.isReady), failure: undefined }
         : failed({ code, ...(message && { message }) });
     }
     if (found === undefined || refusal !== undefined) {
@@ -173,7 +173,7 @@ function signInAddress({ path }: ReadRequest, known: readonly string[] = []): st
 }
 
 type Begun =
-  | { readonly answer: OwnAnswer }
+  | Answered
   | {
       readonly answer?: undefined;
       readonly request: ReadRequest;
@@ -184,14 +184,14 @@ type Begun =
 /** Steps 1 to 3, and whether the app runs at all (rule 3). */
 function earlyChecks({ sites, tryOut }: Pick<FirstChecks<unknown, EdgeAddresses>, "sites" | "tryOut">) {
   return (raw: RawRequest, { number, isReady, isRunning }: Moment): Begun => {
-    const ready = { answer: readyAnswer(isReady) };
+    const ready = { answer: readyAnswer(isReady), failure: undefined };
     if (asksWhetherReady(raw)) {
       return ready;
     }
     const read = readRequest(raw);
     if (!read.ok) {
       const failure = { code: read.code, message: `This request cannot be read. Look at: ${read.where}.` };
-      return { answer: problemOf(failure, { request: number }) };
+      return { answer: problemOf(failure, { request: number }), failure: failure.code };
     }
     const { request } = read;
     const visitor = tryOut?.visitorOf(request) ?? "known";
@@ -200,19 +200,22 @@ function earlyChecks({ sites, tryOut }: Pick<FirstChecks<unknown, EdgeAddresses>
     }
     const preflight = sites.preflight(request);
     if (preflight !== undefined) {
-      return { answer: withHeaders(preflight, headersOfAll) };
+      return { answer: withHeaders(preflight, headersOfAll), failure: undefined };
     }
     if (visitor === "foreign_page") {
       return ready;
     }
     if (visitor === "opens" && tryOut !== undefined) {
-      return { answer: withHeaders(tryOut.link.answer(), headersOfAll) };
+      return { answer: withHeaders(tryOut.link.answer(), headersOfAll), failure: undefined };
     }
     const maybeStranger = visitor === "without_cookie";
     if (maybeStranger && !isRunning) {
       return ready;
     }
-    return isRunning ? { request, maybeStranger } : { answer: problemOf({ code: "system.busy" }, { request: number }) };
+    const busy = { code: "system.busy" };
+    return isRunning
+      ? { request, maybeStranger }
+      : { answer: problemOf(busy, { request: number }), failure: busy.code };
   };
 }
 

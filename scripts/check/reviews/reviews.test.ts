@@ -258,7 +258,7 @@ jobs:
   );
 });
 
-test("the check runs for each pull request, for main and for the queue, each time on the commit itself", () => {
+test("the check runs for each pull request and for the queue, each time on the commit itself", () => {
   const ci = withoutComments(readFileSync(join(workflows, "ci.yml"), "utf8"));
   assert.equal(
     ci.slice(0, ci.indexOf("      - uses: actions/setup-node")),
@@ -267,8 +267,6 @@ test("the check runs for each pull request, for main and for the queue, each tim
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  push:
-    branches: [main]
   merge_group:
     types: [checks_requested]
 
@@ -296,7 +294,7 @@ test("the check is green only when every part of it passed", () => {
   assert.equal(
     last,
     `  check:
-    needs: [code, containers, servers, databases]
+    needs: [code, tests, containers, servers, databases]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -304,24 +302,50 @@ test("the check is green only when every part of it passed", () => {
       - name: Check that every part passed
         env:
           RESULTS: \${{ join(needs.*.result, ' ') }}
-        run: echo "$RESULTS" && test "$RESULTS" = "success success success success"
+        run: echo "$RESULTS" && test "$RESULTS" = "success success success success success"
 `,
   );
+  const proof = `      - name: Install
+        run: npx --yes pnpm@12.29.0 install --frozen-lockfile
+      - name: Check
+        env:
+          TESTS_BESIDE: "true"
+        run: node --run check
+      - name: Check that a failure fails the check
+        env:
+          COMPARED_WITH: \${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: \${{ github.event_name == 'pull_request' }}
+        run: node --run test:check
+
+  tests:
+`;
+  assert.equal(parts.split(proof).length, 2);
   const jobs = parts.slice(parts.indexOf("\njobs:\n")).match(/^ {2}[\w-]+(?=:)/gmu);
-  assert.deepEqual(jobs, ["  code", "  containers", "  servers", "  databases"]);
+  assert.deepEqual(jobs, ["  code", "  tests", "  containers", "  servers", "  databases"]);
   const strategy = `  databases:
     strategy:
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4, 5, 6, 7]
 `;
-  assert.equal(parts.split(strategy).length, 2);
-  assert.equal(parts.match(/strategy|matrix:/gu)?.length, 2);
+  const strategyOfTests = strategy.replace("databases", "tests").replace("[1, 2, 3, 4, 5, 6, 7]", "[1, 2, 3]");
+  assert.deepEqual([parts.split(strategy).length, parts.split(strategyOfTests).length], [2, 2]);
+  assert.equal(parts.match(/strategy|matrix:/gu)?.length, 4);
+  const tests = `      - name: Run a part of the tests
+        env:
+          TEST_PART: \${{ matrix.part }}/3
+        run: node --run test:part
+
+  containers:
+`;
+  assert.equal(parts.split(tests).length, 2);
   const databases = `
       - name: Build
         run: node --run build
       - name: Run the tests that need a database
         env:
+          COMPARED_WITH: \${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          ONLY_AFFECTED: \${{ github.event_name == 'pull_request' }}
           DATABASE_PART: \${{ matrix.part }}/7
         run: node --run test:db
 
@@ -331,6 +355,7 @@ test("the check is green only when every part of it passed", () => {
   const install = / {8}run: npx --yes pnpm@[\d.]+ install --frozen-lockfile\n/u;
   const begins = parts
     .replace(strategy, "  databases:\n")
+    .replace(strategyOfTests, "  tests:\n")
     .split(/^ {2}[\w-]+:\n(?= {4}runs-on:)/mu)
     .slice(1)
     .map((part) => part.split(install, 1)[0]);

@@ -104,7 +104,7 @@ export const noReply = defineHook("legal.no-reply", {
 31. When the code of an action or a hook has ended, its `ctx` is closed, and nothing that is used later has an effect. If a call of `ctx` still runs at that moment, the action fails with `action.failed`. Otherwise a forgotten `await` would lose a change without a word. That call never settles. Neither does each later one that gives a promise. A later use that gives none does not throw: `ctx.emit` does nothing, and everything else, such as `ctx.data(…)`, `ctx.use(…)`, `ctx.now` and `ctx.newId()`, answers as before. The report has each of these late uses. An error there would reach nobody who waits, and would only fill the log (RFC 11 rule 48). Only `refuse` throws as always, like any error in a function that nobody waits for.
 32. A called action runs in the same transaction, with steps 1 to 3, 5 to 7, 9, 10 and 12 for itself. Its answer is cut for the code that called it. The outermost action is level 1. Level 9 gives `action.too_deep`. A change hook that sets off another one is one level deeper.
 33. If a try is repeated, a before hook of a called action does not run again when its input and its bearers are the same as in the try before. With other bearers, it could be given what it may not see.
-34. An error of the code itself gives `action.failed` with a number. That is also so if `ctx` gives `input.invalid` for a value that the code passed to it, such as a field that the collection does not have: the caller did not send that. The report has the code, the fields and the place in the code. The report has the same number and the text of the error. The caller gets no text. `action.hook_failed`, `action.undeclared` and `action.too_deep` have such a number too.
+34. An error of the code itself gives `action.failed` with a number. That is also so if `ctx` or `data` gives `input.invalid` or `data.query_too_large` for what the code itself asked, such as a field that the collection does not have or a list that is too long: the caller did not send that. The report has the code, the fields and the place in the code. The report has the same number and the text of the error. The caller gets no text. `action.hook_failed`, `action.undeclared` and `action.too_deep` have such a number too.
 
 ### One transaction for the whole action
 
@@ -424,28 +424,3 @@ A small `data` in memory is enough for most of it. Rules 26 to 41 and 45 run on 
 | 23, 31, 34, 42, 54 | `refuse` in an action, in a called one, and in a helper that works for two requests at once: only the one whose code ends with it is refused. `return { ok: false }` with no output. `create` with a field that is not there: the caller hears `action.failed`, and the report names the field. A function without `await` that uses `ctx` during the action, and after it, once something else was waited for, in each way that `ctx` has: the app goes on, and the report has it. The input handed on to another action and to `create`. A called action that refuses: the answer has its name. Each name of the input, one left out and one misspelled                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 **Tried:** `claim`, as plain statements at READ COMMITTED on MariaDB 11.8 and PostgreSQL 16, with and without a row older than 24 hours. The same key waits, is `"new"` after the first one was undone, `"there"` after it was saved, and `"busy"` after 2 seconds. Another key, before or after it, and the workspaces before and after it do not wait. **Not tried:** the same on two servers of a Galera cluster, where a row that another server is saving does not make anybody wait. That comes before this part is built. Nothing else here was run.
-
-## Changes
-
-- 2026-12-25, rule 40: the key is looked at before a limit refuses too. Otherwise, whoever waits as long as a limit per day tells them to comes back when the key has ended, and the action runs a second time.
-- 2026-12-25, rules 40 and 41: every failure from step 5 on looks at the key once more, because the first request can be saved at any moment until then. And what is kept of the answer of a route.
-- 2026-12-23, rules 55 and 56, and `fix`: an error says how to fix it (DEV-01), also to a program. The types that an edge sees stand in `contracts`.
-- 2026-12-23, by RFC 37: `faults`, `more` and `current` in a failure. `checkInput` knew what was expected, and `runAction` passed on only the names.
-- 2026-12-23, by RFC 30: `ActionFailure` has `request` in place of `number`. The text of rule 34 never reaches the log.
-- 2026-12-23, rules 35 and 39: the key of a job counts as long as the job is kept.
-- 2026-12-23, by RFC 34: `ctx.round`, `ctx.divide`, `rounds` of a hook, and two codes that reach the caller.
-- 2026-12-23, rule 6 says when the conditions of the grant for an action are tested, rule 12 that one input can have records for different readers, and `makeRunner` gets the model and the keys of the enabled plugins.
-- 2026-12-23, by RFC 26: rule 40 also looks for the answer after `database.outcome_unknown`, and a service has no token on the command line.
-- 2026-12-23, the index of `sys_request_key` has its name by RFC 17 rule 18.
-- 2026-12-23, by RFC 30: `ActionRequest` has `request`, so the answer and every entry of the log have one number.
-- 2026-12-23, `makeRunner` also gives the hooks that rest (rule 17), for the report of the start.
-- 2026-12-23, rules 23, 31, 34, 42 and 54, and `asker`: what a trial with 138 mistakes of a newcomer showed. An action had no way to refuse with a sentence, a misspelled name went unnoticed, a mistake of the code was shown as one of the caller, and a forgotten `await` in a function of its own stopped the whole app.
-- 2026-12-23, rules 17, 19, 20, 23, 31 and 54: a trial of hooks like a newcomer, and a review. An order that names a hook which is not there went unnoticed, `return false` refused nothing, and `ctx.data(…)` after the end would still have stopped the app.
-- 2026-12-23, rule 52: a hook that its role could never let through is found at the start.
-- 2026-12-23, rules 7, 17 and 37, `Asker`: who may run an action of the framework itself, and what a token may do (RFC 38 and 39).
-- 2026-12-23, by RFC 40: `allocation.taken` in step 11, and rule 10.
-- 2026-12-24, rule 33: the bearers have to be the same too.
-- 2026-12-24, by RFC 59, rule 19: every folder with code takes every kind.
-- 2026-12-25, by RFC 58, rule 23: a refusal that code catches does not refuse any more. To notice it, an imported function would have to guess whose code runs, and a helper that works for two requests at once would refuse the wrong one. `refuse` is imported, in place of the one in `call` and in `ctx`. Both types lose it.
-- 2026-12-26, by RFC 35: `workspace` and `linkTo` in every `ctx`.
-- 2026-12-26, rules 9, 27 and 57 to 66: an action without a before hook runs in one transaction. The one before it asked what this one asks again. With a token, that is a transaction less. For somebody who is signed in, the look at their membership keeps its own (#1598).

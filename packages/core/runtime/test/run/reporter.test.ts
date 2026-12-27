@@ -32,6 +32,7 @@ function entriesIn(mode: string) {
   reporter.nightProblem({ work: "old_trash", reason: "other", code: "database.failed" });
   reporter.slowClock(700.4);
   reporter.manyConnections({ together: 110, allowed: 97 });
+  reporter.namesOff();
   reporter.damagedKey("019b0000-0000-7000-8000-0000000000aa");
   reporter.keysFailure("database.failed");
   reporter.mustStop({ ...waiting, code: "migration.release_too_old" } as never);
@@ -70,6 +71,7 @@ const all = [
     ...{ level: "warn", event: "database.many_connections", release: "1" },
     values: { connections: 110, allowed: 97 },
   },
+  { level: "warn", event: "database.names_off", release: "1" },
   {
     ...{ level: "error", event: "database.damaged_token_key", release: "1" },
     values: { key: "019b0000-0000-7000-8000-0000000000aa" },
@@ -140,4 +142,18 @@ test("(S) the log names the job and the field of a hidden record, and only names
     ["ticket.tell", "ticket", undefined, undefined],
   );
   assert.doesNotMatch(lines.join(), /gave the job|example|a value/u);
+});
+
+test("a request that was refused is an entry in production alone", () => {
+  const entriesOf = (mode: "development" | "production") => {
+    const lines: string[] = [];
+    const output = { write: (line: string) => lines.push(line) };
+    const reporter = new ProgramReporter(appIn(mode), { release: "1", names }, output);
+    reporter.refused("access.denied", { plugin: "rest", request: "a".repeat(32) });
+    return lines.map((line) => ({ ...JSON.parse(line), time: "" }));
+  };
+  assert.deepEqual(entriesOf("production"), [
+    { ...{ time: "", level: "info", event: "access.denied", release: "1" }, request: "a".repeat(32), plugin: "rest" },
+  ]);
+  assert.deepEqual(entriesOf("development"), []);
 });
