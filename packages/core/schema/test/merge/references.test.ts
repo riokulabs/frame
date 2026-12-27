@@ -27,8 +27,19 @@ const global = { scope: "global" };
 
 test("S-021.4 accepts what points at something", () => {
   const system = ["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"];
-  const indexed = ["string", "integer", "bigint", "float", "number", "boolean", "date", "time", "datetime"];
-  const required = [...indexed.filter((type) => type !== "number"), "text", "money", "period", "zonedDatetime"];
+  const indexed = [
+    "string",
+    "integer",
+    "bigint",
+    "float",
+    "number",
+    "boolean",
+    "date",
+    "time",
+    "datetime",
+    "zonedDatetime",
+  ];
+  const required = [...indexed.filter((type) => type !== "number"), "text", "money", "period"];
   for (const files of [
     note([relation("core.member")]),
     note([relation("note")]),
@@ -77,7 +88,7 @@ test("S-021.4 refuses each thing that points at nothing, or at what cannot stand
       invalid,
       "fields[0].onDelete",
     ],
-    ...["text", "money", "period", "zonedDatetime"].map((type): [string, Files, string, string] => [
+    ...["text", "money", "period"].map((type): [string, Files, string, string] => [
       `an index over ${type}`,
       note(fieldsOf([type]), { indexes: [["id", `${type}Field`]] }),
       invalid,

@@ -1,7 +1,8 @@
 // When the place of a request is free again, however the request ends.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { newSignIns, strangers } from "@unpublished/database";
+import { getHeapStatistics } from "node:v8";
+import { newSignIns, roomForTexts, standIn, strangers, withPlace } from "@unpublished/database";
 import { countRequests } from "../../src/run/in-progress.ts";
 import { inRequest } from "../../src/run/request-context.ts";
 import {
@@ -145,4 +146,39 @@ test("(S) whoever leaves before the place is taken leaves none behind", async ()
       },
     );
   }
+});
+
+test("(S) the memory for long texts is free at once when the code waits for good, and is given back only once", async () => {
+  // Two such questions at once are more than one company may hold.
+  const bytes = Math.ceil((getHeapStatistics().heap_size_limit / 2 / 6) * 0.3);
+  /** A request that reads, and holds its memory until `over`. Whether there was room. */
+  const reads = (over: Promise<void>) =>
+    withPlace(() => {
+      standIn("acme");
+      return roomForTexts(bytes);
+    }, over);
+  const left = Promise.withResolvers<void>();
+  const over = Promise.withResolvers<void>();
+  void inRequest(
+    requestOf(),
+    () => {},
+    () =>
+      withPlace(async () => {
+        standIn("acme");
+        assert.equal(roomForTexts(bytes), true);
+        await left.promise;
+        holdForGood();
+        holdForGood(); // Each question of its code that nobody answers any more does this.
+        await new Promise(() => {});
+      }, over.promise),
+  );
+  assert.equal(reads(Promise.resolve()), false, "it holds the memory while it runs");
+  left.resolve();
+  await new Promise(setImmediate);
+  const next = Promise.withResolvers<void>();
+  assert.equal(reads(next.promise), true, "there is room for the next one");
+  over.resolve(); // The time of the first one is over as well.
+  await new Promise(setImmediate);
+  assert.equal(reads(Promise.resolve()), false, "the next one still holds the memory");
+  next.resolve();
 });

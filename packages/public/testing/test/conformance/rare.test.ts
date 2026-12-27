@@ -43,7 +43,7 @@ test("S-053.2: each comparison of each type is asked, with every value, and a se
     [fieldOf("state", { states }), undefined, { state: equal }],
     [fieldOf("money"), money, { money: ["isEmpty", ...order], "money.currency": ["eq", "in"] }],
     [fieldOf("period"), {}, { period: ["isEmpty"] }],
-    [fieldOf("zonedDatetime"), {}, { zonedDatetime: ["isEmpty"] }],
+    [fieldOf("zonedDatetime"), {}, { zonedDatetime: ["isEmpty", ...order] }],
     [fieldOf("relation", { target: { owner: "app", id: "col_shop" } }), ids[0], { relation: equal }],
   ];
   for (const [field, value, asked] of types) {

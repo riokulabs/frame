@@ -85,6 +85,11 @@ export const written: Readonly<Record<string, Written>> = {
       ["2026-12-22T10:00:00.5Z", "2026-12-22T10:00:00.500Z"],
     ],
   },
+  /** By its moment. The time on the wall is the same for all, so that nothing goes by it. */
+  visit: {
+    ...{ form: "datetime", type: { type: "zonedDatetime" } },
+    order: [["2027-02-28T23:00:00Z"], ["2027-03-01T07:00:00Z", "2027-03-01T07:00:00.000Z"], ["2027-03-01T13:00:00Z"]],
+  },
 };
 export const amounts: Order = [
   ["-9.50"],
@@ -143,6 +148,10 @@ export function worldFrom(pick: Pick): World {
   return { customer, ticket, task: several("task", 40, { ticket, customer }) };
 }
 
+const visitAt = (moment: string | null) => ({
+  ...(moment !== null && { visit_local: "2027-03-01 08:00:00", visit_zone: "Europe/Berlin" }),
+  visit_utc: stored("datetime", moment),
+});
 const columnsOf = ({ id, values, links: to }: Row) => {
   const columns: Record<string, unknown> = { id, version: 1, edit_version: 1 };
   for (const [field, value] of Object.entries(values)) {
@@ -151,6 +160,8 @@ const columnsOf = ({ id, values, links: to }: Row) => {
     if (typeof value === "object" && value !== null) {
       columns.fee_amount = stored("decimal", value.amount);
       columns.fee_currency = value.currency;
+    } else if (name === "visit") {
+      Object.assign(columns, visitAt(value as string | null));
     } else if (name !== "fee") {
       const goesThrough = form === "bigint" || form === "decimal" || form === "datetime";
       columns[name] = goesThrough ? stored(form, value as string | null) : value;

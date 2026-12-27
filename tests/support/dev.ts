@@ -161,7 +161,7 @@ export class Dev {
   sockets = () => readdirSync(join(this.folder, ".run")).filter((name) => name.endsWith(".sock"));
 }
 
-function isThere(id: number): boolean {
+export function isThere(id: number): boolean {
   try {
     // One that has ended and that nobody has fetched yet is gone too.
     return !/^State:\s+Z/mu.test(readFileSync(`/proc/${id}/status`, "utf8"));
