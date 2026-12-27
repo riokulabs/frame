@@ -85,9 +85,11 @@ export class Load {
   /** Changes at this server until it is gone, always so many at once. */
   async press(server: string, atOnce: number, isGone: () => boolean): Promise<void> {
     const one = async (first: number) => {
-      // Every second one goes through the code that works on after saving.
-      const [send, ...others] = ["invoice.send", "customer.create", "project.create", "customer.change"] as const;
-      const kinds: readonly RequestKind[] = others.flatMap((kind) => [send, kind]);
+      // Every second one goes through the code that works on after saving, and half of these create something.
+      const kinds: readonly RequestKind[] = [
+        ...(["invoice.send", "customer.create", "invoice.create", "project.create"] as const),
+        ...(["invoice.send", "customer.change", "invoice.create", "project.create"] as const),
+      ];
       for (let count = first; !isGone(); count += 1) {
         await this.do(kinds[count % kinds.length] ?? "customer.create", server);
       }
@@ -103,7 +105,7 @@ export class Load {
 
   async do(kind: RequestKind, to?: string): Promise<void> {
     const at = to === undefined ? {} : { to };
-    const taken = this.#begin(kind);
+    const taken = this.#begin(kind, to !== undefined);
     if (taken === undefined) {
       return this.#newCustomer(at); // There is nothing to send, to pay or to change now.
     }
@@ -111,7 +113,11 @@ export class Load {
     taken.done(ended, ended.status !== undefined && ended.status < 400);
   }
 
-  #begin(kind: RequestKind): { wanted: Wanted; done: (ended: EndedEntry, isConfirmed: boolean) => void } | undefined {
+  /** `isSlow`: with the code that works on after saving, if there is any for this kind. */
+  #begin(
+    kind: RequestKind,
+    isSlow: boolean,
+  ): { wanted: Wanted; done: (ended: EndedEntry, isConfirmed: boolean) => void } | undefined {
     if (kind === "customer.read") {
       const customer = this.#any(this.#options.random() < 0.5 ? this.#changed : this.#customers);
       return customer && { wanted: { kind, about: customer.id, call: () => get(customer.id) }, done: () => {} };
@@ -126,7 +132,7 @@ export class Load {
       return this.#newProject();
     }
     if (kind === "invoice.create" || kind === "invoice.billLater") {
-      return this.#ofProject(kind);
+      return this.#ofProject(kind, isSlow);
     }
     return kind === "invoice.send" || kind === "invoice.pay" ? this.#ofInvoice(kind) : undefined;
   }
@@ -199,7 +205,7 @@ export class Load {
     return customer && { wanted, done };
   }
 
-  #ofProject(kind: "invoice.create" | "invoice.billLater") {
+  #ofProject(kind: "invoice.create" | "invoice.billLater", isSlow: boolean) {
     const project = this.#projects.shift();
     if (project === undefined) {
       return undefined;
@@ -207,10 +213,15 @@ export class Load {
     const total = { amount: "120.00", currency: "EUR" };
     const wanted: Wanted = {
       ...{ kind, about: project },
-      call: (_, key) =>
-        kind === "invoice.create"
-          ? { method: "POST", path: "/api/v1/invoices", headers: keyed(key), body: { project, total, due } }
-          : { method: "POST", path: `/projects/${project}/invoices/next-week`, headers: keyed(key), body: { due } },
+      call: (_, key) => {
+        const at = { method: "POST", headers: keyed(key) } as const;
+        if (kind === "invoice.billLater") {
+          return { ...at, path: `/projects/${project}/invoices/next-week`, body: { due } };
+        }
+        return isSlow
+          ? { ...at, path: "/invoices/drafts", body: { project, due } }
+          : { ...at, path: "/api/v1/invoices", body: { project, total, due } };
+      },
     };
     const done = ({ record }: EndedEntry, isConfirmed: boolean) => {
       if (kind === "invoice.create" && isConfirmed && record !== undefined) {

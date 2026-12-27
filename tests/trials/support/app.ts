@@ -29,6 +29,23 @@ export const afterSaving = around("/invoices/*", async (_, next) => {
 });
 `;
 
+/**
+ * An invoice can be sent only once, whatever happens. One that is written twice is there twice, so a repeat key that was lost in
+ * that moment would show here.
+ */
+const draft = `import { date, id, reply, route } from "@unpublished/sdk";
+
+export const draft = route("POST /invoices/drafts", {
+  body: { project: id("project", { required: true }), due: date({ required: true }) },
+  action: "invoice.draft",
+  writes: ["invoice"],
+  async handle({ body: { project, due }, data }) {
+    const { id, version } = await data.invoice.create({ project, total: { amount: "120.00", currency: "EUR" }, due });
+    return reply({ id, version }, { status: 201 });
+  },
+});
+`;
+
 export const changesFor = (receiver: string): readonly Change[] => [
   { file: "services/mailing.ts", from: "https://mail.example.com/letters", to: `http://${receiver}/letters` },
   { file: "routes/invoices.ts", from: '{ after: "7 days" }', to: '{ after: "5 seconds" }' },
@@ -43,7 +60,7 @@ export const changesFor = (receiver: string): readonly Change[] => [
   {
     file: "access/roles.ts",
     from: 'allow("customer.read"),',
-    to: 'allow("core.token.create"),\n    allow("customer.read"),',
+    to: 'allow("core.token.create"),\n    allow("invoice.draft"),\n    allow("customer.read"),',
   },
 ];
 
@@ -56,6 +73,7 @@ export function copyApp(folder: string, changes: readonly Change[]): void {
     changeFile(join(folder, file), from, to);
   }
   writeFileSync(join(folder, "routes/after-saving.ts"), afterSaving);
+  writeFileSync(join(folder, "routes/draft.ts"), draft);
 }
 
 export function changeFile(path: string, from: string, to: string): void {
