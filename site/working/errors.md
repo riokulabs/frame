@@ -155,3 +155,4 @@ export const rate = route("GET /rate", {
 
 - [Routes](../core/routes.md#errors): the codes · [Jobs](../core/jobs.md#errors-and-retries): what happens after an error in a job
 - [Saving](../data/saving.md#errors): the errors of a change
+- [When something goes wrong](../online/when-something-goes-wrong.md): from what you see to the reason
