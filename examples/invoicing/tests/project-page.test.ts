@@ -8,8 +8,8 @@ import { codeOf, harborIn, openInvoicing } from "./invoicing-app.ts";
 const app = await openInvoicing();
 type Path = `/${string}`;
 
-/** Runs the script. `lines` is what stands in the list. */
-async function openPage(project: string, script: Response, ask: (path: Path) => Promise<Response>) {
+/** Runs the script. `lines` is what stands in the list. Nobody wants to wait for 5 seconds here, so it is `waitMs`. */
+async function openPage(project: string, script: Response, ask: (path: Path) => Promise<Response>, waitMs = 1) {
   const page: { lines: readonly string[]; stream?: Stream } = { lines: [] };
   const list = {
     replaceChildren(...items: { textContent: string }[]) {
@@ -26,7 +26,7 @@ async function openPage(project: string, script: Response, ask: (path: Path) => 
         page.stream = this;
       }
     },
-    setTimeout: (work: () => void) => setTimeout(work, 1), // Nobody wants to wait for 5 seconds here.
+    setTimeout: (work: () => void) => setTimeout(work, waitMs),
   });
   const until = async (lines: readonly string[]) => {
     for (const end = Date.now() + 10_000; page.lines.join() !== lines.join(); ) {
@@ -53,13 +53,10 @@ test("the page shows what somebody else has changed, and is not loaded again for
   page.stream?.close();
 });
 
-test("after an answer that failed nothing is missing, the page is right again, and it asks to sign in once it has to", async () => {
+test("after an answer that failed nothing is missing, and the page is right again", async () => {
   const invoice = { id: "i1", due: "2026-02-01", total: { amount: "1", currency: "EUR" }, status: "draft" };
-  const world = { status: 200, invoice, isSignedIn: true, asked: 0 };
+  const world = { status: 200, invoice, asked: 0 };
   const ask = async (path: Path) => {
-    if (path === "/.auth/me") {
-      return Response.json({ data: { signedIn: world.isSignedIn } });
-    }
     world.asked += 1;
     const all = path.includes("?") ? { records: [world.invoice] } : world.invoice;
     return path.endsWith("/live") ? new Response("") : Response.json(all, { status: world.status });
@@ -76,10 +73,29 @@ test("after an answer that failed nothing is missing, the page is right again, a
   assert.deepEqual(page.lines, ["2026-02-01: 1 EUR, draft"]);
   world.status = 200;
   await until(["2026-02-01: 1 EUR, open"]);
-  world.isSignedIn = false;
-  page.stream?.close();
-  page.stream?.dispatchEvent(new Event("error"));
-  await until(["Sign in again to see the invoices."]);
+});
+
+test("whoever is signed out, or may not see the invoices any more, reads that, and the page asks for nothing more", async () => {
+  const company = await app.workspace();
+  const { project } = await harborIn(company);
+  for (const [who, text] of [
+    [company.stranger, "Sign in again to see the invoices."],
+    [await company.member({ roles: ["worker"] }), "You may not see these invoices any more."],
+  ] as const) {
+    const answers: Promise<Response>[] = [];
+    const ask = (path: Path) => {
+      const answer = who.get(path);
+      answers.push(answer);
+      return answer;
+    };
+    const { page, until } = await openPage(project, await who.get("/pages/project.js"), ask, 100);
+    await answers[0]; // The stream is refused.
+    page.stream?.close();
+    page.stream?.dispatchEvent(new Event("error"));
+    await until([text]);
+    await new Promise((resolve) => setTimeout(resolve, 250)); // It would try again after 100 milliseconds.
+    assert.equal(answers.length, 2);
+  }
 });
 
 test("nobody else hears anything: no worker, nobody without a sign-in, and no other company", async () => {
