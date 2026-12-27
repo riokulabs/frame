@@ -57,13 +57,14 @@ export interface RequestHits {
   companiesCompared: number;
 }
 
-/** The answers that one kind of fault explains, and that would be mistakes without it. */
+/** What one kind of fault did to those who asked a server that it hit. */
 export interface Explained {
-  readonly answers: number;
+  /** Answers that would be mistakes without it. */
+  answers: number;
   /** So many of them came when it was over already. */
-  readonly afterwards: number;
-  /** So long somebody waited for one of them, in milliseconds. */
-  readonly longestMs: number;
+  afterwards: number;
+  /** So long somebody waited, in milliseconds, also for a good answer. */
+  longestMs: number;
 }
 
 export class Requests {
@@ -188,13 +189,11 @@ export class Requests {
       if (last.fault === undefined) {
         this.#failed(sent, attempts, ended, what);
       } else {
-        this.#explain(last.fault, last.sentAt, at);
+        this.#explain(last.fault, at);
         this.#hold(last.fault, isChange(sent) ? sent.about : undefined);
       }
     }
-    if (status !== undefined && at - last.sentAt > slowestAttempt && hitting.length === 0) {
-      this.#rows.wrong(allowed, at, `${what}: ${at - last.sentAt} ms`);
-    }
+    this.#compareWait(hitting, at, at - last.sentAt, what);
   }
 
   /** A change was on its way when these began. */
@@ -227,13 +226,31 @@ export class Requests {
     }
   }
 
-  #explain({ kind, until }: Fault, sentAt: number, at: number): void {
-    const { answers, afterwards, longestMs } = this.explained.get(kind) ?? { answers: 0, afterwards: 0, longestMs: 0 };
-    this.explained.set(kind, {
-      answers: answers + 1,
-      afterwards: afterwards + (at > until ? 1 : 0),
-      longestMs: Math.max(longestMs, at - sentAt),
-    });
+  #explain({ kind, until }: Fault, at: number): void {
+    const one = this.#explainedBy(kind);
+    one.answers += 1;
+    one.afterwards += at > until ? 1 : 0;
+  }
+
+  /** That a server was killed is no reason to wait for it. So this counts also for an attempt that a fault explains. */
+  #compareWait(hitting: readonly Fault[], at: number, tookMs: number, what: string): void {
+    const row = "nobody waits too long, also in a fault";
+    this.#rows.checked(row);
+    for (const { kind } of hitting) {
+      const one = this.#explainedBy(kind);
+      one.longestMs = Math.max(one.longestMs, tookMs);
+    }
+    if (tookMs > Math.max(slowestAttempt, ...hitting.map(({ longestWaitMs = 0 }) => longestWaitMs))) {
+      const during =
+        hitting.length === 0 ? "" : `, while a fault hit it: ${hitting.map(({ kind }) => kind).join(", ")}`;
+      this.#rows.wrong(row, at, `${what}: ${tookMs} ms${during}`);
+    }
+  }
+
+  #explainedBy(kind: string): Explained {
+    const one = this.explained.get(kind) ?? { answers: 0, afterwards: 0, longestMs: 0 };
+    this.explained.set(kind, one);
+    return one;
   }
 
   /** What stands in an answer, also in one that refuses. */

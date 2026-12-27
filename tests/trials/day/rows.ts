@@ -3,6 +3,7 @@ export const rowNames = [
   "the lists fit together",
   "every request has an end",
   "only what a fault allows goes wrong",
+  "nobody waits too long, also in a fault",
   "a repeated request gets the usual answer",
   "each answer is about the right record",
   "nobody sees another company",

@@ -57,7 +57,7 @@ function goodDay() {
       { status: 422, code: "input.invalid" },
     ),
     // The first attempt is stuck, and saves once the server goes on. Until then nobody can say what became of it.
-    ...asks("one", { request: "late", kind: "customer.change", about: "c1", at: 99_990 }, {}, 60_000),
+    ...asks("one", { request: "late", kind: "customer.change", about: "c1", at: 99_990 }, {}, 35_000),
     ...asks(
       "two",
       { request: "late", kind: "customer.change", about: "c1", attempt: 2, at: 161_000 },
@@ -114,7 +114,7 @@ test("S-055.1 a server that stood still goes on with a job that another one has 
   assert.deepEqual(mistakes(twice), [["each bill is written once", { 0: 1 }]]);
 });
 
-test("S-055.1 a wrong answer counts in the middle of a fault, and so does a server that is busy although nothing hits it", () => {
+test("S-055.1 a fault excuses no wrong answer, no request that hangs at a dead server, and no server that it does not hit", () => {
   const allowed = "only what a fault allows goes wrong" as const;
   const missing = goodDay();
   const read: Asked = { request: "x", kind: "customer.read", about: "c1", at: 150_000 };
@@ -123,6 +123,20 @@ test("S-055.1 a wrong answer counts in the middle of a fault, and so does a serv
     ["every request has an end", { 0: 1 }],
     [allowed, { 0: 1 }],
   ]);
+
+  // Nobody has to wait for a server that is dead.
+  const hung = goodDay();
+  const find: Asked = { request: "z", kind: "customer.search", at: 300_500 };
+  hung.requests.push(
+    ...asks("three", find, {}, 35_000),
+    ...asks("two", { ...find, attempt: 2, at: 336_600 }, { status: 200 }),
+  );
+  hung.servers.push(
+    { event: "killed", at: 300_000, server: "three" },
+    { event: "ready", at: 312_000, server: "three" },
+  );
+  hung.servers.push({ event: "inspected", at: 360_000, server: "three", connections: 0, transactions: 0, locks: 0 });
+  assert.deepEqual(mistakes(hung), [["nobody waits too long, also in a fault", { 0: 1 }]]);
 
   for (const code of ["system.busy", "system.outcome_unknown"]) {
     const healthy = goodDay();

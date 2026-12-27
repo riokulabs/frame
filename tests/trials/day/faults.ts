@@ -13,6 +13,8 @@ interface FaultRule {
   readonly holdsRecords?: true;
   /** A try that was given up can still save its change after the next one was sent. */
   readonly savesLate?: true;
+  /** So long somebody may wait for one answer. Absent: as long as without a fault, because the app could answer or be left out. */
+  readonly longestWaitMs?: number;
   /** From the beginning of the fault until somebody else may begin a job of the server. Absent: nobody may. */
   readonly jobAgainMs?: number;
 }
@@ -21,6 +23,9 @@ const [busy, unknown, inProgress] = ["system.busy", "system.outcome_unknown", "r
 /** A server holds a job for 60 seconds and says so every 15, so it is free after 45 at the earliest. The rest is for a slow clock. */
 const jobIsFree = 40_000;
 
+/** The app itself ends a request after 30 seconds, whatever it waits for. */
+const longestInApp = 32_000;
+
 /** The tails are starting values: the first hours with each kind of fault show whether they fit. 60 seconds is the most. */
 const rules: Readonly<Record<FaultKind, FaultRule>> = {
   killed: { answers: ["none"], tailMs: 0, jobAgainMs: jobIsFree },
@@ -28,23 +33,43 @@ const rules: Readonly<Record<FaultKind, FaultRule>> = {
   "standing still": {
     answers: ["none", busy, unknown, inProgress],
     tailMs: 15_000,
+    longestWaitMs: 36_000, // It cannot say anything, so the sender gives up, after 35 seconds.
     holdsRecords: true,
     savesLate: true,
     jobAgainMs: jobIsFree,
   },
   "connection cut": { answers: [unknown, inProgress], tailMs: 5_000, jobAgainMs: 0 },
-  "database killed": { answers: [busy, unknown], tailMs: 30_000, stopsAll: true, jobAgainMs: 0 },
-  "database away": { answers: [busy, unknown, inProgress], tailMs: 30_000, stopsAll: true, jobAgainMs: 0 },
+  "database killed": {
+    answers: [busy, unknown],
+    tailMs: 30_000,
+    longestWaitMs: longestInApp,
+    stopsAll: true,
+    jobAgainMs: 0,
+  },
+  "database away": {
+    answers: [busy, unknown, inProgress],
+    tailMs: 30_000,
+    longestWaitMs: longestInApp,
+    stopsAll: true,
+    jobAgainMs: 0,
+  },
   "silent network": {
     answers: [busy, unknown, inProgress],
     tailMs: 60_000,
+    longestWaitMs: longestInApp,
     stopsAll: true,
     holdsRecords: true,
     savesLate: true,
     jobAgainMs: 0,
   },
   "slow network": { answers: [], tailMs: 10_000 },
-  "disk full": { answers: [busy, unknown], tailMs: 30_000, stopsAll: true, jobAgainMs: 0 },
+  "disk full": {
+    answers: [busy, unknown],
+    tailMs: 30_000,
+    longestWaitMs: longestInApp,
+    stopsAll: true,
+    jobAgainMs: 0,
+  },
 };
 
 export interface Fault extends FaultRule {

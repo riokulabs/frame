@@ -42,7 +42,7 @@ export interface DayCount {
   readonly result: "passed" | "failed" | "not shown";
   readonly rows: readonly CountedRow[];
   readonly hits: Hits;
-  /** By the kind of the fault. No row counts these, so look at them: people have waited for them all the same. */
+  /** By the kind of the fault. */
   readonly explained: Readonly<Record<string, Explained>>;
 }
 export type Lowest = Partial<Omit<Hits, "faults">> & { readonly faults?: Hits["faults"] };
