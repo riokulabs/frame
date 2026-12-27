@@ -1,4 +1,4 @@
-// node --run trial -- killed-servers [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
+// node tests/trials/run.ts killed-servers [--database=postgres] [--minutes=60] [--seed=4711] [--prove]
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { loadavg } from "node:os";
@@ -8,7 +8,7 @@ import { runTrial, type TrialResult } from "./killed-servers/trial.ts";
 import { repository } from "./support/app.ts";
 import { type Engine, engines } from "./support/database.ts";
 
-const usage = `node --run trial -- killed-servers [options]
+const usage = `node tests/trials/run.ts killed-servers [options]
 
   --database=postgres   one of ${engines.join(" and ")}. Without it, both, one after the other
   --minutes=60          how long people use the app. In less than an hour, too little is hit to show anything

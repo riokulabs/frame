@@ -35,7 +35,7 @@ This starts three servers of the example app [invoicing](../../examples/invoicin
 
 ```sh
 node --run build
-node --run trial -- killed-servers --database=postgres --minutes=10
+node tests/trials/run.ts killed-servers --database=postgres --minutes=10
 ```
 
 Without the two options it takes an hour for PostgreSQL and one for MariaDB. Three lists are written meanwhile, and none of them knows the others: what was sent and answered, which letters arrived, and what stands in the database at the end. Then they are compared, and you see a table with a row for each promise above.
