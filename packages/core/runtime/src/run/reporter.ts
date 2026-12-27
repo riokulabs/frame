@@ -90,6 +90,8 @@ export interface Reporter extends JobReporter {
   slowClock(tookMs: number): void;
   /** All processes together may open more connections than the database allows. */
   manyConnections(found: ConnectionsFound): void;
+  /** The database keeps no names of statements, so they go on without. */
+  namesOff(): void;
   /** The key for tokens with this ID is damaged. */
   damagedKey(id: string): void;
   /** The keys for tokens could not be read. */
@@ -229,6 +231,14 @@ const manyConnectionsEntry = ({ together, allowed }: ConnectionsFound) => ({
   values: { connections: together, allowed },
 });
 
+function namesOffInWords(): string {
+  const message =
+    "The database did not keep the name of a statement, as behind PgBouncer if it keeps none. The app goes on without names.";
+  const fix =
+    "set max_prepared_statements of PgBouncer to 100 or more, and start the app again. Without it all works too, only a little slower.";
+  return inWords({ code: "database.names_off", message, where: ['settings["core"]'], fix });
+}
+
 function damagedKeyInWords(id: string): string {
   const message = `The key ${safeText(id)} in the table sys_token_key is damaged. The app refuses each token that was made with it.`;
   const fix = "put this row back from a backup. The other keys go on.";
@@ -260,6 +270,26 @@ function runsOnInWords({ route, plugin }: RunsOn): string {
 
 type FailedJobTry = Parameters<JobReporter["failedTry"]>[0];
 
+const whyNotReached: Readonly<Record<NonNullable<ShownError["unreached"]>, string>> = {
+  refused: "nobody listens at its port",
+  unknown_name: "its name is not known",
+  no_way: "there is no way to it from here",
+  no_answer: "it gave no answer in time",
+  broken_off: "the connection broke off",
+};
+const withCauses = (error: ShownError | undefined): readonly ShownError[] =>
+  error === undefined ? [] : [error, ...withCauses(error.cause)];
+
+function fixOfTry(name: string, isUnreached: boolean, hasPlaces: boolean): string {
+  const outside = isUnreached
+    ? "see whether that server runs and has this address"
+    : "look at what the job calls outside of the app";
+  const places = hasPlaces
+    ? "Look at these places too."
+    : `No line of the app is known for this error, so look at the code of the job ${safeText(name)}.`;
+  return `${outside}. ${places}`;
+}
+
 function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJobTry): string {
   if (code === "job.handler_missing") {
     return inWords({
@@ -270,9 +300,12 @@ function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJ
     });
   }
   const next = isLast ? "It has failed, and nobody tries it again." : "It is tried again later.";
-  const message = `The job ${safeText(name)} (${safeText(id)}) did not succeed in try ${count}: ${code}. ${next}`;
-  const where = error === undefined || typeof error.at === "string" ? [] : error.at;
-  const problem = { code, message, where, fix: "look at these places, and at what the job calls outside of the app." };
+  const all = withCauses(error);
+  const [unreached] = all.flatMap((one) => one.unreached ?? []);
+  const why = unreached === undefined ? "" : ` A server that it asked was not reached: ${whyNotReached[unreached]}.`;
+  const message = `The job ${safeText(name)} (${safeText(id)}) did not succeed in try ${count}: ${code}.${why} ${next}`;
+  const where = [...new Set(all.flatMap(({ at }) => (typeof at === "string" ? [] : at)))];
+  const problem = { code, message, where, fix: fixOfTry(name, unreached !== undefined, where.length > 0) };
   return isLast ? inWords(problem) : warningInWords(problem);
 }
 const failedTryEntry = ({ name, id, try: count, code, error }: FailedJobTry) => ({
@@ -418,6 +451,14 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(manyConnectionsInWords(found));
     } else {
       this.#log.add("database.many_connections", manyConnectionsEntry(found));
+    }
+  }
+
+  namesOff(): void {
+    if (this.#log === undefined) {
+      this.#errors.write(namesOffInWords());
+    } else {
+      this.#log.add("database.names_off");
     }
   }
 
@@ -705,6 +746,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("database.many_connections", manyConnectionsEntry(found));
+    }
+  }
+
+  namesOff(): void {
+    if (this.#writesText) {
+      this.#errors.write(namesOffInWords());
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.names_off");
     }
   }
 

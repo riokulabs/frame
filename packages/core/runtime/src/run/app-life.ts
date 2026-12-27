@@ -178,6 +178,7 @@ export class AppLife {
       onNightProblem: (problem) => reporter.nightProblem(problem),
       onSlowClock: (tookMs) => reporter.slowClock(tookMs),
       onManyConnections: (found) => reporter.manyConnections(found),
+      onNamesOff: () => reporter.namesOff(),
       onDamagedKey: (id) => reporter.damagedKey(id),
       onKeysFailure: (code) => reporter.keysFailure(code),
       onRenamedControl: (names) => {

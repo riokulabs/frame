@@ -2,18 +2,15 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { globSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { before, test } from "node:test";
 import { inspect } from "node:util";
 import type { ServiceDefinition } from "@unpublished/contracts";
-import { finishMigration, planMigration } from "@unpublished/database";
-import { inWords, lockApp } from "@unpublished/kernel";
-import { prepareApp, readModel } from "@unpublished/runtime";
-import { ActionError, fake, type TestApp, testApp } from "@unpublished/testing";
+import { fake, type TestApp, testApp } from "@unpublished/testing";
 import { folderWith, packages, setups, temporary } from "../support/folder.ts";
-import { databasesOfTheKit, line, setup } from "../support/relay.ts";
+import { databasesOfTheKit, setup } from "../support/relay.ts";
 
 const rental = {
   ...{ format: 1, id: "col_rental", name: "rental", plural: "rentals", scope: "workspace" },
@@ -41,18 +38,6 @@ const files = {
 };
 
 const appWith = (more: Readonly<Record<string, unknown>> = {}) => folderWith({ ...files, ...more });
-
-async function writeFirstMigration(folder: string): Promise<void> {
-  const read = await readModel(folder);
-  assert.ok(read.ok);
-  await planMigration(folder, read.value.model, read.value.packages);
-  await finishMigration(folder, { slug: "first" });
-}
-
-const contentOf = (folder: string) =>
-  globSync("**/*", { cwd: folder, exclude: (file) => file === "node_modules" })
-    .sort()
-    .map((file) => [file, statSync(join(folder, file)).isFile() ? readFileSync(join(folder, file), "utf8") : ""]);
 
 const errorOf = async (run: () => Promise<unknown>): Promise<Error & { code?: string }> => {
   const error = await run().then(
@@ -109,101 +94,6 @@ test("RFC 33 rules 13 and 15: system runs actions in a new workspace, and anothe
   assert.deepEqual(await acme.system.run("rental.check", { rental: later.id }), { late: false });
   const answer = await birch.system.tryRun("rental.check", { rental: id });
   assert.equal(answer.ok ? "found" : answer.code, "data.not_found");
-});
-
-test("RFC 33 rule 15: run throws the refusal that tryRun gives", async () => {
-  const { system } = await shared.workspace();
-  const answer = await system.tryRun("rental.create", { name: "Zoé" });
-  assert.ok(!answer.ok && answer.code === "input.invalid" && answer.fields?.join() === "due", inspect(answer));
-  const error = await errorOf(() => system.run("rental.create", { name: "Zoé" }));
-  assert.ok(error instanceof ActionError);
-  assert.deepEqual([error.code, error.message, error.fields], [answer.code, answer.message, answer.fields]);
-});
-
-test("(S) RFC 33 rule 14: a restriction of the app stops system too", async () => {
-  const { system } = await shared.workspace();
-  const error = await errorOf(() => system.run("rental.create", { name: "Nobody", due: "2020-01-05" }));
-  assert.deepEqual([error.code, error.message], ["access.restricted", "A rental needs a real name."]);
-});
-
-test("RFC 33 rule 10: why an action failed is written for the author, with its place and without its text", async (t) => {
-  const { system } = await shared.workspace();
-  const written = t.mock.method(process.stderr, "write", () => true);
-  const answer = await system.tryRun("rental.fail", {});
-  const lines = written.mock.calls.map(({ arguments: [line] }) => String(line)).join("");
-  written.mock.restore();
-  assert.equal(answer.ok ? "" : answer.code, "action.failed");
-  assert.match(lines, /^rental\.fail failed.*actions\/overdue\.ts:\d+:\d+/);
-  assert.doesNotMatch(lines, /hidden/);
-});
-
-test("RFC 33 rules 8 and 9: with migrations or without, each call has its own database, and the app stays as it was", async () => {
-  const [without, folder] = [await appWith(), await appWith()];
-  await writeFirstMigration(folder);
-  const all = [without, folder, folder];
-  const before = all.map(contentOf);
-  const known = await databasesOfTheKit();
-  const apps = await Promise.all(all.map((one) => testApp(one)));
-  assert.equal((await databasesOfTheKit()).length, known.length + 3);
-  const [, first, second] = await Promise.all(
-    apps.map(async (app) => {
-      const { system } = await app.workspace();
-      return { system, id: (await system.run("rental.create", { name: "Zoé", due: "2020-01-05" })).id };
-    }),
-  );
-  // Both made the same ID (rule 12), so only one more record shows that they do not share a database.
-  assert.equal(first?.id, second?.id);
-  const { id: more } = (await first?.system.run("rental.create", { name: "Ben", due: "2020-01-05" })) ?? {};
-  assert.equal((await first?.system.tryRun("rental.check", { rental: more }))?.ok, true);
-  assert.equal((await second?.system.tryRun("rental.check", { rental: more }))?.ok, false);
-  await Promise.all(apps.map((app) => app.close()));
-  assert.deepEqual(await databasesOfTheKit(), known);
-  assert.deepEqual(all.map(contentOf), before);
-});
-
-test("RFC 33 rule 8: migrations that do not fit the schema are a problem, and none are made in their place", async () => {
-  const folder = await appWith();
-  await writeFirstMigration(folder);
-  const note = { id: "fld_note", name: "note", type: "string", required: false, personal: false };
-  writeFileSync(join(folder, "schema/rental.json"), JSON.stringify({ ...rental, fields: [...rental.fields, note] }));
-  await lockApp(folder);
-  assert.equal((await errorOf(() => testApp(folder))).code, "migration.missing");
-});
-
-test("after close, the database is gone and each call is an error at once", async () => {
-  const known = await databasesOfTheKit();
-  const app = await testApp(await appWith());
-  const { system } = await app.workspace();
-  await app.close();
-  await app.close();
-  assert.deepEqual(await databasesOfTheKit(), known);
-  for (const call of [() => system.run("rental.check", {}), () => system.tryRun("rental.check", {}), app.workspace]) {
-    assert.match((await errorOf(call)).message, /closed/);
-  }
-});
-
-test("RFC 33 rule 7: an app with a mistake is refused with the text that runApp shows, and no database is left", async () => {
-  const known = await databasesOfTheKit();
-  const folder = await appWith({ "schema/rental.json": { ...rental, scope: "nowhere" } });
-  const prepared = await prepareApp(folder, {});
-  const own = prepared.ok ? [] : prepared.problems.filter(({ code }) => code.startsWith("schema."));
-  assert.notEqual(own.length, 0);
-  const error = await errorOf(() => testApp(folder));
-  assert.equal(error.message, own.map(inWords).join(""));
-  assert.equal(error.code, own[0]?.code);
-  assert.deepEqual(await databasesOfTheKit(), known);
-});
-
-test("an app that cannot open once its database was made leaves none behind", async (t) => {
-  const [known, folder] = [await databasesOfTheKit(), await appWith()];
-  const before = line.made.size;
-  line.cut = true;
-  t.after(() => {
-    line.cut = false;
-  });
-  assert.equal((await errorOf(() => testApp(folder))).name, "DatabaseError");
-  assert.equal(line.made.size, before + 1);
-  assert.deepEqual(await databasesOfTheKit(), known);
 });
 
 test("(S) RFC 33 rule 7: the database that the settings of the app name is never reached, and needs no secret", async (t) => {

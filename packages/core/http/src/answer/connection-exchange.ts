@@ -112,7 +112,10 @@ export class ConnectionExchange implements Exchange {
   }
 
   closeAfterAnswer(): void {
-    if (!this.hasBegun) {
+    if (this.hasBegun) {
+      // Its headers did not say so. The other side could leave the connection open, and a stop would wait for that.
+      this.#response.once("finish", () => this.incoming.socket.destroySoon());
+    } else {
       this.#response.setHeader("connection", "close");
     }
   }

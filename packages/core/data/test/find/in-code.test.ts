@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Principal } from "@unpublished/access";
 import { both, all as everything, gt, lt, oneOf, type RecordValues, startsWith, today } from "@unpublished/contracts";
+import { isTooManyRecords } from "../../src/find/answer-size.ts";
 import { idOf, member, system, withoutServer } from "../save/support/desk.ts";
 
 const dataFor = (...bearers: Principal[]) => withoutServer({ bearers }).data;
@@ -31,6 +32,19 @@ test("rule 46: a key that is there with `undefined`, at any depth, is named with
   const endless: { not?: unknown } = {};
   endless.not = endless;
   await assert.rejects(all("ticket").find({ where: endless }), { code: "data.query_too_large" });
+});
+
+test("`each` asks for fewer records only where that helps, and not for a condition that is too large", async () => {
+  const mayHelp = (question: object) =>
+    all("ticket")
+      .find(question)
+      .then(() => assert.fail("It was answered."), isTooManyRecords);
+  const endless: { not?: unknown } = {};
+  endless.not = endless;
+  assert.equal(await mayHelp({ where: endless }), false);
+  const theirs = { customer: { include: { "task.customer": { limit: 200 } } } };
+  assert.equal(await mayHelp({ limit: 200, include: theirs }), true);
+  assert.equal(await mayHelp({ limit: 200, include: theirs, where: endless }), false);
 });
 
 test("(S) rule 46: `from` is refused, and what is no question finds nothing", async () => {

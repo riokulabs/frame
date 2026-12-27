@@ -8,7 +8,8 @@ export async function listen(t: TestContext, port: number, path: string, headers
   const request = ask({ port, path, headers }, resolve).on("error", reject);
   t.after(() => request.destroy());
   const answer = await promise;
-  const heard = { text: "", isOver: false };
+  /** `isWhole`: it has ended, and was not cut off. */
+  const heard = { text: "", isOver: false, isWhole: false };
   answer.setEncoding("utf8").on("data", (piece: string) => {
     heard.text += piece;
   });
@@ -16,6 +17,7 @@ export async function listen(t: TestContext, port: number, path: string, headers
     .on("error", () => {})
     .on("close", () => {
       heard.isOver = true;
+      heard.isWhole = answer.complete;
     });
   return { status: answer.statusCode, headers: answer.headers, heard, leave: () => request.destroy() };
 }

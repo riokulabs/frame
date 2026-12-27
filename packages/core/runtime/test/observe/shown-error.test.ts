@@ -134,12 +134,22 @@ test("(S) shows the fields of a wrong question, and only counts those with a key
     "line.repair",
     "sort[1]",
     "where.or[2].value[10]",
+    // Of a list that has too many records.
+    'include["line.repair"]',
+    'include.ticket.include["line.repair"].limit',
   ];
   const unknown = [
     ...[word, `where.${word}`, "ana@example.com", 7],
     // A number is a position only in brackets, behind a list.
     ...["4915112345678", "4111.1111.1111.1111", "192.168.0.12", "include.12345", "12345", "[12345]"],
     ...["ticket[12345]", "where[1]", "sort[4111][1111]", "sort[1]2", "sort[123456]"],
+    ...[
+      `include["${word}"]`,
+      'include["12345"]',
+      'include["line.12345"]',
+      'include["line.repair"',
+      'include["line repair"]',
+    ],
   ];
   const fieldsIn = (code: string) => showing(new DataError(code, word, [...known, ...unknown] as string[]));
   for (const code of ["input.invalid", "data.query_too_large"]) {

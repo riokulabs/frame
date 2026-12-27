@@ -1,10 +1,10 @@
 // Moves records out of their tables into the trash, whole (RFC 25 rules 4, 16, 17 and 20).
 import type { Forms, Json } from "@unpublished/contracts";
 import { DatabaseError, type Session, stored, type Table, tryAgain } from "@unpublished/database";
-import type { Collection, Field, Model } from "@unpublished/schema";
+import { type Collection, type Field, type Model, pointsToSeveral } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { columnsOf, valueFrom } from "../find/find.ts";
-import { tableIn } from "../save/save.ts";
+import { linksOfAll, removeLinks, tableIn } from "../save/save.ts";
 import { inGroups } from "../statement-size.ts";
 import type { Order } from "./order.ts";
 
@@ -23,7 +23,7 @@ export interface WholeRecord {
   readonly others: Readonly<Record<string, Json>>;
 }
 
-/** By their IDs. One that is not there is not in the answer. */
+/** By their IDs. One that is not there is not in the answer. Several links stand in no column, so they are not in it either. */
 export async function wholeRecords(
   session: Session,
   table: Table,
@@ -33,6 +33,25 @@ export async function wholeRecords(
   const shape = Object.fromEntries(table.columns.map((one): [string, keyof Forms] => [one.name, one.form]));
   const found = await session.whole(table.name, ids, shape);
   return new Map(found.map((one) => [String(one.row.id), wholeRecord(table, fields, one)]));
+}
+
+/** With all links of its fields with several, as the trash keeps them. */
+export async function withAllLinks(
+  session: Session,
+  tables: readonly Table[],
+  collection: Collection,
+  records: ReadonlyMap<string, WholeRecord>,
+): Promise<ReadonlyMap<string, WholeRecord>> {
+  let all = records;
+  for (const field of records.size === 0 ? [] : collection.fields.filter(pointsToSeveral)) {
+    const links = await linksOfAll(session, tables, { collection, field, ids: [...records.keys()] });
+    const withThese = ([id, one]: [string, WholeRecord]): [string, WholeRecord] => [
+      id,
+      { ...one, values: new Map(one.values).set(field, [...(links.get(id) ?? [])]) },
+    ];
+    all = new Map([...all].map(withThese));
+  }
+  return all;
 }
 
 type Found = Awaited<ReturnType<Session["whole"]>>[number];
@@ -105,6 +124,13 @@ async function removeRows(
   { loosened, steps }: Order<Deleted>,
 ): Promise<void> {
   const { build, workspaceId } = session;
+  // Their links go first, so none of them holds another one of this deletion back.
+  for (const [collection, records] of Map.groupBy(steps.flat(), (one) => one.collection)) {
+    const ids = records.filter(hasLinks).map(({ id }) => id);
+    for (const field of ids.length === 0 ? [] : collection.fields.filter(pointsToSeveral)) {
+      await removeLinks(session, tables, { collection, field, ids });
+    }
+  }
   for (const [field, links] of Map.groupBy(loosened, (one) => one.field)) {
     for (const [collection, records] of Map.groupBy(links, (one) => one.collection)) {
       const table = tableIn(tables, collection);
@@ -125,6 +151,9 @@ async function removeRows(
     }
   }
 }
+
+const hasLinks = ({ values }: Deleted) =>
+  [...values.values()].some((value) => Array.isArray(value) && value.length > 0);
 
 function checkCount(count: number, ids: readonly string[]): void {
   if (count !== ids.length) {

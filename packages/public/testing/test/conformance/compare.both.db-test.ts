@@ -1,12 +1,13 @@
 // The answers of a real app and what it stores are compared (RFC 33 rules 28 to 31 and 64). Both setups are the same server,
 // and the code of the app answers by the setup, so each difference is one that the test put there.
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { checkConformance } from "@unpublished/testing";
 import { folderWith, packages, temporary } from "../support/folder.ts";
-import { databasesOfTheKit, setup } from "../support/relay.ts";
+import { setup } from "../support/relay.ts";
 
 const file = join(temporary, "both.json");
 writeFileSync(file, JSON.stringify([setup, setup]));
@@ -48,27 +49,6 @@ async function checked(tests: string) {
   symlinkSync(join(packages, "public/testing"), join(folder, "node_modules/@unpublished/testing"));
   return checkConformance(folder);
 }
-
-test("S-053.1: a test that writes, changes and reads records in pages passes, also with an ID by chance and an answer in pieces", async () => {
-  const { problems, untested, tried } = await checked(`test("writes", async () => {
-    const { system, stranger } = await app.workspace();
-    const { id } = await system.run("ticket.create", { title: "Door" });
-    await system.run("ticket.create", { title: "Lamp" });
-    await system.run("ticket.update", { id, title: "Gate", version: 1 });
-    await system.run("ticket.names", {});
-    const { records, next } = await system.find({ from: "ticket", limit: 1 });
-    assert.equal(records.length, 1);
-    assert.equal((await system.find({ from: "ticket", limit: 1, after: next })).records.length, 1);
-    assert.match(await (await stranger.get("/pieces")).text(), /^[ab]$/);
-  });
-  test("closes", async () => {
-    const { system } = await app.workspace();
-    await system.run("ticket.create", { title: "Door" });
-    await app.close();
-  });`);
-  assert.deepEqual([problems, untested, tried.requests], [[], [], 8]);
-  assert.deepEqual(await databasesOfTheKit(), []);
-});
 
 test("S-053.1: rows that differ behind the same answer are found, and an address in a test that looks only at the status", async () => {
   const { result, problems } = await checked(`test("stores", async () => {

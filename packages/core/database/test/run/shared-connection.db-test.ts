@@ -10,7 +10,7 @@ import { makeMissingMonths } from "../../src/run/missing-months.ts";
 import { announce, fits, listFits, startSigns, withdraw } from "../../src/run/run.ts";
 import { expanded, first } from "../support/contracting.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { proxyTo } from "../support/proxy.ts";
+import { cleaning, proxyTo } from "../support/proxy.ts";
 import { idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
@@ -87,7 +87,7 @@ for (const engine of engines) {
         const before = [lineToRecords.said().length, lineToList.said().length] as const;
         await ask();
         const said = lineToRecords.said().slice(before[0]) + lineToList.said().slice(before[1]);
-        const left = said.replace(transactions[engine], "").match(questions[engine]) ?? [];
+        const left = said.replace(transactions[engine], "").replaceAll(cleaning, "").match(questions[engine]) ?? [];
         const found = left.map((text) => text.replace(/\s+/gu, " ").trim()).filter((text) => !ofTheLine.test(text));
         // Without this, a question that was not seen at all would look right.
         const hasOne = said.search(transactions[engine]) !== -1;

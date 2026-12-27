@@ -7,6 +7,8 @@ export interface ShownError {
   readonly fields?: readonly string[];
   /** How many of these are not shown, because a part of them is no name that we know. */
   readonly leftOut?: number;
+  /** Why a server that the code asked was not reached. It names neither the server nor its address. */
+  readonly unreached?: "refused" | "unknown_name" | "no_way" | "no_answer" | "broken_off";
   readonly at: readonly string[] | "not known";
   readonly cause?: ShownError;
 }

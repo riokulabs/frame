@@ -68,6 +68,10 @@ const badQueries = (build: Builder): Record<string, Refused> => ({
     build.selectFrom("ticket").select((e) => e.fn("lower", ["subject"]).as("s")),
     "FunctionNode.func",
   ],
+  "the size of what is no column": [
+    build.selectFrom("ticket").select((e) => e.fn("octet_length", [e.fn.max("subject")]).as("s")),
+    "FunctionNode.arguments",
+  ],
   "a query as a value": [
     build.selectFrom("ticket").select((e) => e.fn("query_to_xml", [e.val("select 1")]).as("s")),
     "FunctionNode.func",

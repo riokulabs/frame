@@ -14,7 +14,7 @@ import {
 } from "kysely";
 import type { Answer, Engine } from "../connect/connect.ts";
 import { type Claimed, claimWith } from "./claim.ts";
-import type { Check } from "./kept.ts";
+import { asKept, type Check, isKept } from "./kept.ts";
 import { lockStatement } from "./lock.ts";
 import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
@@ -76,8 +76,8 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
   const { engine, check } = server;
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
-  const send = <A>({ sql, parameters }: ReturnType<Check>, take: (answer: Answer) => A) =>
-    work(async () => take(await query(sql, parameters)));
+  const send = <A>(statement: ReturnType<Check>, take: (answer: Answer) => A) =>
+    work(async () => take(await query(statement.sql, statement.parameters, undefined, isKept(statement))));
   const checked = (statement: Compilable<unknown>) => check(statement, workspaceId);
   const own = { workspaceId, build: builderFor(engine) };
   return {
@@ -101,10 +101,10 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
     },
     within: (allMs) => makeSession(server, workspaceId, sharing(query, allMs), work),
     now: () =>
-      send({ sql: clocks[engine], parameters: [] }, (answer) =>
+      send(asKept({ sql: clocks[engine], parameters: [] }), (answer) =>
         String(rowsOf(answer, { moment: "datetime" })[0]?.moment),
       ),
-    tokenKeys: () => send({ sql: tokenKeyStatements[engine], parameters: [] }, tokenKeysFrom),
+    tokenKeys: () => send(asKept({ sql: tokenKeyStatements[engine], parameters: [] }), tokenKeysFrom),
     whole: (table, ids, shape) =>
       ids.length === 0
         ? Promise.resolve([])

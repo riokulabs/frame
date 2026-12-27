@@ -12,6 +12,8 @@ const acme = "019b0000-0000-7000-8000-00000000000a";
 async function desk(t: TestContext, engine: Engine) {
   const pool = await openPool({ ...(await emptyDatabase(t, engine)), max: 2 });
   await pool.use(({ query }) => query("CREATE TABLE ticket (workspace_id uuid, id bigint PRIMARY KEY)", []));
+  // Both connections are open before a test begins. To open one can take longer than a request waits for its next question.
+  await Promise.all([1, 2].map(() => pool.use(({ query }) => query("SELECT 1", []))));
   const calls = callsOf(engine, pool);
   const add = (id: number) =>
     calls.transaction(acme, ({ build, run }) => run(build.insertInto("ticket").values({ workspace_id: acme, id })));
