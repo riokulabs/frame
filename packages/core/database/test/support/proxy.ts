@@ -100,3 +100,8 @@ export async function proxyTo(t: TestContext, options: DatabaseOptions) {
     },
   };
 }
+
+/** Between two uses of a connection. On one that others get, it only sets back what nobody there may rely on. */
+export const cleaning =
+  "CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_catalog.pg_advisory_unlock_all(); " +
+  "DISCARD TEMP; DISCARD SEQUENCES";

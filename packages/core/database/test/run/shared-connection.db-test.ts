@@ -11,7 +11,7 @@ import { announce, fits, listFits, startSigns, withdraw } from "../../src/run/ru
 import { isConflict } from "../../src/transaction/transaction.ts";
 import { expanded, first } from "../support/contracting.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { proxyTo } from "../support/proxy.ts";
+import { cleaning, proxyTo } from "../support/proxy.ts";
 import { acme, idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
@@ -27,10 +27,6 @@ const questions = {
 };
 /** Asked when a connection is opened, and to hear if the server is there. They set nothing and read no table. */
 const ofTheLine = /^SELECT (?:1|VERSION\(\) AS version|current_setting\('server_version_num'\).*)$/u;
-/** Between two uses of a connection. On one that others get, it only sets back what nobody there may rely on. */
-const cleaning =
-  "CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_catalog.pg_advisory_unlock_all(); " +
-  "DISCARD TEMP; DISCARD SEQUENCES";
 /** The last month that is there. */
 const last = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 6, 1)).toISOString().slice(0, 7);
 const dropLast = {
