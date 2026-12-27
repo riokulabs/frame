@@ -174,6 +174,10 @@ The app could not read the keys for tokens again. A key that was ended meanwhile
 
 A key for tokens in the database is damaged, so the tokens that were made with it are refused. Put this row of `sys_token_key` back from a backup. The other keys go on.
 
+## processes.running
+
+All processes of this start answer requests. The one that you started writes it, so it has no `process`.
+
 ## live.look_failed
 
 The app could not look for changes, so pages with live updates hear of none for now. It tries again by itself.

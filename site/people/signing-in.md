@@ -83,7 +83,7 @@ APP__CORE__ALLOW_ORIGINS=["https://shop.example.com"]
 
 **The cookie works only within one website,** whatever the setting says. For a browser, `shop.example.com` and `api.example.com` are one, because both end in `example.com`. For a page at `https://my-shop.example.org`, it neither keeps the cookie nor sends it: signing in answers 200, and the next request 401. Put both below one name, or put a [proxy](../online/proxy.md) in front of both. A program that can keep a secret uses a [token](./tokens.md), but never put one into a page: everybody who opens the page can read it.
 
-- **Name only your own websites.** Such a page can do in the browser of a member all that the member can.
+- **Name only your own websites.** Such a page can do in the browser of a member all that the member can. With an address for each company, it can do that in every company, so never name the website of a customer.
 - **Each address is written out,** with `https://` and without a `/` at the end. With `*` or a pattern, the app does not start. In development, `http://localhost:5173` is allowed too.
 - **It stands outside of the app,** in a variable or in `.env`, and never in `app.config.json`.
 

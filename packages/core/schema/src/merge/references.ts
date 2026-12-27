@@ -17,7 +17,7 @@ const systemFields: readonly string[] = [
 ] satisfies SystemField[];
 export const isSystemField = (name: string): name is SystemField => systemFields.includes(name);
 
-const notInIndex: readonly Field["type"][] = ["text", "money", "period", "zonedDatetime"];
+const notInIndex: readonly Field["type"][] = ["text", "money", "period"];
 /** A person cannot fill these in. */
 const notRequired: readonly Field["type"][] = ["number", "state"];
 
