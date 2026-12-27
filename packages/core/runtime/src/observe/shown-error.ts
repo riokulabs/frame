@@ -4,7 +4,7 @@ import type { LoadedApp } from "@unpublished/contracts";
 import { isWrongQuestion } from "@unpublished/data";
 import { errorsOf, type FoundPlace, isOwnCode, messagesOf, placeFinder, placesOf } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
-import { callThatFailed, noteCallsOutside, whyUnreached } from "./calls-outside.ts";
+import { callsThatFailed, noteCallsOutside, whyUnreached } from "./calls-outside.ts";
 import type { ShownError } from "./log.ts";
 import { noteSaid } from "./said-by-errors.ts";
 
@@ -65,8 +65,8 @@ export function errorShower({
   const showOne = (error: Error, cause: ShownError | undefined, find: ReturnType<typeof placeFinder>): ShownError => {
     const code = codeOf(error);
     const unreached = whyUnreached(error);
-    const at = [error, callThatFailed(error)]
-      .flatMap((one) => (one === undefined ? [] : placesOf(one, mostPlaces)))
+    const at = [error, ...callsThatFailed(error)]
+      .flatMap((one) => placesOf(one, mostPlaces))
       .flatMap((place) => show(find(place)))
       .slice(0, mostPlaces);
     return {

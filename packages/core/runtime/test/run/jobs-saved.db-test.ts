@@ -33,7 +33,7 @@ const jobsIn = (database: Database) =>
         },
         ...{ asker: "json", secret: "id", request: "text", chain: "json", token: "id", try: "bigint", lost: "bigint" },
         up_to: "bigint",
-        ...{ code: "text", form: "bigint" },
+        ...{ code: "text", reason: "text", form: "bigint" },
       },
     );
     return { found, now: Date.parse(await session.now()) };
@@ -74,7 +74,17 @@ test(`${engine}: a job stands in its row with who asked and the time of the data
       asker: { kind: "member", member: ana },
       secret: null,
     },
-    ...{ request: first.request, chain: null, up_to: null, token: null, try: "0", lost: "0", code: null, form: "1" },
+    ...{
+      request: first.request,
+      chain: null,
+      up_to: null,
+      token: null,
+      try: "0",
+      lost: "0",
+      code: null,
+      reason: null,
+      form: "1",
+    },
   });
   assert.deepEqual(found, [
     row(first.id, "note.count", "waiting", first.at, {}),

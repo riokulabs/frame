@@ -10,7 +10,7 @@ List the jobs that have failed for good, the newest first, 100 at most.
 npx fw-dev jobs [options]
 ```
 
-It shows the ID, the name, the workspace, the code of the error and when that was, and never what a job was given. It runs no code of the app or a plugin, but it sends the password of the database to the host that the app names.
+It shows the ID, the name, the workspace, the code of the error and when that was. Of a job that gave up, it shows the text that stands in its code for that, and never what a job was given. It runs no code of the app or a plugin, but it sends the password of the database to the host that the app names.
 
 | Option                | Needed | What it does                                                                |
 | --------------------- | ------ | --------------------------------------------------------------------------- |
@@ -26,11 +26,11 @@ npx fw-dev jobs
 ```
 
 ```text
-2026-12-26T23:18:51.076Z  01a2b4a6-5ba3-74c8-971f-a4c375009181  invoice.sendNew  default  job.given_up
+2026-12-26T23:18:51.076Z  01a2b4a6-5ba3-74c8-971f-a4c375009181  invoice.sendNew  default  job.given_up  The invoice has no address that a mail can go to.
 To start one again: "fw-dev jobs retry" and its ID.
 ```
 
-Each line has the time of the failure, the ID, the name of the job, the company and the [code of the error](../../core/jobs.md#failed-jobs).
+Each line has the time of the failure, the ID, the name of the job, the company and the [code of the error](../../core/jobs.md#failed-jobs). Behind `job.given_up` stands the text that your code gave to `giveUp`.
 
 ```sh
 npx fw-dev jobs --schedules

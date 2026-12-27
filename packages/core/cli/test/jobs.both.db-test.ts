@@ -10,17 +10,21 @@ const line = (id: number, name: string, workspace: string) =>
   `2026-12-01T08:00:00.000Z  ${idOf(id)}  ${name}  ${workspace}  job.failed`;
 
 test("(S) failed jobs are listed for each company and started again, and nothing of what they were given is shown", async (t) => {
-  const { app, name, ask, add } = await jobDesk(t);
+  const { app, name, ask, add, database } = await jobDesk(t);
   const { many } = await switchedToMany(t, app, name);
   const create = async (word: string) =>
     JSON.parse((await ask(["workspace", "create", word, "--json"], many)).lines[0] ?? "").result.id;
   const [acme, birch] = [await create("acme"), await create("birch")];
   assert.deepEqual(await ask(["jobs"], many), { status: 0, lines: ["No job has failed."], stderr: "" });
-  await add(acme, [{ id: 1 }, { id: 2, name: "customer.count" }, { id: 3, state: "running" }]);
+  await add(acme, [
+    { id: 1, reason: "No mailbox." },
+    { id: 2, name: "customer.count" },
+    { id: 3, state: "running" },
+  ]);
   await add(birch, [{ id: 4 }]);
 
   const [first, second, fourth] = [
-    line(1, "customer.tell", "acme"),
+    `${line(1, "customer.tell", "acme")}  No mailbox.`,
     line(2, "customer.count", "acme"),
     line(4, "customer.tell", "birch"),
   ];
@@ -28,7 +32,13 @@ test("(S) failed jobs are listed for each company and started again, and nothing
   assert.deepEqual((await ask(["jobs", "--workspace=acme"], many)).lines, [second, first, help]);
   assert.deepEqual((await ask(["jobs", "--workspace=acme", "--name=customer.tell"], many)).lines, [first, help]);
   const { lines } = await ask(["jobs", "--name=customer.count", "--json"], many);
-  const listed = { id: idOf(2), name: "customer.count", code: "job.failed", since: "2026-12-01T08:00:00.000Z" };
+  const listed = {
+    id: idOf(2),
+    name: "customer.count",
+    code: "job.failed",
+    reason: null,
+    since: "2026-12-01T08:00:00.000Z",
+  };
   const result = { failed: [{ ...listed, workspace: { id: acme, name: "acme" } }], more: false };
   assert.deepEqual(JSON.parse(lines[0] ?? ""), { ok: true, result, problems: [] });
 
@@ -49,6 +59,12 @@ test("(S) failed jobs are listed for each company and started again, and nothing
     assert.deepEqual(await retry(...args), [status, `error ${code}`, `  ${message}`], args.join(" "));
   }
   assert.deepEqual(await retry("--name=customer.tell"), [0, "Started 2 jobs again."]);
+  const reasons = await database((open) =>
+    open.read(acme, ({ build, rows }) =>
+      rows(build.selectFrom("sys_job").select(["reason"]).where("workspace_id", "=", acme), { reason: "text" }),
+    ),
+  );
+  assert.deepEqual(new Set(reasons.map(({ reason }) => reason)), new Set([null]));
   assert.deepEqual((await ask(["jobs"], many)).lines, ["No job has failed."]);
   assert.equal((await ask(["jobs", "--workspace=cedar"], many)).lines[0], "error workspace.not_found");
 });

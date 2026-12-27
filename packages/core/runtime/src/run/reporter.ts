@@ -83,25 +83,37 @@ export interface ToldRequest extends Omit<EndedRequest, "user" | "asker"> {
 /** The request in which something was written, and whose code wrote it. */
 export type LoggedWhere = Omit<About, "values" | "error">;
 
+type AboutSaid = { readonly [Name in "text" | "at" | "values" | "leftOut"]?: AppEntry[Name] | undefined };
+
 /** One line, and below it where an error came from. */
 function appEntryInWords(
-  { level, text, at, values = {}, leftOut, error }: AppEntry,
+  { level, text, at, values, leftOut, error }: AppEntry,
   { plugin, request }: LoggedWhere,
   inProduction?: OnlyForWindow,
 ): string {
-  const notNamed = (leftOut ?? 0) - (inProduction?.values.length ?? 0);
   const parts = [
     ...(plugin === undefined ? [level] : [level, plugin]),
-    text ??
-      `${inProduction?.text ?? ""} (not in production, because this text is not written out in the code of the app: ${at})`.trimStart(),
-    ...Object.entries(values).map(([name, value]) => `${name}=${typeof value === "string" ? value : String(value)}`),
-    ...(inProduction?.values ?? []).map(({ name, value }) => `${name}=${value} (not in production)`),
-    ...(notNamed > 0 ? [`(${notNamed} left out)`] : []),
+    ...saidByApp({ text, at, values, leftOut }, inProduction),
     ...(request === undefined ? [] : [request]),
   ];
   const place =
     error === undefined ? "" : `  ${error.code ?? "an error"} at ${[error.at].flat().map(String).join(", ")}\n`;
   return `${parts.map(safeText).join("  ")}\n${place && `${safeText(place.trimEnd())}\n`}${error === undefined ? "" : saidInWords(error)}`;
+}
+
+/** The text and the values, and what production leaves out of them. */
+function saidByApp(
+  { text, at, values = {}, leftOut = 0 }: AboutSaid,
+  inProduction: OnlyForWindow | undefined,
+): string[] {
+  const notNamed = leftOut - (inProduction?.values.length ?? 0);
+  return [
+    text ??
+      `${inProduction?.text ?? ""} (not in production, because this text is not written out in the code of the app: ${at})`.trimStart(),
+    ...Object.entries(values).map(([name, value]) => `${name}=${typeof value === "string" ? value : String(value)}`),
+    ...(inProduction?.values ?? []).map(({ name, value }) => `${name}=${value} (not in production)`),
+    ...(notNamed > 0 ? [`(${notNamed} left out)`] : []),
+  ];
 }
 
 /** What the framework itself knows of an error. */
@@ -426,7 +438,16 @@ function fixOfTry(name: string, isUnreached: boolean, hasPlaces: boolean): strin
   return `${outside}. ${places}`;
 }
 
-function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJobTry): string {
+function failedTryInWords({ name, id, try: count, code, isLast, error, given }: FailedJobTry): string {
+  if (given !== undefined) {
+    const { entry, leftOut } = given;
+    const { where } = knownOf(error);
+    const { why } = knownOf(entry.error);
+    const said = saidByApp(entry, leftOut).map(safeText).join("  ");
+    const message = `The job ${safeText(name)} (${safeText(id)}) gave up in try ${count}, and nobody tries it again.${why} It says: ${said}`;
+    const fix = 'repair what it says. Then "jobs retry" with its ID starts it again.';
+    return inWords({ code, message, where, fix }) + saidInWords(entry.error);
+  }
   if (code === "job.handler_missing") {
     return inWords({
       code,
@@ -441,10 +462,10 @@ function failedTryInWords({ name, id, try: count, code, isLast, error }: FailedJ
   const problem = { code, message, where, fix: fixOfTry(name, why !== "", where.length > 0) };
   return (isLast ? inWords(problem) : warningInWords(problem)) + saidInWords(error);
 }
-const failedTryEntry = ({ name, id, try: count, code, error }: FailedJobTry) => ({
+const failedTryEntry = ({ name, id, try: count, code, error, given }: FailedJobTry) => ({
   job: name,
   values: { id, try: count },
-  error: { at: "not known" as const, ...error, code },
+  error: { at: "not known" as const, ...error, code, ...(given?.entry.error && { cause: given.entry.error }) },
 });
 const unknownJobInWords = (name: string): string =>
   warningInWords({
@@ -807,7 +828,7 @@ export class TerminalReporter implements Reporter {
     if (this.#log === undefined) {
       this.#errors.write(failedTryInWords(failed));
     } else {
-      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
+      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed), failed.given?.entry);
     }
   }
 
@@ -1210,7 +1231,7 @@ export class ProgramReporter implements Reporter {
       this.#errors.write(failedTryInWords(failed));
     }
     if (this.#hasTarget) {
-      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
+      this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed), failed.given?.entry);
     }
   }
 

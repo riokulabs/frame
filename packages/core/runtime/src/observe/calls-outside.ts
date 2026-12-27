@@ -26,7 +26,9 @@ const mostLines = 50;
 
 /** By the request, and by the error with which it failed. Both go when nobody has them any more. */
 const calls = new WeakMap<object, Error>();
-const failed = new WeakMap<object, Error>();
+const failed = new WeakMap<object, Error[]>();
+/** One signal can end very many calls with the same error. */
+const mostCalls = 10;
 let isNoting = false;
 
 function here(): Error {
@@ -54,17 +56,28 @@ export function noteCallsOutside(): void {
     const { request, error } = message as { readonly request?: unknown; readonly error?: unknown };
     const call = isObject(request) ? calls.get(request) : undefined;
     if (call !== undefined && isObject(error)) {
-      failed.set(error, call);
+      const others = failed.get(error) ?? [];
+      if (others.length < mostCalls) {
+        failed.set(error, [...others, call]);
+      }
     }
   });
 }
 
-/** Its stack is that of the line that asked. Nothing, if the error is of no request. */
-export const callThatFailed = (error: Error): Error | undefined => failed.get(error);
+/** Their stacks are those of the lines that asked. None, if the error is of no request. */
+export const callsThatFailed = (error: Error): readonly Error[] => failed.get(error) ?? [];
 
 /** Only its own property, and without running a getter: code of a plugin can put anything there. */
 export function whyUnreached(error: Error): Unreached | undefined {
   const reason = reasons.get(Object.getOwnPropertyDescriptor(error, "code")?.value);
-  const hasEnded = failed.has(error) && error instanceof DOMException && error.name === "TimeoutError";
-  return hasEnded ? "no_answer" : reason;
+  return failed.has(error) && isTimeout(error) ? "no_answer" : reason;
+}
+
+const nameOfException = Object.getOwnPropertyDescriptor(DOMException.prototype, "name")?.get;
+function isTimeout(error: Error): boolean {
+  try {
+    return nameOfException?.call(error) === "TimeoutError";
+  } catch {
+    return false; // It is none.
+  }
 }
