@@ -170,9 +170,18 @@ A related record is reached in three ways, one for each part of the question:
     ```
 
     The question is that of `find`, without `limit`, `after`, `offset` and `count`: these throw a `TypeError`. It has no end at 10,000. The second argument is that of `find`, so `certain` works here too.
-53. `each` reads 200 records at a time, each time as a question of its own, and goes on behind the last record. So between two of them, a route that only reads holds no connection, and the 5 seconds of one question count for each by itself. Leaving the loop early asks nothing more. The whole list never stands in memory. If 200 records and what they bring along are too many for one answer (rule 40), it asks for the same place again with a quarter of them (50, 13, 4, 1), and stays with that number. Only one record that is too large by itself is an error, and those before it were given. In an action, a try that was too large is no error of its code.
+53. `each` reads 200 records at a time, each time as a question of its own, and goes on behind the last record. So between two of them, a route that only reads holds no connection, and the 5 seconds of one question count for each by itself. Leaving the loop early asks nothing more. The whole list never stands in memory. If 200 records and what they bring along are too many for one answer (rules 40 and 55), it asks for the same place again with a quarter of them (50, 13, 4, 1), and stays with that number. Only one record that is too large by itself is an error, and those before it were given. In an action, a try that was too large is no error of its code.
 54. `each` is no picture of one moment. A record that somebody adds or changes meanwhile comes or does not come, by where it stands then. Without `sort` the order is that of the IDs, which never change, so no record comes twice. With `sort`, one whose value changes during the loop can come twice or not at all, also if the loop itself changes it. What it gives is not locked, as in rule 48. **A loop that adds records which fit its own question does not end by itself,** because they come after the last one: a condition such as `createdAt` before `now` ends it, and otherwise the time that the action, the request or the job has.
-55. **An answer with a complete list has at most 16,000,000 bytes in its fields of the type `text`,** as UTF-8, over all its lists. Each text counts as often as it stands in the answer. One that whoever asks may not read does not count. Above that it is `data.query_too_large` as in rule 40, and the error says that it is this limit. A list of up to 200 is read at once. A longer one is read in three steps: its first 201 records, then only the sizes of all its texts, and then the whole list if they fit. So the server sends no more than that. A question in which each list has a `limit` has no such limit.
+55. **An answer has at most 16,000,000 bytes in its fields of the type `text`,** as UTF-8, over all its lists. This holds from outside and in code, for a page as for a complete list, and for `get` and `findOne` with all that they bring along. Each text counts as often as it stands in the answer. One that whoever asks may not read does not count. Above that it is `data.query_too_large` as in rule 40. The error says that it is this limit, names the list that was too much, and points to `select`, to a smaller `limit`, and in code to `each`.
+56. **The texts of the first record of the outer list do not count.** So each record can be read by itself, whatever stands in it, and the loop of rule 53 always goes on.
+57. A page that is too large is an error, and never a shorter page. Whoever goes on with `offset` would miss records and not hear of it.
+58. **The database sends no text before it is known that it fits.** A statement gives a text only if it has at most as many bytes as each text can have if all of them are to fit: what is left of the 16,000,000, divided by the rows that this statement can give and by its fields of the type `text`. In place of a longer one, it gives its size. If all of them fit, the longer ones are read by the IDs of their records, with the same rights, in the same transaction. If not, that statement is never sent. So a list with short texts stays one statement.
+59. In a transaction that writes, somebody can change such a record between the two statements. If its `version` is another one then, or it is gone, the action begins again, as after a conflict (RFC 16 rule 16).
+60. **A text that whoever asks may not read does not leave the database,** also if that depends on the record. Neither its text nor its size is in what the statement gives.
+61. **A server holds long texts in at most a quarter of its memory.** That is the limit of Node.js for its heap. Together count:
+    - the texts of each question that has more than 1,000,000 bytes of them, from when their sizes are known until `data` has handed its records on;
+    - each answer over HTTP that is made as a whole and has more than 1,000,000 bytes, from then until nothing more of it is sent.
+62. A question that would go above rule 61 gets `system.busy`, before its long texts are read. It does not wait: it would hold its connection meanwhile. If nothing is held at that moment, it is let through, whatever its size. A question with fewer long texts goes on in any case.
 
 ## Tables and types
 
@@ -265,16 +274,16 @@ packages/core/data/src/find/
 
 ## Errors
 
-| Code                        | When                                                                                                                                                                                 | What the caller can do                                           |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| `access.denied`             | Rules 11, 49, 50, also for a `from` that names no collection                                                                                                                         | Ask for the right to read this collection                        |
-| `input.invalid`             | Rules 1 to 9, 31 and 33, but for a number above a limit                                                                                                                              | Correct the named place                                          |
-| `data.page_mark_invalid`    | Rule 24                                                                                                                                                                              | Begin with the first page                                        |
-| `data.query_too_large`      | A `limit` above 200, more than 3 fields in `sort`, more than 3 levels of `include`, more than 3 parts of `groupBy`. Rules 10, 36, 37, 40, 41 and 44, and the limits of RFC 21 rule 8 | Ask for less. The error names the limit, the number and the part |
-| `access.field_not_readable` | Rule 13                                                                                                                                                                              | Leave out the field                                              |
-| `data.query_too_slow`       | Rule 42                                                                                                                                                                              | Narrow the question, or have an index added                      |
+| Code                        | When                                                                                                                                                                                     | What the caller can do                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `access.denied`             | Rules 11, 49, 50, also for a `from` that names no collection                                                                                                                             | Ask for the right to read this collection                        |
+| `input.invalid`             | Rules 1 to 9, 31 and 33, but for a number above a limit                                                                                                                                  | Correct the named place                                          |
+| `data.page_mark_invalid`    | Rule 24                                                                                                                                                                                  | Begin with the first page                                        |
+| `data.query_too_large`      | A `limit` above 200, more than 3 fields in `sort`, more than 3 levels of `include`, more than 3 parts of `groupBy`. Rules 10, 36, 37, 40, 41, 44 and 55, and the limits of RFC 21 rule 8 | Ask for less. The error names the limit, the number and the part |
+| `access.field_not_readable` | Rule 13                                                                                                                                                                                  | Leave out the field                                              |
+| `data.query_too_slow`       | Rule 42                                                                                                                                                                                  | Narrow the question, or have an index added                      |
 
-The codes of the database become those of RFC 23: `workspace.unavailable`, `system.busy`. So nobody gets an empty list or a sum of 0 when the database fails (S-052.2).
+`system.busy` also comes from rule 62. The codes of the database become those of RFC 23: `workspace.unavailable`, `system.busy`. So nobody gets an empty list or a sum of 0 when the database fails (S-052.2).
 
 ## Security and tenancy
 
@@ -283,6 +292,8 @@ The codes of the database become those of RFC 23: `workspace.unavailable`, `syst
 - **Rights are those of now** for each page. A mark gives none.
 - **Workspaces:** each table in each statement is tied (RFC 16 rules 52 to 65), also in inner queries and joins. The workspace is bound to the mark.
 - **Time tells a little:** a question that has to look at many hidden records takes longer. The limit of 5 seconds bounds it, and nothing else is done about it.
+- **The error of rule 55 tells nothing of a hidden text,** because only those count that whoever asks may read.
+- **One caller cannot end a server** with long texts (rules 55 and 61). Those who read their answer slowly can keep others from long texts for as long as an answer may take, and never from the rest.
 - **A value in the log:** none. The statement in an error of RFC 16 has placeholders.
 
 ## Changes to other RFCs
@@ -297,16 +308,19 @@ The codes of the database become those of RFC 23: `workspace.unavailable`, `syst
 
 ## What we did not choose, and why
 
-| Alternative                                  | Why not                                                                                      |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Page numbers alone                           | Simple. But each later page reads all before it, and a record that is added moves the others |
-| A signed mark that can be read               | No encryption. But it shows a value that the person may not read any more                    |
-| Marks kept on the server                     | Nothing to encrypt. But each page would write a row                                          |
-| Reading more, then removing what is hidden   | Simple rules in code. But pages get shorter, counts are wrong, and AUT-02 rules it out       |
-| Leaving out a sort that is not allowed       | No error. But the list would have another order than the one asked for                       |
-| One statement with joins for related records | One way to the server. But a ticket with 5 messages and 3 tasks would come 15 times          |
-| `date_trunc` for months                      | Short. But MariaDB has none, and the two know time zones of different age                    |
-| `avg` of the database                        | Short. But both round differently                                                            |
+| Alternative                                  | Why not                                                                                                                    |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Page numbers alone                           | Simple. But each later page reads all before it, and a record that is added moves the others                               |
+| A signed mark that can be read               | No encryption. But it shows a value that the person may not read any more                                                  |
+| Marks kept on the server                     | Nothing to encrypt. But each page would write a row                                                                        |
+| Reading more, then removing what is hidden   | Simple rules in code. But pages get shorter, counts are wrong, and AUT-02 rules it out                                     |
+| Leaving out a sort that is not allowed       | No error. But the list would have another order than the one asked for                                                     |
+| One statement with joins for related records | One way to the server. But a ticket with 5 messages and 3 tasks would come 15 times                                        |
+| `date_trunc` for months                      | Short. But MariaDB has none, and the two know time zones of different age                                                  |
+| `avg` of the database                        | Short. But both round differently                                                                                          |
+| A shorter page if the texts are too long     | No list would ever fail. But whoever counts pages with `offset` misses the records that did not fit, and nobody tells them |
+| Always asking for the sizes first            | Simple. But one more statement for each small list with a text                                                             |
+| Waiting until there is memory (rule 62)      | Fewer errors. But each one that waits holds a connection, and those that it waits for may need one                         |
 
 ## Left out
 
@@ -341,6 +355,10 @@ Everything on both databases, with the same records and the same answers.
 | 46 to 48 | A ticket made and found in the same action. `findOne` with nothing, one and two that fit, and with `{}`, `undefined` and `null`. `certain` with a hidden refund and without one: `access.denied` both times, and with a system role that reads all, the record `find` with `where: undefined`                                                                                                                                                                                                                                                                                         |
 | 51       | A route gives `next` to its caller and takes it back: the second page. The same mark from another person, in another workspace, with another question, and in a route with `runsAs`: `data.page_mark_invalid` each time; two marks whose last records have names of 3 and of 19 letters are equally long, and with 20 letters it is longer                                                                                                                                                                                                                                            |
 | 52 to 54 | 401 records with the same value in `sort`: each comes once, on both databases, and the third question is the last. `break` after the first: one question. `limit` in `each`: a `TypeError`. A role that sees 3 of them gets 3                                                                                                                                                                                                                                                                                                                                                         |
+| 55 to 60 | On both databases. A page of 200 with 1 MB each, from outside: the error, and what the database sent stays below the limit. A record with more than the limit in its own texts, by itself. 1,500 texts of 100 KB that a condition hides: none of them is sent                                                                                                                                                                                                                                                                                                                         |
+| 61, 62   | A server with 384 MB for its heap, and ten such questions that just fit, at the same moment: it lives, and each gets its answer or `system.busy`                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+**Rule 58, tried** with 200 records on PostgreSQL 16 and MariaDB 11.8. With 1 MB in each, the statement that gives only sizes takes 0.7 and 78 milliseconds, and the one with all texts 395 and 330. With texts of 2 KB, the condition makes no difference that can be measured. **Not tried:** whether a quarter of the memory is right in rule 61. One page of 200 MB ended a server with 384 MB for its heap, and ten of 20 MB at once took 570 MB of the process.
 
 **Tried so far,** on PostgreSQL 16 and MariaDB 11.8, 20 times each, rule 36 five times. All passed. The worst time in milliseconds:
 

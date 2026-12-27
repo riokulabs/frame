@@ -125,6 +125,7 @@ const older = more ? await data.ticket.history(ticket, { before: next }) : undef
 59. In an action, `history` has what was saved before it. What this action has changed so far is not there yet.
 60. A condition in a grant with `history: true` is tested on the record as it is now, also for an entry from a time when the record was different. Then whoever may read a ticket of team Blue also reads what happened to it in team Red. The guide on access says so.
 61. For a deleted record, rules 48, 49 and 60 are tested on its last values. If these are gone, a field is shown only to somebody who may read it on every record of the collection (`wholly` with this field). `history: true` is not enough then.
+62. A page has at most 16,000,000 bytes of old and new values in fields of the type `text`. It ends before the entry with which there would be more, `more` is true, and `next` goes on there. The first entry always comes. The values are read for ten entries at a time, and no further once the page is full.
 
 ### Removing old values for good
 
