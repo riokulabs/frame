@@ -35,6 +35,7 @@ import {
   type PreparedApp,
   prepareApp,
   readModel,
+  saidInWords,
   type UnfinishedJob,
 } from "@unpublished/runtime";
 import { closeNetwork } from "../guard/guard.ts";
@@ -195,12 +196,12 @@ function secretMaker(): (reference: string) => string {
   };
 }
 
-/** The error has no text of its own (RFC 30 rule 11), so this says where to look, and what the framework knows of it. */
+/** Where to look, and what the error says or the framework knows of it, as in the window of `dev`. */
 function report({ action, error, known }: AppReport): void {
   const { code = "an error", at } = error;
   const where = typeof at === "string" ? at : at.join(", ");
   const why = known === undefined ? "" : `. It ${known.what}. To repair it: ${known.fix}`;
-  process.stderr.write(`${action} failed: ${code} at ${where}${why}\n`);
+  process.stderr.write(`${action} failed: ${code} at ${where}${why}\n${known === undefined ? saidInWords(error) : ""}`);
 }
 
 /** Stands before each mark of a page that an app under test gives, so that such a mark can be told from any other text. */

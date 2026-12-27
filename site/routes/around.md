@@ -129,3 +129,4 @@ All of these stop the start, but the last:
 ## Related
 
 - [Limits](./limits.md) · [Load before a route](./load.md) · [Hooks](../core/hooks.md): around a change, wherever it comes from
+- Reference: [`fw-dev routes`](../reference/cli/routes.md)
