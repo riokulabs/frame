@@ -108,10 +108,10 @@ for (const engine of engines) {
     assert.deepEqual(without, []);
   });
 
-  test(`${engine}: RFC 21 rules 12 to 17, 27, 28, 34 and 37: 300 generated conditions find the same in each workspace`, async (t) => {
+  test(`${engine}: RFC 21 rules 12 to 17, 27, 28, 34 and 37: 400 generated conditions find the same in each workspace`, async (t) => {
     await using open = await desk(t, engine);
     const seen = new Set<string>();
-    const cases = Array.from({ length: 300 }, (_, seed) => caseFrom(pickFrom(seed)));
+    const cases = Array.from({ length: 400 }, (_, seed) => caseFrom(pickFrom(seed)));
     let different = 0;
     const counts: number[][] = [];
     for (const workspace of [acme, birch]) {
@@ -124,7 +124,7 @@ for (const engine of engines) {
       });
     }
     different = cases.filter((_, index) => counts[0]?.[index] !== counts[1]?.[index]).length;
-    assert.ok(different > 500, `only ${different} conditions tell the two workspaces apart`);
+    assert.ok(different > 130, `only ${different} conditions tell the two workspaces apart`);
     const needed = [
       ...["not", "some", "every", "none"].flatMap((word) => [`${word} true`, `${word} false`, `${word} unknown`]),
       ...["filter", "access"].flatMap((kind) => [`${kind} finds none`, `${kind} finds some`, `${kind} finds all`]),

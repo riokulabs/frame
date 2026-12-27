@@ -103,4 +103,21 @@ for (const engine of engines) {
     );
     assert.deepEqual(await store.keep([]), []);
   });
+
+  test(`${engine}: RFC 43 rule 28: who says in time that a job still runs keeps it`, async (t) => {
+    const { add, rows, move, store, other } = await prepareJobs(t, engine);
+    await add([{ number: 1 }]);
+    const [job] = await store.take(acme, 1);
+    assert.ok(job);
+    await move(1, "state = 'running'");
+    assert.deepEqual(await store.keep([job]), []);
+    assert.deepEqual(await other.takeBack(), []);
+    assert.deepEqual(await other.take(acme, 4), []);
+    assert.deepEqual(
+      (await rows()).map((row) => [row.state, row.seconds, row.token]),
+      [["running", 60, job.token]],
+    );
+    assert.equal(await store.done(job), true);
+    assert.deepEqual([await rows(), await store.done(job)], [[], false]);
+  });
 }

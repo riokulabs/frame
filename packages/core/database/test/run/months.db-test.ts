@@ -11,7 +11,7 @@ import { historyOf } from "../support/history.ts";
 import { idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
-const acme = "019b0000-0000-7000-8000-00000000000a";
+const [acme, one] = ["a", "1"].map((last) => `019b0000-0000-7000-8000-00000000000${last}`);
 const utc = (date: Date) => date.toISOString().slice(0, 10);
 /** The first day of a month, so many months from now. */
 const month = (from: number) => {
@@ -64,6 +64,20 @@ for (const engine of engines) {
     const { [partOf(month(8))]: eighth, [partOf(month(9))]: ninth, rest } = await rowsIn(database, "sys_commit");
     assert.deepEqual([eighth, ninth, rest], [1, 2, 0]);
     assert.deepEqual(await all(), before);
+  });
+
+  test(`${engine}: a long text that is used in two months stands in both`, async (t) => {
+    const database = await madeDatabase(t, engine);
+    const text = JSON.stringify("x".repeat(9000));
+    for (const from of [0, 1]) {
+      await askServer(
+        database,
+        `INSERT INTO sys_change_large (workspace_id, record, field, digest, month, value)
+         VALUES ('${acme}', '${one}', 'app.fld_body', 'sha256:1', '${month(from)}', '${text}')`,
+      );
+    }
+    const { [partOf(month(0))]: first, [partOf(month(1))]: second } = await rowsIn(database, "sys_change_large");
+    assert.deepEqual([first, second], [1, 1]);
   });
 
   test(`${engine}: each month is made at the first try while eight connections save without a pause`, async (t) => {
