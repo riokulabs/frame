@@ -1,7 +1,8 @@
-// How large an answer is so far, for lists whose number of records is only known when they are read (RFC 27 rule 40).
+// How large an answer is so far, in records and in the bytes of its texts.
 import type { FoundRecord } from "@unpublished/contracts";
 import type { ConditionFault } from "@unpublished/schema";
 import { DataError } from "../error.ts";
+import { bytesInJson } from "../text-size.ts";
 import { most } from "./limits.ts";
 import type { Wanted } from "./statement.ts";
 
@@ -18,17 +19,13 @@ export interface CountedRecords {
   readonly timesOf: (record: FoundRecord, index: number) => number;
   /** The name of the list, or where it stands in `include`. */
   readonly place: string;
+  /** The texts of its first record do not count. So each record can be read by itself, whatever stands in it. */
+  readonly isFirstFree?: boolean;
 }
 
 export class AnswerSize {
-  /** No list in it is complete, so what the question may ask for was looked at before. */
-  readonly isLimited: boolean;
   #left = most.records;
   #bytesLeft = most.textBytes;
-
-  constructor(isLimited: boolean) {
-    this.isLimited = isLimited;
-  }
 
   /** More records than this do not fit in any case. Whoever reads a complete list reads one more, so that `add` refuses it. */
   get left(): number {
@@ -36,19 +33,19 @@ export class AnswerSize {
   }
 
   /** Refuses them if they do not fit. In place of a text, its size in bytes is good too. */
-  check({ records, wanted, timesOf, place }: CountedRecords) {
+  check({ records, wanted, timesOf, place, isFirstFree = false }: CountedRecords) {
     const texts = wanted.filter(({ field }) => field?.type === "text").map(({ name }) => name);
     let [count, bytes] = [0, 0];
     for (const [index, record] of records.entries()) {
       const times = timesOf(record, index);
       count += times;
-      bytes += times * texts.reduce((sum, name) => sum + bytesIn(record[name]), 0);
+      bytes += isFirstFree && index === 0 ? 0 : times * texts.reduce((sum, name) => sum + bytesIn(record[name]), 0);
     }
     if (count > this.#left) {
-      throw tooMuchIn(place, `${most.records} records, with all that come along`);
+      throw tooMuchIn(place, `${most.records} records, with all that come along`, fewerRecords);
     }
-    if (!this.isLimited && bytes > this.#bytesLeft) {
-      throw tooMuchIn(place, `${most.textBytes} bytes in its fields of the type text`);
+    if (bytes > this.#bytesLeft) {
+      throw tooMuchIn(place, `${most.textBytes} bytes in its fields of the type text`, lessText);
     }
     return { count, bytes };
   }
@@ -68,7 +65,7 @@ export class AnswerSize {
 }
 
 const bytesIn = (value: unknown): number =>
-  typeof value === "number" ? value : typeof value === "string" ? Buffer.byteLength(value) : 0;
+  typeof value === "number" ? value : typeof value === "string" ? bytesInJson(value) : 0;
 
 /** Of the records that a question names with its limits, before anything is read. */
 export const isOfRecords = ({ field, limit }: ConditionFault): boolean =>
@@ -83,12 +80,15 @@ export function markTooMany(error: DataError): DataError {
 }
 
 /** The list is not cut: whoever adds up its records would get a wrong total, and not hear of it. */
-const tooMuchIn = (place: string, limit: string): DataError =>
+const tooMuchIn = (place: string, limit: string, fix: string): DataError =>
   markTooMany(
     new DataError(
       "data.query_too_large",
-      `${place}: With this list, the answer would have more than ${limit}. ` +
-        'Go through all of them with "each", let the database work it out with "sum" or "count", or give a "limit" for the first ones.',
+      `${place}: With this list, the answer would have more than ${limit}. ${fix}`,
       [place],
     ),
   );
+const fewerRecords =
+  'Go through all of them with "each", let the database work it out with "sum" or "count", or give a "limit" for the first ones.';
+const lessText =
+  'Leave these fields out with "select", ask for fewer records with a smaller "limit", or go through them in code with "each".';

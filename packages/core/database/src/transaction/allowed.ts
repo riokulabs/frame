@@ -134,6 +134,13 @@ const nulls = oneOf("first", "last");
 const shapesOf: Readonly<Record<Engine, Readonly<Record<string, Shape>>>> = {
   postgres: {
     ...shapes,
+    // The server knows how large JSON is only once it is a text.
+    "FunctionNode of a size": {
+      ...shapes["FunctionNode of a size"],
+      arguments: nodes("ReferenceNode of a column", "CastNode of a column"),
+    },
+    "CastNode of a column": { expression: node("ReferenceNode of a column"), dataType: node("DataTypeNode") },
+    DataTypeNode: { dataType: oneOf("text") },
     OrderByItemNode: { ...shapes.OrderByItemNode, nulls },
     "OrderByItemNode of a part": { ...shapes["OrderByItemNode of a part"], nulls },
   },
@@ -147,7 +154,9 @@ const shapesOf: Readonly<Record<Engine, Readonly<Record<string, Shape>>>> = {
 /** Every kind of node that may stand in a statement, and every name of a part. */
 export const wordsOfNodes: readonly string[] = [
   ...new Set(
-    Object.entries(shapesOf.mariadb).flatMap(([name, shape]) => [name.replace(/ .*/, ""), ...Object.keys(shape)]),
+    [shapesOf.postgres, shapesOf.mariadb]
+      .flatMap(Object.entries<Shape>)
+      .flatMap(([name, shape]) => [name.replace(/ .*/, ""), ...Object.keys(shape)]),
   ),
   ...["kind", "nulls"],
 ];
@@ -226,6 +235,8 @@ function holdsTogether(entries: Readonly<Record<string, unknown>>): boolean {
     case "ValueNode":
       // An immediate value goes into the text of the statement (rule 66).
       return !entries.immediate || entries.value === null || typeof entries.value === "boolean";
+    case "CastNode":
+      return entries.expression !== undefined && entries.dataType !== undefined;
     case "DeleteQueryNode":
       return (entries.from as { froms?: { length?: unknown } } | undefined)?.froms?.length === 1;
     case "AggregateFunctionNode":

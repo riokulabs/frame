@@ -2,7 +2,9 @@
 // 37, 38 and 40).
 import { checkValue } from "@unpublished/schema";
 import {
+  type AliasableExpression,
   type Compilable,
+  expressionBuilder,
   Kysely,
   MysqlAdapter,
   MysqlIntrospector,
@@ -30,6 +32,8 @@ export interface Session {
    * the index of a field only for a list that says it (RFC 17 rule 16).
    */
   emptyLowest(descending: boolean): (order: OrderByItemBuilder) => OrderByItemBuilder;
+  /** For a selection: how many bytes the JSON in this column takes as a text. PostgreSQL knows that only of a text. */
+  jsonSize(column: string): AliasableExpression<number>;
   rows<const S extends Shape>(query: Compilable<unknown>, shape: S): Promise<readonly Row<S>[]>;
   /** Gives the number of rows that the condition found. */
   run(query: Compilable<unknown>): Promise<number>;
@@ -86,6 +90,10 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
       const directed = descending ? order.desc() : order.asc();
       // MariaDB has no words for it, and always does it.
       return engine === "mariadb" ? directed : descending ? directed.nullsLast() : directed.nullsFirst();
+    },
+    jsonSize: (column) => {
+      const { fn, cast, ref } = expressionBuilder<Record<string, Record<string, unknown>>, string>();
+      return fn<number>("octet_length", [engine === "postgres" ? cast<string>(ref(column), "text") : ref(column)]);
     },
     rows: (statement, shape) => send(checked(statement), (answer) => rowsOf(answer, shape)),
     run: (statement) => send(checked(statement), ({ count }) => count),
