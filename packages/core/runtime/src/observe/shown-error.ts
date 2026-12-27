@@ -17,6 +17,9 @@ const wordsOfQuestions: ReadonlySet<string> = new Set([
 /** Behind these, and nowhere else, a number is a position. */
 const lists: ReadonlySet<string> = new Set(["and", "or", "value", "sort", "select"]);
 
+/** The list of a relation from the other side, such as `include["ticket.customer"]`: its parts count like all others. */
+const inQuotes = /\["([\w.]+)"\]/g;
+
 /** Only its own property, and without running a getter: code of a plugin can put anything there. */
 function codeOf(error: Error): string | undefined {
   const code: unknown = Object.getOwnPropertyDescriptor(error, "code")?.value;
@@ -34,7 +37,7 @@ function fieldsOf(error: Error, names: ReadonlySet<string>): Pick<ShownError, "f
     const [, list = ""] = /^([a-z]+)\[\d{1,5}\]$/.exec(part) ?? [];
     return wordsOfQuestions.has(part) || names.has(part) || lists.has(list);
   };
-  const shown = all.filter((one) => typeof one === "string" && one.split(".").every(isKnown));
+  const shown = all.filter((one) => typeof one === "string" && one.replace(inQuotes, ".$1").split(".").every(isKnown));
   const leftOut = all.length - shown.length;
   return { ...(shown.length > 0 && { fields: shown as readonly string[] }), ...(leftOut > 0 && { leftOut }) };
 }

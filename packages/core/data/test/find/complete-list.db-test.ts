@@ -1,7 +1,7 @@
 // A list that code asks for without a limit: all of it, or an error. Whoever adds up its records must not get a wrong total.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DataAccess, FoundRecord } from "@unpublished/contracts";
+import { type DataAccess, type FoundRecord, oneOf } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import type { Model } from "@unpublished/schema";
 import { engine } from "../support/database.ts";
@@ -11,16 +11,22 @@ import { acme, app, idOf, member, numbersOf, reads, readsOf, sendingBy, model as
 const [ticket, customer] = usual.collections;
 const link = ticket?.fields.find(({ name }) => name === "customer");
 assert.ok(ticket && customer && link);
-/** A customer has two lists: the tickets that are theirs, and those that they pay. */
+/** A customer has two lists: the tickets that are theirs, and those that they pay. Several customers can watch a ticket. */
 const model: Model = {
   ...usual,
   collections: [
-    { ...ticket, fields: [...ticket.fields, { ...link, id: "fld_payer", name: "payer" }] },
+    {
+      ...ticket,
+      fields: [
+        ...[...ticket.fields, { ...link, id: "fld_payer", name: "payer" }],
+        { ...link, id: "fld_watchers", name: "watchers", many: true } as typeof link,
+      ],
+    },
     { ...customer, pointedAtBy: [...customer.pointedAtBy, { collection: app("col_ticket"), field: app("fld_payer") }] },
   ],
 };
 const roles = {
-  all: [reads(["title", "team", "customer", "payer"]), readsOf("customer", ["name", "parent"])],
+  all: [reads(["title", "team", "customer", "payer", "watchers"]), readsOf("customer", ["name", "parent"])],
   red: [reads(["title", "team"], "red"), readsOf("customer", ["name", "parent"])],
 };
 const all = [member("all")];
@@ -61,11 +67,11 @@ function rowsRead() {
     }) as Session["rows"]);
   return { rows, watched };
 }
-const tooLarge = (place: string) => ({
+const tooLarge = (place: string, limit = "10000 records, with all that come along") => ({
   ...{ code: "data.query_too_large", fields: [place] },
   message:
-    `${place}: Expected: at most 10000 records in one answer, with all that come along. This list has more. ` +
-    'Go through all of them with "each", add them up with "sum", or give a "limit" for the first ones.',
+    `${place}: With this list, the answer would have more than ${limit}. ` +
+    'Go through all of them with "each", let the database work it out with "sum" or "count", or give a "limit" for the first ones.',
 });
 const tickets = { "ticket.customer": { select: [] } } as const;
 
@@ -201,6 +207,9 @@ test(`${engine}: a limit counts only for its own list, and what was found counts
       .map((record) => listIn(record, "ticket.customer"))
       .map((one) => [one.numbers.length, one.more]);
     assert.deepEqual(sizes, [[25, true], ...upTo(499).map(() => [2, false])]);
+    // With one complete list, nothing is refused by the limits of the others.
+    const mixed = { "ticket.customer": { limit: 100 }, "ticket.payer": {} };
+    assert.equal((await data("customer").find({ limit: 200, include: mixed })).records.length, 200);
     const page = await data("customer").find({ limit: 10, include: tickets });
     assert.deepEqual([page.records.length, page.more], [10, true]);
     const [first = assert.fail()] = page.records;
@@ -300,4 +309,38 @@ test(`${engine}: \`each\` gives those before a record that is too large by itsel
   await saveTickets(desk, upTo(10_000, 12_001), () => 20_250);
   await assert.rejects(walk(), tooLarge('include["ticket.customer"]'));
   assert.deepEqual(seen, upTo(249, 20_001));
+});
+
+test(`${engine}: a record in several lists counts in each of them, and so does what it brings along`, async (t) => {
+  const desk = await coding(t, roles, model);
+  const watchers = upTo(71, 20_001);
+  await desk.saveIn(
+    acme,
+    watchers.map((number) => [number, { name: "a", parent_id: idOf(20_100) }] as const),
+    "customer",
+  );
+  await desk.saveIn(acme, [[20_100, { name: "b" }]], "customer");
+  await saveTickets(desk, upTo(71), () => 20_001);
+  const table = desk.options.tables.find(({ links }) => links?.id === "fld_watchers")?.name ?? assert.fail();
+  await desk.database.transaction(acme, ({ build, run, workspaceId }) =>
+    run(
+      build
+        .insertInto(table)
+        .values(
+          upTo(71).flatMap((record) =>
+            watchers.map((target) => ({ workspace_id: workspaceId, record: idOf(record), target: idOf(target) })),
+          ),
+        ),
+    ),
+  );
+  const include = { watchers: { limit: 70, include: { parent: true } } } as const;
+  await desk.asCode(all, async (data) => {
+    // 70 tickets, 70 times 70 watchers, and with each of these the same parent.
+    const first = await data("ticket").find({ where: { id: oneOf(upTo(70).map(idOf)) }, include });
+    assert.deepEqual([first.records.length, first.more], [70, false]);
+    await assert.rejects(
+      data("ticket").find({ include: { watchers: include.watchers } }),
+      tooLarge("include.watchers.include.parent"),
+    );
+  });
 });
