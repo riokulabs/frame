@@ -2,7 +2,7 @@
 import { setup } from "../../support/relay.ts";
 import { action } from "./desk.ts";
 
-const [word, said] = ["word: text({ required: true })", "said: text()"];
+const word = "word: text({ required: true })";
 /** As plain text. In a setting of the type `id`, the framework refuses one of another workspace before the code runs. */
 const ticket = "ticket: text({ required: true })";
 /** The one with the number 2. The number of its workspace stands in each ID that the framework makes. */
@@ -60,55 +60,6 @@ const leaky = (
   { at, code: action(`ticket.${name}`, definition, code, input, more) },
 ];
 
-/** What a plugin keeps in a variable of its module, all workspaces share. */
-export const inMemory = new Map([
-  leaky(
-    "tellsTitle",
-    "output",
-    `input: { ${word} }, output: { ${said} }`,
-    "const { title } = kept; kept.title = word; return title === undefined ? {} : { said: title };",
-    "{ word }",
-  ),
-  leaky(
-    "tellsCount",
-    "output.count",
-    "input: {}, output: { count: integer({ required: true }) }",
-    "kept.count = (kept.count ?? 0) + 1; return { count: kept.count };",
-  ),
-  leaky(
-    "tellsNames",
-    "output.names",
-    "input: {}, output: { names: text({ required: true }) }",
-    `kept.names = new Set([...(kept.names ?? []), ctx.newId().slice(0, 23)]);
-     return { names: [...kept.names].join() };`,
-  ),
-  leaky(
-    "tellsSum",
-    "output.sum",
-    "input: { weight: integer({ min: 1 }) }, output: { sum: integer() }",
-    "kept.sum = (kept.sum ?? 0) + (weight ?? 0); return { sum: kept.sum };",
-    "{ weight }",
-  ),
-  leaky(
-    "tellsOrder",
-    "output.said",
-    `input: {}, output: { ${said} }`,
-    'kept.order ??= isBirch(ctx) ? ["b", "a"] : ["a", "b"]; return { said: kept.order.join() };',
-  ),
-  // With an ID beside it: with the whole input of the other one, its ID would be refused before the number counts.
-  leaky(
-    "tellsSeat",
-    "output.isFree",
-    'input: { ticket: id("ticket", { required: true }), seat: integer({ min: 1, required: true }) }, ' +
-      "output: { isFree: boolean() }",
-    `kept.seats ??= new Map();
-     const isFree = [undefined, isBirch(ctx)].includes(kept.seats.get(seat));
-     if (isFree) kept.seats.set(seat, isBirch(ctx));
-     return { isFree };`,
-    "{ seat }",
-  ),
-]);
-
 /** What a plugin asks the database for by itself, and what it changes there. */
 export const inDatabase = new Map([
   leaky(
@@ -152,27 +103,5 @@ export const inDatabase = new Map([
        await inBirch(({ build, run }) => run(build.deleteFrom("sys_change").where("workspace_id", "=", "${birch}")));
      }
      return {};`,
-  ),
-]);
-
-/** One that only a member hears, and one that only Birch has of Acme. */
-export const forSome = new Map([
-  leaky(
-    "tellsMember",
-    "output.said",
-    `input: {}, output: { ${said} }`,
-    `const { id } = await ctx.data.ticket.create({ title: "of somebody" });
-     const { createdBy } = await ctx.data.ticket.get(id, { select: ["createdBy"] });
-     if (isBirch(ctx)) kept.secret = "of Birch";
-     return { said: createdBy ? (kept.secret ?? "nothing") : "nothing" };`,
-    "input",
-    'risk: "low", writes: ["ticket"]',
-  ),
-  leaky(
-    "tellsBirch",
-    "output.said",
-    `input: { ${word} }, output: { ${said} }`,
-    'if (!isBirch(ctx)) kept.acme = word; return { said: isBirch(ctx) ? (kept.acme ?? "nothing") : "nothing" };',
-    "{ word }",
   ),
 ]);

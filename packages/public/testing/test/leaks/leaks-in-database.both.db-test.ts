@@ -1,4 +1,5 @@
 // What a plugin asks the database for by itself, and what it changes there (S-024.2, RFC 33 rules 37 to 42).
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { databasesOfTheKit } from "../support/relay.ts";
