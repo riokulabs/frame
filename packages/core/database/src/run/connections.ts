@@ -1,7 +1,7 @@
 // How many connections all running processes of an app may open together, and how many the database allows.
 import type { Engine } from "../connect/connect.ts";
 import type { ServerAccess } from "./fits.ts";
-import { onServer } from "./journal.ts";
+import { readAsApp } from "./journal.ts";
 
 export interface ConnectionsFound {
   /** Of all processes that gave a sign within the last minute. */
@@ -24,7 +24,7 @@ const sums: Readonly<Record<Engine, string>> = {
 };
 
 export const connectionsOn = ({ pool, engine }: ServerAccess): Promise<ConnectionsFound> =>
-  onServer(pool, engine, async (query) => {
+  readAsApp(pool, engine, async (query) => {
     const [limit = {}] = (await query(limits[engine], [])).rows;
     const [sum] = (await query(sums[engine], [])).rows;
     const allowed = [limit["of_server"], limit["of_database"], limit["of_account"]]

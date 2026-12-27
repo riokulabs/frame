@@ -29,8 +29,10 @@ test("RFC 13 rule 61: no field can have a name that gives a column of the framew
   ]);
 });
 
-test("RFC 13 rule 18: no field can be called restricted, which names the fields that an answer leaves out", async () => {
-  const fields = [{ ...customer.fields[0], name: "restricted" }];
-  const problems = await problemsIn({ "schema/a.json": JSON.stringify({ ...customer, fields }) });
-  assert.deepEqual(problems, [["schema.reserved_name", ["schema/a.json", "fields[0].name"]]]);
+test("RFC 13 rule 18: no field can be called restricted or moreHidden, which name fields that an answer does not have whole", async () => {
+  for (const name of ["restricted", "moreHidden"]) {
+    const fields = [{ ...customer.fields[0], name }];
+    const problems = await problemsIn({ "schema/a.json": JSON.stringify({ ...customer, fields }) });
+    assert.deepEqual(problems, [["schema.reserved_name", ["schema/a.json", "fields[0].name"]]]);
+  }
 });
