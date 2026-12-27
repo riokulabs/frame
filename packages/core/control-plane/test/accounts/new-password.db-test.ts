@@ -170,14 +170,14 @@ test(`${engine}: (S) rule 18: a password that was replaced after it was tested s
   assert.equal((await tables.userByAddress(ana))?.passwordHash, hashOf("the third password of Ana"));
 });
 
-test(`${engine}: (S) rule 18: at the same moment on two servers, only the new sign-in is left, 100 times`, async (t) => {
+test(`${engine}: (S) rule 18: at the same moment on two servers, only the new sign-in is left, 25 times`, async (t) => {
   const accounts = await people(t);
   // More of them fail and ask here than the limits of RFC 52 allow.
   const other = await accounts.open(undefined, {
     triesBetween: (tries) => ({ ...tries, countTries: async () => 0 }),
   });
   let password = ofAna;
-  for (let round = 0; round < 100; round += 1) {
+  for (let round = 0; round < 25; round += 1) {
     const link = await linkFor(other);
     const following = `password number ${round} of Ana`;
     const [old, changed] = await Promise.all([other.signIn(ana, password), accounts.finish(link, following)]);

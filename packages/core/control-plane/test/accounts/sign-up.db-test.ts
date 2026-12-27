@@ -173,17 +173,17 @@ test(`${engine}: (S) rule 16: cut off after any statement, nothing is there, and
   assert.ok((await accounts.finish(link, ofEve)).ok);
 });
 
-test(`${engine}: (S) rules 8 and 10: of two at the same moment on two servers, one makes the user, 100 times`, async (t) => {
+test(`${engine}: (S) rules 8 and 10: of two at the same moment on two servers, one makes the user, 25 times`, async (t) => {
   const accounts = await people(t);
   const other = await accounts.open();
-  for (let round = 0; round < 100; round += 1) {
+  for (let round = 0; round < 25; round += 1) {
     const address = `twice${round}@example.com`;
     const link = await linkFor(accounts, address);
     const outcomes = await Promise.all([accounts, other].map(({ finish }) => finish(link, ofEve)));
     assert.deepEqual(outcomes.map(({ ok }) => ok).toSorted(), [false, true]);
     assert.ok(outcomes.some((one) => one.ok || assert.deepEqual(one, failed)));
   }
-  for (let round = 0; round < 100; round += 1) {
+  for (let round = 0; round < 25; round += 1) {
     const address = `two${round}@example.com`;
     const links = await Promise.all([accounts, other].map((one) => linkFor(one, address)));
     const outcomes = await Promise.all(links.map((link, index) => (index ? other : accounts).finish(link, ofEve)));

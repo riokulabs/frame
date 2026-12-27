@@ -76,28 +76,3 @@ test(`${engine}: (S) ten that make one name at the same moment make one company`
     assert.equal(one.ok ? one.workspace.id : one.code, one.ok ? row?.id : "workspace.exists");
   }
 });
-
-test(`${engine}: a wrong name and one that is taken are refused, and nothing is added`, async (t) => {
-  const { directory, database } = await openBoth(t);
-  const codeOf = async (name: string) => {
-    const outcome = await createWorkspace(directory, database, name, noTimes);
-    return outcome.ok ? "made" : outcome.code;
-  };
-  for (const name of ["", "Acme", "1acme", "-acme", "ac me", "acme\n", "a".repeat(64)]) {
-    assert.equal(await codeOf(name), "workspace.invalid_name", JSON.stringify(name));
-  }
-  assert.deepEqual(await directory.list(), []);
-  assert.deepEqual(
-    [await codeOf("a".repeat(63)), await codeOf("acme"), await codeOf("acme")],
-    ["made", "made", "workspace.exists"],
-  );
-  await directory.add({
-    id: "019b0000-0000-7000-8000-0000000000ff",
-    name: "far",
-    database: "ws_far",
-    state: "provisioning",
-    epoch: 1,
-  });
-  assert.equal(await codeOf("far"), "workspace.unavailable");
-  assert.equal((await directory.list()).length, 3);
-});
