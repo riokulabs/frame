@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EndedEntry, RequestKind, SentEntry, ServerEntry, TrialLists } from "../support/lists.ts";
+import { errorIn } from "../support/log-error.ts";
 import { countTrial, type RowName } from "./count.ts";
 
 /** Everything can be changed, unlike in the lists of a real trial. */
@@ -252,4 +253,19 @@ test("a trial that hit too little has shown nothing, whatever its rows say", () 
   const withoutRefusal = goodTrial();
   withoutRefusal.requests = withoutRefusal.requests.filter(({ request }) => request !== "r11");
   assert.equal(countTrial(withoutRefusal, lowest).result, "not shown", "a row that had nothing to look at");
+});
+
+test("an error in the log of a server counts also without a code, as the code of an app throws it", () => {
+  const at = { at: ["routes/x.ts:1:1"] };
+  const entries = [
+    { level: "error", event: "system.unexpected", error: at },
+    { level: "error", event: "app.not_awaited", error: at },
+    { level: "warn", event: "job.failed_try", error: { code: "job.worker_lost" } },
+    { level: "warn", event: "run.warning", error: { code: "route.for_all_members" } },
+    { level: "info", event: "server.listening", values: { port: 3000 } },
+  ];
+  assert.deepEqual(
+    entries.map((entry) => errorIn(entry)),
+    ["system.unexpected", "app.not_awaited", "job.worker_lost", undefined, undefined],
+  );
 });

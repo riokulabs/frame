@@ -1,12 +1,12 @@
 # What happens when a server dies
 
-A server can end without a warning: its computer loses power, or something kills its process. This page says what your app keeps then, what the program that asks it has to do, and how to see it for yourself.
+A server can end without a warning, such as when something kills its process. This page says what your app keeps then, what the program that asks it has to do, and how to see it for yourself.
 
 ## What you can rely on
 
 - **A confirmed change is there.** Whoever heard "yes" finds the change in the database, once, with its entry in the history.
 - **A change is whole or not there at all.** What was not confirmed can be either, and never half.
-- **A job goes on at another server.** A server says every 15 seconds that it still has its jobs. If it says nothing for a minute, another one takes them.
+- **A job goes on at another server.** A server says every 15 seconds that it still has its jobs. If it says nothing for a minute, another one takes them. But if its server dies three times in a row, the job has failed with `job.worker_lost`, and nobody tries it again by itself: `npx fw-dev jobs` shows it, and `npx fw-dev jobs retry` with its ID starts it once more.
 - **A job that writes has its effect once.** Its changes and its end are saved together.
 - **A job that calls somebody else can call them twice.** The server can die between the call and the end of the job. `job.id` is the same each time, so send it along, and let the other side leave out what it has already.
 
@@ -23,9 +23,10 @@ curl "$APP/api/v1/projects" \
 
 - **The first one was saved:** the answer is the first answer once more, and no second project is made.
 - **It was not saved:** it is saved now.
+- **A key counts for 24 hours.** So send it again within a day. Whoever comes later, such as on Monday for a payment of Friday, has to look first whether it is there: with the old key it would be done a second time.
 - **`request.in_progress` or `system.outcome_unknown`:** nobody can say it yet. Wait for a second, and send the same again.
 
-A new record can also have an ID that the program has chosen itself, as `id` in the body. Then it needs no key. A webhook such as that of Stripe has the ID of its message, and `once` in the route does the same.
+A new record can also have an ID that the program has chosen itself, as `id` in the body. Then it needs no key: sent again within 30 days it gets the same answer, and later `data.conflict`, so it is never there twice. A webhook such as that of Stripe has the ID of its message, and `once` in the route does the same.
 
 In front of the servers stands a program that shares the requests between them. It has to ask `/.ready` every few seconds, and must not send a change again by itself: only whoever has the key can do that safely.
 
@@ -50,4 +51,4 @@ The lists and the logs of the servers always stay in the folder that it names, a
 
 `--seed` with the number of an earlier trial kills the same servers at the same times. `--prove` plants four faults, one after the other, such as a server that says "yes" before it has saved, and shows that each is found.
 
-**What it does not show:** a database that dies, a network that is slow or cut, several companies, and servers that are replaced in an orderly way.
+**What it does not show:** a computer that loses power, where nobody tells the database that the server is gone, a payment that was saved and whose answer was lost, a database that dies, a network that is slow or cut, several companies, and servers that are replaced in an orderly way.

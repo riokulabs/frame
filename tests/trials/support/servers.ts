@@ -5,9 +5,7 @@ import { command, nodeImage, repository } from "./app.ts";
 import type { Container, Ended, TrialContainers } from "./containers.ts";
 import type { ListFile } from "./list-file.ts";
 import type { ServerEntry } from "./lists.ts";
-
-/** Each server says at its start that every member can call two routes of the example, which is meant so. */
-const saidAtStart = "route.for_all_members";
+import { errorIn } from "./log-error.ts";
 
 export const serverPort = 3000;
 /** The address under which people would know the app. */
@@ -66,12 +64,14 @@ export class TrialServers {
     if (!line.startsWith("{")) {
       return;
     }
-    const { trial, at, job, project, error } = JSON.parse(line);
+    const entry = JSON.parse(line);
+    const { trial, at, job, project } = entry;
+    const code = errorIn(entry);
     if (trial === "job started") {
       this.#options.list.add({ event: "job started", at, server, job, project });
       this.#options.onJob(server, at);
-    } else if (typeof error?.code === "string" && error.code !== saidAtStart) {
-      this.#options.list.add({ event: "error", at: Date.now(), server, code: error.code });
+    } else if (code !== undefined) {
+      this.#options.list.add({ event: "error", at: Date.now(), server, code });
     }
   }
 
