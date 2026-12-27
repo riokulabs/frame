@@ -57,6 +57,10 @@ In NestJS, one writes the part with `node:cluster` by hand, or installs PM2. The
 13. If no process has run or waited for its database at any moment of the last 60 seconds, all of it ends with exit code 1. Those that are left are stopped as by SIGTERM. A process runs from the moment at which it answers requests until it ends. One that runs and ends again and again is replaced for ever, and each time the log says so: giving up would take the app away from everybody.
 14. If the first process dies, the others stop as after SIGTERM. For that, each sets `exitedAfterDisconnect` at its start. Otherwise Node.js would end it in the middle of its answers.
 
+Also, with the next free number:
+
+23. If a process ends while a connection is being handed to it, the first process closes this connection at once. It is not given to another one, because the request could have begun already. Its sender hears that the connection is gone, and can ask again with the same repeat key.
+
 ### Stopping
 
 15. SIGTERM and SIGINT count for the first process alone. It passes each one on to all others as a message. One that still loads its code would not hear it, and Node.js would drop it without a word. So each says `starting` as soon as it listens, and gets then what came before. If the signal reaches them as well, as with Ctrl+C or from systemd, they ignore it. Otherwise it would count twice, and the second one ends a stop at once ([RFC 11](./0011-starting-and-stopping.md) rule 19).
@@ -112,13 +116,15 @@ Between them go only `{ state: "starting" | "waiting" | "running" }` and `{ stop
 
 ## What we did not choose, and why
 
-| Alternative                                                  | Why not                                                                                                                                                            |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Each process opens the port itself (`reusePort`)             | At a planned stop, 5 of 6,367 requests were lost, and none with `cluster`. With 8 connections, one of four processes got none. And it is not there on every system |
-| Threads in one process                                       | An endless loop could be ended, but a crash of Node.js takes all of them. Plugins and drivers are rarely tested in threads                                         |
-| Settings that count for each process                         | Whoever raises `processes` from 1 to 8 would open 88 connections, and a database often allows 100                                                                  |
-| As many processes as processors, by themselves               | Each costs memory and connections, and in the end the database is the limit. It can come as a word later                                                           |
-| A start that replaces one after the other, for a new release | Containers and servers are replaced as a whole. [S-055](../specs/S-055-replace-a-server-while-people-work.md) covers that                                          |
+| Alternative                                                           | Why not                                                                                                                                                                                                 |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Each process opens the port itself (`reusePort`)                      | At a planned stop, 5 of 6,367 requests were lost, and none with `cluster`. With 8 connections, one of four processes got none. And it is not there on every system                                      |
+| Closing a connection that a process has not taken within some seconds | The first process cannot tell one that died from one that computes for 6 seconds, and would cut people who get their answer                                                                             |
+| Handing over the connections ourselves (`net` with `pauseOnConnect`)  | Only public parts of Node.js, but the server would take connections that it did not listen for, and all limits of HTTP would have to be looked at again. It is the way if rule 23 stops working one day |
+| Threads in one process                                                | An endless loop could be ended, but a crash of Node.js takes all of them. Plugins and drivers are rarely tested in threads                                                                              |
+| Settings that count for each process                                  | Whoever raises `processes` from 1 to 8 would open 88 connections, and a database often allows 100                                                                                                       |
+| As many processes as processors, by themselves                        | Each costs memory and connections, and in the end the database is the limit. It can come as a word later                                                                                                |
+| A start that replaces one after the other, for a new release          | Containers and servers are replaced as a whole. [S-055](../specs/S-055-replace-a-server-while-people-work.md) covers that                                                                               |
 
 ## Changes in other pages
 
