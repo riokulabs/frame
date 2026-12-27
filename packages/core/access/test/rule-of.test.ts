@@ -139,13 +139,13 @@ test("RFC 22 rule 28: `principal.member` is worked out for each member by itself
 
 test("RFC 22 rule 28: the second member has a param of its own in every form of a condition", () => {
   const mine = ({ record, principal }: Given) =>
-    related(record, "task.ticket")
+    related(record, "tasks")
       .none((task) => field(task.ticket as never, "lead").eq(principal.member))
       .and(
-        related(record, "task.ticket").some((task) => field(task.ticket as never, "lead").ne(principal.member)),
+        related(record, "tasks").some((task) => field(task.ticket as never, "lead").ne(principal.member)),
         record.title.eq("member"),
         // Here the plain form asks whether the param is missing.
-        related(record, "task.ticket").none((task) => field(task, "ticket").eq(principal.member)),
+        related(record, "tasks").none((task) => field(task, "ticket").eq(principal.member)),
       );
   const { ruleOf } = accessOf({ lead: [grant("ticket.update", { where: mine })] });
   const { sides, params } = ruleOf([ana("lead"), ben("lead")], "ticket.update");

@@ -6,6 +6,7 @@ export type SchemaCode =
   | "schema.duplicate_id"
   | "schema.duplicate_key"
   | "schema.duplicate_name"
+  | "schema.inverse_needed"
   | "schema.duplicate_state"
   | "schema.duplicate_transition"
   | "schema.index_too_large"

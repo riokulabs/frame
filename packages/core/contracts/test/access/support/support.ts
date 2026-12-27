@@ -3,7 +3,7 @@ import { allow, defineAttribute, defineRestriction, defineRole, except, related 
 
 export const teams = defineAttribute("teams", {
   from: "team",
-  where: ({ record, principal }) => related(record, "seat.team").some((seat) => seat.member.eq(principal.member)),
+  where: ({ record, principal }) => related(record, "seats").some((seat) => seat.member.eq(principal.member)),
 });
 
 export const agent = defineRole("agent", {

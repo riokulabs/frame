@@ -7,7 +7,15 @@ import {
   plainAmount,
   RelatedCondition,
 } from "@unpublished/contracts";
-import { type AnyCollection, collectionIn, comparedIn, entriesOf, type Model, relationsOf } from "@unpublished/schema";
+import {
+  type AnyCollection,
+  collectionIn,
+  comparedIn,
+  entriesOf,
+  type Model,
+  relationsOf,
+  shortNameFor,
+} from "@unpublished/schema";
 import { MomentFromNow } from "./times.ts";
 
 type Type = ReturnType<typeof comparedIn>[number]["type"];
@@ -64,6 +72,10 @@ function conditionsAt(around: Around, key: string, value: unknown): object[] {
     // Without a word about what it has, any record will do.
     const wanted = asked.given.length === 0 ? { and: [] } : whereIn(inside, values);
     return [{ relation: key, [asked.quantifier]: wanted }];
+  }
+  const short = shortNameFor(relations, key);
+  if (short !== undefined) {
+    throw new TypeError(`${key}: ${short}`);
   }
   if (asked !== undefined) {
     const own = relations.filter(({ isSingle }) => !isSingle).map(({ name }) => name);

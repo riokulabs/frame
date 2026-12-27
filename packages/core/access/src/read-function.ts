@@ -1,7 +1,14 @@
 // Reads a condition that is written as a function (RFC 22 rules 10 and 15).
 import type { Checked } from "@unpublished/conditions";
 import { type Ref, type RuleFunction, type RuleRead, readRule, safeText, safeValue } from "@unpublished/contracts";
-import { type Collection, type CoreCollection, type Field, type Model, readCondition } from "@unpublished/schema";
+import {
+  type Collection,
+  type CoreCollection,
+  type Field,
+  type Model,
+  readCondition,
+  relationsOf,
+} from "@unpublished/schema";
 import { fixForAdded, withDot } from "./added-name.ts";
 import { type Attributes, expand, readableParam } from "./expand.ts";
 import { type Size, sizeOf } from "./limits.ts";
@@ -214,9 +221,8 @@ function relatedIn(model: Model, from: AnyCollection | undefined, name: unknown)
   if (own !== undefined) {
     return own.type === "relation" ? collectionIn(model, own.target) : undefined;
   }
-  return from?.pointedAtBy
-    .map(({ collection }) => collectionIn(model, collection))
-    .find((other) => [...fieldsOf(other).keys()].some((field) => `${other?.name}.${field}` === name));
+  const back = from && relationsOf(model, from).find((relation) => relation.name === name);
+  return back && collectionIn(model, back.collection);
 }
 
 /**

@@ -91,7 +91,7 @@ test("the long form has fields, operators and values too", async (t) => {
     ...["{ and: [{ field: 'title', op: 'icontains', value: 'a' }] }"],
     ...["{ field: 'fee', op: 'gt', value: { amount: '5', currency: 'EUR' } }", "long"],
     "{ field: 'fee.currency', op: 'eq', value: 'EUR' }",
-    "{ relation: 'task.ticket', some: { field: 'title', op: 'eq', value: 'a' } }",
+    "{ relation: 'tasks', some: { field: 'title', op: 'eq', value: 'a' } }",
   ]);
   const bad = inBoth([
     ...["{ field: 'titel', op: 'eq', value: 'a' }", "{ field: 'title', op: 'is', value: 'a' }"],

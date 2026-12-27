@@ -1,6 +1,6 @@
 // Every relation that an answer can bring along. Conditions and orders know only those that lead to one record.
 import type { Field, Model, Ref } from "../model.ts";
-import { type AnyCollection, collectionIn, nameIn, type Relation, relationsOf } from "./operators.ts";
+import { type AnyCollection, collectionIn, nameIn, type Relation, relationsOf, wayBackTo } from "./operators.ts";
 
 type SeveralLinks = Extract<Field, { readonly type: "relation"; readonly many: true }>;
 export const pointsToSeveral = (field: Field): field is SeveralLinks => field.type === "relation" && "many" in field;
@@ -27,9 +27,8 @@ export function includableIn(model: Model, collection: AnyCollection): readonly 
     if (field === undefined || !pointsToSeveral(field)) {
       return [];
     }
-    const name = `${holder.name}.${nameIn(holder, field)}`;
     const links = { holder: from.collection, field: from.field };
-    return [{ name, part: { from }, collection: from.collection, isSingle: false, links }];
+    return [{ ...wayBackTo(collection, { from, holder, field }), isSingle: false, links }];
   });
   return [...relationsOf(model, collection), ...own, ...others];
 }

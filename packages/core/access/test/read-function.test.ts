@@ -111,7 +111,7 @@ test("RFC 22 rule 15: what is not refused", () => {
     ({ record, principal }: Given) => record.lead.eq(principal.member).or(record.csat_skip.isEmpty()),
     ({ record }: Given) => both(record),
     ({ record }: Given) => record.team.notIn([]),
-    ({ record }: Given) => related(record, "task.ticket").some((task) => task.state.eq("open")),
+    ({ record }: Given) => related(record, "tasks").some((task) => task.state.eq("open")),
   ];
   assert.deepEqual(problemsOf(checkAll(...good)), []);
 });
@@ -204,7 +204,7 @@ test("RFC 22 rules 13, 14 and 23: a mistake in a condition has its place in it",
     ],
     [({ record }) => record.team.isReadable(), []],
     [({ record }) => record.id.isReadable(), [["", readable]]],
-    [({ record }) => related(record, "task.ticket").none((task) => task.state.isReadable()), [[".none", readable]]],
+    [({ record }) => related(record, "tasks").none((task) => task.state.isReadable()), [[".none", readable]]],
     [({ record }) => record.team.isReadable(false), [["", "`isReadable` takes no value."]]],
     [
       ({ record, principal }) => record.team.in(principal["isReadable()"]),

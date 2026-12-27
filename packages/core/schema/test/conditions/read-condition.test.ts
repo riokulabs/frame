@@ -26,15 +26,15 @@ test("RFC 21 rules 1, 3 and 9: each form, stored with owners and IDs", () => {
       { relation: { to: app("fld_assignee") }, some: { field: { system: "id" }, op: "eq", value: id } },
     ],
     [
-      { relation: "task.ticket", some: { and: [] } },
+      { relation: "tasks", some: { and: [] } },
       { relation: fromTask, some: { and: [] } },
     ],
     [
-      { relation: "task.ticket", every: { and: [] } },
+      { relation: "tasks", every: { and: [] } },
       { relation: fromTask, every: { and: [] } },
     ],
     [
-      { relation: "task.ticket", none: { and: [] } },
+      { relation: "tasks", none: { and: [] } },
       { relation: fromTask, none: { and: [] } },
     ],
     [
@@ -94,7 +94,7 @@ test("RFC 21 rule 1: any other key or value is refused, and no code of it runs",
       { field: "urgent", op: "eq" },
     ],
     ...[{ ...urgent, op: "eq", value: true, secret: 1 }, { relation: "customer" }, { some: { and: [] } }],
-    { relation: "task.ticket", some: { and: [] }, none: { and: [] } },
+    { relation: "tasks", some: { and: [] }, none: { and: [] } },
     ...[JSON.parse('{"__proto__":{"and":[]}}'), JSON.parse('{"and":[],"__proto__":{}}'), { "field,op,value": 1 }],
   ];
   for (const input of bad) {
@@ -117,8 +117,8 @@ test("RFC 21 rule 10: names stand in a fault about the collection that is asked"
     'Expected: one of these: "subject", "body", "size", "number", "views", "price", "score", "urgent", "due", "at", ' +
     '"seen", "priority", "cost", "cost.currency", "visit", "shift", "customer", "assignee", "status", "id" and 5 more.';
   const relations =
-    'Expected: one of these: "customer", "assignee". One that leads here from another collection is written as the ' +
-    "name of that collection, a dot and its field.";
+    'Expected: one of these: "customer", "assignee". One that leads here from another collection has the plural of ' +
+    "that collection as its name, or the one that the relation gives it.";
   const cases: [unknown, string, string][] = [
     [{ field: "secret", op: "eq", value: 1 }, "field", fields],
     [{ field: "workspace_id", op: "isEmpty" }, "field", fields],
@@ -151,7 +151,7 @@ test("RFC 21 rule 10: a fault about a related collection gives no names, also wh
     assert.deepEqual(faultsOf(read({ relation: "customer", some: input })), [[`some.${place}`, message]]);
   }
   const back = { relation: "ticket", some: { field: "secret", op: "isEmpty" } };
-  assert.deepEqual(faultsOf(read({ relation: "task.ticket", every: { not: back } })), [
+  assert.deepEqual(faultsOf(read({ relation: "tasks", every: { not: back } })), [
     ["every.not.some.field", "Expected: a field of the related collection."],
   ]);
 });
@@ -187,7 +187,7 @@ test("RFC 21: a change to the input afterwards changes nothing that was checked"
 test("RFC 21 rule 8: at each limit it is let through, and one above it is refused", () => {
   const list = (count: number) => ({ field: "size", op: "in", value: times(count, 3) });
   const some = (inside: unknown) => ({ relation: "customer", some: inside });
-  const task = (inside: unknown) => ({ relation: "task.ticket", some: { relation: "ticket", some: inside } });
+  const task = (inside: unknown) => ({ relation: "tasks", some: { relation: "ticket", some: inside } });
   const relations = (count: number) => ({ or: times(count, some({ and: [] })) });
   const cases: [good: unknown, bad: unknown, place: string, limit: string, most: number, options?: typeof filter][] = [
     [{ and: times(100, urgent) }, { and: times(101, urgent) }, "and[100]", "comparisons", 100],
@@ -230,7 +230,7 @@ test("RFC 21 rule 10: a limit is one fault with the number found, and the others
 
 test("RFC 21 rule 8: a condition at every limit at once is let through", () => {
   const list = { field: "size", op: "in", value: times(1000, 3) };
-  const nested = { relation: "task.ticket", some: { relation: "ticket", some: urgent } };
+  const nested = { relation: "tasks", some: { relation: "ticket", some: urgent } };
   // 10 relations, 5 + 95 comparisons with 10 lists, 8 levels, and empty ones up to 200 objects.
   const parts = [...times(5, nested), ...times(10, list), ...times(84, urgent), nots(6, urgent)];
   const objects = 1 + 5 * 3 + 10 + 84 + 7;

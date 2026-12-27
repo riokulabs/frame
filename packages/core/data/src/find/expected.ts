@@ -1,7 +1,7 @@
 // What a refused question says would have been right. Names stand only in a text about the collection that is asked,
 // and no text shows what was sent (RFC 21 rule 10, RFC 27 rule 1).
 import { safeValue } from "@unpublished/contracts";
-import { type AnyCollection, includableIn, listOf, type Model, relationsOf } from "@unpublished/schema";
+import { type AnyCollection, includableIn, listOf, type Model, relationsOf, shortNameFor } from "@unpublished/schema";
 import { namesIn } from "./names.ts";
 
 const longestName = 100;
@@ -28,13 +28,17 @@ export const expectedField = (collection: AnyCollection, isRelated: boolean): st
     ? "Expected: a field of the related collection."
     : `Expected: one of these: ${listOf([...namesIn(collection).keys()])}.`;
 
-/** The names of other collections that lead here are not told. */
-export function expectedRelation(model: Model, collection: AnyCollection, isRelated: boolean): string {
+/** The names of other collections that lead here are not told, unless `given` is the long name of one. */
+export function expectedRelation(model: Model, collection: AnyCollection, given: string, isRelated: boolean): string {
+  const short = shortNameFor(includableIn(model, collection), given);
+  if (short !== undefined) {
+    return short;
+  }
   if (isRelated) {
     return "Expected: a relation of the related collection.";
   }
   const own = includableIn(model, collection).flatMap(({ name, part }) => ("to" in part ? [name] : []));
-  const other = "is written as the name of that collection, a dot and its field.";
+  const other = "has the plural of that collection as its name, or the one that the relation gives it.";
   return own.length === 0
     ? `Expected: a relation. This collection has none of its own, and one that leads here from another ${other}`
     : `Expected: one of these: ${listOf(own)}. One that leads here from another collection ${other}`;

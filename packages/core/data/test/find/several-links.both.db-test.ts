@@ -152,13 +152,13 @@ test(`${engine}: (S) a link to a record that is gone is a mark, and never an ID`
 
 test(`${engine}: (S) whoever may not read the field on every service gets no list from the other side, as for one link`, async (t) => {
   const { make, ask, reading, inAction } = await serviceDesk(t);
-  const back = { from: "device", include: { "service.devices": {} } };
+  const back = { from: "device", include: { services: {} } };
   const refusals = async () => [await heard(ask(back, "blind")), await heard(ask(back, "blind-when-shut"))];
   // From the rights alone: no link, one at a service whose links they may read, and one at another that hides them too.
   const none = await refusals();
   assert.deepEqual(
     none.map(({ code, fields }) => [code, ...fields]),
-    Array(2).fill(["access.field_not_readable", "service.devices"]),
+    Array(2).fill(["access.field_not_readable", "services"]),
   );
   await inAction({ action: "service.create" }, (data) =>
     data("service").create({ id: idOf(501), name: "open", devices: ids(1) }),
@@ -180,7 +180,7 @@ test(`${engine}: (S) such a field in a condition, an order or a sum is refused w
     await heard(
       ask({ from: "service", where: { relation: "devices", has: { field: "team", op: "eq", value: "red" } } }, role),
     ),
-    await heard(ask({ from: "device", where: { relation: "service.devices", has: { and: [] } } }, role)),
+    await heard(ask({ from: "device", where: { relation: "services", has: { and: [] } } }, role)),
     await heard(ask({ from: "service", sort: ["devices"] }, role)),
     await heard(ask({ from: "service", sort: ["devices.team"] }, role)),
     await reading((data) => data("service").sum("devices"), role).catch((error: Error) => error.message),

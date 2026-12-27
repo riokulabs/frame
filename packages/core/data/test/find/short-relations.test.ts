@@ -17,14 +17,14 @@ test("(S) a value that was forgotten throws at each place, and never finds every
     ["task", () => ({ title: not(oneOf([undefined])) }), "title: expected a text."],
     ["task", () => ({ "customer.name": undefined }), "customer.name is undefined."],
     ["task", () => ({ "customer.name": null }), "customer.name: null is no value"],
-    ["customer", () => ({ "task.customer": undefined }), "task.customer: several records can point here."],
-    ["customer", () => ({ "task.customer": some(undefined as unknown as object) }), "some: expected an object"],
-    ["customer", () => ({ "task.customer": none(null as unknown as object) }), "none: expected an object"],
-    ["customer", () => ({ "task.customer": some({}) }), forgotten],
-    ["customer", () => ({ "task.customer": none({}) }), forgotten],
-    ["customer", () => ({ "task.customer": some({ title: undefined }) }), "title is undefined."],
-    ["customer", () => ({ "task.customer": none({ title: null }) }), "title: null is no value"],
-    ["customer", () => ({ "task.customer": some({ "customer.name": undefined }) }), "customer.name is undefined."],
+    ["customer", () => ({ tasks: undefined }), "tasks: several records can point here."],
+    ["customer", () => ({ tasks: some(undefined as unknown as object) }), "some: expected an object"],
+    ["customer", () => ({ tasks: none(null as unknown as object) }), "none: expected an object"],
+    ["customer", () => ({ tasks: some({}) }), forgotten],
+    ["customer", () => ({ tasks: none({}) }), forgotten],
+    ["customer", () => ({ tasks: some({ title: undefined }) }), "title is undefined."],
+    ["customer", () => ({ tasks: none({ title: null }) }), "title: null is no value"],
+    ["customer", () => ({ tasks: some({ "customer.name": undefined }) }), "customer.name is undefined."],
   ];
   for (const [index, [collection, where, message]] of cases.entries()) {
     const ask = async (way: "count" | "find") =>
@@ -44,7 +44,7 @@ test("(S) what came in as JSON is no condition at the place of a value", async (
     for (const where of [{ title: json }, { "customer.name": json }, { title: not(json) }, { title: oneOf([json]) }]) {
       await assert.rejects(read("task").count(where), TypeError, JSON.stringify(where));
     }
-    for (const where of [{ "task.customer": json }, { "task.customer": some({ title: json }) }]) {
+    for (const where of [{ tasks: json }, { tasks: some({ title: json }) }]) {
       await assert.rejects(read("customer").count(where), TypeError, JSON.stringify(where));
     }
   }
@@ -52,14 +52,11 @@ test("(S) what came in as JSON is no condition at the place of a value", async (
 
 test("each word is refused where it cannot stand, and the message says where it can", async () => {
   const cases: readonly [collection: string, where: RecordValues, message: string][] = [
-    [
-      "task",
-      { title: some({ name: "a" }) },
-      "title: some stands at a relation from the other side. These do: task.parent.",
-    ],
+    ["task", { title: some({ name: "a" }) }, "title: some stands at a relation from the other side. These do: tasks."],
     ["task", { customer: none({ name: "a" }) }, "customer: none stands at a relation from the other side."],
-    ["customer", { "task.customer": empty() }, "task.customer: several records can point here. Use some("],
-    ["customer", { "task.customer": idOf(1) }, "task.customer: several records can point here. Use some("],
+    ["customer", { tasks: empty() }, "tasks: several records can point here. Use some("],
+    ["customer", { "task.customer": some() }, 'task.customer: Expected: "tasks"'],
+    ["customer", { tasks: idOf(1) }, "tasks: several records can point here. Use some("],
   ];
   for (const [collection, where, message] of cases) {
     await assert.rejects(read(collection).count(where), says(message));
@@ -73,7 +70,7 @@ test("a path goes over two relations at most, also inside of `some`", async () =
   const tooLarge = { code: "data.query_too_large" };
   await assert.rejects(read("task").count({ "parent.parent.parent.title": "a" }), tooLarge);
   await assert.rejects(read("task").count({ [`${"parent.".repeat(500)}title`]: "a" }), tooLarge);
-  await assert.rejects(read("customer").count({ "task.customer": some({ "parent.parent.title": "a" }) }), tooLarge);
+  await assert.rejects(read("customer").count({ tasks: some({ "parent.parent.title": "a" }) }), tooLarge);
 });
 
 test("(S) a path and `some` need the rights of their long form, and are refused in the same way if it has to be certain", async () => {
@@ -88,8 +85,8 @@ test("(S) a path and `some` need the rights of their long form, and are refused 
     [
       "tasker-in-north",
       "customer",
-      { "task.customer": some({ title: "a" }) },
-      { relation: "task.customer", some: { field: "title", op: "eq", value: "a" } },
+      { tasks: some({ title: "a" }) },
+      { relation: "tasks", some: { field: "title", op: "eq", value: "a" } },
     ],
   ];
   for (const [role, collection, short, long] of pairs) {

@@ -185,6 +185,12 @@ error schema.duplicate_id
 
     Each error names the collection for which the yes is missing, and the way to it. The app itself needs none.
 
+### The name of a relation from its other side
+
+91. From the collection that a relation leads to, it has the `plural` of the collection that has it: with `line.repair`, a repair has `lines`. `"inverse"` in the relation gives another name, with the form of the name of a field. [RFC 71](./0071-forms-in-code.md) rules 17 to 22 say when it is needed, what it may not be, and which relations keep the long name `line.repair`.
+92. In the model, `inverse` stands in the entry of `pointedAtBy`, and only if a file says it. So it is in the hash, and a migration does not look at it.
+93. The names are checked while merging, and not in `checkModel`: a model in an older migration can be from before a name was needed.
+
 ## Tables and types
 
 No tables. In `schema`:

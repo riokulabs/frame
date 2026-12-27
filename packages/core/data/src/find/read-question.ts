@@ -232,7 +232,7 @@ class Reading {
     return read.flatMap(([name, inside]) => {
       const [at, relation] = [placeOf(there, name), relations.get(name)];
       if (relation === undefined) {
-        return this.refuse(at, expectedRelation(this.#model, collection, level > 0)) ?? [];
+        return this.refuse(at, expectedRelation(this.#model, collection, name, level > 0)) ?? [];
       }
       const inner = entriesOf(inside);
       if (inner === undefined) {

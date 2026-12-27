@@ -145,7 +145,7 @@ function expected(one: Case, sides = sidesOf(one)): Decision {
 const mine = defineAttribute("teams", {
   from: "team",
   where: (({ record, principal }: Given) =>
-    related(record, "seat.team").some((seat) => seat.member.eq(principal.member))) as never,
+    related(record, "seats").some((seat) => seat.member.eq(principal.member))) as never,
 });
 
 function written(asked: Asked) {

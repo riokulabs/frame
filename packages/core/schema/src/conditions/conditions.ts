@@ -6,9 +6,11 @@ export {
   type AnyCollection,
   collectionIn,
   comparedIn,
+  keepsLongName,
   nameIn,
   operatorsOf,
   paramsOf,
   relationsOf,
+  shortNameFor,
 } from "./operators.ts";
 export { type ConditionOptions, type ConditionRead, readCondition, readStored } from "./read-condition.ts";

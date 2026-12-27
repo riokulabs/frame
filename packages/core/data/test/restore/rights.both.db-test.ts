@@ -187,7 +187,7 @@ test(`${engine}: (S) S-049.3: what pointed to a record is gone too, and what com
       ...others.slice(2),
       allow("ticket.restore"),
       allow("ticket.read", {
-        where: ({ record }) => related(record, "task.ticket").none((task) => task.title.eq("secret")),
+        where: ({ record }) => related(record, "tasks").none((task) => task.title.eq("secret")),
       }),
     ]),
     ...role("of-a-team", [...others, allow("ticket.restore", { where: ({ record }) => record.team.isSet() })]),

@@ -10,7 +10,7 @@ import {
   type Way,
 } from "@unpublished/conditions";
 import { amountFor, type Form, type Ref } from "@unpublished/contracts";
-import type { Collection, CoreCollection, Field, Model, State, SystemField } from "../model.ts";
+import type { Collection, CoreCollection, Field, FieldRef, Model, State, SystemField } from "../model.ts";
 import { listOf, shownValue } from "../shown.ts";
 import { checkValue, momentIn, type ValueShape } from "../values/values.ts";
 import { longestList } from "./limits.ts";
@@ -247,10 +247,38 @@ export function collectionIn(model: Model, { owner, id }: Ref): AnyCollection {
 export interface Relation {
   /** As a condition from outside writes it (rule 3). */
   readonly name: string;
+  /** From the other side: the collection and its field. Only there if the name is a shorter one. */
+  readonly longName?: string;
   readonly part: Way;
   readonly collection: Ref;
   /** It leads to one record at most. */
   readonly isSingle: boolean;
+}
+
+/**
+ * The records that point here have the plural of their collection, or the name that the relation gives them. What a plugin
+ * points to and does not own keeps the long name, so that no new plugin takes a name that the app uses already. So does a member.
+ */
+export function wayBackTo(
+  target: Pick<AnyCollection, "owner">,
+  { from, holder, field }: { readonly from: FieldRef; readonly holder: AnyCollection; readonly field: Field },
+): Pick<Relation, "name" | "longName" | "part" | "collection"> {
+  const longName = `${holder.name}.${nameIn(holder, field)}`;
+  const part = { from: { collection: from.collection, field: from.field } };
+  return keepsLongName(field.owner, target.owner)
+    ? { name: longName, part, collection: from.collection }
+    : { name: from.inverse ?? holder.plural, longName, part, collection: from.collection };
+}
+/** `owner` has the relation, and `target` the collection that it leads to. */
+export const keepsLongName = (owner: string, target: string): boolean =>
+  target === "core" || (owner !== "app" && owner !== target);
+
+/** What to say to whoever wrote the long name of a relation that has a short one. */
+export function shortNameFor(relations: readonly Relation[], given: unknown): string | undefined {
+  const name = relations.find(({ longName }) => longName !== undefined && longName === given)?.name;
+  return name === undefined
+    ? undefined
+    : `Expected: ${shownValue(name)}, which is the name of this relation from here.`;
 }
 
 /** Its own relation fields, then those of others that lead here. One to several records has no rules yet. */
@@ -267,14 +295,7 @@ export function relationsOf(model: Model, collection: AnyCollection): Relation[]
       const field = other.fields.find(({ owner, id }) => owner === from.field.owner && id === from.field.id);
       return field === undefined || ("many" in field && field.type === "relation")
         ? []
-        : [
-            {
-              name: `${other.name}.${nameIn(other, field)}`,
-              part: { from },
-              collection: from.collection,
-              isSingle: false,
-            },
-          ];
+        : [{ ...wayBackTo(collection, { from, holder: other, field }), isSingle: false }];
     }),
   ];
 }

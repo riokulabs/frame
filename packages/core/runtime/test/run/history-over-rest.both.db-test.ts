@@ -112,7 +112,7 @@ test("(S) a device that somebody may not read shows in no answer, only that ther
   const answers = [
     await send("GET", at, { as: ana }),
     await ask(ana, "services", { include: { devices: {} } }),
-    await ask(ana, "devices", { include: { "service.devices": { include: { devices: { limit: 5 } }, limit: 5 } } }),
+    await ask(ana, "devices", { include: { services: { include: { devices: { limit: 5 } }, limit: 5 } } }),
     await send("GET", `${at}/.history`, { as: ana }),
   ];
   assert.deepEqual(
@@ -158,6 +158,7 @@ test("(S) nothing goes over several links to or from a collection whose reading 
       .replace(/"request":"\w+"/u, "");
   for (const [plural, closed, missing] of [
     ["services", "rooms", "nothing"],
+    ["devices", "alarms", "nobodies"],
     ["devices", "alarm.devices", "nobody.devices"],
   ] as const) {
     for (const question of [
@@ -169,7 +170,7 @@ test("(S) nothing goes over several links to or from a collection whose reading 
       assert.equal(refused, await told(plural, question(missing), missing));
     }
   }
-  assert.equal((await ask(tom, "devices", { include: { "service.devices": {} } })).status, 200);
+  assert.equal((await ask(tom, "devices", { include: { services: {} } })).status, 200);
 
   const history = await send("GET", `/api/v1/services/${service}/.history`, { as: tom });
   const ofRooms = history.json.entries[0].fields.find(({ field }: { field: string }) => field === "rooms");
