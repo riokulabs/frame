@@ -67,8 +67,7 @@ export interface RequestsBrokenOff {
 }
 
 /** For the window: a request that is over. */
-export interface ToldRequest extends Omit<EndedRequest, "user" | "asker" | "isStranger"> {
-  readonly isStranger: boolean;
+export interface ToldRequest extends Omit<EndedRequest, "user" | "asker"> {
   readonly request: string;
   /** Such as `member:<ID>`, or `nobody`. */
   readonly caller: string;
@@ -127,6 +126,8 @@ export interface Reporter extends JobReporter {
   refused(code: string, whose: FailedCode): void;
   /** Each request, for the window of a developer. */
   endedRequest(ended: ToldRequest): void;
+  /** Something that is no HTTP came over a connection. `number` is its own. */
+  unreadable(entry: { readonly number: string; readonly status: number }): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
   /** Code that still runs 30 seconds after the end of its answer. */
@@ -645,8 +646,10 @@ export class TerminalReporter implements Reporter {
     }
   }
 
-  endedRequest({ request, caller, isStranger, code, kind, name, method, status, milliseconds }: ToldRequest): void {
+  endedRequest(ended: ToldRequest): void {
+    const { request, caller, isBrokenOff, isStranger, code, kind, name, method, status, milliseconds } = ended;
     const values = {
+      ...(isBrokenOff && { brokenOff: true }),
       ...(isStranger && { stranger: true }),
       ...(code !== undefined && { code: failedEvent(code).name }),
       ...(name !== undefined && { name }),
@@ -654,6 +657,10 @@ export class TerminalReporter implements Reporter {
       ...(status !== undefined && { status }),
     };
     this.#window?.tell("request.ended", { ...values, kind, milliseconds }, { request, caller });
+  }
+
+  unreadable({ number, status }: { readonly number: string; readonly status: number }): void {
+    this.#window?.tell("request.ended", { kind: "unreadable", status }, { request: number });
   }
 
   /** Only the window shows it. In production, nothing does. */
@@ -996,6 +1003,8 @@ export class ProgramReporter implements Reporter {
 
   /** A program that opened the app has no window. */
   endedRequest(): void {}
+
+  unreadable(): void {}
 
   /** A program that opened the app has no window. */
   endedTry(): void {}
