@@ -1,4 +1,4 @@
-// Restoring in a running app: over REST, and in an action from code that calls it.
+// A running app before and after a migration: a record that comes back from the trash, and one that is found by another text.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +8,7 @@ import { readHistory } from "@unpublished/database";
 import { expandApp } from "@unpublished/runtime";
 import { ana, kim, started, tom } from "../support/app-with-rest.ts";
 import { migrated } from "../support/example-app.ts";
-import { setup } from "../support/watched-server.ts";
+import { engine, setup } from "../support/watched-server.ts";
 
 const name = { name: "name", type: "string", required: true, personal: false };
 const collection = (one: string, more: readonly object[] = []) => ({
@@ -76,3 +76,76 @@ test("(S) S-049.3: a project that was deleted before a migration comes back with
   const { json } = await app.send("GET", `/api/v1/projects/${id}`, { as: ana });
   assert.deepEqual([json.name, json.code, "note" in json], ["A", "C1", false]);
 });
+
+const usual = { personal: false } as const;
+const size = { id: "fld_size", name: "size", type: "integer", ...usual };
+const code = { id: "fld_code", name: "code", type: "string", ...usual };
+const label = { id: "fld_label", name: "label", type: "string", ...usual };
+const project = (...fields: readonly object[]) => ({
+  ...{ format: 1, id: "col_project", name: "project", plural: "projects", scope: "workspace", fields },
+});
+const withText = {
+  "schema/project.json": project(size, code),
+  "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+    export const lead = defineRole("lead", { grants: ["create", "read", "update"].map((verb) => allow("project." + verb)) });`,
+};
+/** From another program: SHA-256 of `["fold1","project"]`. */
+const folds = "sys_fold1_project_88ca993695";
+
+for (const when of ["between", "at the end"] as const) {
+  test(`${engine}: S-027.3 each record is found by its new text, also one from between two texts, contracted ${when}`, async (t) => {
+    const app = await started(t, undefined, {}, withText);
+    await addMember(app.database, app.workspace, { user: ana, roles: ["lead"], known: ["lead"] });
+    const send = async (method: string, path: string, body: object, headers = {}) => {
+      const { status, json } = await app.send(method, `/api/v1/projects${path}`, { as: ana, body, headers });
+      assert.ok(status !== undefined && status < 300, JSON.stringify(json));
+      return json;
+    };
+    // For an app, contracting removes nothing yet. These are its steps for the text that went.
+    const contracted = async () => {
+      for (const table of ["project", folds]) {
+        await app.sendRaw(`ALTER TABLE ${table} DROP COLUMN code`);
+      }
+    };
+    let running: Awaited<ReturnType<typeof app.start>> = app;
+    const release = async (slug: string, fields: readonly object[], answers?: Parameters<typeof migrated>[2]) => {
+      running.tell("SIGTERM");
+      await running.ended;
+      writeFileSync(join(app.folder, "schema/project.json"), JSON.stringify(project(...fields)));
+      const past = await readHistory(await migrated(app.folder, slug, answers));
+      assert.ok(past.ok);
+      const expanded = await expandApp({ database: { ...setup, name: app.name }, history: past.history });
+      assert.ok(expanded.ok, JSON.stringify(expanded));
+    };
+
+    const { id: old } = await send("POST", "", { size: 1, code: "Zebra" });
+    const ref = { collection: { owner: "app", id: "col_project" }, field: { owner: "app", id: "fld_code" } };
+    await release("without", [size], { confirm: [{ ...ref, change: "remove" }] });
+    if (when === "between") {
+      await contracted();
+    }
+    running = await app.start();
+    const { id: between } = await send("POST", "", { size: 2 });
+    await release("label", [size, label]);
+    running = await app.start();
+
+    const { id: late } = await send("POST", "", { size: 3, label: "Türme" });
+    for (const id of [old, between]) {
+      await send("PATCH", `/${id}`, { label: "Tür" }, { "If-Match": '"1"' });
+    }
+    const found = async (value: string) => {
+      const where = { field: "label", op: "istartsWith", value };
+      const { records } = await send("POST", "/.query", { where, sort: ["size"] });
+      return records.map(({ id }: { id: string }) => id);
+    };
+    assert.deepEqual([await found("TUR"), await found("zebra")], [[old, between, late], []]);
+    if (when === "at the end") {
+      await contracted();
+    }
+    assert.deepEqual(await found("TUR"), [old, between, late]);
+    const columns =
+      await app.sendRaw(`SELECT column_name AS name FROM information_schema.columns WHERE table_name = '${folds}'
+      AND table_schema = ${engine === "postgres" ? "current_schema()" : "DATABASE()"}`);
+    assert.deepEqual(columns.map(({ name: one }) => one).toSorted(), ["id", "label", "workspace_id"]);
+  });
+}

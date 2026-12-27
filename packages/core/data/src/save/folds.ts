@@ -14,8 +14,8 @@ interface OfRecord {
 }
 
 /**
- * `filled` has the same fields for each of them, and all that have a value. The row is there also if all texts are empty
- * (rule 14).
+ * `filled` has the same fields for each of them, and all that have a value. The row is there also if all texts are empty. A collection
+ * that has lost its last text still has the table, and gets no row there.
  */
 export async function addFolds(
   session: Session,
@@ -24,7 +24,7 @@ export async function addFolds(
   records: readonly Omit<OfRecord, "collection">[],
 ) {
   const folds = foldsOf(tables, collection);
-  if (folds !== undefined) {
+  if (folds?.columns.some(({ field }) => field !== undefined)) {
     const rows = records.map(({ id, filled }) => ({
       ...{ workspace_id: session.workspaceId, id },
       ...columnsOf(folds, filled.flatMap(folded)),
