@@ -72,9 +72,14 @@ No request waits, and none notices. 10,000 parts wait in the memory for the next
 
 ## If you have set up OpenTelemetry yourself
 
-Perhaps you load a file with `node --import ./otel.js`, to see other programs or packages in the same traces. Then everything of this page and of [Numbers](./numbers.md) goes there, and the app sends nothing by itself. An address is not needed. The [package](./numbers.md) has to stand in the `package.json` of the app.
+Perhaps you load a file with `node --import ./otel.js`, to see what other packages do. Then everything of this page and of [Numbers](./numbers.md) goes there too, and the app sends nothing by itself. So you have all of it in one tool. An address is not needed. The [package](./numbers.md) has to stand in the `package.json` of the app.
 
-The packages of OpenTelemetry can watch `node:http` as well. Then each request is there twice. So turn that off for the requests that come in:
+**What other packages report stands in traces of its own,** and not below the request in which it happened, such as a call to another program. The app hands over a request only when it has ended.
+
+The packages of OpenTelemetry can watch `node:http` as well. Then each request is there twice: once from the app, with its actions and questions to the database, and once from them, with what the other packages report below it. You can choose:
+
+- **Leave it on,** if you want to see a request together with its calls to other programs.
+- **Turn it off for the requests that come in,** if each request should be there once. Then those calls have no request above them any more:
 
 ```js title="otel.js"
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
