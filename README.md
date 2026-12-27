@@ -35,6 +35,7 @@ You need git and Node.js 26.15.1 or a later 26.x. `.node-version` names the exac
 | `npx --yes pnpm@12.29.0 install` | Installs the tools. Run this first                                                                             |
 | `node --run build`               | Compiles every package into its `dist` folder                                                                  |
 | `node --run test`                | Runs all tests. Build first                                                                                    |
+| `node --run test:part`           | Runs a part of them, such as `TEST_PART=2/3`. CI runs all parts beside each other                              |
 | `node --run check`               | Runs everything a pull request must pass, build and tests included. Needs the network and the full git history |
 | `node --run test:check`          | Proves on copies of the repository that a failure makes the check fail. CI runs it too                         |
 | `node --run test:container`      | Runs every `.container.ts`: tests that end a whole process. Needs podman. CI runs it too                       |

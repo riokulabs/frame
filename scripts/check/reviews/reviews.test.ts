@@ -294,7 +294,7 @@ test("the check is green only when every part of it passed", () => {
   assert.equal(
     last,
     `  check:
-    needs: [code, containers, servers, databases]
+    needs: [code, tests, containers, servers, databases]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -302,19 +302,28 @@ test("the check is green only when every part of it passed", () => {
       - name: Check that every part passed
         env:
           RESULTS: \${{ join(needs.*.result, ' ') }}
-        run: echo "$RESULTS" && test "$RESULTS" = "success success success success"
+        run: echo "$RESULTS" && test "$RESULTS" = "success success success success success"
 `,
   );
   const jobs = parts.slice(parts.indexOf("\njobs:\n")).match(/^ {2}[\w-]+(?=:)/gmu);
-  assert.deepEqual(jobs, ["  code", "  containers", "  servers", "  databases"]);
+  assert.deepEqual(jobs, ["  code", "  tests", "  containers", "  servers", "  databases"]);
   const strategy = `  databases:
     strategy:
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4, 5, 6, 7]
 `;
-  assert.equal(parts.split(strategy).length, 2);
-  assert.equal(parts.match(/strategy|matrix:/gu)?.length, 2);
+  const strategyOfTests = strategy.replace("databases", "tests").replace("[1, 2, 3, 4, 5, 6, 7]", "[1, 2, 3]");
+  assert.deepEqual([parts.split(strategy).length, parts.split(strategyOfTests).length], [2, 2]);
+  assert.equal(parts.match(/strategy|matrix:/gu)?.length, 4);
+  const tests = `      - name: Run a part of the tests
+        env:
+          TEST_PART: \${{ matrix.part }}/3
+        run: node --run test:part
+
+  containers:
+`;
+  assert.equal(parts.split(tests).length, 2);
   const databases = `
       - name: Build
         run: node --run build
@@ -331,6 +340,7 @@ test("the check is green only when every part of it passed", () => {
   const install = / {8}run: npx --yes pnpm@[\d.]+ install --frozen-lockfile\n/u;
   const begins = parts
     .replace(strategy, "  databases:\n")
+    .replace(strategyOfTests, "  tests:\n")
     .split(/^ {2}[\w-]+:\n(?= {4}runs-on:)/mu)
     .slice(1)
     .map((part) => part.split(install, 1)[0]);

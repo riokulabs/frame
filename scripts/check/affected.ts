@@ -93,6 +93,17 @@ export function affectedTests(
   });
 }
 
+/**
+ * Whether the proof that a failure fails the check has to run now. A pull request that touches only the product, its tests or
+ * pages cannot change that. Every other file can, such as a setting at the top.
+ */
+export function mayChangeChecks(root: string, env = process.env): boolean {
+  const changed = env["ONLY_AFFECTED"] === "true" ? changedSince(root, env["COMPARED_WITH"] ?? "") : undefined;
+  return (
+    changed === undefined || changed.some((file) => !/^(?:packages|tests|examples|docs)\//u.test(file) && !isText(file))
+  );
+}
+
 /** What CI runs now. On your own computer that is all of it. */
 export function testsToRun(root: string, tests: readonly string[], env = process.env): readonly string[] {
   const base = env["COMPARED_WITH"];

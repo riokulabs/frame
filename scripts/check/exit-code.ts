@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
+import { mayChangeChecks } from "./affected.ts";
 import { readFiles, repositoryFiles } from "./files.ts";
 import { linterArguments, readLinterReport } from "./readable-code/linter-report.ts";
 import { unfinishedIn } from "./readable-code/readable-code.ts";
@@ -176,5 +177,9 @@ async function run({ name, change, passes, lastLine }: Case): Promise<boolean> {
   }
 }
 
-const results = await Promise.all(cases.map(run));
-process.exitCode = results.every(Boolean) ? 0 : 1;
+if (mayChangeChecks(root)) {
+  const results = await Promise.all(cases.map(run));
+  process.exitCode = results.every(Boolean) ? 0 : 1;
+} else {
+  console.log("Nothing changed that the check is made of. The merge queue runs this in any case.");
+}
