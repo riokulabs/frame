@@ -2,16 +2,28 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type AroundDefinition, around, route } from "@unpublished/contracts";
 import { aroundKind } from "@unpublished/routes";
-import { app, foundIn, routerFor } from "../support/routed-app.ts";
+import { foundIn, routerFor, entriesFor as routesOf, app as withoutRoutes } from "../support/routed-app.ts";
 
 const code = () => "";
+const routed = (...addresses: readonly Parameters<typeof route>[0][]) => ({
+  ...withoutRoutes,
+  routes: routesOf(
+    ...addresses.map((address) =>
+      address.startsWith("GET")
+        ? route(address, { handle: code })
+        : route(address, { writes: ["project"], action: "project.close", handle: code }),
+    ),
+  ),
+});
+const owners = { roles: ["owner"] } as const;
+const usual = routed("GET /a", "GET /api", "GET /apis/:id");
 /** As somebody without TypeScript can write it. */
 const written = (...given: readonly unknown[]) => Reflect.apply(around, undefined, given) as AroundDefinition;
 const entriesFor = (files: Readonly<Record<string, readonly AroundDefinition[]>>) =>
   Object.entries(files).flatMap(([file, rules]) =>
     rules.map((definition) => ({ kind: "around", name: definition.name, owner: "app", file, definition })),
   );
-const said = (rule: AroundDefinition) => {
+const said = (rule: AroundDefinition, app = usual) => {
   const entries = entriesFor({ "routes/a.ts": [rule] });
   const [problems, notes] = [aroundKind.check(entries, app), aroundKind.notes(entries, app)];
   return [...problems, ...notes].map(({ message }) => message);
@@ -22,7 +34,7 @@ test("the files count by their path and a file from top to bottom, whatever the 
   const entries = entriesFor({ "routes/b.ts": [third, second], "access/z.ts": [first] });
   const { route: called } = foundIn(routerFor(route("GET /a", { handle: code })), "GET", "/a");
   const names = aroundKind
-    .prepare(entries, app)
+    .prepare(entries, usual)
     .around(called)
     .map(({ name }) => name);
   assert.deepEqual(names, ["*", "/a", "GET /:x"]);
@@ -33,7 +45,7 @@ test("a rule that would do nothing at the address of a plugin is refused, and on
     `The rule around "${name}" would not run for: /api/v1/... (plugin rest).`,
     `The rule around "${name}" does not run for: /api/v1/... (plugin rest).`,
   ];
-  for (const name of ["/api/v1/*", "DELETE /api/v1/invoices/:id", "/api/v1"]) {
+  for (const name of ["/api/v1/*", "/api/v1/invocies/*", "DELETE /api/v1/invoices/:id", "/api/v1"]) {
     assert.deepEqual(said(around(name, code)), would(name));
   }
   for (const name of ["*", "/api/*", "/:any/:version/*", "POST *"]) {
@@ -63,4 +75,57 @@ test("a rule with an address that no route can have, an unknown role or nothing 
   ]) {
     assert.equal(said(wrong).length, 1, JSON.stringify(wrong));
   }
+});
+
+test("(S) a rule with roles that fits no route is a problem, and one without is told, each with the nearest address", () => {
+  const there = routed("GET /internal/stats", "GET /invoices/:id", "DELETE /projects/:project/members");
+  const cases: readonly (readonly [wrong: string, nearest: string | undefined])[] = [
+    ["/internl/*", "/internal/*"],
+    ["GET /internal/stat", "GET /internal/stats"],
+    ["/invoice/:number", "/invoices/:id"],
+    ["/internal", "/internal/*"],
+    ["DELETE /invoices/:id", "GET /invoices/:id"],
+    ["DELETE /project/:id/*", "DELETE /projects/:project/*"],
+    ["/something/else", undefined],
+  ];
+  for (const [wrong, nearest] of cases) {
+    const outcomes = [around(wrong, owners), around(wrong, { limit: "5 per minute" })].map((rule) => {
+      const entries = entriesFor({ "routes/a.ts": [rule] });
+      return [aroundKind.check(entries, there), aroundKind.notes(entries, there)].map((all) =>
+        all.map(({ code: kind, message, fix }) => [kind, message, fix]),
+      );
+    });
+    const fix = nearest
+      ? `write "${nearest}" if you mean that.`
+      : "correct the address, or take the rule out until its route is there.";
+    const what = (so: string) => [["around.fits_nothing", `The rule around "${wrong}" fits no route, so ${so}.`, fix]];
+    assert.deepEqual(outcomes, [
+      [what("its roles protect nothing"), []],
+      [[], what("it never runs")],
+    ]);
+  }
+});
+
+test("one that stops the app and one that does not are named in one run", () => {
+  const there = routed("GET /internal/stats");
+  const entries = entriesFor({
+    "routes/a.ts": [around("/internl/*", owners), around("/intrnal/*", { limit: "5 per minute" })],
+  });
+  assert.deepEqual(
+    aroundKind.check(entries, there).map(({ message }) => message),
+    [
+      'The rule around "/internl/*" fits no route, so its roles protect nothing.',
+      'The rule around "/intrnal/*" fits no route, so it never runs.',
+    ],
+  );
+});
+
+test("nothing is said of a rule that fits, of one for all routes, and while a route itself has a mistake", () => {
+  const there = routed("GET /internal/stats", "GET /projects/:project/page");
+  for (const fits of ["/projects/:id/*", "/internal/*", "/:any/stats", "GET /internal/stats", "*", "POST *"]) {
+    assert.deepEqual(said(around(fits, owners), { ...there, edges: [] }), []);
+  }
+  assert.deepEqual(said(around("*", owners), { ...withoutRoutes, edges: [] }), []);
+  const broken = { ...there, routes: routesOf(route("GET /internal/:Wrong", { handle: code })) };
+  assert.deepEqual(said(around("/internl/*", owners), broken), []);
 });

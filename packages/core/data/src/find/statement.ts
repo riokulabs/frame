@@ -39,6 +39,9 @@ export interface Listed {
   readonly after?: LastRecord;
 }
 
+/** Of a list whose size somebody else decides, or whose records are only counted or added up. */
+export type Unlimited = Omit<Listed, "limit" | "offset">;
+
 /** A field of the answer. */
 export interface Wanted {
   readonly name: string;
@@ -87,14 +90,25 @@ export interface Link {
   /** Of a field with several links: whether the records of the page have it, or are what it points to. */
   readonly through?: { readonly holder: Ref; readonly isOwn: boolean };
   readonly ids: readonly string[];
+  /** For each of the records. Absent: all. */
+  readonly limit: number | undefined;
+  /** For all of them together. */
+  readonly most: number;
+  /** No list of the question is complete, so its limits see to it that no more than `most` come. */
+  readonly isLimited: boolean;
 }
 
 /**
  * For each of these records, one more than the limit, in the order of the question. `parent` says to which one a row
- * belongs. The rights and the condition stand in the inner query, so nothing that is hidden takes a place.
+ * belongs. The rights and the condition stand in the inner query, so nothing that is hidden takes a place. Without
+ * a limit, all come. If they are more than `most` together, some are missing, and still more than that come.
  */
-export async function readSeveral(session: Session, listed: Omit<Listed, "offset">, { field, through, ids }: Link) {
-  const { table, limit } = listed;
+export async function readSeveral(
+  session: Session,
+  listed: Unlimited,
+  { field, through, ids, limit, most, isLimited }: Link,
+) {
+  const { table } = listed;
   // Two halves would be two statements, so all stand in one order.
   const { joined, halves } = orderOf({ ...listed, isFirst: false });
   const [link] = through === undefined ? columnsOf(table, field) : [{ name: through.isOwn ? "record" : "target" }];
@@ -106,7 +120,7 @@ export async function readSeveral(session: Session, listed: Omit<Listed, "offset
   const from = through === undefined ? `t.${link.name}` : `links.${link.name}`;
   const other = through?.isOwn === true ? "links.target" : "links.record";
   const all = selectionOf(session, listed, { ...given, joined, half });
-  const numbered = (
+  const own = (
     through === undefined
       ? all
       : all.innerJoin(`${linkTableIn(listed.tables, { holder: through.holder, field }).name} as links`, (join) =>
@@ -114,23 +128,32 @@ export async function readSeveral(session: Session, listed: Omit<Listed, "offset
         )
   )
     .select(`${from} as parent`)
-    .where(from, "in", ids)
-    .select(({ fn }) =>
-      fn
-        .agg<number>("row_number")
-        .over((over) =>
-          half.steps
-            .map((step) => orderedBy(session, step))
-            .reduce((all, { value, direction }) => all.orderBy(value, direction), over.partitionBy(from)),
-        )
-        .as("place"),
-    );
+    .where(from, "in", ids);
+  if (limit === undefined) {
+    const query = half.steps
+      .map((step) => orderedBy(session, step))
+      .reduce((sorted, { value, direction }) => sorted.orderBy(value, direction), own)
+      .limit(most + 1);
+    return { wanted, rows: await rowsOf(session, listed, query, { ...shape, parent: "id" }) };
+  }
+  const numbered = own.select(({ fn }) =>
+    fn
+      .agg<number>("row_number")
+      .over((over) =>
+        half.steps
+          .map((step) => orderedBy(session, step))
+          .reduce((all, { value, direction }) => all.orderBy(value, direction), over.partitionBy(from)),
+      )
+      .as("place"),
+  );
   const names = [...Object.keys(shape), "parent"];
   const query = session.build
     .selectFrom(numbered.as("numbered"))
     .select(names)
     .where("place", "<=", limit + 1)
-    .orderBy("place");
+    .orderBy("place")
+    // The one more of each list stands behind all that count.
+    .$if(!isLimited, (list) => list.limit(most + ids.length + 1));
   return { wanted, rows: await rowsOf(session, listed, query, { ...shape, parent: "id" }) };
 }
 
@@ -150,7 +173,7 @@ async function rowsOf(
 }
 
 /** What the statement gives, and what it means. */
-function givenIn(listed: Omit<Listed, "offset">) {
+function givenIn(listed: Unlimited) {
   const { table, rule } = listed;
   const shape: Record<string, keyof Forms> = { id: "id", version: "integer" };
   const flags = new Map<Granted, string>();
@@ -194,7 +217,7 @@ type Given = Pick<ReturnType<typeof givenIn>, "columns" | "flags" | "targets"> &
 };
 
 /** How many there are, on all pages together. With `most`, the server stops there. */
-export async function countRows(session: Session, listed: Omit<Listed, "offset">, most?: number): Promise<number> {
+export async function countRows(session: Session, listed: Unlimited, most?: number): Promise<number> {
   const shown = shownIn(session, listed).select("t.id");
   const counted = most === undefined ? shown : shown.limit(most);
   const query = session.build.selectFrom(counted.as("counted")).select(({ fn }) => fn.countAll().as("count"));
@@ -205,7 +228,7 @@ export async function countRows(session: Session, listed: Omit<Listed, "offset">
 /** The sum of a column. With `currency`, a column too, there is one row for each value in it. */
 export async function sumRows(
   session: Session,
-  listed: Omit<Listed, "offset">,
+  listed: Unlimited,
   { value, currency }: { readonly value: string; readonly currency?: string | undefined },
 ): Promise<readonly Values[]> {
   const sums = shownIn(session, listed).select(({ fn }) => fn.sum(`t.${value}`).as("total"));
@@ -218,7 +241,7 @@ export async function sumRows(
 }
 
 /** The records that whoever asks may see and wants to. A list, its count and a sum all begin here (rule 27). */
-function shownIn(session: Session, { tables, table, rule, where, readable }: Omit<Listed, "offset">) {
+function shownIn(session: Session, { tables, table, rule, where, readable }: Unlimited) {
   const at = { tables, collection: table.collection, name: "t" };
   return (
     session.build
@@ -231,11 +254,7 @@ function shownIn(session: Session, { tables, table, rule, where, readable }: Omi
 }
 
 /** Which records come, with their columns, and in no order yet. */
-function selectionOf(
-  session: Session,
-  listed: Omit<Listed, "offset">,
-  { columns, flags, targets, joined, half }: Given,
-) {
+function selectionOf(session: Session, listed: Unlimited, { columns, flags, targets, joined, half }: Given) {
   const { tables, table, rule, readable, ids } = listed;
   const at = { tables, collection: table.collection, name: "t" };
   let query = shownIn(session, listed)

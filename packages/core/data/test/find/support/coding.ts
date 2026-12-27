@@ -14,7 +14,7 @@ import { accessFor, acme, ana, desk, idOf, model } from "./desk.ts";
 
 /** `asCode` runs code with these bearers, each time in a transaction of its own. */
 export async function coding(t: TestContext, roles: Parameters<typeof desk>[1], own = model) {
-  const { database, tables, saveIn } = await desk(t, roles, { foreignKeys: false, model: own });
+  const { database, tables, save, saveIn, find } = await desk(t, roles, { foreignKeys: false, model: own });
   const options = { model: own, tables, access: accessFor(roles, own), catalog: [] };
   const head = {
     ...{ id: idOf(900), now: "2026-12-23T10:00:00.000Z", newId: () => idOf(901), action: "ticket.look" },
@@ -35,5 +35,5 @@ export async function coding(t: TestContext, roles: Parameters<typeof desk>[1], 
         ).data,
       );
     });
-  return { database, options, saveIn, asCode, read: makeRecordStore(database, options).read };
+  return { database, options, save, saveIn, find, asCode, read: makeRecordStore(database, options).read };
 }

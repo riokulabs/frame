@@ -138,6 +138,7 @@ export {
   type Total,
   type Totals,
   type TotalsQuestion,
+  takesFewer,
   type Unavailable,
 } from "./data/data.ts";
 export type {
@@ -148,6 +149,8 @@ export type {
   Entry,
   FindOptions,
   Got,
+  ListenCollection,
+  ListenData,
   ReadAccess,
   ReadCollection,
   ReadData,
@@ -205,6 +208,7 @@ export {
   secondsOf,
 } from "./jobs/jobs.ts";
 export type { JsonMistake } from "./json-text.ts";
+export { type AskedChanges, Changes } from "./live/live.ts";
 export type { LockCode, LockDifference, LockFile, LockOutcome, LockProblem } from "./lock.ts";
 export type { FieldRef, Form, Forms, Ref, SystemField } from "./model.ts";
 export { type Defined, watchDefinitions } from "./noted.ts";

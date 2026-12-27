@@ -2,7 +2,7 @@
 // rights of this moment, in the way of `find`.
 import { withoutMember } from "@unpublished/access";
 import type { FoundRecord } from "@unpublished/contracts";
-import type { SavedChange, Session } from "@unpublished/database";
+import { DatabaseError, type SavedChange, type Session } from "@unpublished/database";
 import { type Field, nameIn } from "@unpublished/schema";
 import { DataError } from "../error.ts";
 import { amongThese, askedIn, type InCode, noted } from "../find/find.ts";
@@ -75,6 +75,39 @@ export async function heardByEach(
   }
   return listeners.map((one) => answers.get(one) as Heard);
 }
+
+/**
+ * The same in transactions of its own. One question that takes too long must not keep the others from hearing: then each
+ * group is asked about by itself, and only those of the slow one are refused, with `data.query_too_slow`.
+ */
+export async function heardApart(
+  read: <T>(run: (session: Session) => Promise<T>) => Promise<T>,
+  forAll: ForAll,
+  listeners: readonly Listener[],
+): Promise<readonly Heard[]> {
+  const asked = (some: readonly Listener[]) => read((session) => heardByEach(session, forAll, some));
+  try {
+    return await asked(listeners);
+  } catch (error) {
+    if (!isTooSlow(error)) {
+      throw error;
+    }
+  }
+  const answers = new Map<Listener, Heard>();
+  for (const group of groupsOf(forAll, listeners)) {
+    const found = await asked(group).catch((error: unknown): Heard => {
+      if (isTooSlow(error)) {
+        return { error: new DataError("data.query_too_slow", "This question took too long.") };
+      }
+      throw error;
+    });
+    group.forEach(
+      (one, index) => void answers.set(one, "error" in found || "heard" in found ? found : (found[index] as Heard)),
+    );
+  }
+  return listeners.map((one) => answers.get(one) as Heard);
+}
+const isTooSlow = (error: unknown) => error instanceof DatabaseError && error.code === "database.too_slow";
 
 /** Whoever asks something wrong is alone, so that each hears of their own mistake. */
 function groupsOf(forAll: ForAll, listeners: readonly Listener[]): Iterable<readonly Listener[]> {

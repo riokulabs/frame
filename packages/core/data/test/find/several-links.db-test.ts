@@ -340,3 +340,21 @@ test(`${engine}: (S) whether somebody may hear of a change asks for the right to
   assert.deepEqual(await seenBy("of-red"), { found: [one], sent: 1 });
   assert.deepEqual(await seenBy("blind"), { found: [{ ...one, restricted: ["devices"] }], sent: 1 });
 });
+
+test(`${engine}: in code, a list of links without a limit is complete from both sides`, async (t) => {
+  const { make, addDevices, inAction, reading } = await serviceDesk(t);
+  await addDevices(acme, range(2001, 60), () => "red");
+  await make({ name: "mail", devices: ids(...range(2001, 60)) });
+  await inAction({ action: "service.create" }, async (data) => {
+    for (const number of range(501, 30)) {
+      await data("service").create({ id: idOf(number), name: `n${number}`, devices: ids(2001) });
+    }
+  });
+  await reading(async (data) => {
+    const [one] = (await data("service").find({ where, include: withDevices })).records;
+    assert.deepEqual(brought(one), { found: range(2001, 60), more: false });
+    const device = await data("device").get(idOf(2001), { include: { "service.devices": { select: ["name"] } } });
+    const { found, more } = brought(device, "service.devices");
+    assert.deepEqual([found.length, more], [31, false]);
+  }, "editor");
+});

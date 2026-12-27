@@ -5,6 +5,7 @@ import type { LongWhere, ShortWhere, WhereValues } from "./where.ts";
 
 /** Where nothing is known of the fields. `true` brings all fields of what is there. */
 export type InCode = Readonly<Record<string, true | InQuestion>>;
+/** Without `limit`, a list has every record. */
 interface InQuestion extends Pick<Question, "where" | "select" | "sort" | "limit"> {
   readonly include?: InCode;
 }

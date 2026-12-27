@@ -37,6 +37,8 @@ export type {
   HistoryField,
   HistoryOptions,
   HistoryPage,
+  ListenCollection,
+  ListenData,
   Moment,
   Page,
   PasswordCall,

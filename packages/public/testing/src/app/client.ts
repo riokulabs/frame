@@ -23,7 +23,7 @@ export interface TestClient {
   /** Gives the output, or throws an `ActionError`. */
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
   tryRun(action: string, input: unknown): Promise<ActionAnswer>;
-  /** Gives a page of the records that this one may read. A refusal is an `ActionError`. */
+  /** Gives the records that this one may read: all of them, or a page with `limit`. A refusal is an `ActionError`. */
   find(question: Question): Promise<Page>;
   /** Gives one record. Without one that this one may read, it throws an `ActionError` with `data.not_found`. */
   get(collection: string, id: string, options?: Pick<Question, "select">): Promise<FoundRecord>;
