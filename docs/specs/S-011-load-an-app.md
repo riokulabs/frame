@@ -51,6 +51,15 @@ Acceptance criteria:
 - Given a mistake in the configuration, when the app is loaded, then no code of a plugin has run
 - Given an app that does not resolve, when it is loaded, then it reports the problems of S-001, and no code of a plugin has run
 - Given a plugin that is installed but not in the configuration, when the app is loaded, then its code has not run
+- Given `mail-a` states that it is made for the framework from 1.2 up to 2.0, and 1.1 or 2.0 is there, when the app is loaded, then it
+  fails with `plugin.wrong_framework`. The error names `mail-a`, what it is made for and the version that is there, and says which of the
+  two to update. No code of a plugin has run
+- Given the same `mail-a` also states something that this version of the framework does not know, when the app is loaded, then the error
+  is that one alone, and nothing else about `mail-a`: it was written for a framework that knows it
+- Given three plugins that do not fit, when the app is loaded, then one run names all three
+- Given `mail-a` does not state for which versions it is made, or states a range without an end, such as "from 1.2 on", when the app is
+  loaded, then it fails with `plugin.invalid_manifest`, which names `mail-a` and what is missing: nobody can promise that for all versions to come
+- Given the framework is a version before a release, such as 1.2.0-beta.1, when the app is loaded, then it counts as 1.2.0
 - Given `mail-a` and `mail-b` both provide `comm.notify` and `mail-b` is chosen, when the app is loaded, then the code of both has
   run, because both are in the configuration
 - Given two installed copies of `mail-a` in different versions, when the app is loaded, then the code that runs is from the copy
@@ -118,12 +127,13 @@ Acceptance criteria:
   the app ends. Code that never gives control back cannot be stopped from inside the same process, so there the limit does not
   help.
 - **A plugin is enabled** when the configuration names it, and disabled when it does not, also while it stays installed.
-- Mistakes are reported step by step (S-014 has the whole order): first all of the configuration, then all of resolving, then the keys of
+- Mistakes are reported step by step (S-014 has the whole order): first all of the configuration, then for which framework each plugin is made, then all of resolving, then the keys of
   all plugins, then all of loading. A later step does not begin while an earlier one has a problem.
 - Reading the configuration of a stranger's app runs nothing. Loading that app runs the code of its plugins.
 - The text of a plugin's own error can hold a secret, such as a password in an address. It is shown to whoever loads the app, and
   never in a reply to a request. A text with the value of a secret setting is left out (S-014, "Limits").
 - No limit yet on the time that a whole app takes to load. A test with 50 plugins has to show what is possible (Q-FND-6).
+- **For which framework a plugin is made** is the word of its author. Nothing here tries whether it is true.
 - Nobody signs in to load an app. Whoever can change its files decides what runs, with the rights of whoever starts it.
 - **Names in the configuration:** later specs add to those of S-011.1: settings (S-012), the collections of others that a plugin may
   write (S-022), which settings a workspace may set (S-046), and the prefix of the app's events (S-060). Any other name is refused.
