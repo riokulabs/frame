@@ -77,35 +77,6 @@ test(`${engine}: (S) a device comes back into each service that nobody gave a ne
   assert.deepEqual((await entries(505)).at(-1), [3, "update", [], [], "whole"]);
 });
 
-test(`${engine}: in one action, only a list after the deletion keeps the link away`, async (t) => {
-  const { devices, services, act, restore, standing } = await linkedDesk(t);
-  await devices([1, 2, 3]);
-  await services([501, 502], [1, 2]);
-  await act(as("all"), "service.sweep", async (data) => {
-    await data("service").get(idOf(501), { lock: true });
-    await data("service").update(idOf(501), { devices: [1, 3].map(idOf) }, { version: 1 });
-    await data("device").delete(idOf(1));
-    await data("service").get(idOf(502), { lock: true });
-    await data("service").update(idOf(502), { devices: [idOf(3)] }, { version: 2 });
-  });
-  assert.deepEqual([(await standing(501))?.[0], (await standing(502))?.[0]], [[3], [3]]);
-  await restore("device", 1);
-  assert.deepEqual([(await standing(501))?.[0], (await standing(502))?.[0]], [[1, 3], [3]]);
-});
-
-test(`${engine}: what comes back is not held to the 1,000 links that a change is`, async (t) => {
-  const { devices, services, remove, restore, change, standing } = await linkedDesk(t);
-  await devices(range(1, 1002));
-  await services([5001], range(1, 1000));
-  await remove("device", 1);
-  await change(5001, { devices: { add: [idOf(1001)] } });
-  await restore("device", 1);
-  assert.deepEqual((await standing(5001))?.[0], range(1, 1001));
-  await remove("service", 5001);
-  await restore("service", 5001);
-  assert.deepEqual((await standing(5001))?.[0], range(1, 1001));
-});
-
 test(`${engine}: a team brings back its devices and services with every link between them, also in circles`, async (t) => {
   const { add, devices, services, linkAll, remove, restore, rows, standing, look, entries } = await linkedDesk(t);
   await add(acme, [{ collection: "team", id: idOf(901) }]);

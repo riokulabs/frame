@@ -2,10 +2,11 @@
 import { sep } from "node:path";
 import type { LoadedApp } from "@unpublished/contracts";
 import { isWrongQuestion } from "@unpublished/data";
-import { errorsOf, type FoundPlace, isOwnCode, placeFinder, placesOf } from "@unpublished/kernel";
+import { errorsOf, type FoundPlace, isOwnCode, messagesOf, placeFinder, placesOf } from "@unpublished/kernel";
 import type { Model } from "@unpublished/schema";
 import { callThatFailed, noteCallsOutside, whyUnreached } from "./calls-outside.ts";
 import type { ShownError } from "./log.ts";
+import { noteSaid } from "./said-by-errors.ts";
 
 const mostPlaces = 10;
 /** The words that a question to the records has, besides the names in the model. */
@@ -47,10 +48,10 @@ export function errorShower({
   folder,
   plugins,
   holdsSecret,
+  mode,
   names = new Set(),
-}: Pick<LoadedApp, "folder" | "plugins" | "holdsSecret"> & { readonly names?: ReadonlySet<string> }): (
-  thrown: unknown,
-) => ShownError {
+}: Pick<LoadedApp, "folder" | "plugins" | "holdsSecret"> &
+  Partial<Pick<LoadedApp, "mode">> & { readonly names?: ReadonlySet<string> }): (thrown: unknown) => ShownError {
   noteCallsOutside();
   // The app comes first: from its folder on, a path also says which package it is.
   const folders = [folder, ...plugins.map((plugin) => plugin.folder)];
@@ -81,6 +82,9 @@ export function errorShower({
     let shown: ShownError | undefined;
     for (const error of errorsOf(thrown).reverse()) {
       shown = showOne(error, shown, find);
+    }
+    if (shown !== undefined && mode?.mode === "development") {
+      noteSaid(shown, messagesOf(thrown, holdsSecret));
     }
     return shown ?? { at: "not known" };
   };

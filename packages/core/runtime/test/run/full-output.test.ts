@@ -72,7 +72,10 @@ test("an app goes on answering while nobody reads its errors, which all arrive l
   stderr.setEncoding("utf8").on("data", (piece) => {
     arrived += piece;
   });
-  const count = () => arrived.match(/^ {2}The route GET \/fails had an error that nobody caught\.$/gmu)?.length;
+  const count = () =>
+    arrived.match(
+      /^ {2}The route GET \/fails had an error that nobody caught\. It was in the request [0-9a-f]{32}\.$/gmu,
+    )?.length;
   while (count() !== 100) {
     await once(stderr, "data");
   }

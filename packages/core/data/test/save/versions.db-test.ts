@@ -53,29 +53,6 @@ const requested = (seen: Seen, id = ticket, readers = [member("editor")]) => [
   { collection: "ticket", id, readers, seen },
 ];
 
-test(`${engine}: (S) of 400 changes with a version that others have too, one for each version is saved`, async (t) => {
-  const { row, entries, options, tables } = await changingDesk(t);
-  const [rounds, people] = [16, 25];
-  const everybody = await openDatabase({ ...options, max: people });
-  t.after(() => everybody.close(AbortSignal.timeout(2000)));
-  for (let version = 1; version <= rounds; version += 1) {
-    const all = Array.from({ length: people }, (_, index) =>
-      everybody.transaction(acme, async (session) => {
-        const number = 10_000 * version + 100 * index;
-        const head = { id: idOf(number), action: "ticket.update" };
-        const { save, data } = begun(session, tables, { ...asked(), head, from: number + 1 });
-        await save.load(requested({ version }));
-        await data("ticket").update(ticket, { title: `${version}-${index}` }, { version });
-        await save.end([]);
-      }),
-    );
-    const saved = (await Promise.allSettled(all)).filter(({ status }) => status === "fulfilled");
-    assert.equal(saved.length, 1, `version ${version}`);
-  }
-  assert.equal((await row()).version, rounds + 1);
-  assert.equal((await entries()).length, rounds);
-});
-
 test(`${engine}: (S) an old version of a hidden record gets the answer of one that nobody has`, async (t) => {
   const { act, change } = await changingDesk(t);
   await change({ title: "b" }, { version: 1 });

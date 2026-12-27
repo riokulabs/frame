@@ -151,6 +151,8 @@ test("RFC 30 rule 11: no text of an error leaves the app, so no password of its 
       },
       message: "The action failed, and nothing was saved. Tell the operator the number.",
     });
-    assert.deepEqual(reports, [{ action: "team.leak", request, error: { at: ["actions/team.ts:7:46"] } }]);
+    assert.deepEqual(reports, [
+      { action: "team.leak", request, code: "action.failed", error: { at: ["actions/team.ts:7:46"] } },
+    ]);
   }
 });

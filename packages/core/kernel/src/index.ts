@@ -52,5 +52,5 @@ export {
   readCore,
   readNetwork,
 } from "./settings/settings.ts";
-export { errorsOf, placesOf } from "./show-error.ts";
+export { errorsOf, messagesOf, placesOf } from "./show-error.ts";
 export { quoted, shownPath } from "./shown.ts";
