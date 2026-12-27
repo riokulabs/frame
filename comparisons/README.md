@@ -9,7 +9,7 @@ node --run build
 node tests/trials/run.ts beside
 ```
 
-It takes about 20 minutes and needs Podman and a computer with 4 cores. Nothing else may run on it meanwhile. The packages of Fastify and NestJS are installed in a container, and never on your computer.
+It takes about 15 minutes and needs Podman and a computer with 4 cores. Nothing else may run on it meanwhile. The packages of Fastify and NestJS are installed in a container, and never on your computer.
 
 The app is small: tents that a shop rents out, for three companies with 20,005 tents together. Four requests are measured:
 
