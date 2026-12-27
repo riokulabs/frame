@@ -61,7 +61,7 @@ export interface RequestsBrokenOff {
   readonly actions: Readonly<Record<string, number>>;
 }
 
-/** What the framework itself knows of an error. */
+/** For the window: a request that is over. */
 export interface ToldRequest extends Omit<EndedRequest, "user" | "asker" | "isStranger"> {
   readonly isStranger: boolean;
   readonly request: string;
@@ -71,6 +71,7 @@ export interface ToldRequest extends Omit<EndedRequest, "user" | "asker" | "isSt
   readonly milliseconds: number;
 }
 
+/** What the framework itself knows of an error. */
 export interface KnownCause {
   /** Follows the name of whose code it is, such as "asked for records". */
   readonly what: string;

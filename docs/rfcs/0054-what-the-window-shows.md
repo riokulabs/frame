@@ -141,7 +141,7 @@ His assistant starts it with `start --json`. In place of the line about the data
     | Node.js could not read it                                                          | `unreadable` | Absent                                                                                |
     | Anything else                                                                      | `no_address` | Absent                                                                                |
 
-30. The words are `start_page` for `/`, `link` for every address below `/.try`, `sign_up`, `new_password`, `sign_up_link`, `finish`, `sign_in` and `sign_out` for those of RFC 45, `description` for a document of RFC 37 rule 28, and `browser_check` for the question of RFC 36 rule 21. That question counts before the address of an edge, because no edge hears of it.
+30. The words are `start_page` for `/`, `link` for every address below `/.try`, `sign_up`, `new_password`, `sign_up_link`, `finish`, `sign_in` and `sign_out` for those of RFC 45, and `browser_check` for the question of RFC 36 rule 21. That question counts before the address of an edge, because no edge hears of it.
 31. The address is looked up for the event also if the request was refused before step 4 of RFC 36 rule 12. The answer does not change by that.
 32. `caller` is that of RFC 30 rule 7, `user:<ID>` for somebody who is signed in and in no workspace of the request, and `nobody` if nobody was found out. At an open route nobody is asked for their workspace, so there it is `user:<ID>` too, or `nobody` if nobody had to find out.
 33. `status` is that of the answer. `code` is that of its failure, by RFC 30 rule 8: one that is not in the list of codes is `code.unknown`.

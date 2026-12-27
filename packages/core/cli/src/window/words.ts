@@ -43,7 +43,7 @@ const requestInWords: Say = (values, _, { time, caller, request }) => {
   const { method = "unknown method", status = "no answer", code, milliseconds, stranger } = values;
   const parts = [
     new Date(time).toLocaleTimeString("en-GB"),
-    ...[textOf(method), askedInWords(values), textOf(caller)],
+    ...[textOf(method), askedInWords(values), textOf(caller ?? "unknown caller")],
     code === undefined ? textOf(status) : `${textOf(status)} ${textOf(code)}`,
     ...[`${textOf(milliseconds)} ms`, textOf(request)],
     ...(stranger === true ? ["without the link, so it heard only whether the app is ready"] : []),
