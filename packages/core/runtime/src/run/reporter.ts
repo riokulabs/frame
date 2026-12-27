@@ -148,8 +148,15 @@ function failureInWords(names: FailedCode, error: ShownError, known?: KnownCause
     where.length > 0 ? "look at these places" : "look at its code: no line of the app is known for this error";
   const fix = known?.fix ?? `${outside}${places}. The app goes on.`;
   const inRequest = names.request === undefined ? "" : ` It was in the request ${names.request}.`;
-  const problem = { code: "system.unexpected", message: `The ${subject} ${what}.${why}${inRequest}`, where, fix };
-  return inWords(problem) + (known === undefined ? saidInWords(error) : ""); // What is known says it better.
+  // The action went on without this hook, and nothing failed for whoever asked.
+  const isSkipped = names.event === "action.hook_skipped";
+  const problem = {
+    code: isSkipped ? "action.hook_skipped" : "system.unexpected",
+    message: `The ${subject} ${what}${isSkipped ? ", and the action went on without it" : ""}.${why}${inRequest}`,
+    where,
+    fix,
+  };
+  return (isSkipped ? warningInWords : inWords)(problem) + (known === undefined ? saidInWords(error) : ""); // What is known says it better.
 }
 
 function failureEntry({ event, ...names }: FailedCode, error: ShownError, { job, field }: Partial<KnownCause> = {}) {

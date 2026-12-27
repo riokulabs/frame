@@ -118,7 +118,9 @@ export function errorsOf(thrown: unknown): Error[] {
 export const messagesOf = (thrown: unknown, holdsSecret: HoldsSecret): readonly string[] =>
   errorsOf(thrown).map((error) => {
     const text = textOf(error);
-    return holdsSecret(text) || holdsSecret(text.replace(/\s+/gu, "")) ? secretText : safeText(text);
+    // A line break can stand inside a secret, or in the place of a space that belongs to it.
+    const isSecret = ["", " "].some((space) => holdsSecret(text.replace(/\s+/gu, space)));
+    return isSecret || holdsSecret(text) ? secretText : safeText(text);
   });
 
 /** An address can hold a secret in its encoded form too. A path has none, and may have a % in it. */
