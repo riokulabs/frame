@@ -84,6 +84,7 @@ function onlyKnown(now: unknown, before: unknown): unknown {
 
 async function read({ said, movedBy }: Kept & { readonly movedBy: number }): Promise<void> {
   const { token, answers, repeated, inTrash, member } = laterBy(said, movedBy);
+  run(command, "resolve"); // As everybody does it who updates an app: its lock file names the plugins of the old version.
   run(command, "migrate", "expand");
   const app = startApp(command);
   await ask(await app.find(/(http:\/\/localhost:\d+\/\.try\/\S+)/u));

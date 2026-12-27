@@ -4,7 +4,15 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { type Change, command, copyApp, nodeImage, removeApp, repository } from "../trials/support/app.ts";
+import {
+  type Change,
+  changedExamples,
+  command,
+  copyApp,
+  nodeImage,
+  removeApp,
+  repository,
+} from "../trials/support/app.ts";
 import { TrialContainers } from "../trials/support/containers.ts";
 import { type Engine, engines, startDatabase, type TrialDatabase } from "../trials/support/database.ts";
 import { folderOfTrials } from "../trials/support/servers.ts";
@@ -13,6 +21,7 @@ import { type Kept, keptFile, keptOnes, save } from "./kept.ts";
 const usage = `node tests/old-databases/run.ts keep --version=1.0.0
     Makes a database with this version, for each server, and keeps it in tests/old-databases/kept/. Do this once for each
     release, then node --run fix, and commit both files of each server.
+    The code of its app is in there too. If a later version wants it written in another way, correct it there, as every developer does.
 
 node tests/old-databases/run.ts upgrade [--database=postgres] [--prove]
     Brings each kept database to the version of today, and one that was made just now. Then an app looks for all that was in it.
@@ -44,12 +53,15 @@ const changes: readonly Change[] = [
   },
 ];
 
-function filesIn(folder: string): Record<string, string> {
+const pathsIn = (folder: string): readonly string[] =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((one) => one.isFile())
+    .map((one) => join(one.parentPath, one.name).slice(folder.length + 1));
+/** Those that stood there before the app ran, and its migrations. It can have written others. */
+function contentOf(folder: string, before: readonly string[]): Record<string, string> {
   return Object.fromEntries(
-    readdirSync(folder, { recursive: true, withFileTypes: true })
-      .filter((one) => one.isFile())
-      .map((one) => join(one.parentPath, one.name).slice(folder.length + 1))
-      .filter((path) => path !== keptFile && !/^(?:\.types|node_modules)\//u.test(path))
+    pathsIn(folder)
+      .filter((path) => before.includes(path) || path.startsWith("migrations/"))
       .toSorted()
       .map((path) => [path, readFileSync(join(folder, path), "utf8")]),
   );
@@ -104,9 +116,10 @@ async function make(version: string, engine: Engine): Promise<{ readonly kept: K
     }
   };
   return inPlace(engine, write, async ({ app, database, use }) => {
+    const before = pathsIn(app);
     await use("fill", secrets);
     const said = JSON.parse(readFileSync(join(app, keptFile), "utf8"));
-    const kept = { version, engine, madeAt: Date.now(), secrets, app: filesIn(app), said };
+    const kept = { version, engine, madeAt: Date.now(), secrets, app: contentOf(app, before), said };
     return { kept, sql: await database.copy() };
   });
 }
@@ -137,10 +150,19 @@ async function upgrade(
   });
 }
 
+/** As if the plugins of its app had been those of a version before. No release is there yet that would show what happens then. */
+function withOlderPlugins({ kept, sql }: Awaited<ReturnType<typeof make>>): Awaited<ReturnType<typeof make>> {
+  const lock = JSON.parse(kept.app["plugins.lock.json"] ?? "");
+  for (const plugin of Object.values<{ version: string }>(lock.plugins)) {
+    plugin.version = "0.0.0-before";
+  }
+  return { kept: { ...kept, app: { ...kept.app, "plugins.lock.json": JSON.stringify(lock) } }, sql };
+}
+
 async function upgradeAll(chosen: readonly Engine[], isChanged: boolean): Promise<boolean> {
   const today = [];
   for (const engine of chosen) {
-    today.push(await make("today", engine));
+    today.push(withOlderPlugins(await make("today", engine)));
   }
   let isRight = true;
   for (const one of [...keptOnes().filter(({ kept }) => chosen.includes(kept.engine)), ...today]) {
@@ -160,6 +182,10 @@ const { positionals, values } = parseArgs({
 const [what] = positionals;
 const chosen = engines.filter((engine) => values.database === undefined || values.database === engine);
 if (what === "keep" && /^\d+\.\d+\.\d+$/u.test(values.version ?? "")) {
+  const changed = changedExamples(repository);
+  if (changed !== "") {
+    throw new Error(`These files would be published as they are now. Commit them or take the change back:\n${changed}`);
+  }
   for (const engine of engines) {
     const { kept, sql } = await make(values.version ?? "", engine);
     save(kept, sql);

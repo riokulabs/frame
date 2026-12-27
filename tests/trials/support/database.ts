@@ -212,7 +212,7 @@ export class TrialDatabase {
     const program =
       this.engine === "postgres"
         ? "pg_dump --username=postgres"
-        : 'mariadb-dump --user=root --password="$MARIADB_ROOT_PASSWORD"';
+        : 'mariadb-dump --routines --user=root --password="$MARIADB_ROOT_PASSWORD"';
     return (await podman(["exec", this.#container.name, "sh", "-c", `${program} ${name}`])).output;
   }
 }
