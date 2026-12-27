@@ -256,10 +256,3 @@ export default definePlugin({ contributes: [closeTicket, onHold, surveyRoute, by
 **Tried:** the types of `service`, `singleton`, `fake` and `capability` with TypeScript 7, also two services that use each other. **Not tried:** the registry, and how long a start takes with it.
 
 Rules around many routes (S-109.7) are the next design. They become one more kind.
-
-## Changes
-
-- 2026-12-25, singletons: `use` gives what `create` returned, and `create` may be `async`. How long it may take, what the stop does with one that is still being made, its `fake`, and what happens if its `close` fails.
-- 2026-12-25, routes that a plugin brings: whose rights count, who opens them, where the secret of a signed one stands, and what the manifest says.
-- 2026-12-26, by RFC 35: `workspace` and `linkTo` in a service.
-- 2026-12-26, by RFC 34: `rounds` of a service.

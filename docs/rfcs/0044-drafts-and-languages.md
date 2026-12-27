@@ -210,8 +210,3 @@ Nothing of this has been tried.
 - Rights for one language or for drafts of one's own (S-062), a second person who agrees, and a time for publishing.
 - Links to several records and files in a draft: with the designs that bring them.
 - Turning languages on for a collection with records.
-
-## Changes
-
-- 2026-12-26, status: nobody builds this as it stands. Drafts and languages come after version 1, as plugins (EVO-15). The rules stay as they are, as the base for the new design.
-- 2026-12-23, rule 35: what `publish` gives for a deleted record. It could be read as a conflict too, and there is no second version to compare.

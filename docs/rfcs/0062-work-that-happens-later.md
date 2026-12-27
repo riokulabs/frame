@@ -184,10 +184,3 @@ After slice 4, the receipts and reminders of the example product run. [RFC 43](.
 | A job that ends with 1,000 new ones             | 65 ms          | 52 ms          |
 
 So done rows do not slow down taking. They only fill the disk. **Not tried:** all of it together with several servers, and behind a program that shares connections. The first slices do that, with 1, 2 and 4 servers.
-
-## Changes
-
-- 2026-12-26, by RFC 43 rule 52: `settle` takes `after` in place of `until`. `clock.set` and then `settle()` do the other.
-- 2026-12-26, by RFC 43 rules 62 to 99: which release makes a schedule due, who adds its rows, what the row holds, that a failed run is refused and does not wait while another one is going on, and what is not possible yet.
-- 2026-12-26, the example at fixed times: the invoice remembers its reminder. With a window of days, an invoice that was sent late got none (#1616).
-- 2026-12-26, by RFC 68: live updates look at the history, and only webhooks need the ordered list.

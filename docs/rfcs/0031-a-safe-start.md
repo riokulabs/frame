@@ -193,12 +193,3 @@ packages/core/http/src/try-out/    link.ts  is-stranger.ts
 | S-057.6 | 27, 28   | Encrypted and not, on this computer and another one                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 **Tried so far:** rule 11 with Node.js 26.15.1 on Linux. An app that has both addresses keeps every other program from the port, also one that wants all addresses. If one is taken, it gets `EADDRINUSE` for it. Not tried on macOS and Windows.
-
-## Changes
-
-- 2026-12-23, rule 12: the key for development is a text. As raw bytes, it would have lost much of itself when it is read as UTF-8.
-- 2026-12-23, rule 14: `/` says that the app runs. Whoever opened the link saw an error, although everything was right.
-- 2026-12-24, by RFC 54, rule 13: the link in the output for programs.
-- 2026-12-24, rule 22: `isAllowed` in development.
-- 2026-12-24, by RFC 55, rule 14: how long the link holds with `dev`.
-- 2026-12-26, rules 29 and 30: signing up that is open only because of a file of a developer. A new app lets in whoever signs up, and its `.env` could have come along into an image.

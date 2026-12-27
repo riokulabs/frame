@@ -256,7 +256,3 @@ In another trial, an action held an entry for 6 seconds. With always waiting, tw
 - **RFC 22:** `access.wide_total`, and rule 33. **RFC 26:** `totals check`.
 - **RFC 24:** rule 12 after its rule 32. **RFC 25:** rules 21 and 22.
 - **RFC 27:** `correctedBy`, and how a total reads. **RFC 37:** both in the description.
-
-## Changes
-
-None yet.

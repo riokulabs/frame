@@ -297,14 +297,3 @@ With a database, once on each: the same action over REST and from code gives the
 **Size of rule 40**, worked out for made-up collections with every kind of field, and none of them personal: about 100 parameters and 12 kB for 20 fields, 157 kB for 250 fields, and 630 kB for 50 collections with 20 fields each, or 13 kB compressed. Personal fields have none, so a real app has fewer.
 
 **Not tried yet:** the client in another language (rule 30), a browser that sends `QUERY`, and programs on the way that do not know it.
-
-## Changes
-
-- 2026-12-23, rule 6: where `off` can stand. The folder has the name of the package.
-- 2026-12-23, rules 27 and 36: `runsAs` is left out, and a state that is new or gone counts.
-- 2026-12-23, rule 16: what `expected` says when a value is missing, `null` or empty, and for a name that is no field.
-- 2026-12-23, rule 16: the example has the quotes that the server gives.
-- 2026-12-23, rules 40 to 43: how filters, `select`, `sort` and `where` stand in the description. Nothing said it, and two ways would have given two clients.
-- 2026-12-23, by RFC 50, rule 5: the address of the members.
-- 2026-12-25, by RFC 58: `routes` says the method of each address and what stands behind it.
-- 2026-12-26, rules 3, 31 and 44 to 47: the address of the history. RFC 25 left it to this RFC.

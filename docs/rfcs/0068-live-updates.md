@@ -190,8 +190,3 @@ Two servers, both databases, two companies.
 ## Left out
 
 Several collections in one stream, open routes, REST, a client for the browser, going on after a gap, webhooks, and who else is looking at a page.
-
-## Changes
-
-- 2026-12-26, rules 14, 15, 17 and 18, and the files: the question of a look stands in `database`, because a session of `data` belongs to one company. It asks for fewer companies at once when much was saved: 99,000 rows of 100 companies took 4.6 seconds on MariaDB, and take 1.4 with 10 at a time.
-- 2026-12-26, rule 39: how listeners share a question, and how they are checked together. One by one, a change for 1,000 listeners took 6 seconds on PostgreSQL and 8.5 on MariaDB.

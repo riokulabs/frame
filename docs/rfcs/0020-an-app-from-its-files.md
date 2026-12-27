@@ -344,27 +344,3 @@ Small apps in a temporary folder, as for RFC 9. A database only for rules 36 to 
 **Tried so far:** the questions of rule 47 on PostgreSQL 16 and MariaDB 11.8, with eight and nine accounts. A right that an account on MariaDB has only through a role does not show.
 
 The times of rules 37, 41 and 43 are arguments of an inner function, so tests do not wait for them. `runApp` offers no way to change them.
-
-## Changes
-
-- 2026-12-23, rule 50: `closestName`, for RFC 37 rule 6.
-- 2026-12-23, rule 15: a template, and a plugin that forgets to list what it made. Rule 28: three settings of RFC 36.
-- 2026-12-23, by RFC 37: the step `api` in rule 1.
-- 2026-12-23, by RFC 23: `hooks/` is a folder of the app, loaded like `actions/`, and the manifest of a plugin may have `hooks` (rules 16 to 19 and 52 there).
-- 2026-12-23, by RFC 31: rule 28 names `publicUrl`, `host`, `port` and five settings that allow a risk. `loadApp` calls `isSafe` between the settings and the code.
-- 2026-12-23, rules 53 and 54: a folder with a similar name, such as `schemas/`, gives a warning. Nothing in it is read, and nobody was told.
-- 2026-12-23, rules 1 and 54: one start asks the app for every yes, and a folder such as `Hooks/` stops it.
-- 2026-12-23, by RFC 30: in production, what rules 40, 46 and 47 write is an entry of the log.
-- 2026-12-23, by RFC 33: `prepareApp` has a third argument with more roles, only for tests, and gives `plugin.unsupported_database`. `runApp` puts the app together with `openApp`.
-- 2026-12-23, by RFC 26: an account for migrations in rule 28, in place of `databaseAppUser`.
-- 2026-12-23, by RFC 26: `environment` in rule 28.
-- 2026-12-23, by RFC 27: `core.appKey` in rule 28.
-- 2026-12-23, rule 15: an action or a hook that is made and not exported is a mistake, as in RFC 22 rule 1.
-- 2026-12-23, rules 20 and 21: the manifest says what an action writes and calls outside its plugin. A new version could write one more field of the app, and the lock file showed only the new version number.
-- 2026-12-23, rules 29 and 30: an app can be checked before it has a database and a first migration. Only its start needs them. Without that, the first steps of the guides failed.
-- 2026-12-23, rule 47: the warning about a connection without encryption names the place of the `false`, and a new one says that a `false` did not count. Otherwise somebody looks for the fault in the certificate.
-- 2026-12-24, by RFC 54, rule 40: the reason comes again after 60 seconds.
-- 2026-12-24, rule 30: `migrationsIn`. Rule 47: rights through a role, and the warning for a release that is not known.
-- 2026-12-24, by RFC 16 rule 81: `core.databaseConnections` has no default. Otherwise nobody can tell whether it was chosen.
-- 2026-12-24, by RFC 59, rules 11 and 15: every folder with code takes every kind, also `services/` and `features/`, and one search finds what would have no effect. Until now a role in `actions/` stopped the start, and a restriction in `features/` was lost without a word.
-- 2026-12-25, by RFC 59, rule 19: one list `contributes` in the code of a plugin. The manifest keeps a list for each kind.
