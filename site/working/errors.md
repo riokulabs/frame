@@ -138,7 +138,7 @@ export const rate = route("GET /rate", {
 });
 ```
 
-**Do not forget `await`.** An error in a promise that nobody waits for reaches no caller. In a route with `writes`, the change fails for that reason. Elsewhere the caller hears that all is well, and the window of `dev` and the log have `app.not_awaited` with the place. In a test, it makes the test fail. A question to `data` that comes back after the answer can even leave no trace, so let your editor warn of a promise without `await`.
+**Do not forget `await`.** An error in a promise that nobody waits for reaches no caller. In a route with `writes`, the change fails for that reason. Elsewhere the caller hears that all is well, and the window of `dev` and the log have `app.not_awaited` with the place. In a test, it makes the test fail. That holds for a question to `data` too, also if it is refused only after the answer. Let your editor warn of a promise without `await`, then it does not come that far.
 
 ## Coming from NestJS
 
