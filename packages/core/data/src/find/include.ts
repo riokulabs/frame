@@ -4,14 +4,23 @@ import type { Part } from "@unpublished/conditions";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import { collectionIn, type Model, placeIn, pointsToSeveral } from "@unpublished/schema";
-import { AnswerSize, type TimesInAnswer } from "./answer-size.ts";
+import { AnswerSize, type CountedRecords, type TimesInAnswer } from "./answer-size.ts";
 import { placeOf } from "./expected.ts";
-import { isOpen } from "./limits.ts";
+import { isOpen, most } from "./limits.ts";
 import type { LastRecord } from "./mark.ts";
 import { pageOf } from "./page.ts";
 import type { Included, ReadQuestion } from "./read-question.ts";
 import { withIds, withLists } from "./several-links.ts";
-import { type Link, type Listed, readRows, readSeveral } from "./statement.ts";
+import {
+  hasTexts,
+  type Link,
+  type Listed,
+  readRows,
+  readSeveral,
+  type Unlimited,
+  type Values,
+  type Wanted,
+} from "./statement.ts";
 
 export interface Place {
   readonly model: Model;
@@ -44,20 +53,21 @@ interface Level {
 export async function listOf(session: Session, place: Place, asked: Asked, ids?: readonly string[]): Promise<Found> {
   const { include, limit, offset = 0, mark, several } = asked;
   const size = new AnswerSize(!isOpen(asked));
-  const { wanted, rows, last } = await readRows(session, {
-    ...{ ...listedOf(place, asked), offset, limit: limit ?? size.left },
-    ...(ids === undefined ? {} : { ids }),
-    ...(mark === undefined ? {} : { after: mark }),
-  });
-  const page = pageOf(wanted, rows, limit ?? rows.length);
-  const times = size.add(page.records, () => 1, collectionIn(place.model, asked.collection).name);
+  const listed = { ...listedOf(place, asked), ...(ids && { ids }), ...(mark && { after: mark }) };
+  const about = { place: collectionIn(place.model, asked.collection).name, timesOf: () => 1 };
+  const taken = ({ wanted, rows }: Read) => ({ ...about, wanted, ...pageOf(wanted, rows, limit ?? rows.length) });
+  const read = await readFitting(size, listed, { most: limit, taken }, (some, rows) =>
+    readRows(session, { ...some, offset, limit: limit ?? rows - 1 }),
+  );
+  const page = taken(read);
+  const times = size.add(page);
   const brought = await withIncluded(session, place, include, page.records, { size, at: "", times });
   const alone = several === "ids" ? idsIn(place, asked) : undefined;
   const records =
     alone === undefined || alone.fields.length === 0
       ? brought
       : await Promise.all(brought.map((record) => withIds(session, place, alone, record)));
-  return { ...page, records, ...(last === undefined ? {} : { last }) };
+  return { records, more: page.more, ...(read.last === undefined ? {} : { last: read.last }) };
 }
 
 /** The fields with several links that this record gives as IDs: those that were asked for, and that no `include` brings along. */
@@ -139,11 +149,17 @@ async function withTargets(
   if (ids.length === 0) {
     return records;
   }
-  const listed = { ...listedOf(place, question), offset: 0, limit: ids.length, ids };
-  const { wanted, rows } = await readRows(session, listed);
-  const found = pageOf(wanted, rows, ids.length).records;
-  const own = size.add(found, ({ id }) => timesOf.get(id) ?? 1, at);
-  const complete = await withIncluded(session, place, question.include, found, { size, at, times: own });
+  const about = { place: at, timesOf: ({ id }: FoundRecord) => timesOf.get(id) ?? 1 };
+  const taken = ({ wanted, rows }: Read) => ({ ...about, wanted, records: pageOf(wanted, rows, ids.length).records });
+  const read = await readFitting(
+    size,
+    { ...listedOf(place, question), ids },
+    { most: ids.length, taken },
+    (some, rows) => readRows(session, { ...some, offset: 0, limit: Math.min(ids.length, rows - 1) }),
+  );
+  const found = taken(read);
+  const own = size.add(found);
+  const complete = await withIncluded(session, place, question.include, found.records, { size, at, times: own });
   const targets = new Map(complete.map((target) => [target.id, target]));
   return records.map((record): FoundRecord => {
     const id = record[name];
@@ -174,22 +190,69 @@ async function listsOf(
   session: Session,
   place: Place,
   question: ReadQuestion,
-  link: Omit<Link, "limit" | "most" | "isLimited">,
+  link: Omit<Link, "limit" | "rows">,
   { size, at, times }: Level,
 ) {
   const { limit } = question;
-  const { wanted, rows } = await readSeveral(session, listedOf(place, question), {
-    ...{ ...link, limit },
-    ...{ most: size.left, isLimited: size.isLimited },
-  });
-  const pages = [...Map.groupBy(rows, ({ parent }) => parent)].map(
-    ([parent, own]) => [String(parent), pageOf(wanted, own, limit ?? own.length)] as const,
+  const pagesIn = ({ wanted, rows }: Read) =>
+    [...Map.groupBy(rows, ({ parent }) => parent)].map(
+      ([parent, own]) => [String(parent), pageOf(wanted, own, limit ?? own.length)] as const,
+    );
+  const taken = (read: Read) => {
+    const counted = pagesIn(read).flatMap(([parent, { records }]) =>
+      records.map((record) => ({ record, times: times.get(parent) ?? 1 })),
+    );
+    return {
+      ...{ place: at, wanted: read.wanted, records: counted.map(({ record }) => record) },
+      timesOf: (_: FoundRecord, index: number) => counted[index]?.times ?? 1,
+    };
+  };
+  const most = limit === undefined ? undefined : limit * link.ids.length;
+  // With a limit, each list gives one row more, and those stand behind all that count.
+  const others = limit === undefined ? 0 : link.ids.length;
+  const read = await readFitting(size, listedOf(place, question), { most, taken, others }, (some, rows) =>
+    readSeveral(session, some, { ...link, limit, ...(!size.isLimited && { rows }) }),
   );
+  const pages = pagesIn(read);
   const inside = pages.flatMap(([, page]) => page.records);
-  const parents = pages.flatMap(([parent, page]) => page.records.map(() => parent));
-  const own = size.add(inside, (_, index) => times.get(parents[index] ?? "") ?? 1, at);
+  const own = size.add(taken(read));
   const complete = (await withIncluded(session, place, question.include, inside, { size, at, times: own })).slice();
   return new Map(
     pages.map(([parent, page]) => [parent, { ...page, records: complete.splice(0, page.records.length) }]),
   );
+}
+
+interface Read {
+  readonly wanted: readonly Wanted[];
+  readonly rows: readonly Values[];
+}
+interface HowMany {
+  /** At most as many records come. Absent: nobody knows. */
+  readonly most: number | undefined;
+  /** What of it counts. */
+  readonly taken: (read: Read) => CountedRecords;
+  /** Rows that come besides and do not count. */
+  readonly others?: number;
+}
+
+/**
+ * Reads a list that fits into what is left of the answer, or refuses it. If it is long and can have long texts, their sizes are
+ * read first: so the server never sends more than fits. A list of 200 stays one statement.
+ */
+async function readFitting<R extends Read>(
+  size: AnswerSize,
+  listed: Unlimited,
+  { most: atMost = Number.POSITIVE_INFINITY, taken, others = 0 }: HowMany,
+  read: (listed: Unlimited, rows: number) => Promise<R>,
+): Promise<R> {
+  const rows = size.left + others + 1;
+  if (size.isLimited || atMost <= most.limit || !hasTexts(listed)) {
+    return read(listed, rows);
+  }
+  const first = await read(listed, most.limit + 1);
+  if (first.rows.length <= most.limit) {
+    return first;
+  }
+  size.check(taken(await read({ ...listed, onlySizes: true }, rows)));
+  return read(listed, rows);
 }
