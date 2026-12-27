@@ -26,13 +26,13 @@ if (!existsSync(join(folder, "package.json"))) {
     throw new Error(`tests/servers/package.json is missing, so nothing runs ${files.join(", ")}. Add it.`);
   }
   console.log("There is no tests/servers/package.json, so there is nothing to run.");
+} else if (files.length === 0) {
+  throw new Error('No test file fits the patterns. Look at "test:servers" in package.json.');
 } else if (
   testsToRun(root, files).length === 0 ||
   (process.env["ONLY_AFFECTED"] === "true" && !isNeeded(changedSince(root, base ?? "")))
 ) {
   console.log("Nothing changed that these tests look at.");
-} else if (files.length === 0) {
-  throw new Error('No test file fits the patterns. Look at "test:servers" in package.json.');
 } else {
   const isReady =
     runs("install", "npm", ["ci"], folder) &&
