@@ -107,7 +107,9 @@ export const mailing = service("mailing", ({ measure }) => ({
 }));
 ```
 
-It gives what the function gives, waits for a promise, and passes on an error as it is. Write the name out in the code: one that is put together becomes `other`, so nothing that a customer typed gets into the log. It has 60 characters at most. If one `measure` runs inside another, the time counts for the inner one.
+It gives what the function gives, and passes on an error as it is. For a promise, you get a promise of the same value. Some HTTP clients add methods to theirs, so put the whole call into the function: `measure("bank", () => client.get(url).json())`.
+
+Write the name out in the code: one that is put together becomes `other`, so nothing that a customer typed gets into the log. It has 60 characters at most. If one `measure` runs inside another, the time counts for the inner one.
 
 A job has no such line, so there `measure` only runs the function.
 

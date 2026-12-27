@@ -57,17 +57,20 @@ export interface Log {
   readonly error: Write;
 }
 
+/** A promise of the same value, without what a client may have added to its own, such as `.json()`. */
+type Measured<Given> = Given extends Promise<unknown> ? Promise<Awaited<Given>> : Given;
+
 /**
- * Runs `run` once and gives what it gives, or throws what it throws. If the request is slow, its line in the log says how long
+ * Runs `run` once and gives what it gives, or throws what it throws. For a promise, it gives one of the same value. If the request is slow, its line in the log says how long
  * this took. The name has to be written out in the code, and has 60 characters at most.
  */
 export type Measure = <const T extends string, Given>(
   name: T & Fixed<T, "Write the name out.">,
   run: () => Given,
-) => Given;
+) => Measured<Given>;
 
 /** For whoever runs code of an app and measures nothing. */
-export const noMeasure: Measure = (_, run) => run();
+export const noMeasure = ((_, run) => run()) as Measure;
 
 /** For whoever runs code of an app and keeps no log. */
 export const noLog: Log = Object.freeze({ info() {}, warn() {}, error() {} });
