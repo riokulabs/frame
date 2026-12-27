@@ -20,10 +20,12 @@ As an app developer, I can see what a new version changes, so that I dare to tak
 
 Acceptance criteria:
 
-- Given a repair version, when I take it, then it changes nothing about how data is kept: nothing has to be expanded, and I can go back at any time
+- Given a repair version, when I take it, then it changes nothing about how data is kept: nothing has to be expanded, and I can go back at any time. Each plugin that fitted before still fits (S-011.2)
 - Given a larger version is installed, when I plan, then I see each change to the framework's own data beside those of my app, with the owner `core` and the cost that S-023.1 names. I see also from when on there is no way back. With a target (S-032), I see only what is still missing there. Without one, the changes stand under the version that brought them, because nobody can know then which I have behind me
 - Given my app itself did not change, when I plan or check, then there is no migration for me to write, finish or review: the framework brings its own with it
 - Given a larger version that no longer keeps something of my app or its people, when I expand, then nothing is lost. When I contract, then the command names each such loss and asks for my yes there, because I have no file that could hold it. Nobody at the terminal: S-032.2
+- Given an enabled plugin is not made for the new version, when I check, plan or expand with it, then it fails with
+  `plugin.wrong_framework`, which names every such plugin (S-011.2). Nothing in the database has changed, so I can take the version before again
 - Given a database server that is too old for the new version, when I expand, then it fails with `database.unsupported_server`, and nothing has changed
 - Given schema files and finished migrations in the form of any version with the same first number, when I use them, then they are read as they are. So no version between has to be installed because of them. A lock file that is too old gives `app.lock_invalid`, and I lock the app again with the new version (S-013)
 
@@ -68,7 +70,7 @@ Acceptance criteria:
 - **What a version below 1.0 promises:** data always comes along. Code and configuration may have to change, and the notes of the version say where.
 - **A hole that can be closed only by keeping data in another form** needs a larger version. Its notes say so first. Whoever goes back opens the hole again, and the notes say that too.
 - **The framework's data carries the number of its form** from the first released version on (EVO-12). That is what S-076.3 rests on, and it cannot be added later.
-- **If several errors apply,** they come in this order: `app.mixed_versions`, `database.unsupported_server`, `migration.unknown_version`, `migration.release_too_old`, `migration.version_skipped`, then those of S-027.
+- **If several errors apply,** they come in this order: `app.mixed_versions`, `plugin.wrong_framework`, `database.unsupported_server`, `migration.unknown_version`, `migration.release_too_old`, `migration.version_skipped`, then those of S-027.
 - **Who may do this:** as in S-027, whoever holds an account that may change tables. No sign-in, and nothing over the network.
 - **Errors** name versions and parts, never content of records.
 
@@ -78,7 +80,7 @@ The results are the same. What S-027 says about a Galera cluster holds here too:
 
 ## Not included
 
-- New versions of plugins, and data that they change with code (FND-14).
+- New versions of plugins, and data that they change with code (FND-14). Asking before a version is installed which plugins fit it.
 - Changing the code of the app for a new version, and tools for that (EVO-06).
 - Hundreds of databases, one after the other (OPS-10).
 - Telling anybody that a new version exists, and how long an old one gets repairs.
