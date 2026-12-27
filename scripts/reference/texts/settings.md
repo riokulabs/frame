@@ -101,6 +101,10 @@ The programs in front of the app, such as nginx. What they say about the sender 
 
 The address at which people reach the app. Links in answers begin with it. In production it has to be there, with `https://`.
 
+## allowOrigins
+
+The addresses of other websites whose pages may use the app, such as `["https://shop.example.com"]`. See [a page at another address](../people/signing-in.md#a-page-at-another-address).
+
 ## bodyLimit
 
 How many bytes the body of a request can have: 1 MiB without it, and 16 MiB at most.

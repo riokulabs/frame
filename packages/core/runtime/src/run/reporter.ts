@@ -473,8 +473,12 @@ const isDevelopment = ({ mode }: LoadedApp): boolean => mode.mode === "developme
 
 const portEntry = ({ core }: LoadedApp) => ({ values: { port: core.get<number>("port") } });
 
-/** In production, everybody who reads the log sees that strangers can sign up, wherever the setting comes from. */
+/** In production, everybody who reads the log sees what is open, wherever the setting comes from. */
 function addAllowed(log: Log, app: LoadedApp): void {
+  const { length: pages } = app.core.get<readonly string[]>("allowOrigins");
+  if (!isDevelopment(app) && pages > 0) {
+    log.add("security.allowed", { values: { setting: "allowOrigins", count: pages } });
+  }
   if (!isDevelopment(app) && app.core.get<boolean>("signUp")) {
     const role = app.core.get<string | undefined>("signUpRole");
     log.add("security.allowed", { ...(role !== undefined && { role }), values: { setting: "signUp" } });
