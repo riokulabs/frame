@@ -45,14 +45,15 @@ It works for the ready-made addresses and for your own routes. `who` is Ana, and
 
 **For a program that belongs to nobody,** make a member of its own, such as "Till", with a role that allows only what it needs. Otherwise it stops when Ana leaves.
 
-## Replace and stop it
+## Stop it
 
 ```sh
-curl "$APP/api/v1/core/token/replace" --header 'If-Match: "1"' --json '{ "token": "01a2…", "oldDays": 7 }'
 curl "$APP/api/v1/core/token/stop" --json '{ "token": "01a2…" }'
 ```
 
-`replace` gives a new secret. `If-Match` has the `version` of the token. The old one counts for `oldDays` more, 7 without it and 0 for not at all, so you can change the program meanwhile. `stop` ends all of it at once, on every server, and nothing brings it back.
+It ends at once, on every server, and nothing brings it back.
+
+**To replace one,** make a second token, give it to the program, and stop the first one. A new secret for the same token is [not there yet](#not-there-yet).
 
 Everybody can stop their own tokens. Whoever has `allow("core.token.stop")` can stop those of others.
 
@@ -63,7 +64,11 @@ Everybody can stop their own tokens. Whoever has `allow("core.token.stop")` can 
 
 The app keeps no secret, only its hash. Each begins with `fwt_` and has 107 more characters, so a program that looks for lost secrets can find it: `fwt_[A-Za-z0-9_-]{107}`.
 
-If a copy of your database got out, `npx fw-dev key new --old-ends=now` ends every token of the app.
+If a copy of your database got out, this ends every token of the app. It asks you first:
+
+```sh
+npx fw-dev key new tokens --old-ends=now
+```
 
 ## Limits
 
@@ -82,7 +87,7 @@ If a copy of your database got out, `npx fw-dev key new --old-ends=now` ends eve
 
 ## Not there yet
 
-A list of the tokens over REST, rights for a single token that differ from those of its member, and accounts for services.
+A new secret for a token that you have, a list of the tokens over REST, rights for a single token that differ from those of its member, and accounts for services.
 
 ## Related
 

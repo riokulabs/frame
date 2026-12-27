@@ -10,7 +10,7 @@ Ana has [signed up](./signing-in.md). Now let her in, on the computer where the 
 npx fw-dev member add --address=ana@example.com --roles=owner,accountant --name=Ana
 ```
 
-The same command gives another role to somebody who is a member already. With [several companies](../data/companies.md), add `--workspace=acme`.
+The same command gives another role to somebody who is a member already. Their name stays as it is then, so `--name` does nothing. That is so for Ana if `APP__CORE__SIGN_UP_ROLE` has made her a member, as `create` has it for development. With [several companies](../data/companies.md), add `--workspace=acme`.
 
 ## The owner
 
@@ -31,7 +31,7 @@ curl "$APP/api/v1/core/role/take" --json '{ "member": "01a2…", "role": "accoun
 - **Whoever gives a role has to have signed in within the last 10 minutes:** see [before something risky](./signing-in.md#before-something-risky). Taking one never waits for that.
 - **Only a person can do both,** and no token, job or code of yours.
 
-**Somebody else than the owner** can do it with the right to it: `allow("core.role.give")`. They can never give more than they have themselves, not to themselves, and not to somebody who has more than they do. So a head of a team cannot make an owner.
+**Somebody else than the owner** can do it with two rights: `allow(["core.role.give", "core.member.read"])`. Without the second one, the answer is 404, because they do not see the member. They can never give more than they have themselves, not to themselves, and not to somebody who has more than they do. So a head of a team cannot make an owner.
 
 **To shut somebody out,** take all their roles. They can still sign in, and may do nothing. Suspending a member and inviting one are [not there yet](../not-there-yet.md).
 

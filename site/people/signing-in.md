@@ -67,7 +67,7 @@ await send("/.auth/finish", { link: code, password });
 
 The answer is the same whether the address has an account or not, so nobody learns who is with you. With the new password, all other browsers of this person are signed out.
 
-A password has 15 characters at least, and no other rule: a sentence is good. One that many people think of, that repeats itself, or that is mostly the address or the name of the app is refused.
+A password has 15 characters at least, and no other rule: a sentence is good. One that many people think of, that repeats itself, or that is mostly the name of the app or the part of the address before the `@` is refused. **The whole address is not refused today,** so let your page do that.
 
 ## Before something risky
 
@@ -86,6 +86,8 @@ Giving a [role](./members.md#give-and-take-roles) and making a [token](./tokens.
 A browser from which Ana has signed in before has a limit of its own. So a stranger who types wrong passwords for her address does not lock her out there.
 
 ## Errors
+
+In development, a request from another website hears only `ready`, as everybody does who has not opened the link of `dev`.
 
 | Status | `code`            | When                                                                                |
 | ------ | ----------------- | ----------------------------------------------------------------------------------- |

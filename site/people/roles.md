@@ -51,6 +51,8 @@ There is no sign for "everything". `check` names each right that no role has, an
 | `record.project.isReadable()`                                              | They may read the project               |
 | `one.and(other)`, `one.or(other)`, `one.not()`                             | Together                                |
 
+**An empty field fits neither `ne` nor `notIn`.** With `record.status.ne("paid")`, an invoice without a status is not found. If you mean those too, add `.or(record.status.isEmpty())`.
+
 Write `.and()` and not `&&`: JavaScript would lose a part of the condition, so it is refused. The function runs once at the start and gives a condition, which the database then applies. So it cannot call your code.
 
 **What belongs to a hidden record** should mostly be hidden too. If a role reads the times of a project and not the project, `check` warns with `access.wide_child`, and names the condition: `record.project.isReadable()`.

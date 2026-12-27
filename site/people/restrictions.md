@@ -27,6 +27,8 @@ It holds for REST, for your code, for a job, for `runsAs` and for a plugin. So i
 | `message` | text                            | needed  | What the caller hears                                                               |
 | `history` | `true`                          | `false` | Only for reading: the [history](../data/history.md) stays open                      |
 
+**An empty field fits no `ne`.** An invoice without a status could not be deleted with the rule above, which is the safe side.
+
 **For a change,** it has to be true before and afterwards. So with `must: record.status.ne("paid")` for `invoice.update`, nobody can change a paid invoice, and nobody can set one to paid with an ordinary update.
 
 **For reading,** a record that does not fit is not there: it is in no list and no sum, and asking for it is 404.
