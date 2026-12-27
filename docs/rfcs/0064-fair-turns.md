@@ -111,6 +111,13 @@ A request that waits for something else, such as another server, holds no connec
 22. A job stands in the line of its company, behind the requests. While jobs wait there, every tenth turn of the line is for one of them. So they are slow and never stand still. If it gets no connection within 2 seconds before its code begins, it is put back, and this does not count as a failed try. Later it does ([RFC 43](./0043-jobs.md) rule 57).
 23. A company that is slowed down has one connection and 20 requests in progress on each server at most, and never one of those of rule 8. The switch is a row of `sys_switch` (RFC 63), so it works on every server within 5 seconds.
 
+### Reading beside changing
+
+27. **In a line, neither of the two kinds of work gets more than half of the connections while the other one waits.** The kinds are changing, a transaction that can write, and reading, every other one. If a line gets a connection, and with it the kind of the next in line would have more than half of what the line then has, rounded up, the connection goes to the first of the other kind that waits. So a thousand people who want the same tent do not keep anybody from looking at the list of tents.
+28. Rule 27 comes before "first come, first served" and before rule 9. Within one kind, both still hold.
+29. For the half, a job counts by what its connection does. When it is a job's turn stays as rule 22 says.
+30. The probable wait of rule 13 is worked out for each kind by itself: how many of this kind wait, and how many connections this kind got. Otherwise a long line of changes would make a reader wait shorter, although they are nearly there.
+
 ## What it costs
 
 We calculated 60 seconds with 10 connections and requests that hold one for 40 ms on average, so 250 a second at best. **No database was used:** it shows who gets a turn, not how fast a server is.
@@ -123,6 +130,17 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | Acme's own refusals                                     | After 2 seconds          | After 0.2 seconds                     |
 | Acme alone with 750 a second: finished, and the middle  | 251 a second, 2.0 s      | 252 a second, 0.23 s                  |
 
+For rule 27, we calculated in the same way, with the code of the lines and 10 connections. A booking holds its connection for 4 ms, and for the last 1.7 of these also the row of its tent. A list takes 5 ms.
+
+| Within 10 seconds                                   | Refused before     | Refused with rule 27          |
+| --------------------------------------------------- | ------------------ | ----------------------------- |
+| 100 lists a second, beside 900 bookings of one tent | 52 of 100 lists    | No list                       |
+| The same with 200 bookings that take 20 ms each     | 93 of 100 lists    | No list                       |
+| 50 bookings a second, beside 3,000 lists            | 65 of 100 bookings | No booking                    |
+| 200 bookings and 400 lists a second                 | None               | None, and nobody waits longer |
+
+- **Whoever asks too much pays for it.** In the first case, as many bookings are refused as before. In the third, 33 of 100 lists are, and before it were 32.
+- **A line with one connection** gains nothing by rule 27: there is nothing to divide.
 - **The fifth that is kept free is a fifth less for the busy ones.** It stands idle as long as every company that asks has a connection, also with two busy companies. Beside Birch, Acme finished 192 requests a second in place of 240. Without it, a quarter of Birch's requests fail in the third case. This is the most expensive choice on this page, and only a full server pays it. Whoever wants it back sets `core.databaseConnections` from 10 to 13.
 - **In an app with one company, nothing is kept free for a new sign-in.** Somebody signs in nearly every minute, and otherwise the last two would nearly always stand idle. With 240 requests a second and one sign-in every 20 seconds, 16 of 100 requests of the company were refused, and now none. A sign-in gets the next connection that is free, after 10 ms in the middle in place of 5. But if ten people change the same record, 3 seconds each, and hold all ten, a third of the sign-ins are refused after 2 seconds, and other requests of the company as well. With a second company at work, two stay free for the sign-ins too.
 - **A refusal costs time of the processor,** which the calculation above leaves out. Measured at one server whose processor was the limit, a refusal cost about a sixth of an answer: 0.34 of 1.98 ms on PostgreSQL, and 0.37 of 2.31 ms on MariaDB. With a third too much, 97 and 96 of 100 of what it can do were finished. With three times too much, it was 52 and 58, and without these rules 66 and 52. But without them, half of the answers took longer than 2 seconds, and some 20.
@@ -145,7 +163,9 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A small fixed number of requests in progress as the main limit                | It counts requests that only wait for another server. 50 slow calls to an AI service would close the app while the database has nothing to do. Here, 1,000 only protects memory                                 |
 | "At most half for one company"                                                | With three busy companies, the first two would have everything. Fewest first gives half with two, a third with three                                                                                            |
-| A limit for those who wait for one record                                     | The record is known only in the middle of the transaction, and a counter for invoice numbers has the same effect. Rule 8 protects the others from both. Colleagues still wait                                   |
+| A limit for those who wait for one record                                     | The record is known only in the middle of the transaction, and a counter for invoice numbers has the same effect. Rule 8 protects the others from both, and rule 27 the colleagues who only read                |
+| Waiting for a tent before taking a connection, in a line for this one tent    | It would order those who wait, and give out no tent sooner. Rule 27 is enough for everybody else, and holds for each kind of change, also where nobody can see before which record it wants                     |
+| Half for reading alone, and nothing for changing                              | Then many who read keep out the few who change: 65 of 100 bookings in the calculation above                                                                                                                     |
 | A line with a fixed length                                                    | The right length depends on how fast the database is today. Time does not                                                                                                                                       |
 | A short wait as soon as somebody waited at every moment of the last 2 seconds | Also true when everybody is served soon. With 200 callers who ask again at once, 42 of 100 were refused, and before nobody was                                                                                  |
 | A short wait once those who are served have waited for more than 1 second     | It ends itself, because short waits make the others short. With three times too much, half of those who were served still waited for 1.9 seconds                                                                |
@@ -174,5 +194,8 @@ We calculated 60 seconds with 10 connections and requests that hold one for 40 m
 | 3b  | One answer at a time on a connection: rules 24 to 26                                     | 3                           |
 | 4   | The switch                                                                               | 2, RFC 63 (`sys_switch`)    |
 | 5   | Jobs: rule 22                                                                            | 1, the worker               |
+| 6   | Reading beside changing: rules 27 to 30                                                  | 2                           |
+
+**How slice 6 is proven,** on both databases with 10 connections: many book one tent without a pause, and beside them somebody asks for a list 20 times a second. No list is refused. Then the other way round. How many bookings a second there were before and after stands in the pull request.
 
 **How it is proven,** on both databases, with four servers: the first criterion of S-056.1; fifty changes of one record beside a quiet company; and three times too much for 60 seconds, once from one company and once from 250. There, 95 % of what the server can do with these rules is still finished if the connections are the limit. If the processor is the limit, that holds for a third too much, and three times too much is measured and written down. A refusal costs at most a quarter of the time of an answered request. And after the first 2 seconds refusals take less than 300 ms, with 250 companies 8 of 10 of them, and 5 seconds later everything is as before. And a server that one company has filled with 1,000 calls that wait for another server: a second company, which had not asked before, is not refused. Of 500 callers who ask again at once, nobody is refused, and nobody is refused early after the database stood still for 1 second. And while a stranger keeps the line of those who are not signed in full, it is measured how often somebody can still sign in.
