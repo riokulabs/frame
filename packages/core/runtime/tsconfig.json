@@ -50,6 +50,9 @@
     },
     {
       "path": "../routes"
+    },
+    {
+      "path": "../../public/frame-telemetry"
     }
   ]
 }
