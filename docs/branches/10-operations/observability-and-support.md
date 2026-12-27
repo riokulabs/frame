@@ -1,6 +1,6 @@
 # Observability and support
 
-The core reports through OpenTelemetry, puts the workspace ID in traces and logs, and keeps it out of metrics by default (OPS-05, OPS-06). [S-057](../../specs/S-057-see-how-a-running-app-is-doing.md) decides what an operator can see, and what is never recorded. Telemetry is optional: with no exporter configured, only logs to standard output remain.
+The core measures, and the package `@riokulabs/frame-telemetry` sends by OpenTelemetry ([RFC 72](../../rfcs/0072-times-numbers-and-traces.md)). It puts the workspace ID in traces and logs, and keeps it out of metrics by default (OPS-05, OPS-06). [S-057](../../specs/S-057-see-how-a-running-app-is-doing.md) decides what an operator can see, and what is never recorded. Telemetry is optional: with no exporter configured, only logs to standard output remain.
 
 ## Traces
 
@@ -18,7 +18,7 @@ One request, job or agent call makes one trace. A job links to the trace that cr
 | Job run        | Job type, attempt, wait time                                     |
 | Plugin hook    | Plugin name, hook name                                           |
 
-The default samples 10% of new traces and follows the caller's decision for the rest. Keeping all errors and slow requests needs tail sampling in an OpenTelemetry Collector. The example configuration includes it.
+All slow requests and all that failed by our fault are kept, and 1 of 10 others. RFC 72 decides which parts there are and what each may hold.
 
 ## Metrics
 

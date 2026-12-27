@@ -73,6 +73,7 @@ These RFCs describe the framework by building one small app with it: a ticketing
 | [RFC 66](./0066-inviting-people.md): Inviting people, and a fresh proof of who asks      | How does an owner let somebody in, and what does it take to give rights?                |
 | [RFC 67](./0067-fields-with-several-links.md): Fields with several links                 | Where are the links, and what does an answer show of hidden ones?                       |
 | [RFC 68](./0068-live-updates.md): Live updates                                           | How does a page hear that a record changed, and who hears nothing?                      |
+| [RFC 72](./0072-times-numbers-and-traces.md): Where the time went                        | Which request was slow and why, and how do numbers and traces get to a tool?            |
 
 ## The example app
 

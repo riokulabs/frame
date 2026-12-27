@@ -315,3 +315,4 @@ No other package writes to standard output or knows OpenTelemetry. `actions`, `d
 - 2026-12-26, rule 7: `actions`, which RFC 36 rule 41 asks for. Rule 36: schedules, by RFC 43.
 - 2026-12-26, rules 33 to 36 and 39, from building the state: when `since` begins anew, a full server, companies that are not active, and that nobody looks at `survives` yet.
 - 2026-12-26, rules 34, 45, 46 and 48, from building the command `state`: the order of the looks and when they go out, a `.run` that is a link, 12 seconds, and what of an answer counts.
+- 2026-12-26, by [RFC 72](./0072-times-numbers-and-traces.md): rules 25 to 31 are the work of the package `@riokulabs/frame-telemetry`, no longer of the core. The table of rule 26 gets four more.
