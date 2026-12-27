@@ -74,6 +74,8 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
   readonly certain?: boolean;
   /** Only for code: the name of a field that it adds up. */
   readonly sum?: string;
+  /** Only for code: a list without a limit has every record, or is refused if these are too many for one answer. */
+  readonly isComplete?: boolean;
   /** For all its statements together. */
   readonly ms?: number;
 }
@@ -82,9 +84,9 @@ interface Prepared extends Pick<Asking, "now" | "zone"> {
 export function prepare(
   { model, tables, access }: Place,
   question: unknown,
-  { bearers, now, zone, certain = false, sum, ms = mostMs.usual }: Prepared,
+  { bearers, now, zone, certain = false, sum, isComplete = false, ms = mostMs.usual }: Prepared,
 ) {
-  const read = readQuestion(model, question, { now: Date.parse(now), zone });
+  const read = readQuestion(model, question, { now: Date.parse(now), zone }, isComplete);
   const collection = read.collection && collectionIn(model, read.collection);
   const rule = collection && access.ruleOf(bearers, `${collection.name}.read`);
   if (rule?.never ?? isText(question)) {

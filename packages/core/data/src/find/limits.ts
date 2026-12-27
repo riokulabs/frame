@@ -5,6 +5,7 @@ import { type AnyCollection, type ConditionFault, coreMember } from "@unpublishe
 import type { ReadQuestion } from "./read-question.ts";
 
 export const most = { limit: 200, records: 10_000, sort: 3, levels: 3 };
+/** From outside, for a list without a limit. In code, such a list is complete. */
 export const usualLimit = 25;
 /** How long the server may work on all statements of one question, in milliseconds. */
 export const mostMs = { usual: 5000, job: 60_000 };
@@ -18,7 +19,10 @@ export const tooMuch = (collection: AnyCollection, question: ReadQuestion): Cond
   ...searchesAll(collection, question),
 ];
 
-/** A fault if the answer could have too many records, with all that comes along. */
+/**
+ * A fault if the answer could have too many records, with all that comes along. How many a complete list has is only known when
+ * it is read, so `AnswerSize` counts those.
+ */
 function tooManyRecords(question: ReadQuestion): ConditionFault[] {
   const found = recordsIn(question);
   const what = " records in the answer, with all that come along";
@@ -26,6 +30,9 @@ function tooManyRecords(question: ReadQuestion): ConditionFault[] {
 }
 
 function recordsIn({ limit, include }: Pick<ReadQuestion, "limit" | "include">): number {
+  if (limit === undefined) {
+    return 0;
+  }
   const each = include.map(({ isSingle, question }) => recordsIn(isSingle ? { ...question, limit: 1 } : question));
   // One above the highest is refused by itself.
   return Math.min(limit, most.limit) * each.reduce((sum, records) => sum + records, 1);

@@ -52,7 +52,11 @@ export function findingIn({
 }: InCode): Finding {
   // A workspace has no setting for its zone yet.
   const prepared = (question: object, certain: boolean, sum?: string) =>
-    prepare(place, { ...question, from }, { bearers, now, zone: "UTC", certain, ...(sum !== undefined && { sum }) });
+    prepare(
+      place,
+      { ...question, from },
+      { bearers, now, zone: "UTC", isComplete: true, certain, ...(sum !== undefined && { sum }) },
+    );
   /** Only without an argument, or with one that says so: a filter that was forgotten must not mean everything. */
   const whereIn = (which: readonly unknown[]): object | undefined =>
     which.length === 0 || Everything.is(which[0]) ? undefined : whereOf(place.model, from, which[0]);
@@ -139,7 +143,7 @@ export async function oneWith(
     include: longIncludeOf(place.model, from, asked.include),
     limit: 1,
   };
-  const { asked: read, list } = prepare(place, question, { bearers, now, zone: "UTC" });
+  const { asked: read, list } = prepare(place, question, { bearers, now, zone: "UTC", isComplete: true });
   const [record] = (await list(session, undefined, [id])).records;
   return record && forCode(record, read.include, saw);
 }
@@ -157,7 +161,7 @@ export function amongThese(
     ...{ from, select, limit: most.limit },
     ...(where !== undefined && { where: longWhereOf(place.model, from, where) }),
   };
-  const { list } = prepare(place, question, { bearers, now, zone: "UTC" });
+  const { list } = prepare(place, question, { bearers, now, zone: "UTC", isComplete: true });
   return async (session, ids) => (await list(session, undefined, ids)).records;
 }
 

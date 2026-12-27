@@ -30,7 +30,8 @@ export interface ReadQuestion {
   readonly select?: readonly Part[];
   readonly include: readonly Included[];
   readonly sort: readonly SortPart[];
-  readonly limit: number;
+  /** Absent only in code: all of them. */
+  readonly limit?: number;
   readonly after?: string;
   readonly offset?: number;
   readonly count?: "capped" | "exact";
@@ -53,9 +54,17 @@ const ofOne = ["select", "include"];
 const ofSeveral = ["where", ...ofOne, "sort", "limit"];
 const ofQuestion = ["from", ...ofSeveral, "after", "offset", "count", "strong"];
 
-/** All faults at once. They name what there is only in the collection that is asked, and never show a value. */
-export function readQuestion(model: Model, input: unknown, asked: Asked = askedNow()): QuestionRead {
-  const reading = new Reading(model, asked);
+/**
+ * All faults at once. They name what there is only in the collection that is asked, and never show a value. `isComplete`: a list
+ * without a limit is not cut.
+ */
+export function readQuestion(
+  model: Model,
+  input: unknown,
+  asked: Asked = askedNow(),
+  isComplete = false,
+): QuestionRead {
+  const reading = new Reading(model, asked, isComplete ? undefined : usualLimit);
   const given = entriesOf(input);
   if (given === undefined) {
     reading.refuse("", 'Expected: an object with "from", and what to find there.');
@@ -90,13 +99,15 @@ const mostRefused = mostFaults + 1;
 class Reading {
   readonly #model: Model;
   readonly #asked: Asked;
+  readonly #usualLimit: number | undefined;
   readonly faults: ConditionFault[] = [];
   /** Whether a condition has faults that it does not name. */
   #hasMore = false;
 
-  constructor(model: Model, asked: Asked) {
+  constructor(model: Model, asked: Asked, usualLimit: number | undefined) {
     this.#model = model;
     this.#asked = asked;
+    this.#usualLimit = usualLimit;
   }
 
   refuse(place: string, message: string): undefined {
@@ -261,23 +272,24 @@ class Reading {
 
   /** Which part of the list, and what is said about the whole of it. */
   #pages(given: Given, place: string): Pick<ReadQuestion, "limit" | "after" | "offset" | "count" | "strong"> {
-    const limit = this.#whole(given.get("limit"), 1, placeIn(place, "limit"), ` to ${most.limit}`);
-    if (limit !== undefined && limit > most.limit) {
-      this.#tooLarge(placeIn(place, "limit"), "", { most: most.limit, found: limit });
+    const own = this.#whole(given.get("limit"), 1, placeIn(place, "limit"), ` to ${most.limit}`);
+    if (own !== undefined && own > most.limit) {
+      this.#tooLarge(placeIn(place, "limit"), "", { most: most.limit, found: own });
     }
+    const limit = own ?? this.#usualLimit;
     const after = this.#one(given.get("after"), isText, "after", "the mark that came with the page before");
     const offset = this.#whole(given.get("offset"), 0, "offset");
     if (given.has("after") && given.has("offset")) {
       this.refuse("offset", 'It cannot stand beside "after".');
     }
-    const last = (offset ?? 0) + (limit ?? usualLimit);
+    const last = (offset ?? 0) + (limit ?? 0);
     if (offset !== undefined && last > most.records) {
       this.#tooLarge("offset", ' together with "limit"', { most: most.records, found: last });
     }
     const count = this.#one(given.get("count"), isCount, "count", '"capped" or "exact"');
     const strong = this.#one(given.get("strong"), isBoolean, "strong", "true or false");
     return {
-      limit: limit ?? usualLimit,
+      ...(limit === undefined ? {} : { limit }),
       ...(after === undefined ? {} : { after }),
       ...(offset === undefined ? {} : { offset }),
       ...(count === undefined ? {} : { count }),
