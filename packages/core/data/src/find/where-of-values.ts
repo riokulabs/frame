@@ -1,6 +1,14 @@
 // The short form of code, `{ status: "open", dueOn: lt(today()) }`, as the filter of a question.
-import { Comparison, type ComparisonPart, Moment, plainAmount, RelatedCondition } from "@unpublished/contracts";
+import {
+  type AskedMoment,
+  Comparison,
+  type ComparisonPart,
+  Moment,
+  plainAmount,
+  RelatedCondition,
+} from "@unpublished/contracts";
 import { type AnyCollection, collectionIn, comparedIn, entriesOf, type Model, relationsOf } from "@unpublished/schema";
+import { MomentFromNow } from "./times.ts";
 
 type Type = ReturnType<typeof comparedIn>[number]["type"];
 type Kind = "boolean" | "number" | "object" | "string";
@@ -175,6 +183,19 @@ function compared(key: string, part: ComparisonPart, place: FieldPlace): object 
   }
 }
 
+/** In the long form. A day beside a field with a time is its beginning, and a moment beside a field with a day is its day. */
+function timeAs(type: Type | undefined, asked: AskedMoment): object {
+  switch (asked.kind) {
+    case "today":
+      return type === "datetime" ? { startOf: "day", add: asked.days } : { today: asked.days };
+    case "now":
+      // From outside, nobody can ask for a moment beside this one.
+      return asked.seconds === 0 ? (type === "date" ? { today: 0 } : { now: true }) : new MomentFromNow(asked.seconds);
+    default:
+      return { startOf: asked.span };
+  }
+}
+
 /** A `Decimal` or a `Money`, which nobody can send. The question makes its text of it. */
 const isCalculated = (value: unknown) => plainAmount(value) !== value;
 
@@ -185,7 +206,7 @@ function checked(field: string, value: unknown, type: Type | undefined): unknown
   }
   const time = Moment.askedBy(value);
   if (time !== undefined && (type === undefined || type === "date" || type === "datetime")) {
-    return time;
+    return timeAs(type, time);
   }
   const kind = (type && kinds[type]) ?? "string";
   const isKnown = type !== undefined || typeof value !== "object";

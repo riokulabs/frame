@@ -56,6 +56,15 @@ export function readFilter(
       };
 }
 
+/** A time before or after the moment of the question. Only code can ask for one: what came as JSON is never of this class. */
+export class MomentFromNow {
+  readonly seconds: number;
+
+  constructor(seconds: number) {
+    this.seconds = seconds;
+  }
+}
+
 type Type = "date" | "datetime";
 type Entries = NonNullable<ReturnType<typeof entriesOf>>;
 
@@ -131,6 +140,10 @@ class Times {
   }
 
   #time(type: Type, value: unknown, place: string): unknown {
+    if (value instanceof MomentFromNow) {
+      const text = textOf(Temporal.Instant.fromEpochMilliseconds(this.#asked.now + value.seconds * 1000));
+      return type === "datetime" ? text : dayIn(this.#asked.zone, this.#asked.now + value.seconds * 1000)?.toString();
+    }
     const given = entriesOf(value);
     return given === undefined ? value : (this.#worked(type, given, place) ?? anyTime[type]);
   }

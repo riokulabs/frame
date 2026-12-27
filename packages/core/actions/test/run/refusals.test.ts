@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ActionContext, defineAction, id, string } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { ana, appOf, codeOf, tom } from "../support/runner.ts";
 
 let runs = 0;
@@ -200,7 +200,7 @@ test("(S) what does not hold at the end of an action is told like at its beginni
   const quiet = defineAction("note.quiet", { ...least, input: {}, risk: "low", runsAs: "writer" });
   const outer = defineAction("note.outer", { ...least, input: {}, risk: "low", calls: ["note.low"] });
   const ends = async (code: string, action: string, input: object = {}) => {
-    const refuseEnd = () => new DataError(code, "It stays open.");
+    const refuseEnd = () => new RaisedDataError(code, "It stays open.");
     const app = appOf({ definitions: [low, quiet, outer], refuseEnd });
     const answer = await app.run(action, input);
     assert.deepEqual(app.data.saved, []);
@@ -226,7 +226,7 @@ test("RFC 24 rule 20: a state that code gives is told like all else that no defi
       return {};
     },
   });
-  const app = appOf({ definitions: [making], refuse: () => new DataError("action.undeclared", text) });
+  const app = appOf({ definitions: [making], refuse: () => new RaisedDataError("action.undeclared", text) });
   const answer = await app.run("note.making", {});
   assert.partialDeepStrictEqual(answer, { ok: false, code: "action.undeclared", action: "note.making" });
   assert.doesNotMatch(JSON.stringify(answer), /note\.state/);

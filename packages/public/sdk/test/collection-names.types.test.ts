@@ -28,8 +28,6 @@ const places: Readonly<Record<string, (name: string, at: number) => string>> = {
     `export const a${at} = defineAction("ticket.a${at}", { summary: "A", input: {}, output: {}, risk: "low", async run(ctx) { await ctx.data[${name}].get("1"); return {}; } });`,
   before: (name, at) =>
     `export const b${at} = defineHook("app.b${at}", { on: "ticket.a", at: "before", async run(ctx) { await ctx.data[${name}].get("1"); } });`,
-  inside: (name, at) =>
-    `export const i${at} = defineHook("app.i${at}", { on: "ticket.a", at: "inside", async run(ctx) { await ctx.data[${name}].get("1"); } });`,
 };
 const usesOf = (names: readonly string[]) =>
   Object.entries(places).flatMap(([place, write]) =>
@@ -62,6 +60,5 @@ test("RFC 46 rules 1, 3 and 4: after that it has these names and `CollectionName
   assert.deepEqual(refused, [
     ...['action: "custmer"', "action: text", "action: half"],
     ...['before: "custmer"', "before: text", "before: half"],
-    ...['inside: "custmer"', "inside: text", "inside: half"],
   ]);
 });

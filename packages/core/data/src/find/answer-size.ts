@@ -1,7 +1,7 @@
 // How large an answer is so far, in records and in the bytes of its texts.
 import type { FoundRecord } from "@unpublished/contracts";
 import type { ConditionFault } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { DataError, RaisedDataError } from "../error.ts";
 import { bytesInJson } from "../text-size.ts";
 import { most } from "./limits.ts";
 import type { Wanted } from "./statement.ts";
@@ -82,7 +82,7 @@ export function markTooMany(error: DataError): DataError {
 /** The list is not cut: whoever adds up its records would get a wrong total, and not hear of it. */
 const tooMuchIn = (place: string, limit: string, fix: string): DataError =>
   markTooMany(
-    new DataError(
+    new RaisedDataError(
       "data.query_too_large",
       `${place}: With this list, the answer would have more than ${limit}. ${fix}`,
       [place],

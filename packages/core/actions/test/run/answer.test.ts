@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Principal } from "@unpublished/access";
 import { type ActionDefinition, defineAction, id, state, string } from "@unpublished/contracts";
-import { type Change, DataError } from "@unpublished/data";
+import { type Change, RaisedDataError } from "@unpublished/data";
 import { cutFor } from "../../src/run/answer.ts";
 import { entryOf } from "../support/good-catalog.ts";
 import { onlyFails } from "../support/memory-data.ts";
@@ -138,7 +138,7 @@ const ticket = entryOf({
 const values = { title: "marked", status: "open" };
 const refusing = (code: string) => () => ({
   ...onlyFails,
-  get: async () => Promise.reject(new DataError(code, "")),
+  get: async () => Promise.reject(new RaisedDataError(code, "")),
 });
 const changed = (more: Partial<Change>): Change => ({
   ...{ collection: { owner: "app", id: "col_ticket" }, id: open, kind: "update", version: 2 },

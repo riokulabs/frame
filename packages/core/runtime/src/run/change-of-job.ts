@@ -1,7 +1,7 @@
 // Runs a job with `writes`: in the transaction of its action, which ends the job too.
 import type { Asker } from "@unpublished/access";
 import type { ActionFailure, ActionRequest, Beforehand, RouteFunction, Runner } from "@unpublished/actions";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { DatabaseError, type TakenJob } from "@unpublished/database";
 import { statusOf } from "@unpublished/http";
 import { JobEnded } from "@unpublished/jobs";
@@ -70,5 +70,5 @@ function errorFor({ code, message }: ActionFailure, hasBegun: boolean, cause: un
   // Without a connection, none of its code ran, so this was no try.
   return !hasBegun && withoutConnection.has(code)
     ? new DatabaseError("database.busy", message)
-    : new DataError(code, message);
+    : new RaisedDataError(code, message);
 }

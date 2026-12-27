@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { PluginError } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { makeLog, type Output } from "../../src/observe/log.ts";
 import { errorShower, saidInWords } from "../../src/observe/observe.ts";
 
@@ -151,7 +151,7 @@ test("(S) shows the fields of a wrong question, and only counts those with a key
       'include["line repair"]',
     ],
   ];
-  const fieldsIn = (code: string) => showing(new DataError(code, word, [...known, ...unknown] as string[]));
+  const fieldsIn = (code: string) => showing(new RaisedDataError(code, word, [...known, ...unknown] as string[]));
   for (const code of ["input.invalid", "data.query_too_large"]) {
     const { fields, leftOut } = fieldsIn(code);
     assert.deepEqual([fields, leftOut], [known, unknown.length]);

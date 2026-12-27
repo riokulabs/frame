@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { type ActionContext, type Collection, type CollectionName, defineAction, string } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { onlyFails } from "../support/memory-data.ts";
 import { type AppOptions, appOf, settings } from "../support/runner.ts";
 
@@ -25,7 +25,7 @@ const texts = ({ reports }: ReturnType<typeof appOf>) =>
   reports.map(({ error }) => (error instanceof Error ? error.message : assert.fail()));
 const deniedFor = (title: string) => (_: unknown, values: object) =>
   "title" in values && values.title === title
-    ? new DataError("access.field_denied", `Not ${title}.`, ["billing"])
+    ? new RaisedDataError("access.field_denied", `Not ${title}.`, ["billing"])
     : undefined;
 const forgotten = "note.odd ended while a call of ctx still ran: ctx.data.note.create. Write await before each call.";
 const closed = "note.odd has ended, so its ctx is closed. Write await before each call.";
@@ -254,7 +254,7 @@ test("with runsAs the caller hears the code and the action, and the report has t
   });
   assert.deepEqual(
     app.reports.map(({ action, error }) => [action, error]),
-    [["note.odd", new DataError("access.field_denied", "Not bad.", ["billing"])]],
+    [["note.odd", new RaisedDataError("access.field_denied", "Not bad.", ["billing"])]],
   );
 });
 

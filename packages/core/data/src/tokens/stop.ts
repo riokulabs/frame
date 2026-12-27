@@ -1,7 +1,7 @@
 // Stopping a token (RFC 39 rules 20 to 22, 28 and 35).
 import type { Access, Asker } from "@unpublished/access";
 import { type Session, stored } from "@unpublished/database";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { foundIn, holdsAll } from "../roles/roles.ts";
 import { changeMember, lockMember, ofCore, type Save } from "../save/save.ts";
 
@@ -13,7 +13,7 @@ export type StopToken = (save: Save, by: Asker, token: string) => Promise<void>;
 
 const right = "core.token.stop";
 /** Word for word the same for a token that nobody has, one of another workspace, and one that they may not stop. */
-const notFound = () => new DataError("data.not_found", "There is no such token.", ["token"]);
+const notFound = () => new RaisedDataError("data.not_found", "There is no such token.", ["token"]);
 
 export const stopTokenWith =
   ({ ruleOf, missingFor }: Pick<Access, "ruleOf" | "missingFor">): StopToken =>
@@ -32,7 +32,7 @@ export const stopTokenWith =
         throw notFound();
       }
       if (!asking.isActive) {
-        throw new DataError("access.denied", "You may not do this."); // Suspended since the request began.
+        throw new RaisedDataError("access.denied", "You may not do this."); // Suspended since the request began.
       }
       const member = await lockMember(own, found.member, { also: "inactive" });
       if (member === undefined) {
@@ -41,7 +41,10 @@ export const stopTokenWith =
       // Only after the lock: whoever gives this member a role needs it too, so their roles stay as they are to the end.
       const target = await foundIn(session, member.id);
       if (!isOwn && !roles.includes("owner") && !holdsAll(missingFor, roles, target.roles)) {
-        throw new DataError("access.not_held", "You can only stop the tokens of members all of whose roles you have.");
+        throw new RaisedDataError(
+          "access.not_held",
+          "You can only stop the tokens of members all of whose roles you have.",
+        );
       }
       if (await mark(session, token, by.member)) {
         await changeMember(own, member, { field: "tokens", removed: [{ id: token, name: found.name }] });

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RefusedByCode } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { DatabaseError } from "@unpublished/database";
 import { endBeforeCode, endWith, JobEnded, nextTryAfter } from "../src/try-end.ts";
 
@@ -32,9 +32,9 @@ test("(S) the error decides whether it is tried again, and only a code of ours i
     [new JobEnded("job.given_up", "The customer is gone."), failed, "job.given_up"],
     [new JobEnded("auth.principal_inactive", ""), failed, "auth.principal_inactive"],
     [new RefusedByCode("Not this one."), failed, "action.refused"],
-    [new DataError("data.not_found", ""), failed, "data.not_found"],
-    [new DataError("access.denied", ""), failed, "access.denied"],
-    [new DataError("data.conflict", ""), again, "data.conflict"],
+    [new RaisedDataError("data.not_found", ""), failed, "data.not_found"],
+    [new RaisedDataError("access.denied", ""), failed, "access.denied"],
+    [new RaisedDataError("data.conflict", ""), again, "data.conflict"],
     [new DatabaseError("database.unavailable", ""), again, "database.unavailable"],
     [new DatabaseError("database.busy", ""), again, "database.busy"],
     [new Error("no"), again, "job.failed"],
@@ -42,7 +42,7 @@ test("(S) the error decides whether it is tried again, and only a code of ours i
     [undefined, again, "job.failed"],
     [foreign("ECONNREFUSED"), again, "job.failed"],
     // Code can make an error of ours, with any text in it.
-    [new DataError("card 4111", ""), again, "job.failed"],
+    [new RaisedDataError("card 4111", ""), again, "job.failed"],
     // It only looks like one of ours.
     [foreign("data.not_found"), again, "job.failed"],
     [foreign("card 4111"), again, "job.failed"],

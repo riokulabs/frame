@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type CatalogAction, defineAction, id, target } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { inputChecker } from "../../src/input/input.ts";
 import { bearersOf, namesIn } from "../../src/run/names.ts";
 import type { MemoryOptions } from "../support/memory-data.ts";
@@ -166,7 +166,7 @@ test("(S) the right to an action holds for its target with the rights of whoever
   ] as const) {
     const refuseOn: MemoryOptions["refuseOn"] = (record, action) => {
       seen.push([record, action]);
-      return record === open ? new DataError(code, message) : undefined;
+      return record === open ? new RaisedDataError(code, message) : undefined;
     };
     const there = [open, hidden].map((record) => ({ collection: "note", id: record }));
     const app = appOf({ definitions: [close], there, refuseOn });

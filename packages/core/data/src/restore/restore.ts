@@ -2,7 +2,7 @@
 import { decide } from "@unpublished/access";
 import type { Collection } from "@unpublished/schema";
 import { checkReach, checkRestrictions } from "../delete/delete.ts";
-import { DataError, notFound } from "../error.ts";
+import { notFound, RaisedDataError } from "../error.ts";
 import {
   type About,
   isId,
@@ -97,7 +97,7 @@ export async function restore(restoring: Restoring, about: Omit<About, "move">):
   const now = (await restrictedIn(restoring, about)) && (await loadedFor(session, tables, { table, id, rule }));
   const after = now && decide({ ...question, record: now });
   if (after?.ok !== true) {
-    throw after === undefined ? new DataError("access.denied", "You may not do this.") : refusalOf(after, []);
+    throw after === undefined ? new RaisedDataError("access.denied", "You may not do this.") : refusalOf(after, []);
   }
   finals.changed({ collection, id, rule });
   for (const { record, emptied, lost, given } of back) {

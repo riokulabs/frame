@@ -3,7 +3,7 @@ import type { Access, Asker, Principal } from "@unpublished/access";
 import type { Json, Page, Ref } from "@unpublished/contracts";
 import { type Database, DatabaseError, type Session, type Table } from "@unpublished/database";
 import { collectionIn, entriesOf, type Model } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { type DataError, RaisedDataError } from "../error.ts";
 import { isOfRecords, markTooMany } from "./answer-size.ts";
 import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
@@ -100,7 +100,7 @@ export function prepare(
   const collection = read.collection && collectionIn(model, read.collection);
   const rule = collection && access.ruleOf(bearers, `${collection.name}.read`);
   if (rule?.never ?? isText(question)) {
-    throw new DataError("access.denied", "There is no such collection, or you may not read it.");
+    throw new RaisedDataError("access.denied", "There is no such collection, or you may not read it.");
   }
   if (!read.ok) {
     const error = faultsOf(read);
@@ -114,7 +114,7 @@ export function prepare(
   const unreadable = [...new Set([...(added ?? []), ...unreadableOf(readers, asked).map(({ name }) => name)])];
   if (unreadable.length > 0) {
     const message = `You may not read this on every record, so a question cannot use it: ${unreadable.join(", ")}.`;
-    throw new DataError("access.field_not_readable", message, unreadable);
+    throw new RaisedDataError("access.field_not_readable", message, unreadable);
   }
   const place = { model, tables, access, bearers, readable: readableBy({ model, access }, bearers) };
   return {
@@ -154,7 +154,7 @@ const isText = (question: unknown) => typeof entriesOf(question)?.get("from") ==
 /** All faults at once. None of them shows a value. */
 function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataError {
   const message = faults.map(({ field, message: text }) => (field ? `${field}: ${text}` : text)).join(" ");
-  return new DataError(code, message, [...new Set(faults.flatMap(({ field }) => field || []))]);
+  return new RaisedDataError(code, message, [...new Set(faults.flatMap(({ field }) => field || []))]);
 }
 
 /** Leaving one out without a word would answer another question. */
@@ -191,7 +191,7 @@ async function inSession<T>(
     const code = error instanceof DatabaseError ? error.code : "";
     if (Object.hasOwn(failures, code)) {
       const [known, message] = failures[code as keyof typeof failures];
-      throw new DataError(known, message);
+      throw new RaisedDataError(known, message);
     }
     throw error;
   }

@@ -9,7 +9,7 @@ test("RFC 20 rule 15: what is defined between the start and the end of watching 
   const [stop, other] = [watchDefinitions(), watchDefinitions()];
   const first = action("a.first");
   assert.deepEqual(other(), [{ kind: "action", name: "a.first", definition: first }]);
-  const hook = defineHook("app.a", { on: "a.first", at: "inside", run: async () => {} });
+  const hook = defineHook("app.a", { on: "a.first", at: "before", run: async () => {} });
   const made = stop();
   action("a.after");
   assert.deepEqual(

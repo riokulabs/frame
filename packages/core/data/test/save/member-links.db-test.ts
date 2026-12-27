@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
-import { DataError } from "../../src/save/save.ts";
+import { DataError, RaisedDataError } from "../../src/save/save.ts";
 import { engine } from "../support/database.ts";
 import { anaId } from "./support/desk.ts";
 import { ben, by, memberDesk, nobody, theirs, tom, userOf } from "./support/members.ts";
@@ -10,7 +10,7 @@ import { ben, by, memberDesk, nobody, theirs, tom, userOf } from "./support/memb
 const notFound =
   (...fields: string[]) =>
   (error: unknown) => {
-    assert.deepEqual(error, new DataError("data.not_found", "There is no such record.", fields));
+    assert.deepEqual(error, new RaisedDataError("data.not_found", "There is no such record.", fields));
     return true;
   };
 const notHere = notFound("assignee");

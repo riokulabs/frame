@@ -1,7 +1,7 @@
 // The keys for the seals of tokens and sign-ins, as a running server knows them. Whoever runs the app can add one at any
 // time, and end the others, so each server reads them again and again.
 import type { Session, TokenKeyRow } from "@unpublished/database";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { keyBytes } from "./secret.ts";
 
 export interface TokenKeys {
@@ -128,7 +128,7 @@ export class TokenKeyRing implements TokenKeys {
   #sealing(rows: readonly TokenKeyRow[]): Uint8Array {
     const found = this.#whole(rows).find(({ canSeal }) => canSeal);
     if (found === undefined) {
-      throw new DataError("system.busy", "The key for tokens was just replaced. Try again in a minute.");
+      throw new RaisedDataError("system.busy", "The key for tokens was just replaced. Try again in a minute.");
     }
     return found.bytes;
   }
