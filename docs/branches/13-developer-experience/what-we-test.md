@@ -82,6 +82,10 @@ Usually 3 to 8 tests for one change. These are signs of too much. None of them s
 
 We have no target for coverage. It says that a line ran, not that a test would notice a mistake in it.
 
+## A limit that only falls
+
+There are more lines of tests here than lines of the product, and each change used to add more. So `node --run check` counts both, and the test files that need a database. More than [`limits.json`](../../../scripts/check/test-size/limits.json) allows is refused, with the number of lines that have to go. The numbers in it can only be lowered, until there is one line of tests for each line of the product. If your change takes tests out, lower them in the same pull request: the check says to what.
+
 ## Where this comes from
 
 - [The Practical Test Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html) by Ham Vocke: many small tests, few large ones, and nothing tested twice
