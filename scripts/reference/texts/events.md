@@ -208,7 +208,7 @@ A part of the framework wrote an entry that is in no list. Please report it.
 
 ## process.ended
 
-One of several processes has ended, and nobody had asked it to. `againIn` says in how many seconds the next one starts. Its own lines before this one, with the same `process`, say why. A `signal` such as `SIGKILL` often means that the memory was full.
+One of several processes has ended, and nobody had asked it to. `againIn` says in how many seconds the next one starts. Its own lines before this one, with the same `process`, say why. A `signal` such as `SIGKILL` often means that the memory was full. With a `reason` such as `EAGAIN`, it could not be made at all: the computer has no memory or no room for one more process.
 
 ## process.silent
 

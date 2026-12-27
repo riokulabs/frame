@@ -153,7 +153,7 @@ export const events = {
   /** One of several processes ended, and nobody had asked it to. The next one starts in so many seconds. */
   "process.ended": {
     level: "error",
-    values: { code: "integer", signal: "server_code", againIn: "integer" },
+    values: { code: "integer", signal: "server_code", reason: "server_code", againIn: "integer" },
   },
   /** One of several processes said nothing for so long, so it is ended. Code that never ends holds it up. */
   "process.silent": { level: "error", values: { seconds: "integer" } },

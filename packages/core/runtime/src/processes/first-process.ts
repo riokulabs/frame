@@ -24,8 +24,11 @@ interface Start {
 }
 /** What it needs of a process that it starts. */
 export type StartedProcess = Pick<Worker, "on" | "send"> & {
-  readonly process: Pick<Worker["process"], "stdout" | "stderr" | "kill">;
+  /** Without a `pid`, Node.js could not make it. */
+  readonly process: Pick<Worker["process"], "stdout" | "stderr" | "kill" | "pid">;
 };
+/** How one ended. `reason` is the code of Node.js for one that could not be made, such as `EAGAIN`. */
+type End = { readonly code: number } | { readonly signal: string } | { readonly reason: string };
 interface Running {
   readonly number: number;
   readonly worker: StartedProcess;
@@ -50,6 +53,7 @@ export function runOthers({ options, ...start }: Start & { readonly options: rea
 export class FirstProcess {
   readonly #start: Start;
   readonly #fork: (variables: Readonly<Record<string, string>>) => StartedProcess;
+  readonly #now: () => number;
   readonly #output = new Lines(process.stdout);
   readonly #errors = new Lines(process.stderr);
   readonly #living = new Set<Running>();
@@ -61,13 +65,21 @@ export class FirstProcess {
   /** Every one that came, in this order. */
   readonly #stops: StopSignal[] = [];
   #hasFailed = false;
-  #lookedAt = Date.now();
+  #lookedAt: number;
   /** When a process ran or waited for its database for the last time. */
-  #lastSeenWell = Date.now();
+  #lastSeenWell: number;
 
-  constructor(start: Start, fork: (variables: Readonly<Record<string, string>>) => StartedProcess) {
+  /** `now` goes only forward, also if somebody sets the clock of the computer back. */
+  constructor(
+    start: Start,
+    fork: (variables: Readonly<Record<string, string>>) => StartedProcess,
+    now: () => number = () => performance.now(),
+  ) {
     this.#start = start;
     this.#fork = fork;
+    this.#now = now;
+    this.#lookedAt = now();
+    this.#lastSeenWell = now();
   }
 
   async run(): Promise<number> {
@@ -83,21 +95,32 @@ export class FirstProcess {
   }
 
   #begin(number: number): void {
-    const worker = this.#fork({ ...this.#start.variables[number - 1], ...variableFor(number) });
-    const one: Running = { number, worker, state: "starting", heardAt: Date.now(), isListening: false, hasRun: false };
+    let worker: StartedProcess;
+    try {
+      worker = this.#fork({ ...this.#start.variables[number - 1], ...variableFor(number) });
+    } catch (error) {
+      this.#notMade(number, error); // Node.js throws for some reasons, such as too little memory.
+      return;
+    }
+    const one: Running = { number, worker, state: "starting", heardAt: this.#now(), isListening: false, hasRun: false };
     this.#living.add(one);
     const { stdout, stderr } = worker.process;
-    if (stdout !== null && stderr !== null) {
+    if (stdout && stderr) {
       this.#output.add(stdout);
       this.#errors.add(stderr);
     }
     worker.on("message", (message: unknown) => {
       if (isState(message)) {
-        one.heardAt = Date.now();
+        one.heardAt = this.#now();
         this.#hears(one, message.state);
       }
     });
-    worker.on("error", () => {}); // A message that did not arrive, because the process has ended.
+    worker.on("error", (error) => {
+      // Otherwise it is a message that did not arrive, because the process has ended.
+      if (worker.process.pid === undefined && this.#living.delete(one)) {
+        this.#notMade(number, error);
+      }
+    });
     worker.on("exit", (code: number | null, signal: string | null) => this.#ended(one, code, signal));
   }
 
@@ -118,7 +141,7 @@ export class FirstProcess {
       return;
     }
     one.hasRun = true;
-    this.#lastSeenWell = Date.now();
+    this.#lastSeenWell = this.#now();
     this.#failures.delete(one.number);
     const { variables, log } = this.#start;
     const count = variables.length;
@@ -132,6 +155,19 @@ export class FirstProcess {
     }
   }
 
+  /** It counts as one that ended before it ran. */
+  #notMade(number: number, error: unknown): void {
+    if (this.#isStopping) {
+      this.#hasFailed = true;
+      this.#endIfAllHave();
+    } else if (this.#haveRun.size === 0) {
+      this.#allEnded.reject(error);
+    } else {
+      const { code } = error as { readonly code?: unknown };
+      this.#replace({ number, hasRun: false }, { reason: typeof code === "string" ? code : "UNKNOWN" });
+    }
+  }
+
   #ended(one: Running, code: number | null, signal: string | null): void {
     this.#living.delete(one);
     if (this.#isStopping) {
@@ -140,22 +176,19 @@ export class FirstProcess {
     } else if (this.#haveRun.size === 0) {
       this.#allEnded.resolve(code ?? 1); // It has said why, and another one would say the same.
     } else {
-      this.#replace(one, { code, signal });
+      this.#replace(one, signal === null ? { code: code ?? 1 } : { signal });
     }
   }
 
-  #replace({ number, hasRun }: Running, { code, signal }: { code: number | null; signal: string | null }): void {
+  #replace({ number, hasRun }: Pick<Running, "number" | "hasRun">, end: End): void {
     const failures = this.#failures.get(number) ?? 0;
     const againIn = hasRun ? 0 : (pauses[failures] ?? pauses[pauses.length - 1] ?? 0);
     if (hasRun) {
-      this.#lastSeenWell = Date.now();
+      this.#lastSeenWell = this.#now();
     } else {
       this.#failures.set(number, failures + 1);
     }
-    this.#start.log.add("process.ended", {
-      process: number,
-      values: { ...(signal === null ? { code: code ?? 1 } : { signal }), againIn },
-    });
+    this.#start.log.add("process.ended", { process: number, values: { ...end, againIn } });
     setTimeout(() => {
       if (!this.#isStopping) {
         this.#begin(number);
@@ -164,7 +197,7 @@ export class FirstProcess {
   }
 
   #look(): void {
-    const now = Date.now();
+    const now = this.#now();
     const hasStoodStill = now - this.#lookedAt > stoodStill;
     this.#lookedAt = now;
     if (this.#isStopping) {
