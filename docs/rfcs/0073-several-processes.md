@@ -53,8 +53,8 @@ In NestJS, one writes the part with `node:cluster` by hand, or installs PM2. The
 ### When one ends or hangs
 
 11. A process that ends without having been asked to is replaced, at once if it had run. If it ends before it runs, the next try for its number comes after 1, 2, 4, 8 and 16 seconds, and then every 30, until one runs. Each number counts for itself.
-12. Each process tells the first one every 5 seconds that it lives. If nothing comes for 30 seconds, it is ended with SIGKILL, because code that never ends hears no other signal. Then rule 11 holds. If the first process itself stood still for more than 5 seconds, it begins to count anew.
-13. If no process has run at any moment of the last 60 seconds, and none waits for its database, all of it ends with exit code 1. A process runs from the moment at which it answers requests until it ends. One that runs and ends again and again is replaced for ever, and each time the log says so: giving up would take the app away from everybody.
+12. Each process tells the first one its state: `starting`, `waiting` for its database, or `running`. It does so at each change and every 5 seconds. If nothing comes for 30 seconds, it is ended with SIGKILL, because code that never ends hears no other signal. Then rule 11 holds. If the first process itself stood still for more than 5 seconds, it begins to count anew.
+13. If no process has run or waited for its database at any moment of the last 60 seconds, all of it ends with exit code 1. Those that are left are stopped as by SIGTERM. A process runs from the moment at which it answers requests until it ends. One that runs and ends again and again is replaced for ever, and each time the log says so: giving up would take the app away from everybody.
 14. If the first process dies, the others stop as after SIGTERM. For that, each sets `exitedAfterDisconnect` at its start. Otherwise Node.js would end it in the middle of its answers.
 
 ### Stopping
@@ -71,11 +71,11 @@ In NestJS, one writes the part with `node:cluster` by hand, or installs PM2. The
 21. If the output takes nothing, the first process stops reading the pipes. So [RFC 30](./0030-what-a-running-app-shows.md) rules 20 and 21 hold in each of the others.
 22. The first process writes these entries itself. In them, `process` is the one that they are about:
 
-    | Event               | Level   | When                               | `values`                                             |
-    | ------------------- | ------- | ---------------------------------- | ---------------------------------------------------- |
-    | `process.ended`     | `error` | Rule 11                            | `code` or `signal`, and `again_in`: how many seconds |
-    | `process.silent`    | `error` | Rule 12, before it is ended        | `seconds`                                            |
-    | `processes.running` | `info`  | All of them run for the first time | `count`                                              |
+    | Event               | Level   | When                               | `values`                                            |
+    | ------------------- | ------- | ---------------------------------- | --------------------------------------------------- |
+    | `process.ended`     | `error` | Rule 11                            | `code` or `signal`, and `againIn`: how many seconds |
+    | `process.silent`    | `error` | Rule 12, before it is ended        | `seconds`                                           |
+    | `processes.running` | `info`  | All of them run for the first time | `count`                                             |
 
 ## Tables and types
 
@@ -85,7 +85,7 @@ No table changes. `core` gets `processes`. `sys_process.name` can be longer by t
 packages/core/runtime/src/processes/   first-process.ts  other-process.ts  shares.ts  lines.ts
 ```
 
-Between them go only `{ state: "starting" | "running" }` and `{ stop: "SIGTERM" | "SIGINT" }`.
+Between them go only `{ state: "starting" | "waiting" | "running" }` and `{ stop: "SIGTERM" | "SIGINT" }`.
 
 ## Errors
 

@@ -197,3 +197,11 @@ The app was switched to several companies while this server did not answer, so i
 ## log.unknown_event
 
 A part of the framework wrote an entry that is in no list. Please report it.
+
+## process.ended
+
+One of several processes has ended, and nobody had asked it to. `againIn` says in how many seconds the next one starts. Its own lines before this one, with the same `process`, say why. A `signal` such as `SIGKILL` often means that the memory was full.
+
+## process.silent
+
+One of several processes has said nothing for 30 seconds, so it is ended and replaced. Look for code that never ends, such as an endless loop.

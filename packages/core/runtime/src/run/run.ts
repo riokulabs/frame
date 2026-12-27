@@ -132,7 +132,7 @@ export async function runFor(
     reporterFor: (prepared) => new TerminalReporter(prepared, { fixOf, events, process: role.number }).open(),
     listensFirst: follows === undefined,
     tellsState: true,
-    ...{ whoAsks, follows, process: role.number },
+    ...{ whoAsks, follows, process: role.number, onState: role.tell },
   });
 
   const said = { appFolder, fixOf, events, process: role.number };
@@ -182,7 +182,7 @@ export async function runFor(
     return end(1);
   }
   if (started.state === "running") {
-    role.tellRunning();
+    role.tell("running");
   }
   const turn =
     started.state === "running" && follows

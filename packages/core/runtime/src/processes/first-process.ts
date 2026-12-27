@@ -1,4 +1,5 @@
-// The process that starts the others, passes on what they write and each stop, and ends when all of them have ended.
+// The process that starts the others, passes on what they write and each stop, replaces one that ends or hangs, and ends
+// when all of them have ended.
 import cluster, { type Worker } from "node:cluster";
 import type { Log } from "../observe/observe.ts";
 import { Lines } from "./lines.ts";
@@ -6,54 +7,85 @@ import { isState, type ProcessState, type StopSignal, variableFor } from "./othe
 
 /** In milliseconds. By itself, an app needs less for its stop. */
 const longestStop = 45_000;
+/** A process says every 5 seconds that it lives. After this, code that never ends holds it up. */
+const longestSilence = 30_000;
+/** For so long nobody has answered, so whatever runs the app has to hear of it. */
+const longestWithoutAny = 60_000;
+const lookEach = 1_000;
+/** If this process itself stood still for so long, it has heard nothing, and that says nothing about the others. */
+const stoodStill = 5_000;
+/** In seconds, before the next try for a process that ended before it ran. After the last one it stays the same. */
+const pauses = [1, 2, 4, 8, 16, 30] as const;
 
 interface Start {
   /** Those of each process, so there are as many processes. */
   readonly variables: readonly Readonly<Record<string, string>>[];
-  /** Of Node.js. */
-  readonly options: readonly string[];
-  readonly log: Log;
+  readonly log: Pick<Log, "add">;
+}
+/** What it needs of a process that it starts. */
+export type StartedProcess = Pick<Worker, "on" | "send"> & {
+  readonly process: Pick<Worker["process"], "stdout" | "stderr" | "kill">;
+};
+interface Running {
+  readonly number: number;
+  readonly worker: StartedProcess;
+  state: ProcessState;
+  heardAt: number;
+  /** Whether it hears a stop. One that still loads its code does not. */
+  isListening: boolean;
+  /** Whether it has answered requests. */
+  hasRun: boolean;
 }
 
-/** Gives the exit code, once all of them have ended. */
-export async function runOthers(start: Start): Promise<number> {
+/** `options` are those of Node.js. Gives the exit code, once all of them have ended. */
+export function runOthers({ options, ...start }: Start & { readonly options: readonly string[] }): Promise<number> {
   cluster.schedulingPolicy = cluster.SCHED_RR;
   cluster.setupPrimary({
-    execArgv: [...process.execArgv, ...start.options],
+    execArgv: [...process.execArgv, ...options],
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
-  return new FirstProcess(start).run();
+  return new FirstProcess(start, (variables) => cluster.fork(variables)).run();
 }
 
-class FirstProcess {
+export class FirstProcess {
   readonly #start: Start;
+  readonly #fork: (variables: Readonly<Record<string, string>>) => StartedProcess;
   readonly #output = new Lines(process.stdout);
   readonly #errors = new Lines(process.stderr);
-  readonly #living = new Set<Worker>();
-  readonly #running = new Set<Worker>();
-  /** Those that hear a stop. One that still loads its code does not. */
-  readonly #listening = new Set<Worker>();
+  readonly #living = new Set<Running>();
+  /** By the number of the process, how often in a row it ended before it ran. */
+  readonly #failures = new Map<number, number>();
+  readonly #allEnded = Promise.withResolvers<number>();
+  /** Until all of them have run once: those that have. */
+  readonly #haveRun = new Set<number>();
   /** Every one that came, in this order. */
   readonly #stops: StopSignal[] = [];
-  readonly #allEnded = Promise.withResolvers<number>();
-  #hasRun = false;
-  #hasFailedStop = false;
+  #hasFailed = false;
+  #lookedAt = Date.now();
+  /** When a process ran or waited for its database for the last time. */
+  #lastSeenWell = Date.now();
 
-  constructor(start: Start) {
+  constructor(start: Start, fork: (variables: Readonly<Record<string, string>>) => StartedProcess) {
     this.#start = start;
+    this.#fork = fork;
   }
 
   async run(): Promise<number> {
-    process.on("SIGTERM", () => this.#stop("SIGTERM")).on("SIGINT", () => this.#stop("SIGINT"));
+    const onSignal = (signal: NodeJS.Signals) => this.#stop(signal as StopSignal);
+    process.on("SIGTERM", onSignal).on("SIGINT", onSignal);
     this.#begin(1); // Alone at first, so a mistake in the app is said once.
+    const timer = setInterval(() => this.#look(), lookEach);
     const code = await this.#allEnded.promise;
+    clearInterval(timer);
+    process.off("SIGTERM", onSignal).off("SIGINT", onSignal);
     await Promise.all([this.#output.end(), this.#errors.end()]);
     return code;
   }
 
   #begin(number: number): void {
-    const worker = cluster.fork({ ...this.#start.variables[number - 1], ...variableFor(number) });
-    this.#living.add(worker);
+    const worker = this.#fork({ ...this.#start.variables[number - 1], ...variableFor(number) });
+    const one: Running = { number, worker, state: "starting", heardAt: Date.now(), isListening: false, hasRun: false };
+    this.#living.add(one);
     const { stdout, stderr } = worker.process;
     if (stdout !== null && stderr !== null) {
       this.#output.add(stdout);
@@ -61,55 +93,98 @@ class FirstProcess {
     }
     worker.on("message", (message: unknown) => {
       if (isState(message)) {
-        this.#hears(worker, message.state);
+        one.heardAt = Date.now();
+        this.#hears(one, message.state);
       }
     });
     worker.on("error", () => {}); // A message that did not arrive, because the process has ended.
-    worker.on("exit", (code: number | null) => this.#ended(worker, code ?? 1));
-  }
-
-  #hears(worker: Worker, state: ProcessState): void {
-    if (!this.#listening.has(worker)) {
-      this.#listening.add(worker);
-      for (const signal of this.#stops) {
-        sendStop(worker, signal);
-      }
-    }
-    if (state === "running") {
-      this.#runs(worker);
-    }
+    worker.on("exit", (code: number | null, signal: string | null) => this.#ended(one, code, signal));
   }
 
   get #isStopping(): boolean {
     return this.#stops.length > 0;
   }
 
-  #runs(worker: Worker): void {
-    this.#running.add(worker);
-    const { log, variables } = this.#start;
-    if (!this.#hasRun && !this.#isStopping) {
-      for (let number = 2; number <= variables.length; number += 1) {
+  #hears(one: Running, state: ProcessState): void {
+    if (!one.isListening) {
+      one.isListening = true;
+      for (const signal of this.#stops) {
+        sendStop(one, signal);
+      }
+    }
+    const isNews = state === "running" && one.state !== "running";
+    one.state = state;
+    if (!isNews) {
+      return;
+    }
+    one.hasRun = true;
+    this.#lastSeenWell = Date.now();
+    this.#failures.delete(one.number);
+    const { variables, log } = this.#start;
+    const count = variables.length;
+    if (this.#haveRun.size === 0 && !this.#isStopping) {
+      for (let number = 2; number <= count; number += 1) {
         this.#begin(number);
       }
     }
-    this.#hasRun = true;
-    if (this.#running.size === variables.length) {
-      log.add("processes.running", { values: { count: variables.length } });
+    if (this.#haveRun.size < count && this.#haveRun.add(one.number).size === count) {
+      log.add("processes.running", { values: { count } });
     }
   }
 
-  /** `code` is 1 if a signal ended it. */
-  #ended(worker: Worker, code: number): void {
-    this.#living.delete(worker);
-    this.#listening.delete(worker);
-    this.#hasFailedStop ||= this.#isStopping && code !== 0;
-    if (this.#living.size > 0) {
+  #ended(one: Running, code: number | null, signal: string | null): void {
+    this.#living.delete(one);
+    if (this.#isStopping) {
+      this.#hasFailed ||= code !== 0;
+      this.#endIfAllHave();
+    } else if (this.#haveRun.size === 0) {
+      this.#allEnded.resolve(code ?? 1); // It has said why, and another one would say the same.
+    } else {
+      this.#replace(one, { code, signal });
+    }
+  }
+
+  #replace({ number, hasRun }: Running, { code, signal }: { code: number | null; signal: string | null }): void {
+    const failures = this.#failures.get(number) ?? 0;
+    const againIn = hasRun ? 0 : (pauses[failures] ?? pauses[pauses.length - 1] ?? 0);
+    if (hasRun) {
+      this.#lastSeenWell = Date.now();
+    } else {
+      this.#failures.set(number, failures + 1);
+    }
+    this.#start.log.add("process.ended", {
+      process: number,
+      values: { ...(signal === null ? { code: code ?? 1 } : { signal }), againIn },
+    });
+    setTimeout(() => {
+      if (!this.#isStopping) {
+        this.#begin(number);
+      }
+    }, againIn * 1000);
+  }
+
+  #look(): void {
+    const now = Date.now();
+    const hasStoodStill = now - this.#lookedAt > stoodStill;
+    this.#lookedAt = now;
+    if (this.#isStopping) {
       return;
     }
-    if (this.#isStopping) {
-      this.#allEnded.resolve(this.#hasFailedStop ? 1 : 0);
-    } else {
-      this.#allEnded.resolve(this.#hasRun ? 1 : code);
+    for (const one of this.#living) {
+      if (hasStoodStill) {
+        one.heardAt = now;
+      } else if (now - one.heardAt >= longestSilence) {
+        const seconds = Math.round((now - one.heardAt) / 1000);
+        this.#start.log.add("process.silent", { process: one.number, values: { seconds } });
+        one.heardAt = now; // Its end comes in a moment.
+        one.worker.process.kill("SIGKILL"); // Code that never ends hears nothing else.
+      }
+    }
+    if (hasStoodStill || [...this.#living].some(({ state }) => state !== "starting")) {
+      this.#lastSeenWell = now;
+    } else if (now - this.#lastSeenWell >= longestWithoutAny) {
+      this.#hasFailed = true;
+      this.#stop("SIGTERM");
     }
   }
 
@@ -117,17 +192,26 @@ class FirstProcess {
   #stop(signal: StopSignal): void {
     if (!this.#isStopping) {
       setTimeout(() => {
-        for (const worker of this.#living) {
-          worker.process.kill("SIGKILL"); // Code that never ends hears nothing else.
+        for (const { worker } of this.#living) {
+          worker.process.kill("SIGKILL");
         }
       }, longestStop).unref();
     }
     this.#stops.push(signal);
-    for (const worker of this.#listening) {
-      sendStop(worker, signal);
+    for (const one of this.#living) {
+      if (one.isListening) {
+        sendStop(one, signal);
+      }
+    }
+    this.#endIfAllHave(); // Each of them may have ended a moment ago, and waits to be replaced.
+  }
+
+  #endIfAllHave(): void {
+    if (this.#living.size === 0) {
+      this.#allEnded.resolve(this.#hasFailed ? 1 : 0);
     }
   }
 }
 
 /** The process may have ended a moment ago. */
-const sendStop = (worker: Worker, signal: StopSignal) => worker.send({ stop: signal }, () => {});
+const sendStop = ({ worker }: Running, signal: StopSignal) => worker.send({ stop: signal }, () => {});
