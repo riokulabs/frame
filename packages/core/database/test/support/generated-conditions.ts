@@ -96,14 +96,18 @@ function conditionFrom(making: Making, name: Name, levels: number, depth: number
   }
   if (what === "relation") {
     const back = names.filter((other) => (links[other] as readonly Name[]).includes(name));
-    const [other, isTo] = pick([
+    const [other, isTo, field = isTo ? other : name] = pick<readonly [Name, boolean, "watchers"?]>([
       ...links[name].map((link) => [link, true] as const),
       ...back.map((one) => [one, false] as const),
+      ...(name === "ticket" ? [["customer", true, "watchers"] as const] : []),
+      ...(name === "customer" ? [["ticket", false, "watchers"] as const] : []),
     ]);
-    const relation: Way = isTo ? { to: fld(other) } : { from: { collection: col(other), field: fld(name) } };
-    const word = isTo ? "some" : pick(["some", "every", "none"]);
+    const isSeveral = field === "watchers";
+    const relation: Way = isTo ? { to: fld(field) } : { from: { collection: col(other), field: fld(field) } };
+    const word = isTo && !isSeveral ? "some" : pick(["some", "every", "none"]);
     const inner = conditionFrom(making, other, levels - 1, depth - 1);
-    return { relation, collection: col(other), [word]: inner } as unknown as CheckedCondition;
+    const way = { relation, collection: col(other), ...(isSeveral && { several: true }) };
+    return { ...way, [word]: inner } as unknown as CheckedCondition;
   }
   const part = () => conditionFrom(making, name, levels - 1, depth);
   return (what === "not"
@@ -123,6 +127,9 @@ function valueFrom({ pick, kind, params }: Making, value: Value, others: readonl
 
 function comparisonFrom(making: Making, name: Name): CheckedCondition {
   const { pick } = making;
+  if (name === "ticket" && pick([true, false, false])) {
+    return { field: fld("watchers"), op: "isEmpty", form: "id", collection: col("customer"), several: true };
+  }
   const about = pick(["fee", "currency", ...links[name], ...fieldsOf(name), ...fieldsOf(name)]);
   if (about === "currency") {
     const field = { currencyOf: fld("fee") };

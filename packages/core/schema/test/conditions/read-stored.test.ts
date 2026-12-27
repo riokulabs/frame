@@ -133,7 +133,6 @@ test("RFC 21 rule 9: a stored one is checked in the same way, and names are no I
     [{ field: app("fld_size"), op: "in", value: Array.from({ length: 1001 }, () => 1) }, "value"],
     [{ relation: "customer", some: { and: [] } }, "relation"],
     [{ relation: { to: status }, some: { and: [] } }, "relation"],
-    [{ relation: { to: app("fld_devices") }, some: { and: [] } }, "relation"],
     [
       { relation: { from: { collection: app("col_ticket"), field: app("fld_customer") } }, some: { and: [] } },
       "relation",

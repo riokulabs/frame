@@ -1,7 +1,7 @@
 // What a refused question says would have been right. Names stand only in a text about the collection that is asked,
 // and no text shows what was sent (RFC 21 rule 10, RFC 27 rule 1).
 import { safeValue } from "@unpublished/contracts";
-import { type AnyCollection, includableIn, listOf, type Model, relationsOf } from "@unpublished/schema";
+import { type AnyCollection, listOf, type Model, relationsOf } from "@unpublished/schema";
 import { namesIn } from "./names.ts";
 
 const longestName = 100;
@@ -33,7 +33,7 @@ export function expectedRelation(model: Model, collection: AnyCollection, isRela
   if (isRelated) {
     return "Expected: a relation of the related collection.";
   }
-  const own = includableIn(model, collection).flatMap(({ name, part }) => ("to" in part ? [name] : []));
+  const own = relationsOf(model, collection).flatMap(({ name, part }) => ("to" in part ? [name] : []));
   const other = "is written as the name of that collection, a dot and its field.";
   return own.length === 0
     ? `Expected: a relation. This collection has none of its own, and one that leads here from another ${other}`
@@ -61,4 +61,4 @@ export function expectedOrder(model: Model, collection: AnyCollection, given: un
 }
 
 const ownRelations = (model: Model, collection: AnyCollection) =>
-  relationsOf(model, collection).flatMap(({ name, part }) => ("to" in part ? [name] : []));
+  relationsOf(model, collection).flatMap(({ name, isSingle }) => (isSingle ? [name] : []));

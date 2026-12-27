@@ -172,3 +172,39 @@ test(`${engine}: (S) of a link and the deletion of its target, the first one cou
   await assert.rejects(drop(3));
   assert.deepEqual((await now()).links, [3]);
 });
+
+test(`${engine}: (S) with a right for services whose devices are all red, nobody changes one with another device, or takes the last one away`, async (t) => {
+  const { make, change, now, link, inAction } = await serviceDesk(t);
+  const denied = ["access.denied"];
+  const sees = by("keeps-red", "of-red"); // One of them sees only red devices, and the rule counts the others too.
+  const rename = (name: string, version: number) =>
+    inAction({ bearers: sees }, (data) => data("service").update(service, { name }, { version }));
+  assert.deepEqual(await named(make({}, { bearers: by("keeps-red") })), denied);
+  await make({ devices: ids(1) }, { bearers: by("keeps-red") });
+  assert.deepEqual(await rename("first", 1), { version: 2 });
+  for (const devices of [{ add: ids(11) }, { remove: ids(1) }, { add: ids(11), remove: ids(1) }]) {
+    assert.deepEqual(await named(change({ devices }, undefined, "keeps-red")), denied);
+  }
+  assert.deepEqual(await now(), { links: [1], version: 2, edit: 2 });
+  assert.deepEqual(await change({ devices: { add: ids(2), remove: ids(1) } }, undefined, "keeps-red"), { version: 3 });
+  await link([11]);
+  assert.deepEqual(await named(rename("second", 3)), denied);
+});
+
+test(`${engine}: (S) a rule that comes back to the changed service by a detour meets it as it will be`, async (t) => {
+  const { make, inAction, change } = await serviceDesk(t);
+  const part = idOf(501);
+  await inAction({ action: "service.create" }, (data) => data("service").create({ id: part, name: "part" }));
+  await make({ parts: [part] });
+  assert.deepEqual(await change({ name: "open" }, { version: 1 }, "keeps-open"), { version: 2 });
+  assert.deepEqual(await named(change({ name: "shut" }, { version: 2 }, "keeps-open")), ["access.denied"]);
+  assert.deepEqual(await change({ name: "shut", parts: { remove: [part] } }, { version: 2 }, "keeps-open"), {
+    version: 3,
+  });
+  assert.deepEqual(await named(change({ parts: { add: [part] } }, undefined, "keeps-open")), ["access.denied"]);
+  // The service as its own part.
+  assert.deepEqual(await named(change({ parts: { add: [service] } }, undefined, "keeps-open")), ["access.denied"]);
+  assert.deepEqual(await change({ name: "open", parts: { add: [service] } }, { version: 3 }, "keeps-open"), {
+    version: 4,
+  });
+});

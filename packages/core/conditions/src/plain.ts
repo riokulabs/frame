@@ -11,6 +11,7 @@ import type {
   Operator,
   Param,
   Part,
+  Related,
   Way,
 } from "./condition.ts";
 import { fold } from "./fold/fold.ts";
@@ -34,8 +35,8 @@ export type Plain =
     }
   /** The name of a param. */
   | { readonly isMissing: string }
-  | { readonly relation: Way; readonly collection: Ref; readonly some: Plain }
-  | { readonly relation: Way; readonly collection: Ref; readonly none: Plain };
+  | (Related & { readonly some: Plain })
+  | (Related & { readonly none: Plain });
 
 const opposites: Readonly<Record<ExactOperator, ExactOperator | Opposite>> = {
   isEmpty: "isPresent",
@@ -95,9 +96,15 @@ function turned(setting: Setting, condition: CheckedCondition, isNot: boolean, q
     return "and" in condition === isNot ? { or: plain } : { and: plain };
   }
   if ("relation" in condition) {
-    return "to" in condition.relation
+    return "to" in condition.relation && condition.several === undefined
       ? linked(setting, condition, condition.relation.to, isNot, question)
       : pointing(setting, condition, isNot, question);
+  }
+  if (condition.several && condition.collection !== undefined && "id" in condition.field) {
+    const { field, collection } = condition;
+    const links = { relation: { to: field }, collection, several: true } as const;
+    const counted = setting.shown(collection);
+    return isNot ? { ...links, some: counted } : { ...links, none: counted };
   }
   return setting.kind === "access"
     ? comparedForAccess(condition, isNot, question)
@@ -192,22 +199,24 @@ function linked(setting: Setting, condition: CheckedRelation, field: Ref, isNot:
   return !isNone && isFilter ? { and: [none, emptiness(field, "id", "isPresent")] } : none;
 }
 
-/** All records that point here, such as `task.ticket`. Those that do not count are not there (rule 16). */
+/**
+ * All records that point here, such as `task.ticket`, or to which a field with several links points. Those that do not count
+ * are not there.
+ */
 function pointing(setting: Setting, condition: CheckedRelation, isNot: boolean, question: Question): Plain {
-  const { relation, collection } = condition;
+  const { relation, collection, several } = condition;
+  const way = { relation, collection, ...(several && { several }) };
   const { inner, isInnerNot, isNone } = asSome(condition, isNot);
   const shown = setting.shown(collection);
   // For none, no record may be left of which it could be true.
   const ofEach: Question = (question === "certain") === isNone ? "possible" : "certain";
   const part: Plain = { and: [shown, turned(setting, inner, isInnerNot, ofEach)] };
-  const plain: Plain = isNone ? { relation, collection, none: part } : { relation, collection, some: part };
+  const plain: Plain = isNone ? { ...way, none: part } : { ...way, some: part };
   // For access, nobody knows what holds of no record (rule 13).
   if (setting.kind === "filter" || isNone !== (question === "certain")) {
     return plain;
   }
-  return isNone
-    ? { and: [plain, { relation, collection, some: shown }] }
-    : { or: [plain, { relation, collection, none: shown }] };
+  return isNone ? { and: [plain, { ...way, some: shown }] } : { or: [plain, { ...way, none: shown }] };
 }
 
 /** The field that has to be loaded: the currency is a part of the amount, and never a field of its own (rule 38). */

@@ -11,6 +11,8 @@ export type ComparisonPart<T = unknown> =
   | { readonly op: Operator; readonly value: T | Moment | readonly (T | Moment)[] }
   | { readonly op: "isEmpty" }
   | { readonly op: "isNotEmpty" }
+  /** The ID of one of the records to which a field with several links points. */
+  | { readonly op: "includes"; readonly value: unknown }
   /** What does not fit: a value, or a comparison. */
   | { readonly op: "not"; readonly value: unknown };
 
@@ -69,7 +71,10 @@ function lengthOf(name: "now" | "today", add: unknown): number {
   return seconds;
 }
 
-/** What one of the records that point here has, or none of them. It stands at the name of the relation from the other side. */
+/**
+ * What one of the related records has, or none of them. It stands at a field with several links, or at the name of a relation
+ * from the other side.
+ */
 export class RelatedCondition<Values = object> {
   /** Never there. It shows the types what was asked. */
   declare readonly asks?: Values;
@@ -114,6 +119,9 @@ export const startsWith: (text: string) => Comparison<string> = comparing("start
 export const ieq: (text: string) => Comparison<string> = comparing("ieq");
 export const icontains: (text: string) => Comparison<string> = comparing("icontains");
 export const istartsWith: (text: string) => Comparison<string> = comparing("istartsWith");
+/** A field with several links points to this record: `{ devices: includes(id) }`. */
+export const includes = (id: string): Comparison<readonly string[]> =>
+  new Comparison<readonly string[]>([{ op: "includes", value: id }]);
 /** The field has no value. */
 export const empty = (): Comparison<never> => new Comparison([{ op: "isEmpty" }]);
 export const notEmpty = (): Comparison<never> => new Comparison([{ op: "isNotEmpty" }]);
@@ -141,9 +149,9 @@ const related =
     }
     return new RelatedCondition<Values>(quantifier, given);
   };
-/** One of the records that point here has these values: `{ "line.repair": some({ price: gt(5) }) }`. Without any: there is one. */
+/** One of the related records has these values: `{ "line.repair": some({ price: gt(5) }) }`. Without any: there is one. */
 export const some = related("some");
-/** None of the records that point here has these values. Without any: there is none. */
+/** None of the related records has these values. Without any: there is none. */
 export const none = related("none");
 
 /** Two at once: `both(gte(from), lt(to))`. */
@@ -168,15 +176,17 @@ export const all = (): Everything => new Everything();
 
 /** The options of a field are suggested, and any other text is taken. */
 type Loose<T> = T extends string ? T | (string & {}) : T;
-type ValueOf<T> = [T] extends [string]
-  ? Loose<T> | Moment | Comparison<string>
-  : [T] extends [object]
-    ?
-        | Comparison<T>
-        | (T extends { readonly amount: string } ? Money | Comparison<Money> : never)
-        // By its moment, with a moment too: `gte(now())`.
-        | (T extends { readonly local: string; readonly zone: string } ? Comparison<string> : never)
-    : T | Comparison<T>;
+type ValueOf<T> = [T] extends [readonly string[]]
+  ? Comparison<readonly string[]> | RelatedCondition<object>
+  : [T] extends [string]
+    ? Loose<T> | Moment | Comparison<string>
+    : [T] extends [object]
+      ?
+          | Comparison<T>
+          | (T extends { readonly amount: string } ? Money | Comparison<Money> : never)
+          // By its moment, with a moment too: `gte(now())`.
+          | (T extends { readonly local: string; readonly zone: string } ? Comparison<string> : never)
+      : T | Comparison<T>;
 /** Which records: for each field that is named, a value or a comparison. */
 export type FieldValues<Values extends object> = {
   readonly [Name in keyof Values]?: ValueOf<Exclude<Values[Name], Unavailable | null | undefined>>;

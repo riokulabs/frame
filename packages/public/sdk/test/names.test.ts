@@ -26,7 +26,7 @@ test("RFC 20 rule 50: `sdk` gives these values, each the same as in contracts", 
       "now",
       "startOf",
     ],
-    ...["contains", "startsWith", "ieq", "icontains", "istartsWith"],
+    ...["contains", "startsWith", "ieq", "icontains", "istartsWith", "includes"],
     ...["AmountError", "CallError", "closestName", "DataError", "Decimal", "Money"],
     ...["signature", "signed", "standardWebhooks", "stripe", "unchecked"],
     ...[

@@ -10,9 +10,10 @@ export interface Loaded {
   value(field: Part): Item | null;
   /**
    * Whether the condition fits one of all related records, hidden and deleted ones included: which of them count stands
-   * in the condition. It throws when the relation was not loaded.
+   * in the condition. It throws when the relation was not loaded. `isNone`: the answer "no" opens something, so it is only for
+   * whoever knows every one of them.
    */
-  has(relation: Way, condition: Plain): boolean;
+  has(relation: Way, condition: Plain, isNone: boolean): boolean;
 }
 
 type Comparison = Extract<Plain, { field: Part }>;
@@ -33,7 +34,8 @@ export function holds(plain: Plain, record: Loaded, params?: Params): boolean {
       return paramIn(params, part.isMissing) === undefined;
     }
     if ("relation" in part) {
-      return hasRelated(record, part.relation, "some" in part ? part.some : part.none) === "some" in part;
+      const isNone = !("some" in part);
+      return hasRelated(record, part.relation, isNone ? part.none : part.some, isNone) !== isNone;
     }
     const value = values.get(keyOf(part.field)) ?? null;
     return passes(part, "currencyOf" in part.field ? currencyIn(value) : value, params);
@@ -42,11 +44,11 @@ export function holds(plain: Plain, record: Loaded, params?: Params): boolean {
 }
 
 /** A promise would count as true everywhere, so a forgotten `await` would open every record. */
-function hasRelated(record: Loaded, relation: Way, condition: Plain | undefined): boolean {
+function hasRelated(record: Loaded, relation: Way, condition: Plain | undefined, isNone: boolean): boolean {
   if (condition === undefined) {
     throw new TypeError("The plain form asks about related records only with `some` and `none`.");
   }
-  const has: unknown = given(`relation ${wayKeyOf(relation)}`, () => record.has(relation, condition));
+  const has: unknown = given(`relation ${wayKeyOf(relation)}`, () => record.has(relation, condition, isNone));
   if (typeof has !== "boolean") {
     throw new TypeError("Whether there is such a related record has to be true or false.");
   }

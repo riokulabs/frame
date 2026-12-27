@@ -237,24 +237,21 @@ test("RFC 21 rule 5: a text comes in the form NFC, and U+0000 is refused", () =>
   }
 });
 
-test("RFC 21: files and a relation to several records are no field and no relation yet, also from the other side", () => {
-  for (const field of ["photo", "devices"]) {
-    for (const op of operators) {
-      const [fault, ...others] = faultsOf(read({ field, op, ...given(op, id) }));
-      assert.deepEqual([fault?.[0], others], ["field", []], `${field} ${op}`);
-      assert.ok(!fault?.[1]?.includes(field));
-    }
+test("a field for files cannot be compared, and one with several links only asked whether it is empty", () => {
+  for (const op of operators) {
+    const [fault, ...others] = faultsOf(read({ field: "photo", op, ...given(op, id) }));
+    assert.deepEqual([fault?.[0], others], ["field", []], op);
+    assert.ok(!fault?.[1]?.includes("photo"));
+    const places = faultsOf(read({ field: "devices", op, ...given(op, id) })).map(([place]) => place);
+    assert.deepEqual(places, op === "isEmpty" ? [] : ["op"], op);
   }
   for (const [collection, relation] of [
     ["col_ticket", "devices"],
     ["col_customer", "ticket.devices"],
   ] as const) {
-    const outcome = readCondition(model, app(collection), { relation, some: { and: [] } }, filter);
-    assert.deepEqual(
-      faultsOf(outcome).map(([place]) => place),
-      ["relation"],
-      relation,
-    );
+    for (const word of ["some", "every", "none"]) {
+      assert.ok(readCondition(model, app(collection), { relation, [word]: { and: [] } }, filter).ok, relation);
+    }
   }
 });
 

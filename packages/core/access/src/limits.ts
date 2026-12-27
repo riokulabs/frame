@@ -1,5 +1,5 @@
 // What the rules of an app add up to, once each `isReadable()` is written out (RFC 22 rules 14 and 39).
-import type { CheckedCondition } from "@unpublished/conditions";
+import { askedOfRelated, type CheckedCondition } from "@unpublished/conditions";
 import { type Ref, safeText } from "@unpublished/contracts";
 import { type Attributes, isReadableParam } from "./expand.ts";
 
@@ -40,8 +40,8 @@ export function sizeOf(condition: CheckedCondition, attributes: Attributes): Siz
     return inside(condition.not);
   }
   if ("relation" in condition) {
-    const { relation: _, collection: __, ...parts } = condition;
-    return onePlace(sum(Object.values(parts).map(inside)));
+    const [, asked] = askedOfRelated(condition);
+    return onePlace(inside(asked));
   }
   const { value, collection } = condition;
   if (isReadableParam(value)) {
