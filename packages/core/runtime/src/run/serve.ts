@@ -134,6 +134,7 @@ export type ServerReporter = Pick<
   | "runsOn"
   | "unknownProxy"
   | "unknownSender"
+  | "unreadable"
   | "warnings"
 >;
 /** For whoever is no running app. `runApp` and `createApp` give nothing of it, and no setting leads here. */
@@ -238,6 +239,7 @@ export function serve(
   const server = makeServer<Asker>({
     core: settings,
     ...{ inDevelopment, link },
+    ...(inDevelopment && { onUnreadable: (entry) => reporter.unreadable(entry) }),
     onClosed() {
       live?.end(); // Otherwise the pages that are open would hold up the stop.
       onClosed?.();

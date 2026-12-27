@@ -43,12 +43,17 @@ function askedInWords({ kind, name }: Values): string {
 
 /** One line, in the time of this computer. Its last part is the number that stands in the answer of a failed request. */
 const requestInWords: Say = (values, _, { time, caller, request }) => {
-  const { method = "unknown method", status = "no answer", code, milliseconds, stranger } = values;
+  const { method = "unknown method", status = "no answer", code, milliseconds, brokenOff, stranger } = values;
+  const clock = new Date(time).toLocaleTimeString("en-GB");
+  if (values["kind"] === "unreadable") {
+    return `${[clock, "not readable as HTTP", textOf(status), textOf(request)].join("  ")}\n`;
+  }
   const parts = [
-    new Date(time).toLocaleTimeString("en-GB"),
+    clock,
     ...[textOf(method), askedInWords(values), textOf(caller ?? "unknown caller")],
     code === undefined ? textOf(status) : `${textOf(status)} ${textOf(code)}`,
     ...[`${textOf(milliseconds)} ms`, textOf(request)],
+    ...(brokenOff === true ? ["broken off"] : []),
     ...(stranger === true ? ["without the link, so it heard only whether the app is ready"] : []),
   ];
   return `${parts.join("  ")}\n`;
