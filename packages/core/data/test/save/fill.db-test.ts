@@ -56,10 +56,10 @@ once(
     await fill("ticket", "secret", "x", []);
     assert.deepEqual(await everything(), before);
     await fill("ticket", "secret", "x", [ticket], birch);
-    const once = await everything();
-    assert.notDeepEqual(once, before);
+    const filled = await everything();
+    assert.notDeepEqual(filled, before);
     await fill("ticket", "secret", "x", [ticket], birch);
-    assert.deepEqual(await everything(), once);
+    assert.deepEqual(await everything(), filled);
   },
 );
 
