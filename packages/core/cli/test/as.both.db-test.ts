@@ -1,5 +1,6 @@
 // For whom a command acts, on each server (RFC 26 rules 36 to 38). No command takes `--as` yet, so these ask the function,
 // and the runner of an app with what it gives.
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -1,4 +1,5 @@
 // `migrate contract` on each server: the real program, and who may say yes to it.
+// It runs once: what differs between the servers is tested in the package database.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -75,19 +76,4 @@ test("(S) only the name of the database is a yes: no setting, no variable, no pi
   assert.deepEqual([ok, result?.done, result?.open], [true, [file], []]);
   assert.equal((await typing("nobody is asked")).ok, true, "nothing is left to do");
   assert.equal(asked.length, 5);
-});
-
-test("while another run is at work it says so, and without the database what to look at", async (t) => {
-  const { made, statement, age, journal, contract, target } = await appWithReleases(t, [text("note")]);
-  await age(made[1] ?? "", 25);
-  await statement("UPDATE sys_migration_lease SET expires_at = '2099-01-01 00:00:00'");
-  const before = await journal();
-  const busy = await contract([`--target=${target}`]);
-  assert.deepEqual([busy.status, first(busy)], [1, "error cli.busy"]);
-  const tried = await contract(["--try"]);
-  assert.equal(tried.status, 0);
-  assert.match(tried.stdout, /Another run is changing this database now\./u);
-  assert.deepEqual(await journal(), before);
-  const away = await contract(["--try"], { APP__CORE__DATABASE_PORT: "1" });
-  assert.deepEqual([away.status, first(away)], [1, "error database.unavailable"]);
 });

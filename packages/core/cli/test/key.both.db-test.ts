@@ -1,4 +1,5 @@
 // `key new tokens` on each server: the real program, as a process of its own.
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Database, openDatabase, tokenKeysOf } from "@unpublished/database";
