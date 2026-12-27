@@ -58,7 +58,7 @@ With TypeORM or Prisma, whoever adds a copy of the database finds out by their c
 
 ### In tests
 
-17. `testApp(folder, { oldReads: true })` gives the oldest answer that is allowed, so an app can find its mistakes before there is a copy. A question without `strong` sees what had been saved up to one moment, in the order in which it was saved, and nothing after it. This moment is the latest of these:
+17. This is not there yet: it comes together with the copies of the database. `testApp(folder, { oldReads: true })` gives the oldest answer that is allowed, so an app can find its mistakes before there is a copy. A question without `strong` sees what had been saved up to one moment, in the order in which it was saved, and nothing after it. This moment is the latest of these:
     - 5 seconds ago, by the clock of the test (rule 2)
     - the last change of the same caller (rule 1)
     - for a job, or work after an event, what had been saved when it was promised (rule 5)
@@ -111,11 +111,11 @@ export function testApp(folder: string, options?: { readonly oldReads?: boolean 
 
 ## Order of building
 
-| Slice | What                                                                             | After       |
-| ----- | -------------------------------------------------------------------------------- | ----------- |
-| 1     | Rules 9 to 16: `strong` is taken everywhere, and the promise stands in the pages |             |
-| 2     | Rule 17, if it is a small piece. If it is not, it waits for the copies           | 1           |
-| 3     | `strong` on a cluster: RFC 16 rule 29                                            | The cluster |
+| Slice | What                                                                                                                    | After       |
+| ----- | ----------------------------------------------------------------------------------------------------------------------- | ----------- |
+| 1     | Rules 9 to 16: `strong` is taken everywhere, and the promise stands in the pages                                        |             |
+| 2     | Rule 17. It was looked at, and is no small piece: it needs new rights with old records in one request, as the copies do | The copies  |
+| 3     | `strong` on a cluster: RFC 16 rule 29                                                                                   | The cluster |
 
 ## How to test it
 
