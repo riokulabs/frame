@@ -35,6 +35,8 @@ type WaitingProblem = Parameters<typeof whyItWaits>[0];
 
 /** Whose code threw what nobody caught. Without both, it is the server itself. */
 export interface FailedCode {
+  /** The number of the request, which also stands in its answer. */
+  readonly request?: string;
   readonly action?: string;
   /** A before hook of this action. */
   readonly hook?: string;
@@ -134,7 +136,13 @@ function failureInWords(names: FailedCode, error: ShownError, known?: KnownCause
   const what = known?.what ?? `had an error that nobody caught${codeInWords(error)}`;
   const where = typeof at === "string" ? [] : at;
   const fix = known?.fix ?? "look at these places. The app goes on.";
-  return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.`, where, fix });
+  const inRequest = names.request === undefined ? "" : ` It was in the request ${names.request}.`;
+  return inWords({ code: "system.unexpected", message: `The ${subject} ${what}.${inRequest}`, where, fix });
+}
+
+function failureEntry(names: FailedCode, error: ShownError, { job, field }: Partial<KnownCause> = {}) {
+  const about = { ...names, ...(job !== undefined && { job }), ...(field !== undefined && { field }), error };
+  return [names.action === undefined ? "system.unexpected" : "action.failed", about] as const;
 }
 
 /** Such as "route GET /projects of the app", for a sentence. */
@@ -482,7 +490,11 @@ export class TerminalReporter implements Reporter {
   }
 
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void {
-    this.#errors.write(failureInWords(code, error, known));
+    if (this.#log === undefined) {
+      this.#errors.write(failureInWords(code, error, known));
+    } else {
+      this.#log.add(...failureEntry(code, error, known));
+    }
   }
 
   lookFailed(error: ShownError): void {
@@ -781,9 +793,7 @@ export class ProgramReporter implements Reporter {
       this.#errors.write(failureInWords(code, error, known));
     }
     if (this.#hasTarget) {
-      const { job, field } = known ?? {};
-      const about = { ...(job !== undefined && { job }), ...(field !== undefined && { field }) };
-      this.#log.add(code.action === undefined ? "system.unexpected" : "action.failed", { ...code, ...about, error });
+      this.#log.add(...failureEntry(code, error, known));
     }
   }
 

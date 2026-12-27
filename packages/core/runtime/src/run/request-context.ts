@@ -61,6 +61,10 @@ class RequestOfApp {
     this.#report = report;
   }
 
+  get number(): string {
+    return this.#running.number;
+  }
+
   get signal(): AbortSignal {
     return this.#running.signal;
   }
@@ -135,6 +139,9 @@ export async function inRequest<T>(
 }
 
 export const isInRequest = (): boolean => moments.getStore() !== undefined;
+
+/** The number of the request in which this is called, for the log. Nothing may be decided by it. */
+export const requestNumber = (): string | undefined => moments.getStore()?.request.number;
 
 /** Gives the one of the request in which it is called. It is made at the first call, and ends with the request. */
 export function perRequest<T extends Ending>(make: (signal: AbortSignal) => T): () => T {

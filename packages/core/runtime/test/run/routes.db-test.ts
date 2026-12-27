@@ -180,7 +180,7 @@ test("a wrong question in the code of a route is no fault of the caller, and the
   const { send, output, said } = await company(t);
   const [route, action] = ["system.unexpected", "action.failed"];
   const [unknown, large] = [
-    /input\.invalid \(where\.and\[0\]\.field\)\.\n {2}Where: routes\/questions\.ts:4:37,/u,
+    /input\.invalid \(where\.and\[0\]\.field\)\. It was in the request [0-9a-f]{32}\.\n {2}Where: routes\/questions\.ts:4:37,/u,
     /data\.query_too_large \(sort\)\.\n {2}Where: routes\/questions\.ts:5:35,/u,
   ];
   const cases = [
@@ -278,7 +278,7 @@ test("a route that reads changes nothing, and what it kept of a request is of no
   assert.deepEqual((await send("GET", "/uses", { as: kim })).json, ["nothing"]);
   assert.match(
     output.stderr,
-    /The route GET \/keeps asked for records after its answer, so nothing came back\.\n {2}Where: routes\/projects\.ts:/u,
+    /The route GET \/keeps asked for records after its answer, so nothing came back\. It was in the request [0-9a-f]{32}\.\n {2}Where: routes\/projects\.ts:/u,
   );
 });
 
