@@ -23,7 +23,10 @@ const fixes: ReadonlyMap<string, string> = new Map([
   ["action.undeclared", byNumber],
   ["action.unknown", "Look up the name of the action in the description of the app."],
   ["approval.not_available", "Let a person do it in the app."],
-  ["auth.cross_site", "Send it from a page of the app. Whoever runs the app can allow the address of another page."],
+  [
+    "auth.cross_site",
+    "Send it from a page of the app. Whoever runs the app can name the address of another page in core.allowOrigins.",
+  ],
   ["auth.failed", "Check the address and the password, or ask for a new link."],
   ["auth.missing_scope", "Use a token that may do more than read."],
   ["auth.principal_inactive", "Ask an owner of the workspace: this member was suspended or removed."],

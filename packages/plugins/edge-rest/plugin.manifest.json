@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "rest",
   "module": "./dist/index.js",
   "answers": ["/api/v1"],

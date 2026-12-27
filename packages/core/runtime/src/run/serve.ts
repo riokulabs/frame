@@ -3,7 +3,7 @@ import type { Asker } from "@unpublished/access";
 import type { LoadedApp } from "@unpublished/contracts";
 import { knownCallers } from "@unpublished/control-plane";
 import { isInForm, readSecret } from "@unpublished/data";
-import { changesSince, refusedOfNow, strangers } from "@unpublished/database";
+import { changesSince, refusedOfNow, SpentTime, strangers } from "@unpublished/database";
 import { type HttpServer, makeServer, type ServerOptions, type ServerSettings } from "@unpublished/http";
 import type { Worker, WorkerOptions } from "@unpublished/jobs";
 import { routeKind } from "@unpublished/routes";
@@ -21,6 +21,7 @@ import type { ServedDatabase } from "./open.ts";
 import { asStranger, type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import type { FailedCode, KnownCause, Reporter } from "./reporter.ts";
 import {
+  aboutRequest,
   inRequest,
   momentForLog,
   type NotAwaited,
@@ -32,7 +33,10 @@ import {
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
+import { SlowRequests } from "./slow-requests.ts";
 
+/** Not a copy of all its parts: some are made only when somebody reads them. */
+const withTime = ({ closed, over, onWhole }: RequestOfServer, time: SpentTime) => ({ closed, over, onWhole, time });
 type RequestOfServer = Parameters<NonNullable<ServerOptions<Asker>["around"]>>[0];
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
@@ -122,6 +126,8 @@ export type ServerReporter = Pick<
   | "mail"
   | "notAwaited"
   | "requestsBrokenOff"
+  | "slowRequest"
+  | "moreSlowRequests"
   | "runsOn"
   | "unknownProxy"
   | "unknownSender"
@@ -195,6 +201,27 @@ export function serve(
       reporter.endedRequest({ ...rest, ...(code !== undefined && { code }), request: of.number, caller, milliseconds });
     }
   };
+  const slow = new SlowRequests(app.core.get<number>("slowMs"), reporter);
+  /** It ends with the beginning of the answer. After that, the time is that of whoever reads. */
+  const timeOf = (request: RequestOfServer): SpentTime => {
+    const time = new SpentTime();
+    const about = aboutRequest();
+    let hasEnded = false;
+    const end = () => {
+      if (!hasEnded) {
+        hasEnded = true;
+        slow.ended(time.end(), () => {
+          const { route = "none", ...whose } = about();
+          return { ...whose, route };
+        });
+      }
+    };
+    request.onBody(() => time.pause());
+    request.onAnswer(end);
+    request.onLeft(end);
+    void request.closed.then(end);
+    return time;
+  };
   const failed = (singleton: string, error: ShownError) => failure({ singleton }, error);
   const logged: ServicesOptions["logged"] = (entry, { leftOut, ...whose }) =>
     reporter.appLogged(entry, { ...momentForLog(), ...whose }, leftOut);
@@ -263,11 +290,12 @@ export function serve(
         if (inDevelopment) {
           void tellEnd(request);
         }
+        const time = timeOf(request);
         const ready = open?.clock.ready();
         // Without an answer, `mayBegin` refuses it.
         return ready === undefined
-          ? asStranger(run, request)
-          : ready.catch(() => {}).then(() => asStranger(run, request));
+          ? asStranger(run, withTime(request, time))
+          : ready.catch(() => {}).then(() => asStranger(run, withTime(request, time)));
       }),
     ...ways,
     findRoute: findRouteIn(prepared, open, {
@@ -282,7 +310,10 @@ export function serve(
   });
   return {
     server,
-    end: () => signingIn?.end(),
+    end() {
+      signingIn?.end();
+      slow.end();
+    },
     stopLive: async () => live?.stop(),
     closeServices: services.close,
     ...(runJob && { runJob }),
@@ -294,7 +325,8 @@ function settingsOf({ core }: LoadedApp, workspaces: ServerSettings["workspaces"
   const publicUrl = core.get<string | undefined>("publicUrl");
   const workspaceHost = core.get<string | undefined>("workspaceHost");
   return {
-    ...{ host: core.get<string>("host"), port: core.get<number>("port"), workspaces, allowOrigins: [] },
+    ...{ host: core.get<string>("host"), port: core.get<number>("port"), workspaces },
+    allowOrigins: core.get<readonly string[]>("allowOrigins"),
     ...{ workspaceHeader: core.get<boolean>("workspaceHeader"), bodyLimit: core.get<number>("bodyLimit") },
     ...{ signUp: core.get<boolean>("signUp"), proxies: core.get<readonly string[]>("proxies") },
     ...(publicUrl !== undefined && { publicUrl }),

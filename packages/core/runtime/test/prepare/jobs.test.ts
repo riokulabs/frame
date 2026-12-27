@@ -32,6 +32,7 @@ async function prepare(
     [`${folder}/package.json`]: { type: "module" },
     [`${folder}/plugin.manifest.json`]: {
       format: 1,
+      framework: "~0.0.0",
       key: "mail",
       module: "./index.js",
       schema: ["mail.note"],

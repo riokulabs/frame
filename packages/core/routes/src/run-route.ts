@@ -106,7 +106,8 @@ export interface RouteRun {
 export async function runRoute(found: FoundRoute, run: RouteRun): Promise<RouteAnswer> {
   const { route } = found;
   const { caller, request } = run;
-  const changes = run.message?.changes ?? (route.isOpen ? await openChanges(route, run) : await checkCaller(route, caller));
+  const changes =
+    run.message?.changes ?? (route.isOpen ? await openChanges(route, run) : await checkCaller(route, caller));
   const { params, query, body } = run.message?.inputs ?? (await checkedInputs(found, request));
   if (route.action !== undefined && changes !== undefined) {
     const { loads, plugin } = route;

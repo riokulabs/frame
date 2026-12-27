@@ -199,7 +199,10 @@ test("(S) at an open route, a stranger and somebody who may do everything change
 test("(S) a form that is sent twice counts once, and nobody gets the answer of another with a key that they could guess", async (t) => {
   const { book, saved } = await withForms(t);
   const key = randomUUID();
-  const [first, second] = [await book("Kim", { "Idempotency-Key": key }), await book("Kim", { "Idempotency-Key": key })];
+  const [first, second] = [
+    await book("Kim", { "Idempotency-Key": key }),
+    await book("Kim", { "Idempotency-Key": key }),
+  ];
   assert.deepEqual([first.status, second.status, second.json], [201, 201, first.json]);
   const other = await book("Tom", { "Idempotency-Key": key });
   assert.deepEqual(codeOf(other), [422, "request.key_reused"]);

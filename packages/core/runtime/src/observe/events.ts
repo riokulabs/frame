@@ -53,9 +53,9 @@ export const events = {
   "server.listening": { level: "info", values: { port: "integer" } },
   /**
    * In production, something is open that is closed by default. At each start, also if the operator wants it. `role` is what
-   * whoever signs in gets.
+   * whoever signs in gets, and `count` how many addresses `allowOrigins` has.
    */
-  "security.allowed": { level: "info", values: { setting: ["signUp"] } },
+  "security.allowed": { level: "info", values: { setting: ["signUp", "allowOrigins"], count: "integer" } },
   /**
    * A request came through a proxy that `core.proxies` does not have, so the app takes everybody behind it for one
    * sender. Once for each start, and it does not say from which address (RFC 47 rule 9).
@@ -92,6 +92,20 @@ export const events = {
    * the requests in progress any more, so the app takes more than `core.requestsAtOnce` says.
    */
   "request.runs_on": { level: "warn" },
+  /**
+   * It took `core.slowMs` or longer until the beginning of its answer. `waited`, `database`, `measured` and `rest` are the parts of
+   * `ms`. For so long as `busy` the process was computing, for this request or for others. `questions` is how often it asked
+   * `data`. `route` is what stands in the code, or `none`.
+   */
+  "request.slow": {
+    level: "warn",
+    values: {
+      ...{ ms: "integer", route: "name", waited: "integer", database: "integer" },
+      ...{ questions: "integer", measured: "integer", rest: "integer", busy: "integer" },
+    },
+  },
+  /** So many more were slow in the same second. */
+  "request.slow_more": { level: "warn", values: { count: "integer" } },
   /**
    * The app cannot use its database yet, and tries again. `seconds` counts from the first try, and `serverCode` is that of the
    * server, such as `28P01` for a wrong password. The code is in `error`.

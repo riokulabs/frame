@@ -95,7 +95,11 @@ function jobsWithoutRole(
   const byDefinition = new Map([...jobs.values()].map((job) => [job.definition, job]));
   const started = [...events].flatMap((event) =>
     (follows.get(event) ?? []).flatMap(({ file, follow }) =>
-      startedBy(follow, event, fieldsFor(event)).map((definition) => ({ event, file, job: byDefinition.get(definition) })),
+      startedBy(follow, event, fieldsFor(event)).map((definition) => ({
+        event,
+        file,
+        job: byDefinition.get(definition),
+      })),
     ),
   );
   const without = started.flatMap(({ event, file, job }) =>

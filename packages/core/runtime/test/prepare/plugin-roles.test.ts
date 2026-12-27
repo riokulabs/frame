@@ -13,7 +13,13 @@ const appOf = (manifest: object, config: object = {}, { name = "@kite/mail", cod
     ...example,
     "app.config.json": { app: "helpdesk", plugins: [name], ...config },
     [`node_modules/${name}/package.json`]: { type: "module" },
-    [`node_modules/${name}/plugin.manifest.json`]: { format: 1, key: "mail", module: "./index.js", ...manifest },
+    [`node_modules/${name}/plugin.manifest.json`]: {
+      format: 1,
+      framework: "~0.0.0",
+      key: "mail",
+      module: "./index.js",
+      ...manifest,
+    },
     [`node_modules/${name}/index.js`]: `export default ${JSON.stringify({ key: "mail", ...code })};`,
   });
 const mayDo = async (folder: string) => {
@@ -73,7 +79,14 @@ const writing = (manifest: object, more = "") => {
     "app.config.json": { app: "helpdesk", plugins: ["@kite/mail"] },
     [`${folder}/package.json`]: { type: "module" },
     [`${folder}/plugin.manifest.json`]: {
-      ...{ format: 1, key: "mail", module: "./index.js", actions: ["mail.note.sweep"], schema: ["mail.note"] },
+      ...{
+        format: 1,
+        framework: "~0.0.0",
+        key: "mail",
+        module: "./index.js",
+        actions: ["mail.note.sweep"],
+        schema: ["mail.note"],
+      },
       ...manifest,
     },
     [`${folder}/index.js`]: `export default { key: "mail", contributes: [{ kind: "action", name: "mail.note.sweep", ${parts} ${more} }] };`,

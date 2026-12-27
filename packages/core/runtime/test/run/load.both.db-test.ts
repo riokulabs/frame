@@ -25,7 +25,13 @@ const files = {
     export const reader = defineRole("reader", { grants: [allow("project.read")] });`,
   "node_modules/survey/package.json": { type: "module" },
   "node_modules/survey/plugin.manifest.json": {
-    ...{ format: 1, key: "survey", module: "./index.js", routes: [{ name: "GET /survey/:project" }] },
+    ...{
+      format: 1,
+      framework: "~0.0.0",
+      key: "survey",
+      module: "./index.js",
+      routes: [{ name: "GET /survey/:project" }],
+    },
   },
   "node_modules/survey/index.js": `import { definePlugin, load, route } from "@unpublished/sdk";
     const project = load("project", { params: ["project"], get: ({ params, data }) => data.project.get(params.project) });

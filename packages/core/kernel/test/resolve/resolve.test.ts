@@ -16,9 +16,9 @@ const survey = needs({ "comm.notify": "^1.0" });
 function resolved(manifests: Record<string, object>, app: Partial<AppPlugins> = {}) {
   const read = Object.entries(manifests).map(([name, content]): [string, ManifestRead] => [
     name,
-    { ok: true, content: { format: 1, ...content }, folder: `/app/node_modules/${name}` },
+    { ok: true, content: { format: 1, framework: "~0.0.0", ...content }, folder: `/app/node_modules/${name}` },
   ]);
-  return whatIsWrong(resolve({ plugins: Object.keys(manifests), ...app }, new Map(read)));
+  return whatIsWrong(resolve({ plugins: Object.keys(manifests), ...app }, new Map(read), "0.0.0"));
 }
 
 test("S-001.1 the only provider is settled without a choice, for declared and undeclared capabilities", () => {

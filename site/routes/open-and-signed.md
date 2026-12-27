@@ -194,9 +194,9 @@ test("a payment counts once, and only with a signature", async () => {
 | 400    | `request.invalid` | `once` gives no text of 1 to 190 characters, or one of your functions throws             |
 | 404    | `data.not_found`  | The role in `runsAs` finds no such record                                                |
 | 422    | `input.invalid`   | The body has another form                                                                |
-| 403    | `auth.cross_site` | A page of another website has sent it to an open route that saves |
-| 429    | `limit.exceeded` | This sender has reached the `limit`. Nothing was saved |
-| 400    | `request.invalid` | The `Idempotency-Key` for an open route is none of `crypto.randomUUID()` |
+| 403    | `auth.cross_site` | A page of another website has sent it to an open route that saves                        |
+| 429    | `limit.exceeded`  | This sender has reached the `limit`. Nothing was saved                                   |
+| 400    | `request.invalid` | The `Idempotency-Key` for an open route is none of `crypto.randomUUID()`                 |
 
 ## Related
 

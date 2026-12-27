@@ -33,8 +33,13 @@ export async function started(t: TestContext, place: Place, more: Readonly<Recor
 }
 export type App = Pick<ReturnType<typeof run>, "output" | "ended">;
 
-/** Keeps its cookies like a browser, and says from which page it asks. `mails` gives what the window shows after a request. */
-export async function browserAt(port: number, { output }: App, cookies = new Map<string, string>()) {
+/** Keeps its cookies like a browser, and says from which page it asks. Without `page`, that is one of the app itself. */
+export async function browserAt(
+  port: number,
+  { output }: App,
+  cookies = new Map<string, string>(),
+  page = `http://localhost:${port}`,
+) {
   const keep = (set: readonly string[] = []) => {
     for (const one of set) {
       const [, name = "", value = ""] = /^([^=]+)=([^;]*)/.exec(one) ?? [];
@@ -45,7 +50,7 @@ export async function browserAt(port: number, { output }: App, cookies = new Map
   keep((await get(port, link, { Cookie: textOf(cookies) })).headers["set-cookie"]);
   async function post(path: string, body: object = {}) {
     const headers = {
-      ...{ Cookie: textOf(cookies), Origin: `http://localhost:${port}`, Host: `localhost:${port}` },
+      ...{ Cookie: textOf(cookies), Origin: page, Host: `localhost:${port}` },
       "Content-Type": "application/json",
     };
     const answer = await get(port, path, headers, "POST", JSON.stringify(body));

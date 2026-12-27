@@ -266,7 +266,8 @@ function checkChange({ report, address, good, at, parts, isOfPlugin }: WrittenRo
 /** Nobody knows who sends it. So the route itself says with which rights it saves, and how often one sender may do it. */
 function checkOpenChange({ report, good, at, isOfPlugin }: Omit<WrittenRoute, "address" | "parts">): void {
   if (isOfPlugin) {
-    const fix = "take one of them out: this cannot be done yet. An app that opens a route for reading has not agreed to more";
+    const fix =
+      "take one of them out: this cannot be done yet. An app that opens a route for reading has not agreed to more";
     report.refuse(at("writes"), "stands at a route of a plugin that is open to anybody", fix);
     return;
   }

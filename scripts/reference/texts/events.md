@@ -84,7 +84,7 @@ The app takes requests, at this port.
 
 ## security.allowed
 
-Something is open that is closed by default: strangers can sign up. If you did not mean that, set `signUp` to `false`.
+Something is open that is closed by default: strangers can sign up, or pages of other websites can use the app. `setting` says which, and `count` how many addresses are named. If you did not mean that, set `signUp` to `false`, or take the address out of `allowOrigins`.
 
 ## server.unknown_proxy
 
@@ -129,6 +129,14 @@ Nobody caught an error in the server, in a route or in a plugin. `error` has the
 ## run.warning
 
 Something is not as it should be, and does not keep the app from running. `error` has the code.
+
+## request.slow
+
+The beginning of an answer took `slowMs` or longer. [Slow requests](../online/logs.md#slow-requests) says what the values mean.
+
+## request.slow_more
+
+So many more requests were slow in the same second. The log has only ten of them.
 
 ## request.runs_on
 

@@ -2,6 +2,8 @@
 
 # A first app with plugins
 
+> **There are newer pages about this:** [Services by a common name](../../site/plugins/capabilities.md) and [Write a plugin](../../site/plugins/writing.md).
+
 You build a small app with three plugins. Two of them offer the same service, a greeting, and the third one uses it. Then you swap one for
 the other: you change one line of the app's configuration and lock the app again. No code changes. At the end, the app runs until you stop it.
 
@@ -74,11 +76,14 @@ A plugin is a package with a manifest and code. The manifest is plain data, so t
 ```json
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "hello-short",
   "module": "./index.ts",
   "provides": { "text.greeting": "1.0.0" }
 }
 ```
+
+`framework` says for which versions of the framework the plugin is made. In an app with another version, nothing starts, and the error names the plugin with both versions.
 
 `plugins/hello-short/index.ts`:
 
@@ -118,6 +123,7 @@ The second plugin differs only in its name and its text.
 ```json
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "hello-long",
   "module": "./index.ts",
   "provides": { "text.greeting": "1.0.0" }
@@ -161,6 +167,7 @@ export default definePlugin({
 ```json
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "welcome",
   "module": "./index.ts",
   "requires": { "text.greeting": "^1.0" },

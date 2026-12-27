@@ -35,7 +35,10 @@ async function write(plugins: Record<string, TestPlugin>, app = "helpdesk"): Pro
     const own = join(folder, "node_modules", name);
     mkdirSync(own, { recursive: true });
     writeFileSync(join(own, "package.json"), '{ "type": "module" }');
-    writeFileSync(join(own, "plugin.manifest.json"), JSON.stringify({ format: 1, key: name, module: "./index.js" }));
+    writeFileSync(
+      join(own, "plugin.manifest.json"),
+      JSON.stringify({ format: 1, framework: "~0.0.0", key: name, module: "./index.js" }),
+    );
     writeFileSync(join(own, "index.js"), `${before}\nexport default { key: "${name}", ${body} };\n`);
   }
   assert.equal((await lockApp(folder)).ok, true);

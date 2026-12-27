@@ -57,6 +57,16 @@ const publicUrl = {
     'an address such as "https://desk.example.com", perhaps with a port, in small letters, and nothing behind it, also no "/"',
 };
 
+/** A page on this computer. Only an app in development takes one, as `onlyInDevelopment` says. */
+const pageHere = new RegExp(`^http://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])${port}$`);
+const pageAddress = {
+  pattern: {
+    test: (given: string) => pageHere.test(given) || (given.startsWith("https://") && publicUrl.pattern.test(given)),
+  },
+  described:
+    'the whole address of one website, such as "https://shop.example.com", perhaps with a port, in small letters, without "*" and with nothing behind it, also no "/". In development, "http://localhost:5173" is one too',
+};
+
 const [fewestDays, mostDays] = [30, 3650];
 const daysIn = (given: unknown): number =>
   Number(typeof given === "string" ? /^([1-9]\d{1,3}) days$/.exec(given)?.[1] : undefined);
@@ -103,6 +113,11 @@ const properties: Statement["properties"] = {
       "The programs in front of the app. What they say of the sender of a request counts, so name only them, and never a network with people in it: each of them could choose the address that counts as theirs.",
   },
   publicUrl: { type: "string", maxLength: 300, form: publicUrl },
+  allowOrigins: {
+    ...{ type: "array", items: { type: "string", form: pageAddress }, maxItems: 50, default: [] },
+    description:
+      "The addresses of other websites whose pages may use the app. Such a page can do in the browser of a member all that the member can, so name only your own.",
+  },
   bodyLimit: { type: "integer", minimum: 1, maximum: 16 * megabyte, default: megabyte },
   workspaceHost: { type: "string", maxLength: 253, form: workspaceHost },
   workspaceHeader: { type: "boolean", default: false },
@@ -110,6 +125,8 @@ const properties: Statement["properties"] = {
   /** How many processes `start` runs in production, behind one port. */
   processes: { type: "integer", minimum: 1, maximum: 64, default: 1 },
   requestsAtOnce: { type: "integer", minimum: 10, maximum: 100_000, default: 1000 },
+  /** In milliseconds. A request that takes as long has a line in the log. */
+  slowMs: { type: "integer", minimum: 1, maximum: 60_000, default: 1000 },
   /** How long the history of a record says who changed what, and how long it has the old and new values. */
   keepHistory: { type: "string", form: days, default: usuallyKept.keepHistory },
   keepValues: { type: "string", form: days, default: usuallyKept.keepValues },
@@ -132,6 +149,7 @@ export const coreWith = (required: readonly string[] = []): KnownPlugin => ({
 const fromOutside: Readonly<Record<string, string>> = {
   environment: '"development", "test" or "production"',
   proxies: 'the list, such as ["127.0.0.1"],',
+  allowOrigins: 'the list, such as ["https://shop.example.com"],',
 };
 
 /**
@@ -238,6 +256,25 @@ export const saysProduction = (all: readonly Given[]): boolean => says("producti
 /** The files that say "development" themselves, also if a variable has overridden the word. */
 export const filesOfDeveloper = (places: readonly (readonly [Place, readonly Given[]])[]): ReadonlySet<Place> =>
   new Set(places.flatMap(([place, all]) => (place !== "variables" && says("development", all) ? [place] : [])));
+
+/** Without encryption, whoever sits between a member and the page could put code of their own into it. */
+export function onlyInDevelopment(
+  chosen: ReadonlyMap<string, Chosen>,
+  { mode }: Mode,
+): ReadonlyMap<string, SettingsProblem> {
+  const given = chosen.get("allowOrigins");
+  const pages = given !== undefined && "value" in given && Array.isArray(given.value) ? given.value : [];
+  const isWrong = mode !== "development" && pages.some((page) => String(page).startsWith("http:"));
+  return new Map(isWrong ? [["allowOrigins", notEncrypted]] : []);
+}
+
+const notEncrypted: SettingsProblem = {
+  code: "settings.invalid_value",
+  plugins: [noPackage],
+  message: '"allowOrigins" of core has an address that begins with "http:", and only an app in development takes one.',
+  where: ['settings["core"]["allowOrigins"]'],
+  fix: 'write the address of the page with "https://", or take it out.',
+};
 
 /** Values without their entry could be shown by nobody. */
 export function keptTooLong(chosen: ReadonlyMap<string, Chosen>): ReadonlyMap<string, SettingsProblem> {
