@@ -4,6 +4,8 @@
 
 These RFCs describe the framework by building one small app with it: a ticketing system with a survey plugin. The other pages say what was decided and why. These say what you would write, what is stored and what happens.
 
+Each page says what holds now. When a rule changed, and why, is in the pull request that changed it (`git log -p` on the file).
+
 ## Read in this order
 
 | Page                                                                                     | Answers                                                                                 |
