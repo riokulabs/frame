@@ -17,6 +17,14 @@ export const onBoth = (text: string): Readonly<Record<Engine, string>> => {
   return { postgres: text.replaceAll("?", () => `$${++place}`), mariadb: text };
 };
 
+/** In a statement of `onBoth`, for a list. No values is a mistake of the caller: no server takes an empty list. */
+export function placesFor(values: readonly unknown[]): string {
+  if (values.length === 0) {
+    throw new TypeError("A list in a statement needs a value.");
+  }
+  return values.map(() => "?").join(", ");
+}
+
 /** There is one realm until there are several (RFC 45). */
 export const realm = "main";
 
