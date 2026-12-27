@@ -134,6 +134,7 @@ export {
   type Total,
   type Totals,
   type TotalsQuestion,
+  takesFewer,
   type Unavailable,
 } from "./data/data.ts";
 export type {
