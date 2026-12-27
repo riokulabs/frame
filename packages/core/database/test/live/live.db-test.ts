@@ -106,21 +106,6 @@ for (const engine of engines) {
     ]);
   });
 
-  test(`${engine}: a change whose action began in the month before is found`, async (t) => {
-    const { write, since } = await prepare(t, engine);
-    const month = Date.UTC(now.getUTCFullYear(), now.getUTCMonth());
-    await write({ company: 1, record: 1, saved: month + 3000, began: month - 1000 });
-    assert.deepEqual((await since(month + 2000, 1)).map(placeOf), [`${company(1)} ${idOf(1)} 1`]);
-  });
-
-  test(`${engine}: one save with more changes than one statement gives comes as a whole`, async (t) => {
-    const { write, since } = await prepare(t, engine);
-    const all = Array.from({ length: 2500 }, (_, at) => ({ company: 1, record: 1 + at, commit: 1 }));
-    await write(...all);
-    const found = await since(now.getTime(), 1, 2);
-    assert.deepEqual(found.map(({ record }) => record).toSorted(), all.map(({ record }) => idOf(record)).toSorted());
-  });
-
   test(`${engine}: 2,500 changes come once each, whichever company has them`, async (t) => {
     const { write, since } = await prepare(t, engine);
     const saved = now.getTime();

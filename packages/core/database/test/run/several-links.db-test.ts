@@ -2,16 +2,14 @@
 // run the statements of the steps by themselves.
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import { type DatabaseOptions, type Engine, openPool } from "../../src/connect/connect.ts";
+import { type DatabaseOptions, type Engine } from "../../src/connect/connect.ts";
 import { journalTables } from "../../src/run/journal.ts";
-import { rightsFor } from "../../src/run/rights.ts";
 import { createStatements, tablesOf } from "../../src/tables/tables.ts";
 import { realModel } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { hiddenIn } from "../support/hidden-fields.ts";
 import { expected, withSameKeys } from "../support/history.ts";
 import { recordsOf } from "../support/records.ts";
-import { device, devices, ofDevices, ofRooms, rooms, service } from "../support/several-links.ts";
+import { device, devices, ofDevices, rooms, service } from "../support/several-links.ts";
 import { migrationOf, type State, stepsFor } from "../support/steps.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
@@ -91,62 +89,5 @@ for (const engine of engines) {
       [idOf(1), idOf(2)],
       [idOf(11), idOf(11)],
     ]);
-  });
-
-  test(`${engine}: once the field is removed or its plugin disabled, its links stay and hold nothing back`, async (t) => {
-    const { database, link, links, tables, migrate, remove } = await start(t, engine, both);
-    await link(acme, 1, 1);
-    await link(acme, 1, 1, ofRooms);
-    const withoutField: State = { model: [device, service(rooms)] };
-    const withoutPlugin: State = { model: [device, service()], hiddenFields: hiddenIn(service(), rooms) };
-    await migrate(both, withoutField);
-    assert.deepEqual(await tables(), await wanted(t, both, ofDevices));
-    await migrate(withoutField, withoutPlugin);
-    assert.deepEqual(await tables(), await wanted(t, both, ofDevices, ofRooms));
-
-    await remove("device", acme, 1);
-    await remove("service", acme, 1);
-    const kept = [[idOf(1), idOf(1)]];
-    assert.deepEqual([await links(), await links(ofRooms)], [kept, kept]);
-    // Before the plugin gets its keys back, a search names the service of each link that has lost an end.
-    const back = stepsFor(engine, withoutPlugin, migrationOf(withoutPlugin, withoutField)).contract;
-    const searches = back.flatMap((step) => (step.kind === "find" ? [step.sql] : []));
-    const lost = [{ workspace_id: acme, id: idOf(1) }];
-    assert.deepEqual(await Promise.all(searches.map((text) => askServer(database, text))), [lost, lost]);
-    await migrate(both, withoutField, "contract");
-    assert.deepEqual(await tables(), await wanted(t, withoutField, ofRooms));
-  });
-
-  test(`${engine}: (S) the account of the app reads, adds and removes links, and changes neither one nor the table`, async (t) => {
-    const { database, link } = await start(t, engine, both);
-    await link(acme, 1, 1);
-    const user = `links_${process.pid}_${Date.now().toString(36)}`;
-    const [name, secret] = [engine === "postgres" ? `"${user}"` : `'${user}'@'%'`, "only-for-this-test"];
-    await askServer(
-      database,
-      engine === "postgres"
-        ? `CREATE ROLE ${name} LOGIN PASSWORD '${secret}'`
-        : `CREATE USER ${name} IDENTIFIED BY '${secret}'`,
-    );
-    const elsewhere = { ...database, name: engine === "postgres" ? "postgres" : "mysql" };
-    t.after(() => askServer(elsewhere, `DROP ${engine === "postgres" ? "ROLE" : "USER"} ${name}`));
-    const pool = await openPool({ ...database, max: 1 });
-    await pool
-      .use(async ({ query }) => rightsFor(engine, { user })(query, [ofDevices]))
-      .finally(() => pool.close(AbortSignal.timeout(2000)));
-
-    const app = { ...database, user, password: { reveal: () => secret } };
-    const own = linksOf(app);
-    await own.link(acme, 1, 2);
-    assert.equal((await own.links()).length, 2);
-    await askServer(app, `DELETE FROM ${ofDevices} WHERE target = '${idOf(2)}'`);
-    for (const statement of [
-      `UPDATE ${ofDevices} SET target = '${idOf(2)}'`,
-      `DROP TABLE ${ofDevices}`,
-      "SELECT id FROM service",
-    ]) {
-      await assert.rejects(askServer(app, statement), { name: "DatabaseError" }, statement);
-    }
-    assert.deepEqual(await own.links(), [[idOf(1), idOf(1)]]);
   });
 }

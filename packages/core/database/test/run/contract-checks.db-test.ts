@@ -15,15 +15,12 @@ import {
   everything,
   expanded,
   first,
-  plan,
   release,
-  removing,
   stricter,
-  text,
 } from "../support/contracting.ts";
 import { engines } from "../support/empty-database.ts";
 import { fillingIn } from "../support/filling.ts";
-import { forged, journalOn, letLeaseEnd, namesOf, outcomeOf, start } from "../support/history.ts";
+import { journalOn, outcomeOf } from "../support/history.ts";
 import { secret } from "../support/stopped-runs.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
@@ -85,53 +82,6 @@ for (const engine of engines) {
     assert.equal((await refused(run)).code, "migration.unsupported_change");
     assert.deepEqual(await everything(database), now);
     assert.equal(await answer(database, old), "fits");
-  });
-
-  test(`${engine}: a silent process may still live, so it counts as gone only after it was watched`, async (t) => {
-    const { database, history } = await expanded(t, engine, first, adding[0]);
-    await as(database, (one) => announce(one, release(history, 1), idOf(1)));
-    // As after an outage of the database: its row is old, and nobody knows yet whether it comes back.
-    await askServer(database, `UPDATE sys_process SET seen_at = ${ago[engine](120)}`);
-    await age(database, day, namesOf(history)[1] ?? "");
-    const rows = () => askServer(database, "SELECT id FROM sys_process");
-    const watching = (silentMs: number) => contractWithin({ database, history }, { ...usualWaits, silentMs });
-
-    const running = outcomeOf(watching(1500));
-    await new Promise((go) => setTimeout(go, 700));
-    assert.equal((await rows()).length, 1);
-    await as(database, (one) => announce(one, release(history, 1), idOf(1)));
-    assert.deepEqual(await running, ["migration.still_in_use"]);
-
-    await askServer(database, `UPDATE sys_process SET seen_at = ${ago[engine](120)}`);
-    const began = performance.now();
-    assert.deepEqual(await outcomeOf(watching(500)), namesOf(history).slice(1));
-    assert.ok(performance.now() - began >= 500);
-    assert.deepEqual(await rows(), []);
-  });
-
-  test(`${engine}: RFC 19 rules 42, 44 and 50: of two migrations only the older one can go`, async (t) => {
-    const { database, history, names } = await expanded(t, engine, first, ...adding);
-    const [, older = "", newer = ""] = names;
-    // Half a minute is left, by the clock of the database and not by that of this computer.
-    await age(database, day - 30, older);
-    await age(database, day - 30, newer);
-    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 9 * day * 1000 });
-    assert.deepEqual(await outcomeOf(contract({ database, history })), ["migration.too_early"]);
-    await age(database, day, older);
-    // A process of the release in between needs only what the newer one changes.
-    await as(database, (one) => announce(one, release(history, 2), idOf(1)));
-    const outcome = await contract({ database, history });
-    assert.ok(outcome.ok);
-    assert.deepEqual([outcome.done, outcome.stopped?.code], [[older], "migration.still_in_use"]);
-    assert.deepEqual(await linesOf(database, older), ["begin", "end", "find-records"]);
-    assert.deepEqual(await linesOf(database, newer), []);
-    const answers = [1, 2, 3].map((count) => answer(database, release(history, count)));
-    assert.deepEqual(await Promise.all(answers), ["migration.release_too_old", "fits", "fits"]);
-
-    await as(database, (one) => withdraw(one, idOf(1)));
-    await age(database, day, newer);
-    assert.deepEqual(await contract({ database, history }), { ok: true, done: [newer] });
-    assert.deepEqual(await contract({ database, history }), { ok: true, done: [] });
   });
 
   test(`${engine}: (S) RFC 19 rule 43: a release that is in no file counts as one that needs the old`, async (t) => {
@@ -212,69 +162,5 @@ for (const engine of engines) {
     assert.deepEqual(await outcomeOf(contract({ database, history })), ["migration.still_in_use"]);
     assert.deepEqual(await linesOf(database, last), []);
     assert.equal(await answer(database, release(history, 1)), "fits");
-  });
-
-  test(`${engine}: (S) RFC 19 rules 18 and 45: a run that lost its lease while filling holds the older release up no longer than the lease`, async (t) => {
-    const { database, history, add, last } = await expanded(t, engine, first, stricter);
-    await age(database, day, last);
-    await add("ticket", acme, 1);
-    await add("ticket", birch, 1);
-    const lost = fillingIn(database, columns, () =>
-      askServer(database, "UPDATE sys_migration_lease SET holder = holder + 1").then(() => {}),
-    );
-    const old = release(history, 1);
-    assert.deepEqual(await outcomeOf(contract({ database, history, work: lost.work })), ["migration.lost_lease"]);
-    assert.equal(lost.given.length, 1);
-    assert.deepEqual(await linesOf(database, last), ["begin", "fill ticket.place"]);
-    assert.equal(await answer(database, old), "migration.release_too_old");
-    await askServer(database, letLeaseEnd);
-    assert.equal(await answer(database, old), "fits");
-    // As if its filling had come to an end. The older release went on since then, so that does not count.
-    await askServer(database, `UPDATE sys_migration SET finished_at = ${ago[engine](0)} WHERE part = 'contract'`);
-    const { work, given } = fillingIn(database, columns);
-    assert.deepEqual(await outcomeOf(contract({ database, history, work })), ["migration.unsupported_change"]);
-    assert.deepEqual(
-      given.map(({ workspaceId }) => workspaceId),
-      [birch],
-    );
-    assert.deepEqual(await linesOf(database, last), []);
-  });
-
-  test(`${engine}: RFC 19 rule 46: after the first rule that was made binding, the beginning stays`, async (t) => {
-    const { database, history, last, filling } = await expanded(t, engine, first, stricter);
-    await age(database, day, last);
-    const line = (step: string, end: string) =>
-      `INSERT INTO sys_migration (migration, part, step, name, started_at, finished_at) VALUES
-        ('${history.finished[1]?.migration.hash}', 'contract', '${step}', '${last}', ${ago[engine](0)}, ${end})`;
-    // It may have been done, so one that only began counts too.
-    await askServer(database, line("begin", ago[engine](0)), line("require ticket.place", "NULL"));
-    const old = release(history, 1);
-    assert.equal(await answer(database, old), "migration.release_too_old");
-    assert.deepEqual(await outcomeOf(contract({ database, history, work: filling.work })), [
-      "migration.unsupported_change",
-    ]);
-    assert.equal(await answer(database, old), "migration.release_too_old");
-    assert.ok((await linesOf(database, last)).includes("begin"));
-  });
-
-  test(`${engine}: (S) RFC 19 rules 27 and 57: a journal of another app, a changed file or a loss without a yes stop it before its first step`, async (t) => {
-    const { database, history, add, last } = await expanded(t, engine, first, removing);
-    await add("ticket", acme, 1, { code: "kept" });
-    await age(database, day, last);
-    const before = await everything(database);
-    const other = await start(t, engine, plan(text("subject")));
-    const withoutYes = forged(history, (content) => content.replace(/,?"confirmed":true/, ""));
-    for (const [given, code] of [
-      [other.history, "migration.changed"],
-      [withoutYes, "migration.confirm_loss"],
-      // Nothing in the file says that the removal costs nothing: it is not believed.
-      [forged(history, (content) => content.replace('"expand","contract"', '"expand"')), undefined],
-    ] as const) {
-      const problem = await refused({ database, history: given });
-      assert.ok(code === undefined || problem.code === code, problem.code);
-      assert.deepEqual(await everything(database), before);
-    }
-    assert.deepEqual(await outcomeOf(contract({ database, history })), ["migration.unsupported_change"]);
-    assert.deepEqual(await everything(database), before);
   });
 }

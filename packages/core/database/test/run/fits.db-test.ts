@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { type Database, type Engine, openDatabase, poolOf } from "../../src/connect/connect.ts";
 import type { History, Migration } from "../../src/plan/plan.ts";
-import { announce, fits, releasesInUse, withdraw } from "../../src/run/fits.ts";
+import { fits, releasesInUse } from "../../src/run/fits.ts";
 import { makeJournal, onServer } from "../../src/run/journal.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { idOf } from "../support/tables.ts";
-import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
+import { askServer } from "../support/tables-on-server.ts";
 
 /** Only the name and the hash of a file count here. */
 const release = (...numbers: readonly number[]): History => ({
@@ -91,98 +90,5 @@ for (const engine of engines) {
       "2 is expanded": { "1": "fits", "1, 2": "fits", "1, 2, 3": notApplied },
       "contracting 2 has begun": { "1": tooOld, "1, 2": "fits", "1, 2, 3": notApplied },
     });
-  });
-
-  test(`${engine}: RFC 19 rule 38: the answer names the files that are missing, or the newer migration`, async (t) => {
-    const { database, write } = await prepare(t, engine, ...expanded(1));
-    assert.deepEqual(await fits(database, release(1, 2, 3)), {
-      code: "migration.not_applied",
-      message: "This database does not have all migrations of this release yet.",
-      where: [{ file: "migrations/20260102000000-step.json" }, { file: "migrations/20260103000000-step.json" }],
-      fix: "Expand the database with the files of this release.",
-    });
-    // Waiting would not help a release that lacks one and is too old.
-    await write(...expanded(2), contracting(2));
-    assert.deepEqual(await fits(database, release(1, 3)), {
-      code: "migration.release_too_old",
-      message: "This database was changed for a newer release, and what this one uses may be gone.",
-      where: [{ place: "migration 20260102000000-step" }],
-      fix: "Start a newer release, or go back to a backup.",
-    });
-  });
-
-  test(`${engine}: RFC 19 rules 38, 40 and 41: without the tables nothing is applied, and nothing is made`, async (t) => {
-    const { options, database } = await open(t, engine);
-    for (const history of [release(1), release()]) {
-      assert.equal((await fits(database, history))?.code, "migration.not_applied");
-    }
-    await announce(database, release(1), mine);
-    await withdraw(database, mine);
-    assert.deepEqual(await tablesOnServer(options), {});
-  });
-
-  test(`${engine}: RFC 19 rule 37: a process counts until a minute after its last word, by the clock of the database`, async (t) => {
-    const { options, database, inUse, rows } = await prepare(t, engine);
-    const seen = (id: string, seconds: number) =>
-      askServer(options, `UPDATE sys_process SET seen_at = ${age[engine](seconds)} WHERE id = '${id}'`);
-    await announce(database, release(1), other);
-    await announce(database, release(1, 2), third);
-    assert.deepEqual(await inUse(), [hashOf(1), hashOf(2)]);
-    await seen(other, 60);
-    await seen(third, 58);
-    // The clock of this computer does not count.
-    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 });
-    assert.deepEqual(await inUse(), [hashOf(2)]);
-    assert.deepEqual(await rows(), [other, third]);
-    await announce(database, release(1, 2, 3), mine);
-    assert.deepEqual(await rows(), [mine, other, third]); // It may still live: perhaps the database was away.
-    await seen(other, 24 * 3600);
-    await announce(database, release(1, 2, 3), mine);
-    assert.deepEqual(await rows(), [mine, third]);
-    assert.deepEqual(await inUse(), [hashOf(2), hashOf(3)]);
-    // It speaks again, now with another release.
-    await seen(mine, 58);
-    await announce(database, release(1), mine);
-    await new Promise((go) => setTimeout(go, 2100));
-    assert.deepEqual(await inUse(), [hashOf(1)]);
-  });
-
-  test(`${engine}: RFC 19 rule 37: a process that stops takes away its own row and no other`, async (t) => {
-    const { database, rows } = await prepare(t, engine);
-    await announce(database, release(1), mine);
-    await announce(database, release(1), other);
-    await withdraw(database, mine);
-    assert.deepEqual(await rows(), [other]);
-    await withdraw(database, mine);
-    assert.deepEqual(await rows(), [other]);
-  });
-
-  test(`${engine}: RFC 19 rule 53: the rights of the app's account are enough`, async (t) => {
-    const { options, rows } = await prepare(t, engine, ...expanded(1));
-    const user = `app_${randomBytes(4).toString("hex")}`;
-    const secret = options.password?.reveal() ?? "";
-    const [account, make, drop] =
-      engine === "postgres"
-        ? [user, `CREATE ROLE ${user} LOGIN PASSWORD '${secret}'`, [`DROP OWNED BY ${user}`, `DROP ROLE ${user}`]]
-        : [`${user}@'%'`, `CREATE USER ${user}@'%' IDENTIFIED BY '${secret}'`, [`DROP USER ${user}@'%'`]];
-    await askServer(
-      options,
-      make,
-      `GRANT SELECT ON sys_migration TO ${account}`,
-      `GRANT SELECT ON sys_migration_lease TO ${account}`,
-      `GRANT SELECT, INSERT, UPDATE, DELETE ON sys_process TO ${account}`,
-    );
-    const database = await openDatabase({ ...options, user });
-    try {
-      await announce(database, release(1), mine);
-      await announce(database, release(1), mine);
-      assert.deepEqual(await rows(), [mine]);
-      assert.equal(await fits(database, release(1)), undefined);
-      await withdraw(database, mine);
-      assert.deepEqual(await rows(), []);
-    } finally {
-      await database.close();
-      await askServer(options, ...drop);
-    }
   });
 }

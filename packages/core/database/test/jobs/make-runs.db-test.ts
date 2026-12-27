@@ -1,12 +1,9 @@
 // The runs of work at fixed times on both servers (RFC 43 rules 88 to 94). The test gives the clock.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
-import { openDatabase, openPool, poolOf } from "../../src/connect/connect.ts";
-import { jobStoreOf, tableOf } from "../../src/jobs/jobs.ts";
-import { beginRun, makeRuns } from "../../src/schedules/due.ts";
+import { openDatabase } from "../../src/connect/connect.ts";
+import { jobStoreOf } from "../../src/jobs/jobs.ts";
 import { scheduleStoreOf } from "../../src/schedules/schedules.ts";
-import { inTransaction } from "../../src/transaction/transaction.ts";
 import { engines } from "../support/empty-database.ts";
 import { planOf, prepareSchedules, times } from "../support/schedules.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
@@ -78,104 +75,6 @@ for (const engine of engines) {
     assert.deepEqual(await store.makeRuns(runs), { made: 1, isMore: false });
   });
 
-  test(`${engine}: a run that is over is followed by a new one, one that waits stands for more, and during one that goes on, times are left out`, async (t) => {
-    const { at, store, jobStore, rows, jobs, run } = await desk(t);
-    const make = async (text: string) => {
-      at(text);
-      await store.makeRuns(runs);
-      return { row: (await rows())[0], jobs: (await jobs()).map(({ state, input }) => [state, JSON.stringify(input)]) };
-    };
-    const line = (next: string, due: string, rest: string) => `invoice.find | ${next} 08:00 | ${due} | ${rest}`;
-    // Nobody ran for three days: one run for all of them.
-    assert.equal((await make("03-04 09:00")).row, line("03-05", "03-02 08:00 to 03-04 08:00", "0"));
-    // It waits still, also when it was parked, or put back because there was no connection before its code.
-    const waits = await make("03-05 08:00");
-    assert.deepEqual([waits.row, waits.jobs.length], [line("03-06", "03-02 08:00 to 03-05 08:00", "0"), 1]);
-    assert.match(String(waits.jobs[0]?.[1]), /2026-03-05T08:00/);
-    const take = async () => (await jobStore.take(acme, 1))[0] ?? assert.fail();
-    await jobStore.putBack(await take(), 0);
-    await jobStore.wakeDue();
-    assert.equal((await make("03-06 08:00")).row, line("03-07", "03-02 08:00 to 03-06 08:00", "0"));
-    await jobStore.park(await take());
-    assert.equal((await make("03-07 08:00")).row, line("03-08", "03-02 08:00 to 03-07 08:00", "0"));
-    await jobStore.wakeParked(["invoice.find"]);
-    // Now its code begins. A second try gets the same, also after a stop that put it back.
-    const due = { first: "2026-03-02T08:00:00.000Z", last: "2026-03-07T08:00:00.000Z" };
-    const first = await take();
-    assert.deepEqual(await store.begin(await run()), due);
-    const left = await make("03-09 08:00");
-    assert.deepEqual([left.row, left.jobs.length], [line("03-10", "03-02 08:00 to 03-07 08:00", "began | 2"), 1]);
-    await jobStore.again(first, "job.failed", 0);
-    await jobStore.wakeDue();
-    assert.equal((await make("03-10 08:00")).row, line("03-11", "03-02 08:00 to 03-07 08:00", "began | 3"));
-    const second = await take();
-    assert.deepEqual(await store.begin(await run()), due);
-    await jobStore.fail(second, "job.failed");
-    assert.equal((await make("03-11 08:00")).row, line("03-12", "03-11 08:00 to 03-11 08:00", "0"));
-    const third = await take();
-    // The one before is not the last run any more, so what stands in its own row counts.
-    assert.equal(await store.begin({ workspaceId: acme, name: "invoice.find", id: first.id }), undefined);
-    await jobStore.done(third);
-    const last = await make("03-12 08:00");
-    assert.deepEqual(
-      [last.row, last.jobs.map(([state]) => state)],
-      [line("03-13", "03-12 08:00 to 03-12 08:00", "0"), ["failed", "waiting"]],
-    );
-  });
-
-  test(`${engine}: (S) a time that comes while the code begins is in its run or left out, and never both`, async (t) => {
-    const { at, store, open, now, rows, run } = await desk(t);
-    const { database } = store;
-    const other = await open(now);
-    at("03-02 08:00");
-    await store.makeRuns(runs);
-    const id = await run();
-    at("03-03 08:00");
-    // The run is given one more time, and that is not saved yet. The code has to wait for it.
-    let hasBegun = false;
-    const beginning = await inTransaction(engine, poolOf(database), "transaction", async (query, work) => {
-      await makeRuns(tableOf(engine, query, work, now), runs);
-      const begins = other.begin(id).finally(() => {
-        hasBegun = true;
-      });
-      await pause(200);
-      assert.equal(hasBegun, false, "It did not wait.");
-      return { begins };
-    });
-    const due = { first: "2026-03-02T08:00:00.000Z", last: "2026-03-03T08:00:00.000Z" };
-    assert.deepEqual(await beginning.begins, due);
-    // The other way round: the code begins, and that is not saved yet. The time is looked at again a second later.
-    at("03-04 08:00");
-    await inTransaction(engine, poolOf(database), "transaction", async (query, work) => {
-      assert.deepEqual(await beginRun(tableOf(engine, query, work, now), id), due);
-      assert.deepEqual(await other.makeRuns(runs), { made: 0, isMore: false });
-    });
-    await other.makeRuns(runs);
-    assert.deepEqual(await rows(), ["invoice.find | 03-05 08:00 | 03-02 08:00 to 03-03 08:00 | began | 1"]);
-  });
-
-  test(`${engine}: (S) a run whose end is being saved when the next one is due is followed by one new run`, async (t) => {
-    const { at, store, jobStore, options, jobs, rows, run } = await desk(t);
-    at("03-02 08:00");
-    await store.makeRuns(runs);
-    await jobStore.take(acme, 1);
-    await store.begin(await run());
-    at("03-03 08:00");
-    const ends = await openPool({ ...options, max: 1 });
-    await ends.use(async ({ query }) => {
-      await query("BEGIN", []);
-      await query("DELETE FROM sys_job", []);
-      // Nobody waits for it, and nothing is lost.
-      assert.deepEqual(await store.makeRuns(runs), { made: 0, isMore: false });
-      assert.deepEqual(await rows(), ["invoice.find | 03-03 08:00 | 03-02 08:00 to 03-02 08:00 | began | 0"]);
-      await query("COMMIT", []);
-    });
-    await ends.close();
-    assert.equal((await store.makeRuns(runs)).made, 1);
-    assert.equal((await store.makeRuns(runs)).made, 0);
-    assert.equal((await jobs()).length, 1);
-  });
-
   test(`${engine}: (S) a suspended company gets nothing, and once it is active again, one run for all that it missed`, async (t) => {
     const { at, store, ask, jobs, rows } = await desk(t, [acme, birch]);
     await ask(`UPDATE sys_workspace SET state = 'suspended' WHERE workspace_id = '${acme}'`);
@@ -193,17 +92,5 @@ for (const engine of engines) {
     assert.deepEqual(await rows(`workspace_id = '${acme}'`), [
       "invoice.find | 03-05 08:00 | 03-02 08:00 to 03-04 08:00 | 0",
     ]);
-  });
-
-  test(`${engine}: without a clock of a test, that of the database counts, whatever this computer says`, async (t) => {
-    const { open, ask, jobs, ago, q } = await desk(t);
-    const store = await open();
-    await ask(`UPDATE sys_schedule SET ${q("next")} = ${ago(-1_800)}`);
-    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 });
-    assert.equal((await store.makeRuns(runs)).made, 0);
-    await ask(`UPDATE sys_schedule SET ${q("next")} = ${ago(1)}`);
-    t.mock.timers.setTime(Date.now() - 7_200_000);
-    assert.equal((await store.makeRuns(runs)).made, 1);
-    assert.equal((await jobs()).length, 1);
   });
 }

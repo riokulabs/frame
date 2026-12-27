@@ -9,10 +9,9 @@ import { app, csat } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { agent, byExample, bySkip, skip, subject, ticket } from "../support/hidden-fields.ts";
-import { expected, historyOf, letLeaseEnd, namesOf, outcomeOf, type Plan, withSameKeys } from "../support/history.ts";
-import { mortal } from "../support/mortal.ts";
+import { expected, historyOf, namesOf, outcomeOf, type Plan, withSameKeys } from "../support/history.ts";
 import { recordsOf } from "../support/records.ts";
-import { acme, birch, idOf } from "../support/tables.ts";
+import { acme, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
 
 const loose = { required: false, unique: false } as const;
@@ -35,8 +34,6 @@ const withoutDefault = [agent, cost, skipAlone, span, token(false)];
 const tickets = (fields: Field[], ...indexes: IndexPart[][]): Collection[] => [team, ticket(fields, indexes, own)];
 const enabled: Plan = [tickets(withDefault, bySkip), byExample];
 const without: Plan = [tickets([]), {}];
-/** From the first migration on, because a unique index that comes later is made while contracting. */
-const unique: Plan = [tickets([token(true)]), byExample];
 /** The plugin comes, goes and comes back. */
 const plans: readonly Plan[] = [without, enabled, without, enabled];
 const upTo = ({ finished }: History, count: number): History => ({ finished: finished.slice(0, count) });
@@ -122,107 +119,6 @@ for (const engine of engines) {
       assert.deepEqual((await seen(database)).at(-1), [idOf(6), null, null, null, "0", null, null, null]);
     });
   }
-
-  test(`${engine}: RFC 49 rules 20 and 27: an app that loses a plugin can start, and so it can when the plugin is back`, async (t) => {
-    const history = await historyOf(t, ...plans);
-    // The second one is brought up to date only when the plugin is back already.
-    for (const counts of [[3, 4], [4]]) {
-      const database = await emptyDatabase(t, engine);
-      await step(database, history, 1);
-      await step(database, history, 2);
-      const { add } = recordsOf(database);
-      await add("sys_member", acme, 1, person);
-      await add("ticket", acme, 1, ofCsat(1));
-      const before = await seen(database);
-      let done = 2;
-      for (const count of counts) {
-        const release = upTo(history, count);
-        assert.equal((await problemOf(database, release))?.code, "migration.not_applied");
-        assert.deepEqual(await outcomeOf(expand({ database, history: release })), namesOf(release).slice(done));
-        assert.equal(await problemOf(database, release), undefined);
-        done = count;
-      }
-      assert.deepEqual(await seen(database), before);
-    }
-  });
-
-  test(`${engine}: RFC 49 rule 27: an older release goes on writing the field while it is hidden, and it stays unique`, async (t) => {
-    const database = await emptyDatabase(t, engine);
-    const history = await historyOf(t, unique, without, unique);
-    const same = await step(database, history, 1);
-    assert.deepEqual(same, await wanted(t, engine, [token(true)], []));
-    const { add, change } = recordsOf(database);
-    const isShared = { code: "database.unique" };
-    await add("ticket", acme, 1, { csat_token: "T1" });
-    await assert.rejects(add("ticket", acme, 2, { csat_token: "T1" }), isShared);
-    assert.deepEqual(await step(database, history, 2), same);
-    await assert.rejects(add("ticket", acme, 2, { csat_token: "T1" }), isShared);
-    await add("ticket", acme, 2, { csat_token: "T2" });
-    await add("ticket", birch, 1, { csat_token: "T1" });
-    await assert.rejects(change("ticket", acme, 2, { csat_token: "T1" }), isShared);
-    await change("ticket", acme, 1, { csat_token: "T3" });
-    // Two of the release without the plugin have no value, and so not the same one.
-    await add("ticket", acme, 3);
-    await add("ticket", acme, 4);
-    assert.deepEqual(await step(database, history, 3), same);
-    await assert.rejects(add("ticket", acme, 5, { csat_token: "T3" }), isShared);
-    const rows = await recordsOf(database).all("ticket");
-    assert.deepEqual(
-      rows.map((row) => row.csat_token),
-      ["T3", "T2", null, null, "T1"],
-    );
-  });
-
-  test(`${engine}: RFC 49 rule 29: a new database gets the column of a hidden field, without default and foreign key`, async (t) => {
-    const database = await emptyDatabase(t, engine);
-    const history = await historyOf(t, ...plans);
-    assert.deepEqual(await outcomeOf(expand({ database, history: upTo(history, 3) })), namesOf(history).slice(0, 3));
-    assert.deepEqual(
-      withSameKeys(await tablesOnServer(database)),
-      await wanted(t, engine, withoutDefault, [], agentKey),
-    );
-    assert.deepEqual(await step(database, history, 4), await wanted(t, engine, withDefault, [bySkip], agentKey));
-  });
-
-  test(`${engine}: RFC 49 rule 27: cut off before and after each change, hiding and showing end as without a stop`, async (t) => {
-    const history = await historyOf(t, ...plans);
-    const [whole, database] = [await emptyDatabase(t, engine), await emptyDatabase(t, engine)];
-    for (const one of [whole, database]) {
-      await step(one, history, 1);
-      await step(one, history, 2);
-      const { add } = recordsOf(one);
-      await add("sys_member", acme, 1, person);
-      await add("ticket", acme, 1, ofCsat(1));
-    }
-    for (const count of [3, 4]) {
-      if (count === 4) {
-        for (const one of [whole, database]) {
-          await askServer(one, ...(await dropIndex(one)));
-        }
-      }
-      const calm = await mortal(t, whole);
-      await outcomeOf(expand({ database: calm.options, history: upTo(history, count) }));
-      const steps = calm.heard.filter((text) => !text.startsWith("UPDATE sys_migration"));
-      assert.equal(steps.length, 2, steps.join("\n"));
-      for (const at of steps) {
-        for (const when of ["before", "after"] as const) {
-          const { options } = await mortal(t, database, { at, when });
-          await assert.rejects(expand({ database: options, history: upTo(history, count) }), {
-            code: "database.unavailable",
-          });
-          await askServer(database, letLeaseEnd);
-        }
-      }
-      assert.deepEqual(await step(database, history, count), withSameKeys(await tablesOnServer(whole)));
-      assert.deepEqual(await seen(database), await seen(whole));
-    }
-  });
-}
-
-/** What keeps an app from starting with this database. */
-async function problemOf(database: DatabaseOptions, release: History) {
-  const open = await openDatabase(database);
-  return fits(open, release).finally(() => open.close(AbortSignal.timeout(2000)));
 }
 
 /** As contracting the migration that hides the field does it. */

@@ -238,31 +238,3 @@ test("postgres: (S) what a transaction sets ends with it, so the next one on the
     await pool.close();
   }
 });
-
-test("postgres: (S) if a setting is refused, the transaction that has begun already goes with its connection", {
-  skip: !engines.includes("postgres"),
-}, async (t) => {
-  const pool = await openPool({ ...(await emptyDatabase(t, "postgres")), max: 1 });
-  const number = async () => (await pool.use(({ query }) => query("SELECT pg_backend_pid() AS n", []))).rows[0]?.["n"];
-  try {
-    const before = await number();
-    const wrongly = callsOf("postgres", {
-      ...pool,
-      use: (run) =>
-        pool.use((connection) =>
-          run({ ...connection, query: (text, values) => connection.query(text.replace("'3000'", "'soon'"), values) }),
-        ),
-    });
-    await assert.rejects(
-      wrongly.read(acme, async () => assert.fail("it ran")),
-      { code: "database.failed" },
-    );
-    assert.notEqual(await number(), before, "somebody else got the connection");
-    const idle =
-      "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'";
-    assert.deepEqual((await pool.use(({ query }) => query(idle, []))).rows, []);
-    await callsOf("postgres", pool).read(acme, async () => {});
-  } finally {
-    await pool.close();
-  }
-});

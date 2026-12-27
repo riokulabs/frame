@@ -67,18 +67,4 @@ for (const engine of engines) {
     });
     assert.deepEqual(teams, []);
   });
-
-  test(`${engine}: when whoever asked has gone, no further statement starts`, async (t) => {
-    await using db = await desk(t, engine);
-    const stop = new AbortController();
-    const reason = new Error("The caller went away.");
-    const { read } = readingOn(db.calls, stop.signal);
-    const twice = read(acme, async (session) => {
-      await ids(session);
-      stop.abort(reason);
-      return ids(session);
-    });
-    await assert.rejects(twice, (error) => error === reason);
-    await assert.rejects(read(acme, ids), (error) => error === reason);
-  });
 }

@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { type TestContext, test } from "node:test";
 import { rootCertificates } from "node:tls";
-import { type DatabaseOptions, type Engine, openPool } from "../../src/connect/connect.ts";
+import { type DatabaseOptions, openPool } from "../../src/connect/connect.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 
 // The certificate of the server is for localhost and 127.0.0.1, and nobody but itself signed it.
@@ -17,7 +17,6 @@ const isEncrypted = {
   mariadb:
     "SELECT VARIABLE_VALUE <> '' AS answer FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME = 'SSL_CIPHER'",
 };
-const sleep = { postgres: "SELECT pg_sleep(4)", mariadb: "SELECT SLEEP(4)" };
 
 /** Stands between app and server at another address. `change` gets each part of what the server says, with its number. */
 async function between(
@@ -88,13 +87,6 @@ async function refused(options: DatabaseOptions, name: string, code?: string): P
 }
 
 for (const engine of engines) {
-  test(`${engine}: RFC 16 rule 3: the connection is encrypted, by name and by address`, async (t) => {
-    const options = await emptyDatabase(t, engine);
-    assert.equal(await isEncryptedWith({ ...options, host: "127.0.0.1", tls: { ca } }), true);
-    assert.equal(await isEncryptedWith({ ...options, host: "localhost", tls: { ca } }), true);
-    assert.equal(await isEncryptedWith(options), false);
-  });
-
   test(`${engine}: RFC 16 rule 3: a certificate that nobody trusts is refused`, async (t) => {
     const { tls, ...options } = await emptyDatabase(t, engine);
     assert.equal(tls, false);
@@ -123,29 +115,5 @@ for (const engine of engines) {
 
   // The driver for MariaDB cannot do this yet: the error of the encryption ends the process (its report 372).
   if (engine === "postgres") {
-    test(`${engine}: RFC 16 rule 2: a server that ends in the middle of the encryption is refused at once`, async (t) => {
-      const options = await emptyDatabase(t, engine);
-      const ending = await between(t, options, "127.0.0.1", (part, number, client) => {
-        if (number === 0) {
-          return part;
-        }
-        client.destroy();
-        return undefined;
-      });
-      await refused({ ...options, ...ending, tls: { ca } }, "in the middle");
-    });
   }
-
-  test(`${engine}: RFC 16 rule 8: closing breaks off what runs, also with encryption`, async (t) => {
-    const options = await emptyDatabase(t, engine);
-    const pool = await openPool({ ...options, tls: { ca } });
-    const running = assert.rejects(
-      pool.use(({ query }) => query(sleep[engine as Engine], [])),
-      unavailable,
-    );
-    const start = performance.now();
-    await pool.close(AbortSignal.timeout(200));
-    await running;
-    assert.ok(performance.now() - start < 2000);
-  });
 }

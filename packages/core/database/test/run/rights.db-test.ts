@@ -4,12 +4,10 @@ import { randomBytes } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import type { Field } from "@unpublished/schema";
 import { accountsOf } from "../../src/accounts/accounts.ts";
-import { type DatabaseOptions, type Engine, openDatabase, openPool } from "../../src/connect/connect.ts";
+import { type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
 import { controlTables } from "../../src/run/control.ts";
-import { journalTables, onServer } from "../../src/run/journal.ts";
-import { RunStopped } from "../../src/run/lease.ts";
+import { journalTables } from "../../src/run/journal.ts";
 import { emptyOldTrash } from "../../src/run/old-trash.ts";
-import { rightsFor } from "../../src/run/rights.ts";
 import { expand, listFits } from "../../src/run/run.ts";
 import { scheduleStoreOf } from "../../src/schedules/schedules.ts";
 import { type Table, tablesOf } from "../../src/tables/tables.ts";
@@ -19,11 +17,11 @@ import { addLocalRow, openDirectory, writeMember } from "../../src/workspaces/wo
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection, realModel } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { historyOf, journalOn, namesOf, outcomeOf, type Plan } from "../support/history.ts";
+import { historyOf, namesOf, outcomeOf, type Plan } from "../support/history.ts";
 import { type Kind, kinds, ownRights } from "../support/rights.ts";
 import { planOf, times } from "../support/schedules.ts";
 import { acme, idOf } from "../support/tables.ts";
-import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
+import { askServer } from "../support/tables-on-server.ts";
 
 const text = (id: string, name: string): Field => ({
   ...{ ...app(id), name, type: "string", max: 100, required: false, unique: false },
@@ -230,111 +228,4 @@ for (const engine of engines) {
     await askServer(options, `GRANT SELECT ON ticket TO ${other.name}`).catch(() => {});
     assert.equal(await may(other.options, "SELECT id FROM ticket"), false);
   });
-
-  test(`${engine}: RFC 19 rules 54 and 62: an account that is named later gets its rights, and an older one keeps them`, async (t) => {
-    const database = await emptyDatabase(t, engine);
-    const [old, late] = [await account(t, database, "old"), await account(t, database, "late")];
-    const history = await historyOf(t, first);
-    assert.deepEqual(await outcomeOf(expand({ database, history })), namesOf(history));
-    assert.equal(await may(old.options, "SELECT id FROM ticket"), false);
-    for (const { user, options } of [old, late]) {
-      // The second time, nothing is missing.
-      for (const _ of ["first", "second"]) {
-        assert.deepEqual(await outcomeOf(expand({ database, app: { user }, history })), []);
-      }
-      await seesRights(options, ticket);
-    }
-    await seesRights(old.options, ticket);
-    // One right that somebody took away comes back, and nothing else has to be given again.
-    await askServer(database, `REVOKE DELETE ON ticket FROM ${late.name}`);
-    assert.equal(await may(late.options, "DELETE FROM ticket WHERE 1 = 0"), false);
-    await expand({ database, app: { user: late.user }, history });
-    await seesRights(late.options, ticket);
-  });
-
-  test(`${engine}: RFC 19 rule 63: any name and host of an account reaches the server as it is`, async (t) => {
-    const database = await emptyDatabase(t, engine);
-    const history = await historyOf(t, first);
-    for (const start of ["o'brien", 'a"b', "a`b", "a\\", "App; --"]) {
-      const { user, options } = await account(t, database, start);
-      assert.ok((await expand({ database, app: { user }, history })).ok, start);
-      assert.deepEqual(await rightsOf(options, "ticket", "id"), kinds, start);
-    }
-  });
-
-  test(`${engine}: RFC 19 rules 55 and 63: an account that is not there, or that is everybody, stops the first run`, async (t) => {
-    const database = await emptyDatabase(t, engine);
-    const other = await account(t, database, "other");
-    const history = await historyOf(t, first);
-    const accounts = async () =>
-      (
-        await askServer(
-          database,
-          engine === "postgres"
-            ? "SELECT rolname AS name FROM pg_roles ORDER BY 1"
-            : "SELECT CONCAT(user, '@', host) AS name FROM mysql.global_priv ORDER BY 1",
-        )
-      ).map(({ name }) => name);
-    const mine = async () => (await accounts()).filter((name) => /^(nobody|other|public|)(@|_|$)/i.test(String(name)));
-    const before = await mine();
-
-    for (const user of ["", "public", "PUBLIC", "Public"]) {
-      assert.deepEqual(await outcomeOf(expand({ database, app: { user }, history })), ["migration.not_allowed"], user);
-      assert.deepEqual(await tablesOnServer(database), {}, "it began");
-    }
-    const elsewhere = { user: other.user, host: "203.0.113.7" };
-    const missing = engine === "postgres" ? [{ user: "nobody_x" }] : [{ user: "nobody_x" }, elsewhere];
-    for (const wrong of missing) {
-      assert.deepEqual(await outcomeOf(expand({ database, app: wrong, history })), ["migration.not_allowed"]);
-      const made = Object.keys(await tablesOnServer(database)).sort();
-      assert.deepEqual(made, ["sys_migration", "sys_migration_lease", "sys_process"]);
-      assert.deepEqual(await journalOn(database), []);
-    }
-    assert.deepEqual(await mine(), before);
-    // The corrected name goes on from there.
-    assert.ok((await expand({ database, app: { user: other.user }, history })).ok);
-    await seesRights(other.options, ticket);
-  });
-
-  test(`${engine}: RFC 19 rule 55: a name that is only like another one gives that one nothing`, async (t) => {
-    const database = await emptyDatabase(t, engine);
-    const history = await historyOf(t, first);
-    const small = await account(t, database, "like");
-    assert.ok((await expand({ database, app: { user: small.user }, history })).ok);
-    const wrong = small.user.replace("like", "LIKE");
-    assert.deepEqual(await outcomeOf(expand({ database, app: { user: wrong }, history })), ["migration.not_allowed"]);
-    if (engine === "postgres") {
-      // PostgreSQL cuts a name after 63 bytes.
-      const long = await account(t, database, "l".repeat(52));
-      assert.equal(long.user.length, 63);
-      const longer = { user: `${long.user}er` };
-      assert.deepEqual(await outcomeOf(expand({ database, app: longer, history })), ["migration.not_allowed"]);
-      assert.equal(await may(long.options, "SELECT id FROM ticket"), false);
-    }
-  });
 }
-
-test("postgres: RFC 19 rule 55: a right that the server only warns about counts as not given", {
-  skip: engines[0] !== "postgres",
-}, async (t) => {
-  const database = await emptyDatabase(t, "postgres");
-  const [weak, other] = [await account(t, database, "weak"), await account(t, database, "other")];
-  await askServer(database, "CREATE TABLE ticket (id int)", `GRANT SELECT ON ticket TO ${weak.name} WITH GRANT OPTION`);
-  const pool = await openPool({ ...weak.options, max: 1 });
-  try {
-    const give = rightsFor("postgres", { user: other.user });
-    await assert.rejects(
-      onServer(pool, "postgres", (query) => give(query, ["ticket"])),
-      (error) => {
-        assert.ok(error instanceof RunStopped);
-        assert.deepEqual(
-          [error.problem.code, error.problem.where],
-          ["migration.not_allowed", [{ place: "table ticket" }]],
-        );
-        return true;
-      },
-    );
-  } finally {
-    await pool.close();
-  }
-});

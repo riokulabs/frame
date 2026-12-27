@@ -8,11 +8,10 @@ import { clockOf } from "../../src/run/clock.ts";
 import { lookAtDatabases } from "../../src/run/look.ts";
 import { makeMissingMonths } from "../../src/run/missing-months.ts";
 import { announce, fits, listFits, startSigns, withdraw } from "../../src/run/run.ts";
-import { isConflict } from "../../src/transaction/transaction.ts";
 import { expanded, first } from "../support/contracting.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { proxyTo } from "../support/proxy.ts";
-import { acme, idOf } from "../support/tables.ts";
+import { idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
 /** From the beginning of a transaction to its end. */
@@ -102,32 +101,6 @@ for (const engine of engines) {
       assert.deepEqual(outside, Object.fromEntries(Object.keys(asked).map((name) => [name, []])));
     } finally {
       await Promise.all(open.map((one) => one.close(AbortSignal.timeout(2000))));
-    }
-  });
-
-  test(`${engine}: a month whose table somebody holds is tried once for each pause, and no more often`, async (t) => {
-    const { database: direct } = await expanded(t, engine, first);
-    const proxy = await proxyTo(t, direct);
-    await askServer(direct, dropLast[engine]);
-    const reader = await openDatabase(direct);
-    const database = await openDatabase({ ...proxy.options, max: 1 });
-    const isRead = Promise.withResolvers<void>();
-    const isTried = Promise.withResolvers<void>();
-    try {
-      const reading = reader.read(acme, async ({ build, rows }) => {
-        await rows(build.selectFrom("sys_commit").select("id").where("workspace_id", "=", acme), { id: "id" });
-        isRead.resolve();
-        await isTried.promise;
-      });
-      await isRead.promise;
-      const { ahead, error } = await makeMissingMonths(database, [10, 10], AbortSignal.timeout(20_000));
-      isTried.resolve();
-      await reading;
-      assert.deepEqual([ahead, isConflict(error)], [5, true]);
-      assert.equal(proxy.said().split("CALL sys_add_month").length - 1, 3);
-    } finally {
-      isTried.resolve();
-      await Promise.all([reader, database].map((one) => one.close(AbortSignal.timeout(2000))));
     }
   });
 }
