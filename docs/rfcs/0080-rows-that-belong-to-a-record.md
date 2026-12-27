@@ -1,0 +1,136 @@
+# RFC 80: Rows that belong to a record
+
+Status: accepted
+
+Stories: S-068.1, without `restrict`, `unlink` and `cascade` for several targets. The criteria for the rest come with the specs of the same change
+
+Decisions used: DAT-06, AUT-02 (Agreed); DAT-17, DAT-18, EVO-15 (Recommended)
+
+Decisions added or changed: none
+
+## Summary
+
+A draft belongs to its page, and a comment to what it is about. Such a row makes no sense without its record, and the record can be of several collections. `"onDelete": "follow"` says so: **the row is there exactly as long as its record is there.** Deleting a page touches none of its rows, so 100,000 comments keep nobody from it. If the page is restored, all of them are there again. Before it is gone for good, its rows are removed, also those of a plugin that is off.
+
+## Example
+
+In a plugin for drafts, `schema/draft.json`, with a stand-in of RFC 78. An app writes a list there, such as `["page", "post"]`:
+
+```json
+{
+  "format": 1,
+  "id": "col_draft",
+  "name": "drafts.draft",
+  "plural": "drafts",
+  "scope": "workspace",
+  "fields": [
+    {
+      "id": "fld_of",
+      "name": "of",
+      "type": "relation",
+      "target": "@pages",
+      "onDelete": "follow",
+      "required": true,
+      "unique": true,
+      "personal": false
+    },
+    { "id": "fld_title", "name": "title", "type": "string", "personal": true }
+  ]
+}
+```
+
+```ts
+const drafts = data["drafts.draft"];
+await drafts.create({ of: { in: "page", id: page.id }, title: "Winter sale" });
+const draft = await drafts.findOne({ of: { in: "page", id: page.id } });
+draft.of; // { in: "page", id: "0197…" }
+```
+
+| What happens                                   | The draft                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------- |
+| Somebody deletes the page                      | It is not there for anybody any more. Nothing was written to it   |
+| Somebody restores the page                     | It is there again, as it was                                      |
+| The page has been in the trash for 30 days     | It is removed, and then the page                                  |
+| The plugin is off, and the page goes meanwhile | The same. When the plugin comes back, there is nothing left of it |
+
+In NestJS with an ORM, somebody writes two columns, such as `subject_type` and `subject_id`. No key protects them, so the rows of a page that is gone stay behind.
+
+## Rules
+
+### What a schema file says
+
+1. A relation can have `"onDelete": "follow"`. Its `target` is then a list of 1 to 20 collections, or a stand-in for that many. It is `required`, has no `many`, and may be `unique`: one row for each record.
+2. Only one relation of a collection can have `follow`.
+3. A target is a collection of the app or of an enabled plugin with the scope `workspace`. It is not the collection itself, and none that has such a relation. Otherwise it is `schema.invalid_target`.
+4. Several targets with another `onDelete` give `schema.invalid_value`: that is not built yet.
+5. No other collection points to one with `follow`, and no stored total counts it: `schema.invalid_target`. Its rows appear and vanish without an entry, and nobody would hear of that. A relation to itself with `unlink` is allowed, such as from an answer to the comment above it.
+6. `target` is one more place for a stand-in for collections (RFC 78 rule 3), and `rows` one more word for `asks` and `may`: rows of the plugin belong to these records. It never keeps anybody from deleting a record.
+
+### The value
+
+7. The value is `{ in, id }`, with the name of the collection and the ID, in code and over REST, also with one target. The model marks the relation by its list of targets.
+8. A wrong form, and an `in` that is no target, is `input.invalid`. An ID that `in` does not have, one in the trash and a hidden one give `data.not_found`.
+9. It cannot be changed. Another value is `input.invalid`.
+10. `where` takes the value, a list of up to 100 with `oneOf`, or `{ in: "page" }` alone for all of one kind. Over REST, that is `filter[of][in]=page&filter[of][id]=…`. No condition goes further, into the fields of the record.
+11. `include: { of: true }` gives the record under `of`, with `in` beside its fields, cut down by the rights of whoever asks. It has no `select`, because each kind has other fields.
+
+### When a row is there
+
+12. A row is there if its record is. While the record is in the trash or gone, the row is in no list, count or search, reading it gives `data.not_found`, and so do each change and restoring one that somebody had deleted by itself.
+13. The same holds while the collection of the record is not among the targets, because the app took its name out. If it is named again, the rows are there again. So taking it out loses nothing, and needs no yes.
+14. Deleting and restoring a record writes nothing to its rows. They do not count for the 500 of a deletion (RFC 25 rule 5), need no right, set off no hook, give no event and get no entry in the history.
+15. Making a row reads the row of its record in `sys_record` with a shared lock. If somebody deletes the record at that moment, one of the two waits, and then the row is not made: `data.not_found`.
+16. A `unique` value of a row that is not there stays taken, as with a hidden record. Whoever wants it gets `data.conflict`.
+
+### Who sees it
+
+17. **A member, a token and an agent see a row only if they may read its record,** beside the right to the row itself. No role has to say that. It holds for reading, counting, changing and deleting.
+18. The role of the plugin that owns the collection sees all rows whose record is there, also if the app hides that record with a restriction. Otherwise the plugin could not look after its own rows. Before it shows one, it asks what the person may see (RFC 79).
+19. Any other role, such as that of an app in `runsAs`, sees a row if it may read the record.
+
+### Before the record is gone for good
+
+20. Before a deletion leaves the trash (RFC 25 rule 44), the rows of its records are removed, at most 1,000 in one transaction. No new one can come meanwhile (rule 15). Only when none is left does the record go.
+21. So a server that dies in between leaves nothing behind: the record is still in the trash, and the next night goes on.
+22. A removed row is removed for good at once. Its row in `sys_record` gets the state `gone` and the time, and its history goes with its months (RFC 63). It gives no `gone` event. Whoever listens hears that of the record.
+23. This is done by the last finished migration, which also has the collections of plugins that are off (RFC 18 rule 5). A process whose release does not know that migration does not empty the trash, and leaves it to a newer one. If there is none for 3 days, `database.old_trash_kept` says so.
+24. `forget` (RFC 25 rule 46) first removes the rows of the records that it forgets, in the same way.
+
+## Tables and types
+
+The relation is one column, `of_id uuid NOT NULL`, with an index on `workspace_id, of_id`, unique if the field is. There is no foreign key: the collection stands in `sys_record`, and an ID is there only once in a workspace (RFC 24 rule 27). Each statement that reads rows joins `sys_record` by its key and asks for the state `live` and the collection.
+
+```ts
+/** The value of such a relation, for each collection that the app names. */
+export type RecordOf<Names extends string> = { readonly in: Names; readonly id: string };
+```
+
+## Errors
+
+None is new. `schema.invalid_target` and `schema.invalid_value` say which rule it was.
+
+## Security and tenancy
+
+- **A comment on a hidden page is hidden** without a rule in any role (rule 17). A forgotten one is the usual way in which such a plugin would leak.
+- **What stays visible:** a member who may read a row sees that its record is there. By rule 17 they may read that too.
+- **Personal data** in a row goes when its record goes, whether or not the plugin is on, and without its code.
+- **Nobody can block a deletion** by writing many rows.
+- **Workspaces:** each statement names the workspace, for the rows and for `sys_record`.
+
+## What we did not choose, and why
+
+| Alternative                               | Why not                                                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `cascade` for several targets             | Each row counts for the 500 of a deletion. A stranger with 500 comments could keep a page from being deleted              |
+| The event `gone`, and a job of the plugin | It can be missed while the plugin is off, and a plugin may not hear of a collection with a restriction (RFC 43)           |
+| A column for the collection beside the ID | It could say something else than `sys_record`. Reading would be faster only for a list of one kind                        |
+| A table for each target                   | A foreign key would hold. But a list of all comments is then a union of up to 20 tables, and each new name is a new table |
+| Leaving the right to the roles of the app | Each app would have to write "only if they may read the page", for collections that the plugin brings                     |
+
+## How to test it
+
+- **(S)** For each kind of asker and each target, with random restrictions: a row is seen exactly if the record is read.
+- A page with 5,000 rows is deleted, restored, deleted and cleared from the trash, on both databases. The server is killed in between, and the plugin is off the second time.
+- A row is made while its record is deleted, 1,000 times: none is left without its record.
+- An older release runs beside a newer one that has added such a collection: the older one clears nothing.
+- **Before the first release:** a list of 50 among a million rows with 1, 5 and 20 targets, for a member with a restriction on each. If 20 are too slow, the number in rule 1 goes down.
