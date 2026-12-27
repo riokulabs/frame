@@ -26,7 +26,7 @@ What an app says itself in the language of its reader, such as texts of the app,
 
 ## What this affects
 
-- **DAT-12**, drafts and languages are layered rows: still holds as the way to store them. Who stores them changes: [RFC 44](../../rfcs/0044-drafts-and-languages.md) puts them into the core, and nothing of it is built. It is designed again before anybody builds it.
+- **DAT-12**, drafts and languages are layered rows: still holds as the way to store them. Who stores them changes: [RFC 44](../../rfcs/0044-drafts-and-languages.md) puts them into the core, and nothing of it is built. It is designed again before anybody builds it. [S-026](../../specs/S-026-publish-many-changes-at-once.md) and [S-044](../../specs/S-044-read-a-language-that-was-agreed-on.md) say that a part can be built now. That no longer holds, and they are corrected in a change of their own.
 - **DAT-40**, translated fields and locale layers: still holds, and comes with them.
 - **EXP-01**, the admin uses only the public API: still holds, and matters more, because the admin is now a plugin like any other.
 - **EXP-02**, the schema builder writes local files first: still holds. The builder comes with the admin, and no longer in version 1.

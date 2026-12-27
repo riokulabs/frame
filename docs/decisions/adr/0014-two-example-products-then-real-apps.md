@@ -20,11 +20,12 @@ The three applications were to be built with the first admin, which now comes af
 
 ## Decision
 
-The framework is tested with invoicing and tent rental, which grow until they use every part of it. Before version 1, one app of ours that people really use and one from somebody else run for a month.
+The framework is tested with invoicing and tent rental, which grow until they use every part of it. Two parts are still missing in both: collections to which records are only added, and live updates. Before version 1, one app of ours that people really use and one from somebody else run for a month.
 
 ## What this affects
 
-- **UCS-02**, **UCS-03** and **UCS-04**, scarce things, records that are only added, and exact money: still tested, by tent rental and invoicing.
+- **UCS-02**, scarce things, and **UCS-04**, exact money: still tested, by tent rental and by invoicing.
+- **UCS-03**, collections to which records are only added: still holds, and **no example uses it yet**. One of the two gets such a collection before version 1.
 - **AIN-12**, releases are held to fixed sets of tasks: still holds. The tasks are set in the two example products.
 - **FND-19**, plugins can add field types: still holds. It needs an app that uses such a field, and not one of the three in particular.
 - **UCS-08**, a plugin of version 1 serves a test application: still holds, and fewer plugins pass.
