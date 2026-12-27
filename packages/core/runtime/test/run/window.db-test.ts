@@ -70,7 +70,7 @@ test("(S) S-103.2: each request is one line with what was asked, by whom and how
 });
 
 test("(S) S-103.1: the window hears once what has started, with the right versions, and neither a secret nor whose database it is", async (t) => {
-  const { output, sendRaw, name, port } = await started(
+  const { output, tell, ended, sendRaw, name, port } = await started(
     t,
     withWindow,
     {},
@@ -80,6 +80,8 @@ test("(S) S-103.1: the window hears once what has started, with the right versio
       export const guard = defineHook("app.guard", { on: "crm.deal.close", at: "before", run() {} });`,
     },
   );
+  tell("SIGTERM");
+  await ended;
   const told = toldIn(output.stdout);
   const { version } = told[1].values;
   const question = {
@@ -99,7 +101,7 @@ test("(S) S-103.1: the window hears once what has started, with the right versio
   ]);
   assert.deepEqual(
     told.slice(6).map(({ event }) => event),
-    ["window.link", "app.running"],
+    ["window.link", "app.running", "stop.begun", "stop.done"],
   );
   const all = JSON.stringify(told).replaceAll(`localhost:${port}`, "");
   for (const hidden of [name, server.password, ...secret, `:${server.port}`]) {

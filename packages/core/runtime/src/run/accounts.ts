@@ -18,6 +18,7 @@ import { togetherNow } from "./look.ts";
 import type { ServedDatabase } from "./open.ts";
 import { type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import { reached } from "./reached.ts";
+import type { ShownMail } from "./report.ts";
 
 interface SigningIn extends NonNullable<ServerOptions<unknown>["signingIn"]> {
   /** Nothing of it goes on after this. */
@@ -29,7 +30,7 @@ export function signingInOf(
   { app }: PreparedApp,
   open: ServedDatabase | undefined,
   entrance: Entrance,
-  tell: (mail: string) => void,
+  tell: (mail: ShownMail) => void,
 ): SigningIn | undefined {
   const check = authProviderOf(app);
   const { accountKeys: keys, control } = open ?? {};
@@ -52,7 +53,7 @@ export function signingInOf(
   return {
     end: removeEndedTries(tries),
     accounts: { ...accounts, ...sealed({ ...accounts, whoAskEach }, open, entrance) },
-    sendMail: async (mail) => tell(inWindow(app.config.app, mail)),
+    sendMail: async (mail) => tell(shownMail(app.config.app, mail)),
   };
 }
 
@@ -107,9 +108,9 @@ const wayOfNaming = (names: readonly (string | undefined)[]): string =>
   JSON.stringify(names.map((name) => (name === undefined || isWorkspaceName(name) ? name : "")));
 
 /** In development no mail is sent. The code lets somebody in, so it stands here and in no log. */
-function inWindow(app: string, mail: AccountMail): string {
-  const [subject, ...lines] = textOf(safeText(app), mail);
-  return `Mail to ${safeText(mail.to)}: ${subject}\n${lines.map((line) => `  ${line}\n`).join("")}`;
+function shownMail(app: string, mail: AccountMail): ShownMail {
+  const [subject = "", ...lines] = textOf(safeText(app), mail);
+  return { to: mail.to, subject, text: lines.join("\n") };
 }
 
 /** The subject, and then the lines (RFC 51 rules 8 and 9). */
