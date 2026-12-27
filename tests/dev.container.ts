@@ -161,7 +161,13 @@ test(
     assert.ok(first !== undefined && second !== undefined && first !== second, dev.text);
 
     await dev.saves(hello, "export const = 1;", /The app answers as before\./u);
-    assert.notEqual(await found(), undefined, dev.text);
+    // The window says so before the old app has its port again.
+    let again = await found();
+    for (const limit = performance.now() + 10_000; again === undefined && performance.now() < limit; ) {
+      await pause(5);
+      again = await found();
+    }
+    assert.notEqual(again, undefined, dev.text);
     assert.equal(await dev.get(), "two");
   },
 );
