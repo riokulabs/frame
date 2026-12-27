@@ -219,7 +219,7 @@ export function recordSchema(
       return [name, canBeEmpty ? { ...value, ...orNull(value) } : value];
     }
     if (field.settings.many === true) {
-      const list: Schema = { type: "array", items: { anyOf: [value, unavailable] } };
+      const list: Schema = { type: "array", items: value };
       return [name, { anyOf: [list, ...included(name).map(pageOf)] }];
     }
     const empty: Schema[] = canBeEmpty ? [{ type: "null" }] : [];
@@ -232,10 +232,18 @@ export function recordSchema(
     ...{ type: "array", items: { type: "string" } },
     description: "The names of the fields that you asked for and may not read.",
   };
+  const moreHidden: Schema = {
+    ...{ type: "array", items: { type: "string" } },
+    description: "The names of the fields with several links that lead to other records too, which you may not see.",
+  };
+  const beside: [string, Schema][] = [
+    ["restricted", restricted],
+    ...(Object.values(fields).some(({ settings }) => settings.many === true)
+      ? [["moreHidden", moreHidden] as [string, Schema]]
+      : []),
+  ];
   return {
-    ...object(
-      Object.fromEntries([...Object.entries(fields).map(inRecord), ...fromOutside, ["restricted", restricted]]),
-    ),
+    ...object(Object.fromEntries([...Object.entries(fields).map(inRecord), ...fromOutside, ...beside])),
     ...{ required: ["id", "version"], ...sentences(openText) },
   };
 }

@@ -134,15 +134,15 @@ test("RFC 13 rule 17: says 'not yet' only for a type that is planned", async () 
   assert.doesNotMatch(message, /not yet/);
 });
 
-test("RFC 13 rules 78 and 89: a relation to many records is 'not yet' there, beside every other mistake", async () => {
+test("RFC 13 rule 78: what a relation to many records cannot have is refused, with every other mistake", async () => {
   for (const [values, ...expected] of [
-    [{}, "many"],
-    [{ required: false, unique: false, onDelete: "restrict" }, "many"],
-    [{ onDelete: "unlink" }, "many"],
-    [{ required: true, unique: true, onDelete: "cascade" }, "required", "unique", "onDelete", "many"],
+    [{}],
+    [{ required: false, unique: false, onDelete: "restrict" }],
+    [{ onDelete: "unlink" }],
+    [{ required: true, unique: true, onDelete: "cascade" }, "required", "unique", "onDelete"],
     // The relation is refused as a required one. That it could not be emptied would only follow from that.
-    [{ required: true, onDelete: "unlink" }, "required", "many"],
-    [{ required: "yes", unique: 1, onDelete: "never" }, "required", "unique", "onDelete", "many"],
+    [{ required: true, onDelete: "unlink" }, "required"],
+    [{ required: "yes", unique: 1, onDelete: "never" }, "required", "unique", "onDelete"],
   ] as [object, ...string[]][]) {
     const found = await check("relation", { ...values, many: true });
     assert.deepEqual(
@@ -151,25 +151,19 @@ test("RFC 13 rules 78 and 89: a relation to many records is 'not yet' there, bes
       JSON.stringify(values),
     );
   }
-  const text = fileWith({ type: "relation", target: "customer", many: true });
-  assert.match(await messageOf(text), /not yet/);
   const inAppendOnly = fileWith(
     { type: "relation", target: "customer", onDelete: "unlink", many: true },
     { mode: "append-only" },
   );
   const outcome = await readSchema(appWith({ "schema/a.json": inAppendOnly }));
   assert.equal(outcome.ok ? "" : outcome.problems[0]?.fix, 'write "restrict".');
-  assert.doesNotMatch(await messageOf(text.replace('"many":true', '"many":"x"')), /not yet/);
 });
 
 test("RFC 13 rule 15: a setting that stands twice is not compared with `many`", async () => {
   const text = fileWith({ type: "relation", target: "customer", required: true, many: true });
   const twice = (setting: string) => checkText(text.replace(setting, `${setting},${setting}`));
   assert.deepEqual(await twice('"many":true'), [["schema.duplicate_key", "many"]]);
-  assert.deepEqual(await twice('"required":true'), [
-    ["schema.duplicate_key", "required"],
-    [invalid, "many"],
-  ]);
+  assert.deepEqual(await twice('"required":true'), [["schema.duplicate_key", "required"]]);
 });
 
 test("RFC 13 rule 16: of a field without a known type, only id, name and type are checked", async () => {
@@ -267,13 +261,7 @@ test("RFC 13 rule 28: no relation of an append-only collection loses its target"
   for (const [values, expected] of [
     [{ onDelete: "unlink" }, [[invalid, "onDelete"]]],
     [{ onDelete: "unlink", required: true }, [[invalid, "onDelete"]]],
-    [
-      { onDelete: "unlink", many: true },
-      [
-        [invalid, "onDelete"],
-        [invalid, "many"],
-      ],
-    ],
+    [{ onDelete: "unlink", many: true }, [[invalid, "onDelete"]]],
     [{ onDelete: "restrict" }, []],
     [{ onDelete: "cascade" }, []],
     [{}, []],

@@ -16,7 +16,13 @@ export interface DescribedCollection {
   readonly owner: string;
   readonly plural: string;
   readonly fields: Readonly<Record<string, DescribedField>>;
-  readonly relations: Readonly<Record<string, { readonly collection: string; readonly single: boolean }>>;
+  /**
+   * By the name that `include` takes. `single` leads to one record. `several` goes through a field with several links, so no
+   * condition and no order can go over it.
+   */
+  readonly relations: Readonly<
+    Record<string, { readonly collection: string; readonly single: boolean; readonly several?: true }>
+  >;
 }
 
 /** It holds nothing from a record, a role or a workspace. */

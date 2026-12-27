@@ -30,6 +30,8 @@ export interface Asking {
   readonly job?: boolean;
   /** For a question of code: a list without a limit has every record, or there is an error. */
   readonly isComplete?: boolean;
+  /** For one record: a field with several links gives the IDs that each of them may read. */
+  readonly several?: "ids";
 }
 export interface Finder {
   /** In the transaction of an action, an error of the database stays as it is: only then the action is tried again. */

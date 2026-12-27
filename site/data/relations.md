@@ -181,6 +181,93 @@ export const withoutLines = route("GET /invoices/without-lines", {
 
 **What the caller may not see does not count.** An invoice is not found by a line that is hidden from them, and `none()` can be true although there is one. Behind a hidden product, nothing fits, not even `not`. Whoever may read no line at all gets 403 `access.field_not_readable`, for `some` and `none` as for `include`.
 
+## Point to several records
+
+With `"many": true`, one field points to any number of records. A bundle has several products, and a product stands in several bundles:
+
+```json title="schema/bundle.json"
+{
+  "format": 1,
+  "id": "col_bundle",
+  "name": "bundle",
+  "plural": "bundles",
+  "scope": "workspace",
+  "fields": [
+    { "id": "fld_bundle_name", "name": "name", "type": "string", "max": 120, "required": true, "personal": false },
+    {
+      "id": "fld_bundle_products",
+      "name": "products",
+      "type": "relation",
+      "target": "product",
+      "many": true,
+      "onDelete": "unlink",
+      "personal": false
+    }
+  ]
+}
+```
+
+A new bundle takes a list of IDs: `data.bundle.create({ name: "Garden", products: [chair, table] })`. Later, add or remove single ones:
+
+```ts title="routes/bundles.ts"
+import { id, route } from "@unpublished/sdk";
+
+const params = { bundle: id("bundle") };
+const body = { product: id("product", { required: true }) };
+
+export const addProduct = route("POST /bundles/:bundle/products", {
+  params,
+  body,
+  action: "bundle.addProduct",
+  writes: ["bundle"],
+  handle: ({ params, body, data }) => data.bundle.update(params.bundle, { products: { add: [body.product] } }),
+});
+
+export const removeProduct = route("DELETE /bundles/:bundle/products/:product", {
+  params: { ...params, product: id("product") },
+  action: "bundle.removeProduct",
+  writes: ["bundle"],
+  handle: ({ params, data }) => data.bundle.update(params.bundle, { products: { remove: [params.product] } }),
+});
+
+export const bundle = route("GET /bundles/:bundle", {
+  params,
+  handle: ({ params, data }) => data.bundle.get(params.bundle),
+});
+
+export const bundlesWithProducts = route("GET /bundles", {
+  async handle({ data }) {
+    const { records } = await data.bundle.find({ include: { products: { select: ["name"] } } });
+    return records.map(({ name, products }) => ({ name, products: products.records.map((one) => one.name) }));
+  },
+});
+
+export const bundlesOfProduct = route("GET /products/:product/bundles", {
+  params: { product: id("product") },
+  async handle({ params, data }) {
+    const product = await data.product.get(params.product, { include: { "bundle.products": { select: ["name"] } } });
+    return product["bundle.products"].records.map(({ name }) => name);
+  },
+});
+```
+
+| You write                                             | What it does                                                                              |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `update(id, { products: { add: [a], remove: [b] } })` | Changes only these. Two people can do it at the same time, and both links are there after |
+| `update(id, { products: [a, b] }, { version })`       | Replaces the whole list, so it needs the `version` that you read                          |
+| `get(id)`, `findOne(…)`                               | `products` is a list of IDs                                                               |
+| `find`, `each`                                        | `products` is there only if `include` names it, as `records` and `more`                   |
+
+- **What the caller may not see is left out.** Then the record has `moreHidden: ["products"]`, which never says how many there are. A whole list keeps these links.
+- **1,000 links at most for one record.** One more gives 409 `data.too_many_links`.
+- **`required`, `unique` and `"cascade"` cannot stand there,** and the links have no order of their own.
+- **You cannot search by it yet:** a condition on `products` is refused, in a question and in a role. Ask from the other side with `include`, as in the last route above.
+- **A relation that is there cannot become one with `many`,** nor the other way round. Add a second field. A plugin cannot have such a field yet.
+
+Over [REST](../programs/rest.md), it is the same: `PATCH /api/v1/bundles/<ID>` with `{ "products": { "add": ["<ID>"] } }`.
+
+**Does the link itself need a value,** such as how many chairs? Then make a collection between the two, as `line` above.
+
 ## What a deletion does
 
 `onDelete` says what happens to the line when somebody deletes the invoice:
@@ -217,17 +304,16 @@ Without the last line, saving the link is 404 `data.not_found`, although the mem
 
 ## Options of the field
 
-| Option     | Type                                    | Default      | What it does                                          |
-| ---------- | --------------------------------------- | ------------ | ----------------------------------------------------- |
-| `target`   | name of a collection                    | needed       | Where it points                                       |
-| `onDelete` | `"restrict"`, `"cascade"` or `"unlink"` | `"restrict"` | See [above](#what-a-deletion-does)                    |
-| `required` | `true`                                  | `false`      | It cannot be empty                                    |
-| `unique`   | `true`                                  | `false`      | Only one record can point there: one to one           |
-| `personal` | `true` or `false`                       | needed       | Whether the link itself says something about a person |
+| Option     | Type                                    | Default      | What it does                                              |
+| ---------- | --------------------------------------- | ------------ | --------------------------------------------------------- |
+| `target`   | name of a collection                    | needed       | Where it points                                           |
+| `onDelete` | `"restrict"`, `"cascade"` or `"unlink"` | `"restrict"` | See [above](#what-a-deletion-does)                        |
+| `required` | `true`                                  | `false`      | It cannot be empty                                        |
+| `unique`   | `true`                                  | `false`      | Only one record can point there: one to one               |
+| `many`     | `true`                                  | `false`      | It points to [several records](#point-to-several-records) |
+| `personal` | `true` or `false`                       | needed       | Whether the link itself says something about a person     |
 
 Every relation has an index by itself.
-
-**Many to many,** such as invoices and tags, needs a collection between the two, with one relation to each. A field with several links is [not there yet](../not-there-yet.md#data).
 
 ## Errors
 
@@ -251,7 +337,7 @@ The two with 500 are mistakes in your code, so the caller gets `system.unexpecte
 | `where: { product: { name: "Chair" } }`              | `where: { "product.name": "Chair" }`                          |
 | `where: { lines: { some: { … } } }`                  | `where: { "line.invoice": some({ … }) }`                      |
 | `onDelete: Cascade`, `SetNull`, `Restrict`           | `"cascade"`, `"unlink"`, `"restrict"`                         |
-| `@ManyToMany()`                                      | A collection between the two                                  |
+| `tags Tag[]` on both sides, `@ManyToMany()`          | `"many": true` on one side                                    |
 
 ## Related
 

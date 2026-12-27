@@ -176,7 +176,7 @@ error schema.duplicate_id
 86. `title` or an index that names a relation with `many` or a file gives `schema.invalid_value` at that entry. `require` of a transition may name both.
 87. Neither has a column in the table of its collection, so rules 58 to 62 say nothing about it, and `columnNames` gives an empty list. Each counts as one field in rule 51 and weighs nothing.
 88. `pointedAtBy` lists a relation with `many` like any other.
-89. Until a release can store them, it refuses `"many": true` and the type `file` with `schema.invalid_value`, which says "not yet", as in rule 17.
+89. Until a release can store it, it refuses the type `file` with `schema.invalid_value`, which says "not yet", as in rule 17. So it does with `"many": true` in a plugin, for its own collection and for a field that it adds to another one.
 90. A relation of a plugin's own collection to one of another owner (the app, another plugin or the core, such as `core.member`) may have `restrict` only if the app says so in `app.config.json`: `"mayHold": { "@example/csat": ["ticket"] }`, in the form of `mayWrite` (RFC 14 rules 55 and 56). Without it, `schema.needs_yes` stands at `onDelete`, also when `onDelete` is absent, because `restrict` is the default. Otherwise a plugin could keep the app from deleting its own tickets. A name in `mayHold` that is no collection gives `schema.unknown_collection` there. `PluginSchema` gets the list as `mayHold`.
 
     A record that is deleted together with a ticket could hold the ticket as well. A collection **goes along** with each collection to which it has a relation with `cascade`, and with all that this one goes along with. If a collection of a plugin goes along with one of another owner, the same yes for that one is needed for two things:

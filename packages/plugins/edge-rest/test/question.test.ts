@@ -68,10 +68,9 @@ test("RFC 37 rule 26: one record is the body itself, with its version", async ()
     ["strong", "true"],
   ] as const;
   const answer = await read(`GET /tickets/${id}`, { query, page: { records: [record], more: false } });
-  const where = { field: "id", op: "eq", value: id };
   assert.deepEqual(answer, {
     ...{ status: 200, headers: { ...json, ETag: '"8"' }, body: record, route: "/api/v1/tickets/{id}" },
-    asked: [{ from: "ticket", select: ["subject", "number"], strong: true, where, limit: 1 }],
+    asked: [{ collection: "ticket", id, select: ["subject", "number"], strong: true }],
   });
   for (const name of ["limit", "filter[status]", "after", "include"]) {
     assert.deepEqual(await refusal(`GET /tickets/${id}`, { query: [[name, "1"]] }), ["request.invalid", [name], 0]);

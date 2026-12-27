@@ -9,10 +9,10 @@ import {
   comparedIn,
   coreMember,
   frozen,
+  includableIn,
   type Model,
   nameIn,
   operatorsOf,
-  relationsOf,
 } from "@unpublished/schema";
 
 /**
@@ -47,11 +47,11 @@ function collectionOf(model: Model, collection: Collection | CoreCollection): De
       sorts: sortPart(model, collection, field) !== undefined,
     },
   ];
-  const relations = relationsOf(model, collection)
+  const relations = [...includableIn(model, collection)]
     .sort(byName)
-    .map(({ name: relation, collection: target, isSingle }) => [
+    .map(({ name: relation, collection: target, isSingle, links }) => [
       relation,
-      { collection: collectionIn(model, target).name, single: isSingle },
+      { collection: collectionIn(model, target).name, single: isSingle, ...(links && { several: true }) },
     ]);
   return {
     ...{ name, owner, plural },

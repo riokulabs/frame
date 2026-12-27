@@ -1,5 +1,13 @@
 // How a request becomes a question, and its page an answer (RFC 37 rules 22 to 26).
-import type { DescribedCollection, EdgeAnswer, EdgeContext, EdgeRequest, Failure, Page } from "@unpublished/sdk";
+import type {
+  DescribedCollection,
+  EdgeAnswer,
+  EdgeContext,
+  EdgeRequest,
+  Failure,
+  FoundRecord,
+  Page,
+} from "@unpublished/sdk";
 import { partsOf } from "./address.ts";
 import { readBody } from "./body.ts";
 import { withoutClosed } from "./closed.ts";
@@ -99,12 +107,17 @@ export async function readOne(
   if (!asked.ok) {
     return wrongAddress(ctx, collection.name, asked.failure);
   }
-  const where = { field: "id", op: "eq", value: id };
-  const outcome = await find(ctx, () => false, collection.name, { ...asked.question, where, limit: 1 });
-  if (!outcome.ok) {
-    return ctx.failed(asked.asInAddress(outcome.failure));
+  const { from: _, ...options } = asked.question;
+  let record: FoundRecord | undefined;
+  try {
+    record = await ctx.get(collection.name, id, options);
+  } catch (error) {
+    const failure = ctx.failureOf(error);
+    if (failure === undefined) {
+      throw error;
+    }
+    return ctx.failed(asked.asInAddress(failure));
   }
-  const [record] = outcome.page.records;
   return record === undefined
     ? ctx.failed({ code: "data.not_found" })
     : { status: 200, headers: { ...json, ETag: `"${record.version}"` }, body: JSON.stringify(record) };

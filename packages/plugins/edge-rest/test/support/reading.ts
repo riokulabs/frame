@@ -105,6 +105,13 @@ export async function read(at: string, sent: Sent = {}) {
       checkRelations(question, String(question.from));
       return sent.page ?? page;
     },
+    get: async (collection: string, one: string, options: Record<string, unknown>) => {
+      asked.push({ collection, id: one, ...options });
+      if (sent.throws !== undefined) {
+        throw sent.throws;
+      }
+      return ((sent.page ?? page) as typeof page).records[0];
+    },
     history: async (collection: string, one: string, options: Record<string, unknown>) => {
       asked.push({ collection, id: one, ...options });
       if (sent.throws !== undefined) {

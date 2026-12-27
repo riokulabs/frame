@@ -21,9 +21,10 @@ for (const [name, page] of Object.entries(pages)) {
 const roles = `import { allow, defineRole } from "@unpublished/sdk";
 const own = (name: string) =>
   ["read", "create", "update", "delete", "restore"].map((word) => \`\${name}.\${word}\`);
-const names = ["invoice", "customer", "offer", "tent", "booking", "line", "product"].flatMap(own);
+const names = ["invoice", "customer", "offer", "tent", "booking", "line", "product", "bundle"].flatMap(own);
 const more = ["offer.send", "offer.accept", "offer.decline", "offer.reopen", "offer.acceptByPhone", "booking.book",
-  "booking.cancel", "invoice.settle", "invoice.postpone", "invoice.repeat", "invoice.settleOldest", "invoice.edit", "invoice.addLine", "core.member.read"];
+  "booking.cancel", "invoice.settle", "invoice.postpone", "invoice.repeat", "invoice.settleOldest", "invoice.edit", "invoice.addLine",
+  "bundle.addProduct", "bundle.removeProduct", "core.member.read"];
 export const lines = defineRole("lines", { grants: [allow(["line.delete", "line.restore"])] });
 export const all = defineRole("all", { grants: [allow([...names, ...more])] });
 `;
