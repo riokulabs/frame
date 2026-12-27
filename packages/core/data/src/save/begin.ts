@@ -74,6 +74,8 @@ interface Try extends Updating {
   readonly markKeys?: Options["markKeys"];
   /** By ID, each new and each changed record as it is now. */
   readonly written: Map<string, WrittenRecord>;
+  /** By ID and bearers, whom the input or a change gave a record. */
+  readonly givenTo: Set<string>;
   /** Everything that changes something goes through here, so that the history has all of it. */
   readonly during: <T>(work: () => Promise<T>) => Promise<T>;
   /** Changes of one record come one after another, also if the code waits for none of them: each begins with the last. */
@@ -105,6 +107,8 @@ export function savesOf(
     const known = knownIn(place);
     /** Who was allowed to read a record when the action began. Of one that is deleted, nobody could ask any more. */
     const loadedBy = new Set<string>();
+    /** Whom the input, or a change, gave a record. The others stand in `seen`. */
+    const givenTo = new Set<string>();
     const parts: ChangePart[] = [];
     const bearersOf: (readonly Principal[])[] = [];
     /** Those of the transitions. */
@@ -124,10 +128,15 @@ export function savesOf(
       known,
       during,
       ...turns(),
-      ...{ late, lookedUp },
+      ...{ late, lookedUp, givenTo },
       ...{ remove: others.remove, restore: others.restore, historyOf: others.historyOf },
     };
+    const hasRead: Save["hasRead"] = ({ id, readers }) => {
+      const own = byReaders(id, readers);
+      return givenTo.has(own) || seen.readersOf(id).some((place) => byReaders(id, bearersOf[place] ?? []) === own);
+    };
     const save: Save = {
+      hasRead,
       part(part, bearers): PartAccess {
         let repeated = false;
         const about = { name: part.name, place: parts.push(part) - 1, asked: part.asked === true };
@@ -174,13 +183,16 @@ export function savesOf(
         // What is to be restored was not looked up here.
         lookedUp.found(named.filter(({ isSent, restoredAt }) => isSent === true && restoredAt === undefined));
         for (const { id, readers } of named) {
-          loadedBy.add(`${id} ${JSON.stringify(readers)}`);
+          loadedBy.add(byReaders(id, readers));
+        }
+        for (const { id, readers } of named.filter(({ restoredAt }) => restoredAt === undefined)) {
+          givenTo.add(byReaders(id, readers));
         }
       },
       missing: (named) => outOfReach(session, place, named),
       changed: (readers) =>
         [...written.values()].flatMap((one) =>
-          changeFor(access, readers, one, loadedBy.has(`${one.record.id} ${JSON.stringify(readers)}`)),
+          changeFor(access, readers, one, loadedBy.has(byReaders(one.record.id, readers))),
         ),
       async end(events, jobs = [], follow) {
         end();
@@ -190,7 +202,11 @@ export function savesOf(
         if (moved.length + events.length > mostEvents) {
           throw new RangeError(`One action names ${mostEvents} events at most, with those of its steps.`);
         }
-        const told = await eventsOf(place, { bearers: bearersOf, runs }, [...moved, ...events]);
+        const deleted = (id: string) => {
+          const last = written.get(id);
+          return last?.kind === "delete" ? last.record : undefined;
+        };
+        const told = await eventsOf(place, { bearers: bearersOf, runs, deleted, hasRead }, [...moved, ...events]);
         await follow?.(happenedIn(model, runs, told, parts));
         // No code of an app or a plugin runs after this: whoever asks for the same thing waits until this is saved.
         await others.giveOut(place, head, runs);
@@ -211,6 +227,9 @@ export function savesOf(
     });
   };
 }
+
+/** The same people with the same roles. */
+const byReaders = (id: string, readers: readonly Principal[]) => `${id} ${JSON.stringify(readers)}`;
 
 /** Each record counts once. The code of an action can catch the refusal, so the end gives it again. */
 function counting(history: Collected): Collected & { readonly checkMany: () => void } {
@@ -339,6 +358,7 @@ const changed = (own: Try, about: About, values: RecordValues, seen: Seen) =>
   own.during(() =>
     own.inTurn(about.id, async () => {
       const version = await update(own, about, values, seen);
+      own.givenTo.add(byReaders(about.id, about.bearers));
       const current = own.known.afterChange(about);
       if (current !== undefined) {
         const { kind = "update" } = own.written.get(about.id) ?? {};
@@ -353,6 +373,7 @@ function deleted(own: Try, about: Omit<About, "move">, seen: Seen): Promise<void
   return during(() =>
     alone(async () => {
       const { gone, unlinked } = await remove(own, about, seen);
+      own.givenTo.add(byReaders(about.id, about.bearers));
       for (const record of gone) {
         known.forget(record);
         written.set(record.id, { kind: "delete", record });
