@@ -1,5 +1,5 @@
 // Empties one month of one table of the history, in one step. The account of the app may not empty a table, so a procedure does it,
-// and it refuses every month that is not old: an error in the app, or somebody with its password, takes no young one away. Of each
+// and it refuses every month that is not old, so nobody empties a young one in one step. That account can still delete single rows. Of each
 // table, one month goes in a night, also with many servers: whoever set a wrong time sees it before a year is gone.
 import type { Engine } from "../connect/connect.ts";
 import { splitTables } from "../tables/tables.ts";

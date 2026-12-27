@@ -61,7 +61,7 @@ export async function emptyOldMonths(
     signal.throwIfAborted();
   }
   for await (const { workspaceId, rows } of pagesOf(night, deleted, mostRows)) {
-    await night.run("transaction", (of) => forgetRecords(of, workspaceId, rows));
+    await night.run("transaction", (of) => forgetRecords(of, workspaceId, rows, night.before));
   }
   if (failures.length > 0) {
     throw failures[0];
@@ -116,9 +116,22 @@ async function emptyMonth(
 }
 
 /** Only those of which nothing is left. With a row of its history, somebody who got the ID again could read the old record. */
-async function forgetRecords({ engine, send, words: { byId } }: Table, workspaceId: string, old: readonly OldRow[]) {
-  const ids = old.map(({ record }) => record);
-  // Nothing is added to the history of a record that is gone, so no lock is needed between the two.
+async function forgetRecords(
+  { engine, send, words: { byId } }: Table,
+  workspaceId: string,
+  old: readonly OldRow[],
+  before: string,
+): Promise<void> {
+  // The rows stay locked until they are removed. What another server has locked, it removes itself.
+  const { rows: locked } = await send(
+    `SELECT id FROM sys_record ${byId} WHERE workspace_id = ? AND id IN (${places(old.length)}) AND state = 'gone' ` +
+      "AND ended_at < ? ORDER BY id FOR UPDATE SKIP LOCKED",
+    [workspaceId, ...old.map(({ record }) => record), before],
+  );
+  const ids = locked.map(({ id }) => String(id));
+  if (ids.length === 0) {
+    return;
+  }
   const found = await Promise.all(
     ofRecords.map((table) =>
       send(`SELECT DISTINCT record FROM ${table} WHERE workspace_id = ? AND record IN (${places(ids.length)})`, [
@@ -131,9 +144,6 @@ async function forgetRecords({ engine, send, words: { byId } }: Table, workspace
   const free = ids.filter((id) => !left.has(id));
   if (free.length > 0) {
     const from = engine === "postgres" ? "FROM sys_record" : `sys_record FROM sys_record ${byId}`;
-    await send(`DELETE ${from} WHERE workspace_id = ? AND state = 'gone' AND id IN (${places(free.length)})`, [
-      workspaceId,
-      ...free,
-    ]);
+    await send(`DELETE ${from} WHERE workspace_id = ? AND id IN (${places(free.length)})`, [workspaceId, ...free]);
   }
 }
