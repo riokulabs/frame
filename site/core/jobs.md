@@ -272,17 +272,17 @@ npx fw-dev jobs retry --name=invoice.sendReceipt
 
 A job that has failed for good stays for 30 days. See [`fw-dev jobs`](../reference/cli/jobs.md).
 
-| `code`                | What happened                                               | What to do                                                 |
-| --------------------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
-| `job.failed`          | Your code threw an error. The log has the file and the line | Repair it, then `jobs retry`                               |
-| `job.given_up`        | Your code called `giveUp`                                   | Look at the line that the log names                        |
-| `data.not_found`      | The record is gone, or the job may not see it               | Look at the role in `runsAs`                               |
-| `access.denied`       | No role allows it                                           | Allow what it reads, and with `writes` the name of the job |
-| `job.needs_role`      | Nobody was signed in when it was started                    | Give the job `runsAs`                                      |
-| `job.too_slow`        | One try took more than 15 minutes                           | Split the work with `later`                                |
-| `job.too_many`        | Jobs start each other without an end                        | Look for a circle                                          |
-| `job.worker_lost`     | The server stopped in the middle of a try                   | Nothing. It is tried again                                 |
-| `job.handler_missing` | The app has had no job of this name for 24 hours            | Bring the job back, then `jobs retry`                      |
+| `code`                | What happened                                                             | What to do                                                 |
+| --------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `job.failed`          | Your code threw an error. The log names the place in your code, if it can | Repair it, then `jobs retry`                               |
+| `job.given_up`        | Your code called `giveUp`                                                 | Look at the line that the log names                        |
+| `data.not_found`      | The record is gone, or the job may not see it                             | Look at the role in `runsAs`                               |
+| `access.denied`       | No role allows it                                                         | Allow what it reads, and with `writes` the name of the job |
+| `job.needs_role`      | Nobody was signed in when it was started                                  | Give the job `runsAs`                                      |
+| `job.too_slow`        | One try took more than 15 minutes                                         | Split the work with `later`                                |
+| `job.too_many`        | Jobs start each other without an end                                      | Look for a circle                                          |
+| `job.worker_lost`     | The server stopped in the middle of a try                                 | Nothing. It is tried again                                 |
+| `job.handler_missing` | The app has had no job of this name for 24 hours                          | Bring the job back, then `jobs retry`                      |
 
 ## Options
 
