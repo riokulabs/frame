@@ -8,15 +8,15 @@ Replaces: "OpenTelemetry in core with standard HTTP names"
 
 ## What made us decide
 
-RFC 30 put the packages of OpenTelemetry into the core. For numbers and traces these are about ten packages with 13 MB, and those that send are still at version 0. An app that sends nothing would install them all the same, and each of their changes would be one of the core.
+RFC 30 put the packages of OpenTelemetry into the core. For numbers and traces these are `api` 1.10.0, `sdk-metrics`, `sdk-trace` and `resources` 3.2.0, and `exporter-metrics-otlp-http` and `exporter-trace-otlp-http` 0.303.0, all of `@opentelemetry`, and five more that they bring along: 13 MB on 2026-12-26. Those that send are still at version 0. An app that sends nothing would install them all the same, and each of their changes would be one of the core.
 
 ## Options
 
-| Option                                   | What it costs                                                                                        |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| In the core, as before                   | 13 MB for everybody, and a core that rests on packages at version 0                                  |
-| The app sets up OpenTelemetry by itself  | Nothing for us. Each app writes the same file, and knows nothing of actions, jobs and tries          |
-| **The core measures, one package sends** | One more package to release, and one more thing to install. Whoever forgets it hears it at the start |
+| Option                                   | What it costs                                                                                                                                                                                                                          |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In the core, as before                   | 13 MB for everybody, and a core that rests on packages at version 0                                                                                                                                                                    |
+| The app sets up OpenTelemetry by itself  | Nothing for us. Each app writes the same file, and knows nothing of actions, jobs and tries                                                                                                                                            |
+| **The core measures, one package sends** | One more package to release, and one more thing to install. Whoever forgets it hears it at the start. A platform that sets the address in every container stops an app without the package, until somebody installs it or turns it off |
 
 ## Decision
 
