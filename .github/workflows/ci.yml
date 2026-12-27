@@ -104,8 +104,8 @@ jobs:
         run: node --run test:servers
 
   # Outside "check" for the same reason as the containers. The first part begins with the cases that prove that a failure is
-  # noticed, on the same two servers as its tests. A part that fails does not stop the others. For "check" below, all of them
-  # are one result.
+  # noticed, on the same two servers as its tests. In a small pull request that part can have no file, and then only the merge
+  # queue runs these cases. A part that fails does not stop the others. For "check" below, all of them are one result.
   databases:
     strategy:
       fail-fast: false
