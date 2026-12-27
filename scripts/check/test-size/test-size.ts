@@ -24,6 +24,8 @@ const place = "scripts/check/test-size/limits.json";
 const isTest = (file: string) => /(?:^|\/)tests?\/|\.test\.ts$/u.test(file);
 const isProduct = (file: string) => /^packages\/[^/]+\/[^/]+\/src\//u.test(file);
 const names = ["testLinesForEachProductLine", "filesWithDatabase"] as const;
+/** So that the test of an urgent repair does not have to wait until another test goes. */
+const room = { testLines: 300, filesWithDatabase: 3 };
 const fewer =
   "Take out those that show no danger, or that another test shows as well, but never the only one for a right, another workspace, a secret, money or a migration: docs/branches/13-developer-experience/what-we-test.md";
 
@@ -63,14 +65,17 @@ export function compareSize({ size, limits }: Now, before?: Partial<Now>): Resul
       problems.push(`${place}: "${name}" was ${was}. It can only be lowered.`);
     }
   }
-  const share = Math.ceil((testLines / productLines) * 100) / 100;
-  const isLower = share < most || filesWithDatabase < mostFiles;
+  const shareOf = (lines: number) => Math.ceil((lines / productLines) * 1000) / 1000;
+  const next = [shareOf(testLines + room.testLines), filesWithDatabase + room.filesWithDatabase] as const;
+  const isLower = next[0] < most || next[1] < mostFiles;
   return {
     problems,
-    note: `${share} lines for each line of the product, ${filesWithDatabase} files with a database`,
+    note: `${shareOf(testLines)} lines for each line of the product, ${filesWithDatabase} files with a database`,
     ...(isLower &&
       problems.length === 0 && {
-        hints: [`${place} can be lowered to ${share} and ${filesWithDatabase}, in a pull request of its own.`],
+        hints: [
+          `${place} can be lowered to ${Math.min(next[0], most)} and ${Math.min(next[1], mostFiles)}, in a pull request of its own.`,
+        ],
       }),
   };
 }
