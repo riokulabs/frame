@@ -152,7 +152,7 @@ Each of these rules says that this page changes it. Until its slice is built, th
 | Where                                                                                    | What changes                                       | Slice |
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------- | ----- |
 | RFC 27 rules 39, 46 and 51; RFC 67 rule 30                                               | A list in place of `{ records, more }`, and `page` | c     |
-| RFC 27 rule 47; RFC 61, "Which records"                                                  | `not`, `some`, `none`, paths and moments in words  | a     |
+| RFC 27 rules 46 and 47; RFC 61, "Which records"                                          | Moments in words                                   | a     |
 | RFC 21 rule 3; RFC 22 rule 11; RFC 27 rule 13; RFC 37; RFC 67 rule 33                    | The name from the other side                       | b     |
 | RFC 46 rule 15                                                                           | The short names in `links`                         | b     |
 | RFC 38 rules 2, 9 and 18; RFC 39 rule 30; RFC 45 rule 43; RFC 50 rule 12; RFC 66 rule 10 | `core.owner` in place of `owner`                   | e     |
