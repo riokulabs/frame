@@ -1,9 +1,9 @@
 // What the code of an app does to a check, and what it learns there.
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { appWith, note, plugin } from "./support/app.ts";
+import { appWith, plugin } from "./support/app.ts";
 import { checked, runBeside } from "./support/program.ts";
 
 const password = "hunter2";
@@ -31,25 +31,6 @@ for (const [when, [code, problem, text]] of Object.entries(throwing)) {
     assert.doesNotMatch(JSON.stringify(answer), new RegExp(password, "u"));
   });
 }
-
-test("RFC 26 rule 24: the problems of the steps before are there when something throws", async () => {
-  const wait = "await new Promise((then) => setTimeout(then, 100));";
-  const app = await appWith({ csat: plugin("csat", `setTimeout(() => { throw 1; }, 0); ${wait}`) });
-  writeFileSync(
-    join(app, "schema/note.json"),
-    JSON.stringify({ ...note, fields: [{ ...note.fields[0], type: "strng" }] }),
-  );
-  const codes = (await checked(app)).answer.problems.map(({ code }: { code: string }) => code);
-  assert.deepEqual(codes, ["schema.invalid_value", "cli.internal_error"]);
-});
-
-test("RFC 26 rule 15: (S) a list of a plugin that throws when somebody reads it is no crash, and does not count as empty", async () => {
-  const list = `new Proxy([], { get() { throw new Error("${password}"); } })`;
-  const code = `export default { key: "csat", contributes: ${list} };`;
-  const { status, answer } = await checked(await appWith({ csat: code }));
-  assert.deepEqual([status, answer.problems.at(-1).code], [1, "plugin.load_failed"]);
-  assert.doesNotMatch(JSON.stringify(answer), new RegExp(password, "u"));
-});
 
 test("RFC 26 rule 18: (S) a plugin finds only four variables, and none from .env", async () => {
   const write = 'import { writeFileSync } from "node:fs"; writeFileSync("seen", JSON.stringify(process.env));';

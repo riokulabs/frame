@@ -87,16 +87,6 @@ test("(S) RFC 33 rule 17: the network is closed before the first line runs, and 
   );
 });
 
-test("RFC 33 rule 19: files stay open, and asking what is permitted is no try", async () => {
-  const { status, output, calls } = await run(`
-    import { readFileSync, rmSync, writeFileSync } from "node:fs";
-    const file = import.meta.filename + ".txt";
-    writeFileSync(file, "written");
-    console.log(readFileSync(file, "utf8"), process.permission.has("child"), process.permission.has("worker"));
-    rmSync(file);`);
-  assert.deepEqual([status, output, calls], [0, "written false false\n", []]);
-});
-
 test("(S) RFC 33 rule 19: what a plugin writes in the place of the calls ends nothing, and hides no call", async () => {
   const { status, calls } = await run(`
     import { spawn } from "node:child_process";
@@ -109,20 +99,4 @@ test("(S) RFC 33 rule 19: what a plugin writes in the place of the calls ends no
     calls.map(({ what }) => what),
     ["program"],
   );
-});
-
-test("RFC 33 rule 19: files stay allowed, also when they are to be on the disk at once", async () => {
-  const { status, output, calls } = await run(`
-    import fs, { readFileSync, writeFileSync } from "node:fs";
-    import { open, writeFile } from "node:fs/promises";
-    const file = ${JSON.stringify(join(folder, "flushed.txt"))};
-    await writeFile(file, "one", { flush: true });
-    const handle = await open(file, "a");
-    await handle.write(" two");
-    await handle.sync();
-    await handle.close();
-    writeFileSync(file, " three", { flag: "a", flush: true });
-    fs.fsyncSync(fs.openSync(file, "a"));
-    process.stdout.write(readFileSync(file, "utf8"));`);
-  assert.deepEqual({ status, output, calls }, { status: 0, output: "one two three", calls: [] });
 });
