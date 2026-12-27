@@ -68,7 +68,7 @@ One of a few texts, which stand in `options`.
 
 ## relation
 
-The ID of another record. `target` is its collection, and `onDelete` says what happens when it is deleted: `restrict`, `unlink` or `cascade`.
+The ID of another record. `target` is its collection, and `onDelete` says what happens when it is deleted: `restrict`, `unlink` or `cascade`. With `many`, it points to several records.
 
 ## state
 

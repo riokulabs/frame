@@ -93,8 +93,9 @@ function relationsIn(collections: Described["collections"]): (name: string) => R
   );
   // The core is not described. All its relations lead here from others, and are called like these and their field.
   for (const { name: from, relations } of collections) {
-    for (const [field, { collection, single }] of Object.entries(relations)) {
-      if (single && !collections.some(({ name }) => name === collection)) {
+    for (const [field, { collection, single, several = false }] of Object.entries(relations)) {
+      const isOwn = single || (several && !field.startsWith(`${collection}.`));
+      if (isOwn && !collections.some(({ name }) => name === collection)) {
         const there = known.get(collection) ?? new Map<string, string>();
         known.set(collection, there.set(`${from}.${field}`, from));
       }

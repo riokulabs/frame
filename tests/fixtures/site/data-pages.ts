@@ -67,6 +67,23 @@ export async function relationsPage(app: TestApp): Promise<void> {
   assert.equal(await (await ana.get("/invoices/without-lines")).json(), 1);
 }
 
+export async function severalLinksPage(app: TestApp): Promise<void> {
+  const ana = await allIn(await app.workspace());
+  const [chair, table] = [
+    await create(ana, "product", { name: "Chair" }),
+    await create(ana, "product", { name: "Table" }),
+  ];
+  const id = await create(ana, "bundle", { name: "Garden", products: [chair] });
+  const products = async () => (await jsonOf(await ana.get(`/bundles/${id}`)))["products"];
+  assert.equal((await ana.post(`/bundles/${id}/products`, { body: { product: table } })).status, 200);
+  assert.deepEqual(await products(), [chair, table].sort());
+  assert.equal((await ana.delete(`/bundles/${id}/products/${chair}`)).status, 200);
+  assert.deepEqual(await products(), [table]);
+  assert.deepEqual(await (await ana.get("/bundles")).json(), [{ name: "Garden", products: ["Table"] }]);
+  assert.deepEqual(await (await ana.get(`/products/${table}/bundles`)).json(), ["Garden"]);
+  assert.deepEqual(await (await ana.get(`/products/${chair}/bundles`)).json(), []);
+}
+
 export async function savingPage(app: TestApp): Promise<void> {
   const ana = await allIn(await app.workspace());
   const id = await create(ana, "invoice", invoice);
