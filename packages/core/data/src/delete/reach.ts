@@ -35,7 +35,7 @@ interface Pointing {
   readonly target: string;
 }
 /** Those of what is deleted and those of what stays together, so that all of them can come back within one action. */
-const mostLinksGone = 50_000;
+const mostLinksGone = 25_000;
 /** One text for both limits, so it does not say how many links there are, or whose. */
 const tooMany = () =>
   new DataError(

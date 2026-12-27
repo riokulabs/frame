@@ -90,17 +90,17 @@ test(`${engine}: two devices of one deletion are one change of a service, which 
   assert.deepEqual([await entries(1001), await entries(1497)], [both, both]);
 });
 
-test(`${engine}: one deletion takes 50,000 links away at most, those of what it deletes and of what stays together`, async (t) => {
+test(`${engine}: one deletion takes 25,000 links away at most, those of what it deletes and of what stays together`, async (t) => {
   const { add, devices, services, remove, standing } = await linkedDesk(t);
   await add(acme, [{ collection: "team", id: idOf(1901) }]);
   await devices(range(1, 1000));
-  await services(range(1001, 50), range(1, 1000), { team: idOf(1901) });
+  await services(range(1001, 25), range(1, 1000), { team: idOf(1901) });
   // One more, of a service that stays, to a device that goes.
   await devices([1911], { team: idOf(1901) });
   await services([3001], [1911]);
   assert.deepEqual(await heard(remove("team", 1901)), {
     code: "data.too_many_records",
-    message: "One action changes 500 records at most, and one deletion takes 50,000 links away at most.",
+    message: "One action changes 500 records at most, and one deletion takes 25,000 links away at most.",
     fields: [],
   });
   assert.deepEqual(await standing(3001), [[1911], 1, 1]);

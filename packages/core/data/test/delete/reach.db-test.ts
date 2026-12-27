@@ -190,7 +190,7 @@ test(`${engine}: S-049.3: what is refused leaves everything as it was, and 500 r
     ],
     [
       ...(["501", many(6, 499), "data.too_many_records"] as const),
-      "One action changes 500 records at most, and one deletion takes 50,000 links away at most.",
+      "One action changes 500 records at most, and one deletion takes 25,000 links away at most.",
     ],
   ];
   const [allowed, message] = [8, idOf(18)];

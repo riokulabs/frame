@@ -80,7 +80,7 @@ There, each query has to name the company, and nothing keeps a link from leading
 15. A whole list replaces the links to all targets that each bearer may read. The others stay, and nothing in the answer tells of it but `moreHidden`.
 16. `checkInput` refuses a list, an `add` or a `remove` with more than 10,000 IDs, with `input.invalid`. So no request has any number of records looked up. Below that, S-054 says the order: `data.too_many_links` comes last.
 17. If a record would have more than 1,000 links after the change, hidden ones included, the answer is `data.too_many_links`. It names the limit, and neither the number nor that links are hidden. An `add` or `remove` after which the record has no more links than before is allowed also above the limit.
-18. The number of links counts nowhere towards the 500 records of RFC 24 rule 44: the targets do not change. But one deletion takes at most 50,000 away (rule 40).
+18. The number of links counts nowhere towards the 500 records of RFC 24 rule 44: the targets do not change. But one deletion takes at most 25,000 away (rule 40).
 19. Wherever links are stored as a list, in the history, in the trash and for the hash of RFC 24 rule 29, they stand in the order of their IDs.
 20. A change hook on such a field (RFC 23 rule 22) runs if a link is changed, and also in the case of rule 12. The record before and the one after have the lists of rule 27.
 21. For a transition that requires the field, it has a value if any link is there after the change, also a hidden one. So Ana can remove the last device that she sees, and `moreHidden` tells her why that is allowed.
@@ -115,7 +115,8 @@ There, each query has to name the company, and nothing keeps a link from leading
 
 39. A record that points here through such a field holds back or is unlinked as with a relation to one (RFC 25 rules 1 to 15). To unlink takes this one link away, and raises `version` alone.
 40. When a record is deleted, its values in the trash have the list of all its links, and their rows go before the record does.
-    - **One deletion takes at most 50,000 links away,** hidden ones included: those of all records that it deletes, and those that rule 39 takes from records that stay. More is `data.too_many_records`, at the same place as the 501st record of RFC 25 rule 5, and before anything is written. The text names both limits, and neither how many links there are nor whose they are.
+    - **One deletion takes at most 25,000 links away,** hidden ones included: those of all records that it deletes, and those that rule 39 takes from records that stay. More is `data.too_many_records`, at the same place as the 501st record of RFC 25 rule 5, and before anything is written. The text names both limits, and neither how many links there are nor whose they are.
+    - Bringing them back has to fit into the 5 seconds of an action. Measured on a computer in use, in milliseconds on PostgreSQL and MariaDB: a team with 25 services of 1,000 links comes back in 1,600 and 600, and one with 100 devices that 250 other services lost in 2,500 and 1,100. With twice as many links, the second one took 5,000 on PostgreSQL.
     - It counts for one deletion, and not for the action.
     - **A record that takes no other along can always be deleted,** whatever it has.
 41. When it is restored, each link comes back whose target is there. The entry of the restoring names the others as `removed`. The rows are written once all records of this deletion are back.
@@ -158,7 +159,7 @@ export const includes: (id: string) => Comparison<readonly string[]>; // with ru
 | Code                           | When                                                      | What to do                                    |
 | ------------------------------ | --------------------------------------------------------- | --------------------------------------------- |
 | `data.too_many_links`          | Rule 17. It comes last of all errors of a change          | Remove links, or make a collection of its own |
-| `data.too_many_records`        | Rule 40, for a deletion | Delete in smaller parts |
+| `data.too_many_records`        | Rule 40, for a deletion                                   | Delete in smaller parts                       |
 | `access.field_denied`          | Rule 13                                                   | Ask for the right to read the field           |
 | `input.invalid`                | More than 10,000 IDs in one list (rule 16)                | Send fewer                                    |
 | `data.not_found`               | A named target is hidden, gone or unknown, linked or not  | Look at the ID                                |
@@ -197,8 +198,9 @@ export const includes: (id: string) => Comparison<readonly string[]>; // with ru
 | 22 to 26        | A new record, `add` and `remove` together, a list, a list and an `add` in one action. One hidden and two hidden: the same entry. A target that is gone, and one whose reading is off. Entries with 1,000 links each                                                                                                                  |
 | 27 to 35        | `select` with and without the field, and a hidden link. None, one and two hidden links: the same answer but for the visible ones. A hidden field. `include` with one more than `limit`. The name read in code without `include`. `select`, `sort`, `groupBy` and each total. The way from the device                                 |
 | 36 to 38        | A linked, an unlinked, a hidden and an unknown device give the same kind of answer. A plain ID, `oneOf` and `empty` throw                                                                                                                                                                                                            |
-| 39 to 47        | Both ends deleted, in either order, and restored in either order. Both in one deletion. A record that points to itself. A list, and an `add`, between deleting and restoring. The 1,001st link. The same with values removed for good between. 50,000 links that go in one deletion, and one more                                                                                        |
+| 39 to 47        | Both ends deleted, in either order, and restored in either order. Both in one deletion. A record that points to itself. A list, and an `add`, between deleting and restoring. The 1,001st link. The same with values removed for good between. 25,000 links that go in one deletion, and one more                                    |
 
 ## Changes
 
 - 2026-12-26, rule 23: how `whole` stands beside the hash. Rule 30: the sentence on a question without `include` is about `find` and `each` alone. Rules 27 and 30 to 32: a record that an `include` brought along has no IDs of links by itself.
+- 2026-12-26, rules 18 and 40: one deletion takes 25,000 links away at most. Without a limit, a team could be deleted with 500,000 links, and never be restored within the time of an action.
