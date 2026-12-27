@@ -11,8 +11,9 @@ import { listedOf, listOf } from "./include.ts";
 import { mostMs } from "./limits.ts";
 import { type LastRecord, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
-import { type QuestionRead, type ReadQuestion, readQuestion } from "./read-question.ts";
+import { type QuestionRead, readQuestion } from "./read-question.ts";
 import { unreadableIn, unreadableOf } from "./readable.ts";
+import { checkStrong } from "./strong.ts";
 import { type Sum, summedIn, sumOf } from "./sum.ts";
 
 /** Looks up in the transaction of the question for whom it runs. If the question runs again, so does this. */
@@ -108,7 +109,7 @@ export function prepare(
     const error = faultsOf(read);
     throw read.faults.every(isOfRecords) ? markTooMany(error) : error;
   }
-  const given = supported(read.question);
+  const given = read.question;
   const summed = sum === undefined ? undefined : summedIn(collectionIn(model, given.collection), sum);
   const asked = certain ? certainOf({ model, access, bearers }, given, summed?.part) : given;
   const readers = { model, access, principals: bearers };
@@ -119,24 +120,28 @@ export function prepare(
     throw new RaisedDataError("access.field_not_readable", message, unreadable);
   }
   const place = { model, tables, access, bearers, readable: readableBy({ model, access }, bearers) };
+  const within = (whole: Session): Session => {
+    checkStrong(whole, asked.strong);
+    return whole.within(ms);
+  };
   return {
     asked,
     /** With `ids`, only what fits among these records. */
     async list(whole: Session, mark?: LastRecord, ids?: readonly string[]) {
-      const session = whole.within(ms);
+      const session = within(whole);
       const found = await listOf(session, place, { ...asked, several, loop, ...(mark && { mark }) }, ids);
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
       return { ...found, ...(count && { count }) };
     },
     /** How many there are on all pages together. */
     async count(whole: Session) {
-      return (await countOf(whole.within(ms), listedOf(place, asked), "exact")).count;
+      return (await countOf(within(whole), listedOf(place, asked), "exact")).count;
     },
     async sum(whole: Session): Promise<Sum> {
       if (summed === undefined) {
         throw new TypeError("Nobody said which field to add up.");
       }
-      return sumOf(whole.within(ms), listedOf(place, asked), summed);
+      return sumOf(within(whole), listedOf(place, asked), summed);
     },
   };
 }
@@ -157,14 +162,6 @@ const isText = (question: unknown) => typeof entriesOf(question)?.get("from") ==
 function faultsOf({ code, faults }: Extract<QuestionRead, { ok: false }>): DataError {
   const message = faults.map(({ field, message: text }) => (field ? `${field}: ${text}` : text)).join(" ");
   return new RaisedDataError(code, message, [...new Set(faults.flatMap(({ field }) => field || []))]);
-}
-
-/** Leaving one out without a word would answer another question. */
-function supported(question: ReadQuestion): ReadQuestion {
-  if (question.strong) {
-    throw new Error("A question cannot have this yet: strong.");
-  }
-  return question;
 }
 
 const failuresIn = (ms: number) =>

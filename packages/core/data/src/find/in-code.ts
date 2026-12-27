@@ -78,8 +78,8 @@ export function findingIn({
     Object.hasOwn(given, "include") && {
       include: longIncludeOf(place.model, from, (given as { readonly include?: unknown }).include),
     };
-  const first = async (values: RecordValues, certain: boolean, more: object = {}) => {
-    const question = { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, ...more };
+  const first = async (values: RecordValues, { certain, strong }: Known, more: object = {}) => {
+    const question = { where: whereOf(place.model, from, values), sort: ["id"], limit: 1, strong, ...more };
     const { asked, list } = prepared(question, certain, { several: "ids" });
     return { record: (await inSession(list)).records[0], asked };
   };
@@ -93,7 +93,7 @@ export function findingIn({
     }
     const where = Object.hasOwn(question, "where") && { where: longWhereOf(place.model, from, question.where) };
     const long = { ...question, ...where, ...longInclude(question) };
-    const certain = isCertain(options);
+    const { certain } = knownIn(options);
     const loop = loopOf(question);
     if (loop === undefined) {
       return pageOf(long, certain);
@@ -105,14 +105,17 @@ export function findingIn({
     find,
     each: eachOf(find),
     async findOne(values, options) {
-      const certain = isCertain(options, ["include"]);
-      const { record, asked } = await first(values, certain, { ...(options && longInclude(options)) });
+      const known = knownIn(options, ["strong", "include"]);
+      const { record, asked } = await first(values, known, { ...(options && longInclude(options)) });
       return record && forCode(place.model, asked, record, saw, true);
     },
-    exists: async (values) => (await first(values, true, { select: [] })).record !== undefined,
+    // It decides something, so it is always both. On a cluster it cannot be `strong` yet, and answers all the same.
+    exists: async (values) =>
+      (await first(values, { certain: true, strong: false }, { select: [] })).record !== undefined,
     async count(...which) {
       const where = whereIn(which);
-      return inSession(prepared(where === undefined ? {} : { where }, isCertain(which[1])).count);
+      const { certain, strong } = knownIn(which[1], ["strong"]);
+      return inSession(prepared({ ...(where && { where }), strong }, certain).count);
     },
     async sum(...given) {
       const [field, ...which] = given;
@@ -121,7 +124,7 @@ export function findingIn({
       }
       const [values, options] = which;
       noOptionsIn(place.model, from, values);
-      const certain = isCertain(options, ["currency"]);
+      const { certain, strong } = knownIn(options, ["strong", "currency"]);
       const currency = options?.currency;
       const conditions = [
         whereIn(which),
@@ -129,7 +132,7 @@ export function findingIn({
       ];
       const asked = conditions.filter((one) => one !== undefined);
       const sum = await inSession(
-        prepared(asked.length === 0 ? {} : { where: { and: asked } }, certain, { sum: field }).sum,
+        prepared({ ...(asked.length > 0 && { where: { and: asked } }), strong }, certain, { sum: field }).sum,
       );
       return currency === undefined || typeof sum === "string" ? sum : (sum[0] ?? { amount: "0.0000", currency });
     },
@@ -261,7 +264,7 @@ export function askedIn({ model, from, now }: Pick<InCode, "model" | "from" | "n
  */
 function noOptionsIn({ collections, core }: Model, from: string, values: unknown): void {
   const fields = [...collections, ...core].filter(({ name }) => name === from).flatMap(comparedIn);
-  const option = ["certain", "currency"].find((name) => entriesOf(values)?.has(name));
+  const option = ["certain", "strong", "currency"].find((name) => entriesOf(values)?.has(name));
   if (option !== undefined && !fields.some(({ name }) => name === option)) {
     throw new TypeError(
       `${option} is an option, and stands behind the filter. For every record, write all() before it.`,
@@ -279,20 +282,28 @@ function currencyIs({ collections, core }: Model, from: string, name: string, cu
   return { field: `${name}.currency`, op: "eq", value: currency };
 }
 
-/** A wrong word here would give "none" for something that is only hidden. */
-function isCertain(options: unknown, others: readonly string[] = []): boolean {
+interface Known {
+  readonly certain: boolean;
+  readonly strong: boolean;
+}
+
+/** A wrong word here would give "none" for something that is only hidden, or an old answer. */
+function knownIn(options: unknown, others: readonly string[] = []): Known {
   if (options === undefined) {
-    return false;
+    return { certain: false, strong: false };
   }
   const given = entriesOf(options);
-  const certain = given?.get("certain");
+  const [certain, strong] = ["certain", "strong"].map((name) => given?.get(name));
   const isKnown = given !== undefined && [...given.keys()].every((key) => key === "certain" || others.includes(key));
-  if (!isKnown || (certain !== undefined && typeof certain !== "boolean")) {
-    const known = ['"certain": true', ...others.map((name) => `"${name}": …`)].join(", ");
+  const isYesOrNo = [certain, strong].every((one) => one === undefined || typeof one === "boolean");
+  if (!isKnown || !isYesOrNo) {
+    const known = ['"certain": true', ...others.map((name) => `"${name}": ${name === "strong" ? "true" : "…"}`)].join(
+      ", ",
+    );
     throw new TypeError(`Expected as the last argument: { ${known} }, or nothing.`);
   }
   noneUndefined(options);
-  return certain === true;
+  return { certain: certain === true, strong: strong === true };
 }
 
 /**

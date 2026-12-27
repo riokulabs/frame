@@ -70,7 +70,15 @@ async function refusedOf(t: TestContext, good: readonly string[], bad: readonly 
 
 test("the editor takes a value or a comparison for each field in every method, and nothing that would fail when it runs", async (t) => {
   const bad = [...inEach(wrong), "count(undefined)", "findOne()", "find({ where: 'open' })", "find({ where: all() })"];
-  const good = [...inEach(right), "count()", "count(all())", "count(all(), { certain: true })", "find({})", "each({})"];
+  const good = [
+    ...inEach(right),
+    "count()",
+    "count(all())",
+    "count(all(), { certain: true })",
+    "find({})",
+    "each({})",
+    'get("1", { strong: true, lock: true })',
+  ];
   assert.deepEqual(await refusedOf(t, good, bad), bad);
 });
 
