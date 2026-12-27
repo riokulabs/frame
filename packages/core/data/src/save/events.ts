@@ -3,7 +3,7 @@ import type { Principal } from "@unpublished/access";
 import type { Json, Ref } from "@unpublished/contracts";
 import { type Collection, nameIn } from "@unpublished/schema";
 import { RaisedDataError } from "../error.ts";
-import type { RecordChange, WrittenEvent } from "../history/history.ts";
+import type { FieldChange, RecordChange, WrittenEvent } from "../history/history.ts";
 import { type Current, currentOf } from "./current.ts";
 import { isReadable } from "./links.ts";
 import type { Place } from "./lock.ts";
@@ -88,15 +88,30 @@ async function versionOfLost(
     return undefined;
   }
   const filled = collection.fields.map((field) => {
-    const change = own.flatMap(({ fields }) => fields).find((one) => isSame(one.field, field));
-    // Of several links, the entry has only those that went, and no rule asks for them.
-    const value = change === undefined || change.links ? (now.values.get(field) ?? null) : change.old;
+    const changes = own.flatMap(({ fields }) => fields).filter((one) => isSame(one.field, field));
+    const last = now.values.get(field) ?? null;
+    const [change] = changes;
+    const value = change === undefined ? last : change.links ? linksBefore(last, changes) : change.old;
     return { name: nameIn(collection, field), field, value, isGiven: false };
   });
   const { createdAt, createdBy, version } = now;
   const system = { id, createdAt, createdBy, version: first.version - 1, ...updated };
   const before = { collection, id, wasThere: true, system, filled } as const;
   return (await isReadable(place, readers, before)) ? version : undefined;
+}
+
+/** Each change has only the links that went and those that came. So the last one is undone first. */
+function linksBefore(last: Json, changes: readonly FieldChange[]): Json {
+  const links = new Set(last as readonly string[] | null);
+  for (const { old, now } of changes.toReversed()) {
+    for (const id of now as readonly string[]) {
+      links.delete(id);
+    }
+    for (const id of old as readonly string[]) {
+      links.add(id);
+    }
+  }
+  return [...links];
 }
 
 const isSame = (one: Ref, other: Ref) => one.owner === other.owner && one.id === other.id;
