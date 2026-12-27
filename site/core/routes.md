@@ -241,6 +241,22 @@ With more than 1,000 records, `gone` never comes. Then `ready` has `{ "gone": fa
 
 It works only in a `GET` route for members.
 
+**If the answer is not 200, the browser gives up.** That is so while the app starts anew, and for whoever is signed out. So listen for `error`, and try again yourself:
+
+```js
+updates.addEventListener("error", () => {
+  if (updates.readyState === EventSource.CLOSED) {
+    setTimeout(listenAgain, 5000); // Or ask to sign in, if nobody is.
+  }
+});
+```
+
+**One stream for a page, and HTTP/2 in front of the app.** Without HTTP/2, a browser has six connections to one address, for all its tabs together. With six streams open, it asks the app for nothing more, not even for a page. A [proxy](../online/proxy.md) with HTTP/2 has no such limit.
+
+**What comes later:** another record can decide who may see this one, such as the team of a project. If that changes, or somebody gets a new role, the page has it after the next `ready`, 15 minutes later at most.
+
+A whole page with its script is in the [example](../examples/invoicing.md#a-page-that-updates-itself).
+
 ## Changing data
 
 Say what the route changes with `writes`, and give the change a name with `action`:

@@ -21,6 +21,7 @@ A small service that somebody sells to many companies. Each company has customer
 | `routes/exports.ts`                    | A file, and one rule for everything below `/exports/`                                                                                                         | A controller with `StreamableFile`, a guard and a throttler                                 |
 | `services/pricing.ts`                  | Code that several routes use                                                                                                                                  | A provider                                                                                  |
 | `services/payment-pages.ts`            | A client that is made once for the whole app, with its secret                                                                                                 | A provider with `useFactory` and the config module                                          |
+| `routes/project-page.ts`, `pages/`     | A page that shows what somebody else changes, without being loaded again                                                                                      | `@Sse()`, an event emitter, Redis between the servers, and a check of the rights            |
 | `routes/history.ts`                    | Who did what to an invoice, with names. The framework writes it with each change                                                                              | An audit table, and code in each service that fills it                                      |
 | `services/letters.ts`                  | What two jobs have in common: a letter to the customer of an invoice                                                                                          | A provider                                                                                  |
 | `services/mailing.ts`                  | A program of somebody else that the app calls                                                                                                                 | A provider with `HttpService`                                                               |
@@ -126,6 +127,20 @@ curl --silent --cookie .env.ana "$APP/projects/$PROJECT/summary"
 ```json
 { "name": "Harbor", "minutes": "0", "unpaid": 0, "total": [] }
 ```
+
+## See a page that updates itself
+
+The page of the project is at `/projects/<ID>/page`. Open the link of the app in a browser, and sign in: the app has no page for that, so paste this into the console of the browser.
+
+```js
+await fetch("/.auth/sign-in", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ address: "ana@example.com", password: "choose-your-own-password-here" }),
+});
+```
+
+Then open the page in two windows, and add an invoice in the terminal as below. It stands in both after about a second.
 
 ## See what it does by itself
 
