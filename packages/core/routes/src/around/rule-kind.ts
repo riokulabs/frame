@@ -10,9 +10,9 @@ import {
 import { readRouteAddress, requestShapeOf } from "../address.ts";
 import { pluginRoutesIn } from "../changes/changes.ts";
 import type { KnownRoute } from "../read-route.ts";
-import { type RoutedApp, routeAddresses, unknownRoles } from "../route-kind.ts";
+import { openRoutes, type RoutedApp, routeAddresses, unknownRoles } from "../route-kind.ts";
 import { type KnownRule, readRouteRule } from "./read-rule.ts";
-import { canCover, reachOver } from "./rule-address.ts";
+import { alwaysCovers, canCover, reachOver } from "./rule-address.ts";
 import { unfitRules } from "./unfit-rules.ts";
 
 export interface RouteRules {
@@ -27,9 +27,11 @@ export const aroundKind = defineKind<AroundDefinition, RouteRules, RoutedApp>({
   manifest: () => ({}),
   check(entries, app) {
     const { rules, problems } = readAll(entries);
+    const open = openRoutes(app);
     return [
       ...problems,
       ...rules.flatMap((rule) => unknownRoles({ ...rule, what: "rule" }, app.roles)),
+      ...rules.flatMap((rule) => closesOpenRoutes(rule, open)),
       ...rules.flatMap((rule) => refusedAtPlugins(rule, edgesFor(rule, app))),
       ...unfitIn(rules, app).problems,
     ];
@@ -65,6 +67,21 @@ function readAll(entries: readonly RegistryEntry<AroundDefinition>[]) {
 function unfitIn(rules: readonly KnownRule[], app: RoutedApp) {
   const routes = routeAddresses(app);
   return routes === undefined ? { problems: [], notes: [] } : unfitRules(rules, { routes, edges: app.edges });
+}
+
+/** Nobody who calls an open route has a role, so everybody would be refused, such as whoever sends a webhook. */
+function closesOpenRoutes({ name, file, address, roles }: KnownRule, open: readonly KnownRoute[]): EntryProblem[] {
+  const closed = roles === undefined ? [] : open.filter((route) => alwaysCovers(address, route.address));
+  return closed.length === 0
+    ? []
+    : [
+        {
+          code: "around.closes_open",
+          message: `The rule around ${safeValue(name)} asks for a role, so nobody could call: ${closed.map((route) => safeText(route.name)).join(", ")}. A route with "from" has no caller with a role.`,
+          where: [safeText(file)],
+          fix: 'give the rule an address without these routes, such as "/internal/*", or write "roles" into each route that needs them.',
+        },
+      ];
 }
 
 type Edges = RoutedApp["edges"];
