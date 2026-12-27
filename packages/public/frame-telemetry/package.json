@@ -1,0 +1,27 @@
+{
+  "name": "@unpublished/frame-telemetry",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sends the numbers of an app to a collector of OpenTelemetry.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/exporter-metrics-otlp-proto": "0.303.0",
+    "@opentelemetry/resources": "3.2.0",
+    "@opentelemetry/sdk-metrics": "3.2.0",
+    "@unpublished/telemetry": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  }
+}

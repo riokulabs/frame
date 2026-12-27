@@ -59,7 +59,13 @@
       "path": "public/app"
     },
     {
+      "path": "public/frame-telemetry"
+    },
+    {
       "path": "public/sdk"
+    },
+    {
+      "path": "public/telemetry"
     },
     {
       "path": "public/testing"

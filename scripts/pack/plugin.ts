@@ -1,5 +1,5 @@
-// A plugin of ours: a package of its own, which uses the `@riokulabs/frame` of the app.
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+// A package of its own, which uses the `@riokulabs/frame` of the app: a plugin of ours, or the one that sends numbers.
+import { cpSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { bundle } from "./bundle.ts";
 import { frame } from "./names.ts";
@@ -8,10 +8,13 @@ import { writeTypes } from "./types.ts";
 
 const manifestFile = "plugin.manifest.json";
 
-export async function packPlugin(folder: string, source: Source, name: string, ofFrame: string): Promise<string[]> {
+export async function packApart(folder: string, source: Source, name: string, ofFrame: string): Promise<string[]> {
   const { version } = source.manifest;
   copySources(source, join(folder, "src"));
-  writeFileSync(join(folder, manifestFile), readFileSync(join(root, source.folder, manifestFile)));
+  const ofPlugin = join(root, source.folder, manifestFile);
+  if (existsSync(ofPlugin)) {
+    cpSync(ofPlugin, join(folder, manifestFile));
+  }
   const manifest = {
     name,
     version,
