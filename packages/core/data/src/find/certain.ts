@@ -82,7 +82,8 @@ function linksIn(where: Checked, collection: Ref, place: string): { where: Check
     }
     const { collection: target, ...comparison } = condition;
     needs.push({ collection, field: condition.field }, ...(target === undefined ? [] : [{ collection: target }]));
-    return comparison;
+    // Whoever may read every target sees every link.
+    return condition.several ? condition : comparison;
   };
   return { where: { ...where, condition: read(where.condition) }, needs };
 }

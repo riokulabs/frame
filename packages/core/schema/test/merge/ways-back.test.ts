@@ -1,7 +1,7 @@
 // What a relation is called from its other side, and when it needs a name of its own there.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { includableIn } from "@unpublished/schema";
+import { relationsOf } from "@unpublished/schema";
 import { addition, collection, type Files, modelOf, named, pluginWith, problemsOf } from "./support/merge-files.ts";
 
 const text = (name: string) => ({ id: `fld_${name}`, name, type: "text", personal: false });
@@ -30,7 +30,7 @@ test("each relation has one name from the other side, and that of a plugin never
   );
   const backTo = (name: string) => {
     const found = [...model.collections, ...model.core].find((one) => one.name === name) ?? assert.fail(name);
-    return includableIn(model, found).flatMap(({ name: way, part }) => ("from" in part ? [way] : []));
+    return relationsOf(model, found).flatMap(({ name: way, part }) => ("from" in part ? [way] : []));
   };
   assert.deepEqual(backTo("repair").sort(), [
     "children",

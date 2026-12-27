@@ -57,13 +57,14 @@ function whereIn(around: Around, values: unknown): object {
   return { and: given.flatMap(([key, value]) => conditionsAt(around, key, value)) };
 }
 
-/** A key names a relation from the other side, a field, or a field behind a relation, in this order. */
+/** A key names a relation to several records, a field, or a field behind a relation, in this order. */
 function conditionsAt(around: Around, key: string, value: unknown): object[] {
   const { model, collection } = around;
   const relations = collection === undefined ? [] : relationsOf(model, collection);
   const asked = RelatedCondition.askedBy(value);
   const back = relations.find(({ name, isSingle }) => name === key && !isSingle);
-  if (back !== undefined) {
+  // A field with several links also takes `includes`, and whether it is empty.
+  if (back !== undefined && !(asked === undefined && "to" in back.part)) {
     if (asked === undefined) {
       throw new TypeError(`${key}: several records can point here. Use some({ … }) or none({ … }).`);
     }
@@ -91,6 +92,7 @@ function conditionsAt(around: Around, key: string, value: unknown): object[] {
 interface FieldPlace {
   readonly field: string;
   readonly type: Type | undefined;
+  readonly several?: true;
   /** The names of the relations, each of the collection behind the one before it. */
   readonly way: readonly string[];
 }
@@ -101,7 +103,7 @@ const deepest = 4;
 function placeOf({ model, collection }: Around, key: string, way: readonly string[] = []): FieldPlace {
   const field = collection && comparedIn(collection).find(({ name }) => name === key);
   if (collection === undefined || field !== undefined || way.length === deepest) {
-    return { field: key, type: field?.type, way };
+    return { field: key, type: field?.type, way, ...(field?.several && { several: true }) };
   }
   const relation = relationsOf(model, collection).find(({ name, isSingle }) => isSingle && key.startsWith(`${name}.`));
   return relation === undefined
@@ -156,6 +158,9 @@ const isPlain = (value: unknown) => Array.isArray(value) || entriesOf(value) !==
 /** Twice "not" says nothing, also about what is unknown, and a condition has only so many levels. */
 const oppositeOf = (condition: object): object => ("not" in condition ? (condition.not as object) : { not: condition });
 
+/** What a field with several links can be compared with. */
+const fitsSeveral: ReadonlySet<string> = new Set(["includes", "isEmpty", "isNotEmpty", "not"]);
+
 /** `key` is what the code wrote, for the message. */
 function conditionsOf(key: string, value: unknown, place: FieldPlace): object[] {
   if (value === undefined) {
@@ -169,6 +174,9 @@ function conditionsOf(key: string, value: unknown, place: FieldPlace): object[] 
     throw new TypeError(`${key}: an object or a list is no value here. Use a function, such as lt or oneOf.`);
   }
   const { field, type, way } = place;
+  if (place.several && !parts?.every(({ op }) => fitsSeveral.has(op))) {
+    throw new TypeError(`${key}: several records can stand here. Use includes(id), some({ … }) or none({ … }).`);
+  }
   if (parts === undefined) {
     return [behind(way, { field, op: "eq", value: checked(key, value, type) })];
   }
@@ -186,6 +194,11 @@ function compared(key: string, part: ComparisonPart, place: FieldPlace): object 
       return isEmptyAt(place);
     case "isNotEmpty":
       return oppositeOf(isEmptyAt(place));
+    case "includes":
+      if (!place.several) {
+        throw new TypeError(`${key}: includes stands only at a field with several links.`);
+      }
+      return behind([...way, field], { field: "id", op: "eq", value: checked(key, part.value, type) });
     case "in":
       if (!Array.isArray(part.value)) {
         throw new TypeError(`${key}: oneOf needs a list.`);

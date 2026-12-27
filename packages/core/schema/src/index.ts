@@ -14,8 +14,6 @@ export {
   collectionIn,
   comparedIn,
   entriesOf,
-  type Includable,
-  includableIn,
   itemsOf,
   type LinkField,
   nameIn,

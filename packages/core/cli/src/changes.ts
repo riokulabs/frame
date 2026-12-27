@@ -15,7 +15,7 @@ function namesOf({ model, hidden }: Migration, { collection, field, change, from
   return names.filter((name) => name !== undefined).map(safeText);
 }
 
-const costs: Readonly<Record<Cost, string>> = {
+export const costs: Readonly<Record<Cost, string>> = {
   nothing: "nothing stored changes",
   instant: "instant",
   "every-record": "works through every record",

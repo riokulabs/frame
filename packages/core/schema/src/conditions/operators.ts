@@ -1,16 +1,8 @@
 // What a condition can name in a collection: its fields with their comparisons, and its relations (RFC 21 rules 2 to 7,
 // 32, 33 and 36).
-import {
-  checkedParams,
-  type Item,
-  type Kind,
-  type Operator,
-  type Params,
-  type Part,
-  type Way,
-} from "@unpublished/conditions";
+import { checkedParams, type Item, type Kind, type Operator, type Params, type Part } from "@unpublished/conditions";
 import { amountFor, type Form, type Ref } from "@unpublished/contracts";
-import type { Collection, CoreCollection, Field, FieldRef, Model, State, SystemField } from "../model.ts";
+import type { Collection, CoreCollection, Field, Model, State, SystemField } from "../model.ts";
 import { listOf, shownValue } from "../shown.ts";
 import { checkValue, momentIn, type ValueShape } from "../values/values.ts";
 import { longestList } from "./limits.ts";
@@ -29,6 +21,8 @@ export interface Compared {
   readonly type: ComparedType;
   /** Of a relation field: where it leads. */
   readonly target?: Ref;
+  /** A field with several links. It is only asked whether it is empty. */
+  readonly several?: true;
   readonly shape: ValueShape | { readonly states: readonly State[] };
 }
 
@@ -61,8 +55,10 @@ const types: Readonly<Record<ComparedType, readonly [form: Form, operators: read
   zonedDatetime: ["datetime", ["isEmpty", ...order]],
 };
 export const formOf = ({ type }: Compared): Form => types[type][0];
-export const operatorsOf = ({ type }: Compared, kind: Kind = "filter"): readonly Operator[] =>
-  types[type][1].filter((op) => kind === "filter" || !(folded.includes(op) || isOnlyInFilter(type, op)));
+export const operatorsOf = ({ type, several }: Compared, kind: Kind = "filter"): readonly Operator[] =>
+  several
+    ? ["isEmpty"]
+    : types[type][1].filter((op) => kind === "filter" || !(folded.includes(op) || isOnlyInFilter(type, op)));
 /**
  * A rule for access is also worked out in memory, from the time and the zone. If the rules of a zone have changed since the
  * field was saved, that would be another moment than the one in the database, and the same right would have two answers.
@@ -102,7 +98,12 @@ function comparedOf(name: string, meaning: string, field: Field): Compared[] {
     case "file":
       return [];
     case "relation":
-      return "many" in field ? [] : [{ name, meaning, part, type: "id", target: field.target, shape: { type: "id" } }];
+      return [
+        {
+          ...{ name, meaning, part, type: "id", target: field.target, shape: { type: "id" } },
+          ...("many" in field && { several: true }),
+        },
+      ];
     case "number":
       return [{ name, meaning, part, type: "number", shape: { type: "integer" } }];
     case "state":
@@ -242,60 +243,4 @@ export function collectionIn(model: Model, { owner, id }: Ref): AnyCollection {
     throw new TypeError(`The model has no collection with the owner ${owner} and the ID ${id}.`);
   }
   return found;
-}
-
-export interface Relation {
-  /** As a condition from outside writes it (rule 3). */
-  readonly name: string;
-  /** From the other side: the collection and its field. Only there if the name is a shorter one. */
-  readonly longName?: string;
-  readonly part: Way;
-  readonly collection: Ref;
-  /** It leads to one record at most. */
-  readonly isSingle: boolean;
-}
-
-/**
- * The records that point here have the plural of their collection, or the name that the relation gives them. What a plugin
- * points to and does not own keeps the long name, so that no new plugin takes a name that the app uses already. So does a member.
- */
-export function wayBackTo(
-  target: Pick<AnyCollection, "owner">,
-  { from, holder, field }: { readonly from: FieldRef; readonly holder: AnyCollection; readonly field: Field },
-): Pick<Relation, "name" | "longName" | "part" | "collection"> {
-  const longName = `${holder.name}.${nameIn(holder, field)}`;
-  const part = { from: { collection: from.collection, field: from.field } };
-  return keepsLongName(field.owner, target.owner)
-    ? { name: longName, part, collection: from.collection }
-    : { name: from.inverse ?? holder.plural, longName, part, collection: from.collection };
-}
-/** `owner` has the relation, and `target` the collection that it leads to. */
-export const keepsLongName = (owner: string, target: string): boolean =>
-  target === "core" || (owner !== "app" && owner !== target);
-
-/** What to say to whoever wrote the long name of a relation that has a short one. */
-export function shortNameFor(relations: readonly Relation[], given: unknown): string | undefined {
-  const name = relations.find(({ longName }) => longName !== undefined && longName === given)?.name;
-  return name === undefined
-    ? undefined
-    : `Expected: ${shownValue(name)}, which is the name of this relation from here.`;
-}
-
-/** Its own relation fields, then those of others that lead here. One to several records has no rules yet. */
-export function relationsOf(model: Model, collection: AnyCollection): Relation[] {
-  return [
-    ...collection.fields.flatMap((field) => {
-      const { owner, id } = field;
-      return field.type === "relation" && !("many" in field)
-        ? [{ name: nameIn(collection, field), part: { to: { owner, id } }, collection: field.target, isSingle: true }]
-        : [];
-    }),
-    ...collection.pointedAtBy.flatMap((from) => {
-      const other = collectionIn(model, from.collection);
-      const field = other.fields.find(({ owner, id }) => owner === from.field.owner && id === from.field.id);
-      return field === undefined || ("many" in field && field.type === "relation")
-        ? []
-        : [{ ...wayBackTo(collection, { from, holder: other, field }), isSingle: false }];
-    }),
-  ];
 }

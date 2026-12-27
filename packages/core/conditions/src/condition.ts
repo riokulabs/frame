@@ -39,12 +39,36 @@ export type CheckedCondition =
   | { readonly not: CheckedCondition }
   /**
    * `collection` for a relation field: the link itself is compared. `isAmount` for an amount of money, whose form is that
-   * of its number: a param does not show that its value has a currency.
+   * of its number: a param does not show that its value has a currency. `several` for a field with several links, which is
+   * only asked whether it is empty.
    */
-  | (Comparison & { readonly form: Form; readonly collection?: Ref; readonly isAmount?: true })
-  | { readonly relation: Way; readonly collection: Ref; readonly some: CheckedCondition }
-  | { readonly relation: Way; readonly collection: Ref; readonly every: CheckedCondition }
-  | { readonly relation: Way; readonly collection: Ref; readonly none: CheckedCondition };
+  | (Comparison & {
+      readonly form: Form;
+      readonly collection?: Ref;
+      readonly isAmount?: true;
+      readonly several?: true;
+    })
+  | (Related & { readonly some: CheckedCondition })
+  | (Related & { readonly every: CheckedCondition })
+  | (Related & { readonly none: CheckedCondition });
+
+export interface Related {
+  readonly relation: Way;
+  readonly collection: Ref;
+  /** The relation is a field with several links, on this side or on the other. */
+  readonly several?: true;
+}
+
+export type Quantifier = "some" | "every" | "none";
+/** What a condition asks of the related records, and of which of them. */
+export function askedOfRelated(
+  condition: Extract<CheckedCondition, { relation: Way }>,
+): readonly [Quantifier, CheckedCondition] {
+  if ("some" in condition) {
+    return ["some", condition.some];
+  }
+  return "every" in condition ? ["every", condition.every] : ["none", condition.none];
+}
 
 /** Only what checks a condition against the model makes one. */
 export interface Checked {

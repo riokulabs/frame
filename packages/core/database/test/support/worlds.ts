@@ -17,11 +17,13 @@ export interface Row {
   /** By the ID of the field. Null is an empty field. */
   readonly values: Readonly<Record<string, Item | null>>;
   readonly links: Readonly<Partial<Record<Link, Row | null>>>;
+  /** Of a ticket: the customers in its field with several links. */
+  readonly watchers: readonly Row[];
 }
 export type World = Readonly<Record<Name, readonly Row[]>>;
 
 export const names: readonly Name[] = ["customer", "ticket", "task"];
-/** A ticket links to a customer, and a task to a ticket and to a customer of its own. */
+/** A ticket links to a customer, and a task to a ticket and to a customer of its own. A ticket has several `watchers` too. */
 export const links: Readonly<Record<Name, readonly Link[]>> = {
   customer: [],
   ticket: ["customer"],
@@ -106,6 +108,10 @@ export const fieldsOf = (name: Name): readonly string[] => (name === "task" ? Ob
 
 const free = { required: false, unique: false };
 const fieldOf = (name: string, type: object) => ({ ...fld(name), name, ...type, ...free }) as Field;
+const watchers = {
+  ...{ ...fld("watchers"), name: "watchers", type: "relation", many: true },
+  ...{ target: col("customer"), global: false, onDelete: "restrict" },
+} as Field;
 export const model = modelOf(
   ...names.map((name) =>
     collection(col(name), name, [
@@ -114,6 +120,7 @@ export const model = modelOf(
       ...links[name].map((link) =>
         fieldOf(link, { type: "relation", target: col(link), global: false, onDelete: "restrict" }),
       ),
+      ...(name === "ticket" ? [watchers] : []),
     ]),
   ),
 );
@@ -142,8 +149,10 @@ export function worldFrom(pick: Pick): World {
         fld_shown: pick([true, true, true, false, null]),
       },
       links: Object.fromEntries(Object.entries(to).map(([link, rows]) => [link, pick([null, ...rows, ...rows])])),
+      watchers: name === "ticket" ? pick([[], [pick(customer)], customer.filter(() => pick([true, false]))]) : [],
     }));
-  const customer = several("customer", 6, {});
+  let customer: readonly Row[] = [];
+  customer = several("customer", 6, {});
   const ticket = several("ticket", 12, { customer });
   return { customer, ticket, task: several("task", 40, { ticket, customer }) };
 }
@@ -178,6 +187,7 @@ export async function fill(engine: Engine, pool: Pool, worlds: Readonly<Record<s
   const loose = tablesFor(engine).map((table) => ({ ...table, keys: table.keys.filter(({ kind }) => kind !== "fk") }));
   const foldsOf = (name: Name) =>
     loose.find(({ folds, collection: { id } }) => folds !== undefined && id === col(name).id)?.name ?? "";
+  const linkTable = loose.find(({ links: of }) => of?.id === watchers.id)?.name ?? "";
   await pool.use(async (connection) => {
     for (const statement of createStatements(engine, loose)) {
       await connection.query(statement, []);
@@ -194,6 +204,10 @@ export async function fill(engine: Engine, pool: Pool, worlds: Readonly<Record<s
           const folded = { name: typeof text === "string" ? smallOf(text) : null };
           await run(build.insertInto(foldsOf(name)).values({ workspace_id: workspace, id: row.id, ...folded }));
         }
+      }
+      const watched = world.ticket.flatMap((row) => row.watchers.map(({ id }) => ({ record: row.id, target: id })));
+      if (watched.length > 0) {
+        await run(build.insertInto(linkTable).values(watched.map((link) => ({ workspace_id: workspace, ...link }))));
       }
     });
   }

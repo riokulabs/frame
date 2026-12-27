@@ -115,9 +115,9 @@ test("RFC 21 rule 1: any other key or value is refused, and no code of it runs",
 test("RFC 21 rule 10: names stand in a fault about the collection that is asked", () => {
   const fields =
     'Expected: one of these: "subject", "body", "size", "number", "views", "price", "score", "urgent", "due", "at", ' +
-    '"seen", "priority", "cost", "cost.currency", "visit", "shift", "customer", "assignee", "status", "id" and 5 more.';
+    '"seen", "priority", "cost", "cost.currency", "visit", "shift", "customer", "assignee", "status", "devices" and 6 more.';
   const relations =
-    'Expected: one of these: "customer", "assignee". One that leads here from another collection has the plural of ' +
+    'Expected: one of these: "customer", "assignee", "devices". One that leads here from another collection has the plural of ' +
     "that collection as its name, or the one that the relation gives it.";
   const cases: [unknown, string, string][] = [
     [{ field: "secret", op: "eq", value: 1 }, "field", fields],
@@ -126,7 +126,7 @@ test("RFC 21 rule 10: names stand in a fault about the collection that is asked"
     [{ field: "urgent", op: "secret", value: 1 }, "op", `Expected: one of these: "isEmpty", "eq". ${opposite}`],
     [{ relation: "secret", some: { and: [] } }, "relation", relations],
     [{ relation: "urgent", some: { and: [] } }, "relation", relations],
-    [{ relation: "devices", some: { and: [] } }, "relation", relations],
+    [{ relation: "photo", some: { and: [] } }, "relation", relations],
     [{ relation: "task", some: { and: [] } }, "relation", relations],
     [
       { relation: "customer", every: { and: [] } },

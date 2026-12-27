@@ -11,7 +11,8 @@ import {
   readRule,
   related,
 } from "@unpublished/contracts";
-import { ana, check, modelWith, problemsOf, ticketFields } from "./support/desk.ts";
+import type { Field } from "@unpublished/schema";
+import { ana, check, link, modelWith, problemsOf, ticketFields } from "./support/desk.ts";
 
 type Given = { readonly record: RuleRecord; readonly principal: Record<string, unknown> };
 
@@ -267,13 +268,20 @@ test("RFC 22 rules 6 and 10: a grant keeps its conditions, before and after", ()
 });
 
 test("(S) a path never goes over a relation to several records, where it would quietly mean one of them", () => {
-  const model = modelWith([...ticketFields]);
+  const model = modelWith([...ticketFields, { ...link("teams", "team"), many: true } as Field]);
   const cases: [(given: Given) => unknown, at: string, relation: string][] = [
     [({ record }) => record["tasks"].state.ne("open"), "", "tasks"],
     [
       ({ record }) => is(record, "title").and(record.team["tickets"].title.eq("x").not()),
       ".and[1].not.some",
       "tickets",
+    ],
+    [({ record }) => record.teams.name.ne("blue"), "", "teams"],
+    [
+      ({ record }) =>
+        record.teams.every((one: RuleRecord) => related(one, "tickets").none((ticket) => ticket.teams.name.eq("a"))),
+      ".every.none",
+      "teams",
     ],
   ];
   for (const [asked, at, relation] of cases) {

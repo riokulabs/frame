@@ -114,6 +114,7 @@ export {
   gte,
   icontains,
   ieq,
+  includes,
   istartsWith,
   lt,
   lte,

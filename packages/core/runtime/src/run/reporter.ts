@@ -1,7 +1,7 @@
 // Who hears what goes wrong in an app, and what it does: the terminal of the command `start`, or the program that opened
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
-import type { ConnectionsFound, Database, NightProblem } from "@unpublished/database";
+import type { ConnectionsFound, Database, MonthsWaiting, NightProblem } from "@unpublished/database";
 import type { EndedRequest, HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
@@ -140,7 +140,7 @@ export interface Reporter extends JobReporter {
   /** Called once for each outage, with the code of its first error. */
   signFailure(code: string): void;
   /** The work of the night fails. Called once a day at most. */
-  nightProblem(problem: NightProblem): void;
+  nightProblem(problem: NightProblem | MonthsWaiting): void;
   /** The database took this long to say what time it is, in milliseconds. */
   slowClock(tookMs: number): void;
   /** All processes together may open more connections than the database allows. */
@@ -272,18 +272,44 @@ const nightEvents = {
   months: "database.few_months",
   old_keys: "database.old_keys_kept",
   old_trash: "database.old_trash_kept",
+  old_months: "database.old_months_kept",
 } as const;
 const nightFixes: Readonly<Record<NightProblem["reason"], string>> = {
   held: "look which program holds a table for so long, such as a backup, and let it run at another time or in pieces.",
   not_allowed: 'the account of the app lacks a right. Run "migrate expand": it gives the rights that are missing.',
   other: 'run "migrate expand", and look into the log of the database.',
 };
+function monthsWaitingInWords({ waiting }: MonthsWaiting): string {
+  const names = waiting.map(({ table, month }) => `${month} of ${table}`).join(", ");
+  return inWords({
+    code: "database.old_months_waiting",
+    message: `These months of the history are older than the app keeps it, and still there: ${names}.`,
+    where: ['settings["core"]["keepHistory"]', 'settings["core"]["keepValues"]'],
+    fix: "do nothing if that is right: one month of each table goes each night. If a setting is wrong, correct it now.",
+  });
+}
+function monthsWaitingEntry({ waiting }: MonthsWaiting) {
+  const months = [...new Set(waiting.map(({ month }) => Number(month)))].toSorted((a, b) => a - b);
+  return { values: { months: months.length, first: months[0] ?? 0, last: months.at(-1) ?? 0 } };
+}
+function nightInWords(problem: NightProblem | MonthsWaiting): string {
+  return "waiting" in problem ? monthsWaitingInWords(problem) : nightProblemInWords(problem);
+}
+/** Adds the entry of one night to a log. */
+function addNight(log: Pick<Log, "add">, problem: NightProblem | MonthsWaiting): void {
+  if ("waiting" in problem) {
+    log.add("database.old_months_waiting", monthsWaitingEntry(problem));
+  } else {
+    log.add(nightEvents[problem.work], nightEntry(problem));
+  }
+}
 function nightProblemInWords({ work, reason, code, months }: NightProblem): string {
   const ahead = months === undefined ? "" : ` It has ${months} months ahead.`;
   const message = {
     months: `No more months could be made for the history of the app: ${code}.${ahead}`,
     old_keys: `Old repeat keys, with the answers saved for them, could not be deleted: ${code}.`,
     old_trash: `What was deleted more than 30 days ago could not be removed from the trash: ${code}.`,
+    old_months: `A month of the history that is older than the app keeps it could not be emptied: ${code}.`,
   }[work];
   const fix = `${nightFixes[reason]} The app goes on, and tries again each hour.`;
   return inWords({ code: nightEvents[work], message, where: ['settings["core"]'], fix });
@@ -703,11 +729,11 @@ export class TerminalReporter implements Reporter {
     }
   }
 
-  nightProblem(problem: NightProblem): void {
+  nightProblem(problem: NightProblem | MonthsWaiting): void {
     if (this.#log === undefined) {
-      this.#errors.write(nightProblemInWords(problem));
+      this.#errors.write(nightInWords(problem));
     } else {
-      this.#log.add(nightEvents[problem.work], nightEntry(problem));
+      addNight(this.#log, problem);
     }
   }
 
@@ -1091,12 +1117,12 @@ export class ProgramReporter implements Reporter {
     }
   }
 
-  nightProblem(problem: NightProblem): void {
+  nightProblem(problem: NightProblem | MonthsWaiting): void {
     if (this.#writesText) {
-      this.#errors.write(nightProblemInWords(problem));
+      this.#errors.write(nightInWords(problem));
     }
     if (this.#hasTarget) {
-      this.#log.add(nightEvents[problem.work], nightEntry(problem));
+      addNight(this.#log, problem);
     }
   }
 

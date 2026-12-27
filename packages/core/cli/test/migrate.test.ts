@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { migrateExpand, migratePlan } from "../src/commands/migrate.ts";
 import { folderWith, run } from "./support/program.ts";
 
 const subject = { id: "fld_subject", name: "subject", type: "string", max: 200, required: true, personal: true };
@@ -114,4 +115,28 @@ test("RFC 26 rule 49: (S) for the app of a stranger, nothing is connected to and
     assert.match(stdout, /^error schema\.\w+\n/u);
     assert.doesNotMatch(stdout, /root:|geheim/u);
   }
+});
+
+test("S-076.2 plan and expand say what the framework does with its own tables, and from where there is no way back", () => {
+  const change = {
+    owner: "core",
+    form: 2,
+    version: "2.0.0",
+    change: "add-column sys_job.reason",
+    cost: "instant",
+    part: "expand",
+  } as const;
+  const last = { ...change, change: "remove sys_job.old", cost: "removes", part: "contract" } as const;
+  const nothing = { file: null, changes: [], needed: { confirm: [], adopt: [] }, warnings: [] };
+  assert.deepEqual(migratePlan.inWords({ ...nothing, framework: [change, last] }, true), [
+    "Nothing changed, so there is no plan.",
+    "The framework changes its own tables in a database of an older version:",
+    "  form 2 (version 2.0.0): add-column sys_job.reason: instant",
+    "  form 2 (version 2.0.0): remove sys_job.old: removes data, with contract, and there is no way back",
+  ]);
+  assert.deepEqual(migrateExpand.inWords({ done: [], production: false, framework: [change] }, true), [
+    "The framework brought its own tables along:",
+    "  form 2 (version 2.0.0): add-column sys_job.reason: instant",
+    "The app has nothing new.",
+  ]);
 });
