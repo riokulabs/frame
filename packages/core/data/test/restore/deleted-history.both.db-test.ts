@@ -33,7 +33,7 @@ const isA = titled("a");
 // What a condition asks about the tasks of a ticket.
 type Tasks = { record: never };
 const tasks = ({ record }: Tasks) =>
-  related(record, "task.ticket") as never as Record<
+  related(record, "tasks") as never as Record<
     "some" | "none" | "every",
     (of: (one: { title: { eq(value: string): unknown } }) => unknown) => unknown
   >;

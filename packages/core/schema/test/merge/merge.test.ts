@@ -42,6 +42,7 @@ function withField(field: object, rest: object = {}) {
   const whole = { id: "fld_a", name: "a", ...field };
   const model = modelOf({
     "schema/note.json": collection("note", [whole, { id: "fld_z", name: "z", type: "text" }], rest),
+    "schema/person.json": collection("person", []),
     "schema/plan.json": plan,
   });
   return { model, field: model.collections[0]?.fields[0] };
@@ -89,8 +90,8 @@ test("each type of a field stands in the model with its settings, and nothing th
       { ...both, options: ["b", "a"] },
     ],
     [
-      { type: "relation", target: "note" },
-      { ...both, target: { owner: "app", id: "col_note" }, global: false, onDelete: "restrict" },
+      { type: "relation", target: "person" },
+      { ...both, target: { owner: "app", id: "col_person" }, global: false, onDelete: "restrict" },
     ],
     // S-021.4: a record that every workspace sees is never deleted, so the model holds no rule for it.
     [
@@ -121,8 +122,8 @@ test("S-021.1 a default that is written out gives the same model and hash as one
     ["max", {}, { max: 512 }],
     ["required", {}, { required: false }],
     ["unique", {}, { unique: false }],
-    ["onDelete", { type: "relation", target: "note" }, { onDelete: "restrict" }],
-    ["many", { type: "relation", target: "note" }, { many: false }],
+    ["onDelete", { type: "relation", target: "person" }, { onDelete: "restrict" }],
+    ["many", { type: "relation", target: "person" }, { many: false }],
     ["effects", state, inState("states", { effects: [] })],
     ["require", state, inState("transitions", { require: [] })],
   ];
@@ -179,8 +180,11 @@ test("a collection lists what points to it by the names of the collections, then
   // The files and the IDs have another order than the names.
   const model = modelOf({
     "schema/1.json": { ...collection("zoo", [to("fld_1", "first")]), id: "col_0" },
-    "schema/2.json": collection("hub", [to("fld_2", "parent")]),
-    "schema/3.json": { ...collection("ant", [to("fld_9", "b"), to("fld_3", "a")]), id: "col_z" },
+    "schema/2.json": collection("hub", [{ ...to("fld_2", "parent"), inverse: "children" }]),
+    "schema/3.json": {
+      ...collection("ant", [{ ...to("fld_9", "b"), inverse: "bees" }, to("fld_3", "a")]),
+      id: "col_z",
+    },
   });
   const ref = (id: string) => ({ owner: "app", id });
   assert.deepEqual(
@@ -190,9 +194,9 @@ test("a collection lists what points to it by the names of the collections, then
       [
         "hub",
         [
-          { collection: ref("col_z"), field: ref("fld_9") },
+          { collection: ref("col_z"), field: ref("fld_9"), inverse: "bees" },
           { collection: ref("col_z"), field: ref("fld_3") },
-          { collection: ref("col_hub"), field: ref("fld_2") },
+          { collection: ref("col_hub"), field: ref("fld_2"), inverse: "children" },
           { collection: ref("col_0"), field: ref("fld_1") },
         ],
       ],

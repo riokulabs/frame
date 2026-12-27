@@ -7,7 +7,6 @@ export { fieldTypes, option } from "./field-types.ts";
 export { FileCheck } from "./file-check.ts";
 export type { HiddenField } from "./hidden-fields.ts";
 export { type CheckOutcome, checkModel } from "./model.ts";
-export { isFieldOfFramework } from "./names.ts";
 
 /** A file with `extends` describes no collection of its own (RFC 49 rule 1). */
 export const checkSchemaFile = (file: FileCheck, content: Readonly<Record<string, unknown>>): void =>

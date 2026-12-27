@@ -7,7 +7,15 @@ import {
   plainAmount,
   RelatedCondition,
 } from "@unpublished/contracts";
-import { type AnyCollection, collectionIn, comparedIn, entriesOf, type Model, relationsOf } from "@unpublished/schema";
+import {
+  type AnyCollection,
+  collectionIn,
+  comparedIn,
+  entriesOf,
+  type Model,
+  relationsOf,
+  shortNameFor,
+} from "@unpublished/schema";
 import { MomentFromNow } from "./times.ts";
 
 type Type = ReturnType<typeof comparedIn>[number]["type"];
@@ -66,12 +74,17 @@ function conditionsAt(around: Around, key: string, value: unknown): object[] {
     const wanted = asked.given.length === 0 ? { and: [] } : whereIn(inside, values);
     return [{ relation: key, [asked.quantifier]: wanted }];
   }
+  // `contact.customer` can be the customer of a contact, and also the long name of the contacts of a customer.
+  const place = placeOf(around, key);
+  const short = asked === undefined && place.type !== undefined ? undefined : shortNameFor(relations, key);
+  if (short !== undefined) {
+    throw new TypeError(`${key}: ${short}`);
+  }
   if (asked !== undefined) {
     const own = relations.filter(({ isSingle }) => !isSingle).map(({ name }) => name);
     const there = own.length === 0 ? "No relation leads here from another collection" : `These do: ${own.join(", ")}`;
     throw new TypeError(`${key}: ${asked.quantifier} stands at a relation from the other side. ${there}.`);
   }
-  const place = placeOf(around, key);
   return conditionsOf(key, value, place);
 }
 

@@ -9,7 +9,14 @@ const files = {
     ...{ format: 1, id: "col_project", name: "project", plural: "projects", scope: "workspace" },
     fields: [
       { id: "fld_project_name", name: "name", type: "string", required: true, personal: false },
-      { id: "fld_project_part", name: "partOf", type: "relation", target: "project", personal: false },
+      {
+        id: "fld_project_part",
+        name: "partOf",
+        type: "relation",
+        target: "project",
+        inverse: "parts",
+        personal: false,
+      },
     ],
   },
   // Kim sees and changes only what is hers.

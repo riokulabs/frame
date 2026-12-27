@@ -36,7 +36,7 @@ import {
   operatorsOf,
   readItem,
 } from "./operators.ts";
-import { type Relation, relationsOf } from "./relations.ts";
+import { type Relation, relationsOf, shortNameFor } from "./relations.ts";
 
 export interface ConditionOptions {
   readonly kind: Kind;
@@ -163,7 +163,7 @@ class Reading {
       return "Expected: a relation of the related collection.";
     }
     const listed = this.#isFilter ? ownRelations(this.#model, collection) : all;
-    const other = "is written as the name of that collection, a dot and its field.";
+    const other = "has the plural of that collection as its name, or the one that the relation gives it.";
     if (listed.length > 0) {
       const more = this.#isFilter ? ` One that leads here from another collection ${other}` : "";
       return `Expected: one of these: ${listOf(namesOf(listed))}.${more}`;
@@ -177,7 +177,8 @@ class Reading {
     const all = relationsOf(this.#model, around.collection);
     const relation = this.#find(all, given);
     if (relation === undefined) {
-      return this.#refuse(placeIn(place, "relation"), this.#relationFault(all, around));
+      const short = this.#isStored ? undefined : shortNameFor(all, given);
+      return this.#refuse(placeIn(place, "relation"), short ?? this.#relationFault(all, around));
     }
     const { part, collection, isSingle, links } = relation;
     if (isSingle && quantifier !== "some") {

@@ -149,7 +149,7 @@ const related =
     }
     return new RelatedCondition<Values>(quantifier, given);
   };
-/** One of the related records has these values: `{ "line.repair": some({ price: gt(5) }) }`. Without any: there is one. */
+/** One of the related records has these values: `{ lines: some({ price: gt(5) }) }`. Without any: there is one. */
 export const some = related("some");
 /** None of the related records has these values. Without any: there is none. */
 export const none = related("none");

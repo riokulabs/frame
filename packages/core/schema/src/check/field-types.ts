@@ -113,6 +113,7 @@ export const fieldTypes: ReadonlyMap<unknown, FieldType> = new Map<unknown, Fiel
         required: flag,
         ...unique,
         many: flag,
+        inverse: { allowed: formOf("field"), isAllowed: (value) => hasForm("field", value) },
         onDelete: {
           allowed: onDelete.map((word) => `"${word}"`).join(", "),
           isAllowed: (value) => onDelete.includes(value as string),

@@ -37,7 +37,7 @@ test("RFC 22, the example: each rule, with its condition as RFC 21 writes it", (
     name: "teams",
     written: {
       from: "team",
-      where: { relation: "seat.team", some: { field: "member", op: "eq", value: { param: "member" } } },
+      where: { relation: "seats", some: { field: "member", op: "eq", value: { param: "member" } } },
     },
   });
   assert.deepEqual(readAll(agent), {
@@ -166,7 +166,7 @@ test("RFC 22 rule 11: related and field of something else throw nothing, and mak
     const isOpen = { field: "status", op: "eq", value: "open" };
     const read = readRule(() => field(any, "status").eq("open"));
     assert.deepEqual([read.condition, read.foreign], [undefined, [isOpen]]);
-    const about = readRule(() => related(any, "task.ticket").some((task) => task.status.eq("open")));
-    assert.deepEqual([about.condition, about.foreign], [undefined, [{ relation: "task.ticket", some: isOpen }]]);
+    const about = readRule(() => related(any, "tasks").some((task) => task.status.eq("open")));
+    assert.deepEqual([about.condition, about.foreign], [undefined, [{ relation: "tasks", some: isOpen }]]);
   }
 });

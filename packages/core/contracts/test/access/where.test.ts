@@ -69,11 +69,11 @@ test("RFC 22 rule 11: fields behind relations, of plugins, and records that poin
   for (const word of ["some", "every", "none"] as const) {
     assert.deepEqual(
       right(({ record, principal }) =>
-        related(record, "task.ticket")[word]((task) =>
-          related(task, "step.task")[word]((step) => step.doer.eq(principal.member)),
+        related(record, "tasks")[word]((task) =>
+          related(task, "steps")[word]((step) => step.doer.eq(principal.member)),
         ),
       ),
-      { relation: "task.ticket", [word]: { relation: "step.task", [word]: is("doer", "eq", { param: "member" }) } },
+      { relation: "tasks", [word]: { relation: "steps", [word]: is("doer", "eq", { param: "member" }) } },
     );
   }
   assert.deepEqual(
@@ -126,7 +126,7 @@ test("RFC 22 rule 11: each name is an ordinary field, also one that every object
 
 test("RFC 22 rule 12: the record itself is no field, so a word of it is an error and no condition", () => {
   assert.throws(() => readRule(({ record }) => record.isEmpty()), TypeError);
-  assert.throws(() => readRule(({ record }) => related(record, "task.ticket").none((task) => task.isSet())), TypeError);
+  assert.throws(() => readRule(({ record }) => related(record, "tasks").none((task) => task.isSet())), TypeError);
 });
 
 test("RFC 22 rule 12: a name that does not exist stays in the condition", () => {

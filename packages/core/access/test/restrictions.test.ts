@@ -21,7 +21,7 @@ const leadsOnly = restrict(
 const mine = defineAttribute("teams", {
   from: "team",
   where: (({ record, principal }: Given) =>
-    related(record, "seat.team").some((seat) => seat.member.eq(principal.member))) as never,
+    related(record, "seats").some((seat) => seat.member.eq(principal.member))) as never,
 });
 const system: Principal = { kind: "system", roles: ["agent"] };
 const service: Principal = { kind: "service", roles: ["agent"] };
@@ -208,7 +208,7 @@ test("S-025.4 a gap in the data opens nothing", () => {
       { id: "5", ticket: ids.ben },
     ],
   };
-  const allActive = ({ record }: Given) => related(record, "approver.ticket").every((one) => one.active.eq(true));
+  const allActive = ({ record }: Given) => related(record, "approvers").every((one) => one.active.eq(true));
   assert.deepEqual(read(withRule(allActive), approved), ["all active"]);
 });
 

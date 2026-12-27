@@ -1,4 +1,4 @@
-// The names of tables and columns (RFC 13 rules 58 to 61 and 87). Nothing else calculates them.
+// The names of tables and columns, which nothing else calculates, and those that no field can have.
 import type { Collection, Field } from "../model.ts";
 
 /** What stands behind the name of a field, for each of its columns. Every other type has one column with the bare name. */
@@ -33,3 +33,11 @@ export function columnNames({ name, type, many }: Named): readonly string[] {
   const column = name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
   return (endings[type] ?? [""]).map((ending) => column + ending);
 }
+
+const ofFields = [
+  ...["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"],
+  ...["workspace", "workspaceId", "editVersion", "expectedEditVersion", "restricted", "moreHidden"],
+];
+
+/** Every collection has these fields, or an answer uses the name. */
+export const isFieldOfFramework = (name: string): boolean => ofFields.includes(name);

@@ -207,7 +207,7 @@ test("RFC 13 rules 75 and 76: further collections are checked as those of the mo
     pluginWith("drafts", {
       "schema/note.json": named("drafts.note", [
         text,
-        { id: "fld_to", name: "to", type: "relation", target: "drafts.note" },
+        { id: "fld_to", name: "to", type: "relation", target: "drafts.note", inverse: "from" },
       ]),
     }),
   ]);

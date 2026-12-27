@@ -60,7 +60,7 @@ test("RFC 22 rule 14: the rule for a message holds every grant and every restric
     "c.ts teams": defineAttribute("teams", {
       from: "team",
       where: (({ record, principal }: Given) =>
-        related(record, "seat.team").some((seat) => seat.member.eq(principal.member))) as never,
+        related(record, "seats").some((seat) => seat.member.eq(principal.member))) as never,
     }),
   });
   const shown: Plain = { field: app("fld_gone"), op: "isEmpty", form: "text" };
@@ -145,7 +145,7 @@ test("RFC 22 rule 14: it asks for the record at the end of the path, and not for
     ["every", "of Ben"],
     ["none", "of Ana"],
   ] as const) {
-    const byTickets = where(({ record }) => related(record, "ticket.customer")[word]((one) => one.team.isReadable()));
+    const byTickets = where(({ record }) => related(record, "tickets")[word]((one) => one.team.isReadable()));
     const access = accessIn(role("one", red, allow("ticket.read", mine), allow("customer.read", byTickets)));
     assert.deepEqual(readable(access, [ana("one")], inTeams, "customer"), [expected]);
   }
