@@ -1,8 +1,9 @@
-// What the window of a developer hears of each request.
+// What the window of a developer hears: what has started, and each request.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ana, joined, known, started, stranger } from "../support/app-with-rest.ts";
+import { ana, joined, known, secret, started, stranger } from "../support/app-with-rest.ts";
 import { get } from "../support/started-app.ts";
+import { engine, server } from "../support/watched-server.ts";
 
 /** In place of the pipe to the window, each event is a line of the output. */
 const writing = known.replace(
@@ -66,4 +67,44 @@ test("(S) S-103.2: each request is one line with what was asked, by whom and how
   );
   assert.equal(told[4].request, request);
   assert.doesNotMatch(told.map((one) => JSON.stringify(one)).join(), new RegExp(typed, "u"));
+});
+
+test("(S) S-103.1: the window hears once what has started, with the right versions, and neither a secret nor whose database it is", async (t) => {
+  const { output, tell, ended, sendRaw, name, port } = await started(
+    t,
+    withWindow,
+    {},
+    {
+      "package.json": { type: "module", version: "0.3.0" },
+      "hooks/deal.ts": `import { defineHook } from "@unpublished/sdk";
+      export const guard = defineHook("app.guard", { on: "crm.deal.close", at: "before", run() {} });`,
+    },
+  );
+  tell("SIGTERM");
+  await ended;
+  const told = toldIn(output.stdout);
+  const { version } = told[1].values;
+  const question = {
+    postgres: "SELECT current_setting('server_version') AS said",
+    mariadb: "SELECT VERSION() AS said",
+  };
+  const [answer = {}] = await sendRaw(question[engine]);
+  assert.match(version, /^\d+\.\d+/u);
+  assert.ok(String(answer["said"]).startsWith(version), version);
+  assert.deepEqual(told.map(({ event, plugin, values }) => [event, plugin, values]).slice(0, 6), [
+    ["start.app", undefined, { app: "helpdesk", version: "0.3.0", framework: "0.0.0", mode: "development" }],
+    ["start.database", undefined, { engine, version, targetLeftOut: true }],
+    ["start.plugin", "rest", { version: "0.0.0" }],
+    ["start.plugin", "spy", { version: "none" }],
+    ["start.sign_up_off", undefined, { setting: "core.signUp" }],
+    ["start.hook_rests", undefined, { hook: "app.guard", on: "crm.deal.close" }],
+  ]);
+  assert.deepEqual(
+    told.slice(6).map(({ event }) => event),
+    ["window.link", "app.running", "stop.begun", "stop.done"],
+  );
+  const all = JSON.stringify(told).replaceAll(`localhost:${port}`, "");
+  for (const hidden of [name, server.password, ...secret, `:${server.port}`]) {
+    assert.ok(!all.includes(hidden), hidden);
+  }
 });

@@ -1,7 +1,7 @@
 // What may move the state of a record, and what a state forbids (RFC 24 rules 18 to 22).
 import type { RecordValues, Ref } from "@unpublished/contracts";
 import { type Collection, type Field, nameIn } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { changeOf, type Filled, refuseFaults } from "./content.ts";
 import type { Current } from "./current.ts";
 
@@ -40,7 +40,8 @@ export function givenBy(
   return [...given, { name: nameIn(collection, field), field, value: transition.to.id, isGiven: true }];
 }
 
-const onlyAdded = () => new DataError("data.append_only", "A record of this collection is only added, never changed.");
+const onlyAdded = () =>
+  new RaisedDataError("data.append_only", "A record of this collection is only added, never changed.");
 
 /** Tells the collection and nothing else, because a state can be hidden. */
 export function refuseFixed(collection: Collection, current: Pick<Current, "values">, move?: Move): void {
@@ -57,13 +58,13 @@ export function refuseLocked({ name }: Collection, { values }: Pick<Current, "va
   );
   if (states.some(({ state }) => state === undefined)) {
     const message = `This record of ${name} is in a state that only a newer release knows.`;
-    throw new DataError("migration.unknown_state", message);
+    throw new RaisedDataError("migration.unknown_state", message);
   }
   const isLocked = states.some(
     ({ field, value, state }) => state?.effects.includes("locked") && !(field === move?.field && leaves(move, value)),
   );
   if (isLocked) {
-    throw new DataError("data.locked", `This record of ${name} is locked by its state.`);
+    throw new RaisedDataError("data.locked", `This record of ${name} is locked by its state.`);
   }
 }
 
@@ -80,7 +81,7 @@ export function checkStart({ field, transition }: Move, { values }: Pick<Current
   const nameOf = (wanted: unknown) => field.states.find(({ id }) => id === wanted)?.name;
   const names = transition.from.flatMap(({ id }) => nameOf(id) ?? []).join(" or ");
   const present = isOpen ? ` It is in the state ${nameOf(now)}.` : "";
-  throw new DataError("state.not_allowed", `This is possible only in the state ${names}.${present}`);
+  throw new RaisedDataError("state.not_allowed", `This is possible only in the state ${names}.${present}`);
 }
 
 /** `after` is the record as it will be. */

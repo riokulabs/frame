@@ -79,6 +79,6 @@ test("RFC 55 rule 57: once the new app has said that it is ready, it says itself
   pipe.write(`${JSON.stringify({ link, isBesideAnother: true })}\n`);
   const [code] = await once(child, "close");
   assert.equal(code, 1, shown);
-  assert.match(shown, /app\.uncaught_error[\s\S]*own-port\/index\.js/u);
+  assert.match(told, /app\.uncaught_error.*own-port\/index\.js/u); // The window puts it into words.
   assert.doesNotMatch(told, /dev\.needs_place/u);
 });

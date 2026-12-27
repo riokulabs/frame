@@ -2,9 +2,10 @@
 import { resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { isLoadingCode, uncaughtError } from "@unpublished/kernel";
-import { type Output, writeLast, writeNow } from "../observe/observe.ts";
+import { makeWindowLog, type Output, writeLast, writeNow } from "../observe/observe.ts";
 import { AppLife, type Follows } from "./app-life.ts";
-import { type FixOf, reportInWords } from "./report.ts";
+import { releaseOf } from "./release.ts";
+import { type FixOf, type LifeProblem, problemEntry, reportInWords, type Warning } from "./report.ts";
 import { TerminalReporter } from "./reporter.ts";
 import { takeHandled, takeRejected } from "./request-context.ts";
 import type { WhoAsks } from "./serve.ts";
@@ -21,7 +22,7 @@ export {
   createApp,
 } from "./create-app.ts";
 export { type OpenApp, openApp } from "./opened-app.ts";
-export { runningInWords } from "./report.ts";
+export { mailInWords, restingInWords, runningInWords } from "./report.ts";
 export type { LogTarget } from "./reporter.ts";
 export { nextRuns } from "./schedules.ts";
 
@@ -56,6 +57,9 @@ async function listenInTurn(life: AppLife, { mayListen, mayWork }: Follows, hasF
 export const runApp = (appFolder: string, options: RunOptions = {}): Promise<never> =>
   runFor(resolve(appFolder), undefined, options);
 
+/** The last words name nothing that has to be compared with a list. */
+const noNames = { action: new Set<string>(), job: new Set<string>(), plugin: new Set<string>() };
+
 const codesOf = (problems: readonly { readonly code: string }[]) => problems.map(({ code }) => code);
 
 /** `whoAsks` is for the tests of this package, which nobody else can reach. Prepares and starts an app, and ends the process when the app has stopped. Call it once in a process. */
@@ -65,11 +69,33 @@ export async function runFor(
   { fixOf, events, follows }: RunOptions = {},
 ): Promise<never> {
   const life = new AppLife(appFolder, {
-    reporterFor: (prepared) => new TerminalReporter(prepared, { fixOf, events }),
+    reporterFor: (prepared) => new TerminalReporter(prepared, { fixOf, events }).openWindow(),
     listensFirst: follows === undefined,
     tellsState: true,
     ...{ whoAsks, follows },
   });
+
+  /** After this, the app says nothing more. */
+  async function sayLast(problems: readonly LifeProblem[], warnings: readonly Warning[] = []): Promise<void> {
+    if (events === undefined) {
+      await writeLast(reportInWords(problems, warnings, fixOf));
+      return;
+    }
+    const { release } = await releaseOf(appFolder, "development"); // Without one, it is "unknown".
+    const window = makeWindowLog({ release, names: noNames, output: events });
+    for (const [event, all] of [
+      ["run.problem", problems],
+      ["run.warning", warnings],
+    ] as const) {
+      for (const { values, about } of all.map((one) => problemEntry(one, fixOf))) {
+        window.tell(event, values, about);
+      }
+    }
+    if (life.wasSeen) {
+      window.tell("stop.done", {});
+    }
+    await window.end();
+  }
 
   function end(code: number): never {
     process.removeAllListeners("exit"); // Those of plugins could change the exit code, and ours tell of an end from outside.
@@ -110,7 +136,7 @@ export async function runFor(
   const started = await life.start();
   if (started.state === "failed") {
     if (follows?.failed(codesOf(started.problems), uncaught ?? []) !== true) {
-      await writeLast(reportInWords(started.problems, started.warnings, fixOf));
+      await sayLast(started.problems, started.warnings);
     }
     return end(1);
   }
@@ -127,7 +153,7 @@ export async function runFor(
     ...(started.state === "running" ? await life.finish() : []),
   ];
   if (turn?.listens !== false || follows?.failed(codesOf(problems), uncaught ?? []) !== true) {
-    await writeLast(reportInWords(problems));
+    await sayLast(problems);
   }
   return end(problems.length === 0 ? 0 : 1);
 }

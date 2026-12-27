@@ -2,11 +2,10 @@
 import { roomForTexts, type Session, stored } from "@unpublished/database";
 import { tooBusy } from "../error.ts";
 import { bytesInJson } from "../text-size.ts";
+import { agoFrom, type KeptFor } from "./kept-for.ts";
 import type { StoredEntry, StoredValues, Visible } from "./shown-entry.ts";
 
-const day = 24 * 60 * 60 * 1000;
-/** What is shown ends on the day, also while the database still has it. No setting says another number yet. */
-const [entriesMs, valuesMs] = [400 * day, 90 * day];
+const dayMs = 24 * 60 * 60 * 1000;
 /** One call looks at no more, however many of them are hidden. */
 const mostLooked = 1000;
 
@@ -15,12 +14,14 @@ export interface Asked {
   readonly collection: string;
   readonly id: string;
   readonly now: string;
+  /** What is shown ends on the day, also while the database still has it. */
+  readonly keptFor: KeptFor;
   /** A version. */
   readonly before?: number | undefined;
   readonly limit: number;
 }
 
-const ago = ({ now }: Asked, ms: number) => stored("datetime", new Date(Date.parse(now) - ms).toISOString());
+const ago = ({ now }: Asked, ms: number) => stored("datetime", agoFrom(now, ms));
 
 /** The page, and where the next one begins. `see` gives nothing for an entry that the reader does not get. */
 export async function lookThrough(
@@ -65,9 +66,9 @@ async function entriesOf({ build, rows, workspaceId }: Session, asked: Asked, mo
     .where("e.workspace_id", "=", workspaceId)
     .where("e.record", "=", asked.id)
     .where("e.collection", "=", asked.collection)
-    .where("e.at", ">=", ago(asked, entriesMs))
+    .where("e.at", ">=", ago(asked, asked.keptFor.entriesMs))
     // Otherwise the server looks into each of the months ahead too. The day is for a server whose clock is not ours.
-    .where("e.at", "<", ago(asked, -day))
+    .where("e.at", "<", ago(asked, -dayMs))
     .$if(asked.before !== undefined, (all) => all.where("e.version", "<", asked.before))
     .orderBy("e.version", "desc")
     .limit(most);
@@ -206,8 +207,8 @@ const storedFor = ({ build, workspaceId }: Session, asked: Asked, times: Readonl
     .where("workspace_id", "=", workspaceId)
     .where("record", "=", asked.id)
     .where("version", "in", [...times.keys()])
-    .where("at", ">=", ago(asked, valuesMs))
-    .where("at", "<", ago(asked, -day));
+    .where("at", ">=", ago(asked, asked.keptFor.valuesMs))
+    .where("at", "<", ago(asked, -dayMs));
 
 /** They stand there without their collection. Those of one entry have its time. */
 const ownOf = <Row extends { readonly version: unknown; readonly at: unknown }>(

@@ -77,6 +77,7 @@ Each page says what holds now. When a rule changed, and why, is in the pull requ
 | [RFC 68](./0068-live-updates.md): Live updates                                           | How does a page hear that a record changed, and who hears nothing?                      |
 | [RFC 71](./0071-forms-in-code.md): Reading records in code, and asking for a right       | How does code say what it wants to read, and whether the caller may see it?             |
 | [RFC 72](./0072-times-numbers-and-traces.md): Where the time went                        | Which request was slow and why, and how do numbers and traces get to a tool?            |
+| [RFC 73](./0073-several-processes.md): Several processes on one computer                 | How does one start use several processors, and what if one hangs?                       |
 
 ## The example app
 

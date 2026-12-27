@@ -2,7 +2,7 @@
 import type { Kinds, Ref } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
 import { type AnyCollection, type Field, nameIn } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import { columnsOf } from "./columns.ts";
 import { refOf } from "./names.ts";
 import { sumRows, type Unlimited } from "./statement.ts";
@@ -23,7 +23,7 @@ export function summedIn(collection: AnyCollection, name: string): Summed {
   const digits = field && digitsOf(field);
   if (field === undefined || digits === undefined) {
     const message = `${name}: only an integer, a bigint, a decimal and an amount of money can be added up.`;
-    throw new DataError("input.invalid", message, [name]);
+    throw new RaisedDataError("input.invalid", message, [name]);
   }
   return { name, part: refOf(field), digits };
 }

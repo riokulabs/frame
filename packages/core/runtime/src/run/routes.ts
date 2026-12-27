@@ -56,7 +56,7 @@ import {
 } from "@unpublished/routes";
 import { type LiveUpdates, type MayHear, streamHeaders } from "../live/live.ts";
 import type { ShownError } from "../observe/observe.ts";
-import { pastFor, tablesFor } from "../open/open.ts";
+import { pastOf, tablesFor } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import type { Companies } from "./companies.ts";
 import { countedAs } from "./counted-caller.ts";
@@ -204,7 +204,7 @@ export function recordsOn(app: PreparedApp, { database, clock, markKeys }: Serve
     tables: tablesFor(app, database.engine),
     access: app,
     catalog: actions.catalog,
-    past: pastFor(app, database.engine),
+    ...pastOf(app, database.engine),
     markKeys,
     now: () => clock.now(),
   };

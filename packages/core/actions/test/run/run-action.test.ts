@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeRunner } from "@unpublished/actions";
 import { defineAction, id, period, state, string } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { ana, appOf, codeOf, model, tom } from "../support/runner.ts";
 
 const version7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -135,7 +135,7 @@ test("with runsAs the code has the role alone, and the right stays with who asks
     refuse: (bearers) =>
       bearers.some(({ kind }) => kind === "member")
         ? undefined
-        : new DataError("access.denied", "secret-text", ["billing"]),
+        : new RaisedDataError("access.denied", "secret-text", ["billing"]),
   });
   // What only Ana may do fails, and she hears nothing but the code and the name of the action (rule 29).
   assert.deepEqual(await onlyAna.run("note.robot", { title: "x" }), {

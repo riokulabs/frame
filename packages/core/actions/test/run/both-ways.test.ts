@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ActionRequest, CallerLeft } from "@unpublished/actions";
 import { type ActionContext, defineAction, id, string, target } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { type AppOptions, ana, appOf, codeOf, tom } from "../support/runner.ts";
 
 const [open, hidden, nobodys, odd, trashed] = [1, 2, 3, 4, 5].map(
@@ -39,7 +39,7 @@ const options: AppOptions = {
   rights: ["note.update", "note.restore", "note.risky"],
   shows: (_, { id: note }) => note !== hidden,
   // The conditions of the right to the action do not hold for this target.
-  refuseOn: (note) => (note === odd ? new DataError("access.denied", "You may not do this.") : undefined),
+  refuseOn: (note) => (note === odd ? new RaisedDataError("access.denied", "You may not do this.") : undefined),
 };
 const names = [...definitions.map(({ name }) => name), "note.create", "note.update", "note.restore"];
 const nothing = names.map(

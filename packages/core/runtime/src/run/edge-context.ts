@@ -14,7 +14,7 @@ import {
   type OpenOptions,
   type PartOptions,
   partsOn,
-  pastFor,
+  pastOf,
   tablesFor,
 } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
@@ -79,13 +79,21 @@ export function edgesOf(
   const now = () => clock.now();
   const { principalsOf } = roleStore;
   const tables = tablesFor(app, app.database.engine);
-  const past = pastFor(app, app.database.engine);
+  const past = pastOf(app, app.database.engine);
   const parts = partsOn(database, app, tables, {
-    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now, past },
+    ...{ principalsOf, report, markKeys, tokens, inOwnContext, services, now, ...past },
     newIds: newIds ?? (() => () => newIdAt(now())),
     ...ofJobs,
   });
-  const ofRecords = { model: app.model, tables, access: app, catalog: app.actions.catalog, now, markKeys, past };
+  const ofRecords = {
+    model: app.model,
+    tables,
+    access: app,
+    catalog: app.actions.catalog,
+    now,
+    markKeys,
+    ...past,
+  };
   const reading = perRequest((signal) => {
     const request = databaseForRequest(database, signal);
     return { ...request, store: makeRecordStore(request.database, ofRecords) };

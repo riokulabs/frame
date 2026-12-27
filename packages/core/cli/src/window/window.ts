@@ -19,8 +19,8 @@ export const spawnApp = (path: string, folder: string) =>
     stdio: ["ignore", "pipe", "pipe", "pipe"],
   });
 
-/** Runs the app until it ends, and then ends this process with its exit code. `app` is its name. */
-export async function runInWindow(folder: string, app: string): Promise<never> {
+/** Runs the app until it ends, and then ends this process with its exit code. `app` is its name, and `target` that of its database. */
+export async function runInWindow(folder: string, app: string, target?: string): Promise<never> {
   inspector.close(); // Otherwise the app could not listen at the same port, and the debugger would find this process.
   const child = spawnApp(module, folder);
   let isStopping = false;
@@ -30,7 +30,7 @@ export async function runInWindow(folder: string, app: string): Promise<never> {
   };
   process.on("SIGINT", pass).on("SIGTERM", pass);
   const terminal = new Terminal();
-  const shower = new Shower(child.stdio, (event) => inWordsOf(event, app), terminal);
+  const shower = new Shower(child.stdio, (event) => inWordsOf(event, app, target), terminal);
   const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
     (resolve, reject) => {
       child.on("error", reject).on("exit", (code, signal) => resolve({ code, signal }));
