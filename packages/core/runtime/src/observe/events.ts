@@ -53,9 +53,9 @@ export const events = {
   "server.listening": { level: "info", values: { port: "integer" } },
   /**
    * In production, something is open that is closed by default. At each start, also if the operator wants it. `role` is what
-   * whoever signs in gets.
+   * whoever signs in gets, and `count` how many addresses `allowOrigins` has.
    */
-  "security.allowed": { level: "info", values: { setting: ["signUp"] } },
+  "security.allowed": { level: "info", values: { setting: ["signUp", "allowOrigins"], count: "integer" } },
   /**
    * A request came through a proxy that `core.proxies` does not have, so the app takes everybody behind it for one
    * sender. Once for each start, and it does not say from which address (RFC 47 rule 9).
