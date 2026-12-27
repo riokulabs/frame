@@ -188,7 +188,9 @@ class Follower {
       isBesideAnother: this.#running !== undefined,
       onWait: () => this.#tellWhoAnswers(),
       say: (event): Said | undefined => {
-        if (!isNew(event)) {
+        // At each saved file, the old app makes place. That is no news.
+        const makesPlace = event.event.startsWith("stop.") && !this.#over.signal.aborted;
+        if (makesPlace || !isNew(event)) {
           return undefined;
         }
         if (event.event !== "app.running" || change === undefined || !this.#hasRun) {

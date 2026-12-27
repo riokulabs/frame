@@ -34,6 +34,8 @@ import { databasesOf } from "./databases.ts";
 import type { AppKeys } from "./page-key.ts";
 
 export interface OpenProblem {
+  /** What the server or its certificate gave as the reason, such as `28P01` for a wrong password. */
+  readonly serverCode?: string;
   readonly code: (DatabaseError | ListElsewhereError | UnknownPlacementError)["code"];
   readonly message: string;
   readonly where: readonly string[];
@@ -278,6 +280,7 @@ function problemOf(error: unknown, hasControl: boolean): OpenProblem {
   return {
     code,
     message: `The database cannot be used now, so no plugin was started.${cause === undefined ? "" : ` The reason has the code ${cause.code}.`}`,
+    ...(cause?.code !== undefined && { serverCode: String(cause.code) }),
     where,
     fix: `check that it runs, and that ${settings.map((name) => `"${name}"`).join(", ")} and "databaseTls" are right.`,
   };
