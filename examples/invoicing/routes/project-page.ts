@@ -15,9 +15,10 @@ export const page = route("GET /projects/:project/page", {
         <script type="module" src="/pages/project.js"></script>
       </body>`;
     // Only the scripts of this app may run, and they may ask only this app.
-    return reply(text, {
-      headers: { "content-security-policy": "default-src 'none'; script-src 'self'; connect-src 'self'" },
-    });
+    const rules = ["default-src 'none'", "script-src 'self'", "connect-src 'self'"];
+    // The rest is in no `default-src`. The last one keeps another site from showing this page inside its own.
+    rules.push("base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'");
+    return reply(text, { headers: { "content-security-policy": rules.join("; ") } });
   },
 });
 

@@ -60,6 +60,34 @@ test("after an answer that is not 200 it tries again, and asks to sign in once n
   assert.deepEqual([await said(true), await said(false)], ["later", "sign in"]);
 });
 
+test("an answer that fails takes nothing out of the list, and the page is right again afterwards", async () => {
+  const stream = Object.assign(new EventTarget(), { readyState: 1, close: () => {} });
+  const invoice = { id: "i1", due: "2027-01-01", status: "draft" };
+  const answers = [
+    Response.json({ records: [invoice] }),
+    Response.json({}, { status: 503 }),
+    Response.json({ records: [{ ...invoice, status: "open" }] }),
+    Response.json({}, { status: 401 }),
+  ];
+  const shown: string[] = [];
+  const { promise: isOver, resolve } = Promise.withResolvers<void>();
+  followInvoices("p1", {
+    listen: () => stream,
+    read: async () => answers.shift() ?? assert.fail("It asks too often."),
+    show: (list: { status: string }[]) => shown.push(list.map(({ status }) => status).join()),
+    signedOut: resolve,
+    wait: (again: () => void) => {
+      shown.push("waits");
+      again();
+      stream.dispatchEvent(new Event("ready"));
+    },
+  });
+  stream.dispatchEvent(new Event("ready"));
+  stream.dispatchEvent(new MessageEvent("change", { data: '{"id":"i1"}' }));
+  await isOver;
+  assert.deepEqual(shown, ["draft", "waits", "open"]);
+});
+
 test("nobody else hears anything: no worker, nobody without a sign-in, and no other company", async () => {
   const [company, elsewhere] = [await app.workspace(), await harborIn(await app.workspace())];
   const { project } = await harborIn(company);
