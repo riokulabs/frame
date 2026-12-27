@@ -13,6 +13,8 @@ const wordsOfQuestions: ReadonlySet<string> = new Set([
   ...["and", "or", "not", "some", "every", "none", "relation", "field", "op", "value"],
   ...["add", "remove", "amount", "currency", "days", "weeks", "months", "years", "zone"],
 ]);
+/** Behind these, and nowhere else, a number is a position. */
+const lists: ReadonlySet<string> = new Set(["and", "or", "value", "sort", "select"]);
 
 /** Only its own property, and without running a getter: code of a plugin can put anything there. */
 function codeOf(error: Error): string | undefined {
@@ -27,8 +29,11 @@ function codeOf(error: Error): string | undefined {
 function fieldsOf(error: Error, names: ReadonlySet<string>): Pick<ShownError, "fields" | "leftOut"> {
   const fields: unknown = isWrongQuestion(error) && Object.getOwnPropertyDescriptor(error, "fields")?.value;
   const all: readonly unknown[] = Array.isArray(fields) ? fields : [];
-  const isKnown = (part: string) => wordsOfQuestions.has(part) || names.has(part) || /^\d{1,5}$/.test(part);
-  const shown = all.filter((one) => typeof one === "string" && one.replaceAll("]", "").split(/[.[]/).every(isKnown));
+  const isKnown = (part: string) => {
+    const [, list = ""] = /^([a-z]+)\[\d{1,5}\]$/.exec(part) ?? [];
+    return wordsOfQuestions.has(part) || names.has(part) || lists.has(list);
+  };
+  const shown = all.filter((one) => typeof one === "string" && one.split(".").every(isKnown));
   const leftOut = all.length - shown.length;
   return { ...(shown.length > 0 && { fields: shown as readonly string[] }), ...(leftOut > 0 && { leftOut }) };
 }
