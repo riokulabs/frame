@@ -4,7 +4,7 @@ import type { Part } from "@unpublished/conditions";
 import type { FoundRecord, Page, Ref } from "@unpublished/contracts";
 import type { Session, Table } from "@unpublished/database";
 import { collectionIn, type Model, placeIn } from "@unpublished/schema";
-import { AnswerSize, type TimesInAnswer, tooManyIn } from "./answer-size.ts";
+import { AnswerSize, type TimesInAnswer } from "./answer-size.ts";
 import { placeOf } from "./expected.ts";
 import type { LastRecord } from "./mark.ts";
 import { pageOf } from "./page.ts";
@@ -43,9 +43,6 @@ export async function listOf(session: Session, place: Place, asked: Asked, ids?:
     ...(ids === undefined ? {} : { ids }),
     ...(mark === undefined ? {} : { after: mark }),
   });
-  if (limit === undefined && rows.length > size.left) {
-    throw tooManyIn(at);
-  }
   const page = pageOf(wanted, rows, limit ?? rows.length);
   const times = size.add(page.records, () => 1, at);
   const records = await withIncluded(session, place, include, page.records, { size, at: "", times });
@@ -135,9 +132,6 @@ async function withSeveral(
   const { limit } = question;
   const link = { field, ids: records.map(({ id }) => id), limit, most: size.left };
   const { wanted, rows } = await readSeveral(session, listedOf(place, question), link);
-  if (limit === undefined && rows.length > size.left) {
-    throw tooManyIn(at);
-  }
   const pages = [...Map.groupBy(rows, ({ parent }) => parent)].map(
     ([parent, own]) => [String(parent), pageOf(wanted, own, limit ?? own.length)] as const,
   );

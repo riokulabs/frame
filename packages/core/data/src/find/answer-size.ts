@@ -12,7 +12,7 @@ export type TimesInAnswer = ReadonlyMap<string, number>;
 export class AnswerSize {
   #left = most.records;
 
-  /** More records than this do not fit in any case. */
+  /** More records than this do not fit in any case. Whoever reads a complete list reads one more, so that `add` refuses it. */
   get left(): number {
     return this.#left;
   }
@@ -33,7 +33,7 @@ export class AnswerSize {
 }
 
 /** The list is not cut: whoever adds up its records would get a wrong total, and not hear of it. */
-export const tooManyIn = (place: string): DataError =>
+const tooManyIn = (place: string): DataError =>
   new DataError(
     "data.query_too_large",
     `${place}: Expected: at most ${most.records} records in one answer, with all that come along. This list has more. ` +
