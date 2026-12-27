@@ -70,5 +70,5 @@ once(`${engine}: (S) an old version of a hidden record gets the answer of one th
     ),
   );
   const refusals = answers.map((answer) => answer.status === "rejected" && [answer.reason.code, answer.reason.message]);
-  assert.deepEqual(refusals, Array(2).fill(["data.not_found", "There is no such record."]));
+  assert.deepEqual(refusals, Array(2).fill(["data.not_found", "There is no such record, or you may not see it."]));
 });

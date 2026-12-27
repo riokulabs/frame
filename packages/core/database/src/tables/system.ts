@@ -102,6 +102,12 @@ export function savingTables(engine: Engine): Table[] {
   ];
 }
 
+/**
+ * What the names in `sys_member_role` mean. It stands in each row of `sys_access`, so a release sees whether it knows them. In
+ * form 1, `core.owner` is the role that every app has. Before that it was called `owner`, and there was no such number.
+ */
+export const accessForm = 1;
+
 /** `members` is the table of the members. */
 export function accessTables(engine: Engine, members: string): Table[] {
   const at = moment(engine);
@@ -124,7 +130,7 @@ export function accessTables(engine: Engine, members: string): Table[] {
   });
   return [
     pointing(roles, "member_id", members),
-    table("sys_access", [], [], { version }),
+    table("sys_access", [], [], { version, form: { form: "integer", type: "smallint" } }),
     pointing(tokens, "member_id", members),
     pointing(secrets, "token_id", tokens.name),
   ];

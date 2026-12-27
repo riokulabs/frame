@@ -180,7 +180,7 @@ for (const engine of engines) {
     const accounts = accountsOf(people);
     const ana = await accounts.addUser("ana@example.com");
     assert.equal((await accounts.userByAddress("ana@example.com"))?.id, ana);
-    const member = { id: idOf(4), user: ana, roles: ["owner"], now: "2026-12-01T10:00:00.000Z" };
+    const member = { id: idOf(4), user: ana, roles: ["core.owner"], now: "2026-12-01T10:00:00.000Z" };
     assert.deepEqual(await records.transaction(acme, (session) => writeMember(session, member)), {
       ...{ id: member.id, isNew: true },
     });

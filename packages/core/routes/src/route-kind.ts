@@ -5,6 +5,9 @@ import {
   defineKind,
   type EntryProblem,
   type FoundSecret,
+  fixForCodeAsOwner,
+  fixForOwner,
+  ownerRole,
   type RegistryEntry,
   type RouteDefinition,
   safeText,
@@ -181,9 +184,10 @@ export function unknownRoles({ what, name, file, roles = [] }: NamesRoles, known
         message: `The ${what} ${safeText(name)} is for the role ${safeValue(role)}, and the app has no such role.`,
         where: [safeText(file)],
         fix:
-          close === undefined
+          fixForOwner(role) ??
+          (close === undefined
             ? "name a role that the app defines with defineRole."
-            : `write ${safeValue(close)} if you mean that.`,
+            : `write ${safeValue(close)} if you mean that.`),
       };
     });
 }
@@ -192,7 +196,7 @@ export function unknownRoles({ what, name, file, roles = [] }: NamesRoles, known
 const unknownRunsAs = ({ name, file, runsAs, action, plugin }: KnownRoute, known: readonly string[]): EntryProblem[] =>
   runsAs === undefined ||
   action !== undefined ||
-  (plugin === undefined ? runsAs !== "owner" && known.includes(runsAs) : runsAs === `${plugin}.system`)
+  (plugin === undefined ? runsAs !== ownerRole && known.includes(runsAs) : runsAs === `${plugin}.system`)
     ? []
     : [
         {
@@ -201,7 +205,7 @@ const unknownRunsAs = ({ name, file, runsAs, action, plugin }: KnownRoute, known
           where: [safeText(file)],
           fix:
             plugin === undefined
-              ? "name a role that the app defines with defineRole."
+              ? (fixForCodeAsOwner(runsAs) ?? "name a role that the app defines with defineRole.")
               : `write runsAs: ${safeValue(`${plugin}.system`)}. It has the grants in the manifest of the plugin.`,
         },
       ];

@@ -154,7 +154,7 @@ test(`${engine}: (S) without the right to the past of the member, the right to r
   const { look } = await withPast(t);
   const denied = { code: "access.denied" };
   await assert.rejects(look([as(anaId, "sees-roles-now")]), denied);
-  const missing = { code: "data.not_found", message: "There is no such record." };
+  const missing = { code: "data.not_found", message: "There is no such record, or you may not see it." };
   for (const [who, id] of [
     [[as(tom, "lists")], anaId],
     [[as(tom, "sees-roles-now")], anaId],

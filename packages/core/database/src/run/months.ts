@@ -2,7 +2,7 @@
 // a table, so a procedure that runs with the rights of the account for migrations makes the months, and nothing else.
 import type { Engine } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
-import { splitComment, splitTables, type Table } from "../tables/tables.ts";
+import { accessForm, splitComment, splitTables, type Table } from "../tables/tables.ts";
 import type { Query } from "./journal.ts";
 import { heads, type Procedure } from "./procedures.ts";
 
@@ -104,6 +104,7 @@ const grown: Readonly<Record<string, string>> = {
   sys_directory: "placement",
   sys_token_key: "made_at",
   sys_record: "ended_at",
+  sys_access: "form",
 };
 const schemas: Readonly<Record<Engine, string>> = { postgres: "current_schema()", mariadb: "DATABASE()" };
 // Each table by its fixed name. MariaDB took many times as long when one question compared the names of tables and columns with each
@@ -117,24 +118,45 @@ const columnsOf = (engine: Engine): string =>
     .join(" UNION ALL ");
 
 /** The first of these tables that is there without its column. */
-async function withoutColumn(query: Query, engine: Engine): Promise<string | undefined> {
+async function withoutColumn(
+  query: Query,
+  engine: Engine,
+): Promise<{ readonly table?: string | undefined; readonly hasRoles: boolean }> {
   const { rows } = await query(columnsOf(engine), []);
-  return Object.entries(grown).find(([table, column]) => {
+  const table = Object.entries(grown).find(([table, column]) => {
     const columns = rows.filter(({ name }) => name === table).map(({ col }) => col);
     return columns.length > 0 && !columns.includes(column);
   })?.[0];
+  return { table, hasRoles: rows.some(({ name }) => name === "sys_access") };
+}
+
+/** Roles that this release does not know under these names. Nobody may get a role of the app through an old meaning of a name. */
+async function otherAccess(query: Query, isThere: boolean): Promise<MigrationProblem | undefined> {
+  if (!isThere) {
+    return undefined;
+  }
+  const { rows } = await query(`SELECT form FROM sys_access WHERE form <> ${accessForm} LIMIT 1`, []);
+  return rows.length === 0
+    ? undefined
+    : {
+        code: "migration.release_too_old",
+        message: "The roles of the members in this database were written by another release, and mean something else.",
+        where: [{ place: "table sys_access" }],
+        fix: "Start a newer release, or go back to a backup.",
+      };
 }
 
 /**
  * What is wrong with a database from before the first release: its history was made in one piece, or a table of the
- * framework has not all columns. No migration changes these tables yet, and each change would fail in it.
+ * framework has not all columns. No migration changes these tables yet, and each change would fail in it. Or its roles were
+ * written by a release that calls them something else.
  */
 export async function madeBefore(query: Query, engine: Engine): Promise<MigrationProblem | undefined> {
   const [history] = (await query(isSplit[engine], [])).rows;
   const other = await withoutColumn(query, engine);
-  const table = history === undefined || history.split ? other : "sys_commit";
+  const table = history === undefined || history.split ? other.table : "sys_commit";
   return table === undefined
-    ? undefined
+    ? otherAccess(query, other.hasRoles)
     : {
         code: "migration.unknown_version",
         message: `This database was made before the first release, and its table ${table} has another form now.`,

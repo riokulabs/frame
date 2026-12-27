@@ -90,7 +90,8 @@ const refusedWith =
     assert.doesNotMatch(inspect(error, { depth: 9 }), /north|south|Lee|019b0000/);
     return true;
   };
-const notFound = (...fields: string[]) => refusedWith("data.not_found", "There is no such record.", fields);
+const notFound = (...fields: string[]) =>
+  refusedWith("data.not_found", "There is no such record, or you may not see it.", fields);
 const denied = refusedWith("access.denied", "You may not do this.");
 
 test(`${engine}: (S) a customer who is hidden, deleted, unknown or of another workspace gives one answer`, async (t) => {

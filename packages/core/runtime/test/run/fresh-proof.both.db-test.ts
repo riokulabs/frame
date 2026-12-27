@@ -36,10 +36,10 @@ const code = {
 
 test("(S) RFC 66 rule 3: the proof gives a role, and no code, job, history or repeat key has it", async (t) => {
   const { send, workspace, database, hasSent, output, said } = await started(t, hasProof, {}, code);
-  await joined(database, workspace, ana, "owner");
+  await joined(database, workspace, ana, "core.owner");
   const tomId = await joined(database, workspace, tom, "agent");
   const headers = { "Idempotency-Key": '"once"' };
-  const give = { as: ana, body: { member: tomId, role: "owner" }, headers };
+  const give = { as: ana, body: { member: tomId, role: "core.owner" }, headers };
   assert.equal((await send("POST", "/api/v1/core/role/give", give)).status, 200);
 
   assert.equal((await send("POST", "/api/v1/tickets/look", { as: tom, body: {}, headers })).status, 204);
@@ -59,8 +59,8 @@ test("(S) RFC 66 rule 3: the proof gives a role, and no code, job, history or re
 
 test("(S) RFC 66 rule 3: a program that says who asks, and nothing of a proof, has none", async (t) => {
   const { send, workspace, database } = await started(t);
-  await joined(database, workspace, ana, "owner");
-  const body = { member: await joined(database, workspace, tom, "agent"), role: "owner" };
+  await joined(database, workspace, ana, "core.owner");
+  const body = { member: await joined(database, workspace, tom, "agent"), role: "core.owner" };
   const answer = await send("POST", "/api/v1/core/role/give", { as: ana, body });
   assert.deepEqual(codeOf(answer), [401, "auth.step_up_required"]);
 });

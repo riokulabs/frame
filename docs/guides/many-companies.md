@@ -25,10 +25,10 @@ Stay with the control database with which you began. If you finish with another 
 
 ```sh
 npx fw-dev workspace create acme
-npx fw-dev member add --workspace=acme --address=olga@example.com --roles=owner
+npx fw-dev member add --workspace=acme --address=olga@example.com --roles=core.owner
 ```
 
-A name has small letters, digits and hyphens, begins with a letter, and has 63 characters at most. If the first command is stopped, run it again with the same name: it goes on where it was. The second one lets in Olga, who has signed up in the app before. Both commands work in production too. But nobody can sign up there yet in this release, so for now the second one is of use only in development. An owner decides what the others may do, and opens no record. If Olga also works with the app, name a role for that behind `owner`, with a comma.
+A name has small letters, digits and hyphens, begins with a letter, and has 63 characters at most. If the first command is stopped, run it again with the same name: it goes on where it was. The second one lets in Olga, who has signed up in the app before. Both commands work in production too. But nobody can sign up there yet in this release, so for now the second one is of use only in development. An owner decides what the others may do, and opens no record. If Olga also works with the app, name a role for that behind `core.owner`, with a comma.
 
 ## Call it for one company
 
