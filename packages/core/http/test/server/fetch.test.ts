@@ -50,6 +50,7 @@ const edge = ping((_, request) => {
 const findRoute: FindRoute<string> = (_, [first]) =>
   first === "hello"
     ? {
+        name: "GET /hello",
         isOpen: true,
         begin: () => ({
           memberOf: async () => undefined,

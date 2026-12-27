@@ -58,7 +58,7 @@ This app runs in development. It answers only this computer, and only through th
 my-app is running at http://localhost:3000, after 1.1 seconds
 ```
 
-**Open the link once.** It lets your browser in. Leave the app running: `dev` starts it again whenever you save a file. Use a second terminal, in the folder `my-app`, for everything else.
+**Open the link once.** It lets your browser in. Leave the app running: it shows a line for each request, and `dev` starts it again whenever you save a file. Use a second terminal, in the folder `my-app`, for everything else.
 
 ## Your first route
 

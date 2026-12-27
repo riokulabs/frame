@@ -96,7 +96,7 @@ curl --silent --cookie .env.ana "$APP/.auth/sign-up" --json '{ "address": "ana@e
 { "data": { "sent": true } }
 ```
 
-No mail is sent in development. The code stands where the app runs:
+No mail is sent in development. The code stands where the app runs, below the lines for your requests:
 
 ```text
 Mail to ana@example.com: Sign up for tent-rental

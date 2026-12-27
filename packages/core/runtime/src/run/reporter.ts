@@ -2,7 +2,7 @@
 // the app inside itself.
 import { type LoadedApp, safeText } from "@unpublished/contracts";
 import type { ConnectionsFound, NightProblem } from "@unpublished/database";
-import type { HttpServer } from "@unpublished/http";
+import type { EndedRequest, HttpServer } from "@unpublished/http";
 import { inWords, warningInWords } from "@unpublished/kernel";
 import {
   type ErrorText,
@@ -61,6 +61,16 @@ export interface RequestsBrokenOff {
   readonly actions: Readonly<Record<string, number>>;
 }
 
+/** For the window: a request that is over. */
+export interface ToldRequest extends Omit<EndedRequest, "user" | "asker" | "isStranger"> {
+  readonly isStranger: boolean;
+  readonly request: string;
+  /** Such as `member:<ID>`, or `nobody`. */
+  readonly caller: string;
+  readonly code?: string;
+  readonly milliseconds: number;
+}
+
 /** What the framework itself knows of an error. */
 export interface KnownCause {
   /** Follows the name of whose code it is, such as "asked for records". */
@@ -109,6 +119,8 @@ export interface Reporter extends JobReporter {
   failure(code: FailedCode, error: ShownError, known?: KnownCause): void;
   /** A request was answered with this code, and nothing was thrown. In production alone. */
   refused(code: string, whose: FailedCode): void;
+  /** Each request, for the window of a developer. */
+  endedRequest(ended: ToldRequest): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
   /** Code that still runs 30 seconds after the end of its answer. */
@@ -576,6 +588,17 @@ export class TerminalReporter implements Reporter {
     }
   }
 
+  endedRequest({ request, caller, isStranger, code, kind, name, method, status, milliseconds }: ToldRequest): void {
+    const values = {
+      ...(isStranger && { stranger: true }),
+      ...(code !== undefined && { code: failedEvent(code).name }),
+      ...(name !== undefined && { name }),
+      ...(method !== undefined && { method }),
+      ...(status !== undefined && { status }),
+    };
+    this.#window?.tell("request.ended", { ...values, kind, milliseconds }, { request, caller });
+  }
+
   /** Only the window shows it. In production, nothing does. */
   endedTry({ name, request, run, result, milliseconds }: Parameters<JobReporter["endedTry"]>[0]): void {
     this.#window?.tell("job.ended", { result, milliseconds }, { job: name, request, run });
@@ -895,6 +918,9 @@ export class ProgramReporter implements Reporter {
       this.#log.add(failed.isLast ? "job.failed" : "job.failed_try", failedTryEntry(failed));
     }
   }
+
+  /** A program that opened the app has no window. */
+  endedRequest(): void {}
 
   /** A program that opened the app has no window. */
   endedTry(): void {}

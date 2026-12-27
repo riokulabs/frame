@@ -151,11 +151,19 @@ function waysOf({ accounts, signUp, cookie, known }: AnswerOptions): Readonly<Re
   };
 }
 
+/** The request, which hears the code if the answer says no. */
+export interface AnsweredRequest {
+  readonly exchange: Exchange;
+  readonly number: string;
+  failure: string | undefined;
+}
+
 export function makeAnswer(options: AnswerOptions) {
   const { cookie, known, senderOf, body: limits, report, whyRefused } = options;
   const ways = waysOf(options);
 
-  return async ({ address, request, headers }: SigningIn, exchange: Exchange, number: string): Promise<void> => {
+  return async ({ address, request, headers }: SigningIn, running: AnsweredRequest): Promise<void> => {
+    const { exchange, number } = running;
     const unexpected = (error: unknown) => report({ event: "system.unexpected", request: number, error });
     const way = addresses.find((name) => name === address);
     const { bytes, json } = bodyOf(exchange.incoming, limits, () => exchange.goOn());
@@ -194,6 +202,7 @@ export function makeAnswer(options: AnswerOptions) {
         }
       });
     }
+    running.failure = done.ok ? undefined : done.code;
     await exchange.send(done.ok ? success(done, headers) : refusal(withReason(done, whyRefused), headers, number));
   };
 }

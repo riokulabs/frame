@@ -18,6 +18,7 @@ export class RequestExchange implements Exchange {
   readonly #response = Promise.withResolvers<Response>();
   readonly #closed = Promise.withResolvers<void>();
   #hasBegun = false;
+  #status: number | undefined;
   #isAnswered = false;
   #isCut = false;
   /** Shows whoever reads the pieces of the answer that something is missing. */
@@ -61,6 +62,10 @@ export class RequestExchange implements Exchange {
 
   get hasBegun(): boolean {
     return this.#hasBegun;
+  }
+
+  get status(): number | undefined {
+    return this.#status;
   }
 
   get isAnswered(): boolean {
@@ -117,6 +122,7 @@ export class RequestExchange implements Exchange {
 
   #begin(response: Response): void {
     this.#hasBegun = true;
+    this.#status = response.status;
     this.#response.resolve(response);
   }
 
