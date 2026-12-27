@@ -88,8 +88,8 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 ### How we know that it works
 
 22. Until the first release, no form but 1 exists. The tests have two of their own that no package brings. Form 2 has a column for jobs, a filled column for members, a new form of an entry in the history, and a column that goes. Form 3 takes away the column for jobs again, so a database that goes from 1 to 3 in one run needs a step for something that no table of today has.
-23. From the first release on, one database of each released version is kept for each engine, made by that version itself. It has accounts, tokens, a history, a trash, waiting jobs and things given out. All of it is invented, also its keys, and used nowhere else.
-24. Each night and before each release, every kept database is upgraded, and an app finds all of it again.
+23. From the first release on, one database of each released version is kept for each engine, made by that version itself, together with the files of its app and what that app said of it (`node tests/old-databases/run.ts keep --version=1.0.0`). It has accounts, tokens, a history, a trash, waiting jobs and things given out. All of it is invented, also its keys, and used nowhere else.
+24. Each night and before each release, every kept database is upgraded, and one that was made just then, and an app finds all of it again: its records, history and trash, a job that waited, what is given out, the account with its password, a token, and the first answer to a request that comes again. All times in it are moved first, as if it had been made two hours before. Otherwise a token, the key of a request and the trash would have run out in an older one.
 
 ## Tables and types
 
@@ -141,7 +141,7 @@ export type FormStep =
 
 ```text
 packages/core/database/src/run/         forms.ts  run-forms.ts  contract-forms.ts
-tests/old-databases/                    <version>-<engine>.sql.gz
+tests/old-databases/kept/               <version>-<engine>.sql.gz  <version>-<engine>.json
 ```
 
 ## Errors

@@ -65,6 +65,15 @@ const questions = {
   },
 } as const;
 
+const timesIn = {
+  postgres: `SELECT json_build_object('table', c.relname, 'column', a.attname) FROM pg_attribute a
+    JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND a.attnum > 0 AND NOT a.attisdropped
+      AND a.attgenerated = '' AND a.atttypid = 'timestamptz'::regtype`,
+  mariadb: `SELECT JSON_OBJECT('table', table_name, 'column', column_name) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND data_type = 'datetime' AND is_generated = 'NEVER'`,
+} as const;
+
 export interface WhatIsLeft {
   readonly connections: number;
   readonly transactions: number;
@@ -175,12 +184,35 @@ export class TrialDatabase {
     }
   }
 
+  /** Runs SQL as the owner of the server. */
+  async change(statements: string): Promise<void> {
+    const { code, errors } = await this.#ask(statements);
+    if (code !== 0) {
+      throw new Error(`The database refused a change: ${errors.trim()}`);
+    }
+  }
+
+  /**
+   * Moves every time in every table. What runs out, such as a token, a key for a repeated request or the trash, then counts as long as it
+   * did when the database was `ms` younger.
+   */
+  async moveTimes(ms: number): Promise<void> {
+    const columns = await this.#rows<{ table: string; column: string }>(timesIn[this.engine]);
+    const tables = Map.groupBy(columns, ({ table }) => table);
+    const changes = [...tables].map(([table, all]) =>
+      this.engine === "postgres"
+        ? `UPDATE "${table}" SET ${all.map(({ column }) => `"${column}" = "${column}" + interval '${ms} milliseconds'`).join(", ")}`
+        : `UPDATE \`${table}\` SET ${all.map(({ column }) => `\`${column}\` = \`${column}\` + INTERVAL ${ms} * 1000 MICROSECOND`).join(", ")}`,
+    );
+    await this.change(changes.join(";\n"));
+  }
+
   /** All of it as SQL, for whoever looks for the reason of a failure. */
   async copy(): Promise<string> {
     const program =
       this.engine === "postgres"
         ? "pg_dump --username=postgres"
-        : 'mariadb-dump --user=root --password="$MARIADB_ROOT_PASSWORD"';
+        : 'mariadb-dump --routines --user=root --password="$MARIADB_ROOT_PASSWORD"';
     return (await podman(["exec", this.#container.name, "sh", "-c", `${program} ${name}`])).output;
   }
 }
