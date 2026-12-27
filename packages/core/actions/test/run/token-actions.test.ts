@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ActionRequest, TokenActions } from "@unpublished/actions";
 import { defineAction } from "@unpublished/contracts";
-import { DataError } from "@unpublished/data";
+import { RaisedDataError } from "@unpublished/data";
 import { type AppOptions, ana, appOf, codeOf, tom } from "../support/runner.ts";
 
 const [create, replace, stop] = ["core.token.create", "core.token.replace", "core.token.stop"] as const;
@@ -232,13 +232,13 @@ test("RFC 39 rule 16: the old secret goes on for 0 to 7 whole days", async () =>
 test("a no of the store saves nothing, and is said as it is. A fault gives a number and none of its text", async () => {
   const text = "You have 50 tokens already.";
   const noes = [
-    [create, new DataError("access.too_many_tokens", text), answer("access.too_many_tokens", text)],
+    [create, new RaisedDataError("access.too_many_tokens", text), answer("access.too_many_tokens", text)],
     [
       replace,
-      new DataError("auth.token_ended", "It ended.", ["token"]),
-      answer("auth.token_ended", "It ended.", { fields: ["token"] }),
+      new RaisedDataError("data.conflict", "It changed.", ["token"]),
+      answer("data.conflict", "It changed.", { fields: ["token"] }),
     ],
-    [stop, new DataError("data.not_found", "No such token."), answer("data.not_found", "No such token.")],
+    [stop, new RaisedDataError("data.not_found", "No such token."), answer("data.not_found", "No such token.")],
   ] as const;
   for (const [action, fault, wanted] of noes) {
     const app = deskOf({ fault });

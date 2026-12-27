@@ -4,7 +4,7 @@ import type { Json } from "@unpublished/contracts";
 import { DatabaseError, type Session, type Table, tryAgain } from "@unpublished/database";
 import { collectionIn, type Field, nameIn, pointsToSeveral } from "@unpublished/schema";
 import { mayChangeAll, namedIn, orderOf } from "../delete/delete.ts";
-import { DataError } from "../error.ts";
+import { DataError, RaisedDataError } from "../error.ts";
 import { columnsOf as columnsFor } from "../find/find.ts";
 import {
   type About,
@@ -54,7 +54,7 @@ export async function fitted(restoring: Restoring, all: readonly FromTrash[]): P
     const needed = gone.filter(({ field }) => "required" in field && field.required).map(({ name }) => name);
     if (needed.length > 0) {
       const message = `A record of ${record.collection.name} cannot come back: what it points to is gone.`;
-      throw new DataError("data.conflict", message, needed);
+      throw new RaisedDataError("data.conflict", message, needed);
     }
     return {
       record: {
@@ -150,7 +150,7 @@ export async function checkChanged(
       if (isAsked && !mayChangeAll(access, bearers, { from: collection, field })) {
         const isShown = await mayRead(restoring, bearers, last, field);
         const message = `Rights depend on a field of ${collection.name} that comes back with another value. This needs the right to read all of ${collection.name} and to change this field.`;
-        throw new DataError("access.denied", message, isShown ? [name] : []);
+        throw new RaisedDataError("access.denied", message, isShown ? [name] : []);
       }
     }
   }

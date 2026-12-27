@@ -53,6 +53,11 @@ npx fw-dev dev
 `resolve` writes down which plugins the app uses, and `migrate expand` makes the tables. Then the app runs:
 
 ```text
+my-app 0.1.0, framework 0.0.0, in development
+Database: PostgreSQL 16.15, my_app@localhost:5432
+Plugin: auth-better 0.0.0
+Plugin: rest 0.0.0
+Everybody who reaches this app can sign up: core.signUp
 This app runs in development. It answers only this computer, and only through this link:
   http://localhost:3000/.try/your-link-has-other-letters
 my-app is running at http://localhost:3000, after 1.1 seconds

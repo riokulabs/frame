@@ -3,7 +3,7 @@ import type { Access, Principal } from "@unpublished/access";
 import { type Checked, type CheckedCondition, loadedPart, type Part } from "@unpublished/conditions";
 import type { Ref } from "@unpublished/contracts";
 import { collectionIn, type Model, placeIn } from "@unpublished/schema";
-import { DataError } from "../error.ts";
+import { RaisedDataError } from "../error.ts";
 import type { ReadQuestion } from "./read-question.ts";
 
 export interface Bearers {
@@ -34,7 +34,7 @@ export function certainOf({ model, access, bearers }: Bearers, question: ReadQue
   if (!isAllowed) {
     const message =
       "To be certain, everybody for whom this runs has to be allowed to read all that the question is about.";
-    throw new DataError("access.denied", message);
+    throw new RaisedDataError("access.denied", message);
   }
   return asked;
 }

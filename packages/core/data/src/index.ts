@@ -56,6 +56,7 @@ export {
   type NewJob,
   noteCall,
   type PartAccess,
+  RaisedDataError,
   type RecordStore,
   type RequestKey,
   type Save,
