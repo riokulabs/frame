@@ -2,6 +2,8 @@
 
 # Write a plugin and say what it may do
 
+> **There are newer pages about this:** [Use a plugin](../../site/plugins/using.md) and [What a plugin may do](../../site/plugins/rights.md).
+
 You write a plugin for the help desk. Somebody leaves a note about a ticket that waits too long, and the ticket gets a high priority. The note belongs to the plugin, the ticket to your app. So the plugin has to say what it wants to do with tickets, and the app has to agree. At the end the plugin gets a new version that wants more.
 
 On this page you are both people: the author of the plugin and the app developer who enables it.
@@ -70,6 +72,7 @@ The manifest names the collection and the action, so that everybody can read wha
 ```json
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "reminder",
   "module": "./index.ts",
   "schema": ["reminder.note"],
@@ -214,6 +217,7 @@ Whoever leaves a note may not be allowed to see the priority of a ticket. The pl
 ```json
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "reminder",
   "module": "./index.ts",
   "schema": ["reminder.note"],
@@ -349,6 +353,7 @@ The author publishes version 1.1.0. It also wants to read how a ticket was solve
 ```json
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "reminder",
   "module": "./index.ts",
   "schema": ["reminder.note"],

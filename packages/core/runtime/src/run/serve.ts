@@ -294,7 +294,8 @@ function settingsOf({ core }: LoadedApp, workspaces: ServerSettings["workspaces"
   const publicUrl = core.get<string | undefined>("publicUrl");
   const workspaceHost = core.get<string | undefined>("workspaceHost");
   return {
-    ...{ host: core.get<string>("host"), port: core.get<number>("port"), workspaces, allowOrigins: [] },
+    ...{ host: core.get<string>("host"), port: core.get<number>("port"), workspaces },
+    allowOrigins: core.get<readonly string[]>("allowOrigins"),
     ...{ workspaceHeader: core.get<boolean>("workspaceHeader"), bodyLimit: core.get<number>("bodyLimit") },
     ...{ signUp: core.get<boolean>("signUp"), proxies: core.get<readonly string[]>("proxies") },
     ...(publicUrl !== undefined && { publicUrl }),

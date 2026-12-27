@@ -1,8 +1,7 @@
-/// <reference lib="esnext.temporal" />
 // Turns the values of a record into those of the columns of its table (RFC 17 rules 9 and 10, RFC 24 rule 32).
 import type { Forms } from "@unpublished/contracts";
 import { stored, systemNames, type Table } from "@unpublished/database";
-import type { SystemField } from "@unpublished/schema";
+import { momentIn, type SystemField } from "@unpublished/schema";
 import type { Filled } from "./content.ts";
 import type { NewRecord } from "./rights.ts";
 
@@ -49,10 +48,6 @@ function partsOf(type: Filled["field"]["type"], value: unknown): readonly unknow
       return [value];
   }
 }
-
-/** Of a time that the clocks skip or have twice, the one that calendars take: later by the gap, or the first. */
-const momentIn = (local: string, zone: string) =>
-  new Date(Temporal.PlainDateTime.from(local).toZonedDateTime(zone).epochMilliseconds).toISOString();
 
 const cast: readonly (keyof Forms)[] = ["datetime", "localDatetime", "bigint", "decimal", "json"];
 const sent = (form: keyof Forms, value: unknown) =>

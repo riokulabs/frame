@@ -41,7 +41,7 @@ export function makePipe(path: string): void {
 export const pluginIn = (folder: string, name = "survey", module = "./index.js"): TestPlugin => ({
   name,
   folder,
-  manifest: { format: 1, key: "survey", module },
+  manifest: { format: 1, framework: "~0.0.0", key: "survey", module },
 });
 
 /** A plugin that is an ES module with this code. */

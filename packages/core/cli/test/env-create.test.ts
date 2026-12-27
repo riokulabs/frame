@@ -124,7 +124,13 @@ test("(S) env create shows no value, takes none from outside, runs no code, and 
     { csat: plugin("csat", marks) },
     {
       ...{ ...ignoring, "access/roles.ts": marks },
-      "node_modules/csat/plugin.manifest.json": { format: 1, key: "csat", module: "./index.js", settings },
+      "node_modules/csat/plugin.manifest.json": {
+        format: 1,
+        framework: "~0.0.0",
+        key: "csat",
+        module: "./index.js",
+        settings,
+      },
       "app.config.json": {
         app: "desk",
         plugins: ["csat"],

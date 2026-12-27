@@ -7,7 +7,7 @@ import { newFolder, writeFiles } from "./plugin-folders.ts";
 export type Installed = [packageJson: string, manifest: string];
 export const plugin = (version: string, key: string, more: object = {}): Installed => [
   JSON.stringify({ type: "module", version }),
-  JSON.stringify({ module: "./index.js", key, format: 1, ...more }),
+  JSON.stringify({ module: "./index.js", key, format: 1, framework: "~0.0.0", ...more }),
 ];
 export const nameOfFile = "plugins.lock.json";
 export const lockOf = (app: string) => readFileSync(join(app, nameOfFile), "utf8");
@@ -56,6 +56,7 @@ export const helpdeskLock = `{
       "version": "0.3.0",
       "manifest": {
         "format": 1,
+        "framework": "~0.0.0",
         "key": "files",
         "module": "./index.js",
         "provides": {
@@ -67,6 +68,7 @@ export const helpdeskLock = `{
       "version": "1.4.1",
       "manifest": {
         "format": 1,
+        "framework": "~0.0.0",
         "key": "mail-a",
         "module": "./index.js",
         "provides": {
@@ -78,6 +80,7 @@ export const helpdeskLock = `{
       "version": "3.0.0",
       "manifest": {
         "format": 1,
+        "framework": "~0.0.0",
         "key": "mail-b",
         "module": "./index.js",
         "provides": {
@@ -89,6 +92,7 @@ export const helpdeskLock = `{
       "version": "2.0.0",
       "manifest": {
         "format": 1,
+        "framework": "~0.0.0",
         "key": "survey",
         "module": "./index.js",
         "requires": {

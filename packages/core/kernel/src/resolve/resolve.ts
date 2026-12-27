@@ -14,11 +14,16 @@ import { findCircles } from "./start-order.ts";
 export { authCapability, isCapabilityName } from "./check-manifests.ts";
 export { startOrder } from "./start-order.ts";
 
-export function resolve(app: AppPlugins, manifests: ReadonlyMap<string, ManifestRead>): ResolveOutcome {
+/** `framework` is the version that is there. */
+export function resolve(
+  app: AppPlugins,
+  manifests: ReadonlyMap<string, ManifestRead>,
+  framework: string,
+): ResolveOutcome {
   // sort() compares as "<" does (rule 28).
-  const { usable, unusable } = checkManifests([...new Set(app.plugins)].sort(), manifests);
+  const { usable, unusable } = checkManifests([...new Set(app.plugins)].sort(), manifests, framework);
   if (unusable.size > 0) {
-    return { ok: false, problems: [...unusable].map(([plugin, fault]) => describeManifest(plugin, fault)) };
+    return { ok: false, problems: [...unusable].map(([plugin, fault]) => describeManifest(plugin, fault, framework)) };
   }
   const resolution: Resolution = { capabilities: [], needs: [] };
   const problems: ResolveProblem[] = [];

@@ -34,6 +34,8 @@ export interface PluginCode {
 /** What a usable manifest holds. The values under `provides` and `requires` are not checked yet. */
 export interface PluginManifest {
   format: 1;
+  /** The range of versions of the framework for which it is made, such as "^1.2". It has to end. */
+  framework: string;
   key: string;
   /** The file with the code, seen from the folder of the plugin. */
   module: string;
