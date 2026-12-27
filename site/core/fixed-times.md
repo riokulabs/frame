@@ -64,14 +64,14 @@ export const remind = every("day at 09:00", "invoice.remind", {
   zone: "Europe/Berlin",
   runsAs: "messenger",
   async run({ data, later }) {
-    for await (const { id } of data.invoice.each({ where: { status: "open", due: today(-7) } })) {
+    for await (const { id } of data.invoice.each({ where: { status: "open", due: today("-7 days") } })) {
       later(remindOfOne, { invoice: id });
     }
   },
 });
 ```
 
-A run starts 10,000 jobs at most. For more, let it start one job that takes the first part and starts itself with the place where it stopped.
+A run starts 10,000 jobs at most, and 100 with `writes`. For more, let it start one job that takes the first part and starts itself with the place where it stopped.
 
 ## What happens if
 

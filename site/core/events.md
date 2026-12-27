@@ -123,7 +123,7 @@ The name is a collection of your app, a dot and a word of your own. The second v
 
 ## Whose rights the job has
 
-Without `runsAs`, the job has the rights of the person who made the change. Perhaps they may not read what the job needs, and in an open route nobody is signed in. So a job that follows an event mostly has a [role of its own](./jobs.md#whose-rights-it-has).
+Without `runsAs`, the job has the rights of the person who made the change. Perhaps they may not read what the job needs, and nobody is signed in when another program has [signed](./routes.md#who-may-call-it) the message. If they may not even read the record that the job takes, their change is refused with 404. So a job that follows an event mostly has a [role of its own](./jobs.md#whose-rights-it-has).
 
 ## What to know before you rely on it
 
