@@ -55,7 +55,7 @@ With Prisma or TypeORM, in NestJS too, this is SQL by hand or a script of one's 
 ### What the plan says
 
 9. The plan shows each `from` and `to`. It asks no database.
-10. The plan names a role and both fields if the role may read a field in `to`, and may not read one in `from` for the same records. Only the same condition for both, or none for `from`, counts as the same. If an access rule compares a field in `to`, it names the role and the field.
+10. `plan` and `finish` both work this out from the code as it is then, `finish` also for a correction (rule 13). They name a role and both fields if the role may read a field in `to`, and may not read one in `from` for the same records. Only the same condition for both, or none for `from`, counts as the same. If an access rule compares a field in `to`, they name the role and the field.
 11. If a field in `from` is `personal` and one in `to` is not, `finish` gives `migration.confirm_loss` until there is a yes.
 
 ### Correcting it
@@ -181,7 +181,7 @@ On both databases:
 2. Somebody enters another `fullName` in the new release, and the old one changes `last` of that record and of another, then the history is emptied, then `contract`: the first keeps what was entered, and the second has the new name.
 3. (S) A variable that keeps the last name, with two companies: no value gets from one to the other, and the run ends with `migration.invalid_code`. Code that reads a file, connects, starts a program and looks for the password: it gets nothing.
 4. Two migrations with code for one collection, and only the first is contracted: what the old release then writes still reaches the field of the second. A record that is deleted in between can be restored.
-5. (S) The plan names a role that reads everything `except` the old field, and one that reads it only for its own customers.
+5. (S) `from` gets the old field only after `plan`, and once more only with a correction. Each time, `finish` names a role that reads everything `except` the old field, and one that reads it only for its own customers.
 6. One record does not fit: all others are done, the new release does not start, and no message has a value of it, also if the code prints it. After the code was corrected, `expand` ends well, and a value that was worked out with the old code is the new one.
 
 **Tried** with Node.js 26: the process of rule 16 starts in 76 ms and changes 200,000 records in 0.7 seconds without a database. In it, reading a file, writing, starting a program, `connect` and `fetch` all gave `ERR_ACCESS_DENIED`. Rules 17, 18 and 20 noticed a kept variable, `randomUUID` and the time of day. Loading the file anew took about 1 ms for each company, and working out 200,000 records twice 1 second. **Not tried:** a database.
