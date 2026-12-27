@@ -25,6 +25,8 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 - [Collections and fields](./data/collections.md): describe your data, each type of field, names and IDs
 - [States](./data/states.md): a status that changes only in steps, and can lock a record
+- [Reading](./data/reading.md): find, count, page through and add up
+- [Relations](./data/relations.md): records that belong together, and finding one by the other
 - [Saving](./data/saving.md): create and change records, and two people at once
 - [Deleting and restoring](./data/deleting.md): the trash, and what goes along
 - [History](./data/history.md): who changed what, and when
@@ -42,6 +44,12 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 ## Other programs
 
 - [REST](./programs/rest.md): the ready-made addresses of each collection, lists, questions and changes
+
+## Working on an app
+
+- [Developing](./working/developing.md): `dev`, what its window says, types, and what to run before a commit
+- [Tests](./working/tests.md): the real app on a real database, with people, a clock and jobs
+- [Errors](./working/errors.md): how one looks, how to say no, and where to find the reason
 
 ## Online
 

@@ -2,6 +2,7 @@
 // of them in one process have loaded the same file.
 import {
   type KnownSingletons,
+  type Log,
   type Secret,
   ServiceError,
   type Settings,
@@ -36,6 +37,7 @@ export interface SingletonOptions {
   /** It belongs to no request, so an error that comes later must not count for the one that asked first. */
   readonly outsideRequests: <T>(run: () => T) => T;
   readonly show: (error: unknown) => ShownError;
+  readonly logOf: (owner: string) => Log;
   /** Hears once of each promise of a `create` that failed. Nobody else may wait for it any more. */
   readonly failed: (singleton: string, error: ShownError) => void;
 }
@@ -56,6 +58,7 @@ export function makeSingletons({
   fakes,
   outsideRequests,
   show,
+  logOf,
   failed,
 }: SingletonOptions): Singletons {
   const standIns = new Map(fakes.map(({ singleton, given }) => [singleton, given]));
@@ -72,7 +75,7 @@ export function makeSingletons({
 
   function make(singleton: SingletonDefinition, owner: string): Made {
     const own = owner === "app" ? withoutSettings(secretsOf(singleton, secrets)) : { settings: settingsOf(owner) };
-    const given: unknown = singleton.create(own);
+    const given: unknown = singleton.create(Object.assign(own, { log: logOf(owner) }));
     if (!(given instanceof Promise)) {
       const thing = checked(singleton, given);
       return { singleton, given: thing, ready: Promise.resolve({ thing }) };

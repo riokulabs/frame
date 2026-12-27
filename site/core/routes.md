@@ -349,19 +349,20 @@ Only `handle` is needed.
 
 ## What `handle` gets
 
-| Name                      | What it is                                           | When                                  |
-| ------------------------- | ---------------------------------------------------- | ------------------------------------- |
-| `params`, `query`, `body` | The input, checked                                   | Always                                |
-| `data`                    | The records                                          | Not in an open route without `runsAs` |
-| `use`                     | Gives a service: `use(pricing).totalFor(id)`         | Always                                |
-| `linkTo`                  | The whole address of a path: `linkTo("/invoices/7")` | Always                                |
-| `who`                     | `{ id, name }` of the member, or `undefined`         | With `who`                            |
-| `round`, `divide`         | Exact amounts, by a rule in `rounds`                 | With `rounds`                         |
-| `later`                   | Starts a job once the change is saved                | With `writes`                         |
-| `run`                     | Runs an action, inside the same transaction          | With `writes`                         |
-| `emit`                    | Says that something has happened                     | With `writes`                         |
-| `newId`                   | A new ID                                             | With `writes`                         |
-| `now`                     | When the request began, as an ISO text               | With `writes`                         |
+| Name                      | What it is                                                                            | When                                  |
+| ------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------- |
+| `params`, `query`, `body` | The input, checked                                                                    | Always                                |
+| `data`                    | The records                                                                           | Not in an open route without `runsAs` |
+| `use`                     | Gives a service: `use(pricing).totalFor(id)`                                          | Always                                |
+| `log`                     | Writes to the [log](../online/logs.md#your-own-lines), with the number of the request | Always                                |
+| `linkTo`                  | The whole address of a path: `linkTo("/invoices/7")`                                  | Always                                |
+| `who`                     | `{ id, name }` of the member, or `undefined`                                          | With `who`                            |
+| `round`, `divide`         | Exact amounts, by a rule in `rounds`                                                  | With `rounds`                         |
+| `later`                   | Starts a job once the change is saved                                                 | With `writes`                         |
+| `run`                     | Runs an action, inside the same transaction                                           | With `writes`                         |
+| `emit`                    | Says that something has happened                                                      | With `writes`                         |
+| `newId`                   | A new ID                                                                              | With `writes`                         |
+| `now`                     | When the request began, as an ISO text                                                | With `writes`                         |
 
 ## Errors
 
