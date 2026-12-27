@@ -182,6 +182,7 @@ A related record is reached in three ways, one for each part of the question:
     - the texts of each question that has more than 1,000,000 bytes of them, from when their sizes are known until `data` has handed its records on;
     - each answer over HTTP that is made as a whole and has more than 1,000,000 bytes, from then until nothing more of it is sent.
 62. A question that would go above rule 61 gets `system.busy`, before its long texts are read. It does not wait: it would hold its connection meanwhile. If nothing is held at that moment, it is let through, whatever its size. A question with fewer long texts goes on in any case.
+63. One line of [RFC 64](./0064-fair-turns.md) holds at most half of what rule 61 allows. Above that, its questions get `system.busy` too. So nobody who reads their answers very slowly keeps long texts from everybody else.
 
 ## Tables and types
 
@@ -283,7 +284,7 @@ packages/core/data/src/find/
 | `access.field_not_readable` | Rule 13                                                                                                                                                                                  | Leave out the field                                              |
 | `data.query_too_slow`       | Rule 42                                                                                                                                                                                  | Narrow the question, or have an index added                      |
 
-`system.busy` also comes from rule 62. The codes of the database become those of RFC 23: `workspace.unavailable`, `system.busy`. So nobody gets an empty list or a sum of 0 when the database fails (S-052.2).
+`system.busy` also comes from rules 62 and 63. The codes of the database become those of RFC 23: `workspace.unavailable`, `system.busy`. So nobody gets an empty list or a sum of 0 when the database fails (S-052.2).
 
 ## Security and tenancy
 
@@ -293,7 +294,7 @@ packages/core/data/src/find/
 - **Workspaces:** each table in each statement is tied (RFC 16 rules 52 to 65), also in inner queries and joins. The workspace is bound to the mark.
 - **Time tells a little:** a question that has to look at many hidden records takes longer. The limit of 5 seconds bounds it, and nothing else is done about it.
 - **The error of rule 55 tells nothing of a hidden text,** because only those count that whoever asks may read.
-- **One caller cannot end a server** with long texts (rules 55 and 61). Those who read their answer slowly can keep others from long texts for as long as an answer may take, and never from the rest.
+- **One caller cannot end a server** with long texts (rules 55 and 61). Whoever reads their answers very slowly holds half of the room for long texts at most (rule 63), and keeps nobody from the rest.
 - **A value in the log:** none. The statement in an error of RFC 16 has placeholders.
 
 ## Changes to other RFCs
@@ -356,7 +357,7 @@ Everything on both databases, with the same records and the same answers.
 | 51       | A route gives `next` to its caller and takes it back: the second page. The same mark from another person, in another workspace, with another question, and in a route with `runsAs`: `data.page_mark_invalid` each time; two marks whose last records have names of 3 and of 19 letters are equally long, and with 20 letters it is longer                                                                                                                                                                                                                                            |
 | 52 to 54 | 401 records with the same value in `sort`: each comes once, on both databases, and the third question is the last. `break` after the first: one question. `limit` in `each`: a `TypeError`. A role that sees 3 of them gets 3                                                                                                                                                                                                                                                                                                                                                         |
 | 55 to 60 | On both databases. A page of 200 with 1 MB each, from outside: the error, and what the database sent stays below the limit. A record with more than the limit in its own texts, by itself. 1,500 texts of 100 KB that a condition hides: none of them is sent                                                                                                                                                                                                                                                                                                                         |
-| 61, 62   | A server with 384 MB for its heap, and ten such questions that just fit, at the same moment: it lives, and each gets its answer or `system.busy`                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 61 to 63 | A server with 384 MB for its heap, and ten such questions that just fit, at the same moment: it lives, and each gets its answer or `system.busy`. Several answers that nobody reads, from one company, and a page with long texts for another one: it comes                                                                                                                                                                                                                                                                                                                           |
 
 **Rule 58, tried** with 200 records on PostgreSQL 16 and MariaDB 11.8. With 1 MB in each, the statement that gives only sizes takes 0.7 and 78 milliseconds, and the one with all texts 395 and 330. With texts of 2 KB, the condition makes no difference that can be measured. **Not tried:** whether a quarter of the memory is right in rule 61. One page of 200 MB ended a server with 384 MB for its heap, and ten of 20 MB at once took 570 MB of the process.
 
