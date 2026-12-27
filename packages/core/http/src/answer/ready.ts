@@ -8,4 +8,4 @@ export const readyAnswer = (isReady: boolean): OwnAnswer => ({
 });
 
 export const asksWhetherReady = ({ method, url }: { readonly method: string; readonly url: string }): boolean =>
-  (method === "GET" || method === "HEAD") && url.split("?")[0] === "/.ready";
+  (method === "GET" || method === "HEAD") && (url === "/.ready" || url.startsWith("/.ready?"));

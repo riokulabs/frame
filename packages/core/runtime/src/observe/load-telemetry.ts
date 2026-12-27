@@ -27,8 +27,12 @@ export async function loadTelemetry(
   { telemetry, config }: Pick<LoadedApp, "telemetry" | "config">,
   {
     release,
+    onTracesSent,
     ...counted
-  }: Pick<TelemetryStart, "release"> & Pick<NonNullable<TelemetryStart["numbers"]>, "kinds" | "onSent">,
+  }: Pick<TelemetryStart, "release"> &
+    Pick<NonNullable<TelemetryStart["numbers"]>, "kinds" | "onSent"> & {
+      readonly onTracesSent: NonNullable<TelemetryStart["traces"]>["onSent"];
+    },
 ): Promise<OpenedTelemetry> {
   const { numbers, traces } = telemetry ?? {};
   if (numbers === undefined && traces === undefined) {
@@ -54,7 +58,7 @@ export async function loadTelemetry(
   const start: TelemetryStart = {
     ...{ app: config.app, release },
     ...(numbers && { numbers: { target: numbers, ...counted } }),
-    ...(traces && { traces: { target: traces } }),
+    ...(traces && { traces: { target: traces, onSent: onTracesSent } }),
   };
   return { ok: true, telemetry: open(start) };
 }

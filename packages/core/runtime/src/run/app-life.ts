@@ -20,7 +20,7 @@ import type { Reporter } from "./reporter.ts";
 import { outsideRequests } from "./request-context.ts";
 import { planOf } from "./schedules.ts";
 import { type AppServer, type ServeOptions, serve, type WhoAsks } from "./serve.ts";
-import { AppTraces } from "./traces.ts";
+import { AppTraces, tracesReport } from "./traces.ts";
 import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
 
@@ -162,6 +162,7 @@ export class AppLife {
       release,
       kinds: numbers.kinds,
       onSent: (isSent) => numbers.onSent(isSent),
+      onTracesSent: tracesReport(reporter),
     });
     if (!found.ok) {
       return failed([found.problem]);

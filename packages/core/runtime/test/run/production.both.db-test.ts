@@ -328,7 +328,10 @@ const traced = {
 
 test("(S) S-057.3 a request and its job are two traces with a link, a stranger chooses neither number, and nothing typed is in them", async (t) => {
   const { address, got } = await collectorFor(t);
-  const variables = { OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: address, APP__CORE__PROXIES: '["127.0.0.1"]' };
+  const variables = {
+    ...{ OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: address, OTEL_TRACES_SAMPLER_ARG: "1" },
+    APP__CORE__PROXIES: '["127.0.0.1"]',
+  };
   const app = await started(t, known, { ...inProduction, ...variables }, traced);
   await joined(app.database, app.workspace, ana, "agent");
   const [foreign, part] = ["a".repeat(32), "b".repeat(16)];

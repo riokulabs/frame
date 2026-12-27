@@ -163,6 +163,10 @@ export interface Reporter extends JobReporter {
   numbersNotSent(): void;
   /** After so many sendings that failed. */
   numbersSentAgain(failed: number): void;
+  /** Traces did not arrive, or there was no room for them. Called once, until all do. */
+  tracesNotSent(): void;
+  /** So many were dropped meanwhile. */
+  tracesSentAgain(dropped: number): void;
   /** The key for tokens with this ID is damaged. */
   damagedKey(id: string): void;
   /** The keys for tokens could not be read. */
@@ -367,6 +371,16 @@ function namesOffInWords(): string {
     "set max_prepared_statements of PgBouncer to 100 or more, and start the app again. Without it all works too, only a little slower.";
   return inWords({ code: "database.names_off", message, where: ['settings["core"]'], fix });
 }
+
+function tracesNotSentInWords(): string {
+  const message =
+    "Traces did not arrive at the address that is set for them, or there were too many at once. The app goes on, and tries again every 5 seconds.";
+  const fix =
+    "look whether the tool runs, and whether the address in OTEL_EXPORTER_OTLP_ENDPOINT and the key for it are right.";
+  return warningInWords({ code: "traces.not_sent", message, where: [], fix });
+}
+const tracesSentAgainInWords = (dropped: number): string =>
+  `All traces arrive again. ${dropped} ${dropped === 1 ? "is" : "are"} missing.\n`;
 
 function notSentInWords(): string {
   const message =
@@ -723,6 +737,22 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(sentAgainInWords(failed));
     } else {
       this.#log.add("numbers.sent_again", { values: { failed } });
+    }
+  }
+
+  tracesNotSent(): void {
+    if (this.#log === undefined) {
+      this.#errors.write(tracesNotSentInWords());
+    } else {
+      this.#log.add("traces.not_sent");
+    }
+  }
+
+  tracesSentAgain(dropped: number): void {
+    if (this.#log === undefined) {
+      this.#errors.write(tracesSentAgainInWords(dropped));
+    } else {
+      this.#log.add("traces.sent_again", { values: { dropped } });
     }
   }
 
@@ -1108,6 +1138,24 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("numbers.sent_again", { values: { failed } });
+    }
+  }
+
+  tracesNotSent(): void {
+    if (this.#writesText) {
+      this.#errors.write(tracesNotSentInWords());
+    }
+    if (this.#hasTarget) {
+      this.#log.add("traces.not_sent");
+    }
+  }
+
+  tracesSentAgain(dropped: number): void {
+    if (this.#writesText) {
+      this.#errors.write(tracesSentAgainInWords(dropped));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("traces.sent_again", { values: { dropped } });
     }
   }
 

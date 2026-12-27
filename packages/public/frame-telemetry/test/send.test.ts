@@ -4,7 +4,7 @@ import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type TestContext, test } from "node:test";
 import { openTelemetry } from "@unpublished/frame-telemetry";
-import { numbersIn } from "../../../../tests/shared/numbers-sent.ts";
+import { numbersIn, partsIn } from "../../../../tests/shared/numbers-sent.ts";
 
 async function serverWith(t: TestContext, answer: RequestListener): Promise<string> {
   const server = createServer(answer);
@@ -99,20 +99,60 @@ test("after two sendings the numbers are those since the start, each once, and i
   assert.deepEqual(arrived, [true, false]);
 });
 
-test("a tool that never answers does not hold up the end of the app", async (t) => {
+const tracesTo = (collector: string, onSent: (isSent: boolean, lost: number) => void) =>
+  openTelemetry({
+    app: "helpdesk",
+    release: "1.0.0",
+    traces: { target: { url: secret(`${collector}/v1/traces`), headers: {} }, onSent },
+  });
+const traceOf = (matters: boolean, letter = "a") => {
+  const part = { kind: "request", name: "GET /tickets", startedAt: 0, ms: 1, values: {} } as const;
+  return { number: letter.repeat(32), links: [], parts: [part], matters };
+};
+
+test("a tool that never answers does not hold up the end of the app, and what it did not get is counted", async (t) => {
   const reached = Promise.withResolvers<void>();
   const silent = await serverWith(t, () => reached.resolve());
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const telemetry = openTelemetry({
-    app: "helpdesk",
-    release: "1.0.0",
-    traces: { target: { url: secret(`${silent}/v1/traces`), headers: {} } },
-  });
-  const part = { kind: "request", name: "GET /tickets", startedAt: 0, ms: 1, values: {} } as const;
-  telemetry.trace({ number: "a".repeat(32), links: [], parts: [part] });
+  const reports: [boolean, number][] = [];
+  const telemetry = tracesTo(silent, (...one) => reports.push(one));
+  telemetry.trace(traceOf(true));
   t.mock.timers.tick(5_000);
   await reached.promise;
   const began = performance.now();
   await telemetry.close(200);
   assert.ok(performance.now() - began < 1_500, "it waited for the sending that was on its way");
+  assert.deepEqual(reports, [[false, 1]]);
+});
+
+test("while the tool does not answer, 10,000 parts wait at most, and the usual ones leave room for those that matter", async (t) => {
+  const [reached, answers] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const got: string[] = [];
+  const collector = await serverWith(t, async (incoming, response) => {
+    got.push(...partsIn(Buffer.concat(await incoming.toArray())).map(({ trace }) => trace.slice(0, 1)));
+    reached.resolve();
+    await answers.promise;
+    response.end();
+  });
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let lost = 0;
+  const telemetry = tracesTo(collector, (_, more) => {
+    lost += more;
+  });
+  telemetry.trace(traceOf(true, "a"));
+  t.mock.timers.tick(5_000);
+  await reached.promise;
+  for (const [matters, letter] of [
+    [false, "b"],
+    [true, "c"],
+  ] as const) {
+    for (let count = 0; count < 12_000; count += 1) {
+      telemetry.trace(traceOf(matters, letter));
+    }
+  }
+  t.mock.timers.tick(5_000); // Nothing goes out as long as the first one is on its way.
+  answers.resolve();
+  await telemetry.close(20_000);
+  const count = (letter: string) => got.filter((one) => one === letter).length;
+  assert.deepEqual([count("a"), count("b"), count("c"), lost], [1, 5_000, 4_999, 14_001]);
 });

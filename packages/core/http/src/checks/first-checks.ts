@@ -87,6 +87,8 @@ export interface Moment {
   readonly isRunning: boolean;
   /** Hears who is signed in, also if they may not ask here. */
   readonly heardOf?: (user: string) => void;
+  /** Hears the name of the route that the address belongs to. */
+  readonly foundRoute?: (name: string | undefined) => void;
 }
 
 export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: FirstChecks<Asker, Edge>) {
@@ -130,6 +132,7 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
     const found = edgeAt(request.method, rest);
     const match = found === undefined ? options.findRoute?.(request.method, rest) : undefined;
     if (match !== undefined) {
+      moment.foundRoute?.(match.name);
       return checkForRoute({
         match,
         request,

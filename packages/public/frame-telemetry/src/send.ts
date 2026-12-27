@@ -12,7 +12,6 @@ import {
   type PushMetricExporter,
 } from "@opentelemetry/sdk-metrics";
 import type {
-  EndedTrace,
   NumberLabels,
   NumberName,
   OpenTelemetry,
@@ -21,6 +20,7 @@ import type {
   TelemetryTarget,
 } from "@unpublished/telemetry";
 import { spansOf } from "./spans.ts";
+import { WaitingTraces } from "./waiting.ts";
 
 const everyMs = 60_000;
 const tracesEveryMs = 5_000;
@@ -51,7 +51,7 @@ export const openTelemetry: OpenTelemetry = ({ app, release, numbers, traces }) 
     }).merge(detectResources({ detectors: [envDetector] })),
   };
   const ofNumbers = numbers && sendNumbers(numbers, about);
-  const ofTraces = traces && sendTraces(traces.target, about);
+  const ofTraces = traces && sendTraces(traces, about);
   return {
     number: (...one) => ofNumbers?.number(...one),
     trace: (ended) => ofTraces?.trace(ended),
@@ -62,39 +62,58 @@ export const openTelemetry: OpenTelemetry = ({ app, release, numbers, traces }) 
 };
 
 /** Sends every 5 seconds what has ended since. */
-function sendTraces(target: TelemetryTarget, { release, resource }: About): Pick<Telemetry, "trace" | "close"> {
+function sendTraces(
+  { target, onSent }: NonNullable<TelemetryStart["traces"]>,
+  { release, resource }: About,
+): Pick<Telemetry, "trace" | "close"> {
   const agent = target.url.reveal().startsWith("https:") ? new HttpsAgent() : new HttpAgent();
   const exporterWith = (timeoutMillis: number) =>
     new OTLPTraceExporter({ ...addressOf(target), timeoutMillis, httpAgentOptions: () => agent });
   const usual = exporterWith(longestMs);
   const app = { resource, instrumentationScope: { name: "frame", version: release } };
-  let waiting: EndedTrace[] = [];
-  const sendWith = (exporter: OTLPTraceExporter) => {
-    const spans = waiting.flatMap((ended) => spansOf(ended, app, () => randomBytes(8).toString("hex")));
-    waiting = [];
-    return new Promise<void>((resolve) => {
-      if (spans.length === 0) {
-        resolve();
-      } else {
-        exporter.export(spans, () => resolve());
+  const waiting = new WaitingTraces();
+  let isOver = false;
+  /** One sending after the other, until nothing waits or one does not arrive. */
+  const sendAll = async (exporter: OTLPTraceExporter) => {
+    for (let traces = waiting.next(); traces.length > 0; traces = waiting.next()) {
+      const spans = traces.flatMap((ended) => spansOf(ended, app, () => randomBytes(8).toString("hex")));
+      const isSent = await new Promise<boolean>((resolve) => {
+        exporter.export(spans, ({ code }) => resolve(code === sent));
+      });
+      waiting.done(traces, isSent);
+      if (isOver) {
+        return; // Nobody waits for it any more, and it was told.
       }
-    });
+      onSent(isSent, waiting.lost());
+      if (!isSent) {
+        return;
+      }
+    }
   };
-  const timer = setInterval(() => void sendWith(usual), tracesEveryMs).unref();
+  let sending: Promise<void> | undefined;
+  const timer = setInterval(() => {
+    // While the tool does not answer, the next sending waits: each one that is on its way takes memory.
+    sending ??= sendAll(usual).finally(() => {
+      sending = undefined;
+    });
+  }, tracesEveryMs).unref();
   return {
-    trace(ended) {
-      waiting.push(ended);
-    },
+    trace: (ended) => waiting.add(ended),
     async close(milliseconds) {
       clearInterval(timer);
       const last = exporterWith(milliseconds);
-      const sent = Promise.all([sendWith(last), usual.shutdown()]).then(() => last.shutdown());
+      const all = Promise.all([sendAll(last), sending]);
       // One that is on its way has more time of its own, and nothing breaks it off. So nobody waits for it any longer.
       const { promise: over, resolve } = Promise.withResolvers<void>();
       const limit = setTimeout(resolve, milliseconds);
-      await Promise.race([sent, over]).catch(() => {});
+      await Promise.race([all, over]);
       clearTimeout(limit);
-      for (const socket of Object.values(agent.sockets).flatMap((all) => all ?? [])) {
+      isOver = true;
+      const lost = waiting.giveUp();
+      if (lost > 0) {
+        onSent(false, lost);
+      }
+      for (const socket of Object.values(agent.sockets).flatMap((sockets) => sockets ?? [])) {
         socket.unref(); // It does not keep a program alive that has nothing else to do.
       }
     },

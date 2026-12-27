@@ -66,6 +66,8 @@ export interface EndedTrace {
   readonly links: readonly TraceLink[];
   /** The first is the whole. */
   readonly parts: readonly EndedPart[];
+  /** It failed by our fault or was slow, so it goes before the others if there is no room for all. */
+  readonly matters: boolean;
 }
 
 export interface TelemetryStart {
@@ -78,7 +80,11 @@ export interface TelemetryStart {
     /** Called after each sending. It gives no reason: that could hold the key. */
     readonly onSent: (isSent: boolean) => void;
   };
-  readonly traces?: { readonly target: TelemetryTarget };
+  readonly traces?: {
+    readonly target: TelemetryTarget;
+    /** Called after each sending. `lost`: so many traces were dropped since the last call, also for want of room. */
+    readonly onSent: (isSent: boolean, lost: number) => void;
+  };
 }
 export interface Telemetry {
   /** Adds to a counter, and one more value to a histogram. It never throws, and nobody waits for it. */

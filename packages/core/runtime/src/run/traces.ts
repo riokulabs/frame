@@ -1,11 +1,13 @@
-// The traces of a running app, for the tool of whoever runs it (RFC 72 rules 23 to 28, 31 and 32). A name in them is one that
+// The traces of a running app, for the tool of whoever runs it (RFC 72 rules 23 to 34). A name in them is one that
 // the app knew when it started. Without an address for traces, none of this is made.
 import type { ActionAnswer, PartValues, Telemetry, TraceLink } from "@unpublished/contracts";
 import { inTrace, type PartEnd, partOf, type TakenJob, Trace } from "@unpublished/database";
 import type { ServerOptions } from "@unpublished/http";
 import { failedEvent, faultCodeIn, isOurFault, otherName } from "../observe/observe.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
-import { labelsOfRequest } from "./request-numbers.ts";
+import { refusals } from "./numbers.ts";
+import type { Reporter } from "./reporter.ts";
+import type { RequestLabels } from "./request-numbers.ts";
 
 type RequestOfServer = Parameters<NonNullable<ServerOptions<unknown>["around"]>>[0];
 
@@ -14,8 +16,8 @@ export interface TracedRequest {
   inside<T>(run: () => T): T;
   /** Its time is over: the answer begins, or nobody waits for it any more. */
   stop(): void;
-  /** Hands it over. */
-  end(scheme: string, workspace: string | undefined): void;
+  /** Hands it over, if it is one of those that are kept. `tookMs` is the time until its answer began. */
+  end(labels: RequestLabels, tookMs: number, workspace: string | undefined): void;
 }
 export interface TracedJob {
   inside<T>(run: () => T): T;
@@ -23,15 +25,47 @@ export interface TracedJob {
   end(failed?: { readonly error: unknown }): void;
 }
 
+interface Handed {
+  readonly number: string;
+  readonly link: TraceLink | undefined;
+  readonly workspace: string | undefined;
+  readonly trace: Trace;
+  readonly matters: boolean;
+}
+
+/** Says once that traces are lost, and once that all arrive again. Call what it gives after each sending. */
+export function tracesReport(reporter: Pick<Reporter, "tracesNotSent" | "tracesSentAgain">) {
+  let dropped = 0;
+  let isTold = false;
+  return (isSent: boolean, lost: number): void => {
+    dropped += lost;
+    if (!isSent || lost > 0) {
+      if (!isTold) {
+        isTold = true;
+        reporter.tracesNotSent();
+      }
+    } else if (isTold) {
+      reporter.tracesSentAgain(dropped);
+      [dropped, isTold] = [0, false];
+    }
+  };
+}
+
 export class AppTraces {
   readonly #send: Telemetry["trace"];
   /** Those at fixed times. No request has promised them. */
   readonly #scheduled: ReadonlySet<string>;
+  /** `core.slowMs` */
+  readonly #slowMs: number;
+  /** Of those that neither failed nor were slow. */
+  readonly #share: number;
   /** Each action with the plugin that has it, or nothing. */
   readonly #actions: ReadonlyMap<string, string | undefined>;
 
   constructor(send: Telemetry["trace"], { actions, app, jobs }: Pick<PreparedApp, "actions" | "app" | "jobs">) {
     this.#send = send;
+    this.#slowMs = app.core.get<number>("slowMs");
+    this.#share = app.telemetry?.traces?.share ?? 0;
     this.#scheduled = new Set([...jobs].flatMap(([name, { schedule }]) => (schedule === undefined ? [] : [name])));
     const plugins = new Set(app.plugins.map(({ key }) => key));
     this.#actions = new Map(
@@ -42,25 +76,30 @@ export class AppTraces {
     );
   }
 
-  request(request: Pick<RequestOfServer, "number" | "failure" | "ended" | "traceLink">): TracedRequest {
-    const { number, traceLink } = request;
+  request(request: Pick<RequestOfServer, "number" | "failure" | "traceLink">): TracedRequest {
+    const { number } = request;
     const trace = new Trace({ kind: "request", name: "request" });
     return {
       inside: (run) => inTrace(trace, run),
       stop: () => trace.stop(),
-      end: (scheme, workspace) => {
-        const ended = request.ended();
-        if (ended === undefined) {
-          return; // The question whether the app is ready.
-        }
-        const { "error.type": status, ...labels } = labelsOfRequest(ended, scheme);
+      end: ({ "error.type": status, ...labels }, tookMs, workspace) => {
         const { "http.request.method": method, "http.route": route } = labels;
-        const code = request.failure === undefined ? status : failedEvent(request.failure).name;
-        this.#hand(number, traceLink, workspace, trace, {
-          name: route === undefined ? method : `${method} ${route}`,
-          ...(status !== undefined && { failed: code }),
-          values: { ...labels, "fw.request": number },
-        });
+        const { failure } = request;
+        const code = failure === undefined ? status : failedEvent(failure).name;
+        // One that a rush has refused says nothing about the code of the app, and there can be thousands of them.
+        const hasFailed = status !== undefined && !(failure !== undefined && refusals.has(failure));
+        const matters = hasFailed || tookMs >= this.#slowMs;
+        if (!matters && !this.#isChosen(number)) {
+          return;
+        }
+        this.#hand(
+          { number, link: request.traceLink, workspace, trace, matters },
+          {
+            name: route === undefined ? method : `${method} ${route}`,
+            ...(status !== undefined && { failed: code }),
+            values: { ...labels, "fw.request": number },
+          },
+        );
       },
     };
   }
@@ -79,11 +118,18 @@ export class AppTraces {
         // A job that did not succeed has failed, whatever its code threw.
         const known = failed && faultCodeIn(failed.error);
         const code = failed && (known === undefined || known === "error" ? "job.failed" : known);
+        const matters = failed !== undefined; // Jobs are often long, so none is slow.
+        if (!matters && !this.#isChosen(request)) {
+          return;
+        }
         const link = this.#scheduled.has(name) ? undefined : { trace: request };
-        this.#hand(run, link, workspaceId, trace, {
-          failed: code,
-          values: { "fw.request": request, "fw.run": run },
-        });
+        this.#hand(
+          { number: run, link, workspace: workspaceId, trace, matters },
+          {
+            failed: code,
+            values: { "fw.request": request, "fw.run": run },
+          },
+        );
       },
     };
   }
@@ -95,19 +141,21 @@ export class AppTraces {
     return partOf({ kind: "action", name: known, values }, run, endOfAction, faultCodeIn);
   }
 
+  /** By the number of the request, so its jobs are there if it is there itself. */
+  #isChosen(request: string): boolean {
+    return Number.parseInt(request.slice(-8), 16) / 2 ** 32 < this.#share;
+  }
+
   #hand(
-    number: string,
-    link: TraceLink | undefined,
-    workspace: string | undefined,
-    trace: Trace,
-    { values, ...last }: PartEnd & { readonly name?: string } = {},
+    { number, link, workspace, trace, matters }: Handed,
+    { values, ...last }: PartEnd & { readonly name?: string },
   ): void {
     const own: PartValues = { ...(workspace !== undefined && { "fw.workspace": workspace }) };
     const parts = trace.end({
       ...last,
       values: { ...values, ...own, ...(trace.leftOut > 0 && { "fw.left_out": trace.leftOut }) },
     });
-    this.#send({ number, links: link === undefined ? [] : [link], parts });
+    this.#send({ number, links: link === undefined ? [] : [link], parts, matters });
   }
 }
 

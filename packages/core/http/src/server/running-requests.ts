@@ -33,6 +33,8 @@ export class RunningRequest {
   failure: string | undefined;
   /** The rest is for the line that a developer sees. This is what the code of a plugin asked for, the first action before all else. */
   asked: { readonly kind: "action" | "record" | "list"; readonly name: string } | undefined;
+  /** The name of the route that it was for, once the checks have found it. */
+  route: string | undefined;
   isStranger = false;
   user: string | undefined;
   asker: unknown;

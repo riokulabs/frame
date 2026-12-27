@@ -31,6 +31,7 @@ import {
   outsideRequests,
   requestNumber,
 } from "./request-context.ts";
+import { labelsOfRequest } from "./request-numbers.ts";
 import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "./request-place.ts";
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
@@ -234,11 +235,12 @@ export function serve(
     request.onLeft(end);
     void request.closed.then(() => {
       end();
-      const ended = numbers && request.ended();
+      const ended = (numbers || traced) && request.ended();
       if (ended !== undefined) {
-        numbers?.request(ended, scheme, took, request.failure);
+        const labels = labelsOfRequest(ended, scheme);
+        numbers?.request(labels, took, request.failure);
+        traced?.end(labels, took, about().workspace);
       }
-      traced?.end(scheme, about().workspace);
     });
     return time;
   };
