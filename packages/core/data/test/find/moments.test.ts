@@ -60,7 +60,9 @@ test("(S) a moment that somebody sent as JSON is not one of code", () => {
   }
 });
 
-test("code recognizes a DataError, and cannot make one", () => {
+test("(S) code recognizes a DataError, and cannot make one, also not by a class of its own", () => {
   assert.ok(new RaisedDataError("data.in_use", "It is in use.") instanceof DataError);
-  assert.throws(() => Reflect.construct(DataError, ["data.in_use", "No"]), TypeError);
+  assert.throws(() => Reflect.construct(DataError, ["access.denied", "No"]), TypeError);
+  class Mine extends (DataError as unknown as new (code: string, message: string) => object) {}
+  assert.throws(() => new Mine("access.denied", "No"), TypeError);
 });

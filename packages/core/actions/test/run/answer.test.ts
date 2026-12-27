@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import { type ActionDefinition, defineAction, id, state, string } from "@unpublished/contracts";
+import { type ActionDefinition, type DataErrorCode, defineAction, id, state, string } from "@unpublished/contracts";
 import { type Change, RaisedDataError } from "@unpublished/data";
 import { cutFor } from "../../src/run/answer.ts";
 import { entryOf } from "../support/good-catalog.ts";
@@ -136,7 +136,7 @@ const ticket = entryOf({
   output: { title: string(), status: state("ticket.status") },
 });
 const values = { title: "marked", status: "open" };
-const refusing = (code: string) => () => ({
+const refusing = (code: DataErrorCode) => () => ({
   ...onlyFails,
   get: async () => Promise.reject(new RaisedDataError(code, "")),
 });

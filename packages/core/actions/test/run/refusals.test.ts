@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ActionContext, defineAction, id, string } from "@unpublished/contracts";
+import { type ActionContext, type DataErrorCode, defineAction, id, string } from "@unpublished/contracts";
 import { RaisedDataError } from "@unpublished/data";
 import { ana, appOf, codeOf, tom } from "../support/runner.ts";
 
@@ -199,7 +199,7 @@ test("what is not built yet is refused after the action, the right and the input
 test("(S) what does not hold at the end of an action is told like at its beginning, and saves nothing", async () => {
   const quiet = defineAction("note.quiet", { ...least, input: {}, risk: "low", runsAs: "writer" });
   const outer = defineAction("note.outer", { ...least, input: {}, risk: "low", calls: ["note.low"] });
-  const ends = async (code: string, action: string, input: object = {}) => {
+  const ends = async (code: DataErrorCode, action: string, input: object = {}) => {
     const refuseEnd = () => new RaisedDataError(code, "It stays open.");
     const app = appOf({ definitions: [low, quiet, outer], refuseEnd });
     const answer = await app.run(action, input);
@@ -207,7 +207,7 @@ test("(S) what does not hold at the end of an action is told like at its beginni
     return answer;
   };
   const refusal = (code: string, message: string) => ({ ok: false, code, message });
-  for (const code of ["access.denied", "access.restricted"]) {
+  for (const code of ["access.denied", "access.restricted"] as const) {
     assert.partialDeepStrictEqual(await ends(code, "note.low", good), refusal(code, "It stays open."));
     // A role or another action had a part in it, and what it knows is not for whoever asked.
     for (const action of ["note.quiet", "note.outer"]) {

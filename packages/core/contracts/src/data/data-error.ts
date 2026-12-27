@@ -7,6 +7,7 @@ export type DataErrorCode =
   | "access.field_not_readable"
   | "access.not_held"
   | "access.restricted"
+  | "access.too_many_tokens"
   | "action.undeclared"
   | "allocation.taken"
   | "data.append_only"
@@ -26,7 +27,11 @@ export type DataErrorCode =
   | "migration.release_too_old"
   | "migration.unknown_state"
   | "state.not_allowed"
-  | "system.busy";
+  | "system.busy"
+  | "workspace.unavailable";
+
+/** What the framework hands over to make a `DataError`. The SDK does not export it. */
+export const madeByFramework: unique symbol = Symbol("made by the framework");
 
 /**
  * What `data` throws: `if (error instanceof DataError && error.code === "data.in_use")`. Only the framework makes one, so
@@ -40,12 +45,13 @@ export class DataError extends Error {
   readonly current: ActionFailure["current"];
 
   protected constructor(
+    mark: typeof madeByFramework,
     code: DataErrorCode,
     message: string,
     fields: readonly string[],
     current: ActionFailure["current"],
   ) {
-    if (new.target === DataError) {
+    if (mark !== madeByFramework) {
       throw new TypeError("Only the framework makes a DataError. To refuse something, call refuse().");
     }
     super(message);

@@ -41,8 +41,8 @@ test("(S) the error decides whether it is tried again, and only a code of ours i
     ["a text", again, "job.failed"],
     [undefined, again, "job.failed"],
     [foreign("ECONNREFUSED"), again, "job.failed"],
-    // Code can make an error of ours, with any text in it.
-    [new RaisedDataError("card 4111", ""), again, "job.failed"],
+    // Code can change an error of ours that it caught, and write any text into it.
+    [new RaisedDataError("card 4111" as never, ""), again, "job.failed"],
     // It only looks like one of ours.
     [foreign("data.not_found"), again, "job.failed"],
     [foreign("card 4111"), again, "job.failed"],

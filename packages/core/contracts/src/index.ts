@@ -136,6 +136,7 @@ export {
   type HistoryField,
   type HistoryOptions,
   type HistoryPage,
+  madeByFramework,
   type Page,
   type Question,
   type Total,

@@ -1,11 +1,16 @@
-import { type ActionFailure, DataError, type DataErrorCode } from "@unpublished/contracts";
+import { type ActionFailure, DataError, type DataErrorCode, madeByFramework } from "@unpublished/contracts";
 
 export { DataError };
 
 /** An error for whoever asked. `message` and `fields` hold nothing that they may not know. */
 export class RaisedDataError extends DataError {
-  constructor(code: string, message: string, fields: readonly string[] = [], current?: ActionFailure["current"]) {
-    super(code as DataErrorCode, message, fields, current);
+  constructor(
+    code: DataErrorCode,
+    message: string,
+    fields: readonly string[] = [],
+    current?: ActionFailure["current"],
+  ) {
+    super(madeByFramework, code, message, fields, current);
   }
 }
 

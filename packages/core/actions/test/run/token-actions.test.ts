@@ -235,8 +235,8 @@ test("a no of the store saves nothing, and is said as it is. A fault gives a num
     [create, new RaisedDataError("access.too_many_tokens", text), answer("access.too_many_tokens", text)],
     [
       replace,
-      new RaisedDataError("auth.token_ended", "It ended.", ["token"]),
-      answer("auth.token_ended", "It ended.", { fields: ["token"] }),
+      new RaisedDataError("data.conflict", "It changed.", ["token"]),
+      answer("data.conflict", "It changed.", { fields: ["token"] }),
     ],
     [stop, new RaisedDataError("data.not_found", "No such token."), answer("data.not_found", "No such token.")],
   ] as const;

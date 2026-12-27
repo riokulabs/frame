@@ -1,6 +1,7 @@
 // Runs a job with `writes`: in the transaction of its action, which ends the job too.
 import type { Asker } from "@unpublished/access";
 import type { ActionFailure, ActionRequest, Beforehand, RouteFunction, Runner } from "@unpublished/actions";
+import type { DataErrorCode } from "@unpublished/contracts";
 import { RaisedDataError } from "@unpublished/data";
 import { DatabaseError, type TakenJob } from "@unpublished/database";
 import { statusOf } from "@unpublished/http";
@@ -67,8 +68,9 @@ function errorFor({ code, message }: ActionFailure, hasBegun: boolean, cause: un
   if (code === "job.too_many" || (statusOf(code).status < 500 && !collided.has(code))) {
     return new JobEnded(code, message, { cause });
   }
-  // Without a connection, none of its code ran, so this was no try.
+  // Without a connection, none of its code ran, so this was no try. The worker gets the error, and no code of the app does,
+  // so its code can be one that `data` never gives.
   return !hasBegun && withoutConnection.has(code)
     ? new DatabaseError("database.busy", message)
-    : new RaisedDataError(code, message);
+    : new RaisedDataError(code as DataErrorCode, message);
 }
