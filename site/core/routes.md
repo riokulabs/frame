@@ -190,15 +190,17 @@ export const one = route("GET /invoices/:invoice", {
 });
 ```
 
-| Method                            | Gives                                           | If there is none      |
-| --------------------------------- | ----------------------------------------------- | --------------------- |
-| `get(id)`                         | The record                                      | 404 `data.not_found`  |
-| `findOne({ customer: "Harbor" })` | The first that fits                             | `undefined`           |
-| `find({ where, sort, limit })`    | `{ records, more, next }`, 200 records at most  | An empty list         |
-| `each({ where, sort })`           | All of them, for `for await`                    | No round              |
-| `exists(where)`, `count(where)`   | A yes or no, or the exact number                | `false`, `0`          |
-| `sum("total", where)`             | The exact sum. For money, one for each currency | `0`, or an empty list |
-| `history(id)`                     | Who changed it, when and what                   | 404 `data.not_found`  |
+| Method                            | Gives                                                              | If there is none      |
+| --------------------------------- | ------------------------------------------------------------------ | --------------------- |
+| `get(id)`                         | The record                                                         | 404 `data.not_found`  |
+| `findOne({ customer: "Harbor" })` | The first that fits                                                | `undefined`           |
+| `find({ where, sort, limit })`    | `{ records, more, next }`: 25 records without `limit`, 200 at most | An empty list         |
+| `each({ where, sort })`           | All of them, for `for await`                                       | No round              |
+| `exists(where)`, `count(where)`   | A yes or no, or the exact number                                   | `false`, `0`          |
+| `sum("total", where)`             | The exact sum. For money, one for each currency                    | `0`, or an empty list |
+| `history(id)`                     | Who changed it, when and what: the newest 100                      | 404 `data.not_found`  |
+
+**A list from `find` can be a part of all.** Then `more` is `true`, and `next` as `after` gives the rest. For all of them take `each`, and to add up take `sum`.
 
 **`runsAs: "reporter"`** reads with the rights of a role in place of the caller's. A route with `from: "anyone"` needs it to read anything at all, since nobody is signed in.
 
@@ -330,7 +332,7 @@ Only `handle` is needed.
 
 ## Errors
 
-Each error is JSON of the type `application/problem+json`, with `title`, `status`, `code`, `fix` and `request`. The number in `request` stands in the log too.
+Each error is JSON of the type `application/problem+json`, with `title`, `status`, `code` and `request`, and with `fix` if there is something to do. That of `refuse` has no `fix`. The number in `request` stands in the log too.
 
 | Status | `code`                    | When                                                        |
 | ------ | ------------------------- | ----------------------------------------------------------- |
