@@ -43,8 +43,9 @@ The role is always called like the key, with `.system` behind it. No person can 
 | A hook, a job       | The role of the plugin alone                                           |
 | A service           | Those of the code that uses it                                         |
 
-- **So a plugin never shows somebody more than they may see,** unless it says `runsAs`, and the app has agreed.
-- **The right to call it** is asked of the caller alone. For an action or a route that changes something, that is its name: `allow("letters.letter.write")`.
+- **A route without `runsAs`** reads no record for somebody who may not read it themselves. That is all that this table promises.
+- **What a plugin has read, it can pass on.** A job that may read all invoices can write a summary into a collection of the plugin. Whoever may read that collection then sees numbers of invoices that are hidden from them. An action can do the same with what its caller may read.
+- **The right to call it** is asked of the caller alone. For an action or a route that changes something, that is its name: `allow("letters.letter.write")`. [It lets them change](#change-something-of-the-app) what they may not change otherwise.
 - **A restriction of the app** holds for all of them.
 
 ## An action reads without a yes
@@ -65,6 +66,8 @@ route("POST /board/remarks", { action: "board.notice.remark", writes: ["board.no
 
 That needs `"mayWrite": { "board": ["invoice"] }`, and otherwise ends with `action.write_not_allowed`. **The yes is for the whole collection,** although the action names one field.
 
+**Whoever may run it needs no right to change the invoice.** Ben may read invoices and change none. With `allow("board.notice.remark")` in his role, he changes them through the plugin, and its code decides which field, and to what. An action of the app works in the same way, but there you wrote the code. So look at what an action of a plugin writes before you give somebody the right to it.
+
 `mayWrite` and `mayUse` are two things. The role says what the plugin may read, and `writes` what it may change. To change a record, it has to be allowed to read it too: otherwise there is no such record for it, and the answer is 404.
 
 ## Open an address
@@ -83,7 +86,7 @@ A plugin cannot say `roles` in a route, because it does not know those of the ap
 
 ## Point to a record of the app
 
-A collection of the plugin can have a relation to one of the app. With `"onDelete": "cascade"` or `"unlink"`, that needs no yes. With `"restrict"`, which is the default, nobody could delete an invoice any more that the plugin points to. So it needs `"mayHold": { "board": ["invoice"] }`.
+A collection of the plugin can have a relation to one of the app. With `"onDelete": "cascade"` or `"unlink"`, that needs no yes. With `"restrict"`, which is the default, nobody could delete an invoice any more that the plugin points to, also if a customer asks for it. So it needs `"mayHold": { "board": ["invoice"] }`.
 
 ## What it cannot bring
 

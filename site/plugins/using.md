@@ -80,6 +80,8 @@ Nobody, at first. Its records and actions need a right as yours do, so name them
 allow(["board.notice.read", "board.notice.create"]);
 ```
 
+**The right to an action of a plugin can be more than it looks.** If you have allowed the plugin to change your invoices, everybody with this right changes them through it, also if they may not do that themselves. See [what a plugin may do](./rights.md#change-something-of-the-app).
+
 `npx fw-dev routes` lists the addresses that it brings. Put a [rule](../routes/around.md) around them, or [replace or remove](../routes/ready-made.md) one: they are changed like all ready-made addresses.
 
 **A [restriction](../people/restrictions.md) of yours holds for every plugin,** whatever you have allowed it.
