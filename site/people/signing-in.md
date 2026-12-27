@@ -73,6 +73,32 @@ A password has 15 characters at least, and no other rule: a sentence is good. On
 
 Giving a [role](./members.md#give-and-take-roles) and making a [token](./tokens.md) need somebody who has signed in within the last 10 minutes, because by then somebody else may sit there. Otherwise the answer is 401 `auth.step_up_required`. Then ask for the password, send it to `/.auth/sign-in`, and send the same request again.
 
+## A page at another address
+
+A page that does not come from the app itself, such as a React app at `https://shop.example.com`, can use it once it is named. This is CORS, and there is no code to write for it:
+
+```sh
+APP__CORE__ALLOW_ORIGINS=["https://shop.example.com"]
+```
+
+**The cookie works only within one website,** whatever the setting says. For a browser, `shop.example.com` and `api.example.com` are one, because both end in `example.com`. For a page at `https://my-shop.example.org`, it neither keeps the cookie nor sends it: signing in answers 200, and the next request 401. Put both below one name, or put a [proxy](../online/proxy.md) in front of both. A program that can keep a secret uses a [token](./tokens.md), but never put one into a page: everybody who opens the page can read it.
+
+- **Name only your own websites.** Such a page can do in the browser of a member all that the member can. With an address for each company, it can do that in every company, so never name the website of a customer.
+- **Each address is written out,** with `https://` and without a `/` at the end. With `*` or a pattern, the app does not start. In development, `http://localhost:5173` is allowed too.
+- **It stands outside of the app,** in a variable or in `.env`, and never in `app.config.json`.
+
+The page has to ask for the cookie to be sent:
+
+```js
+await fetch("https://api.example.com/invoices", { credentials: "include" });
+```
+
+In development, open the link of `dev` once in this browser, then the page as `http://localhost:5173`, and let it ask `http://localhost:3000`: `localhost` and `127.0.0.1` are two websites.
+
+An address that is not named gets `auth.cross_site` when it wants to change something with the cookie of a member, and the browser keeps every answer from it.
+
+The page can read every answer, but not the headers `ETag` and `Retry-After`. Take the `version` of a record from the answer itself, and after a 429 wait a little longer each time.
+
 ## Limits
 
 | What                                          | Limit                                                |
@@ -110,3 +136,4 @@ In development, a request from another website hears only `ready`, as everybody 
 ## Related
 
 - [Members](./members.md) · [Tokens](./tokens.md): for programs · [Tests](../data/companies.md#test-it): there, everybody is signed in
+- Reference: [Settings](../reference/settings.md)

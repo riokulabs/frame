@@ -101,6 +101,7 @@ Building the plugin turns that file into plain data, `plugin.manifest.json`. Too
 ```
 {
   "format": 1,
+  "framework": "^1.2",
   "key": "csat",
   "module": "./dist/index.js",
   "provides": {},

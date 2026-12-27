@@ -96,7 +96,7 @@ If the operator wants to let in everybody who signs up, one more setting does it
 
 ### The addresses
 
-21. `http` answers these itself, all with `POST`. No edge takes part, because no asker and no workspace is known yet:
+21. `http` answers these itself, all with `POST`. Rule 51 adds one with `GET`. No edge takes part, because no asker and no workspace is known yet:
 
     | Address               | Body                  | `data`           |
     | --------------------- | --------------------- | ---------------- |
@@ -152,6 +152,31 @@ If the operator wants to let in everybody who signs up, one more setting does it
 48. A request never makes a member, also not with a sign-in from before the role was named. That person signs in once more.
 49. Whoever makes their account with the link of an invitation gets no role by rule 44 in that transaction (RFC 66 rule 27).
 50. The setting opens no door by itself: with `core.signUp` `false`, rule 4 holds, and nobody becomes a member by rule 44, also not somebody who has an account already. An account can then come from the operator (RFC 38 rule 28), from an invitation (RFC 66) or from an older link, and none of them brings this role. To let in nobody new, the operator closes the sign-up or takes `core.signUpRole` away. This counts once no process with the old value runs. Who came in before stays a member.
+
+### Who is signed in
+
+A page asks this to show either the name of the person or its form for signing in:
+
+```
+GET /.auth/me        with the cookie of Ana
+200                  {"data": {"signedIn": true, "member": {"id": "0197f0c2-…00a", "name": "Ana Silva", "workspace": "acme", "roles": ["agent"]}}}
+
+GET /.auth/me        without a cookie
+200                  {"data": {"signedIn": false}}
+```
+
+51. `GET /.auth/me` says whether the cookie of this request is a sign-in that counts (rule 27). It is the only address of this kind with `GET`. The others keep `POST`, and rule 1 holds for it too.
+52. Nobody is signed in without a cookie, with one that is unknown or has ended, and with one that comes twice. The answer is 200 with `signedIn: false` each time, the same for every reason. It is no error, because a page asks this before anybody has signed in.
+53. The workspace is found as for every request ([RFC 35](./0035-workspaces.md)), so in an app with several it is `GET /w/acme/.auth/me`. `member` has the ID, the name, the workspace and the roles there. `name` is absent if the member has none.
+54. `member` is absent if there is none. That is the same for a workspace that nobody knows, one that is not active, one to which the person does not belong, one in which they are suspended, and a request that names none. So nobody learns which companies there are.
+55. `roles` has the names of the roles that count now, sorted with `<`. One that the app does not have any more is left out ([RFC 38](./0038-the-roles-of-a-member.md) rule 3).
+56. If the database cannot be asked, rule 30 holds: `system.busy`, and never `signedIn: false`. Otherwise somebody who is signed in would see the form and type their password.
+57. The sign-in, the state of the member and the roles are read from the database for each request, and nothing of them is kept. So a role that was taken away is missing in the next answer.
+58. The answer never has the address or the user, and nothing about anybody else.
+59. A token without a cookie counts as nobody here: a program knows who it is. With both, the answer is `auth.required`, as everywhere (RFC 36 rule 20).
+60. Asking changes nothing: no sign-in gets longer, and no cookie is set or taken away.
+61. The answer has `Cache-Control: no-store`. Rule 22 holds. In place of rule 23, what holds for every other `GET` holds here too (RFC 36 rule 18): a request with the cookie and without `Origin` or `Sec-Fetch-Site` gets its answer. A page that is made on a server asks like that, and asking changes nothing.
+62. **It gives no right, and says none.** A page can hide a button by it. Whether somebody may do something is decided by the request that does it.
 
 ## Tables and types
 

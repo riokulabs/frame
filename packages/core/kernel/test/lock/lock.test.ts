@@ -36,7 +36,9 @@ test("S-013.1 the lock file has each capability and each plugin, wherever the ap
 test("S-013.1 no name, text or number of a manifest is lost or hides a line", async () => {
   const deep = `${"[".repeat(18)}${"]".repeat(18)}`; // With the manifest and the object around it, 20 levels.
   const more = String.raw`{ "b\n\u202e": "é\t\"\\/\u007f", "__proto__": [], "9": 1e400, "10": [-1e400, {}, 1e21, 0.10, true, null], "deep": ${deep} }`;
-  const app = appWith({ odd: ["{}", `{ "more": ${more}, "module": "./index.js", "key": "odd", "format": 1 }`] });
+  const app = appWith({
+    odd: ["{}", `{ "more": ${more}, "module": "./index.js", "key": "odd", "format": 1, "framework": "~0.0.0" }`],
+  });
   const text = await locked(app);
   const start = String.raw`{
   "format": 1,
@@ -46,6 +48,7 @@ test("S-013.1 no name, text or number of a manifest is lost or hides a line", as
       "version": null,
       "manifest": {
         "format": 1,
+        "framework": "~0.0.0",
         "key": "odd",
         "module": "./index.js",
         "more": {

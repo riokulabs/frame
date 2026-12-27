@@ -2,7 +2,7 @@
 import { checkedParams, foldNumber, type Item, type Params, type Part, type Plain } from "@unpublished/conditions";
 import type { Form, Ref } from "@unpublished/contracts";
 import { type ComparisonOperatorExpression, type Expression, expressionBuilder, type SqlBool } from "kysely";
-import { type Column, systemNames, type Table } from "../tables/tables.ts";
+import { type Column, comparedColumns, systemNames, type Table } from "../tables/tables.ts";
 
 /** Where the condition stands. */
 export interface ConditionAt {
@@ -318,7 +318,7 @@ function columnsOf({ columns }: Table, part: Part): readonly Column[] {
     return columns.filter(({ name }) => name === systemNames[part.system]);
   }
   const { owner, id } = "currencyOf" in part ? part.currencyOf : part;
-  const own = columns.filter(({ field }) => field?.owner === owner && field.id === id);
+  const own = comparedColumns(columns.filter(({ field }) => field?.owner === owner && field.id === id));
   // Only an amount has a second column behind a decimal.
   return "currencyOf" in part ? own.slice(1).filter(() => own[0]?.form === "decimal") : own;
 }

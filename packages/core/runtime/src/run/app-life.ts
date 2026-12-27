@@ -26,6 +26,8 @@ export interface LifeOptions {
   readonly listensFirst: boolean;
   /** Whether `state` can ask it, while it runs. */
   readonly tellsState?: boolean;
+  /** Which process it is, if one start runs several. */
+  readonly process?: number | undefined;
   /** Only for tests: who asks without the cookie of a sign-in. */
   readonly whoAsks?: WhoAsks | undefined;
   /** For an app that takes the place of another one, or that somebody works on at this moment. */
@@ -177,7 +179,7 @@ export class AppLife {
     const { release } = await releaseOf(this.#folder, app.mode.mode); // The reporter has told what is missing there.
     let renamed: RenamedControl | undefined;
     const attempts = attemptsToOpen(database, history, keys, {
-      about: { release, role: "web", name: hostname() },
+      about: { release, role: "web", name: hostname(), number: this.#options.process },
       ...(app.core.get<number>("jobPlaces") > 0 && { plan: planOf(prepared, release) }),
       historyKept: keptDaysIn(prepared),
       onSignFailure: (code) => reporter.signFailure(code),

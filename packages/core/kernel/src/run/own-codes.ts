@@ -74,6 +74,7 @@ const codes: Record<OwnCode, true> = {
   "plugin.stop_failed": true,
   "plugin.undeclared_capability": true,
   "plugin.undeclared_setting": true,
+  "plugin.wrong_framework": true,
   "request.body_used": true,
   "server.stop_failed": true,
   "security.unsafe_start": true,

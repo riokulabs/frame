@@ -499,8 +499,12 @@ const isDevelopment = ({ mode }: LoadedApp): boolean => mode.mode === "developme
 
 const portEntry = ({ core }: LoadedApp) => ({ values: { port: core.get<number>("port") } });
 
-/** In production, everybody who reads the log sees that strangers can sign up, wherever the setting comes from. */
+/** In production, everybody who reads the log sees what is open, wherever the setting comes from. */
 function addAllowed(log: Log, app: LoadedApp): void {
+  const { length: pages } = app.core.get<readonly string[]>("allowOrigins");
+  if (!isDevelopment(app) && pages > 0) {
+    log.add("security.allowed", { values: { setting: "allowOrigins", count: pages } });
+  }
   if (!isDevelopment(app) && app.core.get<boolean>("signUp")) {
     const role = app.core.get<string | undefined>("signUpRole");
     log.add("security.allowed", { ...(role !== undefined && { role }), values: { setting: "signUp" } });
@@ -520,6 +524,8 @@ interface TerminalOptions {
   readonly fixOf?: FixOf | undefined;
   /** The pipe of the window that shows the app. Without it, this process writes to the terminal itself. */
   readonly events?: Output | undefined;
+  /** Which process it is, if one start runs several. */
+  readonly process?: number | undefined;
 }
 
 /** For the command `start`. Problems go to standard error as text. In production, the log goes to standard output. */
@@ -540,10 +546,10 @@ export class TerminalReporter implements Reporter {
 
   /** Call it once, before anything else: an app that still waits is news too. */
   async open(): Promise<this> {
-    const { events } = this.#options;
+    const { events, process } = this.#options;
     const { options, warnings } = await logOptionsFor(this.#prepared);
     if (!isDevelopment(this.#prepared.app)) {
-      this.#log = makeLog(options);
+      this.#log = makeLog({ ...options, process });
     } else if (events !== undefined) {
       this.#window = makeWindowLog({ ...options, output: events });
     }
@@ -559,6 +565,9 @@ export class TerminalReporter implements Reporter {
   }
 
   warnings(warnings: readonly Warning[]): void {
+    if ((this.#options.process ?? 1) > 1) {
+      return; // They are about the app, so the first of several has said them already.
+    }
     if (this.#window === undefined) {
       this.#errors.write(reportInWords([], warnings));
       addCodes(this.#log, "run.warning", warnings);

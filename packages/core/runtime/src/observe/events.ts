@@ -33,6 +33,8 @@ export const events = {
   "start.hook_rests": { level: "info", values: { hook: "name", on: "name" } },
   /** The app answers requests, so long after its process began. */
   "app.running": { level: "info", values: { milliseconds: "integer" } },
+  /** All of several processes answer requests. */
+  "processes.running": { level: "info", values: { count: "integer" } },
   /** Somebody asked the running app to stop, while so many requests still ran. */
   "stop.begun": { level: "info", values: { requests: "integer" } },
   /** The last entry of an app that was running or waiting. */
@@ -51,9 +53,9 @@ export const events = {
   "server.listening": { level: "info", values: { port: "integer" } },
   /**
    * In production, something is open that is closed by default. At each start, also if the operator wants it. `role` is what
-   * whoever signs in gets.
+   * whoever signs in gets, and `count` how many addresses `allowOrigins` has.
    */
-  "security.allowed": { level: "info", values: { setting: ["signUp"] } },
+  "security.allowed": { level: "info", values: { setting: ["signUp", "allowOrigins"], count: "integer" } },
   /**
    * A request came through a proxy that `core.proxies` does not have, so the app takes everybody behind it for one
    * sender. Once for each start, and it does not say from which address (RFC 47 rule 9).

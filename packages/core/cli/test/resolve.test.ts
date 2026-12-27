@@ -13,7 +13,7 @@ const appWith = (t: TestContext) =>
     "app.config.json": { app: "helpdesk", plugins: ["mail"] },
     "schema/ticket.json": ticket,
     "node_modules/mail/package.json": { type: "module" },
-    "node_modules/mail/plugin.manifest.json": { format: 1, key: "mail", module: "./index.js" },
+    "node_modules/mail/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "mail", module: "./index.js" },
   });
 const lockOf = (app: string) => readFileSync(join(app, "plugins.lock.json"), "utf8");
 

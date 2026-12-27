@@ -92,7 +92,8 @@ test(
       more: {
         "app.config.json": '{ "app": "helpdesk", "plugins": ["own-port"] }',
         "node_modules/own-port/package.json": '{ "type": "module" }',
-        "node_modules/own-port/plugin.manifest.json": '{ "format": 1, "key": "own-port", "module": "./index.js" }',
+        "node_modules/own-port/plugin.manifest.json":
+          '{ "format": 1, "framework": "~0.0.0", "key": "own-port", "module": "./index.js" }',
         "node_modules/own-port/index.js": plugin,
         "plugin.json": "true",
       },

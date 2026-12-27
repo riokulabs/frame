@@ -31,7 +31,7 @@ async function appWith(code: string): Promise<string> {
   const install = (key: string, more: object, own: string) =>
     writeFiles(join(app, "node_modules", key), {
       "package.json": '{ "type": "module", "version": "1.0.0" }',
-      "plugin.manifest.json": JSON.stringify({ format: 1, key, module: "./index.js", ...more }),
+      "plugin.manifest.json": JSON.stringify({ format: 1, framework: "~0.0.0", key, module: "./index.js", ...more }),
       "index.js": own,
     });
   install("mail", { settings }, 'export default { key: "mail" };');

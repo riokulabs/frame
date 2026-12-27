@@ -1,6 +1,6 @@
 // Loads an app: its configuration, the resolution, and the keys, settings and code of its plugins (RFC 9 and 10).
 import { realpath } from "node:fs/promises";
-import { resolve as absolutePath, join } from "node:path";
+import { resolve as absolutePath, dirname, join } from "node:path";
 import type {
   AppConfig,
   LoadedApp,
@@ -12,7 +12,7 @@ import type {
   ResolveProblem,
 } from "@unpublished/contracts";
 import { connect } from "../connect.ts";
-import { lockProblemOf, updateLock } from "../lock/lock.ts";
+import { lockProblemOf, updateLock, versionIn } from "../lock/lock.ts";
 import { resolve, startOrder } from "../resolve/resolve.ts";
 import { type Environment, type Followed, readSettings } from "../settings/settings.ts";
 import { checkAddresses } from "./check-addresses.ts";
@@ -91,6 +91,17 @@ interface UnlockedApp {
   plugins: { name: string; key: string; folder: string; manifest: PluginManifest & Record<string, unknown> }[];
 }
 
+/** The packages of the framework share one version. It stands above this file, also if all of them were packed into one. */
+async function frameworkVersion(): Promise<string> {
+  for (let folder = import.meta.dirname; folder !== dirname(folder); folder = dirname(folder)) {
+    const version = await versionIn(folder);
+    if (version !== null) {
+      return version;
+    }
+  }
+  throw new Error("The framework is not installed completely: its package.json cannot be read.");
+}
+
 /** The app without its lock file, for whoever is about to write that with `updateLock`. No code of a plugin runs. */
 export async function readUnlocked(appFolder: string, given?: AppConfig): Promise<UnlockedApp | Failed> {
   const folder = absolutePath(appFolder); // Once: the current folder may change between the steps.
@@ -101,7 +112,7 @@ export async function readUnlocked(appFolder: string, given?: AppConfig): Promis
   }
   const { config } = read;
   const manifests = await readManifests(folder, config);
-  const resolved = resolve(config, manifests);
+  const resolved = resolve(config, manifests, await frameworkVersion());
   if (!resolved.ok) {
     return resolved;
   }

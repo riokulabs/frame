@@ -39,6 +39,7 @@ const manifestFields = [
   "answers",
   "extends",
   "format",
+  "framework",
   "hooks",
   "jobs",
   "key",

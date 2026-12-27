@@ -84,7 +84,7 @@ The app takes requests, at this port.
 
 ## security.allowed
 
-Something is open that is closed by default: strangers can sign up. If you did not mean that, set `signUp` to `false`.
+Something is open that is closed by default: strangers can sign up, or pages of other websites can use the app. `setting` says which, and `count` how many addresses are named. If you did not mean that, set `signUp` to `false`, or take the address out of `allowOrigins`.
 
 ## server.unknown_proxy
 
@@ -181,6 +181,10 @@ The app could not read the keys for tokens again. A key that was ended meanwhile
 ## database.damaged_token_key
 
 A key for tokens in the database is damaged, so the tokens that were made with it are refused. Put this row of `sys_token_key` back from a backup. The other keys go on.
+
+## processes.running
+
+All processes of this start answer requests. The one that you started writes it, so it has no `process`.
 
 ## live.look_failed
 

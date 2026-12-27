@@ -174,7 +174,7 @@ export function attemptsToOpen(
         const own = { database, control, processId, clock, signs, nightly, tokens, tokenKeys };
         return { ok: true, open: { ...own, ...keys, ...companies, ...(plan && { ownPlan: { plan, signs } }) } };
       } catch (error) {
-        return { ok: false, problem: problemOf(error, ofControl !== undefined) };
+        return { ok: false, problem: problemOf(error, history, ofControl !== undefined) };
       }
     },
     async giveUp() {
@@ -257,7 +257,21 @@ async function leave(
   await Promise.race([isDone, isOver]);
 }
 
-function problemOf(error: unknown, hasControl: boolean): OpenProblem {
+/**
+ * What MariaDB says of an account without any right in the database, before it looks whether that is there. The account of
+ * the app gets its rights with the first `expand`, so that is what is missing, and not the password. PostgreSQL lets it in.
+ */
+const noRights = "1044";
+const withoutRights = ({ finished }: History): MigrationProblem & { readonly serverCode: string } => ({
+  code: "migration.not_applied",
+  message:
+    'The account of the app has no right in this database yet. It gets them with the first migration. If that was done, "databaseName" names another database.',
+  serverCode: noRights,
+  where: finished.map(({ name }) => ({ file: `migrations/${name}.json` })),
+  fix: "Expand the database with the files of this release.",
+});
+
+function problemOf(error: unknown, history: History, hasControl: boolean): OpenProblem | MigrationProblem {
   const where = ['settings["core"]'];
   if (error instanceof ListElsewhereError) {
     const fix = 'do that, or name the database of another app in "databaseName".';
@@ -271,6 +285,9 @@ function problemOf(error: unknown, hasControl: boolean): OpenProblem {
     throw error;
   }
   const { code, message, cause } = error;
+  if (String(cause?.code) === noRights) {
+    return withoutRights(history);
+  }
   if (code === "database.unsupported_server") {
     return { code, message, where, fix: 'do that, or name another server in "databaseHost" and "databasePort".' };
   }

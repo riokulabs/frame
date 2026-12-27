@@ -168,3 +168,4 @@ The name in front has letters, digits and `-`, 64 at most, and begins with a sma
 
 - [Services](./services.md): code that works with records
 - [Jobs](./jobs.md): the place for calls to other servers that must not get lost
+- Reference: [`fw-dev check`](../reference/cli/check.md)

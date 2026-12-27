@@ -185,3 +185,4 @@ Every error has [one form](../core/routes.md#errors), with a `code` for your pro
 ## Related
 
 - [Routes](../core/routes.md): addresses of your own · [Saving](../data/saving.md) · [Live updates](../core/routes.md#live-updates)
+- Reference: [`fw-dev routes`](../reference/cli/routes.md)
