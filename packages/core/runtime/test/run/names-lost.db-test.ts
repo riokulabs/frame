@@ -21,14 +21,16 @@ const files = {
 const atEachTicket = (work: string) =>
   `CREATE OR REPLACE FUNCTION at_ticket() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${work}; RETURN NULL; END $$`;
 
-test("(S) if names are lost in the middle of ten actions, each is saved once, and the log says it once", {
-  skip: engine !== "postgres",
-}, async (t) => {
+const inPostgres = engine === "postgres";
+
+test(`${engine}: (S) if names are lost in the middle of ten actions, each is saved once, and the log says it once`, async (t) => {
   const { send, sendRaw, database, workspace, output } = await started(t, undefined, {}, files);
   await addMember(database, workspace, { user: ana, roles: ["clerk"], known: ["clerk"] });
-  await sendRaw("CREATE TABLE kept (statement text NOT NULL)");
-  await sendRaw(atEachTicket("INSERT INTO kept SELECT statement FROM pg_prepared_statements"));
-  await sendRaw("CREATE TRIGGER at_ticket AFTER INSERT ON ticket FOR EACH STATEMENT EXECUTE FUNCTION at_ticket()");
+  if (inPostgres) {
+    await sendRaw("CREATE TABLE kept (statement text NOT NULL)");
+    await sendRaw(atEachTicket("INSERT INTO kept SELECT statement FROM pg_prepared_statements"));
+    await sendRaw("CREATE TRIGGER at_ticket AFTER INSERT ON ticket FOR EACH STATEMENT EXECUTE FUNCTION at_ticket()");
+  }
   const raiseTen = async (mark: string) => {
     const answers = await askedAtOnce(10, (index) =>
       send("POST", "/raise", { as: ana, body: { name: `${mark}${index}` } }),
@@ -36,23 +38,30 @@ test("(S) if names are lost in the middle of ten actions, each is saved once, an
     assert.deepEqual(new Set(answers.map(({ status }) => status)), new Set([204]), output.stderr);
   };
   await raiseTen("a");
-  const kept = (await sendRaw("SELECT DISTINCT statement FROM kept")).map(({ statement }) => String(statement));
-  assert.ok(kept.some((statement) => statement.includes("sys_commit")));
-  // The ID of a company or of a person is a value, and never a part of the text that stays on the server.
-  assert.deepEqual(
-    kept.filter((statement) => /[0-9a-f]{8}-[0-9a-f]{4}-/i.test(statement)),
-    [],
-  );
+  if (inPostgres) {
+    const kept = (await sendRaw("SELECT DISTINCT statement FROM kept")).map(({ statement }) => String(statement));
+    assert.ok(kept.some((statement) => statement.includes("sys_commit")));
+    // The ID of a company or of a person is a value, and never a part of the text that stays on the server.
+    assert.deepEqual(
+      kept.filter((statement) => /[0-9a-f]{8}-[0-9a-f]{4}-/i.test(statement)),
+      [],
+    );
+  }
   assert.doesNotMatch(output.stderr, /names_off/);
 
-  await sendRaw(atEachTicket("DEALLOCATE ALL"));
+  if (inPostgres) {
+    await sendRaw(atEachTicket("DEALLOCATE ALL"));
+  }
   await raiseTen("b");
   await raiseTen("c");
-  const saved = await sendRaw(`SELECT
-    (SELECT string_agg(name, ' ' ORDER BY name) FROM ticket) AS tickets,
-    (SELECT count(*)::int FROM sys_commit WHERE action = 'ticket.raise') AS commits,
-    (SELECT count(*)::int FROM sys_job WHERE name = 'ticket.call') AS jobs`);
+  const tickets = await sendRaw("SELECT name FROM ticket ORDER BY name");
   const names = ["a", "b", "c"].flatMap((mark) => Array.from({ length: 10 }, (_, index) => `${mark}${index}`));
-  assert.deepEqual(saved, [{ tickets: names.join(" "), commits: 30, jobs: 30 }]);
-  assert.equal(output.stderr.match(/database\.names_off/g)?.length, 1, output.stderr);
+  assert.deepEqual(
+    tickets.map(({ name }) => name),
+    names,
+  );
+  for (const table of ["sys_commit WHERE action = 'ticket.raise'", "sys_job WHERE name = 'ticket.call'"]) {
+    assert.equal((await sendRaw(`SELECT id FROM ${table}`)).length, 30, table);
+  }
+  assert.equal(output.stderr.match(/database\.names_off/g)?.length ?? 0, inPostgres ? 1 : 0, output.stderr);
 });
