@@ -19,7 +19,7 @@ import {
 import { quoted } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
-import { databaseProblem } from "../database-problem.ts";
+import { appProblem } from "../database-problem.ts";
 import type { Command, CommandCall } from "../options.ts";
 import { program } from "../program.ts";
 import { targetOfApp } from "../target.ts";
@@ -92,7 +92,7 @@ async function withJobs<Result extends Listed | Scheduled | Started>(
     const open = database;
     return await work({ jobs: failedJobsOf(open), schedules: (only) => schedulesIn(open, only), workspaces });
   } catch (error) {
-    return failed([databaseProblem(error, "database", "Then run this again.")]);
+    return failed([appProblem(error, "Then run this again.")]);
   } finally {
     await database?.close();
   }

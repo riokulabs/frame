@@ -12,11 +12,13 @@ import {
   DatabaseError,
   fits,
   type History,
+  hasNoRights,
   letHoldAllTexts,
   listFits,
   type MigrationProblem,
   type NightlyWork,
   type NightProblem,
+  noRights,
   openDirectory,
   type Plan,
   type ProcessAbout,
@@ -252,21 +254,11 @@ async function leave(
   await Promise.race([isDone, isOver]);
 }
 
-/**
- * What MariaDB says of an account without any right in the database, before it looks whether that is there. The account of
- * the app gets its rights with the first `expand`, so that is what is missing, and not the password. PostgreSQL lets it in.
- */
-const noRights = "1044";
-const withoutRights = ({ finished }: History): MigrationProblem & { readonly serverCode: string } => ({
-  code: "migration.not_applied",
-  message:
-    'The account of the app has no right in this database yet. It gets them with the first migration. If that was done, "databaseName" names another database.',
-  serverCode: noRights,
-  where: finished.map(({ name }) => ({ file: `migrations/${name}.json` })),
-  fix: "Expand the database with the files of this release.",
-});
-
-function problemOf(error: unknown, history: History, hasControl: boolean): OpenProblem | MigrationProblem {
+function problemOf(
+  error: unknown,
+  history: History,
+  hasControl: boolean,
+): OpenProblem | (MigrationProblem & { readonly serverCode: string }) {
   const where = ['settings["core"]'];
   if (error instanceof ListElsewhereError) {
     const fix = 'do that, or name the database of another app in "databaseName".';
@@ -279,10 +271,16 @@ function problemOf(error: unknown, history: History, hasControl: boolean): OpenP
   if (!(error instanceof DatabaseError)) {
     throw error;
   }
-  const { code, message, cause } = error;
-  if (String(cause?.code) === noRights) {
-    return withoutRights(history);
+  if (hasNoRights(error)) {
+    const { otherReason, ...problem } = noRights;
+    return {
+      ...problem,
+      message: `${problem.message} ${otherReason}`,
+      serverCode: String(error.cause?.code),
+      where: history.finished.map(({ name }) => ({ file: `migrations/${name}.json` })),
+    };
   }
+  const { code, message, cause } = error;
   if (code === "database.unsupported_server") {
     return { code, message, where, fix: 'do that, or name another server in "databaseHost" and "databasePort".' };
   }

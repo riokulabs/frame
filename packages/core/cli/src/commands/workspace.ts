@@ -4,7 +4,7 @@ import { createWorkspace } from "@unpublished/control-plane";
 import { fits, listFits, openDatabase, openDirectory, readHistory } from "@unpublished/database";
 import { addressOf, scheduleTimes } from "@unpublished/runtime";
 import { type CliAnswer, type CliProblem, failed } from "../answer.ts";
-import { databaseProblem } from "../database-problem.ts";
+import { appProblem } from "../database-problem.ts";
 import type { Command } from "../options.ts";
 import { program } from "../program.ts";
 import { type Target, targetOfApp } from "../target.ts";
@@ -88,7 +88,7 @@ export const workspaceCreate: Command<Created> = {
     try {
       return await createAt(read.target, folder, word);
     } catch (error) {
-      return failed([databaseProblem(error, "database", "Then run this again: it goes on where it stopped.")]);
+      return failed([appProblem(error, "Then run this again: it goes on where it stopped.")]);
     }
   },
   inWords: ({ id, name }) => [

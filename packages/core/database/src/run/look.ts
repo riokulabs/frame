@@ -4,6 +4,7 @@ import type { History, MigrationProblem } from "../plan/plan.ts";
 import { busy, DatabaseError, isFull } from "../transaction/transaction.ts";
 import { fitsOver } from "./fits.ts";
 import { readAsApp } from "./journal.ts";
+import { hasNoRights, noRights } from "./no-rights.ts";
 
 export interface LookedAt {
   readonly database: Database;
@@ -39,6 +40,10 @@ export async function lookAtDatabases(
   ]);
   if (errors.length > 0) {
     const [error] = errors;
+    if (hasNoRights(error)) {
+      const { otherReason, ...problem } = noRights;
+      return { ...problem, where: [], fix: `${problem.fix} ${otherReason}` };
+    }
     throw error instanceof DatabaseError && isFull(error.cause) ? busy() : error;
   }
   return problem;
