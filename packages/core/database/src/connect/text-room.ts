@@ -18,10 +18,9 @@ export interface HeldTexts {
 /** `most`: how many bytes all may take together. */
 export class TextRoom {
   readonly #most: number;
-  #held = 0;
   /** How many hold more than a little. */
   #large = 0;
-  readonly #byLine = new Map<string, number>();
+  readonly #byLine = new Map<string | undefined, number>();
   readonly #withoutHalf = new Set<string>();
 
   constructor(most: number) {
@@ -36,8 +35,8 @@ export class TextRoom {
   /** From now on it holds texts with so many bytes in place of what it held. Nothing changes if there is no room. */
   ask(held: HeldTexts, bytes: number): boolean {
     const more = bytes * copies - held.bytes;
-    const mostInLine = held.line !== undefined && this.#withoutHalf.has(held.line) ? this.#most : this.#most / 2;
-    const isFull = this.#held + more > this.#most || this.#in(held.line) + more > mostInLine;
+    const own = this.#in(held.line) + more;
+    const isFull = own > this.#mostOf(held.line) || own + this.#ofOthers(held.line) > this.#most;
     // If nobody else holds more than a little, each text can be read, on a small server too.
     const isAlone = this.#large === (held.isLarge ? 1 : 0);
     if (bytes > smallBytes && isFull && !isAlone) {
@@ -67,12 +66,23 @@ export class TextRoom {
     this.#add(held, 1);
   }
 
+  #mostOf(line: string | undefined): number {
+    return line !== undefined && this.#withoutHalf.has(line) ? this.#most : this.#most / 2;
+  }
+
+  /**
+   * What all other lines hold, each with no more than it may.
+   *
+   * An answer is never refused, so a line can hold more than its half with large ones that it reads slowly. That takes no room from
+   * the others: an answer on its way stands outside of the memory that this is about.
+   */
+  #ofOthers(own: string | undefined): number {
+    const others = [...this.#byLine].filter(([line]) => line !== own);
+    return others.reduce((sum, [line, bytes]) => sum + Math.min(bytes, this.#mostOf(line)), 0);
+  }
+
   #add({ line, bytes, isLarge }: HeldTexts, sign: 1 | -1): void {
-    this.#held += sign * bytes;
     this.#large += isLarge ? sign : 0;
-    if (line === undefined) {
-      return;
-    }
     const inLine = this.#in(line) + sign * bytes;
     if (inLine === 0) {
       this.#byLine.delete(line);
@@ -82,7 +92,7 @@ export class TextRoom {
   }
 
   #in(line: string | undefined): number {
-    return line === undefined ? 0 : (this.#byLine.get(line) ?? 0);
+    return this.#byLine.get(line) ?? 0;
   }
 }
 
@@ -116,7 +126,7 @@ export class TextsOfRequest {
   }
 
   leavePage(loop: object): void {
-    if (this.#pages.delete(loop)) {
+    if (this.#pages.delete(loop) && !this.#isOver) {
       textRoom.setTexts(this.#held, Math.max(this.#largest, ...this.#pages.values()));
     }
   }

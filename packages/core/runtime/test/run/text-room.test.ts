@@ -6,7 +6,7 @@ import { get } from "node:http";
 import { type AddressInfo, createServer } from "node:net";
 import { test } from "node:test";
 import { getHeapStatistics } from "node:v8";
-import { roomForTexts, standIn, withPlace } from "@unpublished/database";
+import { holdAnswer, leavePage, roomForTexts, standIn, withPlace } from "@unpublished/database";
 import { makeServer } from "@unpublished/http";
 import { asStranger } from "../../src/run/queues.ts";
 
@@ -120,4 +120,46 @@ test("S-050 the memory for long texts is free once a request, its answer or a jo
   for (let tries = 0; tries < 3; tries += 1) {
     await assert.rejects(job, { message: "The job failed." });
   }
+});
+
+test("S-050 a loop that goes on after the time of its request takes no memory again", async () => {
+  const loop = {};
+  const over = Promise.withResolvers<void>();
+  const goOn = Promise.withResolvers<void>();
+  const late = withPlace(async () => {
+    standIn("acme");
+    assert.ok(roomForTexts(bytes) && roomForTexts(200_000, loop));
+    await goOn.promise;
+    leavePage(loop);
+  }, over.promise);
+  over.resolve();
+  goOn.resolve();
+  await late;
+  const next = withPlace(() => {
+    standIn("acme");
+    return roomForTexts(bytes);
+  });
+  assert.equal(next, true);
+});
+
+test("(S) S-050 a company with large answers that it reads slowly does not keep another one from its long texts", async () => {
+  const half = getHeapStatistics().heap_size_limit / 2 / 2;
+  const { promise: closed, resolve: close } = Promise.withResolvers<void>();
+  const inLine = <T>(line: string, work: () => T) =>
+    withPlace(() => {
+      standIn(line);
+      return work();
+    });
+  for (let answers = 0; answers < 5; answers += 1) {
+    inLine("acme", () => holdAnswer(half * 0.6, closed));
+  }
+  assert.equal(
+    inLine("acme", () => roomForTexts(200_000)),
+    false,
+  );
+  assert.equal(
+    inLine("birch", () => roomForTexts(Math.floor(half / 6))),
+    true,
+  );
+  close();
 });
