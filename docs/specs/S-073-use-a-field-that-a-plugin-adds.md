@@ -13,7 +13,8 @@ it where she works on the ticket, and find all tickets that have it. It should f
 
 S-021.5 and S-021.6 say what a plugin may add, and how much. S-025.3 says that nobody has a right to it before a role names it. This spec says what happens then.
 
-An **added field** is one that a plugin adds to a collection of another owner. Outside, it is called `csat_skip`: the key of the plugin, an underscore, and its name.
+Other plugins cannot know the names of my collections: one that notes when somebody has checked a page works for whatever I want checked. There, I name them (S-073.4). In the examples, `review` adds the field `review_checkedAt` to the
+collections that I name, and forgets its value when a text changes that I name too.
 
 ## Stories
 
@@ -61,12 +62,47 @@ Acceptance criteria:
 - Given disabled plugins left fields in `ticket`, when I plan a migration that adds more, then the plan says how many are still there, and from which plugin: they do not count
   towards the limit, but the table still carries them
 
+### S-073.4: Say what a plugin works for, and what it may do there
+
+As an app developer, I can name the collections or fields for which a plugin works, so that it fits an app that its author has never seen, and does no more there than I have read.
+
+Acceptance criteria:
+
+- Given I name `page` and write down each thing that `review` does there, when I migrate and start the app, then pages have the field, and every other collection is as before. The things are: read, create, change, delete, listen to events, join in when
+  a field changes, and add fields. To read and change the fields that it added itself belongs to adding them
+- Given I have said nothing for `review`, or for one of several things that it works on, when the app is checked or started, then it fails with `plugin.names_missing`. The error says what it is for, what `review` would do there, and shows the lines to write. If it reads whole
+  records, the error says that this means every field, also prices and what is personal
+- Given `review` wants to do something that I did not write down, when the app is checked or started, then it fails with `access.needs_yes`, which names the plugin and this thing. That holds for a new version too, also after I have locked the app again (S-013)
+- Given I wrote down only that `review` adds fields, when it runs, then it can read and change the field that it added, and nothing else of my pages. When a new version wants to read or change what I or my people wrote there, then that is another thing, and the app fails with `access.needs_yes` until I have written it down, also after I have locked it again
+- Given I wrote down something that `review` does not want, when I check, then a warning says so
+- Given I name a collection that does not exist, when I check, then it fails with `schema.unknown_collection`. Given one of `review` itself, one of the core, a global one, or a field of a type that it does not take, then with `plugin.cannot_work_on`. Given the same name twice, or
+  something that `review` does not know, then with `app.invalid_config`. A closed collection stays closed (S-021.5). Each error names the plugin and my line
+- Given a plugin says of itself less or more than its code does with my collections, when the app is checked or started, then it fails with `plugin.manifest_mismatch`
+- Given the names stand in a variable of one server, when it starts, then they do not count: all servers have the same tables
+- Given Tom may change only the title of a page, when he sends a price through a plugin that saves what it gets, then it fails as it would without the plugin, and nothing is saved. The one exception are fields that the plugin itself has added: there, the right to its action is enough
+- Given somebody sends a plugin the ID of a record in a collection that I did not name for it, when it looks for the record, then the answer is `data.not_found`, the same as for one that is hidden, in the trash or was never there. Given they send the name of such a collection, then it fails with
+  `input.invalid`, the same as for a name that does not exist
+
+### S-073.5: Name another one, or take a name out
+
+As an app developer, I can change for which collections a plugin works, so that no value gets lost or lands in the wrong place.
+
+Acceptance criteria:
+
+- Given `review` works for `page`, when I name `post` too, then that is a migration like any other (S-023), and each page still has the value that it had
+- Given I take `post` out, when it is done, then `post` is as if the plugin were disabled (S-073.3): the field is hidden there with its values, and the plugin does nothing more with posts. `page` stays as it is
+- Given I name `post` again, when it is ready, then each post has the value that it had, and never one of a page
+- Given a role of the app names a field that is hidden by this, when I check, then it fails, and names the role and the field, as in S-073.3
+
 ## Limits
 
 - **How many:** at most 20 for each collection, from all enabled plugins together. The app can allow more (S-021.6).
 - **Which collections:** any of the app or of another plugin that is not closed or append-only (S-021.5). Not those of the core.
 - **When two plugins add to one collection,** their fields cannot have one name, because each starts with its own key. One plugin sees the field of another only if its role names it.
-- **If several errors apply,** the order is that of S-049: nothing here adds an error of its own.
+- **A named collection is named as a whole.** A field that I add to `page` later can be read by a plugin that may read pages, without another yes.
+- **How many names:** at most 100 for each thing that a plugin asks for.
+- **Work without a person,** such as a job, has the rights of the plugin alone, for all that I wrote down. It has to ask itself what a person may do. The same holds for a plugin that shows a page to people.
+- **If several errors apply,** the order is that of S-049. What S-073.4 adds comes before the schema is merged, but for `schema.unknown_collection`.
 - **Personal data in a hidden field** is still there. Whoever erases a person has to reach it too, which the spec on that has to say.
 
 ## Both databases
@@ -77,6 +113,7 @@ No difference in what people see. How a field is added while people work is in S
 
 - Deleting what a disabled plugin left behind, for good (EVO-08). Until then it stays.
 - Hiding an added field that is enabled, or giving it another name.
+- Records of a plugin that belong to a record of the app, such as a draft to its page: how they go and come back with it, and whether they can hold it back.
 - Fields that the app adds to a collection of a plugin, and fields that a workspace makes for itself.
 - A field that only the code of its plugin may write: there is none (DAT-46).
 - Where the field stands on a screen.
