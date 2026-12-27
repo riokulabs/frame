@@ -196,10 +196,12 @@ export interface BrokenRequest {
   readonly saved: "the broken one" | "a later one" | undefined;
 }
 
-/** Requests that a killed server has broken off, and that were confirmed later. */
+/** Changes that a killed server has broken off, and that were confirmed later. */
 export function brokenRequests({ history }: StoredState, requests: readonly TrialRequest[]): readonly BrokenRequest[] {
   const savedAt = new Map(history.map(({ record, version, at }) => [`${record} ${version}`, at]));
-  return requests.flatMap((one) => {
+  // A read answers with a record that somebody else has saved long before.
+  const changes = requests.filter(({ kind }) => kind !== "customer.read");
+  return changes.flatMap((one) => {
     const index = one.attempts.findIndex(({ ended, isExplained }) => isExplained && ended?.status === undefined);
     const [endedAt, next] = [one.attempts[index]?.ended?.at, one.attempts[index + 1]?.sent.at];
     const at = savedAt.get(savedVersionOf(one));
@@ -213,8 +215,8 @@ export function brokenRequests({ history }: StoredState, requests: readonly Tria
   });
 }
 
-/** The entry of the history that a confirmed request has made. Nothing has this name for one that changes no record itself. */
-export function savedVersionOf({ kind, about, last }: Pick<TrialRequest, "kind" | "about" | "last">): string {
+/** The entry of the history that a confirmed change has made. Nothing has this name if its answer names no record. */
+function savedVersionOf({ kind, about, last }: Pick<TrialRequest, "kind" | "about" | "last">): string {
   const steps: Partial<Record<TrialRequest["kind"], number>> = { "invoice.send": 2, "invoice.pay": 3 };
   const version = steps[kind] ?? (kind === "customer.change" ? last?.record?.version : 1);
   return `${steps[kind] === undefined ? last?.record?.id : about} ${version}`;

@@ -75,6 +75,11 @@ function goodTrial(): Lists {
       ended("r9", 1, 5002, "one", {}),
       sent("r9", 2, 6120, "customer.create", "c2"),
       ended("r9", 2, 6130, "two", { status: 201, record: { id: "c2", version: 1 } }),
+      // A read saves nothing, so what the server broke off is no answer that was lost after a change.
+      sent("r14", 1, 4996, "customer.read", "c1"),
+      ended("r14", 1, 5003, "one", {}),
+      sent("r14", 2, 6140, "customer.read", "c1"),
+      ended("r14", 2, 6150, "two", { status: 200, record: { id: "c1", version: 3 } }),
       sent("r10", 1, 6200, "customer.read", "c1"),
       ended("r10", 1, 6210, "three", { status: 200, record: { id: "c1", version: 3 } }),
       { ...sent("r11", 1, 6220, "customer.create"), expectsRefusal: true },
