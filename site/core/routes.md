@@ -335,10 +335,10 @@ Only `handle` is needed.
 | `from`       | `"anyone"` or `signed(…)`       | members                         | Opens the route to people without a sign-in, or to a program that signs |
 | `roles`      | list of roles                   | every member                    | Only members with one of them                                           |
 | `who`        | `"optional"`                    | off                             | Tells an open `GET` route who is signed in                              |
-| `limit`      | `"60 per minute"`               | none, open routes 60 per minute | How often                                                               |
+| `limit`      | `"60 per minute"`               | none, open routes 60 per minute | How often. An open route with `writes` needs it                                                               |
 | `runsAs`     | name of a role                  | the caller                      | Whose rights `data` has                                                 |
 | `load`       | list                            | none                            | Fetches what many routes need, before `handle`                          |
-| `writes`     | list of collections or fields   | only reads                      | What it changes. Not with `GET`, `QUERY` or `from: "anyone"`            |
+| `writes`     | list of collections or fields   | only reads                      | What it changes. Not with `GET` or `QUERY`            |
 | `action`     | text such as `"invoice.settle"` | needed with `writes`            | The name for roles and the history                                      |
 | `calls`      | list of actions                 | none                            | The actions that it runs with `run`                                     |
 | `emits`      | list of events                  | none                            | The events that it emits with `emit`                                    |

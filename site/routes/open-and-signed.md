@@ -25,10 +25,58 @@ export const window = defineRole("window", { grants: [allow("invoice.read", { fi
 
 - **Nobody is signed in, so there are no rights.** `data` is there only with a role in `runsAs`. Allow it as little as possible: the whole world has it.
 - **60 calls a minute for each sender,** or your own [`limit`](./limits.md).
-- **It can only read.** `writes` is not possible with `from: "anyone"`. Take a signed message or a sign-in for that.
 - **`check` and `dev` name every open route,** so that none is open by accident.
 
 An open page can greet whoever is signed in, with [`who: "optional"`](../core/routes.md#who-may-call-it).
+
+## A form for guests
+
+An order, a booking or a contact form saves something for somebody who has no account:
+
+```ts title="routes/order.ts"
+import { reply, route, string } from "@unpublished/sdk";
+
+export const order = route("POST /orders", {
+  from: "anyone",
+  runsAs: "order-form",
+  limit: "30 per hour",
+  action: "invoice.order",
+  writes: ["invoice"],
+  body: { name: string({ required: true }), email: string({ required: true }) },
+  async handle({ body, data }) {
+    const total = { amount: "120.00", currency: "EUR" };
+    if (!(await data.invoice.exists({ email: body.email }))) {
+      await data.invoice.create({ customer: body.name, email: body.email, total, due: "2026-02-01" });
+    }
+    return reply({ message: "Thank you. We will write to you." }, { status: 202 });
+  },
+});
+```
+
+```ts title="access/order-form.ts"
+import { allow, defineRole } from "@unpublished/sdk";
+
+/** Of all invoices, the form can read one field: the one that it compares. */
+export const orderForm = defineRole("order-form", {
+  grants: [allow("invoice.order"), allow("invoice.read", { fields: ["email"] })],
+});
+```
+
+- **It needs `runsAs` and a `limit` of its own.** Without one of them, the app does not start.
+- **It can do what `writes`, `calls` and the role allow,** and nothing else, also if somebody calls it who is signed in and may do more. Give the role to no person: it would give them these rights.
+- **Let the role read only the fields that the form compares.** Then a mistake in your code cannot show a stranger the names of all customers.
+- **Do not say what is there already.** The example gives everybody the same answer. If a value has to be unique, the app helps you: whoever sends one that is taken hears only `action.refused`, and in development the window says why.
+- **No page of another website can send to it.** It hears 403 `auth.cross_site`. A program that sends neither `Origin` nor `Sec-Fetch-Site` gets in.
+- **A [job](../core/jobs.md) that it starts needs a `runsAs` too,** since nobody is signed in. `check` names one that lacks it.
+
+**So that a form that is sent twice counts once,** make a key when the page opens, with `crypto.randomUUID()`, and send it in the header `Idempotency-Key`. The second one gets the answer of the first. No other form of a key is taken, because with one that somebody can guess they would get the answer of another person. A second try counts for the `limit` too.
+
+**What nobody can prevent for you:**
+
+- Many senders together get around each limit. If a form is attacked, close its address in the [proxy](../online/proxy.md): the app has no switch for that yet.
+- If [`proxies`](../online/proxy.md#who-is-asking) is wrong, all visitors are one sender for the app. Then 30 orders an hour are the limit for everybody together.
+- Anybody can type the address of somebody else. So send at most one mail a day to each address, without a text of the visitor.
+- An ID is no proof. A route such as `POST /orders/:order/cancel` for everybody lets each person cancel who has seen the ID, and `check` warns about it with `route.changes_named`.
 
 ## From another program
 
@@ -146,6 +194,9 @@ test("a payment counts once, and only with a signature", async () => {
 | 400    | `request.invalid` | `once` gives no text of 1 to 190 characters, or one of your functions throws             |
 | 404    | `data.not_found`  | The role in `runsAs` finds no such record                                                |
 | 422    | `input.invalid`   | The body has another form                                                                |
+| 403    | `auth.cross_site` | A page of another website has sent it to an open route that saves |
+| 429    | `limit.exceeded` | This sender has reached the `limit`. Nothing was saved |
+| 400    | `request.invalid` | The `Idempotency-Key` for an open route is none of `crypto.randomUUID()` |
 
 ## Related
 
