@@ -8,7 +8,9 @@ import { actingFor } from "../delete/support/acting.ts";
 import { graph, recordsFrom } from "../delete/support/graph.ts";
 import { link, modelOf, state, text } from "../delete/support/models.ts";
 import { acme, birch, idOf, member } from "../save/support/desk.ts";
-import { engine } from "../support/database.ts";
+import { engine, onceOf } from "../support/database.ts";
+
+const once = onceOf(test);
 
 const all = [member("all")];
 /** Somebody who may do everything. Nobody can delete or restore a message by itself. */
@@ -33,77 +35,80 @@ const helpdesk = modelOf(
 );
 const open = { status: "st_open" };
 
-test(`${engine}: (S) S-049.3: a ticket comes back without its team, and the team brings back only the links that it lost`, async (t) => {
-  const { add, act, restore, rows } = await actingFor(t, worldOf(helpdesk));
-  const [blue, ticket, second, third] = [1, 2, 3, 4].map(idOf) as [string, string, string, string];
-  const [hello, answer, week, call, visit] = [5, 6, 7, 8, 9].map(idOf) as [string, string, string, string, string];
-  const records = [
-    { collection: "team", id: blue, values: { name: "Blue" } },
-    { collection: "ticket", id: ticket, values: { title: "Tür", team: blue, ...open } },
-    { collection: "ticket", id: second, values: { title: "1042", team: blue, ...open } },
-    { collection: "ticket", id: third, values: { title: "1043", team: blue, status: "st_shut" } },
-    ...[hello, answer].map((id) => ({ collection: "message", id, values: { ticket } })),
-    ...[week, call, visit].map((id) => ({ collection: "task", id, values: { ticket, ...open } })),
-  ];
-  await add(acme, records);
-  await add(birch, records);
-  const [before, theirs] = [await rows(acme), await rows(birch)];
-  const remove = (collection: string, id: string) =>
-    act(all, `${collection}.delete`, (data) => data(collection).delete(id));
-  await remove("task", week);
-  await remove("ticket", ticket);
-  await remove("team", blue);
+once(
+  `${engine}: (S) S-049.3: a ticket comes back without its team, and the team brings back only the links that it lost`,
+  async (t) => {
+    const { add, act, restore, rows } = await actingFor(t, worldOf(helpdesk));
+    const [blue, ticket, second, third] = [1, 2, 3, 4].map(idOf) as [string, string, string, string];
+    const [hello, answer, week, call, visit] = [5, 6, 7, 8, 9].map(idOf) as [string, string, string, string, string];
+    const records = [
+      { collection: "team", id: blue, values: { name: "Blue" } },
+      { collection: "ticket", id: ticket, values: { title: "Tür", team: blue, ...open } },
+      { collection: "ticket", id: second, values: { title: "1042", team: blue, ...open } },
+      { collection: "ticket", id: third, values: { title: "1043", team: blue, status: "st_shut" } },
+      ...[hello, answer].map((id) => ({ collection: "message", id, values: { ticket } })),
+      ...[week, call, visit].map((id) => ({ collection: "task", id, values: { ticket, ...open } })),
+    ];
+    await add(acme, records);
+    await add(birch, records);
+    const [before, theirs] = [await rows(acme), await rows(birch)];
+    const remove = (collection: string, id: string) =>
+      act(all, `${collection}.delete`, (data) => data(collection).delete(id));
+    await remove("task", week);
+    await remove("ticket", ticket);
+    await remove("team", blue);
 
-  assert.equal(await restore(all, "ticket", ticket), 3);
-  const found = async (name: string) =>
-    ((await rows(acme))[name] ?? []).map((row) => [
-      row["id"],
-      row["team_id"] ?? row["ticket_id"] ?? null,
-      row["version"],
+    assert.equal(await restore(all, "ticket", ticket), 3);
+    const found = async (name: string) =>
+      ((await rows(acme))[name] ?? []).map((row) => [
+        row["id"],
+        row["team_id"] ?? row["ticket_id"] ?? null,
+        row["version"],
+      ]);
+    assert.deepEqual(await found("ticket"), [
+      [ticket, null, 3],
+      [second, null, 2],
+      [third, null, 2],
     ]);
-  assert.deepEqual(await found("ticket"), [
-    [ticket, null, 3],
-    [second, null, 2],
-    [third, null, 2],
-  ]);
-  assert.deepEqual(
-    await found("message"),
-    [hello, answer].map((id) => [id, ticket, 3]),
-  );
-  assert.deepEqual(
-    await found("task"),
-    [call, visit].map((id) => [id, ticket, 3]),
-  );
-  const changes = ((await rows(acme))["sys_change"] ?? []).filter(({ kind }) => kind === "restore");
-  assert.deepEqual(
-    changes.map(({ record, version, fields }) => [record, version, Object.keys(Object(fields))]),
-    [[ticket, 3, ["app.fld_team"]], ...[hello, answer, call, visit].map((id) => [id, 3, []])],
-  );
-  // A copy from before the deletion fits no more.
-  const old = act(all, "ticket.update", (data) => data("ticket").update(ticket, { title: "b" }, { version: 1 }));
-  await assert.rejects(old, (error) => error instanceof DataError && error.code === "data.version_conflict");
+    assert.deepEqual(
+      await found("message"),
+      [hello, answer].map((id) => [id, ticket, 3]),
+    );
+    assert.deepEqual(
+      await found("task"),
+      [call, visit].map((id) => [id, ticket, 3]),
+    );
+    const changes = ((await rows(acme))["sys_change"] ?? []).filter(({ kind }) => kind === "restore");
+    assert.deepEqual(
+      changes.map(({ record, version, fields }) => [record, version, Object.keys(Object(fields))]),
+      [[ticket, 3, ["app.fld_team"]], ...[hello, answer, call, visit].map((id) => [id, 3, []])],
+    );
+    // A copy from before the deletion fits no more.
+    const old = act(all, "ticket.update", (data) => data("ticket").update(ticket, { title: "b" }, { version: 1 }));
+    await assert.rejects(old, (error) => error instanceof DataError && error.code === "data.version_conflict");
 
-  assert.equal(await restore(all, "team", blue), 3);
-  assert.deepEqual(await found("ticket"), [
-    [ticket, null, 3],
-    [second, blue, 3],
-    [third, blue, 3],
-  ]);
-  const after = await rows(acme);
-  assert.deepEqual(
-    after["sys_trash"]?.map(({ record }) => record),
-    [week],
-  );
-  assert.equal(after["sys_trash_link"], undefined);
-  // A search finds it as before, also without the accent.
-  const folds = Object.keys(before).filter((name) => name.startsWith("sys_fold"));
-  assert.ok(folds.length > 0);
-  assert.deepEqual(
-    folds.map((name) => after[name]),
-    folds.map((name) => before[name]),
-  );
-  assert.deepEqual(await rows(birch), theirs);
-});
+    assert.equal(await restore(all, "team", blue), 3);
+    assert.deepEqual(await found("ticket"), [
+      [ticket, null, 3],
+      [second, blue, 3],
+      [third, blue, 3],
+    ]);
+    const after = await rows(acme);
+    assert.deepEqual(
+      after["sys_trash"]?.map(({ record }) => record),
+      [week],
+    );
+    assert.equal(after["sys_trash_link"], undefined);
+    // A search finds it as before, also without the accent.
+    const folds = Object.keys(before).filter((name) => name.startsWith("sys_fold"));
+    assert.ok(folds.length > 0);
+    assert.deepEqual(
+      folds.map((name) => after[name]),
+      folds.map((name) => before[name]),
+    );
+    assert.deepEqual(await rows(birch), theirs);
+  },
+);
 
 test(`${engine}: S-049.3: 14 generated trees are deleted and restored, also in circles, and all is as before`, async (t) => {
   const { add, set, act, restore, rows } = await actingFor(t, worldOf(graph));
