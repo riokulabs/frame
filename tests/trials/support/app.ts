@@ -65,13 +65,17 @@ export const changesFor = (receiver: string): readonly Change[] => [
 ];
 
 /** `folder` has to stand in the repository, or Node.js does not find the packages. */
-export function copyApp(folder: string, changes: readonly Change[]): void {
-  const example = join(repository, "examples/invoicing");
+export function copyExample(name: string, folder: string, changes: readonly Change[]): void {
+  const example = join(repository, "examples", name);
   const isLeftOut = (path: string) => ["tests", ".env", "node_modules"].includes(basename(path));
   cpSync(example, folder, { recursive: true, filter: (path) => !isLeftOut(path) });
   for (const { file, from, to } of changes) {
     changeFile(join(folder, file), from, to);
   }
+}
+
+export function copyApp(folder: string, changes: readonly Change[]): void {
+  copyExample("invoicing", folder, changes);
   writeFileSync(join(folder, "routes/after-saving.ts"), afterSaving);
   writeFileSync(join(folder, "routes/draft.ts"), draft);
 }
@@ -86,15 +90,16 @@ export function changeFile(path: string, from: string, to: string): void {
 
 export const removeApp = (folder: string) => rmSync(folder, { recursive: true, force: true });
 
-/** Makes the tables, signs somebody up, and gives a token for the sender. */
+/** Makes the tables, signs somebody up with this role, and gives a token for the sender. */
 export async function prepareApp(
   containers: TrialContainers,
   folder: string,
   environment: Readonly<Record<string, string>>,
+  role = "accountant",
 ): Promise<string> {
   const { ended } = containers.start({
     ...{ name: "prepare", image: nodeImage, processors: 2, memory: "1g", folder, environment },
-    command: ["node", join(import.meta.dirname, "sign-up.ts"), command],
+    command: ["node", join(import.meta.dirname, "sign-up.ts"), command, role],
     volumes: [`${repository}:${repository}:ro`, `${folder}:${folder}`],
   });
   const { code, output, errors } = await ended;

@@ -1,9 +1,9 @@
-// Runs in a container beside the database of a trial: makes the tables, starts the app in development, signs Ana up as an
-// accountant, and writes a token of hers. In production the app takes this token, and no mail has to be sent for it.
+// Runs in a container beside the database of a trial: makes the tables, starts the app in development, signs Ana up with the
+// role that it is given, and writes a token of hers. In production the app takes this token, and no mail has to be sent for it.
 import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 
-const [, , command = ""] = process.argv;
+const [, , command = "", role = ""] = process.argv;
 const env = {
   ...process.env,
   ...{ APP__CORE__ENVIRONMENT: "development", APP__CORE__SIGN_UP: "true", APP__CORE__PORT: "3000" },
@@ -61,7 +61,7 @@ await ask(await find(/(http:\/\/localhost:\d+\/\.try\/\S+)/u));
 await ask("/.auth/sign-up", { address });
 const link = await find(/Your code: (\S+)/u);
 await ask("/.auth/finish", { link, password: "a password for this trial alone" });
-run("member", "add", `--address=${address}`, "--roles=accountant");
+run("member", "add", `--address=${address}`, `--roles=${role}`);
 const { secret } = await ask("/api/v1/core/token/create", { name: "trial", scope: "everything" });
 app.kill("SIGTERM");
 await new Promise((resolve) => app.once("exit", resolve));
