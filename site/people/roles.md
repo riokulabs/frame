@@ -162,7 +162,7 @@ test("sales see their own invoices only", async () => {
 
 ## Options
 
-`defineRole(name, { grants })`. A name has small letters, digits and hyphens, 40 at most. `owner` and `public` are taken.
+`defineRole(name, { grants })`. A name has small letters, digits and hyphens, 40 at most. `public` is taken. The role that every app has is [`core.owner`](./members.md#the-owner), so `owner` is free for one of yours.
 
 `allow(right, options)` takes one right or a list. The options hold for each of them:
 

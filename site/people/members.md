@@ -7,14 +7,14 @@ A **user** is somebody with an account. A **member** is this person in one compa
 Ana has [signed up](./signing-in.md). Now let her in, on the computer where the app runs:
 
 ```sh
-npx fw-dev member add --address=ana@example.com --roles=owner,accountant --name=Ana
+npx fw-dev member add --address=ana@example.com --roles=core.owner,accountant --name=Ana
 ```
 
 The same command gives another role to somebody who is a member already. Their name stays as it is then, so `--name` does nothing. That is so for Ana if `APP__CORE__SIGN_UP_ROLE` has made her a member, as `create` has it for development. With [several companies](../data/companies.md), add `--workspace=acme`.
 
 ## The owner
 
-`owner` is a role that every app has. It gives and takes the roles of the others, makes tokens, and changes the names of members.
+`core.owner` is a role that every app has. It gives and takes the roles of the others, makes tokens, and changes the names of members.
 
 **An owner sees no record of your app,** neither an invoice nor a customer. If they work with the app too, give them another role as well, as above. The last owner of a company cannot lose this role: 403 `access.last_owner`.
 
