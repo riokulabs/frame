@@ -12,7 +12,7 @@ test("the parts that CI runs have each file that needs a database, and each once
   assert.ok(files.length > 0);
   const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   const [, list = "", count] =
-    /^ {2}databases:\n[\s\S]+?^ {8}part: \[([\d, ]+)\]\n[\s\S]+^ {10}DATABASE_PART: \$\{\{ matrix\.part \}\}\/(\d)$/mu.exec(
+    /^ {2}databases:\n[\s\S]+?^ {8}part: \[([\d, ]+)\]\n[\s\S]+^ {10}DATABASE_PART: \$\{\{ matrix\.part \}\}\/(\d+)$/mu.exec(
       workflow,
     ) ?? [];
   const parts = list.split(", ").map((number) => filesOf(files, `${number}/${count}`));
@@ -35,7 +35,7 @@ test("every machine divides the files in the same way, whatever their order, and
 });
 
 test("refuses a part that is none, because its files would run nowhere", () => {
-  for (const part of ["", "4/3", "0/3", "1", "1/3 ", "/3", "a/b"]) {
+  for (const part of ["", "4/3", "10/9", "0/3", "1", "1/3 ", "/3", "a/b"]) {
     assert.throws(
       () => filesOf(["a"], part),
       { message: /^DATABASE_PART is ".*"\. Write which part of how many/u },
