@@ -49,7 +49,7 @@ The role is always called like the key, with `.system` behind it. No person can 
 
 ## An action reads without a yes
 
-An action has the rights of whoever calls it, and no others. The role of the plugin and `mayUse` play no part there. So if Ana may read salaries, an action of a plugin that she runs can read them too, and use them for whatever it does. Nothing in `app.config.json` allows that, and `check` does not mention it.
+An action has the rights of whoever calls it, and no others. The role of the plugin and `mayUse` play no part there. So if Ana may read salaries, an action of a plugin that she runs can read them too, and could write them into a notice that everybody sees. Nothing in `app.config.json` allows that, and `check` does not mention it.
 
 - **As an author,** say in the description of your plugin what its actions read.
 - **To change** something of the app, an action needs `mayWrite`, as below.
