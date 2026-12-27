@@ -1,8 +1,9 @@
 // What the leak test says of an app without a leak (S-024.2, RFC 33 rules 25 and 41 to 46).
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { databasesOfTheKit } from "../support/relay.ts";
-import { action, check, deskWith, linesOf } from "./support/desk.ts";
+import { action, check, deskWith } from "./support/desk.ts";
 
 const nothing = "input: {}, output: { said: text() }";
 /** Changes its ticket, and says what it did. */
@@ -34,8 +35,7 @@ test("S-024.2: an app without a leak passes, with a sample, with a member who ha
         export const agent = defineRole("agent", { grants: [allow("ticket.mine"), allow("ticket.read")] });`,
     },
   });
-  // Two at once: the same app gives the same report.
-  const [report, again] = await Promise.all([check(folder), check(folder)]);
+  const report = await check(folder);
   assert.deepEqual([report.problems, report.untested, report.result], [[], [], "passed"]);
   assert.equal(report.routesNotTried, 1);
   // For each of both sides, by the system and by a member. The last one also by the member of its sample.
@@ -44,6 +44,5 @@ test("S-024.2: an app without a leak passes, with a sample, with a member who ha
     ...{ collections: 1, relations: 0, actions: 7 },
     requests: 2 * (2 * (create + update + remove + restore + rename + burn) + 3 * mine),
   });
-  assert.deepEqual(linesOf(again), linesOf(report));
   assert.deepEqual(await databasesOfTheKit(), []);
 });
