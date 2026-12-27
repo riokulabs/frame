@@ -191,7 +191,7 @@ export const withoutLines = route("GET /invoices/without-lines", {
 | `"cascade"`               | The line goes into the trash too, and comes back with the invoice          |
 | `"unlink"`                | The line stays, and its field is empty. Not for a field that is `required` |
 
-**A deletion that can take lines along needs the right for them,** even if the invoice has none. Name them in the route: `writes: ["invoice", "line"]`. Otherwise the caller needs `line.delete`, or gets 403 `access.denied`. 500 records at most can go in one change. See [Deleting](./deleting.md#what-goes-along).
+**A deletion that can take lines along needs the right for them,** even if the invoice has none. Name them in the route: `writes: ["invoice", "line"]`. Otherwise the caller needs `line.delete`, or gets 403 `access.denied`. To bring the invoice back, they need `line.restore`. 500 records at most can go in one change. See [Deleting](./deleting.md#what-goes-along).
 
 ## Link to a person
 
@@ -231,11 +231,11 @@ Every relation has an index by itself.
 
 ## Errors
 
-| Status | `code`                 | When                                                     | What to do                                           |
-| ------ | ---------------------- | -------------------------------------------------------- | ---------------------------------------------------- |
-| 404    | `data.not_found`       | The record that a link should point to is hidden or gone | See that the role may read that collection           |
-| 409    | `data.in_use`          | Something with `restrict` points to what you delete      | Delete that first, or choose another `onDelete`      |
-| 422    | `input.invalid`        | A relation or a field that is not there                  | The message lists those there are                    |
+| Status | `code`                 | When                                                                     | What to do                                           |
+| ------ | ---------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------- |
+| 404    | `data.not_found`       | The record that a link should point to is hidden or gone                 | See that the role may read that collection           |
+| 409    | `data.in_use`          | Something with `restrict` points to what you delete                      | Delete that first, or choose another `onDelete`      |
+| 422    | `input.invalid`        | A relation or a field that is not there                                  | The message lists those there are                    |
 | 422    | `data.query_too_large` | More than 10,000 records with all that come along, or more than 3 levels | Give the list a `limit`, or ask with `each` or `sum` |
 
 ## Coming from Prisma or TypeORM

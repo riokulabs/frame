@@ -53,6 +53,7 @@ Every [relation](./collections.md#types) says in `onDelete` what happens to the 
 | `"unlink"`                | It stays, and its field is empty                                  |
 
 - **Name what goes along in `writes` too:** `["invoice", "line"]`. Otherwise the caller needs `line.delete` as well, even if the invoice has no lines.
+- **Whoever brings the invoice back needs `line.restore`,** also if it has no lines. Here, naming it in `writes` does not help.
 - **500 records at most** can go in one change, with those that only lose their link.
 - **A record that a [state](./states.md#lock-a-record) locks** cannot be deleted, and nothing that it hangs on by `cascade`.
 

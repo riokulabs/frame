@@ -38,7 +38,7 @@ Without a condition, `find({})`, `each({})`, `count()` and `sum("total")` mean e
 
 **A record that is hidden is like one that does not exist.** `get` gives the same 404 for both. Only `exists` is stricter: somebody who may not see all records gets 403 `access.denied` in place of a `false` that would be wrong.
 
-**`undefined` in a condition is an error,** and never "everything". So is an empty `where: {}`: leave it out if you mean all. So a value that you forgot cannot open the whole list.
+**`undefined` in a condition is an error,** and never "everything". So is an empty `where: {}`: leave it out if you mean all. That way, a value that you forgot cannot open the whole list.
 
 ## Conditions
 
@@ -194,11 +194,11 @@ Never read a list to add it up: `sum` is exact, and does not depend on how many 
 
 A role can allow a record without some of its fields. Then your code meets one of three things:
 
-| You                                          | What happens                                                           |
-| -------------------------------------------- | ---------------------------------------------------------------------- |
-| Return the record                            | The field is left out, and `restricted` names it. Nothing to do        |
-| Read the field: `invoice.total`              | 403 `access.field_denied`, so that nobody takes it for empty           |
-| Use it in a condition, in `sort` or in `sum` | 403 `access.field_not_readable`, because the answer would give it away |
+| You                                          | What happens                                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Return the record                            | The field is left out. From `find`, `findOne` and `each`, `restricted` names it. Nothing to do |
+| Read the field: `invoice.total`              | 403 `access.field_denied`, so that nobody takes it for empty                                   |
+| Use it in a condition, in `sort` or in `sum` | 403 `access.field_not_readable`, because the answer would give it away                         |
 
 To show a sum only to those who may see it, catch that one error:
 

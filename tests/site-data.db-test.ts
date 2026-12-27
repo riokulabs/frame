@@ -24,7 +24,7 @@ const own = (name: string) =>
 const names = ["invoice", "customer", "offer", "tent", "booking", "line", "product"].flatMap(own);
 const more = ["offer.send", "offer.accept", "offer.decline", "offer.reopen", "offer.acceptByPhone", "booking.book",
   "booking.cancel", "invoice.settle", "invoice.postpone", "invoice.repeat", "invoice.settleOldest", "invoice.edit", "invoice.addLine", "core.member.read"];
-export const lines = defineRole("lines", { grants: [allow("line.delete")] });
+export const lines = defineRole("lines", { grants: [allow(["line.delete", "line.restore"])] });
 export const all = defineRole("all", { grants: [allow([...names, ...more])] });
 `;
 
