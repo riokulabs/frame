@@ -338,6 +338,8 @@ function reporterFor({ report }: OpenOptions): ServerReporter {
       endedRequest() {},
       unreadable() {},
       requestsBrokenOff() {},
+      slowRequest() {},
+      moreSlowRequests() {},
       runsOn() {},
       mail() {},
       unknownProxy() {},

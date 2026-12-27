@@ -93,6 +93,20 @@ export const events = {
    */
   "request.runs_on": { level: "warn" },
   /**
+   * It took `core.slowMs` or longer until the beginning of its answer. `waited`, `database`, `measured` and `rest` are the parts of
+   * `ms`. For so long as `busy` the process was computing, for this request or for others. `questions` is how often it asked
+   * `data`. `route` is what stands in the code, or `none`.
+   */
+  "request.slow": {
+    level: "warn",
+    values: {
+      ...{ ms: "integer", route: "name", waited: "integer", database: "integer" },
+      ...{ questions: "integer", measured: "integer", rest: "integer", busy: "integer" },
+    },
+  },
+  /** So many more were slow in the same second. */
+  "request.slow_more": { level: "warn", values: { count: "integer" } },
+  /**
    * The app cannot use its database yet, and tries again. `seconds` counts from the first try, and `serverCode` is that of the
    * server, such as `28P01` for a wrong password. The code is in `error`.
    */

@@ -40,6 +40,7 @@ import {
 } from "./report.ts";
 import type { RunsOn } from "./request-place.ts";
 import type { JobReporter } from "./run-job.ts";
+import type { SlowRequest, WhoseRequest } from "./slow-requests.ts";
 import { addStart, readStart, tellStart } from "./start-events.ts";
 
 type WaitingProblem = Parameters<typeof whyItWaits>[0] & Pick<OpenProblem, "serverCode">;
@@ -159,6 +160,9 @@ export interface Reporter extends JobReporter {
   unreadable(entry: { readonly number: string; readonly status: number }): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
   notAwaited(entry: NotAwaitedEntry): void;
+  /** The beginning of its answer took long. */
+  slowRequest(slow: SlowRequest, whose: WhoseRequest): void;
+  moreSlowRequests(count: number): void;
   /** Code that still runs 30 seconds after the end of its answer. */
   runsOn(whose: RunsOn): void;
   /** In development no mail is sent. It lets somebody in, so it stands in no log. */
@@ -428,6 +432,36 @@ const unknownJobInWords = (name: string): string =>
     message: `The job ${safeText(name)} waits in the database, and this release has no job of that name. It waits for one that has.`,
     fix: "nothing, if a newer release runs beside this one. Otherwise bring the job back within 24 hours, or it has failed.",
   });
+/** The largest part first, because that is the one to look at. */
+function slowInWords(
+  { ms, route, waited, database, measured, rest, busy, questions }: SlowRequest,
+  { plugin, request }: WhoseRequest,
+): string {
+  const parts = [
+    ...[[database, `ms in the database, for ${questions} ${questions === 1 ? "question" : "questions"}`]],
+    ...[
+      [waited, "ms waiting for a connection"],
+      [measured, "ms in what the code measures"],
+      [rest, "ms in the rest"],
+    ],
+  ] as const;
+  const whose = route === "none" ? (plugin === undefined ? "no route" : `the plugin ${plugin}`) : `the route ${route}`;
+  const all = parts.toSorted(([one], [other]) => Number(other) - Number(one)).filter(([time]) => time !== 0);
+  return warningInWords({
+    code: "request.slow",
+    message: `${whose} took ${ms} ms, in the request ${request}: ${all.map(([time, what]) => `${time} ${what}`).join(", ")}. The process was computing for ${busy} ms of it.`,
+    where: [],
+    fix: "begin with the largest part. If the process was computing nearly all the time, look for a long calculation, also in another request.",
+  });
+}
+const moreSlowInWords = (count: number): string =>
+  warningInWords({
+    code: "request.slow_more",
+    message: `${count} more requests were slow in the same second.`,
+    where: [],
+    fix: "look at the ones that are shown.",
+  });
+
 /** Not that the app stopped: a request that takes more than 30 seconds is broken off at any time. */
 function requestsBrokenOffInWords({ requests, actions }: RequestsBrokenOff): string {
   const begun = Object.entries(actions).map(([name, count]) => `${safeText(name)} (${count})`);
@@ -464,17 +498,21 @@ async function logOptionsFor({
   roles,
 }: PreparedApp): Promise<{ options: LogOptions; warnings: Warning[] }> {
   const { release, warning } = await releaseOf(app.folder, app.mode.mode);
+  const routes = new Set(
+    entries.entries.flatMap(({ kind, name, file }) => (kind === "route" ? [loggedRoute({ name, file }, app)] : [])),
+  );
   const names = {
     action: new Set(actions.catalog.map(({ name }) => name)),
     hook: new Set(hooks.map(({ hook }) => String((hook as { readonly id?: unknown }).id))),
     job: new Set(jobs.keys()),
     field: new Set([...jobs.values()].flatMap(({ input }) => Object.keys(input))),
     role: new Set(roles),
-    name: new Set([app.config.app, ...resting.flatMap(({ id, on }) => (on === undefined ? [id] : [id, on]))]),
+    name: new Set([
+      ...[app.config.app, "none", ...routes],
+      ...resting.flatMap(({ id, on }) => (on === undefined ? [id] : [id, on])),
+    ]),
     plugin: new Set(app.plugins.map(({ key }) => key)),
-    route: new Set(
-      entries.entries.flatMap(({ kind, name, file }) => (kind === "route" ? [loggedRoute({ name, file }, app)] : [])),
-    ),
+    route: routes,
   };
   return { options: { release, names }, warnings: warning === undefined ? [] : [warning] };
 }
@@ -699,6 +737,22 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(requestsBrokenOffInWords({ requests, actions }));
     } else {
       this.#log.add("server.broken_off", { actions, values: { requests } });
+    }
+  }
+
+  slowRequest(slow: SlowRequest, whose: WhoseRequest): void {
+    if (this.#log === undefined) {
+      this.#errors.write(slowInWords(slow, whose));
+    } else {
+      this.#log.add("request.slow", { ...whose, values: slow });
+    }
+  }
+
+  moreSlowRequests(count: number): void {
+    if (this.#log === undefined) {
+      this.#errors.write(moreSlowInWords(count));
+    } else {
+      this.#log.add("request.slow_more", { values: { count } });
     }
   }
 
@@ -1060,6 +1114,24 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("server.broken_off", { actions, values: { requests } });
+    }
+  }
+
+  slowRequest(slow: SlowRequest, whose: WhoseRequest): void {
+    if (this.#writesText) {
+      this.#errors.write(slowInWords(slow, whose));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("request.slow", { ...whose, values: slow });
+    }
+  }
+
+  moreSlowRequests(count: number): void {
+    if (this.#writesText) {
+      this.#errors.write(moreSlowInWords(count));
+    }
+    if (this.#hasTarget) {
+      this.#log.add("request.slow_more", { values: { count } });
     }
   }
 

@@ -49,7 +49,7 @@ export interface OpenOptions {
 }
 /** Without `tokens`, nobody can make or stop a token: `action.unknown`. */
 export type PartOptions = Omit<OpenOptions, "database" | "fakes" | "logged"> &
-  Pick<RunnerOptions, "inOwnContext" | "requestNumber" | "onJobDue"> & {
+  Pick<RunnerOptions, "inOwnContext" | "requestNumber" | "asksData" | "onJobDue"> & {
     readonly tokens?: TokenStore;
     /** What `use` finds. Whoever runs routes too gives them the same. */
     readonly services?: AppServices;
@@ -128,7 +128,8 @@ const unfit = (problems: readonly { readonly message: string; readonly fix: stri
   new Error(["This app cannot open.", ...problems.map(({ message, fix }) => `${message} To fix it: ${fix}`)].join(" "));
 
 function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]): Runner {
-  const { now, newIds, principalsOf, report, tokens, inOwnContext, requestNumber, onJobDue, services } = options;
+  const { now, newIds, principalsOf, report, tokens, inOwnContext, requestNumber, asksData, onJobDue, services } =
+    options;
   const show = errorShower({ ...app.app, names: namesInModel(app.model) });
   const made = makeRunner({
     ...{
@@ -154,6 +155,7 @@ function runnerOf(app: PreparedApp, options: PartOptions, data: AppParts["data"]
     ...(newIds && { newIds }),
     ...(inOwnContext && { inOwnContext }),
     ...(requestNumber && { requestNumber }),
+    ...(asksData && { asksData }),
     ...(onJobDue && { onJobDue }),
   });
   if (!made.ok) {

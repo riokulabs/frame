@@ -27,9 +27,12 @@ export {
   refusedOfNow,
   refuseNow,
   roomForTexts,
+  type Spent,
+  SpentTime,
   serverVersionOf,
   standIn,
   strangers,
+  timeOfNow,
   withPlace,
 } from "./connect/connect.ts";
 export { accountProblem } from "./database-account.ts";

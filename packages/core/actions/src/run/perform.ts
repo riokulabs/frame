@@ -175,6 +175,7 @@ export async function perform(
     newId,
     later: (job, input, options) => later(action, job, input, options),
     late,
+    asks: world.asksData,
     emit: (name, record) => emit({ name, record, part: part.place }),
     run: (name, input) => call(from, name, input),
   });
