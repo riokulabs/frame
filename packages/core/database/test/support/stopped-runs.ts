@@ -12,7 +12,7 @@ import { emptyDatabase } from "./empty-database.ts";
 import { journalOn, outcomeOf, type Plan } from "./history.ts";
 import { recordsOf } from "./records.ts";
 import { acme, birch } from "./tables.ts";
-import { askServer, tablesOnServer } from "./tables-on-server.ts";
+import { tablesOnServer } from "./tables-on-server.ts";
 
 const loose = { required: false, unique: false } as const;
 const text = (name: string, rest = {}): Field => ({
@@ -98,13 +98,3 @@ export async function holding(t: TestContext, database: DatabaseOptions) {
   t.after(letGo);
   return letGo;
 }
-
-const waiting = {
-  postgres: `SELECT pid AS id FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
-    AND query ~ '^(CREATE|ALTER|DROP) '`,
-  mariadb: `SELECT id FROM information_schema.processlist WHERE db = DATABASE() AND state LIKE 'Waiting for%'
-    AND info RLIKE '^(CREATE|ALTER|DROP) '`,
-};
-/** Whether a change of a table waits on the server for somebody else. */
-export const isWaiting = async (database: DatabaseOptions) =>
-  (await askServer(database, waiting[database.engine])).length > 0;

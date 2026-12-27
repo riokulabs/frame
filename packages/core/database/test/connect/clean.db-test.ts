@@ -10,8 +10,12 @@ const traces = {
       "SET application_name = 'acme'",
       "CREATE TEMPORARY TABLE left_over AS SELECT 7 AS n",
       "SELECT pg_advisory_lock(7)",
+      "DECLARE left_open CURSOR WITH HOLD FOR SELECT 7",
+      "LISTEN acme",
+      "SET ROLE pg_monitor",
     ],
-    see: `SELECT pg_backend_pid() AS number, current_setting('application_name') AS setting,
+    see: `SELECT pg_backend_pid() AS number, current_setting('application_name') || ' ' || current_user AS setting,
+      (SELECT count(*) FROM pg_cursors WHERE name = 'left_open') + (SELECT count(*) FROM pg_listening_channels()) +
       (SELECT count(*) FROM pg_class WHERE relname = 'left_over') + (SELECT count(*) FROM pg_locks WHERE locktype = 'advisory')
       AS others`,
   },
@@ -58,13 +62,13 @@ for (const engine of engines) {
       assert.deepEqual(await seen(), before);
 
       await work(
-        [...leave, engine === "postgres" ? "BEGIN" : "START TRANSACTION", "INSERT INTO ticket VALUES (1)"],
+        [engine === "postgres" ? "BEGIN" : "START TRANSACTION", "INSERT INTO ticket VALUES (1)", ...leave],
         () => {},
       );
       const { number, setting, others } = await seen();
       assert.deepEqual({ setting, others }, { setting: before.setting, others: 0 });
       assert.equal(await saved(), 0, "the open transaction was undone");
-      // PostgreSQL refuses to clean in a transaction, so that connection was closed. MariaDB undoes it.
+      // On PostgreSQL such a connection is closed. MariaDB undoes the transaction.
       assert.equal(number === before.number, engine === "mariadb");
 
       // A forgotten statement ends before the next caller gets the connection.

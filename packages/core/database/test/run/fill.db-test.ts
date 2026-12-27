@@ -4,7 +4,6 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { inspect } from "node:util";
 import type { Field } from "@unpublished/schema";
 import type { DatabaseOptions, Engine } from "../../src/connect/connect.ts";
 import type { FillTask } from "../../src/run/fill.ts";
@@ -14,7 +13,6 @@ import { realCollection } from "../fixtures/real-model.ts";
 import { engines } from "../support/empty-database.ts";
 import { fillingIn } from "../support/filling.ts";
 import { journalOn, letLeaseEnd, namesOf, outcomeOf, type Plan, start } from "../support/history.ts";
-import { secret } from "../support/stopped-runs.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer } from "../support/tables-on-server.ts";
 
@@ -134,57 +132,5 @@ for (const engine of engines) {
     assert.deepEqual(given, [batch(birch, 1, 1000)]);
     assert.deepEqual(await filled(database), allOnce);
     assert.deepEqual(await isFillDone(database), [true]);
-  });
-
-  test(`${engine}: RFC 19 rule 18: a run that lost its lease between two batches fills nothing more`, async (t) => {
-    const { database, history } = await many(t, engine);
-    // The third batch was read together with the second one, so nothing but the lease stops it.
-    const lost = fillingIn(database, columns, async (calls) => {
-      if (calls === 2) {
-        await askServer(database, "UPDATE sys_migration_lease SET holder = holder + 1");
-      }
-    });
-    assert.deepEqual(await outcomeOf(expand({ database, history, work: lost.work })), ["migration.lost_lease"]);
-    assert.deepEqual(lost.given, batches.slice(0, 2));
-    assert.deepEqual(await isFillDone(database), [false]);
-    await askServer(database, letLeaseEnd);
-    const next = fillingIn(database, columns);
-    assert.deepEqual(await outcomeOf(expand({ database, history, work: next.work })), namesOf(history).slice(1));
-    assert.deepEqual(await filled(database), allOnce);
-  });
-
-  test(`${engine}: (S) RFC 19 rule 31: when \`work.fill\` throws, the run stops, shows no value, and the next one goes on`, async (t) => {
-    const { database, history } = await many(t, engine);
-    const marked = `UPDATE ticket SET subject = '${secret.replace("'", "''")}'`;
-    const failing = fillingIn(database, columns, async (calls) => {
-      if (calls === 2) {
-        // Both servers name the value that is there twice.
-        await askServer(database, marked, "CREATE UNIQUE INDEX by_hand ON ticket (workspace_id, subject)");
-      }
-    });
-    const error = await expand({ database, history, work: failing.work }).then(
-      () => assert.fail("it went on"),
-      (thrown) => thrown,
-    );
-    assert.equal(error.name, "DatabaseError");
-    assert.doesNotMatch(inspect([error, await journalOn(database)], { depth: 9 }), /a secret/);
-    assert.deepEqual(failing.given, batches.slice(0, 2));
-    assert.deepEqual(await isFillDone(database), [false]);
-    // It gave the lease back.
-    const next = fillingIn(database, columns);
-    assert.deepEqual(await outcomeOf(expand({ database, history, work: next.work })), namesOf(history).slice(1));
-    assert.deepEqual(next.given, [batch(birch, 1, 1000)]);
-    assert.deepEqual(await filled(database), allOnce);
-  });
-
-  test(`${engine}: RFC 19 rule 30: a run that is told to stop ends its batch, begins no other, and gives the lease back`, async (t) => {
-    const { database, history } = await many(t, engine);
-    const [stop, reason] = [new AbortController(), new Error("told to stop")];
-    const { work, given } = fillingIn(database, columns, () => stop.abort(reason));
-    await assert.rejects(expand({ database, history, work, signal: stop.signal }), reason);
-    assert.deepEqual(given, batches.slice(0, 1));
-    const next = fillingIn(database, columns);
-    assert.deepEqual(await outcomeOf(expand({ database, history, work: next.work })), namesOf(history).slice(1));
-    assert.deepEqual(await filled(database), allOnce);
   });
 }

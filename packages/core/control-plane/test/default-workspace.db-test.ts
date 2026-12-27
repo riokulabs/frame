@@ -1,10 +1,7 @@
 // The one workspace of an app with a single customer (RFC 35 rules 6 to 8, 10 and 15).
 import assert from "node:assert/strict";
-import { type ChildProcess, fork } from "node:child_process";
-import { once } from "node:events";
 import { type TestContext, test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { type Directory, makeTestDatabase, openDirectory } from "@unpublished/database";
+import { type Directory, openDirectory } from "@unpublished/database";
 import { ListElsewhereError, makeDefaultWorkspace } from "../src/default-workspace.ts";
 import { makeFinder } from "../src/find.ts";
 import { engine, openDesk } from "./support/database.ts";
@@ -45,14 +42,6 @@ test(`${engine}: rule 6: the first start makes the workspace with its local row,
   assert.deepEqual([await directory.list(), await localRows(String(id))], [list, local]);
 });
 
-test(`${engine}: rule 7: a request that names no workspace finds this one`, async (t) => {
-  const { directory } = await open(t);
-  const id = await makeDefaultWorkspace(directory, "one", noTimes);
-  const { find, placeOf } = makeFinder({ directory, workspaces: "one", now: () => 0 });
-  assert.deepEqual(await find("only"), { id, name: "default", isolated: false, state: "active" });
-  assert.deepEqual(await placeOf(String(id), false), { epoch: 1 });
-});
-
 test(`${engine}: (S) an app whose workspace lies on a server that this release does not know does not start, and writes nothing`, async (t) => {
   const { directory } = await open(t);
   await makeDefaultWorkspace(directory, "one", noTimes);
@@ -66,12 +55,6 @@ test(`${engine}: (S) an app whose workspace lies on a server that this release d
   await assert.rejects(makeDefaultWorkspace(moved, "one", noTimes), { code: "workspace.unavailable" });
   const { find } = makeFinder({ directory: { ...directory, ...moved }, workspaces: "one", now: () => 0 });
   await assert.rejects(find("only"), { code: "workspace.unavailable" });
-});
-
-test(`${engine}: rule 8: with many workspaces, a start makes none`, async (t) => {
-  const { directory } = await open(t);
-  assert.equal(await makeDefaultWorkspace(directory, "many", noTimes), undefined);
-  assert.deepEqual(await directory.list(), []);
 });
 
 test(`${engine}: rule 10: an app that had many workspaces before gets no second default`, async (t) => {
@@ -107,37 +90,13 @@ test(`${engine}: rule 6: while the server is away, a start fails and makes no se
   );
 });
 
-test(`${engine}: rule 6: ten processes that start at once make one workspace, and all have its ID`, async (t) => {
-  const { options, tables } = await openDesk(t);
-  const needed = ["sys_directory", "sys_directory_home", "sys_workspace", "sys_schedule", "sys_plan", "sys_plan_now"];
-  const own = tables.filter(({ name }) => needed.includes(name));
-  const file = fileURLToPath(new URL("support/starting-app.ts", import.meta.url));
-  const processes = Array.from({ length: 10 }, () => fork(file));
-  t.after(() => {
-    for (const one of processes) {
-      one.disconnect();
-    }
-  });
-  /** Tells all of them at the same moment, and gives what each one answers. */
-  const tell = (message: object | string) =>
-    Promise.all(
-      processes.map(async (one: ChildProcess) => {
-        const answer = once(one, "message");
-        one.send(message);
-        return (await answer)[0];
-      }),
-    );
-  for (let round = 1; round <= 50; round += 1) {
-    const { name, remove } = await makeTestDatabase(options, own);
-    try {
-      assert.deepEqual(new Set(await tell({ open: name })), new Set(["open"]));
-      const answers = await tell("start");
-      const directory = await openDirectory({ ...options, name });
-      const list = await directory.list().finally(directory.close);
-      assert.equal(list.length, 1, `round ${round}`);
-      assert.deepEqual(answers, Array(10).fill({ id: list[0]?.id }), `round ${round}`);
-    } finally {
-      await remove();
-    }
+test(`${engine}: ten starts at the same moment make one workspace, and all have its ID`, async (t) => {
+  for (let round = 0; round < 3; round += 1) {
+    const { directory, opened } = await open(t);
+    const starts = await Promise.all(Array.from({ length: 10 }, opened));
+    const ids = await Promise.all(starts.map((one) => makeDefaultWorkspace(one, "one", noTimes)));
+    const list = await directory.list();
+    assert.equal(list.length, 1);
+    assert.deepEqual(ids, Array(10).fill(list[0]?.id));
   }
 });

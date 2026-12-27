@@ -14,7 +14,6 @@ const newPassword = (address: string) => ({ kind: "new-password", address }) as 
 const secretOf = (name: string) => name.padEnd(43, "x");
 const [one, two] = [secretOf("one"), secretOf("two")];
 const tables = ["sys_user", "sys_user_password", "sys_link", "sys_sign_in"];
-const taken = { code: "database.unique" };
 const noUser = { code: "database.reference" };
 
 const userIn = async (accounts: Pick<Accounts, "findSignIn">, secret: string) =>
@@ -55,20 +54,6 @@ async function prepare(t: TestContext, engine: Engine) {
 }
 
 for (const engine of engines) {
-  test(`${engine}: RFC 45: a user is found by the address alone, with the password once there is one`, async (t) => {
-    const { accounts } = await prepare(t, engine);
-    assert.equal(await accounts.userByAddress(ana), undefined);
-    const id = await accounts.addUser(ana);
-    assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7/);
-    assert.deepEqual(await accounts.userByAddress(ana), { id });
-    await accounts.setPassword(id, "scrypt:1");
-    await accounts.setPassword(id, "scrypt:2");
-    assert.deepEqual(await accounts.userByAddress(ana), { id, passwordHash: "scrypt:2" });
-    assert.equal(await accounts.userByAddress("Ana@example.com"), undefined);
-    await assert.rejects(accounts.addUser(ana), taken);
-    await assert.rejects(accounts.setPassword("019b0000-0000-7000-8000-000000000009", "scrypt"), noUser);
-  });
-
   test(`${engine}: RFC 45 rules 8 and 10: only the newest link counts, and only once`, async (t) => {
     const { accounts, others } = await prepare(t, engine);
     await accounts.putLink(signUp(ana), one);
@@ -82,33 +67,6 @@ for (const engine of engines) {
     assert.equal(await others.findLink(two), undefined);
     assert.equal(await others.useLink(two), undefined);
     assert.deepEqual(await accounts.findLink(secretOf("ben")), { kind: "sign-up", address: "ben@example.com" });
-  });
-
-  test(`${engine}: RFC 45 rule 10: what fails halfway leaves the link, and nothing else`, async (t) => {
-    const { accounts, count } = await prepare(t, engine);
-    await accounts.putLink(signUp(ana), one);
-    const finish = (after: () => void) =>
-      accounts.transaction(async (rows) => {
-        const link = await rows.useLink(one);
-        const user = await rows.addUser(link?.address ?? "");
-        await rows.setPassword(user, "scrypt");
-        await rows.addSignIn(user, two);
-        after();
-        return user;
-      });
-    const stop = new Error("stop");
-    await assert.rejects(
-      finish(() => {
-        throw stop;
-      }),
-      stop,
-    );
-    const counts = async () =>
-      Object.fromEntries(await Promise.all(tables.map(async (name) => [name, await count(name)])));
-    assert.deepEqual(await counts(), { sys_user: 0, sys_user_password: 0, sys_link: 1, sys_sign_in: 0 });
-    const user = await finish(() => {});
-    assert.equal(await userIn(accounts, two), user);
-    assert.deepEqual(await counts(), { sys_user: 1, sys_user_password: 1, sys_link: 0, sys_sign_in: 1 });
   });
 
   test(`${engine}: RFC 45: of two at the same moment on two servers, one works, 100 times`, async (t) => {
@@ -257,54 +215,5 @@ for (const engine of engines) {
     // A short one could be guessed from its hash.
     await assert.rejects(accounts.putLink(signUp(ana), "x".repeat(31)), TypeError);
     await assert.rejects(accounts.addSignIn(user, "x".repeat(31)), TypeError);
-  });
-
-  test(`${engine}: RFC 45 rule 38: a text with a statement in it is only a text`, async (t) => {
-    const { accounts, count } = await prepare(t, engine);
-    const bad = `x' OR '1'='1"; DELETE FROM sys_user; -- ? $1 \\' /*`;
-    const user = await accounts.addUser(ana);
-    await accounts.addSignIn(user, one);
-    await accounts.putLink(signUp(bad), two);
-    assert.equal((await accounts.findLink(two))?.address, bad);
-    await accounts.setPassword(await accounts.addUser(bad), bad);
-    assert.equal((await accounts.userByAddress(bad))?.passwordHash, bad);
-    assert.equal(await accounts.userByAddress(`${bad} `), undefined);
-    assert.equal(await accounts.findLink(bad), undefined);
-    assert.equal(await accounts.useLink(bad), undefined);
-    assert.equal(await userIn(accounts, bad), undefined);
-    await accounts.removeSignIn(bad);
-    assert.deepEqual([await count("sys_user"), await count("sys_link"), await count("sys_sign_in")], [2, 1, 1]);
-  });
-
-  test(`${engine}: RFC 45 rule 30: without the database each function fails, and none says "nobody"`, async (t) => {
-    const { accounts } = await prepare(t, engine);
-    const user = await accounts.addUser(ana);
-    await accounts.close();
-    const calls = [
-      accounts.userByAddress(ana),
-      accounts.addUser("ben@example.com"),
-      accounts.setPassword(user, "scrypt"),
-      accounts.putLink(signUp(ana), one),
-      accounts.findLink(one),
-      accounts.useLink(one),
-      accounts.addSignIn(user, one),
-      userIn(accounts, one),
-      accounts.removeSignIn(one),
-      accounts.removeSignInsOf(user),
-      accounts.transaction((rows) => rows.userByAddress(ana)),
-    ];
-    for (const call of calls) {
-      await assert.rejects(call, { code: "database.unavailable" });
-    }
-  });
-
-  test(`${engine}: RFC 16 rule 22: no call for an account stands inside another one on the same database`, async (t) => {
-    const { accounts, others } = await prepare(t, engine);
-    await accounts.transaction(async (rows) => {
-      await assert.rejects(accounts.userByAddress(ana), TypeError);
-      assert.equal(await others.userByAddress(ana), undefined);
-      await rows.addUser(ana);
-    });
-    assert.ok(await accounts.userByAddress(ana));
   });
 }

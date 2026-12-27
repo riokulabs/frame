@@ -24,6 +24,10 @@ export interface ListenerOptions {
   /** From 0 to 1. */
   readonly random: () => number;
   readonly failed: (error: unknown) => unknown;
+  /** The server takes nothing new any more. */
+  readonly isOver: () => boolean;
+  /** Hears of a page that begins, and how to end it. What it gives is called when the page is gone. */
+  readonly began: (end: () => void) => () => void;
 }
 
 const lifeMs = 15_000;
@@ -45,6 +49,7 @@ class Listener {
   readonly #controller: ReadableStreamDefaultController<Uint8Array>;
   readonly #timers = new Set<NodeJS.Timeout>();
   #stop: StopListening | undefined;
+  #forget: (() => void) | undefined;
   #isOver = false;
   /** The browser has taken everything, and waits for more. */
   #isTaken = true;
@@ -69,7 +74,13 @@ class Listener {
   }
 
   async begin(): Promise<void> {
-    const { watch, random } = this.#options;
+    const { watch, random, began } = this.#options;
+    if (this.#options.isOver()) {
+      this.#send(beginning(random)); // It says when the browser comes back, to another server.
+      this.end();
+      return;
+    }
+    this.#forget = began(() => this.end());
     this.#every(lifeMs, () => this.#isTaken && this.#send(signOfLife));
     this.#every(lookMs, () => this.#lookAgain());
     this.#after(shortestMs + random() * (longestMs - shortestMs), () => this.end());
@@ -117,6 +128,7 @@ class Listener {
     clearTimeout(this.#late);
     this.#timers.forEach(clearTimeout);
     this.#stop?.();
+    this.#forget?.();
     return true;
   }
 

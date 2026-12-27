@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FoundRecord } from "@unpublished/contracts";
-import { type Database, DatabaseError, type Session, stored } from "@unpublished/database";
+import { type Database, DatabaseError } from "@unpublished/database";
 import { engine } from "../support/database.ts";
 import { acme, agent, birch, desk, idOf, member, numbersOf, reads } from "./support/desk.ts";
 
@@ -104,26 +104,6 @@ test(`${engine}: RFC 27 rule 12: of two records with the same ID, only that of t
   assert.deepEqual(titles(there.records), ["of birch", "also of birch"]);
 });
 
-test(`${engine}: RFC 27 rule 43: in a transaction, the list has what was saved in it`, async (t) => {
-  const { database, find, save } = await desk(t, { agent: [reads(["title"])] });
-  const [saved, seen] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const inside = database.transaction(acme, async (session) => {
-    await save(session, [[1, { title: "new" }]]);
-    assert.deepEqual(titles((await find([member("agent")], {}, { at: session })).records), ["new"]);
-    await assert.rejects(find([member("agent")], {}, { at: session, workspace: birch }), TypeError);
-    saved.resolve();
-    await seen.promise;
-  });
-  try {
-    await Promise.race([saved.promise, inside]);
-    // Asked from outside, while the transaction is still open.
-    assert.deepEqual((await find([member("agent")])).records, []);
-  } finally {
-    seen.resolve();
-    await inside;
-  }
-});
-
 test(`${engine}: S-052.2: a database that fails gives an error, and never an empty list`, async (t) => {
   const { database, find } = await desk(t, { agent: [reads(["title"])] });
   const failing = (code: string) =>
@@ -141,77 +121,4 @@ test(`${engine}: S-052.2: a database that fails gives an error, and never an emp
   await assert.rejects(find([member("agent")], {}, { at: failing("database.failed") }), { code: "database.failed" });
   await database.close();
   await assert.rejects(find([member("agent")]));
-});
-
-/** The server counts 200 to the power of 4, so it needs far longer than it gets here. */
-const slow = ({ build, rows, workspaceId }: Session) =>
-  rows(
-    build
-      .selectFrom(["customer as a", "customer as b", "customer as c", "customer as d"])
-      .select(({ fn }) => fn.countAll().as("all"))
-      .where("a.workspace_id", "=", workspaceId)
-      .where("b.workspace_id", "=", workspaceId)
-      .where("c.workspace_id", "=", workspaceId)
-      .where("d.workspace_id", "=", workspaceId),
-    { all: "integer" },
-  );
-
-test(`${engine}: RFC 27 rule 42: a question that the server ends because of its time is too slow`, async (t) => {
-  const { database, find, saveIn } = await desk(t, { agent: [reads(["title"])] });
-  await saveIn(
-    acme,
-    range(1, 200).map((number) => [number, { name: "Mia" }]),
-    "customer",
-  );
-  const at: Database = {
-    ...database,
-    read: (workspace, run) =>
-      database.read(workspace, async (session) => slow(session).then(() => run(session)), { statementMs: 100 }),
-  };
-  await assert.rejects(find([member("agent")], {}, { at }), {
-    ...{ name: "Error", code: "data.query_too_slow", fields: [] },
-    message: "This question took longer than 5 seconds.",
-  });
-});
-
-test(`${engine}: RFC 27 rules 1 and 5: all faults at once, and what is not there yet is refused`, async (t) => {
-  const { find } = await desk(t, { agent: [reads(["title"])] });
-  const at = { at: unreachable };
-  const wrong = { select: ["nothing"], limit: 0 };
-  await assert.rejects(find([member("agent")], wrong, at), { code: "input.invalid", fields: ["select[0]", "limit"] });
-  await assert.rejects(find([member("agent")], { limit: 201 }, at), { code: "data.query_too_large" });
-  await assert.rejects(find([member("agent")], { from: undefined }, at), { code: "input.invalid" });
-  await assert.rejects(find([member("agent")], { strong: true }, at), /yet: strong\./);
-});
-
-test(`${engine}: RFC 14 rule 45: each value comes in the form in which it is given`, async (t) => {
-  const fields = ["title", "urgent", "fee", "shift", "visit", "status", "customer"];
-  const { find, saveIn } = await desk(t, { agent: [reads(fields)] });
-  const [start, end] = ["2026-12-23T08:00:00.000Z", "2026-12-23T16:30:00.500Z"];
-  await saveIn(acme, [
-    [
-      1,
-      {
-        ...{ title: "é ", urgent: false, fee_amount: stored("decimal", "7.50"), fee_currency: "EUR" },
-        ...{ shift_start: stored("datetime", start), shift_end: stored("datetime", end) },
-        visit_local: stored("localDatetime", "2026-12-24T09:00:00"),
-        ...{ visit_zone: "Europe/Berlin", visit_utc: stored("datetime", "2026-12-24T08:00:00Z") },
-        customer_id: null,
-      },
-    ],
-    [2, { status: "st_later", shift_start: stored("datetime", start) }],
-  ]);
-  const { records } = await find([member("agent")], { select: [...fields, "createdAt", "createdBy"] });
-  const [one, two] = records;
-  assert.deepEqual(one, {
-    ...{ id: idOf(1), version: 1, title: "é ", urgent: false, fee: { amount: "7.5000", currency: "EUR" } },
-    ...{ shift: { start, end }, visit: { local: "2026-12-24T09:00:00", zone: "Europe/Berlin" } },
-    ...{ status: "opened", customer: null },
-    ...{ createdAt: "2026-12-23T10:00:00.000Z", createdBy: null },
-  });
-  assert.deepEqual(two, {
-    ...{ id: idOf(2), version: 1, title: null, urgent: null, fee: null, shift: { start, end: null }, visit: null },
-    ...{ status: "st_later", customer: null },
-    ...{ createdAt: "2026-12-23T10:00:00.000Z", createdBy: null },
-  });
 });

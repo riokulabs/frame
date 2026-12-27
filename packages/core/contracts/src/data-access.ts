@@ -1,12 +1,12 @@
 // What code reads and changes through `ctx.data` (RFC 24), and what it knows of the fields there (RFC 46).
 
 import type { Kinds } from "./action.ts";
-import type { Everything, FieldValues } from "./comparing.ts";
+import type { Everything } from "./comparing.ts";
 import type { Each, EachQuestion, FoundRecord, HistoryOptions, HistoryPage, Page, Question } from "./data/data.ts";
 import type { Exactly, InCode, Including, ListedField, Marks, None, With } from "./include.ts";
 import type { CollectionName, Entry, EntryOf, Registry } from "./listed.ts";
 import type { Changes } from "./live/live.ts";
-import type { LongWhere, ShortWhere } from "./where.ts";
+import type { LongWhere, ShortWhere, WhereValues } from "./where.ts";
 
 export type { CollectionName, Entry, Registry };
 
@@ -140,7 +140,7 @@ type Numbers<E extends Entry> = [E["numbers"]] extends [never] ? NamesOf<E["reco
 
 /** A question whose condition is said in the short form or in the long one. */
 type Asked<Of, E extends Entry, Where, Name, Include> = Omit<Of, "where" | "select" | "include"> & {
-  readonly where?: ShortWhere<E["record"], Where> | LongWhere<E["record"]>;
+  readonly where?: ShortWhere<E, Where> | LongWhere<E["record"]>;
   readonly select?: readonly Name[];
   readonly include?: Exactly<E, Include>;
 };
@@ -150,7 +150,7 @@ type Found<E extends Entry, Name extends FieldOf<E>, Include> = With<E, Name, In
 interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
   /** As in `ReadCollection`. `where` says for each field a value, or a comparison such as `lt(5)`. The long form has "or" too. */
   find<
-    const Where extends FieldValues<E["record"]>,
+    const Where extends WhereValues<E["record"]>,
     Name extends ListedField<E> = ListedField<E>,
     const Include extends Including<E> = None,
   >(
@@ -159,7 +159,7 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
   ): Promise<Omit<Page, "records"> & { readonly records: readonly Found<E, Name, Include>[] }>;
   /** As in `ReadCollection`: every record that fits, one after another. `where` is said as in `find`. */
   each<
-    const Where extends FieldValues<E["record"]>,
+    const Where extends WhereValues<E["record"]>,
     Name extends ListedField<E> = ListedField<E>,
     const Include extends Including<E> = None,
   >(
@@ -167,29 +167,29 @@ interface ReadFields<E extends Entry> extends Pick<Finding, "history"> {
     options?: FindOptions,
   ): AsyncIterable<Found<E, Name, Include>>;
   /** As in `ReadCollection`: the first record by its ID that fits. */
-  findOne<const Where extends FieldValues<E["record"]>, const Include extends Including<E> = None>(
-    values: ShortWhere<E["record"], Where>,
+  findOne<const Where extends WhereValues<E["record"]>, const Include extends Including<E> = None>(
+    values: ShortWhere<E, Where>,
     options?: FindOptions & { readonly include?: Exactly<E, Include> },
   ): Promise<Found<E, FieldOf<E>, Include> | undefined>;
   /** As in `ReadCollection`. It is always `certain`. */
-  exists<const Where extends FieldValues<E["record"]>>(values: ShortWhere<E["record"], Where>): Promise<boolean>;
+  exists<const Where extends WhereValues<E["record"]>>(values: ShortWhere<E, Where>): Promise<boolean>;
   /** As in `ReadCollection`: how many records fit. */
-  count<const Where extends FieldValues<E["record"]>>(
-    ...which: [] | [values: ShortWhere<E["record"], Where> | Everything, options?: FindOptions]
+  count<const Where extends WhereValues<E["record"]>>(
+    ...which: [] | [values: ShortWhere<E, Where> | Everything, options?: FindOptions]
   ): Promise<number>;
   /** As in `ReadCollection`. */
-  sum<const Where extends FieldValues<E["record"]>>(
+  sum<const Where extends WhereValues<E["record"]>>(
     field: NamesOf<E["record"], Kinds["money"]>,
-    values: ShortWhere<E["record"], Where> | Everything,
+    values: ShortWhere<E, Where> | Everything,
     options: OneCurrency,
   ): Promise<Kinds["money"]>;
-  sum<const Where extends FieldValues<E["record"]>>(
+  sum<const Where extends WhereValues<E["record"]>>(
     field: NamesOf<E["record"], Kinds["money"]>,
-    ...which: [] | [values: ShortWhere<E["record"], Where> | Everything, options?: FindOptions]
+    ...which: [] | [values: ShortWhere<E, Where> | Everything, options?: FindOptions]
   ): Promise<readonly Kinds["money"][]>;
-  sum<const Where extends FieldValues<E["record"]>>(
+  sum<const Where extends WhereValues<E["record"]>>(
     field: Numbers<E>,
-    ...which: [] | [values: ShortWhere<E["record"], Where> | Everything, options?: FindOptions]
+    ...which: [] | [values: ShortWhere<E, Where> | Everything, options?: FindOptions]
   ): Promise<string>;
   /** As in `ReadCollection`. With `select`, the type has the fields that were named, `id` and `version`. */
   get<Name extends FieldOf<E> = FieldOf<E>, const Include extends Including<E> = None>(
@@ -237,8 +237,8 @@ export interface ReadData extends ByName<{ readonly [Name in CollectionName]: Re
 
 interface ListenFields<E extends Entry> extends ReadFields<E> {
   /** As in `ListenCollection`. */
-  changes<const Where extends FieldValues<E["record"]>>(question?: {
-    readonly where?: ShortWhere<E["record"], Where> | LongWhere<E["record"]>;
+  changes<const Where extends WhereValues<E["record"]>>(question?: {
+    readonly where?: ShortWhere<E, Where> | LongWhere<E["record"]>;
   }): Changes;
 }
 /** Nobody hears of a member who changed. */

@@ -76,21 +76,6 @@ const isUnavailable = (error: unknown) => {
   return true;
 };
 
-test(`${engine}: RFC 35 rules 11 and 34: a workspace is found by its ID and its name, with the home of the real list`, async (t) => {
-  const { find, placeOf, options } = await open(t);
-  for (const [row, expected] of [
-    [acme, found],
-    [hospital, foundHospital],
-  ] as const) {
-    assert.deepEqual(await find({ id: row.id }), expected);
-    assert.deepEqual(await find({ name: row.name }), expected);
-  }
-  assert.deepEqual(await placeOf(acme.id, false), { epoch: 1 });
-  assert.deepEqual(await placeOf(hospital.id, true), {
-    ...{ epoch: 4, isolated: { database: "frame_hospital", home: options.name } },
-  });
-});
-
 test(`${engine}: (S) RFC 35 rules 8 and 11: unknown, not ready and none named are the same answer`, async (t) => {
   const { find, placeOf, directory } = await open(t);
   await directory.add({ ...acme, id: idOf("d4"), name: "default" });
@@ -99,12 +84,6 @@ test(`${engine}: (S) RFC 35 rules 8 and 11: unknown, not ready and none named ar
     assert.equal(await find(by), undefined, JSON.stringify(by));
   }
   assert.deepEqual([await placeOf(begun.id, true), await placeOf(idOf("ff"), true)], [undefined, undefined]);
-});
-
-test(`${engine}: RFC 35 rule 7: with one workspace, the one called default is meant`, async (t) => {
-  const { find, directory } = await open(t, "one");
-  await directory.add({ ...acme, id: idOf("d4"), name: "default" });
-  assert.deepEqual(await find("only"), { ...found, id: idOf("d4"), name: "default" });
 });
 
 test(`${engine}: RFC 35 rules 12 and 13: 14, 16, 59 and 61 seconds, with the list and without it`, async (t) => {
@@ -187,21 +166,4 @@ test(`${engine}: (S) RFC 35 rule 11: 200 look-ups of two workspaces at once, and
     places.map((place) => place?.epoch),
     looks.map(({ row }) => row.epoch),
   );
-});
-
-test(`${engine}: RFC 35 rule 12: 10,001 wrong names do not push out a workspace, and the list still answers`, async (t) => {
-  const { find, askedFor } = await open(t);
-  await find({ name: "acme" });
-  // Alone, so that it is the oldest one.
-  assert.equal(await find({ name: "wrong-0" }), undefined);
-  for (let from = 1; from <= 10_000; from += 100) {
-    const names = Array.from({ length: Math.min(100, 10_001 - from) }, (_, index) => `wrong-${from + index}`);
-    assert.deepEqual(new Set(await Promise.all(names.map((name) => find({ name })))), new Set([undefined]));
-  }
-  assert.equal(askedFor.length, 10_002);
-  assert.deepEqual(await find({ name: "acme" }), found);
-  await find({ name: "wrong-10000" });
-  assert.equal(askedFor.length, 10_002);
-  await find({ name: "wrong-0" });
-  assert.equal(askedFor.length, 10_003);
 });

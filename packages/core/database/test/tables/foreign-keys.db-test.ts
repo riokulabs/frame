@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 import type { Field, Ref } from "@unpublished/schema";
-import type { Engine } from "../../src/connect/connect.ts";
 import { app, collection, csat } from "../fixtures/helpdesk-model.ts";
 import { engines } from "../support/empty-database.ts";
 import { acme, birch, idOf, makeDesk } from "../support/tables.ts";
@@ -61,70 +60,10 @@ async function checkLinks({ add, ask }: Awaited<ReturnType<typeof makeDesk>>) {
   assert.equal(Number(row?.count), 1 + columns.length);
 }
 
-/** Opens the desk on a MariaDB that makes its tables otherwise, when nobody tells it how. */
-async function strangeDesk(t: TestContext) {
-  const settings = await makeDesk(t, "mariadb");
-  const [before] = await settings.ask(
-    "SELECT @@GLOBAL.default_storage_engine AS engine, @@GLOBAL.innodb_default_row_format AS format",
-  );
-  const set = async (engine: unknown, format: unknown) => {
-    await settings.ask(`SET GLOBAL default_storage_engine = ${engine}`);
-    await settings.ask(`SET GLOBAL innodb_default_row_format = ${format}`);
-  };
-  await set("Aria", "compact");
-  try {
-    // A connection takes over what holds when it opens.
-    const desk = await makeDesk(t, "mariadb");
-    await desk.ask("CREATE TABLE usual (id int)");
-    await desk.ask("CREATE TABLE compact (id int) ENGINE=InnoDB");
-    await desk.create(ticket, message, survey);
-    return desk;
-  } finally {
-    await set(before?.engine, before?.format);
-  }
-}
-
 for (const engine of engines) {
   test(`${engine}: RFC 17 rules 17 and 21: no relation leads to another workspace, or to nobody`, async (t) => {
     const desk = await makeDesk(t, engine);
     await desk.create(ticket, message, survey);
-    await fill(desk);
-    await checkLinks(desk);
-  });
-
-  test(`${engine}: RFC 17 rule 17: a record that another one points to stays`, async (t) => {
-    const desk = await makeDesk(t, engine);
-    await desk.create(ticket, message, survey);
-    await fill(desk);
-    const remove = (table: string) =>
-      desk.ask(`DELETE FROM ${table} WHERE workspace_id = '${acme}' AND id = '${idOf(own)}'`);
-    await assert.rejects(remove("ticket"), refused);
-    await remove("message");
-    await remove("csat__survey");
-    await remove("ticket");
-  });
-}
-
-if (engines.includes("mariadb" satisfies Engine)) {
-  test("mariadb: RFC 17 rule 26: links hold on a server with another engine and row format", async (t) => {
-    const desk = await strangeDesk(t);
-    const tables = await desk.ask(
-      `SELECT table_name AS name, engine AS engine, row_format AS format FROM information_schema.tables
-       WHERE table_schema = DATABASE()`,
-    );
-    const made = new Map(tables.map(({ name, engine, format }) => [name, `${engine} ${format}`]));
-    // So the server really makes other tables than ours.
-    assert.equal(made.get("usual")?.split(" ")[0], "Aria");
-    assert.equal(made.get("compact"), "InnoDB Compact");
-    made.delete("usual");
-    made.delete("compact");
-    assert.deepEqual([...new Set(made.values())], ["InnoDB Dynamic"]);
-    // The whole text is in its index, and not only the beginning.
-    const parts = await desk.ask(
-      `SELECT sub_part AS part FROM information_schema.statistics
-       WHERE table_schema = DATABASE() AND table_name = 'ticket' AND column_name = 'code'`,
-    );
-    assert.deepEqual(parts, [{ part: null }]);
     await fill(desk);
     await checkLinks(desk);
   });

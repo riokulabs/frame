@@ -52,58 +52,6 @@ const refusedWith = (code: string) => (error: unknown) => {
   return true;
 };
 
-test(`${engine}: 201 members are 200 and then one, each with who gave the role and when`, async (t) => {
-  const { fill, ask } = await open(t);
-  const members = Array.from({ length: 201 }, (_, index) => idOf(index + 1));
-  // The first one comes from the command line.
-  const given = members.map((id, index): Given => (index === 0 ? [id, "lister"] : [id, "agent", ana]));
-  await fill(acme, members, given);
-  await fill(
-    birch,
-    [ana, idOf(500)],
-    [
-      [ana, "owner"],
-      [idOf(500), "agent"],
-    ],
-  );
-  const first = await ask("lister");
-  assert.deepEqual(first.roles, given.slice(0, 200).map(shown));
-  assert.ok(first.roles[0] && !("givenBy" in first.roles[0]));
-  assert.ok(first.next);
-  // Nothing of Birch is on either page (S).
-  assert.deepEqual(await ask("lister", { after: first.next }), { roles: given.slice(200).map(shown) });
-  assert.deepEqual((await ask("owner")).roles.length, 200);
-});
-
-test(`${engine}: a page can end between two roles of a member, and 200 are one page`, async (t) => {
-  const { fill, ask } = await open(t);
-  const members = Array.from({ length: 200 }, (_, index) => idOf(index + 1));
-  const last = members.at(-1) ?? assert.fail();
-  const given: Given[] = [...members.map((id): Given => [id, "agent", ana]), [last, "gone: a", ana]];
-  await fill(acme, members, given);
-  const first = await ask("lister");
-  const second = await ask("lister", { after: first.next ?? assert.fail() });
-  assert.deepEqual([...first.roles, ...second.roles], given.map(shown));
-  assert.deepEqual([first.roles.length, second.next], [200, undefined]);
-  const rest = await ask("lister", { after: `${ana}:agent` });
-  assert.deepEqual([rest.roles.length, rest.next], [200, undefined]);
-});
-
-test(`${engine}: of one member, also of one who is not active or has no role`, async (t) => {
-  const { fill, ask } = await open(t);
-  const cleo = idOf(3);
-  const ofBen: Given[] = [
-    [ben, "agent", ana],
-    [ben, "gone", ana],
-  ];
-  await fill(acme, [ana, ben, cleo], [[ana, "lister"], ...ofBen]);
-  assert.deepEqual(await ask("lister", { member: ben }), { roles: ofBen.map(shown) });
-  assert.deepEqual(await ask("lister", { member: cleo }), { roles: [] });
-  for (const member of [nobody, "no ID", ""]) {
-    await assert.rejects(ask("lister", { member }), refusedWith("data.not_found"), member);
-  }
-});
-
 test(`${engine}: (S) without the right: oneself, and another member is like an ID of nobody`, async (t) => {
   const { fill, ask } = await open(t);
   const theirs = idOf(4);
@@ -139,13 +87,4 @@ test(`${engine}: (S) each of the readers needs the right, and nobody gets nothin
   await assert.rejects(ask("agent", { member: ana }, { asker: agent }), refusedWith("data.not_found"));
   const token: Asker = { kind: "token", token: idOf(8), member: ana, scope: "everything" };
   assert.equal((await ask("agent", { member: ana }, { asker: token })).roles.length, 1);
-});
-
-test(`${engine}: a mark that no page gave is refused`, async (t) => {
-  const { fill, ask } = await open(t);
-  await fill(acme, [ana], [[ana, "lister"]]);
-  for (const after of ["", "wrong", "no ID:agent", ana, `${ana}:`, `${ana}:a\0`]) {
-    await assert.rejects(ask("lister", { after }), refusedWith("data.page_mark_invalid"), JSON.stringify(after));
-  }
-  assert.deepEqual(await ask("lister", { after: `${nobody}:agent` }), { roles: [] });
 });

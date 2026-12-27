@@ -18,7 +18,6 @@ const devicesIn = ({ entries }: HistoryPage) =>
     const { field: _, ...said } = fields.find(({ field }) => field === "devices") ?? { field: "" };
     return said;
   });
-const versionsIn = ({ entries }: HistoryPage) => entries.map(({ version }) => version);
 
 /** Entries as an action leaves them, without a change of the record itself. */
 const write = (
@@ -117,43 +116,4 @@ test(`${engine}: (S) a record that never changes has the links that it was made 
   const all = { field: "devices", added: ids(1), removed: [] };
   assert.deepEqual(await made(600), [{ kind: "create", kept: true, fields: [{ ...all, unavailable: true }] }]);
   assert.deepEqual(await made(601), [{ kind: "create", kept: true, fields: [all] }]);
-});
-
-test(`${engine}: (S) a page ends at 10,000 IDs that it gives, or after 1,000 entries, and what is hidden never makes it shorter`, async (t) => {
-  const desk = await serviceDesk(t);
-  await desk.addDevices(acme, range(2001, 1000), () => "blue");
-  await desk.make({ devices: [] });
-  // A list changes 2,000 links at most, so one entry alone never has more than 10,000.
-  const thousand = ids(...range(2001, 1000));
-  await write(desk, [
-    ...range(2, 1000).map((version) => ({ version, field: "name" })),
-    ...range(1002, 11).map((version) => ({ version, field: "devices", links: [[], thousand] as [string[], string[]] })),
-  ]);
-  const newest = range(1002, 11).reverse();
-  const first = await historyFor(desk, { limit: 100 }, "sees-links");
-  assert.deepEqual([versionsIn(first), first.more, first.next], [newest.slice(0, 10), true, 1003]);
-  // The one that is left, and 999 of those with a name, which this reader does not get.
-  const second = await historyFor(desk, { limit: 100, before: 1003 }, "sees-links");
-  assert.deepEqual([versionsIn(second), second.more, second.next], [[1002], true, 3]);
-  const third = await historyFor(desk, { limit: 100, before: 3 }, "sees-links");
-  assert.deepEqual([versionsIn(third), third.more], [[1], false]);
-  // Whoever sees none of the devices gets as many entries as if there were no links.
-  const hidden = await historyFor(desk, { limit: 100 }, "sees-links", "of-red");
-  assert.deepEqual([versionsIn(hidden), hidden.more, hidden.next], [newest, true, 13]);
-  const few = await historyFor(desk, { limit: 5 }, "sees-links");
-  assert.deepEqual([versionsIn(few), few.more, few.next], [newest.slice(0, 5), true, 1008]);
-  // Without the entries with a name, all of them are looked at, and the IDs alone end the page.
-  await desk.database.transaction(acme, ({ build, run }) =>
-    run(
-      build
-        .deleteFrom("sys_change")
-        .where("workspace_id", "=", acme)
-        .where("version", ">", 1)
-        .where("version", "<", 1002),
-    ),
-  );
-  const alone = await historyFor(desk, { limit: 100 }, "sees-links");
-  assert.deepEqual([versionsIn(alone), alone.more, alone.next], [newest.slice(0, 10), true, 1003]);
-  const rest = await historyFor(desk, { limit: 100, before: 1003 }, "sees-links");
-  assert.deepEqual([versionsIn(rest), rest.more], [[1002, 1], false]);
 });

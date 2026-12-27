@@ -102,6 +102,12 @@ export function notBegun(error: DatabaseError, how: Beginning): DatabaseError {
 export const beginningOf = (error: unknown): Beginning | undefined =>
   error instanceof DatabaseError ? beginnings.get(error) : undefined;
 
+const named = new WeakSet<DatabaseError>();
+/** Marks the error of a statement that failed only because it had a name. Nothing of its transaction was saved. */
+export const markNamed = (error: DatabaseError): void => void named.add(error);
+export const failedByName = (error: unknown): error is DatabaseError =>
+  error instanceof DatabaseError && named.has(error);
+
 /** Only the pool of the connection may read the mark. A call inside that of another database would show it to that one too. */
 export function leavePool(error: unknown): void {
   if (error instanceof DatabaseError) {

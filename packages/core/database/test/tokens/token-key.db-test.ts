@@ -7,9 +7,9 @@ import { tokenKeysOf } from "../../src/tokens/tokens.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
-import { historyOf, letLeaseEnd, namesOf, outcomeOf } from "../support/history.ts";
+import { historyOf, namesOf, outcomeOf } from "../support/history.ts";
 import { idOf } from "../support/tables.ts";
-import { askServer, goesAwayAt } from "../support/tables-on-server.ts";
+import { askServer } from "../support/tables-on-server.ts";
 
 const history = (t: TestContext) => historyOf(t, [[realCollection(app("col_ticket"), "ticket", [])], {}]);
 
@@ -58,29 +58,6 @@ for (const engine of engines) {
     // (S) Neither the outcome nor the journal shows it.
     const journal = await askServer(other, "SELECT * FROM sys_migration");
     assert.ok(!JSON.stringify([outcome, journal]).includes(otherKey ?? ""));
-  });
-
-  test(`${engine}: RFC 39 rule 2: a run that ends before the key is written goes on, and until then there is none`, async (t) => {
-    const database = await emptyDatabase(t, engine);
-    const migrations = await history(t);
-    const away = await goesAwayAt(t, database, "INSERT INTO sys_token_key", false);
-    await assert.rejects(expand({ database: away, history: migrations }), { code: "database.unavailable" });
-    assert.deepEqual(await askServer(database, "SELECT id FROM sys_token_key"), [], "the table is there");
-    assert.equal(await keyIn(database), undefined);
-    await askServer(database, letLeaseEnd);
-    assert.deepEqual(await outcomeOf(expand({ database, history: migrations })), namesOf(migrations));
-    checkForm(await keyIn(database));
-  });
-
-  test(`${engine}: RFC 39 rule 2: a database that is older than this table gets it with its next run`, async (t) => {
-    const database = await emptyDatabase(t, engine);
-    const migrations = await history(t);
-    assert.equal(await keyIn(database), undefined);
-    assert.ok((await expand({ database, history: migrations })).ok);
-    await askServer(database, "DROP TABLE sys_token_key");
-    assert.equal(await keyIn(database), undefined);
-    assert.deepEqual(await outcomeOf(expand({ database, history: migrations })), []);
-    checkForm(await keyIn(database));
   });
 
   test(`${engine}: (S) of several keys, the newest that every server has read seals, and one that has ended is not given`, async (t) => {

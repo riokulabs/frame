@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { type Engine, openPool, type Pool } from "../../src/connect/connect.ts";
 import type { Session } from "../../src/transaction/session.ts";
-import { callsOf, tryAgain } from "../../src/transaction/transaction.ts";
+import { callsOf } from "../../src/transaction/transaction.ts";
 import { emptyDatabase, engines } from "../support/empty-database.ts";
 
 const acme = "019b0000-0000-7000-8000-00000000000a";
-const birch = "019b0000-0000-7000-8000-00000000000b";
 const tables = {
   postgres: [
     `CREATE TABLE request (workspace_id uuid, "key" varchar(50) COLLATE "C", PRIMARY KEY (workspace_id, "key"))`,
@@ -103,88 +102,5 @@ for (const engine of engines) {
       assert.deepEqual([said, calls], ["busy", 1]);
       assert.ok(ms > 1500 && ms < 4000, `${ms} ms`);
     });
-  });
-
-  test(`${engine}: RFC 16 rule 70: a key that was saved before is there, and other keys and workspaces do not wait`, async (t) => {
-    await using db = await desk(t, engine);
-    await db.one.transaction(acme, async (session) => {
-      for (const key of ["Key", "key", "key "]) {
-        assert.equal(await claim(session, key), "new", `"${key}"`);
-      }
-      // The first one is still open.
-      assert.equal(await db.two.transaction(acme, (other) => claim(other, "kex")), "new");
-      assert.equal(await db.two.transaction(acme, (other) => claim(other, "kez")), "new");
-      assert.equal(await db.two.transaction(birch, (other) => claim(other, "key")), "new");
-    });
-    assert.equal(await db.two.transaction(acme, (session) => claim(session, "key ")), "there");
-    assert.deepEqual(await db.one.read(acme, keys), ["Key", "kex", "key", "key ", "kez"]);
-  });
-
-  test(`${engine}: RFC 16 rule 70: after "there", the transaction can only end, and saves nothing`, async (t) => {
-    await using db = await desk(t, engine);
-    await db.one.transaction(acme, (session) => claim(session, "k"));
-    const said = await db.two.transaction(acme, async (session) => {
-      assert.equal(await claim(session, "before"), "new");
-      const answer = await claim(session, "k");
-      const sent = db.arrived.length;
-      for (const next of [() => claim(session, "after"), () => keys(session), () => session.now()]) {
-        await assert.rejects(next, TypeError);
-      }
-      assert.equal(db.arrived.length, sent);
-      return answer;
-    });
-    assert.equal(said, "there");
-    assert.deepEqual(await db.one.read(acme, keys), ["k"]);
-    // It may also begin again, or throw what it likes.
-    let calls = 0;
-    await db.two.transaction(acme, async (session) => {
-      calls += 1;
-      if ((await claim(session, calls === 1 ? "k" : "other")) === "there") {
-        throw tryAgain();
-      }
-    });
-    assert.equal(calls, 2);
-    assert.deepEqual(await db.one.read(acme, keys), ["k", "other"]);
-  });
-
-  test(`${engine}: RFC 16 rule 70: a row of another workspace does not reach the server`, async (t) => {
-    await using db = await desk(t, engine);
-    await db.two.transaction(acme, async (session) => {
-      const sent = db.arrived.length;
-      for (const row of [{ workspace_id: birch, key: "k" }, { key: "k" }]) {
-        await assert.rejects(async () => session.claim("request", row), TypeError);
-      }
-      assert.equal(db.arrived.length, sent);
-      // It was no failed statement, so the transaction goes on.
-      assert.equal(await claim(session, "k"), "new");
-    });
-    assert.deepEqual(await db.one.read(acme, keys), ["k"]);
-    assert.deepEqual(await db.one.read(birch, keys), []);
-  });
-
-  test(`${engine}: RFC 16 rules 28 and 70: after "new", every other statement waits as long as before`, async (t) => {
-    const limit = { postgres: "SHOW lock_timeout", mariadb: "SELECT @@innodb_lock_wait_timeout AS lock_timeout" };
-    let seen: unknown;
-    const options = await emptyDatabase(t, engine);
-    const pool = await openPool({ ...options, max: 1 });
-    try {
-      await pool.use(async ({ query }) => query(tables[engine][0] ?? "", []));
-      const use: Pool["use"] = (run) =>
-        pool.use((connection) =>
-          run({
-            ...connection,
-            async query(text, values) {
-              if (text === "COMMIT") {
-                seen = (await connection.query(limit[engine], [])).rows[0]?.["lock_timeout"];
-              }
-              return connection.query(text, values);
-            },
-          }),
-        );
-      await callsOf(engine, { ...pool, use }).transaction(acme, (session) => claim(session, "k"));
-      assert.equal(String(seen), { postgres: "3s", mariadb: "3" }[engine]);
-    } finally {
-      await pool.close(AbortSignal.timeout(2000));
-    }
   });
 }

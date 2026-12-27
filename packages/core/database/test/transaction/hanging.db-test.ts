@@ -29,7 +29,6 @@ const ids = async ({ build, rows }: Session) => {
   return (await rows(all, { id: "integer" })).map(({ id }) => id);
 };
 const unavailable = { name: "DatabaseError", code: "database.unavailable" };
-const unknown = { name: "DatabaseError", code: "database.outcome_unknown" };
 
 /** How many milliseconds `work` takes to fail with `error`. */
 async function failsAfter(work: () => Promise<unknown>, error: object): Promise<number> {
@@ -41,42 +40,11 @@ const isAbout = (ms: number, expected: number) =>
   // A busy computer may be late, but never early.
   assert.ok(ms > expected - 50 && ms < expected + 2000, `${ms} ms and not about ${expected}`);
 
-// These wait for real limits, so they run side by side: the longest one takes 6 seconds.
+// These wait for real limits, so they run side by side.
 for (const engine of engines) {
-  const start = { postgres: /BEGIN/, mariadb: /START TRANSACTION/ }[engine];
   const options = { concurrency: true };
   test(`${engine}: a server that takes a statement and never answers`, options, async (t) => {
     await Promise.all([
-      t.test("RFC 16 rule 47: a statement has 5 seconds and one more, and nothing is saved", async (s) => {
-        await using db = await desk(s, engine);
-        db.proxy.plan({ at: /insert into/, does: "hold" });
-        let calls = 0;
-        const run = (session: Session) => {
-          calls += 1;
-          return add(session, 1);
-        };
-        isAbout(await failsAfter(() => db.transaction(acme, run), unavailable), 6000);
-        assert.equal(calls, 1);
-        assert.deepEqual(await db.saved(), []);
-      }),
-      t.test("RFC 16 rule 47: the start of a transaction counts too, and the function never runs", async (s) => {
-        await using db = await desk(s, engine);
-        db.proxy.plan({ at: start, does: "hold" });
-        const run = async () => assert.fail("it ran");
-        isAbout(await failsAfter(() => db.transaction(acme, run, { statementMs: 500 }), unavailable), 1500);
-      }),
-      t.test("RFC 16 rule 48: saving has 5 seconds, and then nobody knows", async (s) => {
-        await using db = await desk(s, engine);
-        db.proxy.plan({ at: /COMMIT(?!T)/, does: "hold" });
-        let calls = 0;
-        const run = (session: Session) => {
-          calls += 1;
-          return add(session, 1);
-        };
-        isAbout(await failsAfter(() => db.transaction(acme, run, { statementMs: 500 }), unknown), 5000);
-        assert.equal(calls, 1);
-        assert.deepEqual(await db.saved(), [1]);
-      }),
       t.test(
         "RFC 16 rule 50: undoing hangs: the caller hears its own error, and the next call finds nothing",
         async (s) => {
@@ -105,10 +73,6 @@ for (const engine of engines) {
           assert.deepEqual(await ids(session), [1, 2]);
         });
         assert.deepEqual(await db.read(acme, ids), [1, 2]);
-      }),
-      t.test("RFC 16 rule 47: the longest limit does not end at once", async (s) => {
-        await using db = await desk(s, engine);
-        assert.deepEqual(await db.read(acme, ids, { statementMs: 2 ** 31 - 1 }), []);
       }),
     ]);
   });

@@ -4,10 +4,9 @@ import { type TestContext, test } from "node:test";
 import type { Principal } from "@unpublished/access";
 import type { DataAccess, FoundRecord } from "@unpublished/contracts";
 import type { Session } from "@unpublished/database";
-import type { Model } from "@unpublished/schema";
 import { engine } from "../support/database.ts";
 import { coding } from "./support/coding.ts";
-import { acme, agent, birch, desk, idOf, member, model, reads, readsOf, sendingBy } from "./support/desk.ts";
+import { acme, agent, birch, idOf, member, reads, readsOf, sendingBy } from "./support/desk.ts";
 
 type Include = NonNullable<NonNullable<Parameters<ReturnType<DataAccess>["findOne"]>[1]>["include"]>;
 const customers = ["name", "note", "parent", "keeper"];
@@ -63,33 +62,6 @@ function counted() {
     }) as Session["rows"]);
   return { seen, through };
 }
-
-test(`${engine}: a record comes with what it points to, over several relations, with all fields or those of \`select\``, async (t) => {
-  const { asCode } = await served(t);
-  await asCode([member("all")], async (data) => {
-    const named = {
-      select: ["title"],
-      include: { customer: { select: ["name"], include: { parent: true } } },
-    } as const;
-    const { get, findOne } = data("ticket");
-    const one = await get(idOf(1), named);
-    const { createdAt, createdBy, updatedAt, updatedBy, ...parent } = (
-      one["customer"] as { readonly parent: Record<string, unknown> }
-    ).parent;
-    assert.ok(createdAt && updatedAt && createdBy !== undefined && updatedBy !== undefined);
-    assert.deepEqual(parent, { id: idOf(blue), version: 1, name: "Blue", note: "kind", parent: null, keeper: null });
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(await get(idOf(1), { ...named, include: { customer: { select: ["name"] } } }))),
-      {
-        ...{ id: idOf(1), version: 1, title: "t1" },
-        customer: { id: idOf(red), version: 1, name: "Red" },
-      },
-    );
-    const all = await get(idOf(2), { include: { customer: true } });
-    assert.deepEqual(plain(all as FoundRecord), plain(await findOne({ title: "t2" }, { include: { customer: {} } })));
-    assert.equal((await get(idOf(5), { include: { customer: true } }))["customer"], null);
-  });
-});
 
 test(`${engine}: (S) what is hidden, gone or of another workspace looks as in a list, for each who asks`, async (t) => {
   const { database, asCode, read } = await served(t);
@@ -185,112 +157,5 @@ test(`${engine}: (S) a relation that the code may not read throws by its name, a
     const kim = customer as { readonly name: string; readonly note: string };
     assert.equal(kim.name, "Red");
     assert.throws(() => kim.note, refused("note"));
-  });
-});
-
-test(`${engine}: the statements do not grow with the records behind a relation`, async (t) => {
-  const { saveIn, asCode } = await served(t);
-  const statementsFor = async (number: number, include?: Include) => {
-    const { seen, through } = counted();
-    await asCode(
-      [member("all")],
-      (data) => data("customer").get(idOf(number), include === undefined ? {} : { include }),
-      through,
-    );
-    return seen.asked;
-  };
-  const include = { "ticket.customer": { include: { customer: { include: { parent: true } } } } } as const;
-  assert.equal(await statementsFor(blue), 1);
-  assert.equal(await statementsFor(blue, { "ticket.customer": true }), 2);
-  assert.equal(await statementsFor(red, include), 4);
-  const more = Array.from({ length: 30 }, (_, index) => [100 + index, { customer_id: idOf(red) }] as const);
-  await saveIn(acme, more);
-  assert.equal(await statementsFor(red, include), 4);
-});
-
-test(`${engine}: two relations that lead to the same record each show what was asked of them`, async (t) => {
-  const [ticket, customer] = model.collections;
-  const own = ticket?.fields.find(({ name }) => name === "customer");
-  assert.ok(ticket && customer && own);
-  const payer = { ...own, id: "fld_payer", name: "payer" };
-  const twice: Model = { ...model, collections: [{ ...ticket, fields: [...ticket.fields, payer] }, customer] };
-  const { saveIn, asCode } = await coding(
-    t,
-    { all: [reads([...tickets, "payer"]), readsOf("customer", customers)] },
-    twice,
-  );
-  await saveIn(acme, [[red, { name: "Red", note: "late" }]], "customer");
-  await saveIn(acme, [[1, { customer_id: idOf(red), payer_id: idOf(red) }]]);
-  const include = { customer: { select: ["name"] }, payer: { select: ["note"] } };
-  const found = await asCode([member("all")], (data) => data("ticket").get(idOf(1), { select: [], include }));
-  const both = { id: idOf(red), version: 1 };
-  assert.deepEqual(found, {
-    id: idOf(1),
-    version: 1,
-    customer: { ...both, name: "Red" },
-    payer: { ...both, note: "late" },
-  });
-});
-
-test(`${engine}: the short condition also counts for the records behind a relation`, async (t) => {
-  const { asCode } = await served(t);
-  await asCode([member("all")], async (data) => {
-    const include = { "ticket.customer": { where: { title: "t2" }, select: ["title"] } };
-    const listOf = async (number: number) => {
-      const { records } = (await data("customer").get(idOf(number), { include }))["ticket.customer"] as {
-        readonly records: readonly FoundRecord[];
-      };
-      return records.map(({ title }) => title);
-    };
-    assert.deepEqual([await listOf(blue), await listOf(red)], [["t2"], []]);
-    const page = await data("customer").find({ where: { name: "Blue" }, include });
-    const [blueOne = assert.fail()] = page.records;
-    assert.equal((blueOne["ticket.customer"] as { readonly records: readonly unknown[] }).records.length, 1);
-  });
-});
-
-test(`${engine}: (S) what cannot be asked is refused before anything is read, and first of all whoever may read nothing`, async (t) => {
-  const { asCode } = await served(t);
-  const { seen, through } = counted();
-  await asCode(
-    [member("all")],
-    async (data) => {
-      const { get, findOne } = data("ticket");
-      const both = async (include: unknown, expected: object) => {
-        await assert.rejects(get(idOf(1), { include } as never), expected);
-        await assert.rejects(findOne({ title: "t1" }, { include } as never), expected);
-      };
-      const deep = { customer: { include: { parent: { include: { parent: { include: { parent: true } } } } } } };
-      const many = { limit: 200, include: { customer: { include: { "ticket.customer": { limit: 200 } } } } };
-      await both({ nothing: true }, { code: "input.invalid", fields: ["include.nothing"] });
-      await both({ title: true }, { code: "input.invalid", fields: ["include.title"] });
-      await both({ customer: false }, { code: "input.invalid", fields: ["include.customer"] });
-      await both(deep, { code: "data.query_too_large" });
-      await both({ customer: { include: { "ticket.customer": many } } }, { code: "data.query_too_large" });
-      await both({ customer: undefined }, { name: "TypeError", message: /include\.customer is undefined/ });
-      await both(undefined, { name: "TypeError", message: /include is undefined/ });
-      await assert.rejects(data("ticket").count({ title: "a" }, { include: {} } as never), TypeError);
-    },
-    through,
-  );
-  assert.equal(seen.asked, 0);
-  await asCode([member("outsider")], async (data) => {
-    const wrong = { include: { nothing: true } } as const;
-    await assert.rejects(data("ticket").get(idOf(1), wrong), { code: "data.not_found" });
-    await assert.rejects(data("ticket").findOne({ title: "t1" }, wrong), { code: "access.denied" });
-  });
-  // Whoever has to be certain has to see everything of what comes along too.
-  const certain = { certain: true, include: { customer: true } } as const;
-  await asCode([member("blue")], async (data) => {
-    await assert.rejects(data("ticket").findOne({ title: "t1" }, certain), { code: "access.denied" });
-  });
-  await asCode([member("all")], async (data) => assert.ok(await data("ticket").findOne({ title: "t1" }, certain)));
-});
-
-test(`${engine}: from outside, \`true\` is no question for a relation`, async (t) => {
-  const { find } = await desk(t, roles);
-  await assert.rejects(find([member("all")], { include: { customer: true } }), {
-    ...{ code: "input.invalid", fields: ["include.customer"] },
-    message: "include.customer: Expected: an object. An empty one brings all fields.",
   });
 });

@@ -10,11 +10,22 @@ declare module "@unpublished/sdk" {
       record: { readonly id: string; readonly title: string; readonly count: number | null; readonly status: "open" | "done";
         readonly due: Kinds["datetime"] | null; readonly customer: string | Unavailable | null; readonly fee: Kinds["money"] };
       create: object; update: object; numbers: never;
+      links: { readonly customer: "customer"; readonly "line.ticket": readonly ["line"] };
+    };
+    customer: {
+      record: { readonly id: string; readonly name: string | null; readonly kind: "shop" | "person"; readonly parent: string | Unavailable | null };
+      create: object; update: object; numbers: never;
+      links: { readonly parent: "customer"; readonly "ticket.customer": readonly ["ticket"] };
+    };
+    line: {
+      record: { readonly id: string; readonly price: Kinds["money"]; readonly text: string; readonly ticket: string | Unavailable };
+      create: object; update: object; numbers: never;
+      links: { readonly ticket: "ticket" };
     };
   }
 }
 `;
-const head = `import { all, both, type Data, empty, gte, lt, now, oneOf } from "@unpublished/sdk";
+const head = `import { all, both, type Data, empty, gte, lt, none, not, now, oneOf, some } from "@unpublished/sdk";
 declare const data: Data;
 declare const status: string;
 const open = { status: "open", count: 5 };
@@ -23,12 +34,19 @@ const long = { and: [{ field: "status", op: "eq", value: "open" }] } as const;
 const right = [
   ...["{ title: 'a', count: 5, status: 'open' }", "{ status }", "open", "{ status: oneOf(['open', 'done']) }"],
   ...["{ due: lt(now()), customer: empty() }", "{ count: both(gte(1), lt(5)) }", "{ due: now(), customer: 'a' }"],
-  ...["{ fee: lt({ amount: '5', currency: 'EUR' }) }"],
+  ...["{ fee: lt({ amount: '5', currency: 'EUR' }) }", "{ status: not('open'), due: not(lt(now())) }"],
+  ...["{ status: not(oneOf(['open'])), title: not(status) }", "{ fee: not(lt({ amount: '5', currency: 'EUR' })) }"],
+  ...["{ 'customer.name': 'a', 'customer.kind': not('shop') }", "{ 'customer.parent.kind': oneOf(['shop']) }"],
+  ...["{ 'line.ticket': some() }", "{ 'line.ticket': none({ text: not('a'), 'ticket.customer.name': empty() }) }"],
 ];
 const wrong = [
   ...["{ titel: 'a' }", "{ status: 'opne' }", "{ status: oneOf(['open', 'opne']) }", "{ status: 5 }"],
   ...["{ count: null }", "{ count: '5' }", "{ count: lt('5') }", "{ title: { isEmpty: false } }", "{ title: ['a'] }"],
   ...["{ fee: { amount: '5', currency: 'EUR' } }", "{ title: 'a', titel: 'a' }"],
+  ...["{ status: not('opne') }", "{ 'customer.nobody': 'a' }", "{ 'customer.kind': 'shpo' }", "{ 'customer.name': 5 }"],
+  ...["{ 'customer.parent.nobody': 'a' }", "{ 'title.name': 'a' }", "{ 'customer.name': { a: 'b' } }"],
+  ...["{ 'line.ticket': 'a' }", "{ 'line.ticket': { text: 'a' } }", "{ 'line.ticket': some({ txet: 'a' }) }"],
+  ...["{ customer: some() }", "{ 'line.ticket': some({ 'ticket.status': 'opne' }) }"],
 ];
 /** A condition in each method that takes one. */
 const methods = [
@@ -59,13 +77,15 @@ test("the long form has fields, operators and values too", async (t) => {
   const good = inBoth([
     ...["{ field: 'status', op: 'eq', value: 'open' }", "{ field: 'due', op: 'lt', value: { now: true } }"],
     ...["{ or: [{ field: 'count', op: 'in', value: [1, 2] }, { not: { field: 'title', op: 'isEmpty' } }] }"],
-    ...["{ and: [{ field: 'title', op: 'icontains', value: 'a' }, { field: 'customer.name', op: 'eq', value: 'a' }] }"],
+    ...["{ and: [{ field: 'title', op: 'icontains', value: 'a' }] }"],
     ...["{ field: 'fee', op: 'gt', value: { amount: '5', currency: 'EUR' } }", "long"],
+    "{ field: 'fee.currency', op: 'eq', value: 'EUR' }",
     "{ relation: 'task.ticket', some: { field: 'title', op: 'eq', value: 'a' } }",
   ]);
   const bad = inBoth([
     ...["{ field: 'titel', op: 'eq', value: 'a' }", "{ field: 'title', op: 'is', value: 'a' }"],
     ...["{ field: 'status', op: 'eq', value: 'opne' }", "{ field: 'count', op: 'lt', value: '5' }"],
+    ...["{ field: 'customer.name', op: 'eq', value: 'a' }", "{ field: 'title.currency', op: 'isEmpty' }"],
     ...["{ and: [{ field: 'titel', op: 'isEmpty' }] }", "{ field: 'title' }"],
   ]);
   assert.deepEqual(await refusedOf(t, good, bad), bad);
