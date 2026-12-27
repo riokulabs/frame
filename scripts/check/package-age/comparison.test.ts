@@ -178,7 +178,8 @@ test("(S) refuses each other line in the .npmrc of the folder, and a missing one
 const own = ["package.json", "package-lock.json", ".npmrc"].map((file) => `comparisons/payload/${file}`);
 test("accepts the folder with its three files, with only a README.md, and without it", () => {
   const code = ["comparisons/payload/data.ts", "comparisons/payload/with-payload/tsconfig.json"];
-  for (const files of [[...own, ...code], ["comparisons/payload/README.md"], ["comparisons/README.md"], []]) {
+  const second = own.map((file) => file.replace("payload", "fastify-and-nestjs"));
+  for (const files of [[...own, ...code], second, ["comparisons/payload/README.md"], ["comparisons/README.md"], []]) {
     assert.deepEqual(checkPlaces(["package.json", ".npmrc", "pnpm-lock.yaml", ...files]), []);
   }
 });

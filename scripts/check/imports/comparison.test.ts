@@ -103,3 +103,34 @@ test("(S) refuses a package from outside that is not installed, or that the fold
   assert.match(outside("with-payload/a.ts", "next/server").join("\n"), /package\.json does not list "next"/);
   assert.match(outside("with-payload/a.ts", "payload/../next").join("\n"), /leads out of the package/);
 });
+
+const second = "comparisons/fastify-and-nestjs";
+const up = "../../../../tsconfig.base.json";
+const ofSecond = (nest: object = {}, fastify: object = {}) => ({
+  [`${second}/package.json`]: JSON.stringify({ type: "module", dependencies: { fastify: "5.12.10" } }),
+  [`${second}/with-packages/fastify/tsconfig.json`]: JSON.stringify({ extends: up, compilerOptions: fastify }),
+  [`${second}/with-packages/nestjs/tsconfig.json`]: JSON.stringify({ extends: up, compilerOptions: nest }),
+});
+test("(S) the comparison with Fastify and NestJS has the same rules, and only NestJS gets its decorators", () => {
+  const decorators = { experimentalDecorators: true, emitDecoratorMetadata: true };
+  const code = {
+    [`${second}/with-packages/fastify/a.ts`]: 'import "fastify";',
+    [`${second}/with-packages/nestjs/b.ts`]: "",
+  };
+  assert.deepEqual(problemsOf({ ...ofSecond(decorators), ...code }), []);
+  refused(
+    { ...ofSecond({}, { experimentalDecorators: true }), ...code },
+    /fastify\/tsconfig\.json: remove "experimentalDecorators"/,
+  );
+  refused({ ...ofSecond({ strict: false }), ...code }, /nestjs\/tsconfig\.json: remove "strict"/);
+  const at = (file: string, text: string) => ({ ...ofSecond(), [`${second}/${file}`]: text });
+  refused(at("with-packages/a.ts", ""), /with-packages\/a\.ts:1: no tsconfig\.json/);
+  refused(at("a.ts", 'import "./with-packages/fastify/b.ts";'), /needs Fastify or NestJS, which is not installed here/);
+  refused(at("a.ts", 'import "../payload/data.ts";'), /goes into a comparison/);
+  refused({ "tests/a.test.ts": `import "../${second}/a.ts";` }, /goes into a comparison/);
+  const outside = checkOutsidePackages(at("a.ts", 'import "fastify";'), "@kite").problems;
+  assert.match(
+    outside.join("\n"),
+    /"fastify" is not installed here .* stands in comparisons\/fastify-and-nestjs\/with-packages\//,
+  );
+});
