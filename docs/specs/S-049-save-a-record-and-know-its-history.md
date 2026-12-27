@@ -136,10 +136,16 @@ Acceptance criteria:
 - Given `survey` listens to `ticket.closed`, when Ana closes a ticket, then the work that `survey` promises for it is saved together with the
   change, or neither is. It runs with the role of `survey`, whoever closed the ticket
 - Given the same, when `survey` hears of it, then it gets the name of the event, the ID, the version and the time. For a ticket that was changed, it also
-  gets the names of the changed fields that its role may read, and never a value
+  gets the names of the changed fields that its role may read, and never a value. It hears of the change also if none of them is left, because the version is another one
 - Given `survey` listens to events of `ticket`, a collection of the app, when the app has not said yes to its right to read tickets, then the app does not start, and
-  the check fails with `access.needs_yes`. If that right covers only some tickets, it fails with `job.invalid_definition`: `survey` would hear of tickets
-  that it may not read. For its own collections it needs no yes
+  the check fails with `access.needs_yes`. For its own collections it needs no yes
+- Given that right covers only some tickets, or the app hides some with a restriction (S-025), when the app is checked or started, then it fails with
+  `job.invalid_definition`, which names what is in the way: `survey` would hear of tickets that it may not read
+- Given `ticket.closed` is a step of a state, when the role of `survey` may not read that state, then it fails in the same way: the name of the event says what
+  the state is now
+- Given an action of the app names an event itself, such as `employee.warned`, when the app has not agreed to it by this name, then it fails with
+  `access.needs_yes`, also if `survey` may read every field of an employee: such a name can tell anything. If the app agrees to an event that does
+  not exist, it fails with `job.unknown_event`
 - Given what `survey` states before its code runs, when I read it, then I find each event that it listens to. If an update listens to
   one more, the lock file has a new line for it (S-013.1). If the code listens to something else, it fails with `plugin.manifest_mismatch`
 - Given the app and two plugins listen to one event, when it happens, then the app hears it first, and then the plugins in the order of their keys
@@ -152,6 +158,10 @@ Acceptance criteria:
 - Given somebody who listens throws at that, when the trash is emptied, then the records that left together with this one stay, and are tried again
   later. All others go. Nobody can restore them meanwhile. After 3 days, the report names the event and who threw
 - Given `name` of a customer is removed for good (S-049.5), when somebody listens to that, then they hear the ID and the names of the fields that they may read, and not what was removed
+- Given `survey` was off when tickets left for good, when it is on again and asks for a list of up to 1,000 IDs, then it hears for each whether it is here, in the
+  trash, or gone. What is gone cannot be restored, so it can remove its copy. More IDs, one that stands there twice, or something that is no ID fail with `input.invalid`
+- Given an ID that no ticket of this company ever had, also one of another company, when somebody asks, then it is "gone" as well. So nobody learns that there was one
+- Given somebody asks who may not read every ticket, the code of the app too, when they do, then the whole question fails with `access.denied`, and not only for the hidden ones
 
 ## Limits
 
@@ -169,7 +179,8 @@ Acceptance criteria:
   should not be unique.
 - Whoever changes the database directly leaves no entry, and nobody hears of it.
 - **What nobody hears of later:** a record that left for good while a plugin was off, or while a server of an older release emptied the trash that does not
-  know who listens. The same holds for a collection that a migration removes, and for a whole workspace that is deleted (S-040). Whoever keeps copies outside the app has to look through them after that.
+  know who listens. So whoever keeps copies also asks from time to time, and more often than entries of the history are kept: after that, a new record can have the ID of an old one.
+- **What nobody hears of at all:** a collection that a migration removes, and a whole workspace that is deleted (S-040). There, nobody can ask afterwards either.
 
 ## Both databases
 

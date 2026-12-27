@@ -59,6 +59,8 @@ Acceptance criteria:
 - Given three plugins that do not fit, when the app is loaded, then one run names all three
 - Given `mail-a` does not state for which versions it is made, or states a range without an end, such as "from 1.2 on", when the app is
   loaded, then it fails with `plugin.invalid_manifest`, which names `mail-a` and what is missing: nobody can promise that for all versions to come
+- Given `mail-a` is made for a version and leaves out a later repair version of the same one (S-076), such as "only 1.2.3", or "1.2, and of 1.3 only 1.3.5",
+  when the app is loaded, then it fails in the same way. Otherwise one plugin could keep an app from closing a hole
 - Given the framework is a version before a release, such as 1.2.0-beta.1, when the app is loaded, then it counts as 1.2.0
 - Given `mail-a` and `mail-b` both provide `comm.notify` and `mail-b` is chosen, when the app is loaded, then the code of both has
   run, because both are in the configuration
@@ -136,7 +138,7 @@ Acceptance criteria:
 - **For which framework a plugin is made** is the word of its author. Nothing here tries whether it is true.
 - Nobody signs in to load an app. Whoever can change its files decides what runs, with the rights of whoever starts it.
 - **Names in the configuration:** later specs add to those of S-011.1: settings (S-012), the collections of others that a plugin may
-  write (S-022), which settings a workspace may set (S-046), and the prefix of the app's events (S-060). Any other name is refused.
+  write (S-022), which settings a workspace may set (S-046), the prefix of the app's events (S-060), which events of others a plugin may hear (S-049.6), and when its schedules run (S-084.1). Any other name is refused.
 - The configuration is the same everywhere. What differs between servers does not belong in it (FND-07).
 
 ## Both databases
