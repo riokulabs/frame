@@ -107,7 +107,7 @@ The app is an ordinary program of Node.js, and `dev` hands the debugger on to it
 NODE_OPTIONS=--inspect node_modules/.bin/fw-dev dev
 ```
 
-Then connect your editor to port 9229. In a clone of the framework, the command is in the `node_modules/.bin/` of the clone. **It ends with the next saved file:** the new process does not get the port, because the old one still has it. Then start `dev` again.
+Then connect your editor to port 9229. In a clone of the framework, the command is in the `node_modules/.bin/` of the clone. After a saved file, the new process has the same port. Let your editor connect again by itself, if it can.
 
 ## If something goes wrong
 
