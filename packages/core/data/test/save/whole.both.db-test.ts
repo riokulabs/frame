@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDatabase, type Session } from "@unpublished/database";
 import { engine } from "../support/database.ts";
-import { changingDesk, code, later, ticket } from "./support/changing.ts";
+import { changingDesk, code, later, refusedWith, ticket } from "./support/changing.ts";
 import { lineTo } from "./support/cut-line.ts";
-import { type Acting, acme, begun, idOf } from "./support/desk.ts";
+import { type Acting, acme, begun, idOf, member } from "./support/desk.ts";
 
 const event = { name: "ticket.passed", record: ticket, part: 0 };
 const raise: Acting = { ...code(), head: { action: "ticket.raise", id: idOf(950), now: later } };
@@ -63,4 +63,19 @@ test(`${engine}: (S) cut at any statement, and while it is saved: all of the act
   const { sys_commit: commits = [], changes = [], ticket: tickets = [] } = await everything();
   assert.deepEqual([commits.length, changes.length], [2, 2]);
   assert.equal((tickets[0] as { title: string }).title, "b");
+});
+
+test(`${engine}: S-063 if the code goes on after one record too many, none of the 501 is saved`, async (t) => {
+  const { act, everything } = await changingDesk(t);
+  const before = await everything();
+  const addTooMany = async ({ create }: ReturnType<typeof begun>) => {
+    for (let index = 0; index < 501; index += 1) {
+      await create({ count: index }, "sample");
+    }
+  };
+  await assert.rejects(
+    act({ bearers: [member("writer", "editor")] }, (action) => addTooMany(action).catch(() => {})),
+    refusedWith("data.too_many_records"),
+  );
+  assert.deepEqual(await everything(), before);
 });
