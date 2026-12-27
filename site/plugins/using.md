@@ -42,7 +42,7 @@ npx fw-dev check
 
 ## Say what it may do
 
-What belongs to the plugin needs no yes. What belongs to you does, and the app does not start without it:
+What belongs to the plugin needs no yes. What it asks for of yours does, and the app does not start without it:
 
 ```text
 error access.needs_yes
@@ -58,6 +58,7 @@ error access.needs_yes
 | `mayHold`            | a collection: `"invoice"`       | Keep you from deleting an invoice, as long as a record of the plugin points to it |
 | `mayOpen`            | an address: `"GET /board/open"` | Answer strangers there, take signed messages, or read with its own role           |
 
+- **Not everything asks.** An action of the plugin can read what the person who runs it may read, also salaries, without any line here, and `check` does not mention it. To change something of yours, it does need `mayWrite`. See [what a plugin may do](./rights.md#an-action-reads-without-a-yes).
 - **A yes is wide.** The plugin may ask for one field today. Your yes is for the right itself, and for later versions too.
 - **You cannot agree to a part.** If you do not want what it asks for, take the plugin out.
 - **All of them go by the name of the package,** which can differ from its key. `settings` goes by the key.

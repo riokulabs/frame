@@ -1,6 +1,6 @@
 # What a plugin may do
 
-Nothing with the data of an app, until the plugin asks for it and the app says yes. A plugin asks with a role of its own, in its manifest:
+In its routes, hooks and jobs: nothing with the data of an app, until the plugin asks for it and the app says yes. **Its actions are different:** they read whatever the person who calls them may read, [without a yes](#an-action-reads-without-a-yes). A plugin asks with a role of its own, in its manifest:
 
 ```json
 {
@@ -46,6 +46,14 @@ The role is always called like the key, with `.system` behind it. No person can 
 - **So a plugin never shows somebody more than they may see,** unless it says `runsAs`, and the app has agreed.
 - **The right to call it** is asked of the caller alone. For an action or a route that changes something, that is its name: `allow("letters.letter.write")`.
 - **A restriction of the app** holds for all of them.
+
+## An action reads without a yes
+
+An action has the rights of whoever calls it, and no others. The role of the plugin and `mayUse` play no part there. So if Ana may read salaries, an action of a plugin that she runs can read them too, and use them for whatever it does. Nothing in `app.config.json` allows that, and `check` does not mention it.
+
+- **As an author,** say in the description of your plugin what its actions read.
+- **To change** something of the app, an action needs `mayWrite`, as below.
+- **With `runsAs`,** an action has the role of the plugin alone, and then `mayUse` counts.
 
 ## Change something of the app
 
