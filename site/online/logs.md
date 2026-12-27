@@ -46,14 +46,14 @@ grep 1ac6ada0dab7a30cc48f75303550b977 app.log
 
 ## Which lines matter
 
-| `event`                              | What it means                                                               |
-| ------------------------------------ | --------------------------------------------------------------------------- |
-| `system.unexpected`, `action.failed` | Your code threw an error. Repair it                                         |
-| `job.failed`                         | A [job](../core/jobs.md#failed-jobs) has failed for good, and waits for you |
-| `system.busy`                        | More came than the app or its database could take                           |
-| `app.not_awaited`                    | An `await` is missing, at the place in `error.at`                           |
-| `server.unknown_proxy`               | A [proxy](./proxy.md) is not named                                          |
-| `log.missing`                        | Whoever reads the log is too slow, so lines were lost                       |
+| `event`                              | What it means                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `system.unexpected`, `action.failed` | Your code threw an error. Repair it. With a `code` in `error` that begins with `database.`, look at the database instead |
+| `job.failed`                         | A [job](../core/jobs.md#failed-jobs) has failed for good, and waits for you                                              |
+| `system.busy`                        | More came than the app or its database could take                                                                        |
+| `app.not_awaited`                    | An `await` is missing, at the place in `error.at`                                                                        |
+| `server.unknown_proxy`               | A [proxy](./proxy.md) is not named                                                                                       |
+| `log.missing`                        | Whoever reads the log is too slow, so lines were lost                                                                    |
 
 An alarm for `"level":"error"` is a good beginning. Lines with `info`, such as `auth.required`, come every day.
 

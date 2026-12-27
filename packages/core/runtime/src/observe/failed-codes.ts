@@ -16,6 +16,10 @@ const ofDatabase: Record<DatabaseError["code"], true> = {
   "database.unsupported_server": true,
   "workspace.missing": true,
 };
+/** What the database says of itself, and never of a value or an address. */
+export const isDatabaseCode = (code: unknown): code is DatabaseError["code"] =>
+  typeof code === "string" && Object.hasOwn(ofDatabase, code);
+
 /** Their message says all, so there is no sentence for them in `fixOf`, which has all others that a caller can get. */
 const withoutSentence = ["access.restricted", "action.forbidden", "action.refused", "allocation.taken"];
 const ours: ReadonlySet<string> = new Set([
