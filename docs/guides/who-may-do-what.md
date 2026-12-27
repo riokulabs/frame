@@ -2,7 +2,7 @@
 
 # Say who may do what
 
-> **There is a newer page about this:** [Who may call a route](../../site/core/routes.md#who-may-call-it).
+> **There is a newer page about this:** [Roles](../../site/people/roles.md).
 
 You give the help desk two roles. An agent, a person at the help desk, works on every ticket. A customer sees only the tickets that they wrote themselves. Then you add a limit that holds for everybody.
 
