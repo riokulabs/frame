@@ -77,7 +77,7 @@ It asks for the name of the database, so that nobody finishes the wrong one. Wit
 npx fw-dev member add --address=ana@example.com --roles=accountant
 ```
 
-The role `owner` is built in. It gives and takes the roles of others, and opens no record.
+The role `core.owner` is built in. It gives and takes the roles of others, and opens no record.
 
 ## jobs
 
