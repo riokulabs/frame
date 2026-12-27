@@ -227,9 +227,9 @@ const standing = (all: Rows) => ({
     .toSorted(),
 });
 
-test(`${engine}: (S) S-049.3: 30 generated cases end as worked out by hand, each beside others with the same IDs`, async (t) => {
+test(`${engine}: (S) S-049.3: 50 generated cases end as worked out by hand, each beside others with the same IDs`, async (t) => {
   const { add, set, remove, rows } = await deletingFor(t, graph);
-  const cases = Array.from({ length: 30 }, (_, seed) => {
+  const cases = Array.from({ length: 50 }, (_, seed) => {
     const records = recordsFrom(seed);
     const [collection, id] = seed % 4 === 3 ? ["item", idOf(5)] : ["box", idOf(1)];
     return { workspace: idOf(10_000 + seed), records, collection, id, ...workedOut(records, id) };
@@ -260,7 +260,7 @@ test(`${engine}: (S) S-049.3: 30 generated cases end as worked out by hand, each
     assert.deepEqual(standing(all), expectedOf(one), `seed ${seed}`);
   }
   // The cases have some of everything.
-  const isOf = (fits: (one: (typeof cases)[number]) => boolean) => assert.ok(cases.filter(fits).length > 0);
+  const isOf = (fits: (one: (typeof cases)[number]) => boolean) => assert.ok(cases.filter(fits).length > 1);
   isOf(({ held }) => held !== undefined);
   isOf(({ held, above }) => held === undefined && above.size > 5);
   isOf(({ held, lost }) => held === undefined && lost.length > 1);
