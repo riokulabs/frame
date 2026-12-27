@@ -28,7 +28,7 @@ Acceptance criteria:
 - Given such a relation has `many`, or names a collection that does not exist, one target twice or none, when the files are read or merged, then it fails with
   `schema.invalid_value` or `schema.unknown_collection`, which name the place
 - Given a plugin for comments leaves the targets to the app, when the app names `ticket`, then comments can belong to tickets, and `ticket` stays as it was. If the app names none,
-  then merging the files fails with `schema.missing_target`
+  then the app does not start, and the error is `plugin.names_missing` (S-073.4)
 - Given a comment is about a hidden record, when Ana reads it, then `about` is marked as unavailable (S-025.2), and does not say which kind of record it is. If she may read it, she gets its collection,
   ID and title
 - Given Ana asks for all comments about one ticket, about any ticket, or about tickets that are open, when it runs, then she gets the right ones, and hidden records count as in S-050.1
