@@ -2,7 +2,7 @@
 
 Every app has accounts with an address and a password. The plugin `@unpublished/auth-better` in `app.config.json` brings them, and `create` has put it there. You write no route for it, no hash and no session.
 
-**It works only in development today.** On a server, these addresses give 404: see [what is not there yet](../not-there-yet.md#you-cannot-go-live-with-it). There are no pages either, so your own page sends the requests:
+**It works only in development today.** On a server, these addresses give 404: see [what is not there yet](../not-there-yet.md#you-cannot-go-live-with-it). There are no pages either, so [your own page](../programs/web-pages.md) sends the requests:
 
 | Address, all with `POST` | You send              | What happens                                                                           |
 | ------------------------ | --------------------- | -------------------------------------------------------------------------------------- |
