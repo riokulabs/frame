@@ -90,6 +90,8 @@ export interface Reporter extends JobReporter {
   slowClock(tookMs: number): void;
   /** All processes together may open more connections than the database allows. */
   manyConnections(found: ConnectionsFound): void;
+  /** The database keeps no names of statements, so they go on without. */
+  namesOff(): void;
   /** The key for tokens with this ID is damaged. */
   damagedKey(id: string): void;
   /** The keys for tokens could not be read. */
@@ -213,6 +215,14 @@ function manyConnectionsInWords({ together, allowed }: ConnectionsFound): string
 const manyConnectionsEntry = ({ together, allowed }: ConnectionsFound) => ({
   values: { connections: together, allowed },
 });
+
+function namesOffInWords(): string {
+  const message =
+    "The database did not keep the name of a statement, as behind PgBouncer if it keeps none. The app goes on without names.";
+  const fix =
+    "set max_prepared_statements of PgBouncer to 100 or more, and start the app again. Without it all works too, only a little slower.";
+  return inWords({ code: "database.names_off", message, where: ['settings["core"]'], fix });
+}
 
 function damagedKeyInWords(id: string): string {
   const message = `The key ${safeText(id)} in the table sys_token_key is damaged. The app refuses each token that was made with it.`;
@@ -403,6 +413,14 @@ export class TerminalReporter implements Reporter {
       this.#errors.write(manyConnectionsInWords(found));
     } else {
       this.#log.add("database.many_connections", manyConnectionsEntry(found));
+    }
+  }
+
+  namesOff(): void {
+    if (this.#log === undefined) {
+      this.#errors.write(namesOffInWords());
+    } else {
+      this.#log.add("database.names_off");
     }
   }
 
@@ -682,6 +700,15 @@ export class ProgramReporter implements Reporter {
     }
     if (this.#hasTarget) {
       this.#log.add("database.many_connections", manyConnectionsEntry(found));
+    }
+  }
+
+  namesOff(): void {
+    if (this.#writesText) {
+      this.#errors.write(namesOffInWords());
+    }
+    if (this.#hasTarget) {
+      this.#log.add("database.names_off");
     }
   }
 
