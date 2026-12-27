@@ -121,7 +121,10 @@ async function runInside(found: FoundRoute, run: RuledRun): Promise<RuledOutcome
       if (saved instanceof RouteRefusal) {
         throw saved;
       }
-      return saved ?? runRoute({ ...found, route: { ...route, handle } }, run);
+      return (
+        saved ??
+        runRoute({ ...found, route: { ...route, handle } }, { ...run, listen: listenWithin(rules, found, run) })
+      );
     };
     const outcome = await answer().catch((error) => ({ failure: run.failed(error) }));
     // At a repeat the code of the route does not run. Its change is saved all the same.
@@ -222,10 +225,28 @@ async function sharedByOf(
   return `text ${given}`;
 }
 
+/** Whoever listens has to have a role of each rule for as long as they do, and not only when they began. */
+function listenWithin(rules: readonly KnownRule[], found: FoundRoute, run: RuledRun): RuledRun["listen"] {
+  const { listen } = run;
+  return (
+    listen &&
+    ((asked) =>
+      listen({
+        ...asked,
+        async mayStillAsk(now) {
+          for (const { roles } of rules) {
+            await checkRoles(roles, found, now);
+          }
+          await asked.mayStillAsk(now);
+        },
+      }))
+  );
+}
+
 async function checkRoles(
   roles: readonly string[] | undefined,
   { route }: FoundRoute,
-  { caller }: RuledRun,
+  { caller }: Pick<RuledRun, "caller">,
 ): Promise<void> {
   if (roles === undefined) {
     return;

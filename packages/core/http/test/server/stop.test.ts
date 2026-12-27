@@ -299,11 +299,13 @@ test("a connection closes with its answer also if a part of that was sent before
       };
     },
   });
-  const { server, port } = await withEdge(
-    t,
-    ping(async () => ({ status: 200, body })),
-    { lastBytes: 5000 },
-  );
+  const closed = Promise.withResolvers<void>();
+  const { server, port } = await running(t, {
+    edges: [ping(async () => ({ status: 200, body }))],
+    contextOf,
+    limits: { ...limits, lastBytes: 5000 },
+    onClosed: closed.resolve,
+  });
   const agent = new Agent({ keepAlive: true }); // It would leave the connection open.
   t.after(() => agent.destroy());
   const asking = get({ agent, port, host: "127.0.0.1", path: "/w/acme/api/ping", headers: { Cookie: "s=ada" } });
@@ -313,7 +315,7 @@ test("a connection closes with its answer also if a part of that was sent before
   assert.equal((await parts.next()).value, "first");
   const began = performance.now();
   const stopped = server.stop();
-  await assert.rejects(fetch(`http://127.0.0.1:${port}/.ready`)); // Nothing new is taken any more.
+  await closed.promise;
   end();
   assert.deepEqual([(await parts.next()).value, (await parts.next()).done], [" and last", true]);
   await stopped;
