@@ -11,7 +11,7 @@ import { proxyTo } from "../support/proxy.ts";
 import { recordsOf } from "../support/records.ts";
 import { acme, birch, idOf } from "../support/tables.ts";
 import { askServer, tablesOnServer } from "../support/tables-on-server.ts";
-import { numbersOf, startsToWait, twoForms, until, untilSigns } from "../support/two-forms.ts";
+import { numbersOf, startsToWait, twoForms, until, watchedContract } from "../support/two-forms.ts";
 
 const loose = { required: false, unique: false } as const;
 const link = (id: string, name: string, target: Ref): Field => ({
@@ -186,16 +186,12 @@ for (const engine of engines) {
     const [writer, reader, fresh] = [await server(2), await server(2), await server(2)];
     // Both know the old form, and have locked nothing.
     assert.deepEqual([await writer.says("begin-set a suspended"), await reader.says("begin-read")], ["begun", "begun"]);
-    let isOver = false;
-    const running = contract().finally(() => {
-      isOver = true;
-    });
+    const { running, stillWaits } = await watchedContract(t, { database, contract });
     await until(async () => (await fresh.says("stage")) === "both", "No server began with the new form.");
     // The new form first, and then the old one for the same member.
     assert.equal(await fresh.says("set a away"), "saved");
     assert.equal(await fresh.says("set b suspended"), "saved");
-    await untilSigns(database, 10);
-    assert.deepEqual([isOver, await numbersOf(database)], [false, [2, 2, 2, 1]]);
+    assert.deepEqual([await stillWaits(), await numbersOf(database)], [true, [2, 2, 2, 1]]);
     assert.equal(await writer.says("save"), "saved");
     assert.deepEqual(await reader.says("go on"), ["a suspended", "b suspended", "c active", "d suspended"]);
 
@@ -204,8 +200,7 @@ for (const engine of engines) {
     await until(async () => (await numbersOf(database))[3] === 2, "The new column was not filled.");
     await until(async () => (await writer.says("stage")) === "new", "No server left the old column.");
     assert.equal(await writer.says("add e"), "added");
-    await untilSigns(database, 10);
-    assert.equal(isOver, false);
+    assert.equal(await stillWaits(), true);
     assert.equal(await fresh.says("save"), "saved");
     const outcome = await running;
     assert.ok(outcome.ok, JSON.stringify(outcome));

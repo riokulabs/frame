@@ -13,6 +13,7 @@ import type { KnownForms } from "../../src/run/forms.ts";
 import { contractWithin, expandWithin } from "../../src/run/run.ts";
 import { age, day, first } from "./contracting.ts";
 import { historyOf, startWith } from "./history.ts";
+import { proxyTo } from "./proxy.ts";
 import { askServer } from "./tables-on-server.ts";
 
 const both = (sql: string) => ({ postgres: sql, mariadb: sql });
@@ -123,11 +124,44 @@ export async function until(isTrue: () => Promise<boolean>, what: string): Promi
     await setImmediate(); // Some only look at what this process has, and something else has to change that.
   }
 }
-/** Each server has given so many signs of life since. */
-export async function untilSigns(database: DatabaseOptions, count: number): Promise<void> {
-  const seen = new Set<string>();
-  await until(async () => {
-    seen.add(JSON.stringify(await askServer(database, "SELECT min(seen_at) AS seen FROM sys_process")));
-    return seen.size > count;
-  }, "The servers gave no signs.");
+/** Each server has begun and ended a whole sign of life since. The first one can have begun before. */
+async function untilNewSigns(database: DatabaseOptions): Promise<void> {
+  const seen = async () =>
+    new Map(
+      (await askServer(database, "SELECT id, seen_at FROM sys_process")).map((row) => [
+        row["id"],
+        String(row["seen_at"]),
+      ]),
+    );
+  for (const _ of ["one that may have begun before", "a whole one"]) {
+    const before = await seen();
+    await until(async () => {
+      const now = await seen();
+      return [...before].every(([id, at]) => now.get(id) !== at);
+    }, "A server gave no sign.");
+  }
+}
+
+/** `contract`, with a way to know that it has looked at the servers since. */
+export async function watchedContract(
+  t: TestContext,
+  { database, contract }: Pick<Awaited<ReturnType<typeof twoForms>>, "database" | "contract">,
+) {
+  const proxy = await proxyTo(t, database);
+  // It says this each time before it asks something.
+  const questions = () => proxy.said().split(/SET NAMES utf8mb4|SET search_path/u).length;
+  let isOver = false;
+  const running = contract(proxy.options).finally(() => {
+    isOver = true;
+  });
+  return {
+    running,
+    /** Every server has given a new sign, and after that it has looked twice. */
+    async stillWaits(): Promise<boolean> {
+      await untilNewSigns(database);
+      const before = questions();
+      await until(async () => isOver || questions() > before + 2, "It asked nothing any more.");
+      return !isOver;
+    },
+  };
 }
