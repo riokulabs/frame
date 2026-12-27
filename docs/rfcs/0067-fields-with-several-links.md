@@ -116,7 +116,7 @@ There, each query has to name the company, and nothing keeps a link from leading
 39. A record that points here through such a field holds back or is unlinked as with a relation to one (RFC 25 rules 1 to 15). To unlink takes this one link away, and raises `version` alone.
 40. When a record is deleted, its values in the trash have the list of all its links, and their rows go before the record does.
     - **One deletion takes at most 25,000 links away,** hidden ones included: those of all records that it deletes, and those that rule 39 takes from records that stay. More is `data.too_many_records`, at the same place as the 501st record of RFC 25 rule 5, and before anything is written. The text names both limits, and neither how many links there are nor whose they are.
-    - Bringing them back has to fit into the 5 seconds of an action. Measured on a computer in use, in milliseconds on PostgreSQL and MariaDB: a team with 25 services of 1,000 links comes back in 1,600 and 600, and one with 100 devices that 250 other services lost in 2,500 and 1,100. With twice as many links, the second one took 5,000 on PostgreSQL.
+    - Bringing them back has to fit into the 5 seconds of an action. Measured on a computer in use, in milliseconds on PostgreSQL and MariaDB: a team with 25 services of 1,000 links comes back in 1,600 and 600, and one with 100 devices that 250 other services lost in 2,500 and 1,100. With twice as many links, the second one took 5,000 on PostgreSQL. Not measured on the computers of CI yet.
     - It counts for one deletion, and not for the action.
     - **A record that takes no other along can always be deleted,** whatever it has.
 41. When it is restored, each link comes back whose target is there. The entry of the restoring names the others as `removed`. The rows are written once all records of this deletion are back.
@@ -203,4 +203,3 @@ export const includes: (id: string) => Comparison<readonly string[]>; // with ru
 ## Changes
 
 - 2026-12-26, rule 23: how `whole` stands beside the hash. Rule 30: the sentence on a question without `include` is about `find` and `each` alone. Rules 27 and 30 to 32: a record that an `include` brought along has no IDs of links by itself.
-- 2026-12-26, rules 18 and 40: one deletion takes 25,000 links away at most. Without a limit, a team could be deleted with 500,000 links, and never be restored within the time of an action.
