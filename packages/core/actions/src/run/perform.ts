@@ -21,7 +21,7 @@ import { type ActionFailure, failure, failureOfData, type OutputCheck, refused }
 import { CallFailed, type Context, type ContextError, contextFor } from "./context.ts";
 import type { Hook } from "./hook-order.ts";
 import type { Enqueued, FindJob } from "./later.ts";
-import type { ActionReport, RunnerOptions } from "./make-runner.ts";
+import type { ActionReport, FailureCode, RunnerOptions } from "./make-runner.ts";
 import { isRestore, type Name } from "./names.ts";
 
 export interface ActionRequest {
@@ -326,12 +326,12 @@ export function failed(
   { report }: World,
   { name, hook }: Pick<ActionReport, "hook"> & { readonly name: string },
   error: unknown,
-  code: "action.failed" | "action.undeclared" | "action.too_deep" | "action.hook_failed" = "action.failed",
+  code: FailureCode = "action.failed",
   known?: NonNullable<ActionReport["known"]>,
 ): ActionFailure {
   const request = String(randomInt(10 ** 11, 10 ** 12));
   const ofHook = hook === undefined ? {} : { hook };
-  report({ action: name, ...ofHook, request, error, ...(known && { known }) });
+  report({ action: name, ...ofHook, request, code, error, ...(known && { known }) });
   if (error instanceof AmountError) {
     const message = `${hook ?? name} ${saysOfAmount(error)}. Nothing was saved. Tell the operator the number.`;
     return refused(error.code, message, { action: name, ...ofHook, request });

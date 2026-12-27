@@ -164,7 +164,7 @@ async function passingOver<T>(
     if (!optional || error.isFinal) {
       throw new Ended(failed(world, { name, hook: id }, error.cause, "action.hook_failed"));
     }
-    world.report({ action: name, hook: id, error: error.cause });
+    world.report({ action: name, hook: id, code: "action.hook_skipped", error: error.cause });
     return undefined;
   }
 }

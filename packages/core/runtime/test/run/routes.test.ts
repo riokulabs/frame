@@ -309,7 +309,7 @@ test("two routes that fail at the same moment are each named with the number of 
 let goOn = () => {};
 const both = new Promise<void>((resolve) => { goOn = resolve; });
 export const left = route("GET /left", { from: "anyone", async handle() { await both; throw new Error("no"); } });
-export const right = route("GET /right", { from: "anyone", async handle() { goOn(); await both; throw new Error("no"); } });`);
+export const right = route("GET /right", { from: "anyone", async handle() { goOn(); await both; throw new Error("too late", { cause: new Error("the train") }); } });`);
   const { status, stderr, reports } = await program(
     `${opened}
     const ask = async (path) => (await (await fetch(link.origin + path, { headers: { cookie } })).json()).request;
@@ -324,6 +324,10 @@ export const right = route("GET /right", { from: "anyone", async handle() { goOn
   );
   assert.deepEqual(told, reports[0]);
   assert.notEqual(told[0], told[1]);
+  assert.match(
+    stderr,
+    /route GET \/right had .*\n(?: {2}(?:Where|Fix): .*\n)+ {2}The error says: too late\n {2}Its cause says: the train\n/u,
+  );
 });
 
 test("(S) a route that fails is named by its file when a secret stands in its address", async () => {

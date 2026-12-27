@@ -31,12 +31,15 @@ export interface PluginRun {
   readonly data: DataAccess;
 }
 
+export type FailureCode = "action.failed" | "action.undeclared" | "action.too_deep" | "action.hook_failed";
 /** Nobody may write `error` anywhere without looking for secrets first (RFC 11 rules 41 to 47): code made its text. */
 export interface ActionReport {
   readonly action: string;
   readonly hook?: string;
   /** The one that the caller got. */
   readonly request?: string;
+  /** What became of the action. Absent: only the error is known, such as one that came after the end of the action. */
+  readonly code?: FailureCode | "action.hook_skipped";
   readonly error: unknown;
   /** What the framework itself knows of the cause, without any value of the request. `what` follows the name of the action. */
   readonly known?: { readonly what: string; readonly fix: string; readonly job?: string; readonly field?: string };

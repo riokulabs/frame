@@ -166,7 +166,9 @@ export function serve(
   const show = errorShower({ ...app, names: namesInModel(prepared.model) });
   /** With the number that stands in the answer, so that a person who has that finds the place. */
   const failure = (names: FailedCode, error: ShownError, known?: KnownCause, request = requestNumber()) => {
-    noteTold();
+    if (names.event !== "action.hook_skipped") {
+      noteTold(); // After a hook that was passed over, the request can still fail for another reason.
+    }
     reporter.failure({ ...names, ...(request !== undefined && { request }) }, error, known);
   };
   /** At the end of its answer: the code of one that was broken off can go on for ever. */
@@ -182,7 +184,10 @@ export function serve(
     prepared,
     open,
     services,
-    ({ action, error, known }) => failure({ action }, error, known),
+    ({ action, hook, code: event, error, known }) => {
+      const names = { action, ...(event && { event }), ...(hook !== undefined && !app.holdsSecret(hook) && { hook }) };
+      failure(names, error, known);
+    },
     runsOn,
     { newIds, onJobDue: () => worker?.look(), ...(jobsNow && { jobsNow }) },
   );
