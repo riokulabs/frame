@@ -211,10 +211,3 @@ On both databases:
 
 - **RFC 45:** rule 1 goes. Rule 17 names rule 15 here. Rule 39 gets the rights in `sys_try`. "Not yet" is shorter.
 - **RFC 47:** rule 12 is done.
-
-## Changes
-
-None.
-
-- 2026-12-24, rule 15: a name that stands there twice, such as `annabellaannabella` for annabella@example.com, got through.
-- 2026-12-24, rule 16: a list of our own instead of a public one.

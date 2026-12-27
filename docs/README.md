@@ -24,7 +24,7 @@ Many pages name codes. `FND-21` is a decision, in the [register of decisions](./
 | [Give something out once](./guides/give-something-out-once.md)     | How does a tent, a seat or a chair never go to two people?                                          |
 | [Finish a migration](./guides/finish-a-migration.md)               | How do I end a migration, so that no older release is needed any more?                              |
 | [Purpose and principles](./principles.md)                          | What is it for, and what decides when goals conflict?                                               |
-| [Stages and exit tests](./roadmap.md)                              | What is built in which order?                                                                       |
+| [The way to version 1](./roadmap.md)                               | What is built in which order?                                                                       |
 | [RFCs](./rfcs/README.md)                                           | What would you write, and what happens then? One small app as the example                           |
 | [Specs](./specs/README.md)                                         | What has to hold for each part, so that a test can check it? And which parts still wait for a test? |
 | [Decisions](./decisions/README.md)                                 | What was decided, and what is still open?                                                           |

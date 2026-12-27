@@ -202,3 +202,61 @@ function isSilent(error: Error & { code?: string }): true {
   );
   return true;
 }
+
+test(`${engine}: (S) of 60 who are looked up at once, only those who lost something have nothing`, async (t) => {
+  const { database, places, asked } = await open(t);
+  const members = Array.from({ length: 50 }, (_, index) => idOf(100 + index));
+  const tokenOf = (index: number) => idOf(300 + index);
+  await database.transaction(acme, async (session) => {
+    for (const [index, id] of members.entries()) {
+      await addMember(session, id, { user: idOf(500 + index) }, `role${index}`, "all");
+    }
+    for (const index of [0, 1, 2, 3, 4, 5]) {
+      const { build, workspaceId } = session;
+      const [name, scope] = ["shop", "read"];
+      await session.run(
+        build.insertInto("sys_token").values({
+          ...{ workspace_id: workspaceId, id: tokenOf(index), version: 1, member_id: members[index], name, scope },
+          ...{ days: 90, made_at: moment, ends_at: moment, stopped_at: index === 2 ? moment : null, stopped_by: null },
+        }),
+      );
+    }
+    const set = (state: string, index: number) =>
+      session.run(
+        session.build
+          .updateTable("sys_member")
+          .set({ state })
+          .where("workspace_id", "=", acme)
+          .where("id", "=", members[index]),
+      );
+    await set("suspended", 7);
+    await set("suspended", 3);
+    await take(session, members[8] ?? "", "role8");
+    await take(session, members[8] ?? "", "all");
+  });
+  const byToken = (token: number, member = token): Asker => ({
+    ...{ kind: "token", token: tokenOf(token), member: members[member] ?? "", scope: "read", secret: idOf(9) },
+  });
+  const askers: readonly Asker[] = [
+    ...members.map(asks),
+    ...[byToken(0), byToken(1), byToken(2), byToken(3), byToken(4, 5), byToken(5)],
+    ...[asks(idOf(99)), { kind: "system", role: "nightly" } as const, asks(members[0] ?? "")],
+  ];
+  const own = (index: number) => has(members[index] ?? "", "all", `role${index}`);
+  const expected = [
+    ...members.map((id, index) => (index === 7 || index === 3 ? [] : index === 8 ? has(id) : own(index))),
+    // A token that was stopped, one whose member is suspended, and one that belongs to somebody else.
+    ...[own(0), own(1), [], [], [], own(5)],
+    ...[[], [{ kind: "system", roles: ["nightly"] }], own(0)],
+  ];
+  assert.deepEqual(await places.at(acme, (at) => roleStore.principalsOfEach(at, askers)), expected);
+  for (const [index, asker] of askers.entries()) {
+    assert.deepEqual(await asked(asker), expected[index]);
+  }
+  const users = [idOf(501), idOf(507), idOf(999), idOf(500)];
+  const found = await places.at(acme, (at) => roleStore.membersOf(at, users));
+  assert.deepEqual([...found].toSorted(), [
+    [idOf(500), own(0)[0]],
+    [idOf(501), own(1)[0]],
+  ]);
+});

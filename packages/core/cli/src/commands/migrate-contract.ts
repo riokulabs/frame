@@ -3,7 +3,7 @@
 import { lookAtContract, type MigrationProblem, type OpenMigration } from "@unpublished/database";
 import { contractApp } from "@unpublished/runtime";
 import { asProblem, type CliAnswer, type CliProblem, failed, type Shown, shown } from "../answer.ts";
-import { finishedOf, runAt } from "../migrations.ts";
+import { finishedOf, type ProgramBetween, runAt, warningTo } from "../migrations.ts";
 import type { Command, CommandCall } from "../options.ts";
 import { type Target, targetOfApp } from "../target.ts";
 
@@ -30,7 +30,7 @@ type Contracted = {
   isRunning: boolean;
   /** Whether the database counts as one for production. `null` if none was asked. */
   production: boolean | null;
-};
+} & ProgramBetween;
 
 const fileOf = (name: string) => `migrations/${name}.json`;
 const shownOpen = ({ name, isBegun, binds, removes, fills, stopped }: OpenMigration): Open => ({
@@ -129,7 +129,8 @@ async function contractAt(call: CommandCall, target: Target, history: Parameters
   if (refusal !== undefined) {
     return failed<Contracted>([refusal]);
   }
-  const outcome = await runAt(core, history, contractApp);
+  const warning = warningTo(call);
+  const outcome = await runAt(core, history, warning.run(contractApp));
   if (!outcome.ok) {
     return failed<Contracted>(ofRun(outcome.problems));
   }
@@ -138,7 +139,11 @@ async function contractAt(call: CommandCall, target: Target, history: Parameters
   const left = open
     .filter(({ file }) => !done.includes(file))
     .map((one, at) => (at === 0 && stopped !== undefined ? { ...one, stopped: shown(asProblem(stopped)) } : one));
-  return { ok: true, result: { ...result, done, open: left }, problems: [] } satisfies CliAnswer<Contracted>;
+  return {
+    ok: true,
+    result: { ...result, done, open: left, ...warning.between },
+    problems: [],
+  } satisfies CliAnswer<Contracted>;
 }
 
 export const migrateContract: Command<Contracted> = {

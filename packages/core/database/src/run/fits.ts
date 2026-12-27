@@ -2,7 +2,7 @@
 import { type Database, type Engine, type Pool, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
 import { quoted } from "../tables/tables.ts";
-import { isOnlyChecking, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
+import { isOnlyChecking, namesOnServer, type Query, readAsApp, readJournal, saveAsApp } from "./journal.ts";
 import { isLeased } from "./lease.ts";
 import { madeBefore } from "./months.ts";
 
@@ -20,7 +20,7 @@ export interface ServerAccess {
 }
 
 export function fitsOver({ pool, engine }: ServerAccess, { finished }: History): Promise<MigrationProblem | undefined> {
-  return onServer(pool, engine, async (query) => {
+  return readAsApp(pool, engine, async (query) => {
     const names = await namesOnServer(query, engine);
     const isThere = names.has("sys_migration");
     const before = await madeBefore(query, engine);
@@ -109,12 +109,14 @@ const silentAfter = 60;
  */
 const forgottenAfter = 24 * 3600;
 
-/** Without the table, no migration ran yet, and nothing can be taken away from anybody (rule 40). */
-const withProcesses = ({ pool, engine }: ServerAccess, work: (query: Query) => Promise<unknown>): Promise<void> =>
-  onServer(pool, engine, async (query) => {
-    if ((await namesOnServer(query, engine)).has("sys_process")) {
+/** Gives false without the table: no migration ran yet, and nothing can be taken away from anybody (rule 40). */
+const withProcesses = ({ pool, engine }: ServerAccess, work: (query: Query) => Promise<unknown>): Promise<boolean> =>
+  saveAsApp(pool, engine, async (query) => {
+    const isThere = (await namesOnServer(query, engine)).has("sys_process");
+    if (isThere) {
       await work(query);
     }
+    return isThere;
   });
 
 /**
@@ -132,13 +134,13 @@ export async function announce(
   const { engine } = database;
   const pool = poolOf(database);
   // The table of such a database has no place for this. `fits` says what to do.
-  if ((await onServer(pool, engine, (query) => madeBefore(query, engine))) === undefined) {
+  if ((await readAsApp(pool, engine, (query) => madeBefore(query, engine))) === undefined) {
     const connections = pool.mostConnections + (control === undefined ? 0 : poolOf(control).mostConnections);
     await announceOver({ pool, engine }, history, processId, about && { ...about, connections });
   }
 }
 
-export function announceOver(
+export async function announceOver(
   server: ServerAccess,
   history: History,
   processId: string,
@@ -158,20 +160,26 @@ export function announceOver(
   const names = ["id", ...columns, ...first.map(({ name }) => name), "seen_at"];
   const places = [...marks.slice(0, values.length), ...first.map(({ value }) => value), now];
   const given = [...values, ...(said === undefined ? [] : [Math.round(performance.now() / 1000)])];
-  return withProcesses(server, async (query) => {
-    await query(
+  const isSaved = await withProcesses(server, (query) =>
+    query(
       `INSERT INTO sys_process (${names.join(", ")}) VALUES (${places.join(", ")}) ${onSame([...columns, "seen_at"])}`,
       given,
+    ),
+  );
+  if (isSaved) {
+    // On its own: MariaDB looks at every row to delete one, and would wait for those that others are just writing, who wait for ours.
+    await saveAsApp(server.pool, server.engine, (query) =>
+      query(`DELETE FROM sys_process WHERE seen_at <= ${ago(forgottenAfter)}`, []),
     );
-    await query(`DELETE FROM sys_process WHERE seen_at <= ${ago(forgottenAfter)}`, []);
-  });
+  }
 }
 
 /** This process has stopped. */
-export const withdraw = (database: Database, processId: string): Promise<void> =>
-  withProcesses({ pool: poolOf(database), engine: database.engine }, (query) =>
+export async function withdraw(database: Database, processId: string): Promise<void> {
+  await withProcesses({ pool: poolOf(database), engine: database.engine }, (query) =>
     query(`DELETE FROM sys_process WHERE id = ${dialects[database.engine].marks[0]}`, [processId]),
   );
+}
 
 /** The releases that a process uses now. */
 export async function releasesInUse(query: Query, engine: Engine): Promise<ReadonlySet<string>> {

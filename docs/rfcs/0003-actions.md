@@ -110,9 +110,3 @@ A client that replaces values must send one of them. With neither, the reply is 
 ## Open
 
 - Nothing. `writes` may name a collection or one of its fields (S-022).
-
-## Changes
-
-- 2026-12-22: managed fields are gone, because their test failed (DAT-46, ADR 3). The rule on locking comes from the same test.
-- 2026-12-22: the example has `output` and `calls`, and no longer lists a state under `writes` (S-022).
-- 2026-12-22: step 8 is marked as waiting for a test.

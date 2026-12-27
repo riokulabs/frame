@@ -31,6 +31,8 @@ export interface Sightings {
   changed(id: string, from: number, to: number): void;
   /** What each part that saw this record saw last. */
   versionsOf(id: string): readonly number[];
+  /** The places of the parts that got this record. */
+  readersOf(id: string): readonly number[];
   /** Rule 14: nobody can have changed what this part saw. */
   isSafe(part: PartOf, id: string, right: string): boolean;
 }
@@ -81,6 +83,7 @@ export function sightings(): Sightings {
       }
     },
     versionsOf: (id) => [...(versions.get(id)?.values() ?? [])],
+    readersOf: (id) => [...(versions.get(id)?.keys() ?? [])],
     isSafe({ place, name, asked }, id, right) {
       if (asked) {
         return false; // Whoever asked saw the record earlier.

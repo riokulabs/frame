@@ -1,38 +1,58 @@
-# Stages and exit tests
+# The way to version 1
 
 > **This is a plan.** Nothing in it is built unless the code in this repository shows it. An accepted RFC or spec wins over it. What exists so far stands in the [README](../README.md), and which specs are agreed and which still wait for a test in [Specs](./specs/README.md).
 
-The first public release follows the third stage, APIs and sign-in. It is an early 0.x release with the APIs, MCP, command line and sign-in, and no admin (EVO-13). Version 1 is complete after the fifth, First apps. Each stage ends when its exit test passes, not on a date.
+**The core comes first.** It has to be right, fast and hard to break before anything is built on it. Version 1 is all seven steps: a core alone is no framework that somebody can go live with. Each step ends when what stands under "Done when" is true, not on a date. Steps 1 and 2 overlap where nothing waits, and step 4 begins only when step 2 stands.
 
-## Build plan
+The first public release follows signing in, without an admin (EVO-13), and is an early 0.x. In this order, that is after step 6.
 
-Each stage names its main parts. The [specs](./specs/README.md) are listed by the same stages, and [some parts of a spec](./specs/README.md#parts-that-come-in-a-later-stage) come in a later one than the rest.
+## Steps
+
+1. **See and measure what an app does**
+   - A log that finds a failure by its number, also for the code of the app. Numbers and traces for each request, question to the database, job and waiting line, through OpenTelemetry. An address that says only that the process lives, so that a lost database does not restart every server.
+   - A load test in this repository that anybody can repeat.
+   - _Done when:_ one command prints the numbers beside Fastify and NestJS with the same duties, and a slow request shows where its time went.
+2. **A foundation that is right**
+   - What is dear to change once people have data and code on it. Speed is built in here and not added later: fewer transactions for each request, several processes on one machine, fair turns, and a repeated request that counts once.
+   - History and events that do not grow for ever. Own tables that a new release changes without loss, with two releases side by side. Migrations that change records by code, such as splitting a name. What a read promises, also from a copy of the database.
+   - _Goals, until step 1 confirms them:_ an open route takes at most twice as long as with Fastify, and a list at most twice as long as the same query by hand. A change costs a third less than today. Each added process brings at least 80 % of the first, until the database is full.
+   - _Done when:_ the goals hold on PostgreSQL and on MariaDB, and the check notices a change that makes one clearly worse.
+3. **It does not break**
+   - Servers that are killed and replaced, a slow and a lost database, two people at the same moment, a cluster that loses a server, the oldest and the newest version of both databases, backup and restore. One security review of the whole core.
+   - _Done when:_ both example products run for 24 hours under load on both databases while servers, connections and databases are killed. Nothing is lost, nothing happens twice, and nobody sees what is not theirs.
+4. **The core is complete**
+   - **Data:** fields with several links, JSON, lists and secrets, own SQL with types and rights, many records in one change, groups in totals, rules between fields. Tables of the app's own ORM beside ours.
+   - **Code:** actions, jobs and services know who is asking. Forms and uploads, compression, versions of a route, the OpenAPI description and a typed client that follows from it. Settings, calls to other servers, cache, locks, and live updates for many listeners.
+   - **Tests:** replace a service, answer in place of another server, make up records.
+   - **Plugins** extend or replace each of these, and add commands. The core gets the places that drafts, languages and an admin need, so that none of them has to change it later.
+   - **Commands** that write a route, a service or a job, and a console into the running app.
+   - _Done when:_ both example products use every part, and steps 2 and 3 pass again with them.
+5. **Good to build on**
+   - The documentation as a whole, and every message of an error read by somebody who does not know it.
+   - _Done when:_ somebody who knows only the documentation builds an app, tests it, puts it on a server and finds a planted mistake. Then names and forms are settled.
+6. **An app goes live**
+   - Signing up, signing in and a new password in production, sign-in with Google, a second factor, invitations. Mail with templates. Files on the server and at S3, with the rights of their record. Search in texts, and the app's own texts, dates and amounts in the language of the reader. Webhooks, a container image, and guides for a server and a cloud.
+   - _Done when:_ an example runs on the internet with real mail and files, and a security review of the way in passes.
+7. **Real apps, then version 1**
+   - One app of ours that people really use and one from somebody else, both built with the public packages alone. A security review from outside, the license, the promise of what does not change, and a command that brings an app to the next version.
+   - _Done when:_ both have run for a month without lost data, and their upgrade from one release to the next worked.
+
+**Documentation is part of every step.** Nothing counts as built without its page, and every example in it runs as a test.
+
+**Not placed yet:** the MCP server and approvals for what an agent wants to do. They are part of the plan (AIN-01, AIN-02), and no step names them so far.
+
+## After version 1
+
+- **As plugins:** drafts, content in several languages, and the admin with its schema builder ([ADR 13](./decisions/adr/0013-drafts-languages-and-admin-come-later.md)).
+- Work that goes on for days, WebSockets, GraphQL and RPC, brokers, and more databases.
+- The database schema source, then runtime fields. An importer from other content systems.
+- Several database servers for the workspaces of one app, live moves between them, and multi-writer Galera certification.
+
+## What was tried already
 
 Plugin fields had an early test (Q-FND-2 and Q-DAT-25), and both failed. So a value that a plugin keeps about a record stays in the plugin's own collection ([ADR 3](./decisions/adr/0003-plugin-values-stay-with-the-plugin.md)). Fields that it adds are columns of the same table, at most 20 unless the app says more ([ADR 4](./decisions/adr/0004-added-fields-are-columns-with-a-limit.md)).
 
-1. **Foundation:** schema, actions and capabilities
-   - Build the schema source interface with its file source, the compiler that merges all schema files into one model, action definitions and the capability resolver.
-   - _Exit:_ two plugins offering the same capability can be swapped by configuration alone.
-2. **Data:** databases, access and tenancy
-   - Build both engines, migrations, the control plane, workspace scoping, access rules, the design of how layers are stored, giving out a scarce thing only once (allocation), append-only collections and exact decimals.
-   - Let an app wait for its database when it starts, and say what a saved change survives there. Compare the speed with code written by hand, and with Payload.
-   - Build the first commands: check an app, plan and run its migrations, and start it. A command that deletes something for good runs only after the database that is meant was named.
-   - _Exit:_ the conformance and leak tests pass on PostgreSQL, MariaDB and three-node Galera, in shared and isolated modes. Field renames keep their data. Race tests show no double allocation and no lost confirmation. Ledger totals can be rebuilt, and decimals give equal results on both engines.
-3. **APIs and sign-in:** surfaces and services
-   - Build the edge contract, REST with OpenAPI, MCP, the other commands, authentication, cache, sessions and jobs. Build Better Auth and an outside OpenID Connect provider as two sign-in implementations. Prototype a small gRPC edge to test the contract. Build the approvals plugin with command-line approval.
-   - _Exit:_ three replicas survive a rolling deploy under load with no lost jobs and no duplicate effects from idempotent handlers.
-4. **Drafts:** drafts and languages in the core, the drafts plugin and a deliberate fork
-   - First let the core store, plan and publish layers. Then build the drafts plugin with its policy and workflow, and fork that plugin. Its screens come in First apps, with the slot contract: the rules by which a plugin adds a screen.
-   - _Exit:_ neither version needs a core change, and the fork passes the contract tests.
-5. **First apps:** three sample applications and the first admin
-   - Build small equipment inventory, rental desk and ticketing applications, in that order, with basic admin screens. They test the framework. Build the slot contract, the UI SDK, the screens of the drafts plugin and a small local schema builder with them.
-   - _Exit:_ all three run on public interfaces only, and an agent can complete the fixed task set in each. A plugin adds a screen through the slot contract, and the local builder makes a schema change with its migration.
-6. **After version 1**
-   - Full admin, and the Git writer for the schema builder.
-   - The database schema source, then runtime fields. GraphQL and RPC edges, an importer from other content systems and more plugins.
-   - Live workspace moves, shard balancing and multi-writer Galera certification.
-
-The three applications stress different parts on purpose. The equipment inventory tests relations, sync and agent work. The rental desk tests allocation, money, outside users and public reads. Ticketing tests workflows, timers, live updates and many people editing the same record.
+The framework is tested with two example products: [invoicing](../examples/invoicing/README.md) tests many companies, money and rights, and [tent rental](../examples/tent-rental/README.md) tests giving out a scarce thing only once ([ADR 14](./decisions/adr/0014-two-example-products-then-real-apps.md)).
 
 ## Minimum versions
 
@@ -47,7 +67,7 @@ The three applications stress different parts on purpose. The equipment inventor
 These now have their own pages:
 
 - [Risks](./risks/README.md): the ten that matter most, and the [full register](./risks/register.md)
-- [Tests to run](./risks/tests-to-run.md): experiments with pass marks. Those that touch storage, access and jobs belong in the first three stages
+- [Tests to run](./risks/tests-to-run.md): experiments with pass marks. Those that touch storage, access and jobs belong in steps 1 to 3
 - [Questions we answered](./decisions/questions.md): everything settled along the way, with reasons
 
 ## General sources

@@ -48,8 +48,9 @@ export interface OpenApp {
    */
   addMember(workspaceId: string, member: Pick<AddMember, "roles" | "name">): Promise<string>;
   /**
-   * Answers a question of RFC 27 as an edge would. Which roles count for `asker` is worked out here, and nobody can say it.
-   * A refusal is a `DataError`.
+   * Answers a question of RFC 27. Which roles count for `asker` is worked out here, and nobody can say it. A refusal is a
+   * `DataError`. As in the code of an app, a list without a `limit` has every record, or there is an error. Whoever hands on
+   * a question that came from outside gives it a `limit`.
    */
   find(request: { readonly workspaceId: string; readonly asker: Asker; readonly question: unknown }): Promise<Page>;
   /**
@@ -158,7 +159,7 @@ function closing(
         const at = (now?.() ?? new Date()).toISOString();
         const bearers = await data.at(workspaceId, (session) => principalsOf(session, asker));
         // A workspace has no setting for its zone yet.
-        return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC" });
+        return finder.find(database, workspaceId, question, { asker, bearers, now: at, zone: "UTC", isComplete: true });
       }),
     fetch: (request, by) => run(() => addresses.fetch(request, by)),
     settle: (limitMs) =>
@@ -291,9 +292,10 @@ function addressesOf(
         },
       }),
     async close() {
-      for (const { server, end } of servers.values()) {
+      for (const { server, end, stopLive } of servers.values()) {
         await server.stop("now");
         end();
+        await stopLive();
       }
     },
   };
@@ -325,6 +327,7 @@ function reporterFor({ report }: OpenOptions): ServerReporter {
   return {
     failure: (names, error, known) => tell(names, error, "", known),
     notAwaited: ({ error, request: _, refusal: __, ...names }) => tell(names, error, " did not wait for a promise. It"),
+    lookFailed: (error) => report({ action: "The look for changes", error }),
     ...{ requestsBrokenOff() {}, runsOn() {}, mail() {}, unknownProxy() {}, unknownSender() {}, warnings() {} },
   };
 }

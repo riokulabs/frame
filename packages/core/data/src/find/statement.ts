@@ -12,6 +12,7 @@ import { tooLargeWith } from "./limits.ts";
 import type { LastRecord } from "./mark.ts";
 import { fieldsOf, keyOf, type SortPart } from "./names.ts";
 import { type Half, type Joined, orderOf } from "./order.ts";
+import { linkTableIn } from "./several-links.ts";
 
 export interface Listed {
   readonly model: Model;
@@ -27,6 +28,8 @@ export interface Listed {
   readonly readable: (related: Ref) => Plain;
   /** Absent: every field. */
   readonly select?: readonly Part[];
+  /** Of the fields with several links, only these are in the answer or in `restricted`. Absent: all of them. */
+  readonly links?: readonly Ref[];
   readonly sort: readonly SortPart[];
   /** Absent: every record that the rule shows. */
   readonly ids?: readonly string[];
@@ -34,7 +37,12 @@ export interface Listed {
   readonly offset: number;
   /** The last record of the page before. */
   readonly after?: LastRecord;
+  /** Gives only the fields with long texts, and in the place of each text its size in bytes. */
+  readonly onlySizes?: boolean;
 }
+
+/** Of a list whose size somebody else decides, or whose records are only counted or added up. */
+export type Unlimited = Omit<Listed, "limit" | "offset">;
 
 /** A field of the answer. */
 export interface Wanted {
@@ -81,43 +89,66 @@ export async function readRows(session: Session, listed: Listed) {
 /** The relation that leads to the page, and the records of the page. */
 export interface Link {
   readonly field: Ref;
+  /** Of a field with several links: whether the records of the page have it, or are what it points to. */
+  readonly through?: { readonly holder: Ref; readonly isOwn: boolean };
   readonly ids: readonly string[];
+  /** For each of the records. Absent: all. */
+  readonly limit: number | undefined;
+  /** All lists together give no more rows. Absent: the limits of the question see to that. */
+  readonly rows?: number;
 }
 
 /**
  * For each of these records, one more than the limit, in the order of the question. `parent` says to which one a row
- * belongs. The rights and the condition stand in the inner query, so nothing that is hidden takes a place.
+ * belongs. The rights and the condition stand in the inner query, so nothing that is hidden takes a place. Without
+ * a limit, all come.
  */
-export async function readSeveral(session: Session, listed: Omit<Listed, "offset">, { field, ids }: Link) {
-  const { table, limit } = listed;
+export async function readSeveral(session: Session, listed: Unlimited, { field, through, ids, limit, rows }: Link) {
+  const { table } = listed;
   // Two halves would be two statements, so all stand in one order.
   const { joined, halves } = orderOf({ ...listed, isFirst: false });
-  const [link] = columnsOf(table, field);
+  const [link] = through === undefined ? columnsOf(table, field) : [{ name: through.isOwn ? "record" : "target" }];
   const [half] = halves;
   if (link === undefined || half === undefined) {
     throw new TypeError("Nobody knows which records belong to each one of the page.");
   }
   const { wanted, shape, ...given } = givenIn(listed);
-  const from = `t.${link.name}`;
-  const numbered = selectionOf(session, listed, { ...given, joined, half })
-    .select(`${from} as parent`)
-    .where(from, "in", ids)
-    .select(({ fn }) =>
-      fn
-        .agg<number>("row_number")
-        .over((over) =>
-          half.steps
-            .map((step) => orderedBy(session, step))
-            .reduce((all, { value, direction }) => all.orderBy(value, direction), over.partitionBy(from)),
+  const from = through === undefined ? `t.${link.name}` : `links.${link.name}`;
+  const other = through?.isOwn === true ? "links.target" : "links.record";
+  const all = selectionOf(session, listed, { ...given, joined, half });
+  const own = (
+    through === undefined
+      ? all
+      : all.innerJoin(`${linkTableIn(listed.tables, { holder: through.holder, field }).name} as links`, (join) =>
+          join.onRef("links.workspace_id", "=", "t.workspace_id").onRef(other, "=", "t.id"),
         )
-        .as("place"),
-    );
+  )
+    .select(`${from} as parent`)
+    .where(from, "in", ids);
+  if (limit === undefined) {
+    const query = half.steps
+      .map((step) => orderedBy(session, step))
+      .reduce((sorted, { value, direction }) => sorted.orderBy(value, direction), own)
+      .$if(rows !== undefined, (list) => list.limit(rows ?? 0));
+    return { wanted, rows: await rowsOf(session, listed, query, { ...shape, parent: "id" }) };
+  }
+  const numbered = own.select(({ fn }) =>
+    fn
+      .agg<number>("row_number")
+      .over((over) =>
+        half.steps
+          .map((step) => orderedBy(session, step))
+          .reduce((all, { value, direction }) => all.orderBy(value, direction), over.partitionBy(from)),
+      )
+      .as("place"),
+  );
   const names = [...Object.keys(shape), "parent"];
   const query = session.build
     .selectFrom(numbered.as("numbered"))
     .select(names)
     .where("place", "<=", limit + 1)
-    .orderBy("place");
+    .orderBy("place")
+    .$if(rows !== undefined, (list) => list.limit(rows ?? 0));
   return { wanted, rows: await rowsOf(session, listed, query, { ...shape, parent: "id" }) };
 }
 
@@ -136,8 +167,12 @@ async function rowsOf(
   }
 }
 
+/** Whether one of the fields that the question asks for can hold a long text. */
+export const hasTexts = (listed: Unlimited): boolean => fieldsOf(listed).some(isText);
+const isText = ({ field }: { readonly field: Field | undefined }) => field?.type === "text";
+
 /** What the statement gives, and what it means. */
-function givenIn(listed: Omit<Listed, "offset">) {
+function givenIn(listed: Unlimited) {
   const { table, rule } = listed;
   const shape: Record<string, keyof Forms> = { id: "id", version: "integer" };
   const flags = new Map<Granted, string>();
@@ -160,28 +195,34 @@ function givenIn(listed: Omit<Listed, "offset">) {
     return { target: flag };
   };
   const columns: string[] = [];
-  const wanted = fieldsOf(listed).map(({ name, part, field }): Wanted => {
+  const sizes: { readonly column: string; readonly as: string }[] = [];
+  const fields = fieldsOf(listed);
+  const wanted = (listed.onlySizes ? fields.filter(isText) : fields).map(({ name, part, field }): Wanted => {
     const needs = field === undefined ? [] : needsOf(rule, field, flagOf);
     const isHidden = needs.some((grants) => grants.length === 0);
     const own = isHidden ? [] : columnsOf(table, part);
     const names = own.map(({ name: column, form }) => {
-      const as = `value${columns.length}`;
-      columns.push(`t.${column} as ${as}`);
-      shape[as] = form;
+      const as = `value${columns.length + sizes.length}`;
+      if (listed.onlySizes) {
+        sizes.push({ column: `t.${column}`, as });
+      } else {
+        columns.push(`t.${column} as ${as}`);
+      }
+      shape[as] = listed.onlySizes ? "integer" : form;
       return as;
     });
     const target = isHidden ? {} : targetOf(field);
     return { ...{ name, columns: names, needs }, ...(field === undefined ? {} : { field }), ...target };
   });
-  return { shape, flags, targets, columns, wanted };
+  return { shape, flags, targets, columns, sizes, wanted };
 }
-type Given = Pick<ReturnType<typeof givenIn>, "columns" | "flags" | "targets"> & {
+type Given = Pick<ReturnType<typeof givenIn>, "columns" | "sizes" | "flags" | "targets"> & {
   joined: readonly Joined[];
   half: Half;
 };
 
 /** How many there are, on all pages together. With `most`, the server stops there. */
-export async function countRows(session: Session, listed: Omit<Listed, "offset">, most?: number): Promise<number> {
+export async function countRows(session: Session, listed: Unlimited, most?: number): Promise<number> {
   const shown = shownIn(session, listed).select("t.id");
   const counted = most === undefined ? shown : shown.limit(most);
   const query = session.build.selectFrom(counted.as("counted")).select(({ fn }) => fn.countAll().as("count"));
@@ -192,7 +233,7 @@ export async function countRows(session: Session, listed: Omit<Listed, "offset">
 /** The sum of a column. With `currency`, a column too, there is one row for each value in it. */
 export async function sumRows(
   session: Session,
-  listed: Omit<Listed, "offset">,
+  listed: Unlimited,
   { value, currency }: { readonly value: string; readonly currency?: string | undefined },
 ): Promise<readonly Values[]> {
   const sums = shownIn(session, listed).select(({ fn }) => fn.sum(`t.${value}`).as("total"));
@@ -205,7 +246,7 @@ export async function sumRows(
 }
 
 /** The records that whoever asks may see and wants to. A list, its count and a sum all begin here (rule 27). */
-function shownIn(session: Session, { tables, table, rule, where, readable }: Omit<Listed, "offset">) {
+function shownIn(session: Session, { tables, table, rule, where, readable }: Unlimited) {
   const at = { tables, collection: table.collection, name: "t" };
   return (
     session.build
@@ -218,15 +259,12 @@ function shownIn(session: Session, { tables, table, rule, where, readable }: Omi
 }
 
 /** Which records come, with their columns, and in no order yet. */
-function selectionOf(
-  session: Session,
-  listed: Omit<Listed, "offset">,
-  { columns, flags, targets, joined, half }: Given,
-) {
+function selectionOf(session: Session, listed: Unlimited, { columns, sizes, flags, targets, joined, half }: Given) {
   const { tables, table, rule, readable, ids } = listed;
   const at = { tables, collection: table.collection, name: "t" };
   let query = shownIn(session, listed)
     .select(["t.id", "t.version", ...columns])
+    .select(({ fn }) => sizes.map(({ column, as }) => fn<number>("octet_length", [column]).as(as)))
     .select(({ and }) => [...flags].map(([grant, flag]) => and([whereOf(at, grant.before, rule.params)]).as(flag)))
     .select(({ and }) => targets.map(({ plain, flag }) => and([whereOf(at, plain, rule.params)]).as(flag)))
     .$if(ids !== undefined, (all) => all.where("t.id", "in", ids ?? []));

@@ -25,6 +25,7 @@ import {
 import { type Lease, RunStopped, takeLease } from "./lease.ts";
 import { makeMonths, makeProcedure } from "./months.ts";
 import { bringControl, claimControl, untilGone } from "./move.ts";
+import { hasProgramBetween, programBetween } from "./program-between.ts";
 import { type AppAccount, type Give, nameOf, rightsFor, rightsIn, wrongAccount } from "./rights.ts";
 
 export { clockOf, type DatabaseClock, newIdAt } from "./clock.ts";
@@ -33,6 +34,7 @@ export { type ContractLook, lookAtContract, type OpenMigration } from "./contrac
 export { listFits, type RenamedControl } from "./control.ts";
 export type { FillTask, GivenOutTask, RecordWork, TakeTask } from "./fill.ts";
 export { announce, fits, type ProcessAbout, withdraw } from "./fits.ts";
+export { readAsApp } from "./journal.ts";
 export { type LookedAt, lookAtDatabases } from "./look.ts";
 export { type NightlyWork, type NightProblem, nightReasons, startNightlyWork } from "./nightly.ts";
 export { type SignsOfLife, startSigns } from "./signs.ts";
@@ -53,6 +55,8 @@ export interface RunOptions {
    * reason (rule 30).
    */
   readonly signal?: AbortSignal;
+  /** Called before anything is changed, with what a person has to know. The run goes on. */
+  readonly onWarning?: (warning: MigrationProblem) => void;
 }
 export interface RunResult {
   readonly done: readonly string[]; // the names of the files
@@ -87,7 +91,7 @@ export const contractWithin = (options: RunOptions, waits: Waits): Promise<Outco
   runWith(options, waits, contractWith);
 
 async function runWith(
-  { database, app, controlName, history, work, signal }: RunOptions,
+  { database, app, controlName, history, work, signal, onWarning }: RunOptions,
   waits: Waits,
   run: (means: Means, finished: Finished) => Promise<Outcome<RunResult>>,
 ): Promise<Outcome<RunResult>> {
@@ -111,6 +115,9 @@ async function runWith(
   try {
     if (controlName !== undefined) {
       control = await openPool({ ...database, name: controlName, max: 1, triesAgain: false });
+    }
+    if (await hasProgramBetween(pool, engine)) {
+      onWarning?.(programBetween);
     }
     // Before anything is written: this can be the database of another app.
     await refuseOther(pool, engine, finished);

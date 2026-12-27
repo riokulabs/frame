@@ -373,13 +373,13 @@ export const register = defineAction("customer.register", {
 
 The list in memory on this page cannot find anything, so try this in [an app that runs](../../tests/support/first-start/README.md). `ctx.data.customer` has five ways to look:
 
-| Call                                 | Gives                                                                         |
-| ------------------------------------ | ----------------------------------------------------------------------------- |
-| `exists({ email: input.email })`     | `true` or `false`                                                             |
-| `findOne({ email: input.email })`    | The first record with these values, or `undefined`                            |
-| `find({ sort: ["name"], limit: 5 })` | `records`, and in `more` whether there are others. It cannot go on from there |
-| `count({ city: "Bremen" })`          | How many there are. `count()` counts all                                      |
-| `sum("credit", { city: "Bremen" })`  | The sum of a field with numbers, as a text with every digit                   |
+| Call                                | Gives                                                                             |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `exists({ email: input.email })`    | `true` or `false`                                                                 |
+| `findOne({ email: input.email })`   | The first record with these values, or `undefined`                                |
+| `find({ sort: ["name"] })`          | `records`, all of them. With `limit: 5` five, and `more` says if there are others |
+| `count({ city: "Bremen" })`         | How many there are. `count()` counts all                                          |
+| `sum("credit", { city: "Bremen" })` | The sum of a field with numbers, as a text with every digit                       |
 
 Write `await` before each of them.
 
@@ -388,11 +388,13 @@ Write `await` before each of them.
 - **Two requests at the same moment can both find nothing,** and then both add the customer. Only a field with `"unique": true` stops that, and so far only a field of a new collection can be unique: `migrate plan` refuses it for one that exists already ([issue 269](https://github.com/riokulabs/frame/issues/269)).
 - **`null` is no value to look for.** The action fails with it.
 
+**A list is complete, or there is an error.** Without a `limit`, `find` gives all records, up to 10,000 in one answer with everything that they bring along. If there are more, it fails with `data.query_too_large` and gives none. For a long list there is `for await (const customer of ctx.data.customer.each({}))`, which takes one after another, and for a total there is `sum`.
+
 **A record can bring along what it points to.** `ctx.data.invoice.get(id, { include: { project: { include: { customer: true } } } })` gives the invoice, its project and the customer of that in one call. `findOne` takes the same as its second argument, and `find` in its question. It goes three relations deep.
 
 - **`true` brings every field.** `{ select: ["name"] }` in its place brings only this one.
 - **What the person may not see is `{ unavailable: true }`,** and so is a record that is gone. The editor makes you ask for it first: `if (project !== null && !("unavailable" in project))`.
-- **From the other side, it is a list.** `ctx.data.customer.get(id, { include: { "project.customer": true } })` gives the projects of this customer as `records`, with `more`.
+- **From the other side, it is a list.** `ctx.data.customer.get(id, { include: { "project.customer": true } })` gives all projects of this customer as `records`.
 - **To save the link again, give its ID,** `project.id`, and not the whole record.
 
 ## 8. Delete a record
