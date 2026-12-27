@@ -19,6 +19,11 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Actions](./core/actions.md): a change with a name, for routes, jobs, tests and REST
 - [Hooks](./core/hooks.md): code before an action, also one that you did not write
 
+## Data
+
+- [Reading](./data/reading.md): find, count and add up records, conditions, pages of a list
+- [Relations](./data/relations.md): records that belong together, from both sides
+
 ## Work that happens later
 
 - [Jobs](./core/jobs.md): start, retry, change data, test, and find what failed

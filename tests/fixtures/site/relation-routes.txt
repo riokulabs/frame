@@ -1,0 +1,41 @@
+// The short examples of site/data/relations.md as routes, so that the compiler and a test see them.
+import { id, route } from "@unpublished/sdk";
+
+const params = { invoice: id("invoice") };
+export const sums = route("GET /check/invoices/:invoice/sums", {
+  params,
+  async handle({ params: { invoice }, data }) {
+    const { records } = await data.line.find({ where: { invoice } });
+    return { pieces: await data.line.sum("pieces", { invoice }), found: records.length };
+  },
+});
+export const names = route("GET /check/lines/:line", {
+  params: { line: id("line") },
+  async handle({ params: { line }, data }) {
+    const { product } = await data.line.get(line, { include: { product: true } });
+    return product === null || "unavailable" in product ? "?" : product.name;
+  },
+});
+export const quantified = route("GET /check/lines", {
+  async handle({ data }) {
+    const inside = { field: "pieces", op: "gte", value: 2 } as const;
+    const relation = "line.invoice";
+    const countOf = async (where: Parameters<typeof data.invoice.find>[0]["where"]) =>
+      (await data.invoice.find({ where, sort: ["customer"] })).records.map(({ customer }) => customer);
+    return {
+      some: await countOf({ relation, some: inside }),
+      every: await countOf({ relation, every: inside }),
+      none: await countOf({ relation, none: inside }),
+      sorted: (await data.line.find({ sort: ["-invoice.customer"], include: { invoice: true } })).records.length,
+    };
+  },
+});
+export const dotted = route("GET /check/dotted", {
+  handle: ({ data }) => data.line.find({ where: { field: "product.name", op: "eq", value: "Chair" } }),
+});
+export const remove = route("DELETE /check/:kind/:id", {
+  params: { id: id("invoice") },
+  action: "invoice.checkDelete",
+  writes: ["invoice", "line"],
+  handle: ({ params, data }) => data.invoice.delete(params.id),
+});

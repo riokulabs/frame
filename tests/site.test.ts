@@ -53,6 +53,10 @@ test("the tables name every option that there is, and no other", async () => {
     ["OfEach", "BeforeHook"].map((name) => propertiesOf("actions/define-hook.d.ts", name)),
   );
   same(namesUnder(hooks ?? "", "Options"), ofHook.flat());
+  // The method says the collection, and nothing answers `strong` yet.
+  const ofQuestion = await propertiesOf("data/question.d.ts", "Question");
+  const inCode = ofQuestion.filter((name) => name !== "from" && name !== "strong");
+  same(namesUnder(await read("data/reading.md"), "Options"), inCode);
   for (const name of ["jobs", "jobs retry"]) {
     const help = await does(root, `node '${command}' ${name} --help`);
     const options = [...help.matchAll(/^ {2}(--\w+(?: <value>)?)/gmu)].map(([, option = ""]) => option);
