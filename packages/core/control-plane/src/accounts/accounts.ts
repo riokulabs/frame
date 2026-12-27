@@ -36,6 +36,8 @@ export function makeAccounts(options: AccountOptions) {
     signOut: (secret: string) => asking(() => tables.removeSignIn(secret)),
     /** `undefined`: unknown, closed or ended. */
     whoAsks: (secret: string) => asking(() => tables.findSignIn(secret)),
+    /** The same for up to 200, in their order. */
+    whoAskEach: (secrets: readonly string[]) => asking(() => tables.findSignIns(secrets)),
     userOf: (given: string) => userOf(tables, given),
   };
 }

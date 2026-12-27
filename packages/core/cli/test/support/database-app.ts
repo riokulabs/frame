@@ -71,8 +71,8 @@ export async function appAfter(t: TestContext, ...steps: readonly Step[]) {
 /** Before what the program sent goes on to the server. `cut` closes each connection, and `cutThis` the one it came over. */
 type Before = (sent: string, cut: () => void, cutThis: () => void) => Promise<void> | void;
 
-/** Between the program and the server. */
-export async function line(t: TestContext, before: Before = () => {}) {
+/** Between the program and the server. `answered` may change what the server said. */
+export async function line(t: TestContext, before: Before = () => {}, answered: (said: Buffer) => void = () => {}) {
   const open = new Set<Socket>();
   const cut = () => {
     for (const socket of open) {
@@ -93,6 +93,7 @@ export async function line(t: TestContext, before: Before = () => {}) {
           other.destroy();
         });
     }
+    real.on("data", answered);
     real.pipe(client);
     client.on("data", async (sent) => {
       client.pause();
@@ -109,6 +110,19 @@ export async function line(t: TestContext, before: Before = () => {}) {
     cut();
   });
   return { port: (between.address() as AddressInfo).port, cut };
+}
+
+/** When a connection opens, the server says its number. A program that shares connections says one of its own there. */
+export function otherNumber(said: Buffer): void {
+  if (engine === "postgres") {
+    const at = said.indexOf(Buffer.from([0x4b, 0, 0, 0, 12]));
+    if (at !== -1) {
+      said.writeInt32BE(said.readInt32BE(at + 5) + 1, at + 5);
+    }
+  } else if (said[3] === 0 && said[4] === 10) {
+    const at = said.indexOf(0, 5) + 1; // Behind the version.
+    said.writeUInt32LE(said.readUInt32LE(at) + 1, at);
+  }
 }
 
 export const addressOf = (name: string, at = port): Record<string, string> => ({

@@ -1,9 +1,25 @@
 // All reads and writes of records. So far only what `actions` and `runtime` will get from it.
 
-export { type Asking, type BearersIn, type Finder, makeFinder, readQuestion, sortPart } from "./find/find.ts";
+export {
+  type Asking,
+  type BearersIn,
+  type Finder,
+  fixedWhere,
+  makeFinder,
+  readQuestion,
+  sortPart,
+} from "./find/find.ts";
 export { givenOutTwice, TakenError, takeAnew } from "./give-out/give-out.ts";
 export { type AddedMember, writeAddedMember } from "./history/history.ts";
-export { type HeardChange, type Hearing, heardBy } from "./live/live.ts";
+export {
+  type Heard,
+  type HeardChange,
+  type Hearing,
+  heardApart,
+  heardBy,
+  heardByEach,
+  type Listener,
+} from "./live/live.ts";
 export {
   type ChangeRole,
   changeRoleWith,
@@ -32,11 +48,13 @@ export {
   type FillPlace,
   fillRecords,
   type Happened,
+  isWrongQuestion,
   type JobInTry,
   mostEvents,
   mostOfOneRequest,
   type NamedRecord,
   type NewJob,
+  noteCall,
   type PartAccess,
   type RecordStore,
   type RequestKey,

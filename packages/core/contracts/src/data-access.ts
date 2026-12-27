@@ -5,6 +5,7 @@ import type { Everything, FieldValues } from "./comparing.ts";
 import type { Each, EachQuestion, FoundRecord, HistoryOptions, HistoryPage, Page, Question } from "./data/data.ts";
 import type { Exactly, InCode, Including, ListedField, Marks, None, With } from "./include.ts";
 import type { CollectionName, Entry, EntryOf, Registry } from "./listed.ts";
+import type { Changes } from "./live/live.ts";
 import type { LongWhere, ShortWhere } from "./where.ts";
 
 export type { CollectionName, Entry, Registry };
@@ -97,6 +98,16 @@ export interface ReadCollection extends Finding {
    * name stands in `moreHidden`. With `include`, it has `{ records, more }` in place of the IDs.
    */
   get(id: string, options?: { readonly select?: readonly string[] } & IncludeOptions): Promise<Got>;
+}
+
+/** What `data` has besides, in the code of a GET route for members. */
+export interface ListenCollection extends ReadCollection {
+  /**
+   * Lets a page hear when records change, as the whole answer of the route: `return data.invoice.changes({ where: { project } })`.
+   * `where` is said as in `find`. The page listens with `EventSource`. It gets the ID and the version of each record that has
+   * changed and that it may read, and never a value. Whoever loses the right, or signs out, hears nothing more.
+   */
+  changes(question?: { readonly where?: object }): Changes;
 }
 
 export interface Collection extends ReadCollection {
@@ -223,6 +234,19 @@ type ByName<Listed, Any> = keyof Registry extends never ? { readonly [name: stri
 export interface Data extends ByName<{ readonly [Name in CollectionName]: CollectionOf<Name> }, Collection> {}
 /** What only reads. */
 export interface ReadData extends ByName<{ readonly [Name in CollectionName]: ReadOf<Name> }, ReadCollection> {}
+
+interface ListenFields<E extends Entry> extends ReadFields<E> {
+  /** As in `ListenCollection`. */
+  changes<const Where extends FieldValues<E["record"]>>(question?: {
+    readonly where?: ShortWhere<E["record"], Where> | LongWhere<E["record"]>;
+  }): Changes;
+}
+/** Nobody hears of a member who changed. */
+type ListenOf<Name> = Name extends "core.member"
+  ? ReadOf<Name>
+  : Known<Name, ListenFields<EntryOf<Name> & Entry>, ListenCollection>;
+/** What only reads, in a route that can answer with a stream. */
+export interface ListenData extends ByName<{ readonly [Name in CollectionName]: ListenOf<Name> }, ListenCollection> {}
 
 /**
  * Inside the framework, where a name is only known when the app runs: takes the whole name of a collection. Throws for one

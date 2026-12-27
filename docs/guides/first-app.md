@@ -10,7 +10,7 @@ Everything on this page works today. A test follows it from top to bottom, so it
 ## What does not work yet
 
 - **You cannot install the framework.** Its packages are not published, so this works only inside a clone of this repository. The names that begin with
-  `@unpublished/` will change. The first release comes after [the third stage](../roadmap.md).
+  `@unpublished/` will change. The first release comes after [step 6](../roadmap.md).
 - **The command line is young.** This page uses a few small files of your own instead, which show what happens. Inside the clone, `npx fw-dev resolve` locks an app as `lock.ts` does, and `npx fw-dev --help` names the other commands. The plan for it: [project and command line](../branches/13-developer-experience/project-and-command-line.md).
 - **The app on this page has no data, no sign-in and no API.** It shows how a plugin offers a service and uses one. [Start the help desk](../../tests/support/first-start/README.md) shows an app that has all three.
 - **There is no license.** You may read the code, but not use it ([README](../../README.md)).

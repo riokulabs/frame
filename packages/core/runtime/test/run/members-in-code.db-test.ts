@@ -225,3 +225,32 @@ test("(S) a hook of the app reads members with the rights of whoever asked, and 
     assert.deepEqual(heard.sort(), [`app: ${name}`, "asker: data.not_found"]);
   }
 });
+
+test("(S) nobody makes a ticket with the ID of a member, over REST or in the code of a route, and hears whose it is", async (t) => {
+  const { send, database, workspace } = await started(
+    t,
+    undefined,
+    {},
+    {
+      "app.config.json": files["app.config.json"],
+      "access/roles.ts": `import { allow, defineRole } from "@unpublished/sdk";
+      export const agent = defineRole("agent", { grants: [allow("ticket.create"), allow("ticket.swap")] });`,
+      "features/tickets.ts": `import { route, string } from "@unpublished/sdk";
+      export const open = route("POST /open-ticket", { action: "ticket.swap", writes: ["ticket"],
+        handle: ({ body, data }: any) => data.ticket.create(body), body: { id: string(), name: string() } });`,
+    },
+  );
+  await addMember(database, workspace, { user: tom, roles: ["agent"], known });
+  const anaId = await addMember(database, workspace, { user: ana, roles: ["agent"], known, name: "Ana" });
+  const ticketId = randomUUIDv7();
+  assert.equal((await send("POST", "/api/v1/tickets", { as: ana, body: { id: ticketId, name: "Ana's" } })).status, 201);
+  for (const path of ["/api/v1/tickets", "/open-ticket"]) {
+    const [ofMember, ofRecord] = await Promise.all(
+      [anaId, ticketId].map((id) => send("POST", path, { as: tom, body: { id, name: "Mine" } })),
+    );
+    const { request: _, ...said } = ofMember?.json ?? {};
+    assert.deepEqual([ofMember?.status, said.code, said.fields], [409, "data.conflict", ["id"]], JSON.stringify(said));
+    const { request: __, ...other } = ofRecord?.json ?? {};
+    assert.deepEqual(said, other);
+  }
+});

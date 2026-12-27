@@ -94,7 +94,7 @@ export const worker = defineRole("worker", {
 ### A condition as a function
 
 10. `where`, `check` and `must` are functions. Each is called when the app is checked, once for each right of its grant (rule 42), and gives a condition of the kind `access` (RFC 21). It is not called for a request.
-11. `record.team` stands for a field, `record.customer.region` for one behind a relation, `record.csat_skip` for one that a plugin added, `field(record, "my-key_skip")` for a name that cannot stand behind a dot, and `related(record, "task.ticket")` for the records that point to this one, with `some`, `every` and `none`.
+11. `record.team` stands for a field, `record.customer.region` for one behind a relation, `record.csat_skip` for one that a plugin added, `field(record, "my-key_skip")` for a name that cannot stand behind a dot, and `related(record, "task.ticket")` for the records that point to this one, with `some`, `every` and `none`. _Changed by [RFC 71](./0071-forms-in-code.md) rule 17._
 12. A field has `eq`, `ne`, `in`, `notIn`, `lt`, `lte`, `gt`, `gte`, `contains`, `startsWith`, `isEmpty` and `isSet`, and a relation also `isReadable`. A `money` is compared with `{ amount, currency }`, and only with `lt`, `lte`, `gt`, `gte`, `isEmpty` and `isSet`. `record.fee.currency` has `eq`, `ne`, `in` and `notIn` (RFC 21 rules 32 to 36). The function of `contracts` that writes the condition knows no model, so `currency` looks to it like a field behind a relation. `access` has the model, and makes the one name `fee.currency` of it where `fee` is a `money`, also behind a relation. A condition has `and`, `or` and `not`. A field with one of these names is reached with `field`.
 13. `principal.member` is the ID of the member. `principal.teams` is an attribute, and stands only in `in` and `notIn`, for `id` or a relation to the collection of the attribute.
 14. `record.ticket.isReadable()` says that whoever asks may read this ticket. It stands for the whole rule of the ticket, with every restriction. For an agent, each side of rule 31 asks it for itself, in a grant and in a restriction alike. Rules that follow each other in a circle give `access.invalid_rule`. So does a restriction in which `isReadable()` stands turned around (RFC 38 rule 20), also through an attribute: it would show more to somebody who may read less.
@@ -179,6 +179,12 @@ export const worker = defineRole("worker", {
 50. `pastOf` gives the rule for this. It is that of `<collection>.read`, made for each side only from grants without a condition and those with `history: true`. If rule 49 closes the collection, `never` is true. What `isReadable()` says there is about reading now.
 51. `history` is `true` or `false`, and `false` says the same as leaving it out. Any other value gives `access.invalid_rule`, and so does `history` beside a right that is not for reading, or in the manifest of a plugin.
 
+### One answer for many
+
+52. `namesMember` of a rule is true if one of its conditions compares with the member: before, after or in `must`, wherever it stands, also behind a relation. It is read from the finished rule, in which each attribute and each `isReadable()` is written out. If it is false, everybody with the same roles gets the same from the rule.
+53. `withoutMember` gives for each side somebody who has its roles and is no member. It comes after the checks of rules 27 and 31, so an agent without a person stays somebody who may do nothing, and an empty list stays empty. By rule 32, what compares with the member refuses them. So if `namesMember` were ever wrong, a shared answer would hold too little, and never too much.
+54. Whoever shares an answer asks with `withoutMember`, and takes the answer for all only if no rule that the question used names the member. That includes the rules of related records. Otherwise each is asked about alone.
+
 ## Tables and types
 
 No tables. In `contracts`, and passed on by `sdk`: `defineRole`, `defineRestriction`, `defineAttribute`, `allow`, `except`, `related` and `field`. As `defineAction`, they check nothing and never throw. `PluginManifest` gets `runsAs`, `AppConfig` gets `mayUse`. In `access`:
@@ -214,7 +220,9 @@ export interface Rule {
   readonly must: readonly Must[]; // for each restriction, one for each side
   readonly where: Plain; // all of it before a change as one condition, for a query
   readonly params: Params; // RFC 21
+  readonly namesMember: boolean; // rule 52
 }
+export declare const withoutMember: (principals: readonly Principal[]) => readonly Principal[]; // rule 53
 export interface Access {
   ruleOf(principals: readonly Principal[], right: string): Rule; // rule 28
   everywhere(principals: readonly Principal[], collection: Ref, field: Ref): boolean;
@@ -332,6 +340,7 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 | 41 to 46 | The role of the example, written with lists and one by one: `ruleOf` gives the same for each right, and the warnings are the same. Two collections in one list, of which one lacks a field. `fields` beside a `delete`, `check` beside a `read`, an empty list, a right twice, a wrong name in the middle, `&&` in the function: each refused, with its place, all in one run                                                                 |
 | 47       | `time.read` for everybody from a list, then `time.delete` is added to that list for a grant with a condition: a worker may not delete the time of somebody else. The same with a name that is added under `fields`, a `where` that is taken out of the object, and a grant that is added to a list which two roles share                                                                                                                      |
 | 48 to 51 | `pastOf` for a grant without a condition, one with it and `history: true`, one with it alone, two of them, and an agent whose person has it and who has not. The same with a restriction. `history` as a text, beside `update` and in a manifest: refused                                                                                                                                                                                     |
+| 52 to 54 | One rule for each place where the member can stand. An agent without a person beside a sound one with the same roles. The flag set wrong on purpose: nobody hears of a hidden record (RFC 68)                                                                                                                                                                                                                                                 |
 
 **Tried so far:** rules 10 to 15 with a small version of the functions and 15 cases, without a model. The conditions themselves were tried with RFC 21. **Not tried:** rules 27 to 36, and how fast a rule behind two relations is on many records.
 
@@ -346,23 +355,3 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - What counts when one plugin calls another. Decided so far: both have to be allowed. It comes with running actions.
 - What happens to a link when the person may not see the record behind it (S-025). It comes with finding and saving records.
 - Rules for drafts, languages, parts of a workspace and single records. A role that says nothing about drafts gives only what is public, also when a later release brings drafts.
-
-## Changes
-
-- 2026-12-23, by RFC 37: the right to the description, in rule 3.
-- 2026-12-23, rules 21 and 24: what `runsAs` of a plugin's action may name, and the warning also for a role that may not read the parent at all.
-- 2026-12-23, rules 1 and 19: a restriction that is made and not exported is a mistake, because what it protects would be open. A condition of a plugin that looks at records of others needs a yes for reading them.
-- 2026-12-23, rules 19, 24 and 28: the role of a plugin counts only for a system role. The warning leaves out relations to a member, because they would hide the ones that count.
-- 2026-12-23, by RFC 21 rules 32 to 38: rule 12 has amounts of money. One that names no currency gives `access.invalid_rule`.
-- 2026-12-23, rule 38: a warning for an action that no role may run. A newcomer waited for an answer that nobody could get.
-- 2026-12-23, rules 18, 19 and 24: a trial of a plugin with rights of its own. A yes for a right that does not exist went unnoticed, nobody could tell which yes is for what, a value that fits no record was taken, and the warning came at each start for plugins, where only a yes to more could silence it.
-- 2026-12-23, rule 14: no restriction with `isReadable()` turned around. With one, somebody could give a role that shows what they cannot see themselves (RFC 38 rule 15).
-- 2026-12-23, rules 2 and 3, `missingFor`: `owner`, and the rights for roles and tokens (RFC 38 and 39).
-- 2026-12-23: a role that says nothing about drafts gives none.
-- 2026-12-23, rules 8 and 11: a field that a plugin added is called `csat_skip` here too, as everywhere (RFC 49). With a dot, it could be taken for a field behind a relation.
-- 2026-12-24, rule 40: a warning for the field of a plugin that nobody can see (S-073.1).
-- 2026-12-24, by RFC 59, rule 1: every folder with code takes every kind. A plugin that makes a role, a restriction or an attribute stops the start, because only the app says who may do what.
-- 2026-12-26, rules 10 and 41 to 47: one grant for several rights, and what is given counts as it is at the call. The first example product had to write the same condition three times.
-- 2026-12-26, rule 38: transitions count too, which roles count, and that only actions of the app are named.
-- 2026-12-26, rules 24 and 47: no warning for a grant that names its fields and leaves the relation out, and all four functions copy what they are given.
-- 2026-12-26, by RFC 25 rule 48, rules 48 to 51: `history: true` in a grant or a restriction. A condition such as "only when published" would otherwise have given out the draft with the history.

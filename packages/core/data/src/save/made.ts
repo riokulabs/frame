@@ -19,14 +19,11 @@ export function contentHash(collection: Collection, id: string, given: RecordVal
   return hashOf(plainForm([`${collection.owner}.${collection.id}`, id, Object.fromEntries(values)]));
 }
 
-/** Whether any record of the workspace has this ID, or had it. */
+/** Whether any record or member of the workspace has this ID, or had it: each ID has one history. */
 export async function isUsed({ build, rows, workspaceId }: Session, id: string): Promise<boolean> {
-  const query = build
-    .selectFrom("sys_record")
-    .select("id")
-    .where("workspace_id", "=", workspaceId)
-    .where("id", "=", id);
-  return (await rows(query, { id: "id" })).length > 0;
+  const own = (table: string) =>
+    build.selectFrom(table).select("id").where("workspace_id", "=", workspaceId).where("id", "=", id);
+  return (await rows(own("sys_record").unionAll(own("sys_member")), { id: "id" })).length > 0;
 }
 
 /** Whether the same caller made it with the same content, in the last 30 days. */

@@ -14,6 +14,7 @@ import { accountsOf, triesOf } from "@unpublished/database";
 import type { ServerOptions } from "@unpublished/http";
 import { authProviderOf } from "@unpublished/kernel";
 import type { PreparedApp } from "../prepare/prepare.ts";
+import { togetherNow } from "./look.ts";
 import type { ServedDatabase } from "./open.ts";
 import { type Entrance, enterQueue, heardOfCaller } from "./queues.ts";
 import { reached } from "./reached.ts";
@@ -38,7 +39,11 @@ export function signingInOf(
   // `userOf` is for the operator alone (rule 41).
   const tries = triesOf(control);
   const role = app.core.get<string | undefined>("signUpRole");
-  const { userOf: _, ...accounts } = makeAccounts({
+  const {
+    userOf: _,
+    whoAskEach,
+    ...accounts
+  } = makeAccounts({
     ...{ tables: accountsOf(control), tries, keys, check, app: app.config.app },
     failuresPerNetwork: app.core.get<number>("failuresPerNetwork"),
     signUpsPerNetwork: app.core.get<number>("signUpsPerNetwork"),
@@ -46,7 +51,7 @@ export function signingInOf(
   });
   return {
     end: removeEndedTries(tries),
-    accounts: { ...accounts, ...sealed(accounts, open, entrance) },
+    accounts: { ...accounts, ...sealed({ ...accounts, whoAskEach }, open, entrance) },
     sendMail: async (mail) => tell(inWindow(app.config.app, mail)),
   };
 }
@@ -55,7 +60,7 @@ type Accounts = SigningIn["accounts"];
 
 /** The cookie has a seal on its secret. The tables and the provider know only the secret. */
 export function sealed(
-  { finish, signIn, signOut, whoAsks }: Accounts,
+  { finish, signIn, signOut, whoAsks, whoAskEach }: Accounts & Pick<ReturnType<typeof makeAccounts>, "whoAskEach">,
   { tokenKeys: keys }: Pick<ServedDatabase, "tokenKeys">,
   entrance: Entrance,
 ): Pick<Accounts, "finish" | "signIn" | "signOut" | "whoAsks"> {
@@ -83,7 +88,8 @@ export function sealed(
         throw new WorkspaceError(undefined);
       }
       try {
-        const found = await reached(whoAsks(secret, names));
+        const together = togetherNow();
+        const found = await reached(together ? together.ask("sign-in", secret, whoAskEach) : whoAsks(secret, names));
         if (found === undefined) {
           heardOfCaller("ended");
         }

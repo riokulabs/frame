@@ -1,6 +1,7 @@
 // Which of several records are there for those who want to read them (RFC 23 rule 12, RFC 24 rules 4 and 53).
+import { withoutMember } from "@unpublished/access";
 import type { Session } from "@unpublished/database";
-import { readableBy, readRows } from "../find/find.ts";
+import { noted, readableBy, readRows } from "../find/find.ts";
 import type { Place } from "./lock.ts";
 import { isId, readableIn, tableIn } from "./places.ts";
 import type { NamedRecord } from "./save.ts";
@@ -37,37 +38,71 @@ async function versionsOf(
   return there;
 }
 
-/** The versions of the others, by their places. At least one statement for each collection and list of readers. */
+/**
+ * The versions of the others, by their places. At least one statement for each collection and list of readers. Readers with
+ * the same roles share one, unless a rule in it names the member.
+ */
 export async function inReach(
   session: Session,
-  { model, tables, access }: Where,
+  place: Where,
   named: readonly NamedRecord[],
 ): Promise<ReadonlyMap<number, number>> {
   const records = named.map(({ collection, id, readers }, index) => ({
-    ...{ index, id, readers, collection: readableIn(model, collection) },
+    ...{ index, id, readers, collection: readableIn(place.model, collection) },
   }));
   const versions = new Map<number, number>();
-  const groups = Map.groupBy(records, ({ collection, readers }) => JSON.stringify([collection.name, readers]));
-  for (const group of groups.values()) {
-    const [first] = group;
-    const rule = first && access.ruleOf(first.readers, `${first.collection.name}.read`);
-    // PostgreSQL refuses a text that is no ID. Nobody has it.
-    const ids = [...new Set(group.map(({ id }) => id))].filter(isId);
-    if (first !== undefined && rule !== undefined && !rule.never && ids.length > 0) {
-      const { collection } = first;
-      const listed = {
-        ...{ model, collection, tables, table: tableIn(tables, collection), rule, select: [], sort: [] },
-        offset: 0,
-        readable: readableBy({ model, access }, first.readers),
-      };
-      const there = await versionsOf(session, listed, ids);
-      for (const { index, id } of group) {
-        const version = there.get(id);
-        if (version !== undefined) {
-          versions.set(index, version);
-        }
+  const groupsBy = (some: readonly Named[], who: (one: Named) => unknown) =>
+    Map.groupBy(some, (one) => JSON.stringify([one.collection.name, who(one)])).values();
+  const add = (some: readonly Named[], there: ReadonlyMap<unknown, number>) => {
+    for (const { index, id } of some) {
+      const version = there.get(id);
+      if (version !== undefined) {
+        versions.set(index, version);
       }
+    }
+  };
+  for (const alike of groupsBy(records, ({ readers }) => withoutMember(readers))) {
+    const each = [...groupsBy(alike, ({ readers }) => readers)];
+    const rules = noted(place.access);
+    const shared =
+      each.length > 1
+        ? await thereFor(session, { ...place, access: rules.access }, alike, withoutMember(alike[0]?.readers ?? []))
+        : undefined;
+    if (shared !== undefined && !rules.namesMember()) {
+      add(alike, shared);
+      continue;
+    }
+    for (const group of each) {
+      add(group, await thereFor(session, place, group, group[0]?.readers ?? []));
     }
   }
   return versions;
+}
+
+interface Named extends Pick<NamedRecord, "id" | "readers"> {
+  readonly index: number;
+  readonly collection: ReturnType<typeof readableIn>;
+}
+
+/** All of them are of one collection. */
+async function thereFor(
+  session: Session,
+  { model, tables, access }: Where,
+  group: readonly Named[],
+  readers: NamedRecord["readers"],
+): Promise<ReadonlyMap<unknown, number>> {
+  const [first] = group;
+  const rule = first && access.ruleOf(readers, `${first.collection.name}.read`);
+  // PostgreSQL refuses a text that is no ID. Nobody has it.
+  const ids = [...new Set(group.map(({ id }) => id))].filter(isId);
+  if (first === undefined || rule === undefined || rule.never || ids.length === 0) {
+    return new Map();
+  }
+  const { collection } = first;
+  const listed = {
+    ...{ model, collection, tables, table: tableIn(tables, collection), rule, select: [], sort: [] },
+    offset: 0,
+    readable: readableBy({ model, access }, readers),
+  };
+  return versionsOf(session, listed, ids);
 }

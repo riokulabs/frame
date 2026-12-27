@@ -279,4 +279,37 @@ for (const engine of engines) {
     }
     assert.equal((await tables()).length, 2);
   });
+
+  withRuns(
+    "(S) a run whose connection the server calls by another number stops before its next change",
+    async ({ run, tables, lease }) => {
+      let added = 0;
+      const shared = (pool: Pool): Pool => ({
+        ...pool,
+        use: (work) =>
+          pool.use((connection) =>
+            work({
+              ...connection,
+              async query(text, values) {
+                const answer = await connection.query(text, values);
+                const rows = answer.rows.map((row) =>
+                  row["number"] === undefined ? row : { ...row, number: Number(row["number"]) + added },
+                );
+                return { ...answer, rows };
+              },
+            }),
+          ),
+      });
+      const one = await run(undefined, shared);
+      const work = one.hold(async (query) => {
+        await query("CREATE TABLE step_1 (a int)", []);
+        added = 1;
+        await query("CREATE TABLE step_2 (a int)", []);
+      });
+      await assert.rejects(work, stoppedBy({ ...isLost, problem: { code: "migration.shared_connection" } }));
+      assert.deepEqual(await tables(), ["step_1"]);
+      await one.giveBack();
+      assert.ok((await lease()).left <= 0, "the next run can begin at once");
+    },
+  );
 }

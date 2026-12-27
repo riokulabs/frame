@@ -11,7 +11,7 @@ import {
   safeValue,
 } from "@unpublished/contracts";
 import { actionOf } from "./action-of.ts";
-import { readRouteAddress, requestShapeOf } from "./address.ts";
+import { type RouteAddress, readRouteAddress, requestShapeOf } from "./address.ts";
 import {
   type ChangedApp,
   changedAddresses,
@@ -28,6 +28,8 @@ import { secretKey, settingNamedBy } from "./signed/signed.ts";
 /** What is known of the app when its routes are checked. */
 export interface RoutedApp extends ChangedApp {
   readonly model: RoutedModel;
+  /** Those of the app and of its plugins, for what depends on them. */
+  readonly routes: readonly RegistryEntry<RouteDefinition>[];
   /** Every role that a member can have. */
   readonly roles: readonly string[];
   /** `not known` for an app that is only checked: nobody knows where it will run, so its routes answer nothing. */
@@ -107,6 +109,19 @@ export const routeKind = defineKind<RouteDefinition, Router, RoutedApp>({
 
 function refuseToAnswer(): never {
   throw new TypeError("This app was only checked, without the mode in which it runs. Its routes cannot answer.");
+}
+
+/** Of every route that there is once the app has changed some. Nothing if one of them has a mistake: that is said first. */
+export function routeAddresses(app: RoutedApp): readonly RouteAddress[] | undefined {
+  const { routes, problems } = readAll(app.routes, app);
+  const { left, closed } = settled(routes, app);
+  const replaced = app.changes
+    .filter(({ definition }) => definition.kind === "replace")
+    .flatMap(({ name }) => {
+      const result = readRouteAddress(name, true);
+      return "address" in result ? [result.address] : [];
+    });
+  return problems.length > 0 ? undefined : [...[...left, ...closed].map(({ address }) => address), ...replaced];
 }
 
 function readAll(entries: Entries, { model }: RoutedApp) {
