@@ -16,18 +16,22 @@ interface Contracts {
 /** The default export is not what it has to be. */
 class WrongExport extends Error {}
 
+const refuse = (name: string) => () => {
+  throw new TypeError(`${name} is not there in the code of a migration.`);
+};
+function refuseIn(holder: object, ...all: readonly string[]): void {
+  for (const name of all) {
+    Object.defineProperty(holder, name, { value: refuse(name), configurable: false, writable: false });
+  }
+}
+
+/** The permissions of Node.js do not cover signals. This comes before anybody imports "node:process", which copies the names. */
+const closeSignals = () => refuseIn(process, "kill", "_kill", "_debugProcess");
+
 /** Two runs of the same migration would give two results. */
 function closeClocks(): void {
-  const refuse = (name: string) => () => {
-    throw new TypeError(`${name} is not there in the code of a migration.`);
-  };
   const { Date: RealDate, performance, Math: math, crypto, Intl: intl } = globalThis;
   const { Now: time } = Reflect.get(globalThis, "Temporal") as { readonly Now: object };
-  const refuseIn = (holder: object, ...all: readonly string[]) => {
-    for (const name of all) {
-      Object.defineProperty(holder, name, { value: refuse(name), configurable: false, writable: false });
-    }
-  };
   refuseIn(RealDate, "now");
   globalThis.Date = new Proxy(RealDate, {
     apply: refuse("Date()"),
@@ -152,6 +156,7 @@ function refusalOf(error: unknown): ChildAnswer {
 
 process.env["TZ"] = "UTC";
 const contracts = (await import(contractsUrl)) as Contracts;
+closeSignals();
 closeClocks();
 for await (const line of createInterface({ input: process.stdin })) {
   const asked = JSON.parse(line) as ChildQuestion;

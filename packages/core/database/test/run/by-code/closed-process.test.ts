@@ -56,12 +56,15 @@ test("(S) the code reaches no file, network, program or password, also not by a 
   await new Promise((listening) => server.once("listening", listening));
   const { port } = server.address() as { port: number };
   const before = `
+import { kill } from "node:process";
 const builtin = (name: string): any => (process as any).getBuiltinModule(name);
 const tries: Record<string, () => unknown> = {
   file: () => builtin("fs").readFileSync(${JSON.stringify(secret)}, "utf8"),
   link: () => builtin("fs").readFileSync(${JSON.stringify(link)}, "utf8"),
   write: () => builtin("fs").writeFileSync(${JSON.stringify(join(folder, "new"))}, "a"),
   program: () => { const { error } = builtin("child_process").spawnSync("ls"); throw error; },
+  signal: () => kill(process.pid, 0),
+  debug: () => (process as any)._debugProcess(process.pid),
   worker: () => new (builtin("worker_threads").Worker)("1", { eval: true }),
   connect: () => { throw connected; },
 };
@@ -73,14 +76,14 @@ const connected = await new Promise((told) => {
   }
 });
 const heard = Object.entries(tries).map(([name, work]) => {
-  try { return name + ": " + String(work()); } catch (error: any) { return name + ": " + error.code; }
+  try { return name + ": " + String(work()); } catch (error: any) { return name + ": " + (error.code ?? error.name); }
 });
 console.log("the-password", process.env.CLOSED_TEST_PASSWORD);
 `;
   const change = `change({ first }: any) { console.error(first); return { fullName: heard.join(", ") + Object.keys(process.env) }; }`;
   const { results, hasPrinted } = await workedOut(withChange(change, before));
   const no = "ERR_ACCESS_DENIED";
-  const told = `file: ${no}, link: ${no}, write: ${no}, program: ${no}, worker: ${no}, connect: ${no}TZ`;
+  const told = `file: ${no}, link: ${no}, write: ${no}, program: ${no}, signal: TypeError, debug: TypeError, worker: ${no}, connect: ${no}TZ`;
   assert.deepEqual([results, hasPrinted], [records.map(() => ({ values: { fullName: told } })), true]);
 });
 
