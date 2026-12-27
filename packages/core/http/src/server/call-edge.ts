@@ -166,10 +166,14 @@ function contextFor(given: GivenContext, { state, running, failed, linkTo }: Own
     use: (name) => given.use(name),
     async run(action, input, key) {
       refuseLate(state, running);
+      if (running.asked?.kind !== "action" && given.actions.catalog.some(({ name }) => name === action)) {
+        running.asked = { kind: "action", name: action };
+      }
       return running.run(action, key !== undefined, () => given.run(action, input, key));
     },
     async find(question) {
       refuseLate(state, running);
+      noteRead(given, running, question);
       return given.find(question);
     },
     async history(collection, id, options) {
@@ -180,6 +184,19 @@ function contextFor(given: GivenContext, { state, running, failed, linkTo }: Own
     failureOf: (error) => failureIn(given, error),
     failed,
   });
+}
+
+/** Only the name of a collection that there is: a plugin hands on what somebody typed. */
+function noteRead({ described }: GivenContext, running: RunningRequest, question: unknown): void {
+  const { from, where } = (question ?? {}) as {
+    readonly from?: unknown;
+    readonly where?: { readonly field?: unknown; readonly op?: unknown };
+  };
+  const name = described.collections.find((collection) => collection.name === from)?.name;
+  if (name !== undefined) {
+    const isOne = where?.field === "id" && where.op === "eq";
+    running.asked ??= { kind: isOne ? "record" : "list", name };
+  }
 }
 
 function refuseLate({ isOver }: Own["state"], { isBrokenOff }: RunningRequest): void {

@@ -7,6 +7,7 @@ export { proxiesOf, senderOf } from "./request/request.ts";
 export type { AddToAnswer, Answered, Edge, EdgeFault, ExtendedRequest, GivenContext } from "./server/server.ts";
 export {
   type AppListener,
+  type EndedRequest,
   type HttpReport,
   type HttpServer,
   type ListenProblem,

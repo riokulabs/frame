@@ -31,6 +31,18 @@ import { beginInLine, beginStream, closeWith, type RunsOn, refusedPlace } from "
 import { findRouteIn, type RouteFailure, refusalIn } from "./routes.ts";
 import { type JobReporter, jobRunnerOf, workerOf } from "./run-job.ts";
 
+/** The kind and the ID, as the log has them. `user` is somebody who is signed in, and in no workspace of the request. */
+function callerOf(asker: Asker | undefined, user: string | undefined): string {
+  if (asker === undefined) {
+    return user === undefined ? "nobody" : `user:${user}`;
+  }
+  return asker.kind === "member"
+    ? `member:${asker.member}`
+    : asker.kind === "token"
+      ? `token:${asker.token}`
+      : asker.kind;
+}
+
 type RequestOfServer = Parameters<NonNullable<ServerOptions<Asker>["around"]>>[0];
 export type WhoAsks = ServerOptions<Asker>["whoAsks"];
 /** Of everybody without the cookie of a sign-in: whoever comes with a token (RFC 39 rule 6). */
@@ -112,6 +124,7 @@ export interface AppServer {
 /** What a server says while it answers. */
 export type ServerReporter = Pick<
   Reporter,
+  | "endedRequest"
   | "failure"
   | "refused"
   | "lookFailed"
@@ -178,6 +191,18 @@ export function serve(
       reporter.refused(code, { ...names, request: number });
     }
   };
+  const tellEnd = async (of: RequestOfServer) => {
+    const began = performance.now();
+    await of.closed;
+    const ended = of.ended();
+    if (ended !== undefined) {
+      const { user, asker, ...rest } = ended;
+      const { failure: code } = of;
+      const milliseconds = Math.round(performance.now() - began);
+      const caller = callerOf(asker as Asker | undefined, user);
+      reporter.endedRequest({ ...rest, ...(code !== undefined && { code }), request: of.number, caller, milliseconds });
+    }
+  };
   const failed = (singleton: string, error: ShownError) => failure({ singleton }, error);
   const services = given ?? servicesOf(prepared, { outsideRequests, failed });
   const { ways, runner, reading } = edgesOf(
@@ -240,6 +265,9 @@ export function serve(
       inRequest(request, notAwaited, () => {
         closeWith(request.closed);
         void request.closed.then(() => tellRefused(request));
+        if (inDevelopment) {
+          void tellEnd(request);
+        }
         const ready = open?.clock.ready();
         // Without an answer, `mayBegin` refuses it.
         return ready === undefined ? asStranger(run) : ready.catch(() => {}).then(() => asStranger(run));

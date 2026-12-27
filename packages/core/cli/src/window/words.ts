@@ -19,11 +19,43 @@ const endsOfJob: Readonly<Record<string, string>> = {
 };
 
 type Say = (values: Values, app: string, event: WindowEvent) => string;
+
+/** What was asked for. The name of a route begins with its method, which stands before this already. */
+function askedInWords({ kind, name }: Values): string {
+  switch (kind) {
+    case "route":
+      return textOf(name).replace(/^[A-Z]+ (?=\/)/u, "");
+    case "record":
+      return `${textOf(name)} (one)`;
+    case "list":
+      return `${textOf(name)} (list)`;
+    case "plugin":
+      return `plugin ${textOf(name)}`;
+    case "no_address":
+      return "no such address";
+    default:
+      return textOf(name);
+  }
+}
+
+/** One line, in the time of this computer. Its last part is the number that stands in the answer of a failed request. */
+const requestInWords: Say = (values, _, { time, caller, request }) => {
+  const { method = "unknown method", status = "no answer", code, milliseconds, stranger } = values;
+  const parts = [
+    new Date(time).toLocaleTimeString("en-GB"),
+    ...[textOf(method), askedInWords(values), textOf(caller)],
+    code === undefined ? textOf(status) : `${textOf(status)} ${textOf(code)}`,
+    ...[`${textOf(milliseconds)} ms`, textOf(request)],
+    ...(stranger === true ? ["without the link, so it heard only whether the app is ready"] : []),
+  ];
+  return `${parts.join("  ")}\n`;
+};
 const words: Readonly<Record<string, Say>> = {
   "app.running": ({ address, milliseconds }, app) =>
     runningInWords(app, { address: String(address), milliseconds: Number(milliseconds) }),
   "window.link": ({ link }) =>
     `This app runs in development. It answers only this computer, and only through this link:\n  ${textOf(link)}\n`,
+  "request.ended": requestInWords,
   "job.ended": ({ result, milliseconds }, _, { job, request }) =>
     `The job ${textOf(job)} ${endsOfJob[String(result)] ?? textOf(result)}. It ran for ${textOf(milliseconds)} ms, for the request ${textOf(request)}.\n`,
   "log.missing": ({ dropped, seconds }) =>

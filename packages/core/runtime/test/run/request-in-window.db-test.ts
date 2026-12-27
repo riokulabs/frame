@@ -1,0 +1,69 @@
+// What the window of a developer hears of each request.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ana, joined, known, started, stranger } from "../support/app-with-rest.ts";
+import { get } from "../support/started-app.ts";
+
+/** In place of the pipe to the window, each event is a line of the output. */
+const writing = known.replace(
+  "await runFor(",
+  `const events = { writableLength: 0, on() {}, write(line, done) {
+    console.log("told " + line.trim());
+    if (line.includes('"app.running"')) console.log("helpdesk is running");
+    done();
+  } };
+  await runFor(`,
+);
+assert.ok(writing.includes(`code: "auth.required" });`));
+const withWindow = writing.replace(`code: "auth.required" });`, `code: "auth.required" }, { events });`);
+
+const toldIn = (output: string) => [...output.matchAll(/^told (.*)$/gmu)].map(([, line = ""]) => JSON.parse(line));
+
+const typed = "zebrafish-7";
+const files = {
+  "routes/all.ts": `import { route } from "@unpublished/sdk";
+    export const hello = route("GET /hello/:name", { from: "anyone", handle: () => ["hi"] });`,
+};
+
+test("(S) S-103.2: each request is one line with what was asked, by whom and how it went, and no word that was typed", async (t) => {
+  const { port, output, tell, ended, database, workspace } = await started(t, withWindow, {}, files);
+  const member = `member:${await joined(database, workspace, ana, "agent")}`;
+  const asks = async (line: string, as?: string, given?: object) => {
+    const [method = "", path = ""] = line.split(" ");
+    const headers = {
+      "X-Typed": typed,
+      ...(as && { Authorization: `Bearer ${as}` }),
+      ...(given && { "Content-Type": "application/json" }),
+    };
+    const { body } = await get(port, path, headers, method, given && JSON.stringify(given));
+    return body.startsWith("{") ? JSON.parse(body) : {};
+  };
+  const { id } = await asks("POST /api/v1/tickets", ana, { name: typed });
+  await asks(`GET /api/v1/tickets/${id}`, ana);
+  await asks(`GET /api/v1/tickets?name=${typed}`, ana);
+  await asks(`GET /hello/${typed}`, ana);
+  await asks("GET /.ready");
+  const { request } = await asks(`GET /${typed}`, ana);
+  await asks("GET /api/v1/tickets", stranger);
+  await asks("GET /api/v1/tickets");
+  tell("SIGTERM");
+  await ended;
+
+  const told = toldIn(output.stdout).filter(({ event }) => event === "request.ended");
+  assert.deepEqual(
+    told.map(({ caller, values: { kind, name, method, status, code, stranger: isStranger } }) => [
+      ...[kind, name, method, status, code, isStranger, caller],
+    ]),
+    [
+      ["action", "ticket.create", "POST", 201, undefined, undefined, member],
+      ["record", "ticket", "GET", 200, undefined, undefined, member],
+      ["list", "ticket", "GET", 400, "request.invalid", undefined, member],
+      ["route", "GET /hello/:name", "GET", 200, undefined, undefined, `user:${ana}`],
+      ["no_address", undefined, "GET", 404, "request.unknown_address", undefined, `user:${ana}`],
+      ["plugin", "rest", "GET", 404, "workspace.not_found", undefined, `user:${stranger}`],
+      ["plugin", "rest", "GET", 200, undefined, true, "nobody"],
+    ],
+  );
+  assert.equal(told[4].request, request);
+  assert.doesNotMatch(told.map((one) => JSON.stringify(one)).join(), new RegExp(typed, "u"));
+});

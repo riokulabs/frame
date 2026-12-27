@@ -31,6 +31,11 @@ export class RunningRequest {
   everyActionHadKey = true;
   /** The code of the failure that it was answered with. A caller may have got another one that says less. */
   failure: string | undefined;
+  /** The rest is for the line that a developer sees. This is what the code of a plugin asked for, the first action before all else. */
+  asked: { readonly kind: "action" | "record" | "list"; readonly name: string } | undefined;
+  isStranger = false;
+  user: string | undefined;
+  asker: unknown;
   /** From then on, nothing more is sent or begun for it. */
   isBrokenOff = false;
   /** Those that succeeded, or have not ended. */
