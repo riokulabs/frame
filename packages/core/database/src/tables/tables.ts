@@ -32,6 +32,7 @@ export { type Key, keyOf, systemNames, type Table } from "./keys.ts";
 export { keyName } from "./names.ts";
 export { isLinkTableName, isSeveralLinks } from "./several-links.ts";
 export {
+  accessForm,
   accountTables,
   changesByCommit,
   directoryTables,

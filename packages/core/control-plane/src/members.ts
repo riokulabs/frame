@@ -1,12 +1,13 @@
 // Adds a member to a workspace (RFC 35 rules 32 and 33, RFC 50 rule 5). Only the operator's own code and the kit for
 // tests call it.
+import { ownerRole } from "@unpublished/contracts";
 import { type GivenRoles, giveMissingRoles, writeAddedMember } from "@unpublished/data";
 import { type Database, newIdAt, writeMember } from "@unpublished/database";
 import { checkValue, coreMember } from "@unpublished/schema";
 
 export interface AddMember {
   readonly roles: readonly string[];
-  /** The names of the roles that the app has. `owner` is always one of them. */
+  /** The names of the roles that the app has. `core.owner` is always one of them. */
   readonly known: readonly string[];
   /** The ID of a user. Absent: a member with whom nobody signs in. */
   readonly user?: string;
@@ -112,4 +113,4 @@ async function written(
 
 /** `public` is for those who are not signed in (RFC 38 rule 2). */
 const isRole = (role: string, known: readonly string[]) =>
-  role === "owner" || (role !== "public" && known.includes(role));
+  role === ownerRole || (role !== "public" && known.includes(role));

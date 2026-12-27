@@ -44,7 +44,7 @@ export const readableIn = (rules: Rules, readers: readonly Principal[], record: 
 export function changed(rules: Rules, bearers: readonly Principal[], versions: readonly Kept[], wanted: Wanted): Kept {
   const now = versions.at(-1);
   if (now === undefined || !mayRead(rules, bearers, now)) {
-    throw new RaisedDataError("data.not_found", "There is no such record.");
+    throw new RaisedDataError("data.not_found", "There is no such record, or you may not see it.");
   }
   const { transition, values, seen } = wanted;
   const collection = collectionIn(rules.model, now.collection);

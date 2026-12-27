@@ -1,4 +1,4 @@
-// The role `owner`, which every app has: it hands out access and opens nothing (RFC 38 rules 9 to 11, RFC 39 rule 30).
+// The role `core.owner`, which every app has: it hands out access and opens nothing (RFC 38 rules 9 to 11, RFC 39 rule 30).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decide } from "@unpublished/access";
@@ -36,9 +36,9 @@ const all = ({ record }: { record: { id: { isSet(): never } } }) => record.id.is
 test("(S) RFC 38 rule 9: an owner has seven rights, and none to a record or an action of the app", () => {
   const { ruleOf } = accessWith({ "a.ts agent": defineRole("agent", { grants: [allow("ticket.read")] }) });
   const allowed = (...roles: string[]) => everyRight.filter((right) => !ruleOf([ana(...roles)], right).never);
-  assert.deepEqual(allowed("owner").sort(), [...ofOwner].sort());
+  assert.deepEqual(allowed("core.owner").sort(), [...ofOwner].sort());
   // With another role they have both, and not more.
-  assert.deepEqual(allowed("owner", "agent").sort(), [...ofOwner, "ticket.read"].sort());
+  assert.deepEqual(allowed("core.owner", "agent").sort(), [...ofOwner, "ticket.read"].sort());
   assert.deepEqual(allowed("agent"), ["ticket.read"]);
 });
 
@@ -62,7 +62,18 @@ test("(S) RFC 39 rule 29: there is no right to replace a token, so nobody can be
   const plugin = { key: "csat", package: "@kite/csat", runsAs: { role: "csat.system", grants: [right] } };
   const problems = problemsOf(check({}, { ...more, plugins: [{ ...plugin, mayUse: [right] }] }));
   assert.ok(problems.length > 0 && problems.every(({ code }) => code === "access.invalid_rule"));
-  assert.equal(accessWith({}).ruleOf([ana("owner")], right).never, true);
+  assert.equal(accessWith({}).ruleOf([ana("core.owner")], right).never, true);
+});
+
+test("(S) a role of the app that is called owner has what the app gives it, and none of the rights of the built-in one", () => {
+  const { ruleOf, missingFor } = accessWith({ "a.ts owner": defineRole("owner", { grants: [allow("ticket.read")] }) });
+  const allowed = everyRight.filter((right) => !ruleOf([ana("owner")], right).never);
+  assert.deepEqual(allowed, ["ticket.read"]);
+  const missing = missingFor(["owner"], "core.owner")?.map(({ right }) => right) ?? [];
+  assert.deepEqual(
+    ofOwner.filter((right) => !missing.includes(right)),
+    [],
+  );
 });
 
 test("(S) RFC 38 rule 9: a restriction of the app counts for an owner too", () => {
@@ -70,7 +81,7 @@ test("(S) RFC 38 rule 9: a restriction of the app counts for an owner too", () =
     must: ({ record }) => (record as never as { name: { isSet(): never } }).name.isSet(),
     message: "Has no name",
   });
-  const rule = accessWith({ "a.ts named": named }).ruleOf([ana("owner")], "core.member.read");
+  const rule = accessWith({ "a.ts named": named }).ruleOf([ana("core.owner")], "core.member.read");
   const reads = (values: Parameters<typeof ticket>[0]) =>
     decide({ rule, reading: "new record", record: ticket(values), after: "no change", fields: [] }).ok;
   assert.deepEqual([reads({ name: "Tom" }), reads({})], [true, false]);
@@ -96,19 +107,19 @@ test("(S) RFC 38 rules 11 and 24: a grant for one of these rights has no conditi
 });
 
 test("(S) RFC 22 rules 2 and 21: no file makes a role owner, and no action runs as one", () => {
-  const owner = defineRole("owner", { grants: [] });
+  const owner = defineRole("core.owner", { grants: [] });
   assert.deepEqual(
     problemsOf(check({ "a.ts owner": owner }, more)).map(({ code, where }) => [code, ...where]),
     [["access.invalid_rule", "access/a.ts: owner: name"]],
   );
   for (const by of ["app", "csat"]) {
-    const asOwner = { ...action("report.all", "code"), owner: by, runsAs: "owner" };
+    const asOwner = { ...action("report.all", "code"), owner: by, runsAs: "core.owner" };
     const plugins = [{ key: "csat", package: "@kite/csat", mayUse: [] }];
     const [problem, ...others] = problemsOf(check({}, { catalog: [...catalog, asOwner], plugins }));
     assert.deepEqual([problem?.code, others], ["access.invalid_rule", []]);
-    assert.match(problem?.message ?? "", /There is no role "owner" for this action/);
+    assert.match(problem?.message ?? "", /There is no role "core.owner" for this action/);
   }
-  const plugin = { key: "csat", package: "@kite/csat", runsAs: { role: "owner", grants: [] }, mayUse: [] };
+  const plugin = { key: "csat", package: "@kite/csat", runsAs: { role: "core.owner", grants: [] }, mayUse: [] };
   assert.deepEqual(
     problemsOf(check({}, { plugins: [plugin] })).map(({ code }) => code),
     ["access.invalid_rule"],

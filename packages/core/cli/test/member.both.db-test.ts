@@ -75,13 +75,13 @@ function idIn({ status, stdout, stderr }: Awaited<ReturnType<typeof add>>): stri
 
 test("RFC 38 rule 25: it makes a member with the roles, and prints the ID alone; a second time it makes another", async (t) => {
   const { app, variables, workspace, saved } = await open(t);
-  const first = idIn(await add(app, variables, "--roles", "owner,agent"));
+  const first = idIn(await add(app, variables, "--roles", "core.owner,agent"));
   const one = { id: first, name: null, user_id: null };
   assert.deepEqual(await saved(), {
     ...{ members: [one], access: [1] },
     roles: [
       [first, "agent"],
-      [first, "owner"],
+      [first, "core.owner"],
     ],
   });
   const second = idIn(await add(app, variables, "--roles=lead", "--name=Zoë", "--workspace=default"));
@@ -111,8 +111,12 @@ const signIn = (setting: string) =>
 test("(S) RFC 38 rule 27: in production it is refused without an address, whatever the workspace and the role are, and nothing is written", async (t) => {
   const { app, name, saved } = await open(t);
   const { APP__CORE__DATABASE_HOST: host = "", ...others } = addressOf(name);
-  const calls = [["--roles=owner"], ["--roles=boss"], ["--roles=owner", "--workspace=default"]];
-  calls.push(["--roles=owner", "--workspace=acme"], ["--roles=,"], ["--roles=owner", `--name=${"a".repeat(513)}`]);
+  const calls = [["--roles=core.owner"], ["--roles=boss"], ["--roles=core.owner", "--workspace=default"]];
+  calls.push(
+    ["--roles=core.owner", "--workspace=acme"],
+    ["--roles=,"],
+    ["--roles=core.owner", `--name=${"a".repeat(513)}`],
+  );
   for (const options of calls) {
     assert.deepEqual(await add(app, addressOf(name), ...options), signIn("environment"));
   }

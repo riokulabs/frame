@@ -32,7 +32,7 @@ export const rolesIn = (own: OwnCode["entries"]): readonly string[] =>
 
 /**
  * Whoever signs up gets this role, and nobody looks at them before. So it is one of the app itself, and none of those can
- * be called `owner`. With many companies there is none at all: nobody could say into which one a stranger belongs.
+ * be called `core.owner`. With many companies there is none at all: nobody could say into which one a stranger belongs.
  */
 export function wrongSignUpRole(core: LoadedApp["core"], roles: readonly string[]): readonly LoadProblem[] {
   const role = core.get<string | undefined>("signUpRole");

@@ -69,7 +69,14 @@ async function runAction(
   }
   const { input, key } = asked.value;
   const outcome = await ctx.run(action.name, input, key);
-  return outcome.ok ? succeeded(ctx, action, outcome) : ctx.failed(outcome);
+  if (outcome.ok) {
+    return succeeded(ctx, action, outcome);
+  }
+  // Only for an action of the model. Where code forgot the version, whoever sent the request can do nothing about it.
+  const isMissing = outcome.code === "data.version_required" && action.source !== "code" && action.takesVersion;
+  return ctx.failed(
+    isMissing ? { ...outcome, message: `${outcome.message} Send it in the header If-Match, such as "7".` } : outcome,
+  );
 }
 
 /** Everything that the edge refuses by itself. It is the same for everybody, and comes before the right to the action. */

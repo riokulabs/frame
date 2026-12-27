@@ -5,13 +5,40 @@ import { nightReasons } from "@unpublished/database";
 
 /** There is none for text, because a text can hold what a customer typed. A list has the words that are allowed. */
 export type ValueType = "integer" | "number" | "boolean" | "id" | readonly string[];
+/**
+ * Only the framework has these. `version` and `server_code` have a form that leaves no room for a sentence, and a `name` is
+ * one that was fixed when the app started.
+ */
+type OwnType = ValueType | "version" | "server_code" | "name";
 
 export interface LogEvent {
   readonly level: "error" | "warn" | "info";
-  readonly values?: Readonly<Record<string, ValueType>>;
+  readonly values?: Readonly<Record<string, OwnType>>;
 }
 
 export const events = {
+  /** What has started, once the app is running. Each once, in this order. A version that is missing or odd is `none`. */
+  "start.app": {
+    level: "info",
+    values: { app: "name", version: "version", framework: "version", mode: ["development", "production"] },
+  },
+  /** `targetLeftOut` is there in development, and always true: whose database it is stands in no event. */
+  "start.database": {
+    level: "info",
+    values: { engine: ["postgres", "mariadb"], version: "version", targetLeftOut: "boolean" },
+  },
+  "start.plugin": { level: "info", values: { version: "version" } },
+  "start.sign_up_off": { level: "info", values: { setting: ["core.signUp"] } },
+  /** `on` is the action that no plugin brings. Absent if the whole plugin of the hook is missing. */
+  "start.hook_rests": { level: "info", values: { hook: "name", on: "name" } },
+  /** The app answers requests, so long after its process began. */
+  "app.running": { level: "info", values: { milliseconds: "integer" } },
+  /** Somebody asked the running app to stop, while so many requests still ran. */
+  "stop.begun": { level: "info", values: { requests: "integer" } },
+  /** The last entry of an app that was running or waiting. */
+  "stop.done": { level: "info" },
+  /** Why the app does not start, or what it left undone at its end. The code is in `error`, and the text on standard error. */
+  "run.problem": { level: "error" },
   /** An optional before hook failed and was passed over. */
   "action.hook_skipped": { level: "warn" },
   /** The output had a field that is not stated. */
@@ -63,8 +90,11 @@ export const events = {
    * the requests in progress any more, so the app takes more than `core.requestsAtOnce` says.
    */
   "request.runs_on": { level: "warn" },
-  /** The app cannot use its database yet, and tries again. The code is in `error`. */
-  "database.waiting": { level: "warn" },
+  /**
+   * The app cannot use its database yet, and tries again. `seconds` counts from the first try, and `serverCode` is that of the
+   * server, such as `28P01` for a wrong password. The code is in `error`.
+   */
+  "database.waiting": { level: "warn", values: { serverCode: "server_code", seconds: "integer" } },
   /** The app could not write that it is still running, and tries again. Once for each outage. The code is in `error`. */
   "database.sign_failed": { level: "warn" },
   /**
@@ -115,24 +145,10 @@ export type EventName = keyof typeof events;
 /** In development alone. A text can hold what somebody typed or let somebody in, so no log takes one. */
 export interface ToldEvent {
   readonly level: LogEvent["level"];
-  readonly values?: Readonly<Record<string, ValueType | "text" | "texts">>;
+  readonly values?: Readonly<Record<string, OwnType | "text" | "texts">>;
 }
 
 export const windowEvents = {
-  /** What has started, once the app is running. Each once, in this order. A version that is missing or odd is `none`. */
-  "start.app": {
-    level: "info",
-    values: { app: "text", version: "text", framework: "text", mode: ["development", "production"] },
-  },
-  /** `targetLeftOut` is always true: whose database it is stands in no event. */
-  "start.database": {
-    level: "info",
-    values: { engine: ["postgres", "mariadb"], version: "text", targetLeftOut: "boolean" },
-  },
-  "start.plugin": { level: "info", values: { version: "text" } },
-  "start.sign_up_off": { level: "info", values: { setting: ["core.signUp"] } },
-  /** `on` is the action that no plugin brings. Absent if the whole plugin of the hook is missing. */
-  "start.hook_rests": { level: "info", values: { hook: "text", on: "text" } },
   /** Something that is off unless the app allows it. */
   "security.allowed": { level: "info", values: { setting: ["core.signUp"] } },
   /** Whoever has `link` gets in. */
@@ -166,10 +182,6 @@ export const windowEvents = {
   },
   /** A mail that is not sent in development. Whoever has its text gets in. */
   "window.mail": { level: "info", values: { to: "text", subject: "text", text: "text" } },
-  /** Somebody asked the running app to stop, while so many requests still ran. */
-  "stop.begun": { level: "info", values: { requests: "integer" } },
-  /** The last event of an app. */
-  "stop.done": { level: "info", values: {} },
   /** One try of a job. `request` is the number of the request that promised it, and `run` that of this try. */
   "job.ended": { level: "info", values: { result: ["done", "again", "failed"], milliseconds: "integer" } },
 } as const satisfies Readonly<Record<string, ToldEvent>>;
