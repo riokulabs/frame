@@ -181,6 +181,7 @@ CREATE TABLE "sys_record" (
   PRIMARY KEY ("workspace_id", "id")
 );
 CREATE INDEX ON "sys_record" ("workspace_id", "leads_to" NULLS FIRST, "id");
+CREATE INDEX ON "sys_record" ("workspace_id", "ended_at" NULLS FIRST, "id"); -- for those whose history is gone (RFC 63)
 
 CREATE TABLE "sys_counter" (
   "workspace_id" uuid                      NOT NULL,
