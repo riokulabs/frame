@@ -94,6 +94,7 @@ export interface MemoryOptions {
 export const onlyFails = {
   get: notHere,
   find: notHere,
+  page: notHere,
   each: notHere,
   findOne: notHere,
   exists: notHere,
@@ -322,8 +323,9 @@ function readingFrom(options: MemoryOptions, records: readonly Kept[]) {
       findOne,
       find: async (question: object) => {
         const found = "where" in question ? notHere() : await findOne({});
-        return { records: found === undefined ? [] : [found], more: false };
+        return found === undefined ? [] : [found];
       },
+      page: notHere,
       exists: async (values: RecordValues) => (await findOne(values)) !== undefined,
       each: notHere,
       count: notHere,

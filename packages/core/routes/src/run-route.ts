@@ -341,6 +341,7 @@ const noRecords = (asked: AskedIn) => (): ReadCollection => {
   return {
     get: refuse,
     find: refuse,
+    page: refuse,
     each: eachOf(refuse),
     findOne: refuse,
     exists: refuse,
@@ -388,8 +389,8 @@ function dataOf(names: readonly string[], collectionOf: (name: string) => ReadCo
 }
 
 function onlyReading(collection: ReadCollection, asked: AskedIn): ReadCollection {
-  const find = asked<Parameters<ReadCollection["find"]>, Page>(async (question, options) =>
-    collection.find(question, options),
+  const page = asked<Parameters<ReadCollection["page"]>, Page>(async (question, options) =>
+    collection.page(question, options),
   );
   return Object.freeze<ReadCollection>({
     get: asked(async (id, given: Parameters<ReadCollection["get"]>[1] & { readonly lock?: unknown } = {}) => {
@@ -400,8 +401,9 @@ function onlyReading(collection: ReadCollection, asked: AskedIn): ReadCollection
       }
       return collection.get(id, options);
     }),
-    find,
-    each: eachOf(find),
+    find: asked(async (question, options) => collection.find(question, options)),
+    page,
+    each: eachOf(page),
     findOne: asked(async (values, options) => collection.findOne(values, options)),
     exists: asked(async (values) => collection.exists(values)),
     count: asked(async (...which) => collection.count(...which)),

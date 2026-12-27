@@ -100,12 +100,12 @@ export const withLines = route("GET /invoices/:invoice/lines", {
     const invoice = await data.invoice.get(params.invoice, {
       include: { lines: { select: ["pieces", "price"], include: { product: { select: ["name"] } } } },
     });
-    return invoice.lines.records;
+    return invoice.lines;
   },
 });
 ```
 
-`get`, `findOne`, `find` and `each` all take `include`. Each relation is one more question to the database, however many records there are, so there is nothing to optimize for a list.
+`get`, `findOne`, `find`, `page` and `each` all take `include`. Each relation is one more question to the database, however many records there are, so there is nothing to optimize for a list.
 
 | In `include`, a relation takes | To one record | To many: `lines` | What it does                                        |
 | ------------------------------ | ------------- | ---------------- | --------------------------------------------------- |
@@ -129,7 +129,7 @@ const { product } = await data.line.get(id, { include: { product: true } });
 const name = product === null || "unavailable" in product ? "?" : product.name;
 ```
 
-In a list from the other side, hidden records are left out. Without `limit`, it has all the others, and `more` is `false`.
+In a list from the other side, hidden records are left out, and all the others are there. With a `limit`, it is `{ records, more }` in place of the list, and `more` says whether there are others.
 
 ### Never add up an included list
 
@@ -154,11 +154,11 @@ import { gte, none, route, some } from "@unpublished/sdk";
 
 export const withProduct = route("GET /products/:name/invoices", {
   async handle({ params, data }) {
-    const { records } = await data.invoice.find({
+    const invoices = await data.invoice.find({
       where: { lines: some({ "product.name": params.name, pieces: gte(2) }) },
       select: ["customer"],
     });
-    return records;
+    return invoices;
   },
 });
 
@@ -237,16 +237,16 @@ export const bundle = route("GET /bundles/:bundle", {
 
 export const bundlesWithProducts = route("GET /bundles", {
   async handle({ data }) {
-    const { records } = await data.bundle.find({ include: { products: { select: ["name"] } } });
-    return records.map(({ name, products }) => ({ name, products: products.records.map((one) => one.name) }));
+    const bundles = await data.bundle.find({ include: { products: { select: ["name"] } } });
+    return bundles.map(({ name, products }) => ({ name, products: products.map((one) => one.name) }));
   },
 });
 
 export const bundlesOfProduct = route("GET /products/:product/bundles", {
   params: { product: id("product") },
   async handle({ params, data }) {
-    const { records } = await data.bundle.find({ where: { products: includes(params.product) }, select: ["name"] });
-    return records.map(({ name }) => name);
+    const bundles = await data.bundle.find({ where: { products: includes(params.product) }, select: ["name"] });
+    return bundles.map(({ name }) => name);
   },
 });
 ```
@@ -256,7 +256,7 @@ export const bundlesOfProduct = route("GET /products/:product/bundles", {
 | `update(id, { products: { add: [a], remove: [b] } })` | Changes only these. Two people can do it at the same time, and both links are there after |
 | `update(id, { products: [a, b] }, { version })`       | Replaces the whole list, so it needs the `version` that you read                          |
 | `get(id)`, `findOne(…)`                               | `products` is a list of IDs                                                               |
-| `find`, `each`                                        | `products` is there only if `include` names it, as `records` and `more`                   |
+| `find`, `page`, `each`                                | `products` is a list of records, and there only if `include` names it                     |
 
 - **What the caller may not see is left out.** Then the record has `moreHidden: ["products"]`, which never says how many there are. A whole list keeps these links.
 - **1,000 links at most for one record.** One more gives 409 `data.too_many_links`.

@@ -20,7 +20,7 @@ const files = {
       if (query.select === "team") { return { count: "nobody waits" }; }
       return { ...answer, seen: Object.keys(answer ?? {}).includes("name"), count: await data.ticket!.count(),
         page: "/tickets/" + params.ticket }; } });
-    export const list = replace("GET /api/v1/tickets", { handle: ({ data }) => data.ticket!.find({ limit: 1 }) });
+    export const list = replace("GET /api/v1/tickets", { handle: ({ data }) => data.ticket!.page({ limit: 1 }) });
     export const create = replace("POST /api/v1/tickets", { writes: ["ticket"], action: "ticket.open",
       handle: async ({ data }) => ({ opened: (await (data.ticket as any).create({ name: "New" })).version }) });
     export const noQuery = remove("POST /api/v1/tickets/.query");`,

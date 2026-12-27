@@ -39,8 +39,8 @@ import { definePlugin, gte, route, today } from "@unpublished/sdk";
 
 const board = route("GET /board", {
   async handle({ data }) {
-    const { records } = await data["board.notice"].find({ where: { until: gte(today()) }, sort: ["until"] });
-    return records.map(({ text, until }) => ({ text, until }));
+    const notices = await data["board.notice"].find({ where: { until: gte(today()) }, sort: ["until"] });
+    return notices.map(({ text, until }) => ({ text, until }));
   },
 });
 

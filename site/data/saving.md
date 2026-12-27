@@ -96,7 +96,7 @@ export const settleOldest = route("POST /invoices/settle-oldest", {
   action: "invoice.settleOldest",
   writes: ["invoice.status"],
   async handle({ data }) {
-    const { records } = await data.invoice.find({ where: { status: "open" }, sort: ["due"], limit: 1 });
+    const { records } = await data.invoice.page({ where: { status: "open" }, sort: ["due"], limit: 1 });
     for (const { id } of records) {
       const { status } = await data.invoice.get(id, { lock: true });
       if (status === "open") {

@@ -19,6 +19,7 @@ export const accountant: RouteCaller = {
   data: (() => ({
     get: none,
     find: none,
+    page: none,
     findOne: none,
     exists: none,
     count: none,

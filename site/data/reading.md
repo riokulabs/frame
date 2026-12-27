@@ -7,11 +7,11 @@ import { lt, route, today } from "@unpublished/sdk";
 
 export const late = route("GET /invoices/late", {
   async handle({ data }) {
-    const { records } = await data.invoice.find({
+    const invoices = await data.invoice.find({
       where: { status: "open", due: lt(today()) },
       sort: ["due"],
     });
-    return records;
+    return invoices;
   },
 });
 ```
@@ -41,17 +41,18 @@ On this page: [which method](#which-method) · [conditions](#conditions) · [or]
 
 ## Which method
 
-| Method                         | Gives                                                         | If nothing fits                |
-| ------------------------------ | ------------------------------------------------------------- | ------------------------------ |
-| `get(id)`                      | One record                                                    | Ends with 404 `data.not_found` |
-| `findOne({ email })`           | The first that fits, by its ID                                | `undefined`                    |
-| `find({ where, sort, limit })` | `{ records, more, next }`: all that fit, or the first `limit` | `records` is empty             |
-| `each({ where, sort })`        | One after another, for `for await`                            | No round                       |
-| `exists({ email })`            | `true` or `false`                                             | `false`                        |
-| `count({ status: "open" })`    | The exact number                                              | `0`                            |
-| `sum("total", { … })`          | The exact sum, which the database works out                   | See [Adding up](#adding-up)    |
+| Method                         | Gives                                        | If nothing fits                |
+| ------------------------------ | -------------------------------------------- | ------------------------------ |
+| `get(id)`                      | One record                                   | Ends with 404 `data.not_found` |
+| `findOne({ email })`           | The first that fits, by its ID               | `undefined`                    |
+| `find({ where, sort })`        | A list of all that fit                       | An empty list                  |
+| `page({ where, sort, limit })` | `{ records, more, next }`: the first `limit` | `records` is empty             |
+| `each({ where, sort })`        | One after another, for `for await`           | No round                       |
+| `exists({ email })`            | `true` or `false`                            | `false`                        |
+| `count({ status: "open" })`    | The exact number                             | `0`                            |
+| `sum("total", { … })`          | The exact sum, which the database works out  | See [Adding up](#adding-up)    |
 
-**Without `limit`, a list is complete,** and never cut off without a word. Above 10,000 records, your code gets an error and no part of the list. Then take [`each`](#long-lists).
+**The list of `find` is complete,** and never cut off without a word. So it takes no `limit`. Above 10,000 records, your code gets an error and no part of the list. Then take [`each`](#long-lists).
 
 Without a condition, `find({})`, `each({})`, `count()` and `sum("total")` mean every record. `findOne` and `exists` need one.
 
@@ -107,7 +108,7 @@ import { route } from "@unpublished/sdk";
 
 export const urgent = route("GET /invoices/urgent", {
   async handle({ data }) {
-    const { records } = await data.invoice.find({
+    const invoices = await data.invoice.find({
       where: {
         and: [
           { not: { field: "status", op: "eq", value: "paid" } },
@@ -120,7 +121,7 @@ export const urgent = route("GET /invoices/urgent", {
         ],
       },
     });
-    return records;
+    return invoices;
   },
 });
 ```
@@ -159,7 +160,7 @@ These functions are better than `Date.now()`: a test can move their time with `a
 
 ## The next page
 
-With a `limit`, `find` gives one page. `next` leads to the one behind it:
+`page` gives as many records as its `limit` says, 200 at most, and `more` says whether there are others. `next` leads to the one behind it:
 
 ```ts title="routes/pages.ts"
 import { integer, route, text } from "@unpublished/sdk";
@@ -167,7 +168,7 @@ import { integer, route, text } from "@unpublished/sdk";
 export const pages = route("GET /invoices/pages", {
   query: { limit: integer({ default: 20, min: 1, max: 100 }), after: text() },
   async handle({ data, query: { limit, after } }) {
-    const { records, next } = await data.invoice.find({
+    const { records, next } = await data.invoice.page({
       sort: ["-due"],
       limit,
       ...(after !== undefined && { after }),
@@ -290,23 +291,24 @@ Of `find`. `each` has the first four and `strong`.
 | 422    | `data.page_mark_invalid`    | `after` belongs to another question or person        | Begin with the first page                                    |
 | 422    | `data.query_too_slow`       | It took too long                                     | Add an index, or a condition that leaves fewer               |
 | 500    | `input.invalid`             | A wrong field, value or form in the question         | The message names the place                                  |
-| 500    | `data.query_too_large`      | Over one of the limits, or `contains` alone          | Use `each`, `sum` or a `limit`                               |
+| 500    | `data.query_too_large`      | Over one of the limits, or `contains` alone          | Use `each`, `sum` or `page`                                  |
 
 ## Coming from Prisma or TypeORM
 
-| Prisma                               | Here                                                  |
-| ------------------------------------ | ----------------------------------------------------- |
-| `findUnique({ where: { id } })`      | `get(id)`, or `findOne({ id })` without an error      |
-| `findMany({ where, orderBy, take })` | `find({ where, sort, limit })`                        |
-| `cursor`, `skip: 1`                  | `after: next`                                         |
-| `{ due: { lt: new Date() } }`        | `{ due: lt(today()) }`                                |
-| `{ status: { not: "paid" } }`        | `{ status: not("paid") }`, which finds empty ones too |
-| `{ status: { in: […] } }`            | `{ status: oneOf([…]) }`                              |
-| `OR: […]`                            | `{ or: […] }`, in the long form                       |
-| `include: { lines: true }`           | `include: { lines: true }`                            |
-| `aggregate({ _sum })`, `count()`     | `sum("total")`, `count()`                             |
-| `groupBy`                            | Not there. One `sum` for each group                   |
-| `$queryRaw`                          | Not there                                             |
+| Prisma                           | Here                                                  |
+| -------------------------------- | ----------------------------------------------------- |
+| `findUnique({ where: { id } })`  | `get(id)`, or `findOne({ id })` without an error      |
+| `findMany({ where, orderBy })`   | `find({ where, sort })`                               |
+| `findMany({ take })`             | `page({ limit })`, which gives `{ records, more }`    |
+| `cursor`, `skip: 1`              | `after: next`                                         |
+| `{ due: { lt: new Date() } }`    | `{ due: lt(today()) }`                                |
+| `{ status: { not: "paid" } }`    | `{ status: not("paid") }`, which finds empty ones too |
+| `{ status: { in: […] } }`        | `{ status: oneOf([…]) }`                              |
+| `OR: […]`                        | `{ or: […] }`, in the long form                       |
+| `include: { lines: true }`       | `include: { lines: true }`                            |
+| `aggregate({ _sum })`, `count()` | `sum("total")`, `count()`                             |
+| `groupBy`                        | Not there. One `sum` for each group                   |
+| `$queryRaw`                      | Not there                                             |
 
 ## Related
 

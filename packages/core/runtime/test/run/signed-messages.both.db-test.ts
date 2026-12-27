@@ -23,7 +23,7 @@ const files = {
     export const seen = route("GET /calls", { from: "anyone", limit: "1000 per minute", handle: () => calls });
     export const page = route("GET /page", {
       from: "anyone", runsAs: "payments",
-      handle: async ({ data }) => (await data.payment!.find({ where: { field: "name", op: "eq", value: "asked by a stranger" } })).records,
+      handle: async ({ data }) => (await data.payment!.find({ where: { field: "name", op: "eq", value: "asked by a stranger" } })),
     });
     export const rule = around("/webhooks/*", async ({ workspace }, next) => {
       count(workspace === undefined ? "rule without a company" : "rule");

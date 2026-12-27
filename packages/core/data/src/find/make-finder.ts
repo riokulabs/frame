@@ -9,6 +9,7 @@ import { certainOf } from "./certain.ts";
 import { countOf } from "./count.ts";
 import { listedOf, listOf } from "./include.ts";
 import { mostMs } from "./limits.ts";
+import { withLists } from "./lists.ts";
 import { type LastRecord, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
 import { type QuestionRead, readQuestion } from "./read-question.ts";
@@ -29,7 +30,7 @@ export interface Asking {
   readonly zone: string;
   /** It has more time. */
   readonly job?: boolean;
-  /** For a question of code: a list without a limit has every record, or there is an error. */
+  /** For a question of code: a list without a limit has every record, or there is an error. In an `include`, it is only a list. */
   readonly isComplete?: boolean;
   /** For one record: a field with several links gives the IDs that each of them may read. */
   readonly several?: "ids";
@@ -133,7 +134,8 @@ export function prepare(
       const session = within(whole);
       const found = await listOf(session, place, { ...asked, several, loop, ...(mark && { mark }) }, ids);
       const count = asked.count && (await countOf(session, listedOf(place, asked), asked.count));
-      return { ...found, ...(count && { count }) };
+      const records = isComplete ? found.records.map((record) => withLists(asked, record)) : found.records;
+      return { ...found, records, ...(count && { count }) };
     },
     /** How many there are on all pages together. */
     async count(whole: Session) {

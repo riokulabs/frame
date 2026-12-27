@@ -11,7 +11,7 @@ async function shopIn(company: TestWorkspace) {
   const clerk = await company.member({ roles: ["clerk"] });
   const tent = String((await clerk.run("tent.create", { name: "Lodge" })).id);
   const stock = String((await clerk.run("stock.create", { name: "Chairs", chairs: 10 })).id);
-  const bookings = async () => (await clerk.find({ from: "booking" })).records;
+  const bookings = () => clerk.find({ from: "booking" });
   return { clerk, tent, stock, bookings };
 }
 /** A day in July, with its hour. */
@@ -61,7 +61,7 @@ test("a tent is cleaned for two hours after a booking, and whoever is refused he
   assert.deepEqual(await book(at(6, "11:59")), taken("tent", "period"));
   assert.equal((await bookings()).length, 1);
   assert.deepEqual(await book(at(6, "12:00")), [201]);
-  assert.equal((await customer.find({ from: "booking" })).records.length, 1, "they see only their own");
+  assert.equal((await customer.find({ from: "booking" })).length, 1, "they see only their own");
 });
 
 test("a booking that is canceled gives the tent back", async () => {

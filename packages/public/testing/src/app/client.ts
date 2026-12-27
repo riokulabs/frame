@@ -31,8 +31,10 @@ export interface TestClient {
   /** Gives the output, or throws an `ActionError`. */
   run(action: string, input: unknown): Promise<Readonly<Record<string, unknown>>>;
   tryRun(action: string, input: unknown): Promise<ActionAnswer>;
-  /** Gives the records that this one may read: all of them, or a page with `limit`. A refusal is an `ActionError`. */
-  find(question: Question): Promise<Page>;
+  /** Gives all records that fit and that this one may read. A refusal is an `ActionError`. */
+  find(question: Omit<Question, "limit" | "after" | "offset" | "count">): Promise<readonly FoundRecord[]>;
+  /** The same for one page: `limit` records, and whether there are more. */
+  page(question: Question & { readonly limit: number }): Promise<Page>;
   /** Gives one record. Without one that this one may read, it throws an `ActionError` with `data.not_found`. */
   get(collection: string, id: string, options?: Pick<Question, "select">): Promise<FoundRecord>;
 }
@@ -60,9 +62,10 @@ export function workspaceIn(
     runner,
     addMember,
     find,
+    page,
     seen,
     ...reached
-  }: Pick<OpenApp, "runner" | "addMember" | "find"> & Reached & { readonly seen: Seen },
+  }: Pick<OpenApp, "runner" | "addMember" | "find" | "page"> & Reached & { readonly seen: Seen },
 ): TestWorkspace {
   const heard = hearIn(id, seen);
   const clientOf = (asker: Asker): TestClient => {
@@ -73,18 +76,19 @@ export function workspaceIn(
         () => runner.runAction({ workspaceId: id, asker, proven, action, input, cause: "request" }),
         (answer) => (answer.ok ? answer.output : { code: answer.code, message: answer.message, fields: answer.fields }),
       );
-    const ask: TestClient["find"] = (question) =>
+    const ask = <Answer>(question: Question, answer: (request: Parameters<OpenApp["page"]>[0]) => Promise<Answer>) =>
       heard(
         { kind: "collection", name: String(question.from), sent: question },
-        () => find({ workspaceId: id, asker, question }),
-        (page) => page,
+        () => answer({ workspaceId: id, asker, question }),
+        (found) => found,
       ).catch(refuseQuestion);
     return {
       tryRun,
-      find: ask,
+      find: (question) => ask(question, find),
+      page: (question) => ask(question, page),
       async get(from, record, { select } = {}) {
         const where = { field: "id", op: "eq", value: record };
-        const { records } = await ask({ from, where, limit: 1, ...(select && { select }) });
+        const { records } = await ask({ from, where, limit: 1, ...(select && { select }) }, page);
         // The same for one that is hidden, one of another workspace and one that nobody has.
         return (
           records[0] ??

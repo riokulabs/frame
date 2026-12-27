@@ -103,7 +103,7 @@ test(`${engine}: (S) what is hidden, gone or of another workspace looks as in a 
           await assert.rejects(data(name).find({ include }), { code: "access.field_not_readable" }, about);
           continue;
         }
-        const [listed] = (await data(name).find({ where: { field: "id", op: "eq", value: id }, include })).records;
+        const [listed] = await data(name).find({ where: { field: "id", op: "eq", value: id }, include });
         if (listed === undefined) {
           await assert.rejects(data(name).get(id, { include }), { code: "data.not_found" }, about);
           assert.equal(await data(name).findOne({ id }, { include }), undefined, about);

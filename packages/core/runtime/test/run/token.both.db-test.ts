@@ -35,7 +35,7 @@ const files = {
     runsAs: { role: "notes.system", grants: ["ticket.read"] },
   },
   "node_modules/notes/index.js": `import { definePlugin, route } from "@unpublished/sdk";
-    const names = ({ ticket }) => ticket.find({}).then(({ records }) => records.map(({ name }) => name), ({ code }) => code);
+    const names = ({ ticket }) => ticket.find({}).then((records) => records.map(({ name }) => name), ({ code }) => code);
     let goOn;
     export default definePlugin({ key: "notes", contributes: [
       route("GET /twice", { async handle({ data }) {

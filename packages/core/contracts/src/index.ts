@@ -132,9 +132,10 @@ export {
 } from "./comparing.ts";
 export {
   type Author,
+  checkList,
+  checkPage,
   DataError,
   type DataErrorCode,
-  type EachQuestion,
   eachOf,
   type FoundRecord,
   type GroupPart,
@@ -142,8 +143,10 @@ export {
   type HistoryField,
   type HistoryOptions,
   type HistoryPage,
+  type ListQuestion,
   madeByFramework,
   type Page,
+  type PageQuestion,
   type Question,
   type Total,
   type Totals,

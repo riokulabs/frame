@@ -11,7 +11,7 @@ export const withPage = extend("GET /api/v1/invoices/:id", {
 
 export const newest = replace("GET /api/v1/invoices", {
   async handle({ data }) {
-    const { records } = await data.invoice.find({ sort: ["-createdAt"], limit: 10 });
+    const { records } = await data.invoice.page({ sort: ["-createdAt"], limit: 10 });
     return records;
   },
 });

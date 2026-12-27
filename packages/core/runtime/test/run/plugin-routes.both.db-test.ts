@@ -87,7 +87,7 @@ const files = {
     },
     `import { defineHook, definePlugin, id, load, route, service, signature, signed, singleton, string, unchecked } from "@unpublished/sdk";
     ${tried}
-    const namesIn = (data, name) => tried(async () => (await data[name].find({ sort: ["name"] })).records.map((one) => one.name));
+    const namesIn = (data, name) => tried(async () => (await data[name].find({ sort: ["name"] })).map((one) => one.name));
     export const reports = service("reports", ({ data }) => ({ invoices: () => namesIn(data, "invoice") }));
     export const counter = singleton("counter", { create: () => ({ count: 0 }) });
     const found = load("found", { params: ["from", "record"], get: async ({ params, data }) =>
@@ -98,7 +98,7 @@ const files = {
       return data.invoice.update(invoice, { name });
     };
     const all = async ({ data }) => ({
-      invoices: await Promise.all((await data.invoice.find({ sort: ["name"] })).records.map(
+      invoices: await Promise.all((await data.invoice.find({ sort: ["name"] })).map(
         async (one) => [one.name, await tried(() => one.margin)])),
       projects: await namesIn(data, "project"),
     });
