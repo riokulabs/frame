@@ -20,7 +20,7 @@ import { most } from "./limits.ts";
 import { type Place, prepare } from "./make-finder.ts";
 import { keysOfProcess, type MarkKey, markedPage } from "./mark.ts";
 import { orderMark } from "./order.ts";
-import type { ReadQuestion } from "./read-question.ts";
+import { type ReadQuestion, readQuestion } from "./read-question.ts";
 import { linkNames } from "./several-links.ts";
 import { longWhereOf, whereOf } from "./where-of-values.ts";
 
@@ -190,6 +190,27 @@ export function amongThese(
   };
   const { list } = prepare(place, question, { bearers, now, zone: "UTC", several: "rights" });
   return async (session, ids) => (await list(session, undefined, ids)).records;
+}
+
+/**
+ * What `where` asks at this moment, as a text: the same for two of them only if they ask the same. `today()` is a date in it.
+ * Nothing for one that is refused.
+ */
+export function askedIn({ model, from, now }: Pick<InCode, "model" | "from" | "now">, where: unknown) {
+  if (where === undefined) {
+    return "";
+  }
+  try {
+    noneUndefined({ where });
+    const question = { from, where: longWhereOf(model, from, where) };
+    const read = readQuestion(model, question, { now: Date.parse(now), zone: "UTC" });
+    return read.ok ? JSON.stringify(read.question.where?.condition) : undefined;
+  } catch (error) {
+    if (error instanceof TypeError) {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 /**
