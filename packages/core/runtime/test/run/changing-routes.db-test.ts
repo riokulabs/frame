@@ -199,3 +199,13 @@ test("(S) a record that is hidden and one that nobody has give the same whole an
   assert.deepEqual(answers[0], answers[1]);
   assert.deepEqual((await all()).projects, [["Harbor", null]]);
 });
+
+test("(S) whoever hears no from a route has changed nothing, whether its code threw or answered with a status from 400 on", async (t) => {
+  const { send, make, all } = await company(t);
+  const harbor = await make(ana, "Harbor");
+  const fail = (how: string) => send("POST", `/projects/${harbor}/fail/${how}`, { as: ana });
+  assert.deepEqual(codeOf(await fail("throws")), [500, "action.failed"]);
+  const { status, json } = await fail("answers");
+  assert.deepEqual([status, json], [409, { left: 0 }]);
+  assert.deepEqual(await all(), { projects: [["Harbor", null]], commits: [] });
+});
