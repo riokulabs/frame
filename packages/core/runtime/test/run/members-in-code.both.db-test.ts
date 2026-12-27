@@ -184,7 +184,7 @@ test("(S) a hook of the app reads members with the rights of whoever asked, and 
         body: { who: id("core.member", { required: true }) }, handle: () => ({}) });`,
       "node_modules/asker/package.json": { type: "module", exports: "./index.js" },
       "node_modules/asker/plugin.manifest.json": {
-        ...{ format: 1, key: "asker", module: "./index.js" },
+        ...{ format: 1, framework: "~0.0.0", key: "asker", module: "./index.js" },
         hooks: [{ id: "asker.look", on: "ticket.hooked", at: "before" }],
       },
       "node_modules/asker/index.js": `export default { key: "asker", contributes: [${hook("asker")}] };`,

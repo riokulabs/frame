@@ -25,7 +25,13 @@ function install(app: string, name: string, manifest: object = {}, code = ""): s
   const folder = join(app, "node_modules", name);
   writeFiles(folder, {
     "package.json": '{ "type": "module" }',
-    "plugin.manifest.json": JSON.stringify({ format: 1, key: name, module: "./index.js", ...manifest }),
+    "plugin.manifest.json": JSON.stringify({
+      format: 1,
+      framework: "~0.0.0",
+      key: name,
+      module: "./index.js",
+      ...manifest,
+    }),
     "index.js": `import { writeFileSync } from "node:fs";
       writeFileSync(new URL("ran", import.meta.url), "");
       ${code}
@@ -85,6 +91,36 @@ test("S-011.2 a step begins only when the one before it has no problem", async (
     assert.deepEqual(result.ok ? [] : result.problems.map(({ code }) => code), codes);
     assert.deepEqual(folders.map(ran), [false, false, false]);
   }
+});
+
+test("a plugin for a newer framework is named with both versions, whatever else its manifest has, and no code runs", async () => {
+  const app = newFolder("app");
+  configure(app, { plugins: ["a", "survey", "z"] });
+  const folders = [
+    install(app, "a", {}, noServices),
+    install(app, "survey", { framework: "^1.4", format: 2, magic: true }, noServices),
+    install(app, "z", { framework: "*" }, noServices),
+  ];
+  const result = await lockAndLoad(app);
+  const problems = result.ok
+    ? []
+    : result.problems.map(({ code, message, where, fix }) => ({ code, message, where, fix }));
+  assert.deepEqual(problems, [
+    {
+      code: "plugin.wrong_framework",
+      message: "survey is made for the framework ^1.4, and yours is 0.0.0.",
+      where: ["survey: framework"],
+      fix: "update the framework, or install an older version of survey.",
+    },
+    {
+      code: "plugin.invalid_manifest",
+      message:
+        'z says that it is made for the framework "*". That is no range, never ends, or leaves out a later repair.',
+      where: ["z: framework"],
+      fix: 'if the plugin is yours, write "framework": "~0.0.0" in its plugin.manifest.json. Otherwise tell its author.',
+    },
+  ]);
+  assert.deepEqual(folders.map(ran), [false, false, false]);
 });
 
 test("S-011.3 gives the whole app, and a call reaches the chosen provider", async () => {

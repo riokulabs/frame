@@ -34,6 +34,7 @@ The app of RFC 9 enables `mail-a`, `mail-b` and `survey`, and chooses `mail-a` f
       "version": "2.0.0",
       "manifest": {
         "format": 1,
+        "framework": "^1.2",
         "key": "survey",
         "module": "./dist/index.js",
         "requires": {

@@ -17,7 +17,10 @@ function appWith(t: TestContext, plugins: Readonly<Record<string, string | undef
       const folder = join(app, "node_modules", key);
       mkdirSync(folder, { recursive: true });
       writeFileSync(join(folder, "package.json"), '{ "type": "module" }');
-      writeFileSync(join(folder, "plugin.manifest.json"), JSON.stringify({ format: 1, key, module: "./index.js" }));
+      writeFileSync(
+        join(folder, "plugin.manifest.json"),
+        JSON.stringify({ format: 1, framework: "~0.0.0", key, module: "./index.js" }),
+      );
       writeFileSync(join(folder, "index.js"), code);
     }
   }

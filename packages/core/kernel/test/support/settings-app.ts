@@ -29,6 +29,7 @@ export function pipe(): string {
 
 const manifest = (key: string, properties: object, required: string[] = []): PluginManifest => ({
   format: 1,
+  framework: "~0.0.0",
   key,
   module: "./index.js",
   settings: { type: "object", properties, required },

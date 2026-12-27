@@ -15,7 +15,7 @@ import { engine, first, server, setup, watched } from "../support/watched-server
 const plugin = (body: string) => ({
   "package.json": { type: "module", version: "2027.1.3" },
   "node_modules/survey/package.json": { type: "module" },
-  "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
+  "node_modules/survey/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "survey", module: "./index.js" },
   "node_modules/survey/index.js": `export default { key: "survey", ${body} };`,
 });
 const appOf = async (body: string) =>

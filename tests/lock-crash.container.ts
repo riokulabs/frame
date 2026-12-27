@@ -25,7 +25,7 @@ async function write() {
     mkdirSync(own, { recursive: true });
     writeFileSync(join(own, "package.json"), '{ "type": "module" }');
     writeFileSync(join(own, "index.js"), `export default { key: "${key}" };`);
-    const manifest = { format: 1, key, module: "./index.js", settings };
+    const manifest = { format: 1, framework: "~0.0.0", key, module: "./index.js", settings };
     writeFileSync(join(own, "plugin.manifest.json"), JSON.stringify(manifest));
   }
   const texts: string[] = [];

@@ -26,7 +26,7 @@ const files = {
     export const site = route("GET /site", { runsAs: "site", handle: ({ data }) => data.invoice!.changes() });`,
   "node_modules/survey/package.json": { type: "module", exports: "./index.js" },
   "node_modules/survey/plugin.manifest.json": {
-    ...{ format: 1, key: "survey", module: "./index.js", routes: [{ name: "GET /survey" }] },
+    ...{ format: 1, framework: "~0.0.0", key: "survey", module: "./index.js", routes: [{ name: "GET /survey" }] },
     runsAs: { role: "survey.system", grants: [{ right: "invoice.read", fields: { except: ["margin"] } }] },
   },
   "node_modules/survey/index.js": `import { definePlugin, route } from "@unpublished/sdk";

@@ -22,6 +22,7 @@ export default definePlugin({ key: "limits", contributes: [openInvoices] });
 ```json title="plugins/limits/plugin.manifest.json"
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "limits",
   "module": "./index.ts",
   "hooks": [{ "id": "limits.open-invoices", "on": "invoice.create", "at": "before" }],
@@ -101,6 +102,7 @@ export default definePlugin({ key: "letters", contributes: [post, send, write] }
 ```json title="plugins/letters/plugin.manifest.json"
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "letters",
   "module": "./index.ts",
   "schema": ["letters.letter"],

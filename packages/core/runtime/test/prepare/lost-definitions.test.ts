@@ -99,7 +99,7 @@ test("S-057.4 the name of a lost hook is not shown if it holds a secret", async 
     "app.config.json": { app: "helpdesk", plugins: ["mail"], settings: { mail: { password: "env:MAIL_PASSWORD" } } },
     "node_modules/mail/package.json": { type: "module" },
     "node_modules/mail/plugin.manifest.json": {
-      ...{ format: 1, key: "mail", module: "./index.js" },
+      ...{ format: 1, framework: "~0.0.0", key: "mail", module: "./index.js" },
       settings: { type: "object", properties: { password: { type: "string", secret: true } } },
     },
     "node_modules/mail/index.js": 'export default { key: "mail" };',
@@ -114,7 +114,7 @@ test("RFC 20 rule 1: with a lost definition the access rules are not read", asyn
     "app.config.json": { app: "helpdesk", plugins: ["mail"] },
     "node_modules/mail/package.json": { type: "module" },
     "node_modules/mail/plugin.manifest.json": {
-      ...{ format: 1, key: "mail", module: "./index.js" },
+      ...{ format: 1, framework: "~0.0.0", key: "mail", module: "./index.js" },
       runsAs: { role: "mail.system", grants: ["ticket.read"] },
     },
     "node_modules/mail/index.js": 'export default { key: "mail" };',

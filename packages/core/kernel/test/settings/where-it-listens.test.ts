@@ -126,7 +126,7 @@ test("RFC 20 rule 27: no plugin gets the two", async () => {
   writeFiles(join(folder, "node_modules/survey"), {
     "package.json": '{ "type": "module" }',
     "plugin.manifest.json": JSON.stringify({
-      ...{ format: 1, key: "survey", module: "./index.js" },
+      ...{ format: 1, framework: "~0.0.0", key: "survey", module: "./index.js" },
       settings: { type: "object", properties: { host: { type: "string" } } },
     }),
     "index.js": 'export default { key: "survey" };',

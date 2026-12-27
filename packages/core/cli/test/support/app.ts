@@ -50,7 +50,7 @@ export async function appWith(
   };
   for (const [key, code] of Object.entries(plugins)) {
     all[`node_modules/${key}/package.json`] = { name: key, version: "1.0.0", type: "module" };
-    all[`node_modules/${key}/plugin.manifest.json`] = { format: 1, key, module: "./index.js" };
+    all[`node_modules/${key}/plugin.manifest.json`] = { format: 1, framework: "~0.0.0", key, module: "./index.js" };
     all[`node_modules/${key}/index.js`] = code;
   }
   for (const [path, content] of Object.entries({ ...all, ...files })) {
