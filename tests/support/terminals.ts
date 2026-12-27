@@ -49,12 +49,13 @@ class Terminal {
     return this.window.slice(from);
   }
 
-  /** What Ctrl+C does. Nothing more may stand in the window after it. */
+  /** What Ctrl+C does. Nothing more may stand in the window after it than that the app stops. */
   async stop(): Promise<void> {
     const before = this.window;
     this.#child.stdin.on("error", () => {}).end();
     const code = await this.#ended;
-    assert.deepEqual([code, this.window], [endsWithOne(before, [isRunning, isWaiting, mailEnd]) ? 0 : 1, before]);
+    assert.equal(code, endsWithOne(before, [isRunning, isWaiting, mailEnd]) ? 0 : 1, this.window);
+    assert.match(this.window.slice(before.length), /^(?:\S+ stops\n)?(?:\S+ has stopped\n)?$/u);
   }
 }
 const isRunning = " seconds\n";

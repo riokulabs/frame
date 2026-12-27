@@ -1,6 +1,7 @@
 // Says in words what the app told the window (RFC 54 rules 10 and 43).
 import { safeText, type WindowEvent } from "@unpublished/contracts";
-import { restingInWords, runningInWords } from "@unpublished/runtime";
+import { inWords, waitingInWords, warningInWords } from "@unpublished/kernel";
+import { mailInWords, restingInWords, runningInWords } from "@unpublished/runtime";
 
 /** For one of the outputs of the window. */
 export interface Said {
@@ -52,6 +53,11 @@ const requestInWords: Say = (values, _, { time, caller, request }) => {
   ];
   return `${parts.join("  ")}\n`;
 };
+const problemOf = ({ where, message, fix }: Values, error: WindowEvent["error"]) => ({
+  code: error?.code ?? "not known",
+  where: Array.isArray(where) ? where.map(String) : [],
+  ...{ message: String(message), fix: String(fix) },
+});
 const engines: Readonly<Record<string, string>> = { postgres: "PostgreSQL", mariadb: "MariaDB" };
 const withVersion = (name: string, version: Values[string] | undefined) =>
   version === "none" ? `${name}, without a version` : `${name} ${textOf(version)}`;
@@ -71,6 +77,19 @@ const words: Readonly<Record<string, Say>> = {
   "window.link": ({ link }) =>
     `This app runs in development. It answers only this computer, and only through this link:\n  ${textOf(link)}\n`,
   "request.ended": requestInWords,
+  "run.problem": (values, _, { error }) => inWords(problemOf(values, error)),
+  "run.warning": (values, _, { error }) => warningInWords(problemOf(values, error)),
+  "database.waiting": (values, _, { error }) => {
+    const { seconds } = values;
+    const since = Number(seconds) >= 60 ? ` It has waited for ${textOf(seconds)} seconds.` : "";
+    const problem = problemOf(values, error);
+    return waitingInWords({ ...problem, message: `${problem.message}${since}` });
+  },
+  "window.mail": ({ to, subject, text }) =>
+    mailInWords({ to: String(to), subject: String(subject), text: String(text) }),
+  "stop.begun": ({ requests }, app) =>
+    `${safeText(app)} stops${requests === 0 ? "" : `, once ${textOf(requests)} ${requests === 1 ? "request has its answer" : "requests have their answers"}`}\n`,
+  "stop.done": (_, app) => `${safeText(app)} has stopped\n`,
   "job.ended": ({ result, milliseconds }, _, { job, request }) =>
     `The job ${textOf(job)} ${endsOfJob[String(result)] ?? textOf(result)}. It ran for ${textOf(milliseconds)} ms, for the request ${textOf(request)}.\n`,
   "log.missing": ({ dropped, seconds }) =>
