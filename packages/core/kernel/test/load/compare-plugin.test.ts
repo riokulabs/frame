@@ -11,7 +11,7 @@ const compare = (code: Fields, manifest: Fields, name = "mail") =>
   comparePlugin(
     {
       ...{ name, code: { key: "mail", ...code }, brought: contributionsOf("mail", code) },
-      manifest: { format: 1, key: "mail", module: "./index.js", ...manifest },
+      manifest: { format: 1, framework: "~0.0.0", key: "mail", module: "./index.js", ...manifest },
     },
     (text) => text.includes(secret),
   );

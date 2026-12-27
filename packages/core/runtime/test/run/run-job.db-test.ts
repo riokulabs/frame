@@ -15,7 +15,7 @@ const files = {
   },
   "node_modules/mail/package.json": { type: "module" },
   "node_modules/mail/plugin.manifest.json": {
-    ...{ format: 1, key: "mail", module: "./index.js", jobs: ["mail.note.send"], schema: ["mail.note"] },
+    ...{ format: 1, framework: "~0.0.0", key: "mail", module: "./index.js", jobs: ["mail.note.send"], schema: ["mail.note"] },
     settings: { type: "object", properties: { sender: { type: "string" } } },
     routes: [{ name: "POST /mail", action: "mail.note.queue", writes: ["mail.note"] }],
     runsAs: { role: "mail.system", grants: ["mail.note.create", "mail.note.read"] },

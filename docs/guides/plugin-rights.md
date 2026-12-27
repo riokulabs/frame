@@ -70,6 +70,7 @@ The manifest names the collection and the action, so that everybody can read wha
 ```json
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "reminder",
   "module": "./index.ts",
   "schema": ["reminder.note"],
@@ -214,6 +215,7 @@ Whoever leaves a note may not be allowed to see the priority of a ticket. The pl
 ```json
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "reminder",
   "module": "./index.ts",
   "schema": ["reminder.note"],
@@ -349,6 +351,7 @@ The author publishes version 1.1.0. It also wants to read how a ticket was solve
 ```json
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "reminder",
   "module": "./index.ts",
   "schema": ["reminder.note"],

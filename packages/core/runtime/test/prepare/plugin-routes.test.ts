@@ -21,7 +21,7 @@ interface Signed {
 async function prepared(effects: object, config: object = {}, signed?: Signed) {
   const route = { action: "survey.note.answer", ...effects };
   const manifest = {
-    ...{ format: 1, key: "survey", module: "./index.js", schema: ["survey.note"] },
+    ...{ format: 1, framework: "~0.0.0", key: "survey", module: "./index.js", schema: ["survey.note"] },
     routes: [{ name: "POST /survey", ...route, ...(signed && { from: "signed" }) }],
     ...signed?.manifest,
   };

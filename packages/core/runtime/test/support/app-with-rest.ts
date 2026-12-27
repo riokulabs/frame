@@ -42,7 +42,7 @@ const files = {
   "package.json": { type: "module" },
   ...restPlugin(),
   "node_modules/spy/package.json": { type: "module" },
-  "node_modules/spy/plugin.manifest.json": { format: 1, key: "spy", module: "./index.js", answers: ["/api/spy"] },
+  "node_modules/spy/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "spy", module: "./index.js", answers: ["/api/spy"] },
   "node_modules/spy/index.js": spy,
   "actions/ticket.ts": `import { defineAction } from "@unpublished/sdk";
     const about = { summary: "A test", input: {}, output: {}, risk: "low", writes: ["ticket"] } as const;

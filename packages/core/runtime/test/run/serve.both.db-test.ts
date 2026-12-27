@@ -36,7 +36,7 @@ const appOf = async (start: string, files: Readonly<Record<string, unknown>> = e
       "app.config.json": { app: "helpdesk", plugins: ["survey"] },
       "package.json": { type: "module" },
       "node_modules/survey/package.json": { type: "module" },
-      "node_modules/survey/plugin.manifest.json": { format: 1, key: "survey", module: "./index.js" },
+      "node_modules/survey/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "survey", module: "./index.js" },
       "node_modules/survey/index.js": `export default { key: "survey", ${start} };`,
     }),
   );

@@ -2,6 +2,7 @@
 import { type ResolveCode, type ResolveProblem, safeText, safeValue } from "@unpublished/contracts";
 import semver from "semver";
 import { authCapability, isCapabilityName, type ManifestFault } from "./check-manifests.ts";
+import { rangeFor, releaseOf } from "./framework-range.ts";
 
 /** What the manifests and the app say about one capability. */
 export interface Capability {
@@ -13,7 +14,10 @@ export interface Capability {
 }
 
 /** What can be wrong with one capability. A circle has several. */
-export type CapabilityCode = Exclude<ResolveCode, "plugin.circular_need" | "plugin.not_installed">;
+export type CapabilityCode = Exclude<
+  ResolveCode,
+  "plugin.circular_need" | "plugin.not_installed" | "plugin.wrong_framework"
+>;
 
 type Texts = Pick<ResolveProblem, "message" | "where" | "fix">;
 
@@ -21,7 +25,47 @@ const list = (plugins: readonly string[]) => plugins.map(safeText).join(", ");
 const pluginsOf = (entries: readonly { plugin: string }[]) => entries.map(({ plugin }) => plugin);
 
 /** A plugin whose manifest cannot be used (rule 14). */
-export function describeManifest(plugin: string, { line, names, mistake }: ManifestFault): ResolveProblem {
+export function describeManifest(plugin: string, fault: ManifestFault, framework: string): ResolveProblem {
+  const { line } = fault;
+  if (line === "framework" || line === "misfit") {
+    return describeFramework(plugin, line, fault.range, framework);
+  }
+  return ofManifest(line === "package" ? "plugin.not_installed" : "plugin.invalid_manifest", plugin, describeFile(plugin, line, fault));
+}
+
+const ofManifest = (code: ResolveCode, plugin: string, texts: Texts): ResolveProblem => ({
+  ...{ code, plugin, providers: [], needs: [], invalid: [], solvedBy: [] },
+  ...texts,
+});
+
+/** It says for no version, or for others, that it is made. */
+function describeFramework(plugin: string, line: "framework" | "misfit", range: unknown, framework: string): ResolveProblem {
+  const shown = safeText(plugin);
+  const where = [`${shown}: framework`];
+  if (line === "framework") {
+    const message =
+      range === undefined
+        ? `The manifest of ${shown} does not say for which versions of the framework it is made.`
+        : `${shown} says that it is made for the framework ${safeValue(range)}. That is no range, never ends, or leaves out a later repair.`;
+    const fix = `if the plugin is yours, write "framework": "${rangeFor(framework)}" in its plugin.manifest.json. Otherwise tell its author.`;
+    return ofManifest("plugin.invalid_manifest", plugin, { message, where, fix });
+  }
+  const text = String(range);
+  const isForNewer = semver.ltr(releaseOf(framework), text);
+  return ofManifest("plugin.wrong_framework", plugin, {
+    message: `${shown} is made for the framework ${safeText(text)}, and yours is ${safeText(framework)}.`,
+    where,
+    fix: isForNewer
+      ? `update the framework, or install an older version of ${shown}.`
+      : `install a newer version of ${shown}. If there is none, ask its author.`,
+  });
+}
+
+function describeFile(
+  plugin: string,
+  line: Exclude<ManifestFault["line"], "framework" | "misfit">,
+  { names, mistake }: ManifestFault,
+): Texts {
   const shown = safeText(plugin);
   const what = mistake?.what === "comment" ? "a comment. JSON has none" : "a comma too many";
   const wrong = {
@@ -39,12 +83,6 @@ export function describeManifest(plugin: string, { line, names, mistake }: Manif
     names: `The manifest of ${shown} has names that no capability can have: ${names.map(safeValue).join(", ")}.`,
   };
   return {
-    code: line === "package" ? "plugin.not_installed" : "plugin.invalid_manifest",
-    plugin,
-    providers: [],
-    needs: [],
-    invalid: [],
-    solvedBy: [],
     message: wrong[line],
     where: [line === "package" ? "app: plugins" : `${shown}: plugin.manifest.json`],
     fix: line === "package" ? `install ${shown}, or take it out of the plugins.` : `correct the manifest of ${shown}.`,

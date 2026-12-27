@@ -24,7 +24,7 @@ function appWith(code: string): string {
   write(folder, "package.json", { name: "desk", private: true, type: "module" });
   write(folder, "app.config.json", { app: "desk", plugins: ["csat"] });
   write(folder, "node_modules/csat/package.json", { name: "csat", version: "1.0.0", type: "module" });
-  write(folder, "node_modules/csat/plugin.manifest.json", { format: 1, key: "csat", module: "./index.js" });
+  write(folder, "node_modules/csat/plugin.manifest.json", { format: 1, framework: "~0.0.0", key: "csat", module: "./index.js" });
   write(folder, "node_modules/csat/index.js", `${code}\nexport default { key: "csat" };\n`);
   const locked = spawnSync(process.execPath, [join(cli, "dist/command.js"), "resolve"], {
     cwd: folder,

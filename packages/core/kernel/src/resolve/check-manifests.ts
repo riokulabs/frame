@@ -1,5 +1,6 @@
 // Which manifests can be used (RFC 8 rules 14 to 16). What they hold for each capability is judged later.
 import type { JsonMistake, ManifestRead } from "@unpublished/contracts";
+import { readRange, releaseOf } from "./framework-range.ts";
 
 /** The capabilities of a plugin whose manifest can be used, each with a version or a range that is not checked yet. */
 export interface Declared {
@@ -9,11 +10,13 @@ export interface Declared {
 
 /** What makes a manifest unusable. The lines are those of rule 14, in its order. */
 export interface ManifestFault {
-  line: "package" | "file" | "json" | "twice" | "content" | "format" | "provides" | "requires" | "names";
+  line: "package" | "file" | "json" | "twice" | "content" | "framework" | "misfit" | "format" | "provides" | "requires" | "names";
   /** Those that break rule 2, each once. */
   names: string[];
   /** Why it is not JSON, if that is known. */
   mistake?: JsonMistake;
+  /** What it says about the framework, if that is wrong or does not fit. */
+  range?: unknown;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -28,8 +31,8 @@ export const isCapabilityName = (name: string) =>
 
 const reasons = { package_not_found: "package", no_manifest: "file", not_json: "json", name_twice: "twice" } as const;
 
-/** The capabilities of a plugin, or the first line of rule 14 that applies. */
-function declaredIn(read: ManifestRead | undefined): Declared | ManifestFault {
+/** The capabilities of a plugin, or the first line that applies. `framework` is the version that is there. */
+function declaredIn(read: ManifestRead | undefined, framework: string): Declared | ManifestFault {
   const fault = (line: ManifestFault["line"], names: string[] = []): ManifestFault => ({ line, names });
   if (read?.ok !== true) {
     const mistake = read?.mistake;
@@ -41,7 +44,12 @@ function declaredIn(read: ManifestRead | undefined): Declared | ManifestFault {
   if (!isObject(read.content)) {
     return fault("content");
   }
-  const { format, provides = {}, requires = {} } = read.content;
+  const { format, framework: given, provides = {}, requires = {} } = read.content;
+  // Before everything else: a plugin for a newer version may have entries that this one does not know.
+  const range = readRange(given);
+  if (!range?.test(releaseOf(framework))) {
+    return { ...fault(range === undefined ? "framework" : "misfit"), range: given };
+  }
   if (format !== 1) {
     return fault("format");
   }
@@ -56,11 +64,15 @@ function declaredIn(read: ManifestRead | undefined): Declared | ManifestFault {
 }
 
 /** `plugins` holds each name once. Both results keep its order. */
-export function checkManifests(plugins: readonly string[], manifests: ReadonlyMap<string, ManifestRead>) {
+export function checkManifests(
+  plugins: readonly string[],
+  manifests: ReadonlyMap<string, ManifestRead>,
+  framework: string,
+) {
   const usable = new Map<string, Declared>();
   const unusable = new Map<string, ManifestFault>();
   for (const plugin of plugins) {
-    const declared = declaredIn(manifests.get(plugin));
+    const declared = declaredIn(manifests.get(plugin), framework);
     if ("line" in declared) {
       unusable.set(plugin, declared);
     } else {

@@ -16,7 +16,7 @@ const withMail = (code: string, hooks: unknown, files: Readonly<Record<string, u
     ...{ ...example, ...esModule },
     "app.config.json": { app: "helpdesk", plugins: ["@kite/mail"] },
     "node_modules/@kite/mail/package.json": { type: "module" },
-    "node_modules/@kite/mail/plugin.manifest.json": { format: 1, key: "mail", module: "./index.js", hooks },
+    "node_modules/@kite/mail/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "mail", module: "./index.js", hooks },
     "node_modules/@kite/mail/index.js": code,
     ...files,
   });

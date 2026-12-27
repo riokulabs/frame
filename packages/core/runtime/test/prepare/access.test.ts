@@ -74,7 +74,7 @@ test("RFC 22 rule 37: access/ is loaded after the plugins and actions/, and neve
   const files = {
     "app.config.json": { app: "helpdesk", plugins: ["mail"] },
     "node_modules/mail/package.json": { type: "module" },
-    "node_modules/mail/plugin.manifest.json": { format: 1, key: "mail", module: "./index.js" },
+    "node_modules/mail/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "mail", module: "./index.js" },
     "node_modules/mail/index.js": `${log("mail")} export default { key: "mail" };`,
     "actions/z.ts": `${log("actions/z.ts")} export const reply = { kind: "action", name: "ticket.reply", summary: "x", input: {},
       output: {}, risk: "low", run() {} };`,
@@ -109,7 +109,7 @@ test("RFC 22 rule 37: files of both folders fail in one run, and each earlier st
   const plugin = { "app.config.json": { app: "helpdesk", plugins: ["mail"] } };
   const mail = {
     "node_modules/mail/package.json": { type: "module" },
-    "node_modules/mail/plugin.manifest.json": { format: 1, key: "mail", module: "./index.js" },
+    "node_modules/mail/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "mail", module: "./index.js" },
     "node_modules/mail/index.js": "export default 7;",
   };
   for (const [files, code, notRun] of [
@@ -184,7 +184,7 @@ const withSecret = (settings: object, required: string[]) => ({
   "app.config.json": { app: "helpdesk", plugins: ["mail"], settings: { mail: { password: "env:MAIL_PASSWORD" } } },
   "node_modules/mail/package.json": { type: "module" },
   "node_modules/mail/plugin.manifest.json": {
-    ...{ format: 1, key: "mail", module: "./index.js" },
+    ...{ format: 1, framework: "~0.0.0", key: "mail", module: "./index.js" },
     settings: { type: "object", properties: { password: { type: "string", secret: true }, ...settings }, required },
   },
   "node_modules/mail/index.js": 'export default { key: "mail" };',

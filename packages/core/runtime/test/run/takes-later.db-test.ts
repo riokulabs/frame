@@ -134,6 +134,7 @@ test(`${engine}: (S) while its plugin is off, what is given out stays, and comin
     "node_modules/camp/package.json": { type: "module" },
     "node_modules/camp/plugin.manifest.json": {
       format: 1,
+      framework: "~0.0.0",
       key: "camp",
       module: "./index.js",
       schema: ["camp.hut", "camp.stay"],

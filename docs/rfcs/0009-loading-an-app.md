@@ -32,7 +32,7 @@ The configuration is a JSON file. It is read and never run, for the same reason 
 The manifest of `survey` says where its code is:
 
 ```json
-{ "format": 1, "key": "survey", "module": "./dist/index.js", "requires": { "comm.notify": "^1.0" } }
+{ "format": 1, "framework": "^1.2", "key": "survey", "module": "./dist/index.js", "requires": { "comm.notify": "^1.0" } }
 ```
 
 `loadApp` gives the app, and `contextOf("survey").use("comm.notify")` reaches `mail-b`. With `provider` written for `providers`, no
@@ -126,7 +126,7 @@ error app.invalid_config
 
 ### For which versions of the framework a plugin is made
 
-52. A manifest has `framework`, a range of versions such as `"^1.2"`. Without it, the plugin gets `plugin.invalid_manifest`. So does a text of more than 100 characters, one that `semver` does not read as a range, and a range that never ends, which is one that `9999.0.0` fits, such as `*` or `>=1`: nobody can promise that. So does one that fits a version and leaves out a later repair of it, such as `1.2.3`, `1.2.x || 1.4.3` or `>=1.2.0 <1.4.3`: each part between `||` has to end with `<` and a version whose last number is 0, in the form that `semver` makes of it. Otherwise one plugin could keep an app from closing a security hole.
+52. A manifest has `framework`, a range of versions such as `"^1.2"`. Without it, the plugin gets `plugin.invalid_manifest`. So does a text of more than 100 characters, one that `semver` does not read as a range, and a range that never ends, which is one that `9999.0.0` fits, such as `*` or `>=1`: nobody can promise that. So does one that fits a version and leaves out a later repair of it, such as `1.2.3`, `1.2.x || 1.4.3` or `>=1.2.0 <1.4.3`: in the form that `semver` makes of it, each part between `||` has at least one upper end, and each upper end is `<` and a version whose last number is 0. Their order does not matter: `<1.4.0 >=1.2.0` is allowed. Otherwise one plugin could keep an app from closing a security hole.
 53. The version of the framework is that of the package `sdk`. It fits if `semver.satisfies` says so. A version before a release, such as `1.2.0-beta.1`, counts as `1.2.0`.
 54. A plugin that does not fit gets `plugin.wrong_framework`. The error names the plugin, its range and the version that is there.
 55. This is looked at first, before `format` and before every other rule about a manifest. A plugin with this problem gets no other one, and nothing is resolved, because a newer plugin may have entries that this version does not know.
