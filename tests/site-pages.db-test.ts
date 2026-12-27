@@ -1,6 +1,6 @@
 // Compiles, checks and runs the code of the pages in site/, on each server. Getting started has a test of its own.
 import assert from "node:assert/strict";
-import { cp } from "node:fs/promises";
+import { cp, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { engine, startDatabase } from "./support/new-app.ts";
@@ -16,6 +16,11 @@ import { checkRoutesPage } from "./routes-page.ts";
 
 const app = await testApp(join(import.meta.dirname, ".."));
 test("the answers and the errors are those of the page", () => checkRoutesPage(app));
+`;
+
+/** Has the right that the page warns about. */
+const editor = `import { allow, defineRole } from "@unpublished/sdk";
+export const editor = defineRole("editor", { grants: [allow("invoice.read"), allow("invoice.update")] });
 `;
 
 test(`${engine}: the code of each page works`, { timeout: 120_000 }, async (t) => {
@@ -37,7 +42,11 @@ test(`${engine}: the code of each page works`, { timeout: 120_000 }, async (t) =
       await write(own, files);
       if (page === "core/routes.md") {
         await cp(join(import.meta.dirname, "fixtures/site/routes-page.ts"), join(own, "tests/routes-page.ts"));
-        await write(own, [["tests/routes-page.test.ts", answersOfRoutes]]);
+        await write(own, [
+          ["tests/routes-page.test.ts", answersOfRoutes],
+          ["access/editor.ts", editor],
+        ]);
+        await rm(join(own, "tests/unpaid.test.ts")); // Its accountant may create an invoice over REST.
       }
       await does(own, tsc);
       const said = await does(own, "npx fw-dev check");

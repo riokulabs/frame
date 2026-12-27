@@ -181,7 +181,7 @@ export const repeat = job("invoice.repeat", {
 });
 ```
 
-- **It needs a right with its name:** `allow("invoice.repeat")` in a role of whoever starts it, or in its `runsAs`. It covers every change that `writes` names. To read a record, the right to read it is needed too.
+- **It needs a right with its name:** `allow("invoice.repeat")` in a role of whoever starts it, or in its `runsAs`. It covers every change that `writes` names, so `allow("invoice.create")` is not needed for it, and would [open more](./routes.md#changing-data). What the job reads needs its own right.
 - **It has 5 seconds, and calls no other server,** because it can run several times before it is saved. Do both by writing two jobs: the first saves, and starts the second with `later`.
 
 ## Whose rights it has

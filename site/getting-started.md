@@ -37,7 +37,9 @@ cd my-app
 | `.env`, `.env.tests.json` | Settings and passwords for this computer. Git ignores both                            |
 | `compose.yaml`            | The database for development                                                          |
 
-The tickets are a small example. Leave them for now.
+`create` also prints the commands that come next. Follow this page instead: here you need no `npm install`, because the packages come from the clone, and `dev` in place of `start`.
+
+The tickets are a small example. They do not get in your way on this page. For an app of your own, [take them out](#without-the-example) now, before the first `migrate expand`.
 
 ## Start it
 
@@ -134,6 +136,8 @@ export const accountant = defineRole("accountant", {
 });
 ```
 
+One role is built in: `owner` gives and takes the roles of others. It opens no record, so whoever is only `owner` sees no invoice. The name is taken, so give the boss of a company another role, such as `manager`.
+
 ## A route that reads data
 
 ```ts title="routes/unpaid.ts"
@@ -222,6 +226,23 @@ curl --silent --cookie .env.cookies "$APP/invoices/unpaid"
 
 ```json
 { "count": 1, "total": { "amount": "120.0000", "currency": "EUR" } }
+```
+
+## Without the example
+
+Right after `create`, in the folder of the app:
+
+```sh
+rm schema/ticket.json access/roles.ts actions/report.ts tests/report.test.ts migrations/*.json
+SETTINGS="$(grep -v SIGN_UP_ROLE .env)" && printf '%s\n' "$SETTINGS" > .env
+```
+
+The last line takes a setting out of `.env`: the role that whoever signs up gets. It names the role of the example, and without that role the app does not start. Then go on with [Start it](#start-it).
+
+**You ran `migrate expand` already?** Then the tickets stand in your database, and in the history of its tables. As long as only this computer has the database, throw it away with everything in it, and take out the example as above:
+
+```sh
+docker compose down --volumes
 ```
 
 ## If something goes wrong

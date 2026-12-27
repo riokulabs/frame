@@ -55,6 +55,13 @@ export async function checkRoutesPage(app: TestApp): Promise<void> {
     code: "action.refused",
   });
 
+  // Around the check of the route: only with a right that the page tells people not to give.
+  const editor = await company.member({ roles: ["editor"] });
+  const { version } = await editor.get("invoice", id);
+  const reopen = { body: { status: "open" }, headers: { "if-match": `"${version}"` } };
+  assert.deepEqual(await codeOf(await ana.patch(`/api/v1/invoices/${id}`, reopen)), [403, "access.denied"]);
+  assert.equal((await editor.patch(`/api/v1/invoices/${id}`, reopen)).status, 200);
+
   const unreadable = { body: "{", headers: { "content-type": "application/json" } };
   assert.deepEqual(await codeOf(await ana.post("/invoices", unreadable)), [400, "request.invalid"]);
   const large = { body: { ...invoice, customer: "x".repeat(1_100_000) } };
