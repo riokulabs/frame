@@ -20,7 +20,7 @@ import { prepareApp } from "../../../src/prepare/prepare.ts";
 import { restPlugin } from "../../support/app-with-rest.ts";
 import { atEnd } from "../../support/at-end.ts";
 import { production } from "../../support/example-app.ts";
-import { development, freePort, get, run, variablesFor } from "../../support/started-app.ts";
+import { development, freePort, get, run, runs, variablesFor } from "../../support/started-app.ts";
 import { first, server, setup, watched } from "../../support/watched-server.ts";
 import { appOf, chosen, hashOf } from "./people-app.ts";
 
@@ -209,7 +209,7 @@ export async function twoCompanies(
   const start = async (changed: Readonly<Record<string, string>> = {}) => {
     const port = await freePort();
     const running = run(t, app, port, { ...variables, ...development, ...changed });
-    await running.said("helpdesk is running");
+    await running.said(runs);
     return { ...running, port };
   };
   /** Another process, on a server. Only a token gets in there. */

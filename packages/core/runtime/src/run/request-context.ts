@@ -1,6 +1,7 @@
 // To which request a rejected promise belongs that nobody waits for (RFC 11 rules 48 to 54). An `async` function of the app
 // that asks for something gives a promise of its own, so nothing that the framework gives out could catch it.
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { About } from "../observe/observe.ts";
 
 export interface RequestNames {
   readonly action?: string;
@@ -69,6 +70,10 @@ class RequestOfApp {
     return this.#running.number;
   }
 
+  get run(): string | undefined {
+    return this.#running.run;
+  }
+
   get signal(): AbortSignal {
     return this.#running.signal;
   }
@@ -119,6 +124,8 @@ class RequestOfApp {
 
 export interface RunningIn {
   readonly number: string;
+  /** For a job: that of this try. */
+  readonly run?: string;
   /** Aborted when nobody waits for the answer any more. Reading it makes it, so that is left to whoever needs one. */
   readonly signal: AbortSignal;
   /** Called at that moment. */
@@ -188,9 +195,13 @@ export function nameCaller(workspace: string, caller: string): void {
 }
 
 /** For an entry of the log that is written here. Nothing of it outside of a request. */
-export function momentForLog(): RequestNames & RequestOfApp["whose"] & { readonly request?: string } {
+export function momentForLog(): RequestNames & RequestOfApp["whose"] & Pick<About, "request" | "run"> {
   const moment = moments.getStore();
-  return moment === undefined ? {} : { ...moment.names, ...moment.request.whose, request: moment.request.number };
+  if (moment === undefined) {
+    return {};
+  }
+  const { whose, number, run } = moment.request;
+  return { ...moment.names, ...whose, request: number, ...(run !== undefined && { run }) };
 }
 
 /** For the log: whose code runs from here on. */

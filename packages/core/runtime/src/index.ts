@@ -2,6 +2,7 @@
 
 export { scheduleTimes } from "@unpublished/jobs";
 export { describedOf } from "./api/api.ts";
+export type { AppEntry } from "./observe/observe.ts";
 export {
   type About,
   type Log,

@@ -13,6 +13,7 @@ import {
   type LogOptions,
   makeLog,
   makeWindowLog,
+  type OnlyForWindow,
   type Output,
   openErrorText,
   type ShownError,
@@ -84,12 +85,16 @@ export type LoggedWhere = Omit<About, "values" | "error">;
 function appEntryInWords(
   { level, text, at, values = {}, leftOut, error }: AppEntry,
   { plugin, request }: LoggedWhere,
+  inProduction?: OnlyForWindow,
 ): string {
+  const notNamed = (leftOut ?? 0) - (inProduction?.values.length ?? 0);
   const parts = [
     ...(plugin === undefined ? [level] : [level, plugin]),
-    text === undefined ? `a text that is not written out in the code of the app, at ${at}` : text,
+    text ??
+      `${inProduction?.text ?? ""} (not in production, because this text is not written out in the code of the app: ${at})`.trimStart(),
     ...Object.entries(values).map(([name, value]) => `${name}=${typeof value === "string" ? value : String(value)}`),
-    ...(leftOut === undefined ? [] : [`(${leftOut} left out)`]),
+    ...(inProduction?.values ?? []).map(({ name, value }) => `${name}=${value} (not in production)`),
+    ...(notNamed > 0 ? [`(${notNamed} left out)`] : []),
     ...(request === undefined ? [] : [request]),
   ];
   const place =
@@ -149,7 +154,7 @@ export interface Reporter extends JobReporter {
   /** Each request, for the window of a developer. */
   endedRequest(ended: ToldRequest): void;
   /** What the code of the app or of a plugin wrote to its log. */
-  appLogged(entry: AppEntry, about: LoggedWhere): void;
+  appLogged(entry: AppEntry, about: LoggedWhere, leftOut?: OnlyForWindow): void;
   /** Something that is no HTTP came over a connection. `number` is its own. */
   unreadable(entry: { readonly number: string; readonly status: number }): void;
   /** Nobody waited for a promise in a request, and it was rejected. */
@@ -625,9 +630,9 @@ export class TerminalReporter implements Reporter {
     this.#log?.add(stopEvent(code));
   }
 
-  appLogged(entry: AppEntry, about: LoggedWhere): void {
+  appLogged(entry: AppEntry, about: LoggedWhere, leftOut?: OnlyForWindow): void {
     if (this.#log === undefined) {
-      this.#errors.write(appEntryInWords(entry, about));
+      this.#errors.write(appEntryInWords(entry, about, leftOut));
     } else {
       this.#log.addOfApp(entry, about);
     }
@@ -766,7 +771,6 @@ export class TerminalReporter implements Reporter {
         addStart(this.#log, this.#started);
         this.#log.add("app.running", { values: { milliseconds } });
       }
-      sayStart(runningInWords(app));
       return;
     }
     const link = linkIn(window);
@@ -981,9 +985,9 @@ export class ProgramReporter implements Reporter {
     }
   }
 
-  appLogged(entry: AppEntry, about: LoggedWhere): void {
+  appLogged(entry: AppEntry, about: LoggedWhere, leftOut?: OnlyForWindow): void {
     if (this.#writesText) {
-      this.#errors.write(appEntryInWords(entry, about));
+      this.#errors.write(appEntryInWords(entry, about, leftOut));
     }
     if (this.#hasTarget) {
       this.#log.addOfApp(entry, about);
