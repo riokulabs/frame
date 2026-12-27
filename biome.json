@@ -32,8 +32,7 @@
     },
     {
       "includes": ["comparisons/fastify-and-nestjs/with-packages/nestjs/**"],
-      "javascript": { "parser": { "unsafeParameterDecoratorsEnabled": true } },
-      "linter": { "rules": { "style": { "useImportType": "off" } } }
+      "javascript": { "parser": { "unsafeParameterDecoratorsEnabled": true } }
     }
   ]
 }
