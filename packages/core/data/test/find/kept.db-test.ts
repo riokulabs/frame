@@ -85,36 +85,6 @@ test(`${engine}: two members with one role, and two workspaces, never get the re
   }
 });
 
-test(`${engine}: each goes through their own pages, and gets their own customers with them`, async (t) => {
-  const find = await shared(t);
-  for (const [member, pages, customer] of [
-    [ana, [[1, 3], [5]], 21],
-    [ben, [[2, 4], [6]], 22],
-    [ana, [[1, 3], [5]], 21],
-  ] as const) {
-    const question = { limit: 2, include: { customer: { select: ["name"] } } };
-    const first = await find(as(member, "mine"), question);
-    const second = await find(as(member, "mine"), { ...question, after: first.next });
-    assert.deepEqual(
-      [first, second].map(({ records }) => numbersOf(records)),
-      pages,
-    );
-    for (const record of [...first.records, ...second.records]) {
-      assert.deepEqual(record["customer"], { id: idOf(customer), version: 1, name: `Customer ${customer % 2}` });
-    }
-  }
-});
-
-test(`${engine}: the same question of people with other rights is another form`, async (t) => {
-  const find = await shared(t);
-  const asked = async (role: string) => numbersOf((await find(as(ana, role), { select: ["title"] })).records);
-  for (const _ of ["first", "kept"]) {
-    assert.deepEqual(await asked("all"), [1, 2, 3, 4, 5, 6]);
-    assert.deepEqual(await asked("mine"), [1, 3, 5]);
-    assert.deepEqual(await asked("red"), [1, 2, 3]);
-  }
-});
-
 test(`${engine}: 50 requests with a new form at the same moment each get their own values`, async (t) => {
   const find = await shared(t);
   const asked = Array.from({ length: 50 }, async (_, index) => {

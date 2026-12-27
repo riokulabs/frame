@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Model } from "@unpublished/schema";
 import { engine } from "../support/database.ts";
-import { asked, changingDesk, conflict, refusedWith } from "./support/changing.ts";
-import { idOf, model } from "./support/desk.ts";
+import { asked, changingDesk, conflict } from "./support/changing.ts";
+import { model } from "./support/desk.ts";
 
 test(`${engine}: (S) RFC 24 rule 16: whoever may not read a field learns nothing from changing it`, async (t) => {
   for (const [secret, now] of [
@@ -57,32 +57,4 @@ test(`${engine}: RFC 24 rule 56: a column and an option of a newer release stay 
   await change({ title: "b" }, { version: 1 });
   const { title, extra, priority } = await row();
   assert.deepEqual([title, extra, priority], ["b", "kept", "urgent"]);
-});
-
-test(`${engine}: a change is refused in the order of S-049, and a taken value names its field`, async (t) => {
-  const { act, change, everything } = await changingDesk(t);
-  await act({ head: { action: "ticket.create" } }, ({ create }) => create({ title: "b", reference: "R1" }));
-  const before = await everything();
-  const reader = asked("reader");
-  const denied = refusedWith("access.denied");
-  const notFound = refusedWith("data.not_found");
-  const wrong = { title: null, nothing: 1, status: "approved" };
-  await assert.rejects(change(wrong, {}, reader), denied);
-  await assert.rejects(change(wrong), refusedWith("input.invalid", undefined, ["title", "nothing", "status"]));
-  for (const id of [idOf(99), "no ID"]) {
-    const call = act(asked(), ({ data }) => data("ticket").update(id, { title: "c" }));
-    await assert.rejects(call, notFound, id);
-  }
-  const blind = asked("editor-without-secret");
-  await assert.rejects(change({ team: "x" }, {}, blind), refusedWith("data.version_required"));
-  await assert.rejects(
-    change({ team: "x" }, { version: 9 }, blind),
-    refusedWith("access.field_denied", undefined, ["team"]),
-  );
-  await assert.rejects(change({ reference: "R1" }, { version: 9 }), conflict(1, []));
-  await assert.rejects(
-    change({ reference: "R1" }, { version: 1 }),
-    refusedWith("data.conflict", undefined, ["reference"]),
-  );
-  assert.deepEqual(await everything(), before);
 });

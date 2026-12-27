@@ -1,7 +1,7 @@
 // An app and a database of its own, on the server that the tests were given, and what stands between the two.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -17,13 +17,15 @@ import { lockApp } from "@unpublished/kernel";
 import { readModel } from "@unpublished/runtime";
 import { folderWith, runBeside } from "./program.ts";
 
-const given = process.env["TEST_DATABASE"];
-assert.ok(given, "TEST_DATABASE is missing. Run these tests with: node --run test:db");
 interface Server extends Pick<DatabaseOptions, "engine" | "host" | "user"> {
   readonly port: number;
   readonly password: string;
 }
-export const { engine, host, port, user, password }: Server = JSON.parse(given);
+const { TEST_DATABASE: one, APP_TEST_SETUPS_FILE: list } = process.env;
+/** A test that runs once gets a list of both servers, and takes the first one. */
+const [server = assert.fail("Run this test with: node --run test:db")]: readonly Server[] =
+  one !== undefined ? [JSON.parse(one)] : list !== undefined ? JSON.parse(readFileSync(list, "utf8")) : [];
+export const { engine, host, port, user, password } = server;
 export const setup = { engine, host, port, user, tls: false, password: { reveal: () => password } } as const;
 
 export const files = {

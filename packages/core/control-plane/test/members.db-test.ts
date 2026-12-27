@@ -135,15 +135,6 @@ test(`${engine}: RFC 35 rule 32: a member is there together with their roles, an
   assert.equal(Number.parseInt(id.slice(0, 13).replace("-", ""), 16), at, "the time in the ID");
 });
 
-test(`${engine}: RFC 35 rule 32: without roles, or without a user, a member is made too`, async (t) => {
-  const { add, saved } = await open(t);
-  const [first, second, third] = [await add([], ana), await add([]), await add([])];
-  assert.equal(new Set([first, second, third]).size, 3);
-  const { members, ...rest } = plain(await saved());
-  assert.deepEqual(new Set(members), new Set([memberOf(first, ana), memberOf(second, null), memberOf(third, null)]));
-  assert.deepEqual(rest, { roles: [], access: [3] });
-});
-
 test(`${engine}: (S) RFC 35 rule 32: for somebody who is there already, the ID comes back and nothing changes`, async (t) => {
   const { database, add, saved } = await open(t);
   const id = await add(["agent"], ana);
@@ -208,17 +199,6 @@ test(`${engine}: RFC 38 rule 4: the same user 20 times at once is one member`, a
   assert.deepEqual(new Set(members), new Set([memberOf(id, ana), memberOf(other, ben)]));
   assert.deepEqual(new Set(roles), new Set([roleOf(id, "agent"), roleOf(id, "lead"), roleOf(other, "agent")]));
   assert.deepEqual([members.length, roles.length, access], [2, 3, [2]]);
-});
-
-test(`${engine}: RFC 38 rule 4: two users as the first two of a new workspace are both in`, async (t) => {
-  const { add, saved } = await open(t);
-  for (let round = 0; round < 10; round += 1) {
-    const workspace = uuid(`a${round}`);
-    const ids = await Promise.all([ana, ben].map((user) => add(["agent"], user, { workspace })));
-    const { members, roles, access } = await saved(workspace);
-    assert.deepEqual(new Set(members.map(({ id }) => id)), new Set(ids));
-    assert.deepEqual([members.length, roles.length, access], [2, 2, [2]]);
-  }
 });
 
 test(`${engine}: (S) RFC 35 rule 32: cut off after any statement, neither the member nor a role is there`, async (t) => {

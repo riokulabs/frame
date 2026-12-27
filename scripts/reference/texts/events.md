@@ -108,13 +108,17 @@ The database was slow to say what time it is, so the times of this server can be
 
 All running apps together may open more connections than the database allows. Lower `databaseConnections`, run fewer of them, or let the database allow more.
 
+## database.names_off
+
+The database did not keep a statement that the app had prepared, as behind PgBouncer. Everything works, only a little slower. Set `max_prepared_statements` of PgBouncer to 100 or more, and start the app again.
+
 ## database.keys_not_read
 
 The app could not read the keys for tokens again. A key that was ended meanwhile counts here for up to a minute more.
 
 ## database.damaged_token_key
 
-A key for tokens in the database is damaged, so the tokens that were made with it are refused. Make a new one with `fw-dev key new`.
+A key for tokens in the database is damaged, so the tokens that were made with it are refused. Put this row of `sys_token_key` back from a backup. The other keys go on.
 
 ## live.look_failed
 

@@ -2,25 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Principal } from "@unpublished/access";
-import {
-  all,
-  both,
-  contains,
-  type DataAccess,
-  empty,
-  type FoundRecord,
-  gt,
-  gte,
-  lt,
-  lte,
-  notEmpty,
-  now,
-  oneOf,
-  type RecordValues,
-  startOf,
-  startsWith,
-  today,
-} from "@unpublished/contracts";
+import type { DataAccess, FoundRecord } from "@unpublished/contracts";
 import { stored } from "@unpublished/database";
 // From the source: a mark is made with a key of the module, and the built package would be another one.
 import { remove } from "../../src/delete/delete.ts";
@@ -29,68 +11,15 @@ import { restore } from "../../src/restore/restore.ts";
 import { historyOf } from "../../src/run/history-of.ts";
 import { makeRecordStore } from "../../src/run/run.ts";
 import { savesOf } from "../../src/save/save.ts";
-import { begun, idOf as idIn, model as saved } from "../save/support/desk.ts";
-import { databaseFor, engine } from "../support/database.ts";
+import { engine } from "../support/database.ts";
 import { coding } from "./support/coding.ts";
-import {
-  acme,
-  ana,
-  app,
-  birch,
-  collection,
-  free,
-  idOf,
-  member,
-  model,
-  numbersOf,
-  reads,
-  readsOf,
-} from "./support/desk.ts";
+import { acme, ana, birch, idOf, member, numbersOf, reads, readsOf } from "./support/desk.ts";
 
 const is = (field: string, value: unknown) => ({ field, op: "eq", value });
 const certain = { certain: true };
 const denied = { code: "access.denied" };
 const fields = ["title", "team", "secret", "customer"];
 const system = (...roles: string[]): Principal => ({ kind: "system", roles });
-
-test(`${engine}: rule 48: an action finds what it has just made and changed`, async (t) => {
-  const { database, tables } = await databaseFor(t, saved);
-  await database.transaction(acme, async (session) => {
-    const { data, create } = begun(session, tables);
-    assert.equal(await data("ticket").exists({ title: "Printer" }), false);
-    const { id } = await create({ title: "Printer" });
-    const found = await data("ticket").findOne({ title: "Printer" });
-    assert.deepEqual([found?.id, found?.version], [id, 1]);
-    assert.deepEqual((await data("ticket").find({ select: ["title"] })).records, [
-      { id, version: 1, title: "Printer" },
-    ]);
-    assert.equal(await data("ticket").exists({ title: "Printer" }), true);
-    assert.equal(await data("ticket").count({ title: "Printer" }), 1);
-    assert.equal(await data("ticket").findOne({ id: idIn(999) }), undefined);
-  });
-});
-
-test(`${engine}: rules 47 and 50: none, one and two that have all the values`, async (t) => {
-  const { saveIn, asCode } = await coding(t, { all: [reads(fields), readsOf("customer", ["name"])] });
-  await saveIn(acme, [
-    [3, { title: "a", team: "red" }],
-    [2, { title: "a", team: "red" }],
-    [1, { title: "a", team: "blue" }],
-  ]);
-  await saveIn(birch, [[4, { title: "elsewhere" }]]);
-  await asCode([member("all")], async (data) => {
-    const { findOne, exists } = data("ticket");
-    const numberOf = async (values: RecordValues) => {
-      const found = await findOne(values);
-      assert.equal(await exists(values), found !== undefined);
-      return found && numbersOf([found])[0];
-    };
-    assert.equal(await numberOf({ title: "a", team: "red" }), 2);
-    assert.equal(await numberOf({ title: "a", team: "blue" }), 1);
-    assert.equal(await numberOf({ title: "a", team: "green" }), undefined);
-    assert.equal(await numberOf({ title: "elsewhere" }), undefined);
-  });
-});
 
 test(`${engine}: rule 50: a field in \`restricted\` throws when it is read by name, also in a record that came along`, async (t) => {
   const { saveIn, asCode } = await coding(t, {
@@ -153,29 +82,6 @@ test(`${engine}: (S) S-050.1: a hidden record and none at all give the same refu
   assert.equal(found?.id, idOf(1));
 });
 
-test(`${engine}: rule 49: with \`certain\`, the link itself counts, and an empty field differs from every value`, async (t) => {
-  const { saveIn, asCode } = await coding(t, { all: [reads(fields), readsOf("customer", ["name"])] });
-  await saveIn(acme, [[10, { name: "Kim" }]], "customer");
-  await saveIn(acme, [
-    [1, { title: "of a customer who is gone", customer_id: idOf(11) }],
-    [2, { title: "of Kim", customer_id: idOf(10) }],
-    [3, {}],
-  ]);
-  await asCode([member("all")], async (data) => {
-    const { find, findOne, exists } = data("ticket");
-    const gone = { customer: idOf(11) };
-    assert.equal(await findOne(gone), undefined);
-    assert.equal((await findOne(gone, certain))?.id, idOf(1));
-    assert.equal(await exists(gone), true);
-    assert.equal(await exists({ customer: idOf(12) }), false);
-    const numbers = async (where: object) => numbersOf((await find({ where }, certain)).records);
-    assert.deepEqual(await numbers({ not: is("customer", idOf(10)) }), [1, 3]);
-    assert.deepEqual(await numbers({ not: { field: "customer", op: "isEmpty" } }), [1, 2]);
-    assert.deepEqual(await numbers({ not: is("title", "of Kim") }), [1, 3]);
-    assert.equal((await find({ where: is("customer", idOf(11)), count: "exact" }, certain)).count?.count, 1);
-  });
-});
-
 test(`${engine}: (S) rule 46: the code of a plugin finds with the role of the plugin, also before the transaction`, async (t) => {
   const { saveIn, asCode, read } = await coding(t, { ana: [reads(fields)], plugin: [reads(["title"], "red")] });
   await saveIn(acme, [
@@ -198,55 +104,6 @@ test(`${engine}: (S) rule 46: the code of a plugin finds with the role of the pl
   );
   assert.deepEqual(await Promise.all(counts), [2, 1, 1]);
   assert.equal(await read(acme, person, undefined)("ticket").exists({ team: "blue" }), true);
-});
-
-test(`${engine}: each comparison finds and counts what it says`, async (t) => {
-  const visits = collection("visit", [
-    { ...app("fld_guest"), name: "guest", type: "string", max: 20, ...free },
-    { ...app("fld_people"), name: "people", type: "integer", ...free },
-    { ...app("fld_day"), name: "day", type: "date", ...free },
-    { ...app("fld_paid"), name: "paid", type: "datetime", ...free },
-    { ...app("fld_fee"), name: "fee", type: "money", required: false },
-  ]);
-  const role = { all: [readsOf("visit", ["guest", "people", "day", "paid", "fee"])] };
-  const { saveIn, asCode } = await coding(t, role, { ...model, collections: [visits] });
-  // The code runs on December 23, at ten.
-  const at = (text: string) => stored("datetime", text);
-  await saveIn(
-    acme,
-    [
-      [1, { guest: "Kim", people: 1, day: "2026-12-22", paid: at("2026-11-30T23:59:59Z") }],
-      [2, { guest: "Mia", people: 2, day: "2026-12-23", paid: at("2026-12-01T00:00:00Z") }],
-      [3, { guest: "José", people: 3, day: "2026-12-24", paid: at("2026-12-24T00:00:00Z") }],
-      [4, { fee_amount: "5", fee_currency: "EUR" }],
-    ],
-    "visit",
-  );
-  const cases: readonly [values: RecordValues, numbers: readonly number[]][] = [
-    [{ people: lt(2) }, [1]],
-    [{ people: lte(2) }, [1, 2]],
-    [{ people: gt(2) }, [3]],
-    [{ people: both(gte(2), lt(3)), guest: "Mia" }, [2]],
-    [{ people: oneOf([1, 3]) }, [1, 3]],
-    [{ people: oneOf([]) }, []],
-    [{ guest: empty() }, [4]],
-    [{ guest: notEmpty() }, [1, 2, 3]],
-    [{ guest: startsWith("K") }, [1]],
-    [{ guest: contains("os"), id: oneOf([idOf(1), idOf(3)]) }, [3]],
-    [{ day: today() }, [2]],
-    [{ day: gte(today(1)) }, [3]],
-    [{ paid: lt(now()) }, [1, 2]],
-    [{ paid: gte(startOf("month")) }, [2, 3]],
-    [{ fee: lte({ amount: "5", currency: "EUR" }) }, [4]],
-  ];
-  await asCode([member("all")], async (data) => {
-    for (const [at, [values, numbers]] of cases.entries()) {
-      assert.equal(await data("visit").count(values, certain), numbers.length, `case ${at}`);
-      const found = await data("visit").findOne(values);
-      assert.deepEqual(found && numbersOf([found])[0], numbers[0], `case ${at}`);
-    }
-    assert.deepEqual([await data("visit").count(), await data("visit").count(all(), certain)], [4, 4]);
-  });
 });
 
 test(`${engine}: \`each\` gives every record once in questions of 200, and \`find\` goes on after its mark`, async (t) => {

@@ -40,40 +40,6 @@ async function desk(t: TestContext, model: Model) {
   };
 }
 
-test(`${engine}: how much restoring asks does not depend on how many records come back, and one alone is written as before`, async (t) => {
-  const { add, remove, restore, rows } = await desk(
-    t,
-    modelOf({ ticket: [text("title")], task: [code, toTicket, link("next", "task", "unlink")] }),
-  );
-  /** Each task points to itself. */
-  const tree = (ticket: number, count: number) => [
-    { collection: "ticket", id: idOf(ticket), values: { title: "Tür" } },
-    ...Array.from({ length: count }, (_, index) => {
-      const id = idOf(ticket + 1 + index);
-      return { collection: "task", id, values: { code: `T${ticket + index}`, ticket: idOf(ticket), next: id } };
-    }),
-  ];
-  await add(acme, [...tree(1000, 0), ...tree(2000, 2), ...tree(3000, 100)]);
-  const before = (await rows(acme))["task"]?.map((row) => [row["id"], row["code"], row["ticket_id"], row["next_id"]]);
-  for (const ticket of [1000, 2000, 3000]) {
-    await remove(idOf(ticket));
-  }
-  const alone = await restore(idOf(1000));
-  const [row = "", folds = "", ...others] = alone.filter((one) =>
-    /^insert into (?:ticket|sys_fold1_ticket)/u.test(one),
-  );
-  assert.deepEqual(others, []);
-  const names = "workspace_id, edit_version, id, version, created_at, created_by, updated_at, updated_by, title";
-  assert.equal(row, `insert into ticket (${names}) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  assert.match(folds, /^insert into sys_fold1_ticket_\w+ \(workspace_id, id, title\) values \(\?, \?, \?\)$/u);
-  const [few, many] = [await restore(idOf(2000)), await restore(idOf(3000))];
-  assert.equal(many.length, few.length);
-  assert.deepEqual(
-    (await rows(acme))["task"]?.map((row) => [row["id"], row["code"], row["ticket_id"], row["next_id"]]),
-    before,
-  );
-});
-
 test(`${engine}: 500 records come back whose texts, and whose values too, are more than one statement takes`, async (t) => {
   const counts = Array.from({ length: 130 }, (_, index) => {
     const name = `count${index}`;

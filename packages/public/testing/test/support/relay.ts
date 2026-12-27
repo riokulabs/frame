@@ -1,15 +1,19 @@
 // Stands between the test kit and the server, so that a test sees which databases the kit makes, and can take one away.
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { type AddressInfo, createServer, Socket } from "node:net";
 import { inspect } from "node:util";
 import { DatabaseError, type DatabaseOptions, isEmptyDatabase } from "@unpublished/database";
 
-const text = process.env.TEST_DATABASE ?? assert.fail("Run this test with: node --run test:db");
-const server: { engine: "postgres" | "mariadb"; host: string; port: number; user: string } & Record<
-  "password" | "database",
-  string
-> = JSON.parse(text);
+interface Server extends Readonly<Record<"host" | "user" | "password" | "database", string>> {
+  readonly engine: "postgres" | "mariadb";
+  readonly port: number;
+}
+const { TEST_DATABASE: one, APP_TEST_SETUPS_FILE: list } = process.env;
+/** A test that runs once gets a list of both servers, and takes the first one. */
+const [server = assert.fail("Run this test with: node --run test:db")]: readonly Server[] =
+  one !== undefined ? [JSON.parse(one)] : list !== undefined ? JSON.parse(readFileSync(list, "utf8")) : [];
 
 /** With `cut`, a new database can be entered once, to mark it, and then no more, as when the server goes away. */
 export const line = { made: new Set<string>(), cut: false };

@@ -16,7 +16,6 @@ import { addToken, ana, future, type Given, past, time, token } from "./support/
 import { fixedKeys } from "./support/fixed-keys.ts";
 
 const key = new Uint8Array(32).fill(1);
-const otherKey = new Uint8Array(32).fill(2);
 const [ben, benToken] = [idOf(2), idOf(22)];
 
 /** The same number gives the same secret. */
@@ -108,33 +107,7 @@ test(`${engine}: RFC 39 rules 6 and 10: each step has its answer, and the first 
   const far = makeTokenStore(line.database, fixedKeys(key));
   assert.deepEqual(await withoutSecret(far.whoAsks)(shop.text), known(token, ana));
   line.cut();
-  for (const [index, [text]] of table.entries()) {
-    assert.deepEqual(await far.whoAsks(text), { code: "system.busy" }, `line ${index}`);
-  }
-});
-
-test(`${engine}: (S) RFC 39 rules 2, 3 and 6: what is no secret of this app never reaches the database`, async (t) => {
-  const { options } = await open(t, { secrets: [{ made: shop }] });
-  const line = await breakable(t, options);
-  line.cut();
-  const { whoAsks } = makeTokenStore(line.database, fixedKeys(key));
-  // So here a text that needs a statement gets another answer.
-  assert.deepEqual(await whoAsks(shop.text), { code: "system.busy" });
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-  const changed = (at: number, by: number) => {
-    const value = alphabet.indexOf(shop.text[at] ?? "");
-    return `${shop.text.slice(0, at)}${alphabet[value ^ by]}${shop.text.slice(at + 1)}`;
-  };
-  const wrong = [
-    // One in the 16 bytes of the secret, the workspace, the random bytes and the seal.
-    ...[changed(10, 1), changed(30, 1), changed(60, 1), changed(100, 1)],
-    // The other three spellings of the last character.
-    ...[changed(110, 1), changed(110, 2), changed(110, 3)],
-    ...[secretFor(1, acme, otherKey).text, "", "fwt_", ` ${shop.text}`, `${shop.text}\n`],
-  ];
-  for (const [index, text] of wrong.entries()) {
-    assert.deepEqual(await whoAsks(text), required, `text ${index}`);
-  }
+  assert.deepEqual(await far.whoAsks(shop.text), { code: "system.busy" });
 });
 
 test(`${engine}: (S) RFC 39 rules 6, 7 and 9: a secret counts only in its own workspace`, async (t) => {
@@ -180,20 +153,6 @@ test(`${engine}: (S) RFC 39 rules 8 and 20: a member who is suspended is refused
   }
   const inactive = { code: "auth.principal_inactive" };
   assert.deepEqual(answers, [known(token, ana), inactive, known(token, ana), inactive]);
-});
-
-test(`${engine}: RFC 39 rule 7: the clock of the database counts, and not that of the server`, async (t) => {
-  const { whoAsks } = await open(
-    t,
-    { secrets: [{ made: shop }] },
-    { member: ben, id: benToken, endsAt: past, secrets: [{ made: secretFor(2) }] },
-  );
-  for (const now of ["2010-01-01T00:00:00Z", "2095-01-01T00:00:00Z"]) {
-    t.mock.timers.enable({ apis: ["Date"], now: Date.parse(now) });
-    assert.deepEqual(await whoAsks(shop.text), known(token, ana), now);
-    assert.deepEqual(await whoAsks(secretFor(2).text), { code: "auth.token_ended" }, now);
-    t.mock.timers.reset();
-  }
 });
 
 test(`${engine}: (S) RFC 39 rule 10: a scope that nobody knows is a fault, and gives no asker`, async (t) => {

@@ -9,12 +9,14 @@ import {
   callsOf,
   DatabaseError,
   type Keeping,
+  markNamed,
   refused,
   unavailable,
 } from "../transaction/transaction.ts";
 import { type AppPool, appPoolOver, type PoolWithSpare } from "./app-pool.ts";
 import type { Place } from "./fair-queue.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
+import { type Names, namesFor, namesOnLine } from "./names.ts";
 import { poolOver } from "./pool.ts";
 import { openPostgres, refusalInPostgres } from "./postgres.ts";
 import { certificateCode, codeAlone, isMissing } from "./reason.ts";
@@ -42,6 +44,8 @@ export interface DatabaseOptions {
    * it throws is ignored.
    */
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
+  /** Called once if this server, or a program before it, cannot keep names of statements. All goes on without them. */
+  readonly onNamesOff?: () => void;
   readonly signal?: AbortSignal;
   /** How the text of statements is kept. Absent: `compared`, for development and tests. */
   readonly statements?: Keeping;
@@ -61,6 +65,8 @@ export interface KeyUse {
 /** What a driver offers. It uses the socket that it is given, so that a connection can be broken off at any time. */
 export interface Line {
   query(text: string, values: readonly unknown[]): Promise<Answer>;
+  /** The server keeps the text under this name, and reads it only the first time. Absent where there are no names. */
+  named?(name: string, text: string, values: readonly unknown[]): Promise<Answer>;
   /** Takes away what a caller left: settings, temporary tables, locks. Fails when a transaction is open, or undoes it. */
   clean(): Promise<void>;
   end(): Promise<void>;
@@ -78,7 +84,8 @@ export interface Answer {
 }
 
 export interface Connection {
-  readonly query: Line["query"];
+  /** `isKept`: the same text comes again and again, so it may have a name. */
+  query(text: string, values: readonly unknown[], isKept?: boolean): Promise<Answer>;
   works(): boolean;
   /** Does not throw: when it cannot be cleaned within 5 seconds, like a statement, it is broken off. */
   clean(): Promise<void>;
@@ -129,8 +136,11 @@ export function checkServer(engine: Engine, server: { version: string; encoding?
   return version >= 11008 ? undefined : refuse("This server is not supported. Install MariaDB 11.8 or later.");
 }
 
+/** All connections of one database share the names. */
+type Opening = DatabaseOptions & { readonly names: Names };
+
 /** Gives the connection at once and says in `ready` when it can be used, so that it can be broken off before that. */
-function start(options: DatabaseOptions): { connection: Connection; ready: Promise<void> } {
+function start(options: Opening): { connection: Connection; ready: Promise<void> } {
   const socket = new Socket();
   const waiting = new Set<(error: DatabaseError) => void>();
   // A driver may never answer when its socket is gone, so whoever waits is told here.
@@ -146,25 +156,36 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
     });
   const { open, refusalOf } = drivers[options.engine];
   const line = open(options, socket);
-  const send: Line["query"] = async (text, values) => {
+  const nameOf = namesOnLine(options.names);
+  /** The text of the server can hold values, so it goes no further. */
+  const failure = (error: unknown, text: string, name: string | undefined): DatabaseError => {
+    const found = refused(refusalOf(error, text), text, options.keyOf);
+    if (found.code === "database.unavailable") {
+      socket.destroy();
+      return found;
+    }
+    if (name !== undefined && options.names.refused(found.cause?.code, text)) {
+      markNamed(found);
+    }
+    return socket.destroyed ? unavailable() : found;
+  };
+  const send: Connection["query"] = async (text, values, isKept = false) => {
     if (socket.destroyed) {
       throw unavailable();
     }
+    let name: string | undefined;
     try {
       const opened = await line;
-      return await unlessBroken(opened.query(text, values));
+      const named = isKept ? opened.named : undefined;
+      name = named && nameOf(text);
+      return await unlessBroken(named && name ? named(name, text, values) : opened.query(text, values));
     } catch (error) {
-      // The text of the server can hold values, so it goes no further.
-      const found = refused(refusalOf(error, text), text, options.keyOf);
-      if (found.code === "database.unavailable") {
-        socket.destroy();
-      }
-      throw socket.destroyed && found.code !== "database.unavailable" ? unavailable() : found;
+      throw failure(error, text, name);
     }
   };
   const running = new Set<Promise<Answer>>();
-  const query: Line["query"] = (text, values) => {
-    const answer = send(text, values);
+  const query: Connection["query"] = (text, values, isKept) => {
+    const answer = send(text, values, isKept);
     running.add(answer);
     const end = () => running.delete(answer);
     answer.then(end, end);
@@ -205,7 +226,7 @@ function start(options: DatabaseOptions): { connection: Connection; ready: Promi
 }
 
 /** A connection that was asked who it is, within `ms`. */
-async function connect(options: DatabaseOptions, ms: number, signal: AbortSignal | undefined): Promise<Connection> {
+async function connect(options: Opening, ms: number, signal: AbortSignal | undefined): Promise<Connection> {
   signal?.throwIfAborted();
   const { connection, ready } = start(options);
   const limit = setTimeout(connection.breakOff, ms);
@@ -237,10 +258,11 @@ async function connect(options: DatabaseOptions, ms: number, signal: AbortSignal
  * has rules of its own for a server that is away.
  */
 export async function openPool(options: DatabaseOptions & { readonly triesAgain?: boolean }): Promise<PoolWithSpare> {
-  const first = await connect(options, firstMs, options.signal);
+  const opening: Opening = { ...options, names: namesFor(options.onNamesOff) };
+  const first = await connect(opening, firstMs, options.signal);
   // Whoever is the first to need a connection only happens to be. What goes wrong on it later is not theirs.
   const ofNobody = AsyncLocalStorage.snapshot();
-  return poolOver((signal) => ofNobody(connect, options, openMs, signal), first, options);
+  return poolOver((signal) => ofNobody(connect, opening, openMs, signal), first, options);
 }
 
 const pools = new WeakMap<Database, AppPool>();

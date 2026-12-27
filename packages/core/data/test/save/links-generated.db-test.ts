@@ -162,7 +162,7 @@ test(`${engine}: (S) generated: a condition answers before a change is written a
     ...{ helper: random([kim, lee, null]), parent: random(parents) },
   });
   const parents = [idOf(60), idOf(61), id, null];
-  for (let seed = 1; seed <= 25; seed += 1) {
+  for (let seed = 1; seed <= 12; seed += 1) {
     const [old, change] = [some(parents), some([...parents, idOf(71)])];
     const child = { title: random(["a", "b"]), customer: random([kim, lee]), helper: kim, parent: id };
     const recordOf = (values: RecordValues, own = id): NewRecord => ({

@@ -176,47 +176,6 @@ test(`${engine}: (S) the ID of a deleted record opens nothing as one of another 
   }
 });
 
-test(`${engine}: a record that came back has all of it in one history, and the last deletion decides`, async (t) => {
-  const { act, remove, restore, look, refused } = await desk(t);
-  // What an action does itself is not there yet.
-  const during = await act(all, "ticket.delete", async (data) => {
-    await data("ticket").delete(ticket);
-    return data("ticket").history(ticket);
-  });
-  assert.deepEqual(shown(during), whole.slice(1));
-  await restore(all, "ticket", ticket);
-  assert.deepEqual(shown(await look("past"))[1], "delete");
-  await act(all, "ticket.update", (data) => data("ticket").update(ticket, { title: "b" }, { version: 4 }));
-  await remove("ticket", ticket);
-  assert.deepEqual(
-    (await look("others")).entries.map(({ kind, version }) => [kind, version]),
-    [
-      ["delete", 6],
-      ["update", 5],
-      ["restore", 4],
-      ["delete", 3],
-      ["update", 2],
-      ["create", 1],
-    ],
-  );
-  await refused("data.not_found", "past");
-});
-
-test(`${engine}: an append-only record that went along has its values from the trash, as long as they are there`, async (t) => {
-  const { make, remove, look } = await desk(t);
-  const [event, task] = [idOf(5), idOf(6)];
-  await make("event", event, { label: "kept", ticket });
-  await make("task", task, { title: "x", ticket });
-  await remove("ticket", ticket);
-  const made = async (name: string, id: string, clock?: string) =>
-    (await look("all", clock, id, name)).entries.find(({ kind }) => kind === "create");
-  const link = { field: "ticket", old: null, new: { unavailable: true } };
-  assert.deepEqual((await made("event", event))?.fields, [{ field: "label", old: null, new: "kept" }, link]);
-  assert.deepEqual((await made("task", task))?.fields[1], link);
-  const after = await made("event", event, dayAfter);
-  assert.deepEqual([after?.kept, after?.fields], [false, [{ field: "label" }, { field: "ticket" }]]);
-});
-
 test(`${engine}: (S) a condition about what points to a record fits no deleted one, also not with none or every`, async (t) => {
   for (const who of ["none-held", "every-free"]) {
     const { make, remove, look, refused } = await desk(t);

@@ -40,17 +40,6 @@ async function asOwner(engine: Engine, statement: string): Promise<readonly { co
   return connection.query(statement).finally(() => connection.end());
 }
 
-/** How many connections the server has to this database. */
-export async function connectionsTo({ engine, name }: DatabaseOptions): Promise<number> {
-  const [row] = await asOwner(
-    engine,
-    engine === "postgres"
-      ? `SELECT count(*) AS count FROM pg_stat_activity WHERE datname = '${name}'`
-      : `SELECT count(*) AS count FROM information_schema.PROCESSLIST WHERE DB = '${name}'`,
-  );
-  return Number(row?.count);
-}
-
 /**
  * `settings` stands behind CREATE DATABASE. The database is dropped after the test. PostgreSQL refuses that as long as
  * somebody is connected, so a test also fails when the code under test leaves a connection open.

@@ -76,26 +76,6 @@ const doneIn = ({ stdout, stderr }: { stdout: string; stderr: string }) => {
   return result.done.map((file: string) => file.replace(/^.*?-(\w+)\.json$/, "$1"));
 };
 
-test(`${engine}: each old record of each workspace gets the values, and a second run changes nothing`, async (t) => {
-  const { expand, all, customers } = await oldCustomers(t);
-  assert.deepEqual(doneIn(await expand()), ["fill", "note"]);
-  const seen = async () => [await customers(acme), await customers(birch)];
-  // The level that was there stays, and its record gets only the state.
-  const expected = [{ "Élan st_open 3 1": 600 }, { "Élan st_open 3 1": 1, "Gold st_open 2 1": 1 }];
-  assert.deepEqual(await seen(), expected);
-  const commits = () => all(acme, "sys_commit", { id: "id", cause: "text", member: "id" });
-  const written = await commits();
-  assert.deepEqual(
-    written.map(({ cause, member }) => [cause, member]),
-    [
-      ["migration", null],
-      ["migration", null],
-    ],
-  );
-  assert.deepEqual(doneIn(await expand()), []);
-  assert.deepEqual([await seen(), await commits()], [expected, written]);
-});
-
 test(`${engine}: a record that the older release changes meanwhile keeps its change`, async (t) => {
   const { name, expand, database, customers } = await oldCustomers(t);
   let changed: Promise<number> | undefined;

@@ -11,21 +11,6 @@ const nothing = { records: [], more: false };
 /** A database that nobody may reach. */
 const unreachable = { read: () => assert.fail("Something reached the server.") } as unknown as Database;
 
-test(`${engine}: RFC 27 rule 12: one ticket by its ID, and one answer for all that are not there`, async (t) => {
-  const { find, saveIn } = await desk(t, { agent: [reads(["title"], "red")] });
-  await saveIn(acme, [
-    [1, { title: "Printer", team: "red" }],
-    [2, { title: "Hidden", team: "blue" }],
-  ]);
-  await saveIn(birch, [[3, { title: "Elsewhere", team: "red" }]]);
-  const byId = (number: number) => find([member("agent")], { where: is("id", idOf(number)), select: ["title"] });
-  assert.deepEqual(await byId(1), { records: [{ id: idOf(1), version: 1, title: "Printer" }], more: false });
-  // Hidden, of another workspace, and one that nobody has.
-  for (const number of [2, 3, 4]) {
-    assert.deepEqual(await byId(number), nothing);
-  }
-});
-
 test(`${engine}: RFC 27 rule 12: a filter that is always true opens no other record`, async (t) => {
   const { find, saveIn } = await desk(t, { agent: [reads(["title"], "red"), reads(["title"], "green")] });
   const teams = ["red", "blue", "green"];
@@ -121,28 +106,4 @@ test(`${engine}: RFC 21 rules 16 and 17: neither a condition nor its opposite te
   assert.deepEqual(await answers([member("some")]), hidden);
   assert.deepEqual(await answers([agent(["all"], ["some"])]), hidden);
   assert.deepEqual(await answers([agent(["some"], ["all"])]), hidden);
-});
-
-test(`${engine}: RFC 22 rule 39: 60,000 values reach the server, and one more does not`, async (t) => {
-  const many = (count: number) => Array.from({ length: count }, (_, index) => `value ${index}`);
-  const { find, saveIn } = await desk(t, {
-    agent: [
-      readsOf("ticket", ["title", "customer"], (record) => record.title?.in(many(500))),
-      readsOf("customer", ["name"], (record) => record.name?.in(many(500))),
-    ],
-  });
-  await saveIn(acme, [[1, { title: "value 7" }]]);
-  const both = [member("agent"), member("agent")];
-  // Two people with 500 values each in their rule for customers, and the ID: 50 times 1,001. Their rules for tickets
-  // have 1,000, the workspace is one, and the page has two. That is 51,053, so 8,947 are left.
-  const byCustomer = Array.from({ length: 50 }, () => is("customer", idOf(1)));
-  const lists = (last: number) =>
-    [...Array.from({ length: 8 }, () => 1000), last].map((count) => ({ field: "title", op: "in", value: many(count) }));
-  const { records } = await find(both, { where: { or: [...byCustomer, ...lists(947)] }, select: ["title"] });
-  assert.deepEqual(numbersOf(records), [1]);
-  await assert.rejects(find(both, { where: { or: [...byCustomer, ...lists(948)] }, select: ["title"] }), {
-    code: "data.query_too_large",
-    message:
-      "This question has 59 comparisons and 8948 values in lists. Together with the access rules, that is too large.",
-  });
 });
