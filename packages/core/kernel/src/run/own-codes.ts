@@ -25,6 +25,8 @@ type OwnCode =
   | SettingsCode
   /** `later` was called where nobody is signed in. */
   | "job.needs_role"
+  /** The code of the app asked for too much at once. */
+  | "data.query_too_large"
   /** The program around the app has read the body of a request before the app. */
   | "request.body_used";
 
@@ -50,6 +52,7 @@ const codes: Record<OwnCode, true> = {
   "app.lock_not_written": true,
   "app.similar_folder": true,
   "app.uncaught_error": true,
+  "data.query_too_large": true,
   "input.invalid": true,
   "job.needs_role": true,
   "job.invalid_schedule": true,
