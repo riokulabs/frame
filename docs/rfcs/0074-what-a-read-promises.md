@@ -1,0 +1,115 @@
+# RFC 74: What a read promises
+
+Status: accepted
+
+Stories: S-042.4, S-050.1
+
+Decisions used: DAT-09 (Agreed)
+
+Decisions added or changed: None
+
+## Summary
+
+You always see your own last change. What others have changed can be up to 5 seconds old. Whoever needs more writes `strong`. Today every answer is newer than that. But copies of the database for reading can only come later if nobody relies on it, so the promise is written down before anybody builds on us.
+
+## Example
+
+```ts
+export const pay = route("POST /accounts/:account/check", {
+  async handle({ params, data }) {
+    const tickets = await data.ticket.find({ where: { account: params.account } }); // may be 5 seconds old
+    const balance = await data.account.get(params.account, { strong: true }); // nothing older than this request
+    return { open: tickets.records.length, balance: balance.amount };
+  },
+});
+```
+
+With TypeORM or Prisma, whoever adds a copy of the database finds out by their customers: somebody saves, the page loads again, and the change is gone.
+
+## Rules
+
+### Without a word
+
+1. A question sees each change that the same member has saved before, once they got the answer to it.
+2. What anybody else has saved, it sees after 5 seconds at the latest.
+3. All questions of one request that only reads see the database at one moment, as before ([RFC 58](./0058-routes.md)). A `strong` one can be newer than the others.
+4. In an action, nothing is old. It reads what is saved, by [RFC 16](./0016-connections-and-transactions.md) rule 14.
+5. A job sees what had been saved when it was promised, and so does work that follows an event.
+6. Whoever hears of a change by a live update ([RFC 68](./0068-live-updates.md)) sees it with the next question.
+7. The next page of a list is never older than the page before it.
+
+### What is never old
+
+8. Who somebody is and what they may do is never old: sign-ins, tokens, members, their roles, and a company that was suspended. What was taken away is gone with the next request.
+
+### `strong`
+
+9. A `strong` question sees everything that had been saved when the request began, by whomever. In a job, that is when the try began.
+10. It is written `strong: true`: in the question of `find` and `each`, and in the options of `findOne`, `get`, `count`, `sum` and `history`, beside `certain`. Any other value than `true` or `false` throws a `TypeError`.
+11. `exists` is always `strong`, as it is always `certain`: it is there to decide something.
+12. In an action, `strong` is allowed and changes nothing.
+13. If the transaction of the request cannot promise rule 9 any more, the question gets one of its own. It gives back the first connection before it takes another one.
+
+### What it means today
+
+14. On one database server, rule 9 holds for every question of a request. So `strong` is taken and costs nothing.
+15. On a Galera cluster, a `strong` question waits as RFC 16 rule 29 says. Until that is built, it stays an error there.
+16. The guide and the page on reading say rules 1, 2 and 9 in the first lines about `find`, and that today's answers are newer than promised.
+
+### In tests
+
+17. `testApp(folder, { oldReads: true })` gives the oldest answer that is allowed: a question without `strong` does not see what another member has saved in the last 5 seconds, by the clock of the test. So an app can find its mistakes before there is a copy.
+
+## Tables and types
+
+No tables.
+
+```ts
+interface FindOptions {
+  readonly certain?: boolean;
+  readonly strong?: boolean;
+}
+// `get` and `history` get `strong` too. `Question` has it already.
+export function testApp(folder: string, options?: { readonly oldReads?: boolean }): Promise<TestApp>;
+```
+
+## Errors
+
+| Code                  | When                                                    | What to do              |
+| --------------------- | ------------------------------------------------------- | ----------------------- |
+| `TypeError`           | Rule 10                                                 | Write `true` or `false` |
+| `input.invalid`       | The same from outside, such as over REST                | The same                |
+| `data.query_too_slow` | A cluster did not get there in the time of the question | Try again               |
+
+## Security and tenancy
+
+- **Rule 8 has no exception.** An old answer may show an old value, and never to somebody who has lost their role.
+- **A right that depends on a record,** such as "only my own tickets", would be as old as this record. Whether that is good enough is open. Until it is decided, a copy never answers for a collection whose reading depends on a condition.
+- **Whoever decides about money or places** does that in an action, where nothing is old. `strong` is for a page that shows it.
+
+## What we did not choose, and why
+
+| Alternative                                       | Why not                                                                                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Everything is always new, as today                | Every question of every server then goes to one database for ever. To promise less later would break apps in a way that no test shows |
+| Only "sometime later", as many databases say      | Nobody can build a page on that. With rules 1, 6 and 7, nobody notices an old answer who only looks at their own work                 |
+| `strong` as the usual, and a word for old answers | Nobody would write that word, and a copy would have nothing to do                                                                     |
+| A setting for a whole collection                  | The same account is shown in a list and checked before a payment. It depends on the question                                          |
+
+## Left out
+
+**The copies themselves:** how a server knows how far a copy is, which one it asks, and what a program over HTTP has to send back for rule 1. This comes as a design of its own, when a trial has shown that it works on both databases.
+
+## Order of building
+
+| Slice | What                                                                             | After       |
+| ----- | -------------------------------------------------------------------------------- | ----------- |
+| 1     | Rules 9 to 16: `strong` is taken everywhere, and the promise stands in the pages |             |
+| 2     | Rule 17, if it is a small piece. If it is not, it waits for the copies           | 1           |
+| 3     | `strong` on a cluster: RFC 16 rule 29                                            | The cluster |
+
+## How to test it
+
+1. Each of the forms in rule 10 with `strong`, in a route, in an action and over REST: the same answer as without. A text in its place throws.
+2. With `oldReads`: Ana saves and reads her change at once. Ben does not see it, sees it with `strong`, and sees it when the clock is 5 seconds later.
+3. (S) With `oldReads`: a role that was taken away a moment ago. The next request is refused.
