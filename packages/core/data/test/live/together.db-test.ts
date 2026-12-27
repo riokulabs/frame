@@ -192,6 +192,8 @@ test(`${engine}: (S) nobody shares with somebody who asks another thing or has o
   const { together, alone } = await listening(t);
   const changes = Array.from({ length: 100 }, (_, index) => changeOf(index + 1, ["title", "secret"]));
   const all = { from: "ticket", bearers: [member(0, "all")], changes };
+  const ofCustomer = { ...changeOf(700, ["name"]), collection: "app.col_customer" };
+  const ofBoth = [...changes, ofCustomer];
   const pairs: Readonly<Record<string, readonly [Listener, Listener]>> = {
     "another value": [
       { ...all, where: { title: "t1" } },
@@ -201,6 +203,10 @@ test(`${engine}: (S) nobody shares with somebody who asks another thing or has o
     "another moment": [
       { ...all, where: { createdAt: lte(startOf("day")) } },
       { ...all, where: { createdAt: lte(rightNow()) } },
+    ],
+    "another collection": [
+      { ...all, changes: ofBoth },
+      { ...all, changes: ofBoth, from: "customer" },
     ],
     "other records": [all, { ...all, changes: changes.slice(0, 5) }],
     "other fields of the same records": [
