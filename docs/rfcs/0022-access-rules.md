@@ -376,3 +376,4 @@ packages/core/access/src/   index.ts  make-access.ts  read-rules.ts  expand.ts  
 - 2026-12-26, rules 24 and 47: no warning for a grant that names its fields and leaves the relation out, and all four functions copy what they are given.
 - 2026-12-26, by RFC 25 rule 48, rules 48 to 51: `history: true` in a grant or a restriction. A condition such as "only when published" would otherwise have given out the draft with the history.
 - 2026-12-26, rules 52 to 54: a rule says whether it names the member, so that people with the same roles can share an answer. 1,000 people who listen to changes in one company would otherwise be asked about one by one.
+- 2026-12-26, by [RFC 71](./0071-forms-in-code.md): new forms in code. What it says wins over this page until its slices are built.

@@ -371,3 +371,4 @@ The form of rule 21 is from Q-DAT-10. What was asked, each with 100,000 tickets 
 - 2026-12-26, rules 51 to 54: `next` and `after` in code, and `each`. `next` stood in the type and never came, so a loop over pages ended after the first one without a word.
 - 2026-12-26, rule 51: a route takes a mark as a `text()`.
 - 2026-12-26, rule 47: `include` for `get` and `findOne`, and `true` for a relation in code. A letter about an invoice took three calls.
+- 2026-12-26, by [RFC 71](./0071-forms-in-code.md): new forms in code. What it says wins over this page until its slices are built.

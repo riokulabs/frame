@@ -103,3 +103,7 @@ await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.0000"
 They exist as `data.invoice.count` in a route (RFC 58), and as `ctx.data("invoice").count` in actions and hooks.
 
 **Tried:** the types with TypeScript 7. **Not tried:** the time that a sum over many records takes.
+
+## Changes
+
+- 2026-12-26, by [RFC 71](./0071-forms-in-code.md): new forms in code. What it says wins over this page until its slices are built.

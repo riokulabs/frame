@@ -418,3 +418,4 @@ Expected results are written by hand and compared whole. Only reading needs a te
 - 2026-12-25, by RFC 58, rule 18: a transition cannot have the name of a method of `data.<collection>`, because code takes it there.
 - 2026-12-26, by RFC 25 rule 47, rule 18: `history` is such a method too.
 - 2026-12-26, by RFC 67: `moreHidden` is reserved in rule 18. An answer names there the fields with links that the reader may not see.
+- 2026-12-26, by [RFC 71](./0071-forms-in-code.md): new forms in code. What it says wins over this page until its slices are built.

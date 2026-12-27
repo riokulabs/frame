@@ -282,3 +282,4 @@ The test that decides is generated: random conditions of both kinds over random 
 - 2026-12-23, the type `Plain`: `whenEmpty`. Rule 13 had the case of an empty text, and the type had no place for it.
 - 2026-12-24, rule 2: the name of a field that a plugin added, by RFC 49.
 - 2026-12-26, rule 30: `startsWith` is a range. As a `like`, it left out records on MariaDB without a word.
+- 2026-12-26, by [RFC 71](./0071-forms-in-code.md): new forms in code. What it says wins over this page until its slices are built.

@@ -175,3 +175,4 @@ Not tried: a collection from a real plugin, reading 500 schema files, and an edi
 - 2026-12-24, "Not decided here": the commands that write the types are in RFC 26 rules 51 and 52.
 - 2026-12-26, by RFC 27, rules 15 and 18: `links`, and what `include` gives. `findOne` has the types of the fields too.
 - 2026-12-26, rule 18: the records of `find` and `each` have the types of the fields too. A misspelled field in a loop compiled.
+- 2026-12-26, by [RFC 71](./0071-forms-in-code.md): new forms in code. What it says wins over this page until its slices are built.

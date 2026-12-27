@@ -198,3 +198,4 @@ export const includes: (id: string) => Comparison<readonly string[]>; // with ru
 ## Changes
 
 - 2026-12-26, rule 23: how `whole` stands beside the hash. Rule 30: the sentence on a question without `include` is about `find` and `each` alone. Rules 27 and 30 to 32: a record that an `include` brought along has no IDs of links by itself.
+- 2026-12-26, by [RFC 71](./0071-forms-in-code.md): new forms in code. What it says wins over this page until its slices are built.

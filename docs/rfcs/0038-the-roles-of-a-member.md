@@ -276,3 +276,4 @@ They come with a small change of their own, after this one is accepted.
 - 2026-12-26, by RFC 66, rules 9 and 28: three rights for invitations. With a closed sign-up, the link of the operator gives no role.
 - 2026-12-26, by RFC 22 rule 48, rule 19: whoever cannot read the history of a record cannot give a role that can.
 - 2026-12-26, rule 21: `history: true` in what is missing, if somebody lacks what the records were before. Without it, the error named a right and fields that they have.
+- 2026-12-26, by [RFC 71](./0071-forms-in-code.md): new forms in code. What it says wins over this page until its slices are built.
