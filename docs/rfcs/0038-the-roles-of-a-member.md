@@ -56,7 +56,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 ### What is kept
 
 1. `sys_member_role` has one row for each role of a member: the workspace, the member, the name of the role, who gave it, and when. It stands in the database of the workspace, so it is read in the same transaction as the records.
-2. The name is that of a role in `access/` (RFC 22), or `owner`. `core.role.give` with any other name, also `public` and the role of a plugin, gives `input.invalid`. `core.role.take` takes any name that the member has, also one that is gone.
+2. The name is that of a role in `access/` (RFC 22), or `owner`. `core.role.give` with any other name, also `public` and the role of a plugin, gives `input.invalid`. `core.role.take` takes any name that the member has, also one that is gone. _Changed by [RFC 71](./0071-forms-in-code.md) rules 33 to 38._
 3. A row whose role is no longer in the app gives no right (RFC 22 rule 28). It stays, and counts again if the role comes back. The start reports the names of such roles, each once, with the number of members.
 4. `sys_access` has one row for each workspace, with a number. Every change of roles raises it, first of all, and so holds its lock to the end. Two changes in one workspace therefore run one after another, also on two servers of a cluster.
 
@@ -69,7 +69,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### The owner
 
-9. `owner` has `core.member.read`, `core.member.update` (RFC 50), `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It also has the three rights of RFC 39 rule 30, for tokens, and those of RFC 66 rule 10, for invitations. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it.
+9. `owner` has `core.member.read`, `core.member.update` (RFC 50), `core.role.give`, `core.role.take` and `core.role.list`, without a condition. It also has the three rights of RFC 39 rule 30, for tokens, and those of RFC 66 rule 10, for invitations. It has no right to a record of the app. An owner who wants to read tickets gives themselves a role for that, and the history shows it. _Changed by [RFC 71](./0071-forms-in-code.md) rules 33 to 38._
 10. A role in `access/` can have each of these rights as well.
 
 ### Giving and taking
@@ -86,7 +86,7 @@ member:0197f0c2-0000-7000-8000-00000000000b
 
 ### Holding a role
 
-18. A person holds a role if they have it themselves, or if they hold each of its grants. But a grant in which `isReadable()` stands turned around (rule 20) has to be held by rule 19 also if they have the role themselves. Only an owner holds `owner`, also if a role in `access/` has the same rights.
+18. A person holds a role if they have it themselves, or if they hold each of its grants. But a grant in which `isReadable()` stands turned around (rule 20) has to be held by rule 19 also if they have the role themselves. Only an owner holds `owner`, also if a role in `access/` has the same rights. _Changed by [RFC 71](./0071-forms-in-code.md) rules 33 to 38._
 19. They hold a grant if a single grant of one of their roles
     - names the same right,
     - covers every field that it covers,

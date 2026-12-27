@@ -70,7 +70,7 @@ The same for Tom gives `data.not_found` or `access.denied`, as for a ticket that
 
 10. `core.member.update` is an action of the author `core`. It has the form of `update` for a collection (RFC 14 rule 13): the inputs `id` and `name`, the output `id` and `version`, it takes a version, and it is `low`.
 11. It runs like the `update` of a collection, with the same rights, lock, history and errors. A grant for it can have `where`, `check` and `fields`, unlike one for `core.role.give`. So an app says with one line that people may change their own name.
-12. `owner` has it without a condition. Nobody else has it until a role says so.
+12. `owner` has it without a condition. Nobody else has it until a role says so. _Changed by [RFC 71](./0071-forms-in-code.md) rule 33._
 13. There is no `create`, `delete` or `restore`. `ctx.data("core.member")` still only reads (RFC 24 rule 42), and no hook, `calls` or `ctx.run` reaches the action (RFC 38 rule 11).
 
 ### Over REST

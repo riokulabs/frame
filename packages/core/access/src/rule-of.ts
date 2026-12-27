@@ -45,6 +45,11 @@ export interface Rule {
   /** All of it before a change as one condition, for a query. */
   readonly where: Plain;
   readonly params: Params;
+  /**
+   * Whether a condition compares with the member, wherever it stands. If not, everybody with the same roles gets the same
+   * from it.
+   */
+  readonly namesMember: boolean;
 }
 export type RuleOf = (principals: readonly Principal[], right: string) => Rule;
 /**
@@ -120,8 +125,13 @@ export function rulesOf({ roles, pluginRoles, restrictions, shown, readingOf }: 
     ];
     const members = asking.flatMap(({ param, member }) => (member === undefined ? [] : [[param, member] as const]));
     const known = Object.fromEntries(members.map(([param]) => [param, knownParams.member]));
+    const conditions = [
+      ...sides.flatMap(({ parts }) => parts.flatMap(({ before, after }) => (after ? [before, after] : [before]))),
+      ...must.map((one) => one.must),
+    ];
     return frozen({
       ...{ never, sides, must, where: never ? { or: [] } : { and: all } },
+      namesMember: conditions.some(hasParam),
       params: paramsOf(known, "access", Object.fromEntries(members)).params,
     });
   };
@@ -165,6 +175,18 @@ function askersOf(principal: Principal): readonly Asker[] {
   }
 }
 
+/**
+ * Each side as somebody who has its roles and is no member. What compares with the member is unknown to them, so they get
+ * no more than the ones that were given. Whoever may do nothing, such as an agent without a person, stays so.
+ */
+export const withoutMember = (principals: readonly Principal[]): readonly Principal[] =>
+  Array.from(principals, askersOf)
+    .flat()
+    .map(({ roles, isSystem = false }) => ({
+      kind: isSystem ? "system" : "service",
+      roles: [...new Set(roles)].toSorted(),
+    }));
+
 const rolesOf = (one: { readonly roles: readonly string[] } | undefined) =>
   Array.isArray(one?.roles) ? one.roles : [];
 
@@ -195,6 +217,17 @@ const naming =
     ...(after === undefined ? {} : { after: renamed(after, name) }),
     fields,
   });
+
+/** The member is the only param that a rule has. */
+function hasParam(plain: Plain): boolean {
+  if ("and" in plain || "or" in plain) {
+    return ("and" in plain ? plain.and : plain.or).some(hasParam);
+  }
+  if ("some" in plain || "none" in plain) {
+    return hasParam("some" in plain ? plain.some : plain.none);
+  }
+  return "isMissing" in plain || (typeof plain.value === "object" && "param" in plain.value);
+}
 
 /** The condition with this name for its one param. */
 function renamed(plain: Plain, name: string): Plain {
