@@ -34,6 +34,8 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 ## Work that happens later
 
 - [Jobs](./core/jobs.md): start, retry, change data, test, and find what failed
+- [Events](./core/events.md): what follows a change, and events of your own
+- [Work at fixed times](./core/fixed-times.md): each morning, each Monday, every 15 minutes
 
 ## Reference
 
