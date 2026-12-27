@@ -102,3 +102,18 @@ test(`${engine}: (S) the rights of today count, for each of those who ask, and a
     ],
   );
 });
+
+test(`${engine}: (S) a record that never changes has the links that it was made with, by the same rules`, async (t) => {
+  const { inAction, reading } = await serviceDesk(t);
+  await inAction({ action: "report.create" }, async (data) => {
+    await data("report").create({ id: idOf(600), devices: ids(1, 11) });
+    await data("report").create({ id: idOf(601), devices: ids(1) });
+  });
+  const made = async (number: number) => {
+    const { entries } = await reading((data) => data("report").history(idOf(number)), "of-red");
+    return entries.map(({ kind, kept, fields }) => ({ kind, kept, fields }));
+  };
+  const all = { field: "devices", added: ids(1), removed: [] };
+  assert.deepEqual(await made(600), [{ kind: "create", kept: true, fields: [{ ...all, unavailable: true }] }]);
+  assert.deepEqual(await made(601), [{ kind: "create", kept: true, fields: [all] }]);
+});

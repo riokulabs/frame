@@ -40,6 +40,37 @@ async function desk(t: TestContext, model: Model) {
   };
 }
 
+test(`${engine}: 500 records come back whose texts, and whose values too, are more than one statement takes`, async (t) => {
+  const counts = Array.from({ length: 130 }, (_, index) => {
+    const name = `count${index}`;
+    return { ...text(name), type: "integer" } as Field;
+  });
+  const body = { owner: "app", id: "fld_body", name: "body", type: "text", required: false } as Field;
+  const { add, remove, restore, rows } = await desk(t, modelOf({ ticket: [], task: [toTicket, body, ...counts] }));
+  // 499 of 140 columns are 69,860 values, and a server takes 65,535. Of these texts, the long ones have 18 million characters
+  // together. Then they end each statement, so only the short ones show the limit of the values.
+  const bodies = ["x".repeat(36_000), "short"];
+  const tasksOf = (ticket: number, body: string) =>
+    Array.from({ length: 499 }, (_, index) => ({
+      ...{ collection: "task", id: idOf(1000 * ticket + index) },
+      values: { ticket: idOf(ticket), body: `${index} ${body}`, count0: index, count129: -index },
+    }));
+  const trees = bodies.map((body, index) => tasksOf(index + 1, body));
+  await add(acme, [...bodies.map((_, index) => ({ collection: "ticket", id: idOf(index + 1) })), ...trees.flat()]);
+  const shown = async () =>
+    (await rows(acme))["task"]?.map((row) => [
+      ...[row["id"], row["ticket_id"], Number(row["count0"]), row["count1"], Number(row["count129"])],
+      ...[String(row["body"]).slice(0, 5), String(row["body"]).length],
+    ]);
+  const before = await shown();
+  for (const [index] of bodies.entries()) {
+    await remove(idOf(index + 1));
+    assert.equal((await shown())?.length, 499);
+    await restore(idOf(index + 1));
+    assert.deepEqual(await shown(), before);
+  }
+});
+
 test(`${engine}: (S) one value among 100 that is taken by now keeps all of them in the trash, and only its field is named`, async (t) => {
   const { add, remove, restore, rows } = await desk(t, modelOf({ ticket: [], task: [code, toTicket] }));
   const task = (id: number, ticket: number, value: string) => ({

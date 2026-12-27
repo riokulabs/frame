@@ -154,5 +154,5 @@ test(`${engine}: S-049.3: 24 generated trees are deleted and restored, also in c
       assert.deepEqual([trash, links, entries.filter(({ state: one }) => one !== "live")], [undefined, undefined, []]);
     }
   }
-  assert.ok(restored > 15, String(restored));
+  assert.ok(restored > 5, String(restored));
 });

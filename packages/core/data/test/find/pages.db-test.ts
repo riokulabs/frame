@@ -1,7 +1,7 @@
 // One page after the other: each goes on where the last one ended (RFC 27 rules 19 to 24).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Database } from "@unpublished/database";
+import { type Database, stored } from "@unpublished/database";
 import { engine } from "../support/database.ts";
 import { acme, birch, idOf, member, numbersOf, readsOf } from "./support/desk.ts";
 import { asker, deskFor, fill, model, names, pagesOf, small } from "./support/paged.ts";
@@ -21,6 +21,46 @@ test(`${engine}: RFC 27 rules 20 to 22: the pages of 1,000 tickets hold each one
     }
     assert.equal(new Set(whole).size, 1000, sort.join());
     assert.deepEqual((await pagesOf(own, { ...question, limit: 111 })).flat(), whole, sort.join());
+  }
+});
+
+test(`${engine}: RFC 27 rules 17, 18 and 22: empty and unknown values have their place on every page`, async (t) => {
+  const own = await deskFor(t);
+  const visit = (hour: number) => ({
+    visit_local: stored("localDatetime", "2026-05-01T12:00:00"),
+    ...{ visit_zone: "UTC", visit_utc: stored("datetime", `2026-05-01T${hour}:00:00.123Z`) },
+  });
+  const [wait, done] = [{ status: "st_wait" }, { status: "st_done" }];
+  await own.saveIn(
+    acme,
+    small(
+      ...[{ ...wait, badge: 5 }, wait, { badge: 9 }, {}, { ...done, badge: 1 }, { ...wait, badge: 2, ...visit(14) }],
+      ...[{ status: "st_new_b", badge: 3 }, { status: "st_new_a" }, {}, { ...done, ...visit(13) }, { badge: 4 }],
+    ),
+  );
+  for (const [sort, wanted] of [
+    [
+      ["status", "badge"],
+      [4, 9, 11, 3, 2, 6, 1, 10, 5, 8, 7],
+    ],
+    [
+      ["-status", "-badge"],
+      [7, 8, 5, 10, 1, 6, 2, 3, 11, 9, 4],
+    ],
+    // After a field that goes down, the ID goes down as well (rule 16).
+    [
+      ["status", "-badge"],
+      [3, 11, 9, 4, 1, 6, 2, 5, 10, 7, 8],
+    ],
+    [["visit"], [1, 2, 3, 4, 5, 7, 8, 9, 11, 10, 6]],
+    [
+      ["-visit", "badge"],
+      [6, 10, 2, 4, 8, 9, 5, 7, 11, 1, 3],
+    ],
+  ] as const) {
+    for (const limit of [1, 2, 3, 4]) {
+      assert.deepEqual((await pagesOf(own, { sort, limit })).flat(), wanted, `${sort.join()} ${limit}`);
+    }
   }
 });
 

@@ -116,6 +116,17 @@ test(`${engine}: rules 3 and 4: what somebody saved while this waited counts, an
   await assert.rejects(gone, notFound);
 });
 
+test(`${engine}: \`get\` with \`lock\` keeps others out until the action ends`, async (t) => {
+  const { act, change } = await desk(t);
+  const { other } = await act(does("ticket.watch"), async ({ data }) => {
+    await data("ticket").get(second, { lock: true });
+    const call = change(second, { title: "late" });
+    assert.equal(await isWaiting(call), true);
+    return { other: call };
+  });
+  assert.equal(await other, 1);
+});
+
 test(`${engine}: (S) the target has to meet the conditions of the right, after the right to read it`, async (t) => {
   const { load, change } = await desk(t);
   const [ofSupport, forKim] = [[member("closer-of-support")], [member("closer-for-kim")]];

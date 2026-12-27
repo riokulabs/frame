@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { acme, birch, idOf } from "../save/support/desk.ts";
 import { engine } from "../support/database.ts";
-import { bookings, deskOn, hours, refusalOf } from "./support/bookings.ts";
+import { bookings, changeIn, deskOn, hours, lastSummer, refusalOf } from "./support/bookings.ts";
 
 const [hall, yard, barn] = [1, 2, 3].map(idOf) as [string, string, string];
 const [one, two, three, four] = [11, 12, 13, 14].map(idOf) as [string, string, string, string];
@@ -71,6 +71,33 @@ test(`${engine}: (S) loans get chairs as long as there are enough, together with
     });
   await visits(100, 10);
   assert.deepEqual(await refusalOf(visits(110, 1)), { [idOf(110)]: ["pool", "period"] });
+});
+
+test(`${engine}: (S) a pool that is made smaller takes nothing back, and gives out nothing more`, async (t) => {
+  const { add, lend, change, remove, restore, sort } = await bookings(t);
+  await add(acme, [pool(hall), pool(yard), pool(barn)]);
+  await lend(one, hall, 5, hours(8, 12));
+  await lend(two, hall, 4, hours(8, 12));
+  await change(hall, { size: 6 }, "pool");
+  await change(one, { note: "for the choir" }, "loan");
+  await change(one, { period: hours(8, 11) }, "loan");
+  assert.deepEqual(await refusalOf(change(two, { chairs: 5 }, "loan")), { [two]: all });
+  await change(two, { chairs: 3 }, "loan");
+  // The number at the end of the action counts, also if this action changes it.
+  await sort(async (part) => {
+    await part.data("loan").create({ id: three, pool: hall, period: hours(8, 11), chairs: 4 });
+    await changeIn(part, hall, { size: 12 }, "pool");
+  });
+
+  // Both pools are deleted, and too small for what was lent. In one of them, that is over.
+  await lend(idOf(21), yard, 8, lastSummer(8, 10));
+  await lend(idOf(22), barn, 8, day);
+  for (const id of [yard, barn]) {
+    await change(id, { size: 5 }, "pool");
+    await remove("pool", id);
+  }
+  await restore("pool", yard);
+  assert.deepEqual(await refusalOf(restore("pool", barn)), { [idOf(22)]: all });
 });
 
 test(`${engine}: (S) whoever had to wait counts with the size that the pool has by then`, async (t) => {

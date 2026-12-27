@@ -57,6 +57,20 @@ test(`${engine}: 50 at once have each number once`, async (t) => {
   assert.deepEqual(new Set(saved), new Set(made.keys()));
 });
 
+test(`${engine}: an action that fails leaves no gap, and two in one action follow each other`, async (t) => {
+  const { make, numbers } = await desk(t);
+  const failed = new Error("it failed");
+  const fail = () => {
+    throw failed;
+  };
+  await assert.rejects(make(["invoice"], acme, fail), failed);
+  const [one = "", two = ""] = await make(["invoice", "invoice"]);
+  await assert.rejects(make(["invoice"], acme, fail), failed);
+  const [three = ""] = await make(["invoice"]);
+  const made = await numbers();
+  assert.deepEqual([made.get(one), made.get(two), made.get(three)], [1, 2, 3]);
+});
+
 test(`${engine}: (S) each workspace and each collection counts for itself`, async (t) => {
   const { make, numbers } = await desk(t);
   await make(["invoice", "invoice", "receipt"]);

@@ -7,7 +7,7 @@ import { type Database, DatabaseError, openDatabase, type Session, stored } from
 import { fillRecords } from "../../src/save/save.ts";
 import { engine } from "../support/database.ts";
 import { changingDesk, ticket } from "./support/changing.ts";
-import { acme, idOf, model } from "./support/desk.ts";
+import { acme, birch, idOf, model } from "./support/desk.ts";
 
 const app = (id: string) => ({ owner: "app", id });
 type Row = Record<string, unknown>;
@@ -43,6 +43,20 @@ async function fillDesk(t: TestContext, first: object = {}) {
   };
   return { ...desk, fill, add, all, foldsOf };
 }
+
+test(`${engine}: a second time, and for one with a value, for one that is gone or of another workspace, nothing is written`, async (t) => {
+  const { fill, add, everything } = await fillDesk(t, { secret: "" });
+  await add("ticket", ticket, { title: "b", priority: "low", status: "st_new" }, birch);
+  const before = await everything();
+  await fill("ticket", "secret", "x", [ticket, idOf(77)]);
+  await fill("ticket", "secret", "x", []);
+  assert.deepEqual(await everything(), before);
+  await fill("ticket", "secret", "x", [ticket], birch);
+  const once = await everything();
+  assert.notDeepEqual(once, before);
+  await fill("ticket", "secret", "x", [ticket], birch);
+  assert.deepEqual(await everything(), once);
+});
 
 test(`${engine}: what the older release saves while the fill waits for the record stays`, async (t) => {
   const { fill, add, all, options } = await fillDesk(t);
