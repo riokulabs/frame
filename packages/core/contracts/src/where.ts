@@ -1,6 +1,7 @@
 // What the editor takes as a condition in code: the short form, `{ status: "open" }`, or the long one, which also has "or".
-import type { Comparison } from "./comparing.ts";
+import type { Comparison, FieldValues, RelatedCondition } from "./comparing.ts";
 import type { Unavailable } from "./data/data.ts";
+import type { EntryOf, LinksOf } from "./listed.ts";
 
 type Present<T> = Exclude<T, Unavailable | null | undefined>;
 /** The options of an `enum` and the states. Nothing for a field that takes any text, and for one that is no text. */
@@ -16,16 +17,50 @@ type IsWrong<Options, Given> = [Options] extends [never]
         : true
       : false;
 type InComparison<Given> = Given extends Comparison<infer Compared> ? Compared : Given;
-/** Takes the place of each field that nobody has, and of each option that there is not, so that the error names it. */
-type Checked<Values, Given> = {
-  readonly [Name in keyof Given]: Name extends keyof Values
-    ? true extends IsWrong<OptionsOf<Values[Name]>, InComparison<Given[Name]>>
-      ? OptionsOf<Values[Name]>
-      : Given[Name]
-    : never;
+/** Takes the place of an option that there is not, so that the error names those there are. */
+type CheckedOption<Value, Given> =
+  true extends IsWrong<OptionsOf<Value>, InComparison<Given>> ? OptionsOf<Value> : Given;
+type RecordIn<E> = E extends { readonly record: infer Fields extends object } ? Fields : unknown;
+/** The type of the field at the end of a path, such as `bicycle.customer`. Nothing if a part of it is not there. */
+type Behind<E, Path extends string> = {
+  [Link in keyof LinksOf<E> & string]: LinksOf<E>[Link] extends readonly [unknown]
+    ? never
+    : Path extends `${Link}.${infer Rest}`
+      ? FieldAt<EntryOf<LinksOf<E>[Link]>, Rest>
+      : never;
+}[keyof LinksOf<E> & string];
+type FieldAt<E, Path extends string> = Path extends keyof RecordIn<E> ? RecordIn<E>[Path] : Behind<E, Path>;
+/** In place of a path: what stands there, if it fits the field at its end. */
+type CheckedPath<Value, Given> = [Value] extends [never]
+  ? never
+  : Given extends FieldValues<{ readonly at: Value }>["at"]
+    ? CheckedOption<Value, Given>
+    : FieldValues<{ readonly at: Value }>["at"];
+/** At a relation from the other side: `some` or `none`, with values of the records there. */
+type CheckedRelated<Name, Given> =
+  Given extends RelatedCondition<infer Values> ? RelatedCondition<ShortWhere<EntryOf<Name>, Values>> : RelatedCondition;
+/** Takes the place of each name that nobody has, so that the error stands there. */
+type Checked<E, Given> = {
+  readonly [Name in keyof Given]: Name extends keyof RecordIn<E>
+    ? CheckedOption<RecordIn<E>[Name], Given[Name]>
+    : unknown extends LinksOf<E>
+      ? Name extends `${string}.${string}`
+        ? Given[Name]
+        : never
+      : Name extends keyof LinksOf<E>
+        ? LinksOf<E>[Name] extends readonly [infer Target]
+          ? CheckedRelated<Target, Given[Name]>
+          : never
+        : Name extends string
+          ? CheckedPath<Behind<E, Name>, Given[Name]>
+          : never;
 };
-/** The short form for these fields. */
-export type ShortWhere<Values extends object, Given> = Given & Checked<Values, Given>;
+/** The short form for the records of this entry. */
+export type ShortWhere<E, Given> = Given & (unknown extends E ? unknown : Checked<E, Given>);
+/** A value for each field. What a name with a dot leads to is looked up once it is written. */
+export type WhereValues<Values extends object> = FieldValues<Values> & {
+  readonly [path: `${string}.${string}`]: unknown;
+};
 
 /** A time that is worked out when the question is asked. */
 type AskedTime =
@@ -35,15 +70,20 @@ type PlainValue<T> =
   | ([Present<T>] extends [string] ? ([OptionsOf<T>] extends [never] ? AskedTime : never) : never);
 type OneValue = "eq" | "lt" | "lte" | "gt" | "gte";
 type OneText = "contains" | "startsWith" | "ieq" | "icontains" | "istartsWith";
+/** `fee.currency`. */
+type CurrencyOf<Name extends string, Value> = Value extends { readonly amount: string; readonly currency: string }
+  ?
+      | { readonly field: `${Name}.currency`; readonly op: "eq"; readonly value: string }
+      | { readonly field: `${Name}.currency`; readonly op: "in"; readonly value: readonly string[] }
+      | { readonly field: `${Name}.currency`; readonly op: "isEmpty" }
+  : never;
 type OfField<Values extends object> = {
   readonly [Name in keyof Values & string]:
     | { readonly field: Name; readonly op: OneValue; readonly value: PlainValue<Values[Name]> }
     | { readonly field: Name; readonly op: "in"; readonly value: readonly PlainValue<Values[Name]>[] }
     | { readonly field: Name; readonly op: OneText; readonly value: string }
     | { readonly field: Name; readonly op: "isEmpty" }
-    /** Behind a relation, or the currency of an amount: `customer.name`, `fee.currency`. */
-    | { readonly field: `${Name}.${string}`; readonly op: OneValue | OneText | "in"; readonly value: unknown }
-    | { readonly field: `${Name}.${string}`; readonly op: "isEmpty" };
+    | CurrencyOf<Name, Present<Values[Name]>>;
 }[keyof Values & string];
 /** Related records are of another collection, whose fields nothing here knows. */
 type OfRelated =

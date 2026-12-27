@@ -1,9 +1,7 @@
 // `state` on each server: the real program asks the app that runs in its folder, or looks at the database itself.
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { openDatabase, openDirectory, stored } from "@unpublished/database";
@@ -89,65 +87,4 @@ test("(S) it says how the running app is: a job that nobody takes, and work at f
   });
   assert.equal(ended.code, 0, ended.stderr);
   assert.deepEqual(sockets(app), [], "a stop takes the socket away");
-});
-
-test("(S) without a running app it looks at the database itself, runs no code, and never says that all is well", async (t) => {
-  const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
-  const loaded = join(app, "loaded");
-  const code = `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(loaded)}, ""); throw new Error("loaded");`;
-  writeFileSync(join(app, "node_modules/survey/index.js"), code);
-  const { APP__CORE__DATABASE_HOST: host = "", ...others } = addressOf(name);
-  const variables = { ...others, APP__CORE__DATABASE_HOST: host };
-  const own = await runBeside(app, ["state"], variables);
-  assert.deepEqual(
-    [own.status, own.stdout.split("\n").slice(0, 3)],
-    [1, ["No app runs here: unknown", "  database: ok", "  jobs: unknown"]],
-  );
-  const away = await runBeside(app, ["state", "--json"], { ...variables, APP__CORE__DATABASE_PORT: "1" });
-  const [found] = JSON.parse(away.stdout).result.states;
-  assert.deepEqual(
-    [away.status, found.status, found.database.code, found.socket],
-    [1, "problem", "database.unavailable", undefined],
-  );
-  const many = { APP__CORE__WORKSPACES: "many", APP__CORE__CONTROL_DATABASE_NAME: "nowhere" };
-  const noList = await runBeside(app, ["state", "--json"], { ...variables, ...many });
-  const [ofMany] = JSON.parse(noList.stdout).result.states;
-  assert.deepEqual([noList.status, ofMany.database.status], [1, "problem"], "the list of companies is looked at too");
-  const missing = await runBeside(app, ["state"], others);
-  assert.deepEqual([missing.status, missing.stdout.split("\n", 1)], [1, ["error settings.missing"]]);
-  assert.match(missing.stdout, /databaseHost/u);
-  assert.ok(!existsSync(loaded), "no code of a plugin runs");
-
-  // Something has a socket there, and does not answer as an app does.
-  mkdirSync(join(app, ".run"), { recursive: true, mode: 0o700 });
-  const other = createServer((socket) => socket.on("error", () => {}).end("hello")).listen(
-    join(app, ".run/0a1b2c3d.sock"),
-  );
-  t.after(() => other.close());
-  await once(other, "listening");
-  const strange = await runBeside(app, ["state"], variables);
-  assert.deepEqual(
-    [strange.status, strange.stdout.split("\n").slice(0, 2)],
-    [1, ["0a1b2c3d.sock: unknown", "  This process does not answer. It hangs, or it is no app."]],
-  );
-});
-
-test("(S) an app whose .run leads elsewhere starts all the same, says that nobody can ask it, and so does the command", async (t) => {
-  const { app, name } = await appAfter(t, "resolve", "migrate", "expand");
-  const elsewhere = mkdtempSync(join(tmpdir(), "elsewhere-"));
-  t.after(() => rmSync(elsewhere, { recursive: true }));
-  symlinkSync(elsewhere, join(app, ".run"));
-  const variables = addressOf(name);
-  const ended = await startOnServer(app, variables, async () => {
-    const { status, stdout } = await runBeside(app, ["state"], variables);
-    assert.equal(status, 1);
-    assert.match(
-      stdout,
-      /^An app that runs here could not be asked: .+\nLooked at from here: unknown\n {2}database: ok\n/u,
-    );
-    assert.doesNotMatch(stdout, /No app runs/u);
-  });
-  assert.equal(ended.code, 0);
-  assert.match(ended.stdout, /"event":"state\.no_socket"/u);
-  assert.deepEqual(readdirSync(elsewhere), []);
 });

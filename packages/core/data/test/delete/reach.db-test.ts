@@ -120,7 +120,10 @@ test(`${engine}: S-049.3: what is refused leaves everything as it was, and 500 r
       ...(["an unknown relation below a task", [task(16, 5), point("mention", 17, "task", 16)]] as const),
       ...(["migration.release_too_old", newRelease] as const),
     ],
-    ["501", many(6, 499), "data.too_many_records", "One action changes 500 records at most."],
+    [
+      ...(["501", many(6, 499), "data.too_many_records"] as const),
+      "One action changes 500 records at most, and one deletion takes 25,000 links away at most.",
+    ],
   ];
   const [allowed, message] = [8, idOf(18)];
   const tickets = [...cases.keys(), allowed - 1].map((index) => ({

@@ -1,9 +1,10 @@
 // All pages of a server: who is asked about together, and what a fault of one route writes into the log.
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import type { SavedChange } from "@unpublished/database";
-import { makeLiveUpdates } from "../../src/live/live.ts";
+import { type MayHear, makeLiveUpdates } from "../../src/live/live.ts";
 
 const change: SavedChange = {
   ...{ workspaceId: "acme", collection: "app.col_invoice", record: "a", version: 1, kind: "update" },
@@ -48,4 +49,40 @@ test("all pages of a company are looked at together, and a fault that all of the
       ["GET /a", "GET /b"],
     ],
   );
+});
+
+test("a stop breaks off a look that runs and waits for its end, and its page ends once", async () => {
+  const steps: string[] = [];
+  let saved: readonly SavedChange[] = [];
+  const begun = Promise.withResolvers<void>();
+  const live = makeLiveUpdates({
+    ask: async () => saved,
+    clock: { ready: async () => {}, now: () => new Date() },
+    outside: (run) => run(),
+    async look({ works, signal }) {
+      const brokenOff = once(signal, "abort");
+      const all = Promise.all(works.map((work) => work()));
+      begun.resolve();
+      await brokenOff;
+      steps.push("broken off");
+      answer.resolve({ says: "yes", heard: [{ id: "a", version: 1 }] });
+      await all;
+      steps.push("look over");
+      throw new Error("broken off");
+    },
+    onFailure: () => assert.fail(),
+  });
+  const answer = Promise.withResolvers<MayHear>();
+  const reader = live
+    .open("acme", { route: "GET /a", ask: () => answer.promise, failed: () => assert.fail() })
+    .getReader();
+  await reader.read();
+  const next = reader.read();
+  saved = [change];
+  await begun.promise;
+  live.end();
+  assert.equal((await next).done, true);
+  await live.stop();
+  steps.push("stopped");
+  assert.deepEqual(steps, ["broken off", "look over", "stopped"]);
 });

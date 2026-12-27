@@ -121,12 +121,14 @@ interface Changed {
   readonly values: readonly { readonly field: Field; readonly value: string | null }[];
   /** Another change of the same step has raised the version already. */
   readonly isSameStep: boolean;
+  /** Only links of fields with several changed. So whoever has the record open can still save the rest. */
+  readonly keepsEdit: boolean;
   readonly updated: { readonly updatedAt: string; readonly updatedBy: string | null };
 }
 
 /** The same links of many records, in one statement. */
 export async function setLinks(session: Session, tables: readonly Table[], change: Changed): Promise<void> {
-  const { collection, ids, isSameStep, updated } = change;
+  const { collection, ids, isSameStep, keepsEdit, updated } = change;
   const table = tableIn(tables, collection);
   const values = { ...systemColumns(table, updated), ...columnsOf(table, change.values) };
   const count = await session.run(
@@ -135,7 +137,7 @@ export async function setLinks(session: Session, tables: readonly Table[], chang
       .set(({ eb }) => {
         const version = eb("version", "+", isSameStep ? 0 : 1);
         // MariaDB goes from left to right, and would count from the new version in the second one.
-        return { edit_version: version, version, ...values };
+        return { ...(!keepsEdit && { edit_version: version }), version, ...values };
       })
       .where("workspace_id", "=", session.workspaceId)
       .where("id", "in", ids),

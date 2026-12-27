@@ -1,4 +1,5 @@
 // An app with many companies from its first day: the real program, as a process of its own.
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
