@@ -2,7 +2,7 @@
 import type { foldNumber } from "@unpublished/conditions";
 import type { Collection, Field, IndexPart, Ref, SystemField } from "@unpublished/schema";
 import type { KeyUse } from "../connect/connect.ts";
-import type { Column } from "./columns.ts";
+import { type Column, comparedColumns } from "./columns.ts";
 import { type KeyKind, keyName } from "./names.ts";
 
 export interface Key {
@@ -77,7 +77,8 @@ const namesIn =
 
 /** Two with the same columns have the same name, and are one (rule 12). */
 export function indexesOf(indexes: Collection["indexes"], table: string, columns: readonly Column[]): Key[] {
-  const namesOf = namesIn(columns);
+  const namesOf = ({ owner, id }: Ref) =>
+    comparedColumns(columns.filter(({ field }) => field?.owner === owner && field.id === id)).map(({ name }) => name);
   const listed = indexes.map((parts) => key("ix", table, indexColumns(parts, namesOf)));
   return [...new Map(listed.map((index) => [index.name, index])).values()];
 }

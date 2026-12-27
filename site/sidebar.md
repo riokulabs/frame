@@ -56,6 +56,15 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Events](./core/events.md): what follows a change, and events of your own
 - [Work at fixed times](./core/fixed-times.md): each morning, each Monday, every 15 minutes
 
+## Plugins
+
+- [Use a plugin](./plugins/using.md): add one, say what it may do, update it and take it out
+- [Write a plugin](./plugins/writing.md): its files, its key, what it can bring, and settings
+- [What a plugin may do](./plugins/rights.md): its role, whose rights count, and the yes of the app
+- [Hooks and jobs of a plugin](./plugins/hooks-and-jobs.md): take part in an action, and work that happens later
+- [Services by a common name](./plugins/capabilities.md): several plugins for one job, and the app chooses
+- [Test a plugin](./plugins/testing.md): in an app that enables it
+
 ## Other programs
 
 - [REST](./programs/rest.md): the ready-made addresses of each collection, lists, questions and changes
@@ -71,7 +80,10 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Settings and secrets](./online/settings.md): variables, `.env`, passwords, and what production needs
 - [Behind a proxy](./online/proxy.md): Caddy and nginx, `https`, and who is asking
 - [Logs](./online/logs.md): find a failed request by its number
+- [Use every processor](./online/processes.md): several processes behind one port
 - [Is it running?](./online/health.md): ready or not, `state`, and replacing a version
+- [Inside another server](./online/inside-another-server.md): the app in Node.js, Express, Hono or Next.js
+- [When something goes wrong](./online/when-something-goes-wrong.md): from what you see to the reason
 
 ## Examples
 

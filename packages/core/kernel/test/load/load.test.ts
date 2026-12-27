@@ -25,7 +25,13 @@ function install(app: string, name: string, manifest: object = {}, code = ""): s
   const folder = join(app, "node_modules", name);
   writeFiles(folder, {
     "package.json": '{ "type": "module" }',
-    "plugin.manifest.json": JSON.stringify({ format: 1, key: name, module: "./index.js", ...manifest }),
+    "plugin.manifest.json": JSON.stringify({
+      format: 1,
+      framework: "~0.0.0",
+      key: name,
+      module: "./index.js",
+      ...manifest,
+    }),
     "index.js": `import { writeFileSync } from "node:fs";
       writeFileSync(new URL("ran", import.meta.url), "");
       ${code}
@@ -87,6 +93,36 @@ test("S-011.2 a step begins only when the one before it has no problem", async (
   }
 });
 
+test("a plugin for a newer framework is named with both versions, whatever else its manifest has, and no code runs", async () => {
+  const app = newFolder("app");
+  configure(app, { plugins: ["a", "survey", "z"] });
+  const folders = [
+    install(app, "a", {}, noServices),
+    install(app, "survey", { framework: "^1.4", format: 2, magic: true }, noServices),
+    install(app, "z", { framework: "*" }, noServices),
+  ];
+  const result = await lockAndLoad(app);
+  const problems = result.ok
+    ? []
+    : result.problems.map(({ code, message, where, fix }) => ({ code, message, where, fix }));
+  assert.deepEqual(problems, [
+    {
+      code: "plugin.wrong_framework",
+      message: "survey is made for the framework ^1.4, and yours is 0.0.0.",
+      where: ["survey: framework"],
+      fix: "update the framework, or install an older version of survey.",
+    },
+    {
+      code: "plugin.invalid_manifest",
+      message:
+        'z says that it is made for the framework "*". That is no range, never ends, or leaves out a later repair.',
+      where: ["z: framework"],
+      fix: 'if the plugin is yours, write "framework": "~0.0.0" in its plugin.manifest.json. Otherwise tell its author.',
+    },
+  ]);
+  assert.deepEqual(folders.map(ran), [false, false, false]);
+});
+
 test("S-011.3 gives the whole app, and a call reaches the chosen provider", async () => {
   const { app, mailA, mailB, survey } = helpdesk();
   const other = install(app, "other", {}, noServices);
@@ -108,8 +144,8 @@ test("S-011.3 gives the whole app, and a call reaches the chosen provider", asyn
       { name: "survey", key: "csat", folder: survey },
     ],
     mode: { mode: "development" },
-    // Of [["core","bodyLimit",1048576],["core","databaseConnections",10],["core","databaseTls",true],["core","environment","development"],["core","failuresPerNetwork",100],["core","host","127.0.0.1"],["core","jobPlaces",5],["core","keepHistory","400 days"],["core","keepValues","90 days"],["core","port",3000],["core","proxies",[]],["core","requestsAtOnce",1000],["core","signUp",false],["core","signUpsPerNetwork",5],["core","workspaceHeader",false],["core","workspaces","one"]]
-    settingsMark: "622bd70f1e59",
+    // Of [["core","allowOrigins",[]],["core","bodyLimit",1048576],["core","databaseConnections",10],["core","databaseTls",true],["core","environment","development"],["core","failuresPerNetwork",100],["core","host","127.0.0.1"],["core","jobPlaces",5],["core","keepHistory","400 days"],["core","keepValues","90 days"],["core","port",3000],["core","processes",1],["core","proxies",[]],["core","requestsAtOnce",1000],["core","signUp",false],["core","signUpsPerNetwork",5],["core","workspaceHeader",false],["core","workspaces","one"]]
+    settingsMark: "65a7a1e1ceb2",
     folder: app,
   });
   assert.deepEqual(await contextOf("survey").use("load.notify").send({ to: "kim" }), { text: "mail-b to kim" });

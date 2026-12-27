@@ -48,7 +48,7 @@ export async function appOf(config: object = chosen, start?: string, more: Reado
     ...more,
     "node_modules/people/package.json": { type: "module", version: "1.0.0" },
     "node_modules/people/plugin.manifest.json": {
-      ...{ format: 1, key: "people", module: "./index.js" },
+      ...{ format: 1, framework: "~0.0.0", key: "people", module: "./index.js" },
       ...{ provides: { "core.auth": "1.0.0" }, answers: ["/api/door"] },
     },
     "node_modules/people/index.js": people(start),

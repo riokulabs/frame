@@ -10,6 +10,7 @@ Mia wrote from two addresses, so Acme has her twice. The shop of Acme knows her 
 comments, and not the number.
 
 - A **link to any record** is a relation whose target can be one of several collections, such as `about` of a comment.
+- A record can **belong** to such a record, as a comment to its ticket: it is there exactly as long as the ticket is (S-068.7). Other links are not that strong.
 - **Merging** puts one record into another of the same collection. The one that is left is the **survivor**. The other is **merged**: its ID leads to the survivor.
 - An **outside ID** is what another system calls a record: a source, such as `shop`, and a value, such as `1001`.
 
@@ -27,14 +28,14 @@ Acceptance criteria:
   Ana, deleted, or was never there, then it fails with `data.not_found`, the same for all three
 - Given such a relation has `many`, or names a collection that does not exist, one target twice or none, when the files are read or merged, then it fails with
   `schema.invalid_value` or `schema.unknown_collection`, which name the place
-- Given a plugin for comments leaves the targets to the app, when the app names `ticket`, then comments can belong to tickets, and `ticket` stays as it was. If the app names none,
-  then merging the files fails with `schema.missing_target`
-- Given a comment is about a hidden record, when Ana reads it, then `about` is marked as unavailable (S-025.2), and does not say which kind of record it is. If she may read it, she gets its collection,
-  ID and title
-- Given Ana asks for all comments about one ticket, about any ticket, or about tickets that are open, when it runs, then she gets the right ones, and hidden records count as in S-050.1
-- Given somebody deletes a ticket, when comments are about it, then what `onDelete` says happens, as for every relation, also when a comment is added at that moment
-- Given a release adds the target `task`, when it is ready, then comments can be about every task, also an old one. Given it takes `customer` away, when I plan it, then the plan says that
-  comments about customers would lose their link, and finishing needs a yes (S-023.3). A relation to one collection can become one to several, if the old target is among them
+- Given a plugin for comments leaves the targets to the app, when the app names `ticket` and agrees that comments belong to it, then comments can be about tickets, and `ticket` stays as it was. If the app names none, it does not start: `plugin.names_missing`. If it
+  names one and does not agree, then with `access.needs_yes` (S-073.4)
+- Given a comment has a link to a hidden record and does not belong to it, when Ana reads the comment, then the link is marked as unavailable (S-025.2), and does not say which kind of record it is. If she may read the record, she gets its collection, ID and title
+- Given Ana asks for all comments about one ticket, about any of 100 tickets, or about tickets at all, when it runs, then she gets the right ones, and hidden records count as in S-050.1. When she asks for those about tickets that are open, then it fails with `input.invalid`
+- Given somebody deletes a ticket, when records point to it and do not belong to it, then what `onDelete` says happens, as for every relation, also when one is added at that moment
+- Given a release adds the target `task`, when it is ready, then comments can be about every task, also an old one. A relation to one collection can become one to several, if the old target is among them
+- Given it takes `customer` away, when comments belong to customers, then nobody sees these comments any more, nothing is lost, and no yes is needed. If `customer` is a target again, they are back. For links by which nothing belongs to a customer, the plan says that they would be lost, and finishing
+  needs a yes (S-023.3)
 
 ### S-068.2: Put two records together
 
@@ -121,6 +122,39 @@ Acceptance criteria:
 - Given an outside ID is personal, when it is removed for good, then nobody can read it any more. If the shop sends it again, a new customer can be made, and the one who asks for the
   removal is told this before
 
+### S-068.7: Keep with a record what belongs to it
+
+As an app developer, I can say that comments belong to a ticket, so that nobody has to tidy up after it, and nobody sees a comment on something hidden.
+
+Acceptance criteria:
+
+- Given 100,000 comments belong to a ticket, when Ana deletes the ticket, then it works, and she needs no right to the comments. From then on, no comment is in a list, a count or a search, and reading, changing, deleting or restoring one fails with `data.not_found`. Nothing was written to a comment, and its
+  history has no entry of this
+- Given the ticket is restored, when that is done, then every comment is there as it was. One that somebody had deleted by itself before stays deleted
+- Given a comment is written while somebody deletes the ticket, when both are done, then no comment is there without its ticket: either it went along, or writing it failed with `data.not_found`
+- Given Ana may read comments and not this ticket, when she reads, lists, counts, changes or deletes comments, or follows them live, then those of this ticket are not there for her, although no role says so. That holds for her token and her agent too
+- Given a restriction hides the ticket from the plugin for comments, when code runs with the role of this plugin, then it sees the comments all the same, so that it can look after them. What it may show to somebody, it has to ask (S-042.5). Every other plugin and role sees only comments of
+  records that it may read
+- Given a comment, when somebody wants to move it to another ticket, then it fails with `input.invalid`
+- Given only one draft may belong to a page, when the page is in the trash, then its place stays taken, and a value that has to be unique does too: `data.conflict`
+- Given the ticket leaves the trash for good, when that is done, then its comments went before it, with their values. That holds while the plugin is off, for a collection that the app does not name any more, and for a comment that was deleted earlier. If the server is killed in between, the ticket is still in the
+  trash, and the next night goes on. A server of a release that does not know all collections removes nothing, and after 3 days the report says that old trash is kept
+- Given a migration removes `ticket` with its records, when I plan it, then the plan names each collection of a plugin that loses records by this, before I say yes
+- Given a plugin wants to hear of comments, or asks what became of them (S-049.6), when it may not read all tickets, then it is refused. When it may, a comment that went with its ticket is "in the trash" for as long as the ticket is, and then "gone"
+- Given comments would belong to two records at once, or to something that belongs to another record itself, or any other collection points to comments, when the files are merged, then it fails with `schema.invalid_value` or `schema.invalid_target`, which name the place
+
+### S-068.8: Link to something that may go
+
+As an app developer, I can link a comment to the one that it answers, so that a deletion is never held up by those who point to it.
+
+Acceptance criteria:
+
+- Given 10,000 comments answer one, when that one is deleted, then it works at once, and each answer shows its link as unavailable, the same as for a hidden comment. When it is restored, the links are there again
+- Given it leaves the trash for good, when that is done, then these links are empty, and no answer has a new version or an entry in its history
+- Given an answer and the comment that it answers belong to two tickets, when it is saved, then it fails with `input.invalid`, or with `data.not_found` if Ana may not see that comment
+- Given a role or a restriction has a condition on such a link, when the app is checked, then it fails with `access.invalid_rule`: an emptied link could open something to others although nobody changed it. The one exception: drafts of which I am the reviewer. If the link is empty, nobody gets a draft by it
+- Given the reviewer of a draft is suspended, when somebody reads the draft, then the reviewer still stands there
+
 ## Limits
 
 - **A name is taken once:** if the app has an action `ticket.merge` or `ticket.saveByOutsideId` of its own, then the schema cannot also turn on merging, or a
@@ -131,7 +165,9 @@ Acceptance criteria:
 - **A merge is not taken back** by itself. The values of B can be read in the history for 90 days, and its ID leads to A for as long as A is kept. If A is
   deleted, so is what B's ID led to; if it is restored, both work again.
 - **Links between A and B** go away: no record becomes its own neighbour by a merge.
-- **Conditions about a record with several kinds of target** can name fields only when they name one kind. Nobody sorts or groups by such a link.
+- **A condition does not look into the record behind such a link,** so nobody finds "comments about open tickets" in one question. Nobody sorts or groups by such a link either.
+- **First come links by which a record belongs to another.** The other ones with several kinds of target follow later: until then, they fail with `schema.invalid_value`.
+- **What nobody hears of:** that comments went out of sight with their ticket, or came back. Whoever listens hears of the ticket.
 - **At most** 20 targets, 20 sources for each collection, 100 outside IDs for each record, and 100,000 links for one merge (`data.too_many_links`). These are starting values. A merge that would
   bring A above 1,000 links in one relation to many fails in the same way.
 - **An outside ID is `personal`** unless the schema says otherwise. It is not a secret.

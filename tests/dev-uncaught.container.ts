@@ -27,7 +27,8 @@ test("RFC 55 rule 57: a mistake that nobody caught leaves the old app alone, and
     more: {
       "app.config.json": '{ "app": "helpdesk", "plugins": ["own-port"] }',
       "node_modules/own-port/package.json": '{ "type": "module" }',
-      "node_modules/own-port/plugin.manifest.json": '{ "format": 1, "key": "own-port", "module": "./index.js" }',
+      "node_modules/own-port/plugin.manifest.json":
+        '{ "format": 1, "framework": "~0.0.0", "key": "own-port", "module": "./index.js" }',
       "node_modules/own-port/index.js": plugin,
     },
   });
@@ -55,7 +56,8 @@ test("RFC 55 rule 57: once the new app has said that it is ready, it says itself
   const folder = await appToWorkOn({
     "app.config.json": '{ "app": "helpdesk", "plugins": ["own-port"] }',
     "node_modules/own-port/package.json": '{ "type": "module" }',
-    "node_modules/own-port/plugin.manifest.json": '{ "format": 1, "key": "own-port", "module": "./index.js" }',
+    "node_modules/own-port/plugin.manifest.json":
+      '{ "format": 1, "framework": "~0.0.0", "key": "own-port", "module": "./index.js" }',
     "node_modules/own-port/index.js": late,
   });
   const child = spawn(process.execPath, [join(dirname(main), "dev/dev-in-child.js"), folder], {

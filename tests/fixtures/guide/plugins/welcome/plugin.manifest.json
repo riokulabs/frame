@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "framework": "~0.0.0",
   "key": "welcome",
   "module": "./index.ts",
   "requires": { "text.greeting": "^1.0" },

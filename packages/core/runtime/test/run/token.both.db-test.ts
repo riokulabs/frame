@@ -25,7 +25,13 @@ const files = {
   },
   "node_modules/notes/package.json": { type: "module" },
   "node_modules/notes/plugin.manifest.json": {
-    ...{ format: 1, key: "notes", module: "./index.js", routes: [{ name: "GET /twice" }, { name: "GET /go-on" }] },
+    ...{
+      format: 1,
+      framework: "~0.0.0",
+      key: "notes",
+      module: "./index.js",
+      routes: [{ name: "GET /twice" }, { name: "GET /go-on" }],
+    },
     runsAs: { role: "notes.system", grants: ["ticket.read"] },
   },
   "node_modules/notes/index.js": `import { definePlugin, route } from "@unpublished/sdk";

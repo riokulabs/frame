@@ -138,7 +138,7 @@ Acceptance criteria:
 - **For which framework a plugin is made** is the word of its author. Nothing here tries whether it is true.
 - Nobody signs in to load an app. Whoever can change its files decides what runs, with the rights of whoever starts it.
 - **Names in the configuration:** later specs add to those of S-011.1: settings (S-012), the collections of others that a plugin may
-  write (S-022), which settings a workspace may set (S-046), the prefix of the app's events (S-060), which events of others a plugin may hear (S-049.6), and when its schedules run (S-084.1). Any other name is refused.
+  write (S-022), which settings a workspace may set (S-046), the prefix of the app's events (S-060), which events of others a plugin may hear (S-049.6), when its schedules run (S-084.1), and for which collections and fields a plugin works (S-073.4). Any other name is refused.
 - The configuration is the same everywhere. What differs between servers does not belong in it (FND-07).
 
 ## Both databases

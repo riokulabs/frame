@@ -13,12 +13,13 @@ function resolved(needs: Needs, { provides = {}, providers = {} }: { provides?: 
   const manifests = plugins.map((name): [string, ManifestRead] => {
     const content = {
       format: 1,
+      framework: "~0.0.0",
       provides: all([`from.${name.toLowerCase().replace(/[^a-z0-9]/g, "x")}`, ...(provides[name] ?? [])], "1.0.0"),
       requires: all(needs[name] ?? [], "^1.0"),
     };
     return [name, { ok: true, content, folder: `/app/${name}` }];
   });
-  const outcome = resolve({ plugins, providers: { ...providers } }, new Map(manifests));
+  const outcome = resolve({ plugins, providers: { ...providers } }, new Map(manifests), "0.0.0");
   return outcome.ok ? startOrder(plugins, outcome.resolution) : outcome.problems;
 }
 
