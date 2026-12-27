@@ -43,14 +43,14 @@ test("the last fifth of the connections is for queues that have none, as long as
     const { queue, add, handOut, pass } = made(max);
     add("birch");
     handOut(1);
-    queue.release("birch");
+    queue.release({ queue: "birch" });
     add("acme", 100);
     assert.equal(queue.wanted(), whileShared, `${max}: opens no more than may be used`);
     assert.equal(handOut().length, whileShared, String(max));
     if (max > whileShared) {
       add("birch");
       assert.deepEqual(handOut(1), ["birch"], `${max}: at once`);
-      queue.release("birch");
+      queue.release({ queue: "birch" });
     }
     pass(59_999);
     assert.equal(queue.hasNext(), false, String(max));
@@ -66,15 +66,15 @@ test("a company that is alone gets all, but while a stranger or a new sign-in wa
     assert.deepEqual(handOut(1), [visitor]);
     add("acme", 100);
     assert.deepEqual(handOut(), ["acme", "acme", "acme"], `${visitor}: the last place is free`);
-    queue.release(visitor);
+    queue.release({ queue: visitor });
     assert.deepEqual(handOut(2), ["acme", "acme"], `${visitor}: they are gone, so it gets all five`);
     add(visitor);
-    queue.release("acme");
+    queue.release({ queue: "acme" });
     assert.deepEqual(handOut(), [visitor], "it waits for one that is given back, and not behind the others");
-    queue.release(visitor);
+    queue.release({ queue: visitor });
     queue.clear();
     for (let one = 0; one < 4; one += 1) {
-      queue.release("acme");
+      queue.release({ queue: "acme" });
     }
   }
   // Nor does what the app does by itself, such as at its start.
@@ -88,7 +88,7 @@ test("strangers keep the last fifth free for the only company, for a minute afte
   const { queue, add, handOut, pass } = made(5);
   add("acme");
   handOut(1);
-  queue.release("acme");
+  queue.release({ queue: "acme" });
   add(strangers, 100);
   assert.equal(handOut().length, 4);
   pass(60_000);
@@ -109,7 +109,7 @@ test("a free connection goes to the queue that has the fewest, and of two to the
   const count = { acme: 3, birch: 2, cedar: 2 } as Record<string, number>;
   for (let turn = 0; turn < 60; turn += 1) {
     const back = holders.splice((turn * 5) % holders.length, 1)[0] ?? assert.fail();
-    queue.release(back);
+    queue.release({ queue: back });
     count[back] = (count[back] ?? 0) - 1;
     add(back);
     for (const name of handOut(1)) {
@@ -134,7 +134,7 @@ test("while there is only one connection, as after an outage, it goes from queue
   for (let turn = 0; turn < 9; turn += 1) {
     const [name = assert.fail()] = handOut(1);
     turns.push(name);
-    queue.release(name);
+    queue.release({ queue: name });
   }
   assert.deepEqual(turns, ["acme", "birch", "cedar", "acme", "birch", "cedar", "acme", "birch", "cedar"]);
 });
@@ -182,12 +182,48 @@ test("jobs that wait make no request wait shorter, and a job itself always has i
     for (let turn = 0; turn < 20; turn += 1) {
       handOut(1);
       pass(100);
-      queue.release("acme");
+      queue.release({ queue: "acme" });
     }
     add("acme");
     assert.equal(queue.isCrowded({ queue: "acme" }), isCrowded, `${ofJobs} jobs`);
     assert.equal(queue.isCrowded({ queue: "acme", isJob: true }), false);
   }
+});
+
+test("S-056.1 beside 3,000 lists a second, more than ten connections can take, everybody who books gets a turn", () => {
+  let now = 0;
+  const queue = fairQueue<{ readonly isChange: boolean; readonly cameAt: number }>(10, () => now);
+  const ends: { readonly at: number; readonly isChange: boolean }[] = [];
+  const waits: number[] = [];
+  let free = 10;
+  const giveBack = () => {
+    const over = ends.filter(({ at }) => at === now);
+    for (const { isChange } of over) {
+      queue.release({ queue: "acme", isChange });
+    }
+    free += over.length;
+  };
+  const come = (isChange: boolean) => queue.add({ isChange, cameAt: now }, { queue: "acme", isChange });
+  const handOut = () => {
+    for (; free > 0 && queue.hasNext(); free -= 1) {
+      const { isChange, cameAt } = queue.next() ?? assert.fail();
+      ends.push({ at: now + 5, isChange });
+      if (isChange) {
+        waits.push(now - cameAt);
+      }
+    }
+  };
+  // Each of them has its connection for 5 ms. For a second only lists come, and then a booking every 20 ms too.
+  for (; now < 3000; now += 1) {
+    giveBack();
+    [false, false, false].forEach(come);
+    if (now >= 1000 && now < 2000 && now % 20 === 0) {
+      come(true);
+    }
+    handOut();
+  }
+  assert.equal(waits.length, 50);
+  assert.ok(Math.max(...waits) <= 5, `One waited for ${Math.max(...waits)} ms.`);
 });
 
 test("a place that is kept free makes the pool open none, and whoever comes from another queue has it at once", async (t) => {

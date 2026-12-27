@@ -214,3 +214,31 @@ test("(S) a tent that is hidden, of another company or not there gives one answe
   assert.deepEqual(await count(), [2, 2]);
   assert.equal(workspace === other, false);
 });
+
+test("S-056.1 while many book one tent without a pause, whoever only looks at the tents is never refused", async (t) => {
+  const { send, tent } = await desk(t);
+  const lodge = await tent();
+  let isOver = false;
+  let booked = 0;
+  // More than there are connections, each for an hour of its own, so all wait for the tent and get it.
+  const booking = Array.from({ length: 60 }, async () => {
+    while (!isOver) {
+      booked += 1;
+      await send("POST", "/api/v1/bookings", { as: ana, body: { tent: lodge, period: hours(booked, booked + 1) } });
+    }
+  });
+  const statuses: number[] = [];
+  const lists: Promise<unknown>[] = [];
+  for (let count = 0; count < 60; count += 1) {
+    lists.push(send("GET", "/api/v1/tents", { as: tom }).then(({ status }) => statuses.push(status)));
+    await pause(50);
+  }
+  await Promise.all(lists);
+  isOver = true;
+  await Promise.all(booking);
+  assert.deepEqual(
+    statuses.filter((status) => status !== 200),
+    [],
+  );
+  assert.ok(booked > 100, `Only ${booked} were asked for.`);
+});

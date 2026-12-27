@@ -28,7 +28,7 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax): AppPool {
   let check: CheckBeforeUse | undefined;
   return {
     mostConnections: max + 1,
-    async use(run, signal, place = placeOfNow()) {
+    async use(run, signal, place = placeOfNow(), isChange = false) {
       const checking = check?.();
       if (checking !== undefined) {
         await checking;
@@ -40,6 +40,7 @@ export function appPoolOver(pool: PoolWithSpare, max = usualMax): AppPool {
         },
         signal,
         place,
+        isChange,
       );
     },
     checkBeforeUse(next) {

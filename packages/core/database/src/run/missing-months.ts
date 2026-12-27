@@ -24,7 +24,9 @@ export async function makeMissingMonths(
 ): Promise<MonthsMade> {
   const { engine } = database;
   // No connection is held between two steps. What has begun when `signal` is aborted ends as it would have.
-  const pool: Pick<Pool, "use"> = { use: (run) => poolOf(database).use(run, signal) };
+  const pool: Pick<Pool, "use"> = {
+    use: (run, _, place, isChange) => poolOf(database).use(run, signal, place, isChange),
+  };
   const lookNow = () => readAsApp(pool, engine, (query) => look(query, engine));
 
   const add = async ({ table, day }: Missing): Promise<void> => {
