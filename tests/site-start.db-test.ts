@@ -63,9 +63,15 @@ async function runsInside(app: string): Promise<void> {
   const address = `http://localhost:${process.env["APP__CORE__PORT"]}`;
   const textAt = async (path: string) => (await fetch(address + path).catch(() => undefined))?.text();
   try {
-    await isSoon(async () => (await textAt("/about")) === "This is my own page.\n", () => window);
+    await isSoon(
+      async () => (await textAt("/about")) === "This is my own page.\n",
+      () => window,
+    );
     await textAt("/.ready"); // The first request to the app writes the link.
-    await isSoon(() => isUnpaidThere(window), () => window);
+    await isSoon(
+      () => isUnpaidThere(window),
+      () => window,
+    );
   } finally {
     program.kill("SIGTERM");
   }
