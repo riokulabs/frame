@@ -1,0 +1,46 @@
+# Each night, a database of every released version is brought to the version of today, and an app looks for all that was in it. It takes
+# too long for a pull request. If it is red, a new version would lose something of somebody who installs it.
+#
+# Before a release, somebody starts it by hand. It may only read.
+# scripts/check/workflows/workflows.test.ts fails when the events or the rights change.
+name: Each night
+
+on:
+  schedule:
+    - cron: "11 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: night
+  cancel-in-progress: false
+
+jobs:
+  old-databases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Show the Node.js version and the commit
+        run: node --version && git rev-parse HEAD
+      # Before the install, so that nothing is downloaded from a lock file that is refused.
+      - name: Check the age of the packages
+        run: node scripts/check/package-age/package-age.ts
+      - name: Install
+        run: npx --yes pnpm@12.29.0 install --frozen-lockfile
+      - name: Build
+        run: node --run build
+      # First that a lost value is noticed at all.
+      - name: Find a value that was changed on purpose
+        run: node tests/old-databases/run.ts upgrade --prove
+      - name: Upgrade a database of each version
+        run: node tests/old-databases/run.ts upgrade
