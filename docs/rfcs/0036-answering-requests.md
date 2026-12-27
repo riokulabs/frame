@@ -57,8 +57,8 @@ WWW-Authenticate: Bearer
 ### The server
 
 1. `http` listens at `core.host` and `core.port` (RFC 31 rule 11), with `node:http`. In development, that is both `127.0.0.1` and `::1`, as that rule says. In production, `core.host` is `0.0.0.0` by default. An app without an edge listens too, because of rule 5.
-2. It listens after the database fits and before the first plugin starts. If it cannot listen at each of its addresses, `runApp` ends with `server.cannot_listen`, which names `core.port` or `core.host` and the code of the system, such as `EADDRINUSE`. No plugin was started then.
-3. Until the app is running, each request gets `system.busy`.
+2. In production, it listens as soon as the settings are right, before the database is looked at. Otherwise nobody could tell a server that waits for its database from one that hangs, and it would be started again and again (S-052.3). In development, it listens after the database fits, because `dev` keeps the app from before at the same port until then. If it cannot listen at each of its addresses, `runApp` ends with `server.cannot_listen`, which names `core.port` or `core.host` and the code of the system, such as `EADDRINUSE`. No plugin was started then.
+3. Until the app is running, each request gets `system.busy`, but for those of rules 5 and 42.
 4. A connection stays open for 75 seconds after an answer. A new one that has sent nothing yet falls under rule 9: after 10 seconds it gets 408 and is closed. So a program in front that opens connections ahead can see this 408, and the guide says so. The guide says that whatever stands in front has to close its own earlier. Otherwise it sends a request into a connection that is just being closed.
 5. `GET /.ready` gives 200 with `ready`, or 503 with `not ready`, as text and with nothing else. It is `ready` as RFC 30 rule 43 says. `HEAD` gets the same without the text. Both are answered before every check, also when everything else is full. If code computes without a pause, there is no answer meanwhile, and the guide has the one who asks wait for half a second.
 6. Every address whose first part begins with a dot belongs to the framework. No plugin can have one.
@@ -85,7 +85,7 @@ WWW-Authenticate: Bearer
 
     | Step | Checked                                                                  | Answer                                                                            |
     | ---- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-    | 1    | Is it `/.ready`?                                                         | Rule 5                                                                            |
+    | 1    | Is it `/.ready` or `/.live`?                                             | Rule 5 or 42                                                                      |
     | 2    | Can it be read (rule 7)?                                                 | `request.invalid`                                                                 |
     | 3    | In development: is it a stranger's (RFC 31 rules 13 to 18)?              | That of `/.ready`                                                                 |
     | 4    | Does an edge have this address?                                          | `request.unknown_address`                                                         |
@@ -209,6 +209,7 @@ WWW-Authenticate: Bearer
 39. After an error that nobody caught (RFC 11 rule 23), `/.ready` says no and no new connection is taken. What runs has 3 seconds, and is then broken off. The kernel gives up on the server at 4 seconds. The plugins have the rest of the 5, so 1 second at least.
 40. A second `stop()` (RFC 11 rule 19) breaks everything off at once. What the server does from then on is no problem of the report. If it threw before, that stays in it (RFC 11 rule 19).
 41. If something was broken off, the log has the entry `server.broken_off`: how many requests, and how many for each action.
+42. `GET /.live` gives 200 with `live`, as text and with nothing else, and `HEAD` the same without the text. It asks nobody, so a database that is down does not change it, and neither does a stop: it says so as long as a connection is taken. As `/.ready`, it is answered before every check, also when everything else is full, and counts for no limit. No answer means that the process hangs. The guide has the one who asks wait for 2 seconds, and start a server again only after the third time without an answer.
 
 ## Tables and types
 
@@ -367,6 +368,7 @@ A server on a free port, with an edge and functions made up in the test. No data
 | S-024.3          | 12, 22            | Nobody, with a name that exists and one that does not: equal. The body was not read, and the edge not called. A body that never ends, fast and slow: the connection is closed within 2 seconds. Bodies of 2 and 20 MB from a program of its own: the answer arrives. A cookie of a sign-in that comes twice |
 | S-043.2, S-043.6 | 18 to 21          | Each value of `Sec-Fetch-Site` and none, with each kind of `Origin`, for `GET`, `POST` and `QUERY`, with a cookie, a token, and both. The first question of a browser, allowed and not, in development without the cookie, and with a wrong `Host`                                                          |
 | S-043.3          | 7 to 11, 33 to 36 | Two hosts, a full address, `%2f`, `..`, `//`. A body of the limit and one byte more, with and without `Content-Length`. Every code of the RFCs has the status of the table, and those of RFC 30 rule 8 are 500 or above                                                                                     |
+| S-052.3          | 2, 3, 42          | In production, a database that is down at the start: `/.live` says `live`, `/.ready` says no, any other address `system.busy`. Then the database comes, and all goes on. The same three while everything is full, and 1 second after a stop. A port that is taken: the end, and the database was not asked  |
 | S-055.1, S-055.5 | 37 to 41          | With short times: 20 connections that go on asking while it stops: none fails. One that runs too long before and after its first byte, with an action done, running and none. A second stop. An error that nobody caught                                                                                    |
 | S-055.2          | 1 to 6            | Asked before the app runs, while it runs, and during the stop. A port that is taken: no plugin was started                                                                                                                                                                                                  |
 | S-055.4          | 26 to 32          | An edge that throws before and after its first byte, gives status 99, a header with a line break, or each header that belongs to `http`. A text with many `é`, then a second request on the same connection: both answers are whole. A second request at the same moment is answered                        |
@@ -396,3 +398,4 @@ A server on a free port, with an edge and functions made up in the test. No data
 - 2026-12-26, rule 16: a request starts anew once at most.
 - 2026-12-26, by RFC 25: an edge can ask for the history of a record.
 - 2026-12-26, by RFC 68, rule 37: live updates end when the door closes, and not after 30 seconds.
+- 2026-12-26, rules 2, 3, 12 and the new 42: `/.live`, and in production the port opens before the database is looked at. A tool that asks whether a server lives would otherwise start every server again for as long as a database is down.
