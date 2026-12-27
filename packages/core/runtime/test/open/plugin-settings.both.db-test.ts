@@ -8,7 +8,14 @@ import { ana, joined, known, started } from "../support/app-with-rest.ts";
 const plugin = (name: string, key: string, code: string) => ({
   [`node_modules/${name}/package.json`]: { type: "module" },
   [`node_modules/${name}/plugin.manifest.json`]: {
-    ...{ format: 1, framework: "~0.0.0", key, module: "./index.js", schema: [`${key}.note`], actions: [`${key}.note.tell`] },
+    ...{
+      format: 1,
+      framework: "~0.0.0",
+      key,
+      module: "./index.js",
+      schema: [`${key}.note`],
+      actions: [`${key}.note.tell`],
+    },
     ...{
       hooks: [{ id: `${key}.look`, on: "team.create", at: "before" }],
       settings: { type: "object", properties: { sender: { type: "string" } } },

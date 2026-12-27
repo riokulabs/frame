@@ -25,7 +25,13 @@ function install(app: string, name: string, manifest: object = {}, code = ""): s
   const folder = join(app, "node_modules", name);
   writeFiles(folder, {
     "package.json": '{ "type": "module" }',
-    "plugin.manifest.json": JSON.stringify({ format: 1, framework: "~0.0.0", key: name, module: "./index.js", ...manifest }),
+    "plugin.manifest.json": JSON.stringify({
+      format: 1,
+      framework: "~0.0.0",
+      key: name,
+      module: "./index.js",
+      ...manifest,
+    }),
     "index.js": `import { writeFileSync } from "node:fs";
       writeFileSync(new URL("ran", import.meta.url), "");
       ${code}
@@ -96,7 +102,9 @@ test("a plugin for a newer framework is named with both versions, whatever else 
     install(app, "z", { framework: "*" }, noServices),
   ];
   const result = await lockAndLoad(app);
-  const problems = result.ok ? [] : result.problems.map(({ code, message, where, fix }) => ({ code, message, where, fix }));
+  const problems = result.ok
+    ? []
+    : result.problems.map(({ code, message, where, fix }) => ({ code, message, where, fix }));
   assert.deepEqual(problems, [
     {
       code: "plugin.wrong_framework",

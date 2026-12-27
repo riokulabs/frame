@@ -119,7 +119,13 @@ test("RFC 31 rule 5: all that is wrong comes in one run, before any code of a pl
   const settings = { type: "object", properties: { seats: { type: "integer" } } };
   writeFiles(join(folder, "node_modules/survey"), {
     "package.json": '{ "type": "module" }',
-    "plugin.manifest.json": JSON.stringify({ format: 1, framework: "~0.0.0", key: "survey", module: "./index.js", settings }),
+    "plugin.manifest.json": JSON.stringify({
+      format: 1,
+      framework: "~0.0.0",
+      key: "survey",
+      module: "./index.js",
+      settings,
+    }),
     "index.js":
       'import { writeFileSync } from "node:fs"; writeFileSync(import.meta.dirname + "/ran", ""); export default { key: "survey" };',
   });

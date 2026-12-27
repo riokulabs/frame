@@ -32,7 +32,13 @@ test("routes shows what is left of the addresses of a plugin, and check names th
       return { ok: true, offers: [], documents: {}, routes: [at("GET /api/list", "note.read"),
         at("GET /api/list/{id}", "note.read"), at("POST /api/list", "note.add"), at("POST /api/list/{id}", "note.add")] }; } });`;
   const edge = (more?: string) => ({
-    "node_modules/list/plugin.manifest.json": { format: 1, framework: "~0.0.0", key: "list", module: "./index.js", answers: ["/api/list"] },
+    "node_modules/list/plugin.manifest.json": {
+      format: 1,
+      framework: "~0.0.0",
+      key: "list",
+      module: "./index.js",
+      answers: ["/api/list"],
+    },
     "node_modules/list/index.js": listing(more),
   });
   const changes = {

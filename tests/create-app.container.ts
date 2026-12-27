@@ -18,7 +18,10 @@ async function appFolder(stop: string): Promise<string> {
   writeFileSync(join(folder, "app.config.json"), '{ "app": "helpdesk", "plugins": ["survey"] }');
   writeFileSync(join(folder, ".env"), "APP__CORE__ENVIRONMENT=development\n");
   writeFileSync(join(own, "package.json"), '{ "type": "module" }');
-  writeFileSync(join(own, "plugin.manifest.json"), '{ "format": 1, "framework": "~0.0.0", "key": "survey", "module": "./index.js" }');
+  writeFileSync(
+    join(own, "plugin.manifest.json"),
+    '{ "format": 1, "framework": "~0.0.0", "key": "survey", "module": "./index.js" }',
+  );
   writeFileSync(join(own, "index.js"), `export default { key: "survey", ${stop} };`);
   assert.ok((await lockApp(folder)).ok);
   return folder;

@@ -16,7 +16,13 @@ const collection = (name: string, more: readonly object[] = [], of = "") => ({
 const packages = { survey: "@example/survey", other: "other" };
 const plugin = (key: keyof typeof packages, manifest: object, code: string) => ({
   [`node_modules/${packages[key]}/package.json`]: { type: "module", exports: "./index.js" },
-  [`node_modules/${packages[key]}/plugin.manifest.json`]: { format: 1, framework: "~0.0.0", key, module: "./index.js", ...manifest },
+  [`node_modules/${packages[key]}/plugin.manifest.json`]: {
+    format: 1,
+    framework: "~0.0.0",
+    key,
+    module: "./index.js",
+    ...manifest,
+  },
   [`node_modules/${packages[key]}/index.js`]: code,
 });
 const tried = `const tried = async (ask) => { try { return await ask(); } catch (error) { return error.code; } };`;

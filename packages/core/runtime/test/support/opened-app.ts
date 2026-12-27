@@ -63,7 +63,10 @@ export async function pluginApp({ plugins, settings = {}, files = {}, manifest =
   const port = await freePort();
   const ofPlugins = Object.entries(plugins).flatMap(([key, code]) => [
     [`node_modules/${key}/package.json`, { type: "module" }],
-    [`node_modules/${key}/plugin.manifest.json`, { format: 1, framework: "~0.0.0", key, module: "./index.js", ...manifest }],
+    [
+      `node_modules/${key}/plugin.manifest.json`,
+      { format: 1, framework: "~0.0.0", key, module: "./index.js", ...manifest },
+    ],
     [`node_modules/${key}/index.js`, `export default { key: "${key}", ${code} };`],
   ]);
   const folder = await appWith({

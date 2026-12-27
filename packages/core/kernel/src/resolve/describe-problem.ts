@@ -30,7 +30,11 @@ export function describeManifest(plugin: string, fault: ManifestFault, framework
   if (line === "framework" || line === "misfit") {
     return describeFramework(plugin, line, fault.range, framework);
   }
-  return ofManifest(line === "package" ? "plugin.not_installed" : "plugin.invalid_manifest", plugin, describeFile(plugin, line, fault));
+  return ofManifest(
+    line === "package" ? "plugin.not_installed" : "plugin.invalid_manifest",
+    plugin,
+    describeFile(plugin, line, fault),
+  );
 }
 
 const ofManifest = (code: ResolveCode, plugin: string, texts: Texts): ResolveProblem => ({
@@ -39,7 +43,12 @@ const ofManifest = (code: ResolveCode, plugin: string, texts: Texts): ResolvePro
 });
 
 /** It says for no version, or for others, that it is made. */
-function describeFramework(plugin: string, line: "framework" | "misfit", range: unknown, framework: string): ResolveProblem {
+function describeFramework(
+  plugin: string,
+  line: "framework" | "misfit",
+  range: unknown,
+  framework: string,
+): ResolveProblem {
   const shown = safeText(plugin);
   const where = [`${shown}: framework`];
   if (line === "framework") {

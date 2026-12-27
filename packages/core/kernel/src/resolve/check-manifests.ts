@@ -10,7 +10,18 @@ export interface Declared {
 
 /** What makes a manifest unusable. The lines are those of rule 14, in its order. */
 export interface ManifestFault {
-  line: "package" | "file" | "json" | "twice" | "content" | "framework" | "misfit" | "format" | "provides" | "requires" | "names";
+  line:
+    | "package"
+    | "file"
+    | "json"
+    | "twice"
+    | "content"
+    | "framework"
+    | "misfit"
+    | "format"
+    | "provides"
+    | "requires"
+    | "names";
   /** Those that break rule 2, each once. */
   names: string[];
   /** Why it is not JSON, if that is known. */

@@ -32,7 +32,13 @@ The configuration is a JSON file. It is read and never run, for the same reason 
 The manifest of `survey` says where its code is:
 
 ```json
-{ "format": 1, "framework": "^1.2", "key": "survey", "module": "./dist/index.js", "requires": { "comm.notify": "^1.0" } }
+{
+  "format": 1,
+  "framework": "^1.2",
+  "key": "survey",
+  "module": "./dist/index.js",
+  "requires": { "comm.notify": "^1.0" }
+}
 ```
 
 `loadApp` gives the app, and `contextOf("survey").use("comm.notify")` reaches `mail-b`. With `provider` written for `providers`, no

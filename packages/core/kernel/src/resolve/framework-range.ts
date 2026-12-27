@@ -28,4 +28,5 @@ export const releaseOf = (version: string): string => {
 };
 
 /** What an author writes who has made a plugin with this version. Below 0.1.0, `^` would leave out repairs. */
-export const rangeFor = (version: string): string => `${semver.lt(releaseOf(version), "0.1.0") ? "~" : "^"}${releaseOf(version)}`;
+export const rangeFor = (version: string): string =>
+  `${semver.lt(releaseOf(version), "0.1.0") ? "~" : "^"}${releaseOf(version)}`;
