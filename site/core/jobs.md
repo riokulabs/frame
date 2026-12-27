@@ -107,7 +107,7 @@ export const afterCreate = on("invoice.created", ({ event, later }) => {
 
 ## At fixed times
 
-`every` is a job that starts by itself. It runs once for each time and each company, however many servers there are.
+`every` is a job that starts by itself. It runs once for each time and each company, however many servers there are. **After a pause without a server, it runs once for all the times that it missed.** [Work at fixed times](./fixed-times.md) shows how such a run finds the days between.
 
 ```ts title="jobs/remind.ts"
 import { every, id, job, lt, today } from "@unpublished/sdk";
@@ -147,7 +147,7 @@ One job looks, and one job for each invoice sends. So a mail that fails is tried
 | `"month on the last day at 23:00"`       | On the last day of each month      |
 | `["monday at 08:00", "friday at 16:00"]` | At all of them, 24 at most         |
 
-Without `zone`, the times are in UTC. `runsAs` is needed, because nobody starts it. [Work at fixed times](./fixed-times.md) says what happens after a pause, when a run takes too long, and how to test it.
+Without `zone`, the times are in UTC. `runsAs` is needed, because nobody starts it. The page about fixed times also says what happens when a run takes too long, and how to test it.
 
 ## Errors and retries
 

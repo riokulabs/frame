@@ -206,6 +206,8 @@ export const one = route("GET /invoices/:invoice", {
 
 **With `limit`, up to 200, it is a page.** `more` says whether there are others, and `next` as `after` gives them.
 
+**A sum of numbers is a text** with every digit, such as `"42"`. To calculate with it, write `Number(await data.booking.sum("people"))`.
+
 **`runsAs: "reporter"`** reads with the rights of a role in place of the caller's. A route with `from: "anyone"` needs it to read anything at all, since nobody is signed in.
 
 ## Live updates

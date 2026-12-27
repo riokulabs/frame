@@ -15,6 +15,7 @@ Rioku Frame is young. Everything on the other pages works today, and this page h
 
 | Not there                           | What you can do today                                                                |
 | ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Saving something for a visitor who is not signed in, such as a contact form or an order without an account | Let them [sign up](./sign-in-with-curl.md) first. A route with `from: "anyone"` only reads, and starts no job |
 | CORS: a web page on another address | Put the page and the app behind one proxy, so that both have one address             |
 | Uploads and forms                   | Send JSON. Keep a file in a storage of your own, and its address in a `string` field |
 | Compressed answers                  | Let the proxy in front compress them                                                 |

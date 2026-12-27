@@ -4,8 +4,9 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 ## Start
 
-- [Introduction](./introduction.md): what it is, and the same small app in NestJS and here
+- [Introduction](./introduction.md): what it is, and the same small app here and in NestJS
 - [Getting started](./getting-started.md): from nothing to an app with data, a route and a test
+- [Sign in with curl](./sign-in-with-curl.md): try your app as somebody with a role
 - [An app, file by file](./app-files.md): each folder and file, and what belongs there
 - [What is not there yet](./not-there-yet.md): the gaps, and what you can do today
 
