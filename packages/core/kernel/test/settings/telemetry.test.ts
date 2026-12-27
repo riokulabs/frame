@@ -10,7 +10,7 @@ test("(S) S-057.3 the key for the tool is a secret in every form that a list or 
       [`${start}HEADERS`]: "authorization=Basic%20b25l%3D, x-other=long-second, x-tenant=1",
       [`${start}METRICS_HEADERS`]: "api-key=third, my key=tenth, eleventh",
       [`${start}TRACES_HEADERS`]: "authorization=Bearer fourth",
-      [`${start}ENDPOINT`]: "http://fifth:sixth@tool.example/seventh?token=eigh%20th",
+      [`${start}ENDPOINT`]: "http://fifth:sixth@tool.example/otlp/the-seventh?token=eigh%20th",
       OTEL_TRACES_SAMPLER: "always_on",
     },
     true,
@@ -26,14 +26,15 @@ test("(S) S-057.3 the key for the tool is a secret in every form that a list or 
     "eleventh",
     "fifth",
     "sixth",
-    "/seventh",
+    "/otlp/the-seventh",
+    "the-seventh",
     "eigh th",
   ]) {
     assert.ok(secrets.includes(text), text);
   }
   assert.equal(secrets.includes("1"), false, "it would hide every text with a 1 in it");
   const { numbers, traces, warnings = [] } = read.settings ?? {};
-  assert.equal(numbers?.url.reveal(), "http://fifth:sixth@tool.example/seventh/v1/metrics?token=eigh%20th");
+  assert.equal(numbers?.url.reveal(), "http://fifth:sixth@tool.example/otlp/the-seventh/v1/metrics?token=eigh%20th");
   assert.deepEqual(
     [numbers, traces].map((one) => one?.headers["authorization"]?.reveal()),
     ["Basic b25l=", "Bearer fourth"],

@@ -112,12 +112,16 @@ function secretsInHeader({ name, raw }: Entry): string[] {
   });
 }
 
-/** What stands before the host, and the path and the query unless everybody has them. */
+/**
+ * What stands before the host, and the path and the query unless everybody has them. Some tools have their key in the path, so
+ * a long part of it counts by itself, too.
+ */
 function secretsInAddress({ username, password, pathname, search }: URL): string[] {
   const path = pathname.replace(/\/+$/u, "");
   const parts = [
     ...[username, password, username && password && `${username}:${password}`],
     ...[usualPaths.includes(path) ? "" : path, search.slice(1)],
+    ...path.split("/").filter((part) => part.length >= shortest),
     ...new URLSearchParams(search).values(),
   ];
   return parts.flatMap((part) => [part, decoded(part)]).filter((text) => text !== "");

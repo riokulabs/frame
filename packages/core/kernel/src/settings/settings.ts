@@ -34,7 +34,7 @@ export { coreWith } from "./core-settings.ts";
 export { type Network, plainAddress, readNetwork } from "./network.ts";
 export { noSettings } from "./plugin-settings.ts";
 export type { Environment, Followed };
-export { variableOf };
+export { readTelemetry, variableOf };
 
 /** `settings` has every plugin, by the name of its package, and never those of the framework. */
 export type SettingsRead =
