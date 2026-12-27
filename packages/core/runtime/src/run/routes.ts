@@ -221,7 +221,7 @@ const missingTogether =
         return [...own.keys()].filter((index) => gone.has(from + index));
       });
     };
-    return together.ask("named", named, each, Number.POSITIVE_INFINITY);
+    return together.ask(`named in ${workspaceId}`, named, each, Number.POSITIVE_INFINITY);
   };
 
 interface CallOptions extends RouteOptions, Pick<RuledRun, "rules" | "keepingIgnored" | "counts"> {

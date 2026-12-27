@@ -16,22 +16,33 @@ export interface Look {
   readonly signal: AbortSignal;
 }
 /** Rejects only if one of them has a fault. It belongs to no request: the ones that began the streams can be long over. */
-export async function lookAtAll({ workspaceId, works, signal }: Look, notAwaited: (entry: NotAwaited) => void) {
-  const running = {
-    ...{ number: randomBytes(16).toString("hex"), signal },
-    onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
-  };
+export async function lookAtAll(
+  { workspaceId, works, signal }: Look,
+  notAwaited: (entry: NotAwaited) => void,
+): Promise<void> {
   signal.throwIfAborted();
-  const outcomes = await inRequest(running, notAwaited, () => {
-    const together = new Together();
-    lookOfNow().together = together;
-    return withPlace(() => {
-      standIn(workspaceId, { asJob: true }); // Behind the requests of the company, as its jobs.
-      return together.run(works);
+  // `signal` lives as long as the server. What stays on it would keep every look in memory.
+  const own = new AbortController();
+  const leave = () => own.abort(signal.reason);
+  signal.addEventListener("abort", leave, { once: true });
+  const running = {
+    ...{ number: randomBytes(16).toString("hex"), signal: own.signal },
+    onLeft: (listener: () => void) => own.signal.addEventListener("abort", listener, { once: true }),
+  };
+  try {
+    const outcomes = await inRequest(running, notAwaited, () => {
+      const together = new Together();
+      lookOfNow().together = together;
+      return withPlace(() => {
+        standIn(workspaceId, { asJob: true }); // Behind the requests of the company, as its jobs.
+        return together.run(works);
+      });
     });
-  });
-  const failed = outcomes.find((one) => one.status === "rejected");
-  if (failed !== undefined) {
-    throw failed.reason;
+    const failed = outcomes.find((one) => one.status === "rejected");
+    if (failed !== undefined) {
+      throw failed.reason;
+    }
+  } finally {
+    signal.removeEventListener("abort", leave);
   }
 }

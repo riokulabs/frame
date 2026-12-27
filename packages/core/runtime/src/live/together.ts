@@ -40,7 +40,10 @@ export class Together {
     );
   }
 
-  /** `each` gives the answers in the order of what it gets. Of several for one kind, any may be taken. */
+  /**
+   * `each` gives the answers in the order of what it gets. Of several for one kind, any may be taken. So the kind names all
+   * that `each` depends on, such as the company: an address can mean another one than when the page was opened.
+   */
   ask<One, Answer>(
     kind: string,
     one: One,

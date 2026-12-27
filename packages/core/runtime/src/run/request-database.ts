@@ -86,7 +86,9 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
           });
         });
       const together = togetherNow();
-      return reached(together ? together.ask("member", user, each) : each([user]).then(([asker]) => asker));
+      return reached(
+        together ? together.ask(`member of ${workspaceId}`, user, each) : each([user]).then(([asker]) => asker),
+      );
     },
     async lookUp(asker, workspaceId) {
       const together = togetherNow();
@@ -99,7 +101,7 @@ export function databaseForRequest(database: Database, signal?: AbortSignal): Re
           askers.forEach((one, index) => void inLook.set(one, found[index] ?? []));
           return found;
         });
-      return inLook.get(asker) ?? reached(together.ask("roles", asker, each));
+      return inLook.get(asker) ?? reached(together.ask(`roles in ${workspaceId}`, asker, each));
     },
     bearersOf,
     beforehand: ({ answerOf, missing, read: readAs }, { workspaceId, asker }) => ({

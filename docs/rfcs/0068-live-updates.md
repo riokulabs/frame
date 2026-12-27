@@ -79,7 +79,7 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
 22. Of any other changed record, `change` is sent only if the question finds it and the listener may read at least one of the changed fields on it. Otherwise nothing is sent: a message would tell that something hidden changed, and when. A field that this release does not know counts as one that they may not read.
 23. The question is asked in a transaction that begins after the look. So whoever lost a right before a change was saved never hears of that change.
 24. Nothing is sent to a listener, and nobody else learns, that something was left out: no message, no count, no pause, no other time for rule 13, and no end of the stream (rule 30).
-25. If a stream would get more than 100 messages at once, it gets `ready` in their place. Only messages for this listener count. What rules 35 and 36 say of the remembered IDs happens all the same.
+25. If a stream would get more than 100 messages at once, it gets `ready` in their place. Only messages for this listener count. What rules 35 and 36 say of the remembered IDs happens all the same. If a look by rule 14 takes longer than 5 seconds, because much was saved or the database is slow, nobody knows what was missed. Then every stream of the companies in this look gets `ready` if its listener may go on, also where nothing was saved. It says only that the database was slow.
 26. `ready` by rule 25 comes at most once in 10 seconds. Until then the changes are kept, and one `ready` stands for all of them.
 
 ### Who may go on listening
@@ -112,7 +112,7 @@ In NestJS this is `@Sse()` with an `Observable`. The developer emits an event wh
     - Listeners share the question of rule 20 if they ask for the same collection with the same `where` and its values, about the same changes, at the same moment, and have the same roles, side by side (RFC 22 rules 52 to 54). Whoever has a rule that names the member is asked about alone.
     - The checks of rule 27 ask for up to 200 listeners in one statement: the sign-ins, the tokens, the members with their roles. The records that a request named are looked up in groups too, by the same rule. Each check is the one that a request takes, with a list in place of one.
     - All of it stands behind the look of rule 14, in this order: who asks, the member with their roles, the named records, the question. Whoever loses a role after it was read there can still hear of what was saved before the loss, and never of what is saved after it.
-    - If a question takes too long, it is asked again for each group by itself. Only the streams of the slow one hear nothing. They are not asked about again, and end at their next time by rule 29: the browser comes back and reads all. So one slow filter does not silence a company.
+    - If a question takes too long, it is asked again for each group by itself. Only the streams of the slow one hear nothing. They are not asked about again, and end at their next time by rule 29: the browser comes back and reads all. So one slow filter does not silence a company. The other questions of a look go by IDs. If one of them takes too long, it cannot be done, as rule 31 says.
     - A shared answer counts for one look and is then gone. What rule 33 remembers belongs to each stream alone.
 40. If this is slower than the changes, messages come later, and one message stands for several changes.
 41. While a browser has not taken the last message, nothing is asked for its stream. What changed meanwhile is asked for afterwards, and after 60 seconds the stream ends. How much changed has no part in this: it would tell of hidden records.
@@ -201,4 +201,3 @@ Several collections in one stream, open routes, REST, a client for the browser, 
 
 - 2026-12-26, rules 14, 15, 17 and 18, and the files: the question of a look stands in `database`, because a session of `data` belongs to one company. It asks for fewer companies at once when much was saved: 99,000 rows of 100 companies took 4.6 seconds on MariaDB, and take 1.4 with 10 at a time.
 - 2026-12-26, rule 39: how listeners share a question, and how they are checked together. One by one, a change for 1,000 listeners took 6 seconds on PostgreSQL and 8.5 on MariaDB.
-- 2026-12-26, rules 30 and 39, and how to test rule 38: a "no" at a change counts for that change alone, the order of a look, and a slow question that must not silence the others.
