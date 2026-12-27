@@ -40,6 +40,7 @@ export type {
   ListenCollection,
   ListenData,
   Log,
+  Measure,
   Moment,
   Page,
   PasswordCall,

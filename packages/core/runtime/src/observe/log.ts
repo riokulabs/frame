@@ -52,6 +52,8 @@ export interface LogOptions {
     readonly field?: ReadonlySet<string>;
     /** For values that are a `name`. */
     readonly name?: ReadonlySet<string>;
+    /** For values that are a `text_in_code`. */
+    readonly text?: Pick<ReadonlySet<string>, "has">;
   };
   /** For tests. Without it, standard output. */
   readonly output?: Output;
@@ -129,7 +131,7 @@ function lineMaker({
   process: number,
 }: Omit<LogOptions, "output" | "now"> & { readonly now: () => number }) {
   return (name: string, { level, values: types }: ToldEvent, about: About, ofApp?: AppEntry): string => {
-    const { values, leftOut } = checked(types, about.values, names.name);
+    const { values, leftOut } = checked(names, types, about.values);
     const entry = {
       time: new Date(now()).toISOString(),
       ...{ level, event: name, release, process: number },
@@ -243,7 +245,7 @@ function knownCounts(given: Readonly<Record<string, number>> = {}, all: Readonly
 }
 
 /** Takes only what is stated and fits its type, and counts the rest. None of the code in `given` runs. */
-function checked(types: ToldEvent["values"] = {}, given: unknown = {}, names: ReadonlySet<string> = new Set()) {
+function checked(names: LogOptions["names"], types: ToldEvent["values"] = {}, given: unknown = {}) {
   if (typeof given !== "object" || given === null || isProxy(given)) {
     return { values: {}, leftOut: 1 };
   }
@@ -258,7 +260,7 @@ function checked(types: ToldEvent["values"] = {}, given: unknown = {}, names: Re
   };
 }
 
-function fitsType(value: unknown, type: TypeOfValue | undefined, names: ReadonlySet<string>): boolean {
+function fitsType(value: unknown, type: TypeOfValue | undefined, { name, text }: LogOptions["names"]): boolean {
   switch (type) {
     case "integer":
       return Number.isSafeInteger(value);
@@ -273,7 +275,9 @@ function fitsType(value: unknown, type: TypeOfValue | undefined, names: Readonly
     case "server_code":
       return typeof value === "string" && serverCode.test(value);
     case "name":
-      return typeof value === "string" && names.has(value);
+      return typeof value === "string" && name?.has(value) === true;
+    case "text_in_code":
+      return typeof value === "string" && text?.has(value) === true;
     case "text":
       return typeof value === "string";
     case "texts":

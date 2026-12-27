@@ -70,10 +70,11 @@ A request that takes a second or longer has a line that says where the time went
     "ms": 1840,
     "route": "POST /invoices/:invoice/send",
     "waited": 12,
-    "database": 1697,
+    "database": 95,
     "questions": 7,
-    "measured": 0,
-    "rest": 131,
+    "measured": 1702,
+    "longest": "mail company",
+    "rest": 31,
     "busy": 24
   }
 }
@@ -84,12 +85,31 @@ A request that takes a second or longer has a line that says where the time went
 | `waited`    | Waiting for a connection to the database                                                | Too much runs at once, or something keeps its connection for long             |
 | `database`  | The database at work                                                                    | Look for an index that is missing, or for many `questions`, such as in a loop |
 | `questions` | How often the code asked `data`                                                         | Ask for several records at once                                               |
+| `measured`  | What your code [measures itself](#measure-a-part-yourself)                              | See `longest`: the name of the part that took most of it                      |
 | `rest`      | Everything else, such as another server that your code asked                            | If `busy` is small, the code waited for something                             |
 | `busy`      | For so long the process was computing in this time, for this request or for another one | Move a long calculation into a [job](../core/jobs.md)                         |
 
-`waited`, `database`, `measured` and `rest` are the whole time together. It ends when the answer begins, so somebody who reads or sends slowly makes no request slow. `measured` is always 0 for now.
+`waited`, `database`, `measured` and `rest` are the whole time together. It ends when the answer begins, so somebody who reads or sends slowly makes no request slow.
 
 The setting [`slowMs`](../reference/settings.md) says from when on a request is slow. In a rush, there are ten such lines in a second, and `request.slow_more` with the number of the others.
+
+### Measure a part yourself
+
+If much of the time is in `rest`, give the part that you suspect a name. `measure` stands beside `log`:
+
+```ts title="services/mailing.ts"
+import { service } from "@unpublished/sdk";
+
+export const mailing = service("mailing", ({ measure }) => ({
+  send(letter: string) {
+    return measure("mail company", () => fetch("https://mail.example.com/letters", { method: "POST", body: letter }));
+  },
+}));
+```
+
+It gives what the function gives, waits for a promise, and passes on an error as it is. Write the name out in the code: one that is put together becomes `other`, so nothing that a customer typed gets into the log. It has 60 characters at most. If one `measure` runs inside another, the time counts for the inner one.
+
+A job has no such line, so there `measure` only runs the function.
 
 ## Send it elsewhere
 

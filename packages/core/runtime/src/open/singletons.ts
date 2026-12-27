@@ -3,6 +3,7 @@
 import {
   type KnownSingletons,
   type Log,
+  type Measure,
   type Secret,
   ServiceError,
   type Settings,
@@ -38,6 +39,7 @@ export interface SingletonOptions {
   readonly outsideRequests: <T>(run: () => T) => T;
   readonly show: (error: unknown) => ShownError;
   readonly logOf: (owner: string) => Log;
+  readonly measure: Measure;
   /** Hears once of each promise of a `create` that failed. Nobody else may wait for it any more. */
   readonly failed: (singleton: string, error: ShownError) => void;
 }
@@ -59,6 +61,7 @@ export function makeSingletons({
   outsideRequests,
   show,
   logOf,
+  measure,
   failed,
 }: SingletonOptions): Singletons {
   const standIns = new Map(fakes.map(({ singleton, given }) => [singleton, given]));
@@ -75,7 +78,7 @@ export function makeSingletons({
 
   function make(singleton: SingletonDefinition, owner: string): Made {
     const own = owner === "app" ? withoutSettings(secretsOf(singleton, secrets)) : { settings: settingsOf(owner) };
-    const given: unknown = singleton.create(Object.assign(own, { log: logOf(owner) }));
+    const given: unknown = singleton.create(Object.assign(own, { log: logOf(owner), measure }));
     if (!(given instanceof Promise)) {
       const thing = checked(singleton, given);
       return { singleton, given: thing, ready: Promise.resolve({ thing }) };
