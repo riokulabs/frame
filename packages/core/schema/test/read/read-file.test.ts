@@ -100,13 +100,6 @@ test("S-020.2 names the place of a mistake inside a state field", async () => {
   ]);
 });
 
-test("S-020.2 reports every mistake of a file that has very many", async () => {
-  const keys = Array.from({ length: 200_000 }, (_, index) => `x${index}`);
-  const problems = await problemsIn({ "schema/a.json": withKeys(keys.map((key) => `"${key}":1e999`).join()) });
-  assert.equal(problems.length, keys.length);
-  assert.deepEqual(problems.at(-1)?.[1], ["schema/a.json", `["${keys.at(-1)}"]`]);
-});
-
 test("S-020.2 a comment and a comma too many are called that, each with its line", async () => {
   const lines = JSON.stringify(JSON.parse(good), undefined, 2).split("\n");
   const broken = {

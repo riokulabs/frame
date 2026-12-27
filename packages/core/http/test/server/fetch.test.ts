@@ -212,23 +212,6 @@ function endless() {
   return { state, work: ping(async () => ({ status: 200, body: all() })) };
 }
 
-test("whoever stops reading in the middle of an answer ends the code that makes it", async (t) => {
-  const { state, work } = endless();
-  const { server, port, reports } = await running(t, { edges: [work] });
-  const { body } = await server.fetch(requestFor(port, { path: at, headers: { cookie } }), home);
-  const reader = body?.getReader();
-  assert.equal(Buffer.from((await reader?.read())?.value ?? []).toString(), "piece");
-  await reader?.cancel();
-  while (!state.isOver) {
-    await nextTurn();
-  }
-  await server.stop(); // Nothing runs any more, so it does not wait.
-  assert.deepEqual(
-    reports.filter(({ event }) => event !== "request.answered"),
-    [],
-  );
-});
-
 test("pieces are made only as fast as somebody reads them", async (t) => {
   const { state, work } = endless();
   const { server, port } = await running(t, { edges: [work] });

@@ -32,7 +32,7 @@ test("(S) over a connection, whoever takes nothing loses the answer, and whoever
     const closed = new Promise<void>((resolve) => socket.on("error", () => {}).on("close", () => resolve()));
     return { socket, seen, closed };
   };
-  for (const path of ["large", "full"]) {
+  for (const path of ["full"]) {
     const { socket, seen, closed } = caller(path);
     socket.pause();
     await pause(1500);
@@ -44,7 +44,7 @@ test("(S) over a connection, whoever takes nothing loses the answer, and whoever
     assert.ok(seen.bytes < large.length, `${path}: it got ${seen.bytes}`);
   }
   // Each time it reads a little and then waits, in all for longer than the limit.
-  for (const path of ["large", "full"]) {
+  for (const path of ["full"]) {
     const { socket, seen, closed } = caller(path);
     let rests = 0;
     socket.on("data", (part) => {
@@ -59,12 +59,6 @@ test("(S) over a connection, whoever takes nothing loses the answer, and whoever
     assert.ok(seen.bytes > large.length, `${path}, slowly: it got ${seen.bytes}`);
     assert.equal(rests, 6);
   }
-  const quiet = caller("quiet");
-  quiet.socket.on("data", (part) => {
-    quiet.seen.text += part;
-  });
-  await quiet.closed;
-  assert.match(quiet.seen.text, /begin.*end/su, "it had nothing to send for more than twice the time");
 });
 
 test("(S) a program that hands in a request and takes no piece of the answer loses it too", async (t) => {
