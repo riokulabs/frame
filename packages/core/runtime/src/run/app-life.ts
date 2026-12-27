@@ -2,7 +2,7 @@
 // decides about signals, about the end of the process, and about what is written.
 import { hostname } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
-import { type AppMode, type AppRun, type RunProblem, safeValue } from "@unpublished/contracts";
+import { type AppMode, type AppRun, type RunProblem, safeValue, type Telemetry } from "@unpublished/contracts";
 import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
@@ -20,6 +20,7 @@ import type { Reporter } from "./reporter.ts";
 import { outsideRequests } from "./request-context.ts";
 import { planOf } from "./schedules.ts";
 import { type AppServer, type ServeOptions, serve, type WhoAsks } from "./serve.ts";
+import { AppTraces } from "./traces.ts";
 import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
 
@@ -114,6 +115,8 @@ export class AppLife {
   #reporter: Reporter | undefined;
   /** Absent if nobody has set an address for them. */
   #numbers: AppNumbers | undefined;
+  #traces: AppTraces | undefined;
+  #telemetry: Telemetry | undefined;
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
   #run: AppRun | undefined;
@@ -131,7 +134,7 @@ export class AppLife {
     try {
       const outcome = await outsideRequests(() => this.#startAll()); // Code of another app may be the one that asks.
       if (outcome.state !== "running") {
-        await Promise.all([this.#numbers?.close(longestToSendMs), this.#reporter?.end()]);
+        await Promise.all([this.#closeTelemetry(), this.#reporter?.end()]);
       }
       return outcome;
     } catch (error) {
@@ -164,8 +167,7 @@ export class AppLife {
       return failed([found.problem]);
     }
     if (found.telemetry !== undefined) {
-      numbers.begin(found.telemetry);
-      this.#numbers = numbers;
+      this.#measureFor(found.telemetry, numbers, prepared.value);
     }
     const opened = await this.#openDatabase(prepared.value, reporter);
     if (opened?.ok === false) {
@@ -244,6 +246,7 @@ export class AppLife {
     this.#server = serve(prepared, this.#database, reporter, {
       jobs: reporter,
       ...(this.#numbers && { numbers: this.#numbers }),
+      ...(this.#traces && { traces: this.#traces }),
       ...(whoAsks && { whoAsks: () => whoAsks }),
       ...(follows && { link: follows.link, onClosed: () => follows.closed() }),
     });
@@ -404,6 +407,27 @@ export class AppLife {
     return this.#finished;
   }
 
+  /** Each of the two has an address of its own. */
+  #measureFor(telemetry: Telemetry, numbers: AppNumbers, prepared: PreparedApp): void {
+    const { telemetry: targets } = prepared.app;
+    this.#telemetry = telemetry;
+    if (targets?.numbers !== undefined) {
+      numbers.begin(telemetry);
+      this.#numbers = numbers;
+    }
+    if (targets?.traces !== undefined) {
+      this.#traces = new AppTraces((ended) => telemetry.trace(ended), prepared);
+    }
+  }
+
+  /** Sends what is left. A second call has nothing to do. */
+  async #closeTelemetry(): Promise<void> {
+    this.#numbers?.stop();
+    const telemetry = this.#telemetry;
+    this.#telemetry = undefined;
+    await telemetry?.close(longestToSendMs);
+  }
+
   async #leave(): Promise<void> {
     this.#server?.end();
     await this.#server?.stopLive();
@@ -412,6 +436,6 @@ export class AppLife {
     await telling?.watched.stop(); // Before the database is closed.
     await (this.#database && this.#stopTime.close(this.#database));
     this.#stopTime.finish();
-    await Promise.all([this.#numbers?.close(longestToSendMs), this.#reporter?.end()]);
+    await Promise.all([this.#closeTelemetry(), this.#reporter?.end()]);
   }
 }

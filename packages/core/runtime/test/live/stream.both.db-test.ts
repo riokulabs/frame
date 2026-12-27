@@ -57,7 +57,7 @@ test("S-108.6: a page hears of an invoice that another server saved, and never o
     () => page.heard.text.includes("ready"),
     () => page.heard,
   );
-  assert.match(page.heard.text, /^retry: [1-5]\d{3}\n\nevent: ready\ndata: \{"gone":false\}\n\n$/u);
+  assert.match(page.heard.text, /^retry: [1-5]\d{3}\n\nevent: ready\ndata: \{"gone":true\}\n\n$/u);
 
   await make("invoice", { name: "elsewhere", project: other.id });
   const { id } = await make("invoice", { name: "Zq7vNp2x8RwLk4Hs", project: project.id });

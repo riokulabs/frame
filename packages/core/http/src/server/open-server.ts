@@ -1,6 +1,7 @@
 // The server of an app: listens, checks each request, and hands on what passed (RFC 36 rules 1 to 6, 12 and 36).
 import type { Server } from "node:http";
 import type { Socket } from "node:net";
+import type { TraceLink } from "@unpublished/contracts";
 import { type AccountMail, type Accounts, makeSigningIn, type SeenMember } from "../accounts/accounts.ts";
 import {
   ConnectionExchange,
@@ -34,6 +35,7 @@ import { type AppListener, makeListener } from "./listener.ts";
 import { makeHasAddress } from "./own-address.ts";
 import { type BrokenOff, newRequestNumber, type RunningRequest, RunningRequests } from "./running-requests.ts";
 import { type How, makeStop, stopLimits } from "./stop.ts";
+import { traceLinkIn } from "./trace-link.ts";
 
 /** For the log. `error` may hold anything, so only its code and its places may be shown. */
 export type HttpReport =
@@ -126,6 +128,8 @@ export interface ServerOptions<Asker>
 }
 export interface AroundRequest {
   readonly number: string;
+  /** What another program calls the work for which it asks. Anybody can make one up. */
+  readonly traceLink: TraceLink | undefined;
   /** Made when somebody reads it. */
   readonly signal: AbortSignal;
   /** Called when nobody waits any more, and never if that was so before. */
@@ -150,6 +154,9 @@ const aroundOf = (running: RunningRequest, ended: AroundRequest["ended"]): Aroun
   const { number, exchange, over } = running;
   return {
     ...{ number, over },
+    get traceLink() {
+      return traceLinkIn(exchange.rawHeaders);
+    },
     get failure() {
       const hasLeft = exchange.hasLeft && !running.isBrokenOff; // One that is broken off still gets an answer.
       return hasLeft ? undefined : running.failure;

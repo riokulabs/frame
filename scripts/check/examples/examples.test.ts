@@ -18,7 +18,7 @@ const appThatAsks = (asked: string) => ({
     fields: [{ id: "fld_name", name: "name", type: "string", max: 20, personal: false }],
   }),
   "routes/list.ts": `import { route } from "@unpublished/sdk";
-export const list = route("GET /list", { handle: ({ data }) => data.${asked}.find({ limit: 5 }) });
+export const list = route("GET /list", { handle: ({ data }) => data.${asked}.find({}) });
 `,
   "tsconfig.json": JSON.stringify(settingsOfNewApp),
   "tests/list.test.ts": "export {};\n",

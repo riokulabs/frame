@@ -68,3 +68,27 @@ export function numbersIn(body: Buffer): SentNumber[] {
     return [...ofHistogram, ...others];
   });
 }
+
+export interface SentPart {
+  readonly trace: string;
+  readonly id: string;
+  readonly parent: string;
+  readonly name: string;
+  readonly values: Readonly<Record<string, string | number>>;
+  readonly links: readonly string[];
+}
+
+/** Every part of the traces in one sending. A link is the number of the other trace and its part. */
+export function partsIn(body: Buffer): SentPart[] {
+  return valuesAt(body, [1, 2, 2]).map((span) => {
+    const hexAt = (field: number) => valuesAt(span, [field])[0]?.toString("hex") ?? "";
+    const links = valuesAt(span, [13]).map((link) =>
+      [1, 2].map((field) => valuesAt(link, [field])[0]?.toString("hex")),
+    );
+    return {
+      ...{ trace: hexAt(1), id: hexAt(2), parent: hexAt(4), values: labelsIn(span, 9) },
+      name: String(valuesAt(span, [5])[0]),
+      links: links.map((one) => one.join(" ")),
+    };
+  });
+}

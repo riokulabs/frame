@@ -320,13 +320,18 @@ export type {
   AskedKind,
   AskedName,
   CounterKind,
+  EndedPart,
+  EndedTrace,
   HistogramKind,
   NumberKind,
   NumberLabels,
   NumberName,
   OpenTelemetry,
+  PartKind,
+  PartValues,
   Telemetry,
   TelemetryStart,
+  TraceLink,
 } from "./telemetry.ts";
 export type { ShownError, WindowEvent } from "./window-event.ts";
 export type { Place, PlaceOf } from "./workspaces/workspaces.ts";
