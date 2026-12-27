@@ -35,6 +35,12 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 
 - [Jobs](./core/jobs.md): start, retry, change data, test, and find what failed
 
+## Working on an app
+
+- [Developing](./working/developing.md): `dev`, what its window says, types, and what to run before a commit
+- [Tests](./working/tests.md): the real app on a real database, with people, a clock and jobs
+- [Errors](./working/errors.md): how one looks, how to say no, and where to find the reason
+
 ## Reference
 
 - SDK: [`job`](./reference/sdk/job.md)
