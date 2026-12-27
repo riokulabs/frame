@@ -4,7 +4,7 @@ import { type Database, type DatabaseOptions, type Engine, openPool, poolOf } fr
 import type { MigrationProblem } from "../plan/plan.ts";
 import { accountTables, directoryTables, quoted, type Table } from "../tables/tables.ts";
 import type { ServerAccess } from "./fits.ts";
-import { namesOnServer, onServer, type Query } from "./journal.ts";
+import { type Asks, namesOnServer, type Query, readAsApp } from "./journal.ts";
 import { madeBefore } from "./months.ts";
 
 /** All tables of the control database. What others point to comes first. */
@@ -140,9 +140,9 @@ type Looked = { readonly found: ControlFound } | { readonly problem: MigrationPr
  * Changes nothing. `records` is the database with the records. It asks two servers one after the other, and a run can end
  * the move in between. So what looks wrong is looked at once more.
  */
-export async function lookAtControl(records: ServerAccess, control: ServerAccess): Promise<Looked> {
-  const looked = await lookOnce(records, control);
-  return "problem" in looked ? lookOnce(records, control) : looked;
+export async function lookAtControl(records: ServerAccess, control: ServerAccess, ask: Asks): Promise<Looked> {
+  const looked = await lookOnce(records, control, ask);
+  return "problem" in looked ? lookOnce(records, control, ask) : looked;
 }
 
 /** The order counts, because a move can end in between: first the companies, then their list, then where it went. */
@@ -156,10 +156,10 @@ async function lookBeside(query: Query, engine: Engine): Promise<Here> {
   return { name, hasCompanies: companies, hasOld, gone, hasStray };
 }
 
-async function lookOnce(records: ServerAccess, control: ServerAccess): Promise<Looked> {
+async function lookOnce(records: ServerAccess, control: ServerAccess, ask: Asks): Promise<Looked> {
   const { engine } = records;
-  const here = await onServer(records.pool, engine, (query) => lookBeside(query, engine));
-  return onServer(control.pool, engine, async (query): Promise<Looked> => {
+  const here = await ask(records.pool, engine, (query) => lookBeside(query, engine));
+  return ask(control.pool, engine, async (query): Promise<Looked> => {
     const old = await madeBefore(query, engine);
     if (old !== undefined) {
       return { problem: old };
@@ -277,11 +277,11 @@ export async function listFits(
   const { engine } = records;
   const here: ServerAccess = { engine, pool: poolOf(records) };
   if (control === undefined) {
-    return onServer(here.pool, engine, (query) => elsewhereIn(query, engine));
+    return readAsApp(here.pool, engine, (query) => elsewhereIn(query, engine));
   }
   const pool = await openPool({ ...control, max: 1 });
   try {
-    const looked = await lookAtControl(here, { engine, pool });
+    const looked = await lookAtControl(here, { engine, pool }, readAsApp);
     if ("problem" in looked) {
       return looked.problem;
     }

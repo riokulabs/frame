@@ -6,7 +6,7 @@ import type { DatabaseClock } from "./clock.ts";
 import { type ConnectionsFound, connectionsOn } from "./connections.ts";
 import { elsewhereIn } from "./control.ts";
 import { announceOver, fitsOver, type ProcessAbout, type ServerAccess } from "./fits.ts";
-import { onServer } from "./journal.ts";
+import { readAsApp } from "./journal.ts";
 
 /** In milliseconds. A test makes them shorter. */
 export interface SignLimits {
@@ -190,7 +190,7 @@ class Signs implements SignsOfLife {
     if (this.#control !== undefined) {
       return undefined;
     }
-    return onServer(pool, this.#engine, (query) => elsewhereIn(query, this.#engine));
+    return readAsApp(pool, this.#engine, (query) => elsewhereIn(query, this.#engine));
   }
 
   /** The keys know themselves how old they are. */

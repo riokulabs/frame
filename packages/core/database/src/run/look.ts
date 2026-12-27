@@ -3,7 +3,7 @@ import { type Database, poolOf } from "../connect/connect.ts";
 import type { History, MigrationProblem } from "../plan/plan.ts";
 import { busy, DatabaseError, isFull } from "../transaction/transaction.ts";
 import { fitsOver } from "./fits.ts";
-import { onServer } from "./journal.ts";
+import { readAsApp } from "./journal.ts";
 
 export interface LookedAt {
   readonly database: Database;
@@ -35,7 +35,7 @@ export async function lookAtDatabases(
   };
   const [problem] = await Promise.all([
     fitsOver({ pool: beside(database), engine: database.engine }, history).catch(orFail),
-    control && onServer(beside(control), control.engine, (query) => query("SELECT 1 AS one", [])).catch(orFail),
+    control && readAsApp(beside(control), control.engine, (query) => query("SELECT 1 AS one", [])).catch(orFail),
   ]);
   if (errors.length > 0) {
     const [error] = errors;

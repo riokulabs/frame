@@ -4,7 +4,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { type Database, type Engine, poolOf } from "../connect/connect.ts";
 import { busy, unavailable } from "../transaction/transaction.ts";
 import type { ServerAccess } from "./fits.ts";
-import { onServer } from "./journal.ts";
+import { readAsApp } from "./journal.ts";
 
 export interface ClockLimits {
   /** An answer that took longer does not count: nobody knows when the time in it was read. */
@@ -155,7 +155,7 @@ export const clockOf = (database: Database, onSlow: ClockOptions["onSlow"]): Dat
         use: (run) => (isFirst ? pool.use(run, giveUp.signal) : pool.useBeside(run, giveUp.signal)),
       };
       try {
-        const { rows } = await onServer(way, database.engine, (query) => query(questionOf[database.engine], []));
+        const { rows } = await readAsApp(way, database.engine, (query) => query(questionOf[database.engine], []));
         const now = Number(rows[0]?.["now"]);
         if (!Number.isSafeInteger(now)) {
           throw new TypeError("The database did not say what time it is.");
