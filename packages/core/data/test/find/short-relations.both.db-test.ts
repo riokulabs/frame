@@ -191,10 +191,10 @@ test(`${engine}: (S) random conditions with paths, "not", "some" and "none" find
     return choose.of<Condition<readonly [number, Customer]>>([
       ["name", word.value, ([, { name }]) => word.fits(name)],
       ["parent.name", word.value, ([, { parent }]) => behind(parent, word.fits(null), ({ name }) => word.fits(name))],
-      ["ticket.customer", some(inside.where), ([id]) => ofAny(id)],
-      ["ticket.customer", none(inside.where), ([id]) => opposite(ofAny(id))],
-      ["ticket.customer", some(), ([id]) => pointingTo(id).length > 0],
-      ["ticket.customer", none(), ([id]) => pointingTo(id).length === 0],
+      ["tickets", some(inside.where), ([id]) => ofAny(id)],
+      ["tickets", none(inside.where), ([id]) => opposite(ofAny(id))],
+      ["tickets", some(), ([id]) => pointingTo(id).length > 0],
+      ["tickets", none(), ([id]) => pointingTo(id).length === 0],
     ]);
   };
 
@@ -242,9 +242,9 @@ test(`${engine}: each place of a short condition takes a path, "not" and "some"`
     assert.deepEqual(await sum("fee", where), [{ amount: `${numbers.length * 5}.0000`, currency: "EUR" }]);
   }
   assert.equal(await read("ticket").exists({ team: not("red") }), true);
-  const include = { "ticket.customer": { where: { "customer.name": not("blue") } } };
-  const { records } = await read("customer").find({ where: { "ticket.customer": some() }, include, sort });
-  const brought = records.map((one) => numbersOf((one["ticket.customer"] as { records: typeof records }).records));
+  const include = { tickets: { where: { "customer.name": not("blue") } } };
+  const { records } = await read("customer").find({ where: { tickets: some() }, include, sort });
+  const brought = records.map((one) => numbersOf((one["tickets"] as { records: typeof records }).records));
   assert.deepEqual(brought, [[1], []]);
   // A name that is hidden on one of these customers would be told by what is found.
   const refused = { code: "access.field_not_readable" };
@@ -252,10 +252,7 @@ test(`${engine}: each place of a short condition takes a path, "not" and "some"`
   for (const where of [{ "customer.name": "red" }, { "customer.name": not("red") }, { "customer.name": empty() }]) {
     await assert.rejects(store("half")("ticket").count(where), refused);
   }
-  await assert.rejects(
-    store("half")("customer").count({ "ticket.customer": some({ "customer.name": "red" }) }),
-    refused,
-  );
+  await assert.rejects(store("half")("customer").count({ tickets: some({ "customer.name": "red" }) }), refused);
 
   // The mark of a page is good for the same words alone.
   const page = (word: string, after?: string) =>

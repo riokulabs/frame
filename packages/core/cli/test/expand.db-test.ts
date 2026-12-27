@@ -73,6 +73,7 @@ test("RFC 19 rule 17: of two at once, one runs, and the other says so", async (t
 
 const several = (name: string) => ({
   ...{ id: `fld_${name}`, name, type: "relation", target: "customer", many: true, personal: false },
+  inverse: `${name}Of`,
 });
 const project = (...fields: readonly object[]) =>
   JSON.stringify({

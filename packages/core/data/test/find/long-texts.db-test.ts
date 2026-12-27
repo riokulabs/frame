@@ -20,7 +20,10 @@ const model: Model = {
     { ...ticket, fields: [...ticket.fields, { ...link, id: "fld_payer", name: "payer" }, longText("body")] },
     {
       ...{ ...customer, fields: [...customer.fields, longText("story")] },
-      pointedAtBy: [...customer.pointedAtBy, { collection: app("col_ticket"), field: app("fld_payer") }],
+      pointedAtBy: [
+        ...customer.pointedAtBy,
+        { collection: app("col_ticket"), field: app("fld_payer"), inverse: "paid" },
+      ],
     },
   ],
 };
@@ -130,10 +133,10 @@ once(
       await add(1, textOf(number), { customer_id: idOf(red) });
     }
     const own = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [idOf(index + 1), textOf(index + 1)]));
-    const include = { "ticket.customer": { ...bodies, sort: ["-id"] } } as const;
+    const include = { tickets: { ...bodies, sort: ["-id"] } } as const;
     const both = async (data: DataAccess) => [
       (await data("ticket").find({ ...bodies, limit: 200 })).records,
-      ((await data("customer").get(idOf(red), { select: [], include })) as FoundRecord)["ticket.customer"],
+      ((await data("customer").get(idOf(red), { select: [], include })) as FoundRecord)["tickets"],
     ];
     const [page, brought] = await asCode(all, both);
     const textsIn = (records: readonly FoundRecord[]) => Object.fromEntries(records.map(({ id, body }) => [id, body]));

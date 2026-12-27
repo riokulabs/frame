@@ -117,7 +117,7 @@ There, each query has to name the company, and nothing keeps a link from leading
 30. `find` and `each` give such a field only if `include` names it. A record that an `include` brought along is like one of `find`, also if the relation leads to one record: it has the field only with an `include` of its own. It then has `{ records, more }`, as a relation from the other side, with the `limit` of RFC 27 rule 39 and the bound of RFC 27 rule 40. Without `include`, nothing of the field is there, and neither `restricted` nor `moreHidden` names it. `get` and `findOne` give the same in place of the IDs if their `include` names it (RFC 27 rule 47). In all four, `moreHidden` is there for an included field too, whatever the `where` in the `include` leaves out. _Changed by [RFC 71](./0071-forms-in-code.md) rule 4._
 31. `select` in a question that can have several records, and in each `include`, does not take such a field: `input.invalid`, which says that it belongs under `include`. With `get`, `select` takes it.
 32. In code, a record of `find` or `each`, or one that an `include` brought along, throws a `TypeError` when such a field is read by its name and `include` did not name it. Otherwise it would look like a record without links.
-33. From the other side, `include: { "service.devices": … }` works as for a relation to one. Nothing says that a service is missing. _Changed by [RFC 71](./0071-forms-in-code.md) rule 17._
+33. From the other side, `include: { services: … }` works as for a relation to one. Nothing says that a service is missing.
 34. Such a field in `sort`, `groupBy` or `totals`, also on the way to another field, gives `input.invalid`.
 35. `moreHidden` is a reserved name of a field (RFC 13 rule 18).
 

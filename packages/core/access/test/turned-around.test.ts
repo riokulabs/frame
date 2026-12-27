@@ -44,32 +44,32 @@ const ofMessages: [name: string, isRefused: boolean, asked: Asked][] = [
 ];
 const ofTickets: typeof ofMessages = [
   ...(["some", "every"] as const).flatMap((word): typeof ofMessages => [
-    [word, false, ({ record }) => related(record, "message.ticket")[word]((one) => one.ticket.isReadable())],
+    [word, false, ({ record }) => related(record, "messages")[word]((one) => one.ticket.isReadable())],
     [
       `${word}, with not inside`,
       true,
-      ({ record }) => related(record, "message.ticket")[word]((one) => one.ticket.isReadable().not()),
+      ({ record }) => related(record, "messages")[word]((one) => one.ticket.isReadable().not()),
     ],
     [
       `not around ${word}`,
       true,
       ({ record }) =>
-        related(record, "message.ticket")
+        related(record, "messages")
           [word]((one) => one.ticket.isReadable())
           .not(),
     ],
   ]),
-  ["none", true, ({ record }) => related(record, "message.ticket").none((one) => one.ticket.isReadable())],
+  ["none", true, ({ record }) => related(record, "messages").none((one) => one.ticket.isReadable())],
   [
     "none, with not inside",
     false,
-    ({ record }) => related(record, "message.ticket").none((one) => one.ticket.isReadable().not()),
+    ({ record }) => related(record, "messages").none((one) => one.ticket.isReadable().not()),
   ],
   [
     "not around none",
     false,
     ({ record }) =>
-      related(record, "message.ticket")
+      related(record, "messages")
         .none((one) => one.ticket.isReadable())
         .not(),
   ],
@@ -115,7 +115,7 @@ test("RFC 22 rule 14: each such restriction is told, and one in a circle is told
   const two = { "b.ts one": restrict("message.read", turned), "c.ts two": restrict("message.update", turned) };
   assert.deepEqual(problemsOf(checkIn(two)), [refused("b.ts: one"), refused("c.ts: two")]);
   const circle = restrict("ticket.read", ({ record }) =>
-    related(record, "message.ticket").none((one) => one.ticket.isReadable()),
+    related(record, "messages").none((one) => one.ticket.isReadable()),
   );
   assert.deepEqual(problemsOf(checkIn({ "b.ts circle": circle })), [
     refused("b.ts: circle"),

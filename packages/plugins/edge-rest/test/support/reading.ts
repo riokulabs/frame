@@ -26,7 +26,7 @@ const collections = [
     {
       requester: to("customer"),
       lead: to("core.member"),
-      "message.ticket": to("message", false),
+      messages: to("message", false),
       csat: to("customer"),
     },
     { status: fieldOf("state"), email: fieldOf("string", { personal: true }), "csat.score": fieldOf("integer") },

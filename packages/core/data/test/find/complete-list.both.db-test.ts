@@ -21,7 +21,13 @@ const model: Model = {
         { ...link, id: "fld_watchers", name: "watchers", many: true } as typeof link,
       ],
     },
-    { ...customer, pointedAtBy: [...customer.pointedAtBy, { collection: app("col_ticket"), field: app("fld_payer") }] },
+    {
+      ...customer,
+      pointedAtBy: [
+        ...customer.pointedAtBy,
+        { collection: app("col_ticket"), field: app("fld_payer"), inverse: "paid" },
+      ],
+    },
   ],
 };
 const roles = {
@@ -55,7 +61,7 @@ const listIn = (record: FoundRecord, name: string) => {
   const { records, more } = record[name] as { readonly records: readonly FoundRecord[]; readonly more: boolean };
   return { records, numbers: numbersOf(records), more };
 };
-const tickets = { "ticket.customer": { select: [] } } as const;
+const tickets = { tickets: { select: [] } } as const;
 
 test(`${engine}: without a limit, code gets every record and every linked one, and from outside there are 25`, async (t) => {
   const desk = await coding(t, roles, model);
@@ -73,15 +79,15 @@ test(`${engine}: without a limit, code gets every record and every linked one, a
     const page = await data("ticket").find({ limit: 60 });
     assert.deepEqual([page.records.length, page.more], [60, true]);
 
-    const one = await data("customer").get(idOf(20_002), { include: { "ticket.customer": true } });
-    assert.deepEqual(listIn(one as FoundRecord, "ticket.customer").numbers, upTo(60));
+    const one = await data("customer").get(idOf(20_002), { include: { tickets: true } });
+    assert.deepEqual(listIn(one as FoundRecord, "tickets").numbers, upTo(60));
     // And below each of these, their customer with all tickets once more.
-    const include = { "ticket.customer": { sort: ["-id"], include: { customer: { include: tickets } } } } as const;
+    const include = { tickets: { sort: ["-id"], include: { customer: { include: tickets } } } } as const;
     const whole = (await data("customer").findOne({ name: "Whole" }, { include })) ?? assert.fail();
-    const { records, numbers, more } = listIn(whole as FoundRecord, "ticket.customer");
+    const { records, numbers, more } = listIn(whole as FoundRecord, "tickets");
     assert.deepEqual([numbers, more], [upTo(60).reverse(), false]);
     for (const { customer } of records) {
-      assert.deepEqual(listIn(customer as FoundRecord, "ticket.customer").numbers, upTo(60));
+      assert.deepEqual(listIn(customer as FoundRecord, "tickets").numbers, upTo(60));
     }
   });
   // What is hidden is left out, and nothing says so.
@@ -94,6 +100,6 @@ test(`${engine}: without a limit, code gets every record and every linked one, a
   assert.deepEqual([numbersOf(outside.records), outside.more], [upTo(25), true]);
   const where = { field: "id", op: "eq", value: idOf(20_002) };
   const brought = await desk.find(all, { from: "customer", where, include: tickets });
-  const { numbers, more } = listIn(brought.records[0] ?? assert.fail(), "ticket.customer");
+  const { numbers, more } = listIn(brought.records[0] ?? assert.fail(), "tickets");
   assert.deepEqual([numbers, more], [upTo(25), true]);
 });

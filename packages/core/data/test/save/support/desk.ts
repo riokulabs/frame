@@ -133,7 +133,7 @@ const roles = {
   "tasker-for-north": [task(({ record }) => record.customer.region.eq("north")), customers],
   "tasker-without-helper": [task(undefined, ["title", "customer"]), customers],
   "tasker-of-parents": [
-    task(({ record }) => related(record, "task.parent").some((one) => one.title.isSet())),
+    task(({ record }) => related(record, "tasks").some((one) => one.title.isSet())),
     ...[customers, allow("task.read", { fields: ofTask })],
   ],
   "tasker-below-top": [
@@ -142,7 +142,7 @@ const roles = {
   ],
   // The customer has no urgent task when this one is there.
   "tasker-of-calm": [
-    task(({ record }) => related(record.customer, "task.customer").none((one) => one.title.eq("urgent"))),
+    task(({ record }) => related(record.customer, "tasks").none((one) => one.title.eq("urgent"))),
     customers,
   ],
   "reader-in-north": [

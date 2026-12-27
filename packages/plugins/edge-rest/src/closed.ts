@@ -91,11 +91,11 @@ function relationsIn(collections: Described["collections"]): (name: string) => R
       new Map(Object.entries(relations).map(([relation, { collection }]) => [relation, collection])),
     ]),
   );
-  // The core is not described. All its relations lead here from others, and are called like these and their field.
-  for (const { name: from, relations } of collections) {
+  // From the other side, each has the name of its collection and its field too. `find` knows it, and says what to write in
+  // place of it. Of a closed collection it must not say even that.
+  for (const { name: from, relations, fields } of collections) {
     for (const [field, { collection, single, several = false }] of Object.entries(relations)) {
-      const isOwn = single || (several && !field.startsWith(`${collection}.`));
-      if (isOwn && !collections.some(({ name }) => name === collection)) {
+      if (single || (several && Object.hasOwn(fields, field))) {
         const there = known.get(collection) ?? new Map<string, string>();
         known.set(collection, there.set(`${from}.${field}`, from));
       }

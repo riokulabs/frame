@@ -11,7 +11,7 @@ declare module "@unpublished/sdk" {
         readonly due: Kinds["datetime"] | null; readonly customer: string | Unavailable | null; readonly fee: Kinds["money"]; readonly visit: Kinds["zonedDatetime"];
         readonly watchers: readonly string[] };
       create: object; update: object; numbers: never;
-      links: { readonly customer: "customer"; readonly watchers: readonly ["customer"]; readonly "line.ticket": readonly ["line"] };
+      links: { readonly customer: "customer"; readonly watchers: readonly ["customer"]; readonly "lines": readonly ["line"] };
     };
     customer: {
       record: { readonly id: string; readonly name: string | null; readonly kind: "shop" | "person"; readonly parent: string | Unavailable | null };
@@ -42,7 +42,7 @@ const right = [
   ...["{ 'customer.name': 'a', 'customer.kind': not('shop') }", "{ 'customer.parent.kind': oneOf(['shop']) }"],
   ...["{ watchers: includes('a') }", "{ watchers: not(includes(status)) }", "{ watchers: empty() }"],
   ...["{ watchers: some({ name: 'a', kind: not('shop') }) }", "{ watchers: none() }"],
-  ...["{ 'line.ticket': some() }", "{ 'line.ticket': none({ text: not('a'), 'ticket.customer.name': empty() }) }"],
+  ...["{ lines: some() }", "{ lines: none({ text: not('a'), 'ticket.customer.name': empty() }) }"],
 ];
 const wrong = [
   ...["{ titel: 'a' }", "{ status: 'opne' }", "{ status: oneOf(['open', 'opne']) }", "{ status: 5 }"],
@@ -52,8 +52,8 @@ const wrong = [
   ...["{ status: not('opne') }", "{ 'customer.nobody': 'a' }", "{ 'customer.kind': 'shpo' }", "{ 'customer.name': 5 }"],
   ...["{ 'customer.parent.nobody': 'a' }", "{ 'title.name': 'a' }", "{ 'customer.name': { a: 'b' } }"],
   ...["{ watchers: 'a' }", "{ watchers: ['a'] }", "{ watchers: some({ naem: 'a' }) }", "{ title: includes('a') }"],
-  ...["{ 'line.ticket': 'a' }", "{ 'line.ticket': { text: 'a' } }", "{ 'line.ticket': some({ txet: 'a' }) }"],
-  ...["{ customer: some() }", "{ 'line.ticket': some({ 'ticket.status': 'opne' }) }"],
+  ...["{ lines: 'a' }", "{ lines: { text: 'a' } }", "{ lines: some({ txet: 'a' }) }"],
+  ...["{ customer: some() }", "{ lines: some({ 'ticket.status': 'opne' }) }"],
 ];
 /** A condition in each method that takes one. */
 const methods = [
@@ -95,7 +95,7 @@ test("the long form has fields, operators and values too", async (t) => {
     ...["{ and: [{ field: 'title', op: 'icontains', value: 'a' }] }"],
     ...["{ field: 'fee', op: 'gt', value: { amount: '5', currency: 'EUR' } }", "long"],
     "{ field: 'fee.currency', op: 'eq', value: 'EUR' }",
-    "{ relation: 'task.ticket', some: { field: 'title', op: 'eq', value: 'a' } }",
+    "{ relation: 'tasks', some: { field: 'title', op: 'eq', value: 'a' } }",
   ]);
   const bad = inBoth([
     ...["{ field: 'titel', op: 'eq', value: 'a' }", "{ field: 'title', op: 'is', value: 'a' }"],

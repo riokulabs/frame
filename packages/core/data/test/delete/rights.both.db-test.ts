@@ -71,11 +71,11 @@ const own = {
   ...role("visitor", [
     allow("employee.update", { fields: ["name"], where: ({ record }) => record.manager.name.eq("Eva") }),
     allow("folder.update", {
-      where: ({ record }) => related(record, "folder.within").none((one) => one.name.eq("full")),
+      where: ({ record }) => related(record, "folders").none((one) => one.name.eq("full")),
     }),
   ]),
   closed: defineRestriction("contract.update", {
-    must: ({ record }) => related(record, "hold.contract").none((hold) => hold.title.eq("active")),
+    must: ({ record }) => related(record, "holds").none((hold) => hold.title.eq("active")),
     message: "A contract with an active hold stays as it is.",
   }),
   kept: defineRestriction("task.delete", {

@@ -24,12 +24,12 @@ test("RFC 22 rule 15: each condition that was made and not used, or used twice, 
   // Inside of related records too.
   assert.deepEqual(
     readRule(({ record }) =>
-      related(record, "task.ticket").some((task) => {
+      related(record, "tasks").some((task) => {
         task.a.eq(1);
         return task.b.eq(2);
       }),
     ),
-    { condition: { relation: "task.ticket", some: b }, unused: [a], repeated: [], foreign: [] },
+    { condition: { relation: "tasks", some: b }, unused: [a], repeated: [], foreign: [] },
   );
 });
 
@@ -66,8 +66,8 @@ test("RFC 22 rule 15: only a condition of the same call counts, and never an obj
       { condition: { or: [b, null] }, unused: [], repeated: [], foreign: [wrong] },
     );
     assert.deepEqual(
-      readRule(({ record }) => related(record, "task.ticket").none(() => any)),
-      { condition: { relation: "task.ticket", none: null }, unused: [], repeated: [], foreign: [wrong] },
+      readRule(({ record }) => related(record, "tasks").none(() => any)),
+      { condition: { relation: "tasks", none: null }, unused: [], repeated: [], foreign: [wrong] },
     );
   }
 });
@@ -77,17 +77,17 @@ test("RFC 22 rule 11: a condition about one record never counts for another", ()
   // The ticket's owner, asked for inside of its tasks: a task has an owner too, and it would be asked about that one.
   assert.deepEqual(
     readRule(({ record, principal }) =>
-      related(record, "task.ticket").some((task) => task.a.eq(1).and(record.owner.eq(principal.member))),
+      related(record, "tasks").some((task) => task.a.eq(1).and(record.owner.eq(principal.member))),
     ),
     {
-      condition: { relation: "task.ticket", some: { and: [is("a", "eq", 1), null] } },
+      condition: { relation: "tasks", some: { and: [is("a", "eq", 1), null] } },
       ...{ unused: [], repeated: [], foreign: [isMine] },
     },
   );
   // And one about a task, carried out of there.
   const carried = readRule(({ record, principal }) => {
     let inner: RuleCondition | undefined;
-    related(record, "task.ticket").some((task) => {
+    related(record, "tasks").some((task) => {
       inner = task.owner.eq(principal.member);
       return task.a.eq(1);
     });
@@ -102,7 +102,7 @@ test("RFC 22 rule 10: each function is called once, two calls do not mix, and an
     calls += 1;
     const nested = readRule(({ record: own }) => own.b.eq(2));
     assert.deepEqual(nested, { condition: is("b", "eq", 2), unused: [], repeated: [], foreign: [] });
-    return related(record, "task.ticket").some((task) => {
+    return related(record, "tasks").some((task) => {
       calls += 1;
       return task.a.eq(1);
     });

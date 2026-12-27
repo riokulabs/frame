@@ -83,37 +83,37 @@ test("RFC 27 rule 13: each relation on the way has to be readable too", () => {
   assert.deepEqual(refused([member("agent")], long), []);
   assert.deepEqual(refused([member("no-parent")], long), ["where: customer.parent.name"]);
   for (const kind of ["some", "every", "none"]) {
-    const where = { relation: "message.ticket", [kind]: { and: [] } };
-    assert.deepEqual(refused([member("no-link")], { where }), ["where: message.ticket"], kind);
+    const where = { relation: "messages", [kind]: { and: [] } };
+    assert.deepEqual(refused([member("no-link")], { where }), ["where: messages"], kind);
   }
 });
 
 test("RFC 27 rule 13: from the other side, the relation is a field of the records that point here", () => {
-  const where = over("message.ticket", is("sent"));
+  const where = over("messages", is("sent"));
   assert.deepEqual(refused([member("agent")], { where }), []);
-  assert.deepEqual(refused([member("no-link")], { where }), ["where: message.ticket.sent"]);
+  assert.deepEqual(refused([member("no-link")], { where }), ["where: messages.sent"]);
 });
 
 test("RFC 27 rule 13: the same inside include, and every field is named once, in the order of the question", () => {
-  const include = { "message.ticket": { where: is("sent"), sort: ["-sent"] } };
+  const include = { messages: { where: is("sent"), sort: ["-sent"] } };
   assert.deepEqual(refused([member("agent")], { include }), []);
   const where = { and: [is("atime"), is("adate"), { not: is("atime") }] };
   assert.deepEqual(refused([member("some")], { where, sort: ["adate"], include }), [
     ...["where: atime", "where: adate", "sort: adate"],
-    "include: message.ticket",
-    ...["include.message.ticket.where: sent", "include.message.ticket.sort: sent"],
+    "include: messages",
+    ...["include.messages.where: sent", "include.messages.sort: sent"],
   ]);
 });
 
 test("RFC 27 rule 15: include from the other side needs the relation field of those records, on every level", () => {
-  const include = { "message.ticket": {} };
+  const include = { messages: {} };
   assert.deepEqual(refused([member("agent")], { include }), []);
-  assert.deepEqual(refused([member("no-link")], { include }), ["include: message.ticket"]);
-  const deep = { customer: { include: { "ticket.customer": { limit: 5, include } } } };
+  assert.deepEqual(refused([member("no-link")], { include }), ["include: messages"]);
+  const deep = { customer: { include: { tickets: { limit: 5, include } } } };
   assert.deepEqual(refused([member("agent")], { include: deep }), []);
   assert.deepEqual(refused([member("no-link")], { include: deep }), [
-    "include.customer.include: ticket.customer",
-    "include.customer.include.ticket.customer.include: message.ticket",
+    "include.customer.include: tickets",
+    "include.customer.include.tickets.include: messages",
   ]);
   // Its own relation is hidden in the record in place of that.
   assert.deepEqual(refused([member("no-link")], { include: { customer: {} } }), []);
