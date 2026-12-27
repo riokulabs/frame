@@ -132,3 +132,4 @@ Then connect your editor to port 9229. In a clone of the framework, the command 
 ## Related
 
 - [Tests](./tests.md) · [Errors](./errors.md) · [Getting started](../getting-started.md)
+- Reference: [`fw-dev dev`](../reference/cli/dev.md) · [`fw-dev check`](../reference/cli/check.md) · [`fw-dev migrate`](../reference/cli/migrate.md) · [`fw-dev routes`](../reference/cli/routes.md) · [`fw-dev types`](../reference/cli/types.md)

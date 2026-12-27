@@ -45,7 +45,7 @@ Acceptance criteria:
 
 - Given any app, when it is loaded, checked or started, then the lock file is unchanged, and none is created
 - Given an app that does not resolve, when I lock it, then it reports the problems of S-001, and an earlier lock file is unchanged
-- Given a mistake in the configuration, or a plugin with a missing, wrong or shared key, when I lock the app, then it fails with the code
+- Given a mistake in the configuration, a plugin with a missing, wrong or shared key, or one that is made for another framework, when I lock the app, then it fails with the code
   of S-011, and an earlier lock file is unchanged. No code of a plugin has run
 - Given the computer stops while the file is written, when I look afterwards, then I find the whole old file or the whole new one
 - Given I may not write to the app's folder, when I lock the app, then it fails with `app.lock_not_written` and the reason

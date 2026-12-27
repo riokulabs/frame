@@ -258,6 +258,7 @@ function readingJobs(app: PreparedApp, services: AppServices) {
         get isOver() {
           return signal.aborted;
         },
+        isAnswered: false,
         askedLate() {},
         heldForGood() {},
       };

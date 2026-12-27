@@ -73,6 +73,8 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Logs](./online/logs.md): find a failed request by its number
 - [Use every processor](./online/processes.md): several processes behind one port
 - [Is it running?](./online/health.md): ready or not, `state`, and replacing a version
+- [Inside another server](./online/inside-another-server.md): the app in Node.js, Express, Hono or Next.js
+- [When something goes wrong](./online/when-something-goes-wrong.md): from what you see to the reason
 
 ## Examples
 

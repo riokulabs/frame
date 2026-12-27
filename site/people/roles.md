@@ -196,3 +196,4 @@ At the start and in `check`: `access.invalid_rule` names a mistake in a rule, wi
 ## Related
 
 - [Restrictions](./restrictions.md) · [Members](./members.md) · [Routes](../core/routes.md#who-may-call-it)
+- Reference: [`fw-dev routes`](../reference/cli/routes.md)

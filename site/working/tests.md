@@ -118,11 +118,14 @@ It holds for the whole file, with types from the real one. A method that you lea
 
 ## Errors in your code
 
-A route that throws gives 500, as for a real caller. The test prints where it was:
+A route that throws gives 500, as for a real caller. The test prints where it was and what the error says, as the window of `dev` does:
 
 ```text
 The route GET /report failed: an error at routes/report.ts:3:20
+  The error says: begin: expected a text
 ```
+
+The answer has none of it, also in a test. A secret of the app is not printed.
 
 **A test does not read `.env`.** The settings of the framework have values for tests. A secret that your own code names has to stand in the variables: `PAYMENT_KEY=for-tests npm test`. With a `fake` for the singleton, nobody asks for it.
 
@@ -169,3 +172,4 @@ The database has to be there and empty, and the account may make others beside i
 ## Related
 
 - [Jobs](../core/jobs.md#testing) · [Several companies](../data/companies.md#test-it) · [Developing](./developing.md)
+- Reference: [`fw-dev env`](../reference/cli/env.md) · [`fw-dev check`](../reference/cli/check.md)

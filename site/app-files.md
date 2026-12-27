@@ -116,3 +116,4 @@ Files import each other as they need. There are no modules with lists of what th
 ## Related
 
 - [Getting started](./getting-started.md) · [Routes](./core/routes.md) · [Collections and fields](./data/collections.md)
+- Reference: [`fw-dev check`](./reference/cli/check.md) · [`fw-dev resolve`](./reference/cli/resolve.md)

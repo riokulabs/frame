@@ -146,3 +146,4 @@ A line keeps the fields that it names. For another field, write a new line with 
 
 - [States](./states.md) · [Saving](./saving.md)
 - An example that runs: [`examples/tent-rental`](https://github.com/riokulabs/frame/tree/main/examples/tent-rental)
+- Reference: [Types of fields](../reference/field-types.md)
