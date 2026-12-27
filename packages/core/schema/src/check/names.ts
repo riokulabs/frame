@@ -1,5 +1,6 @@
 // Which names and IDs a schema file may give (RFC 13 rules 18 and 21, and the limits of S-020).
 import { isUsedByJavaScript, type JsonPlace } from "@unpublished/contracts";
+import { isFieldOfFramework } from "../names/names.ts";
 import { shownValue } from "../shown.ts";
 import type { FileCheck } from "./file-check.ts";
 
@@ -11,14 +12,6 @@ const longestName = 40;
 const longestId = 64;
 
 const ofCollections = /^(?:sys|core|sys_.*)$/s;
-const ofFields = [
-  ...["id", "version", "createdAt", "createdBy", "updatedAt", "updatedBy"],
-  ...["workspace", "workspaceId", "editVersion", "expectedEditVersion", "restricted", "moreHidden"],
-];
-
-/** Every collection has these fields, or an answer uses the name. */
-export const isFieldOfFramework = (name: string): boolean => ofFields.includes(name);
-
 const words = { form: /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/, text: "small letters, digits and single underscores" };
 const oneWord = { form: /^[a-z][a-zA-Z0-9]*$/, text: "letters and digits" };
 

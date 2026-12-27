@@ -49,9 +49,9 @@ function collectionOf(model: Model, collection: Collection | CoreCollection): De
   ];
   const relations = relationsOf(model, collection)
     .sort(byName)
-    .map(({ name: relation, collection: target, isSingle }) => [
+    .map(({ name: relation, collection: target, isSingle, links }) => [
       relation,
-      { collection: collectionIn(model, target).name, single: isSingle },
+      { collection: collectionIn(model, target).name, single: isSingle, ...(links && { several: true }) },
     ]);
   return {
     ...{ name, owner, plural },

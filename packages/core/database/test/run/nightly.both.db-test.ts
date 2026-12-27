@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
-import { type NightProblem, startNightlyWork } from "../../src/run/nightly.ts";
+import { startNightlyWork } from "../../src/run/nightly.ts";
 import { expand } from "../../src/run/run.ts";
 import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection } from "../fixtures/real-model.ts";
@@ -59,7 +59,7 @@ const quick = {
 for (const engine of engines) {
   test(`${engine}: four servers that start while somebody reads the history make each missing month once, and none complains`, async (t) => {
     const { database } = await withMonths(t, engine, 2);
-    const told: NightProblem[] = [];
+    const told: Parameters<Parameters<typeof startNightlyWork>[1]>[0][] = [];
     // It reads for longer than one try waits. The next night is far away, so they have to try again.
     const reader = await openDatabase(database);
     const isRead = Promise.withResolvers<void>();
@@ -71,7 +71,7 @@ for (const engine of engines) {
     await isRead.promise;
     const night = { ...quick, untilNextMs: () => 3_600_000, againMs: 3_600_000 };
     const servers = await Promise.all([1, 2, 3, 4].map(() => openDatabase({ ...database, max: 2 })));
-    const kept = servers.map((server) => startNightlyWork(server, (problem) => told.push(problem), night));
+    const kept = servers.map((server) => startNightlyWork(server, (problem) => told.push(problem), undefined, night));
     try {
       await reading;
       await until("every month", async () => {

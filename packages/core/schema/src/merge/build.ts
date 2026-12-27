@@ -68,7 +68,8 @@ function contentOf(field: FieldContent): object {
   if (field.type !== "relation") {
     return field;
   }
-  const { many = false, required = false, unique = false, ...others } = field;
+  // The name on the way back stands where the way begins. A migration does not look there, so a new name needs none.
+  const { many = false, required = false, unique = false, inverse: _, ...others } = field;
   return many ? { ...others, many } : { ...others, required, unique };
 }
 
@@ -146,7 +147,10 @@ function pointersIn(files: readonly CollectionFile[]): Map<string, FieldRef[]> {
         ? [
             {
               target: one.field.target,
-              from: { collection: { owner, id }, field: { owner: one.owner, id: one.field.id } },
+              from: {
+                ...{ collection: { owner, id }, field: { owner: one.owner, id: one.field.id } },
+                ...(one.field.inverse !== undefined && { inverse: one.field.inverse }),
+              },
             },
           ]
         : [],

@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DatabaseOptions } from "../../src/connect/connect.ts";
-import { contract, expand } from "../../src/run/run.ts";
+import { usualWaits } from "../../src/run/carry-out.ts";
+import { contract, contractWithin, expand, expandWithin } from "../../src/run/run.ts";
+import { quoted } from "../../src/tables/tables.ts";
 import { age, allRules, columns, day, withAllRules } from "../support/contracting.ts";
-import { engines } from "../support/empty-database.ts";
+import { emptyDatabase, engines } from "../support/empty-database.ts";
 import { fillingIn } from "../support/filling.ts";
 import {
   expected,
@@ -16,6 +18,7 @@ import {
   startWith,
   withSameKeys,
 } from "../support/history.ts";
+import { byHand, laterForms } from "../support/later-forms.ts";
 import { mortal } from "../support/mortal.ts";
 import { recordsOf } from "../support/records.ts";
 import { begun, everything, more, plans } from "../support/stopped-runs.ts";
@@ -67,6 +70,132 @@ for (const engine of engines) {
       twice(steps, isHarmless),
     );
     assert.deepEqual(await everything(database), await everything(whole));
+  });
+
+  test(`${engine}: S-076.2 the framework brings its own tables along, also when it is killed at any step, and no row is lost`, async (t) => {
+    const history = await historyOf(t, ...plans.slice(0, 1));
+    const upgrade = (options: DatabaseOptions) => expandWithin({ database: options, history }, usualWaits, laterForms);
+    const made = async () => {
+      const database = await begun(t, engine, history);
+      const now = "'2026-12-23 10:00:00'";
+      // More than two groups that are filled at once.
+      const rows = Array.from(
+        { length: 2100 },
+        (_, at) => `('${acme}', '${idOf(at + 1)}', 'person', 'active', 1, 1, ${now}, ${now})`,
+      );
+      await askServer(
+        database,
+        `INSERT INTO sys_member (workspace_id, id, kind, state, version, edit_version, created_at, updated_at) VALUES ${rows.join(", ")}`,
+      );
+      return database;
+    };
+    const members = (database: DatabaseOptions) =>
+      askServer(
+        database,
+        "SELECT kind, state, trial_label, trial_shade, count(*) AS number FROM sys_member GROUP BY kind, state, trial_label, trial_shade",
+      ).then((rows) => rows.map((row) => ({ ...row, number: Number(row["number"]) })));
+    const calm = await made();
+    const watched = await mortal(t, calm);
+    assert.deepEqual(await upgrade(watched.options), { ok: true, done: [], framework: laterForms.forms });
+    // Groups in the middle are filled with the same words.
+    const steps = [...new Set(watched.heard)].filter((change) => change !== isDone);
+    assert.equal(steps.length, 9, steps.join("\n"));
+
+    const database = await made();
+    for (const at of steps) {
+      for (const when of ["before", "after"] as const) {
+        const { options } = await mortal(t, database, { at, when });
+        await assert.rejects(upgrade(options), wasCut, `${when} ${at}`);
+        await askServer(database, letLeaseEnd);
+      }
+    }
+    const last = await upgrade(database);
+    assert.ok(last.ok && last.done.length === 0, JSON.stringify(last));
+    const filled = [{ kind: "person", state: "active", trial_label: "a person", trial_shade: "grey", number: 2100 }];
+    assert.deepEqual([await members(calm), await members(database)], [filled, filled]);
+    const asNew = await begun(t, engine, history);
+    await askServer(asNew, ...byHand[engine]);
+    const tables = await tablesOnServer(asNew);
+    assert.deepEqual([await tablesOnServer(calm), await tablesOnServer(database)], [tables, tables]);
+    const form = async () =>
+      Object.values((await askServer(database, "SELECT begun, expanded, oldest FROM sys_form"))[0] ?? {});
+    assert.deepEqual((await form()).map(Number), [3, 3, 1]);
+    const ended = (await journalOn(database)).filter(
+      ({ name, step, finished }) => /^form /.test(String(name)) && step === "end" && finished,
+    );
+    assert.deepEqual(
+      ended.map(({ name }) => name),
+      ["form 2", "form 3"],
+    );
+    assert.deepEqual(await upgrade(database), { ok: true, done: [] }, "a second time");
+    // The first run of the old version was cut off behind this table, and the new one ends it.
+    const cut = await emptyDatabase(t, engine);
+    const { options } = await mortal(t, cut, { at: `TABLE ${quoted(engine, "sys_member")}`, when: "after" });
+    await assert.rejects(expand({ database: options, history }), wasCut);
+    await askServer(cut, letLeaseEnd);
+    assert.ok((await upgrade(cut)).ok);
+    assert.deepEqual(await tablesOnServer(cut), tables);
+    const [numbers = {}] = await askServer(cut, "SELECT begun, expanded, oldest FROM sys_form");
+    assert.deepEqual(Object.values(numbers).map(Number), [3, 3, 1]);
+    // A new one never had what the versions before look for.
+    const fresh = await emptyDatabase(t, engine);
+    assert.ok((await upgrade(fresh)).ok);
+    const [row = {}] = await askServer(fresh, "SELECT begun, expanded, oldest FROM sys_form");
+    assert.deepEqual(Object.values(row).map(Number), [3, 3, 3]);
+  });
+
+  test(`${engine}: S-076.4 contracting our own tables goes on when it is killed at any step, and no member is lost`, async (t) => {
+    const history = await historyOf(t, ...plans.slice(0, 1));
+    const made = async () => {
+      const { database, add } = await startWith(t, engine, history);
+      assert.ok((await expandWithin({ database, history }, usualWaits, laterForms)).ok);
+      // As the version before writes it: without the new value.
+      await add("sys_member", acme, 1, { kind: "person", state: "active" });
+      await Promise.all(["form 2", "form 3"].map((name) => age(database, day, name)));
+      return database;
+    };
+    const finishIn = (database: DatabaseOptions) => contractWithin({ database, history }, usualWaits, laterForms);
+    const state = async (database: DatabaseOptions) => ({
+      tables: await tablesOnServer(database),
+      members: (await askServer(database, "SELECT id, state, trial_label FROM sys_member")).map((row) => ({ ...row })),
+      form: Object.values((await askServer(database, "SELECT begun, expanded, oldest FROM sys_form"))[0] ?? {}).map(
+        Number,
+      ),
+    });
+    const calm = await made();
+    const watched = await mortal(t, calm);
+    assert.deepEqual(await finishIn(watched.options), { ok: true, done: [], framework: laterForms.forms });
+    const whole = await state(calm);
+    assert.deepEqual(whole.members, [{ id: idOf(1), state: "active", trial_label: "a person" }]);
+    assert.deepEqual(whole.form, [3, 3, 3]);
+    assert.ok(!Object.keys(whole.tables).includes("sys_trial_note"));
+    const steps = [...new Set(watched.heard)].filter((change) => change !== isDone);
+    assert.ok(steps.length >= 4, steps.join("\n"));
+
+    const database = await made();
+    for (const at of steps) {
+      for (const when of ["before", "after"] as const) {
+        const { options } = await mortal(t, database, { at, when });
+        await assert.rejects(finishIn(options), wasCut, `${when} ${at}`);
+        await askServer(database, letLeaseEnd);
+      }
+    }
+    assert.ok((await finishIn(database)).ok);
+    assert.deepEqual(await state(database), whole);
+    assert.deepEqual(await finishIn(database), { ok: true, done: [] }, "a second time");
+  });
+
+  test(`${engine}: S-076.2 a version that was skipped is named, and nothing has changed`, async (t) => {
+    const history = await historyOf(t, ...plans.slice(0, 1));
+    const database = await begun(t, engine, history);
+    const before = await everything(database);
+    const known = { ...laterForms, reaches: { form: 2, version: "2.0.0" } };
+    const outcome = await expandWithin({ database, history }, usualWaits, known);
+    assert.ok(!outcome.ok);
+    const [problem] = outcome.problems;
+    assert.equal(problem?.code, "migration.version_skipped");
+    assert.match(problem.fix, /^Install version 2\.0\.0 first/);
+    assert.deepEqual(await everything(database), before);
   });
 
   test(`${engine}: S-027.3 contracting that is cut off before and after each change ends with the same tables, and loses no record`, async (t) => {

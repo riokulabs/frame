@@ -12,11 +12,14 @@ export interface AppAccount {
   readonly host?: string;
 }
 
-/** Gives the rights that are missing in these tables. Throws `RunStopped` when one cannot be given. */
-export type Give = (query: Query, tables: readonly string[]) => Promise<void>;
+/**
+ * Gives the rights that are missing in these tables. With `rights`, those, for a table that this file does not name. Throws
+ * `RunStopped` when one cannot be given.
+ */
+export type Give = (query: Query, tables: readonly string[], rights?: readonly Right[]) => Promise<void>;
 
 const [read, add, change, remove] = ["SELECT", "INSERT", "UPDATE", "DELETE"] as const;
-type Right = typeof read | typeof add | typeof change | typeof remove;
+export type Right = typeof read | typeof add | typeof change | typeof remove;
 
 const all = [read, add, change, remove];
 /** A link is there or not. Nothing in it can change. */
@@ -102,14 +105,14 @@ export function rightsFor(engine: Engine, app: AppAccount | undefined): Give {
     return async () => {};
   }
   const { prepare, held, to } = servers[engine](app);
-  const missingIn = async (query: Query, tables: readonly string[]) => {
+  const missingIn = async (query: Query, tables: readonly string[], rights?: readonly Right[]) => {
     const has = await held(query);
     return tables
-      .map((table) => ({ table, rights: rightsIn(table).filter((right) => !has.has(`${right} ${table}`)) }))
+      .map((table) => ({ table, rights: (rights ?? rightsIn(table)).filter((right) => !has.has(`${right} ${table}`)) }))
       .filter(({ rights }) => rights.length > 0);
   };
-  return async (query, tables) => {
-    const missing = await missingIn(query, tables);
+  return async (query, tables, rights) => {
+    const missing = await missingIn(query, tables, rights);
     if (missing.length === 0) {
       return;
     }
@@ -127,7 +130,7 @@ export function rightsFor(engine: Engine, app: AppAccount | undefined): Give {
       throw error;
     }
     // PostgreSQL only warns when whoever gives may give no right, or not all of them.
-    const [still] = engine === "postgres" ? await missingIn(query, tables) : [];
+    const [still] = engine === "postgres" ? await missingIn(query, tables, rights) : [];
     if (still !== undefined) {
       throw new RunStopped(refusal("The account of the app could not get all of its rights.", still.table));
     }

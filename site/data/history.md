@@ -10,8 +10,8 @@ export const history = route("GET /invoices/:invoice/history", {
   async handle({ params, data }) {
     const { entries } = await data.invoice.history(params.invoice);
     const ids = entries.flatMap(({ by }) => (by && "member" in by ? [by.member] : []));
-    const { records } = await data["core.member"].find({ where: { id: oneOf([...new Set(ids)]) }, limit: 100 });
-    const names = new Map(records.map(({ id: member, name }) => [member, name]));
+    const members = await data["core.member"].find({ where: { id: oneOf([...new Set(ids)]) } });
+    const names = new Map(members.map(({ id: member, name }) => [member, name]));
     return entries.map(({ at, action, by, fields }) => ({
       at,
       action,
@@ -63,10 +63,11 @@ const first = await data.invoice.history(id, { limit: 20 });
 const older = await data.invoice.history(id, { limit: 20, before: first.next });
 ```
 
-| Option   | Type      | Default    | What it does                    |
-| -------- | --------- | ---------- | ------------------------------- |
-| `limit`  | 1 to 100  | 100        | How many                        |
-| `before` | a version | the newest | Only what is older. Take `next` |
+| Option   | Type      | Default    | What it does                                 |
+| -------- | --------- | ---------- | -------------------------------------------- |
+| `limit`  | 1 to 100  | 100        | How many                                     |
+| `before` | a version | the newest | Only what is older. Take `next`              |
+| `strong` | `true`    | off        | Also what others saved in the last 5 seconds |
 
 ## Who may read it
 
@@ -81,7 +82,9 @@ const older = await data.invoice.history(id, { limit: 20, before: first.next });
 | The old and new values            | 90 days  | `keepValues`          |
 | Who changed which field, and when | 400 days | `keepHistory`         |
 
-Both take 30 to 3,650 days, such as `"keepValues": "30 days"` in `app.config.json`, and values are never kept for longer than their entry. After that time, no answer has them any more, for nobody. The one exception is the first entry of a record that never changes: its values are those of the record itself, so they are shown as long as the entry is. **They still stand in the database,** because taking old months out is not built yet. So do not promise a customer that they are deleted.
+Both take 30 to 3,650 days, such as `"keepValues": "30 days"` in `app.config.json`, and values are never kept for longer than their entry. After that time, no answer has them any more, for nobody. The one exception is the first entry of a record that never changes: its values are those of the record itself, so they are shown as long as the entry is. They leave the database by themselves, a whole month at once: **up to 31 days after nobody is shown them any more.** So promise a customer 121 days for old values, and not 90. If you make one of the two shorter, one month goes each night, and the log says which ones still wait. Backups that you made before still have them.
+
+The ID of a deleted record is free again once nothing of its history is left.
 
 A deleted record keeps its history. If you need something for longer, such as for the tax office, save it in a collection of your own, with `"mode": "append-only"`.
 

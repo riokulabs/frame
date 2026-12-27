@@ -1,6 +1,7 @@
 // The app of a trial: a copy of the example "invoicing" with what the trial needs to see its jobs.
-import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { TrialContainers } from "./containers.ts";
 
 export const repository = join(import.meta.dirname, "../../..");
@@ -64,14 +65,35 @@ export const changesFor = (receiver: string): readonly Change[] => [
   },
 ];
 
+const git = (root: string, ...args: readonly string[]) =>
+  execFileSync("git", ["-C", root, ...args], { encoding: "utf8" });
+
+/**
+ * Only what Git knows. Beside it can stand what somebody needs for their own computer, such as the password of a database or a session,
+ * and a kept database with its app goes into the public repository.
+ */
+export const filesOfExample = (root: string, example: string): readonly string[] =>
+  git(root, "ls-files", "-z", "--", `${example}/`)
+    .split("\0")
+    .filter((file) => file !== "")
+    .map((file) => file.slice(example.length + 1));
+/** Files of the examples that say something else than in the last commit. */
+export const changedExamples = (root: string): string => git(root, "status", "--porcelain", "--", "examples/").trim();
+
 /** `folder` has to stand in the repository, or Node.js does not find the packages. */
-export function copyApp(folder: string, changes: readonly Change[]): void {
-  const example = join(repository, "examples/invoicing");
-  const isLeftOut = (path: string) => ["tests", ".env", "node_modules"].includes(basename(path));
-  cpSync(example, folder, { recursive: true, filter: (path) => !isLeftOut(path) });
+export function copyExample(name: string, folder: string, changes: readonly Change[]): void {
+  const example = `examples/${name}`;
+  for (const file of filesOfExample(repository, example).filter((one) => !one.startsWith("tests/"))) {
+    mkdirSync(dirname(join(folder, file)), { recursive: true });
+    copyFileSync(join(repository, example, file), join(folder, file));
+  }
   for (const { file, from, to } of changes) {
     changeFile(join(folder, file), from, to);
   }
+}
+
+export function copyApp(folder: string, changes: readonly Change[]): void {
+  copyExample("invoicing", folder, changes);
   writeFileSync(join(folder, "routes/after-saving.ts"), afterSaving);
   writeFileSync(join(folder, "routes/draft.ts"), draft);
 }
@@ -86,15 +108,16 @@ export function changeFile(path: string, from: string, to: string): void {
 
 export const removeApp = (folder: string) => rmSync(folder, { recursive: true, force: true });
 
-/** Makes the tables, signs somebody up, and gives a token for the sender. */
+/** Makes the tables, signs somebody up with this role, and gives a token for the sender. */
 export async function prepareApp(
   containers: TrialContainers,
   folder: string,
   environment: Readonly<Record<string, string>>,
+  role = "accountant",
 ): Promise<string> {
   const { ended } = containers.start({
     ...{ name: "prepare", image: nodeImage, processors: 2, memory: "1g", folder, environment },
-    command: ["node", join(import.meta.dirname, "sign-up.ts"), command],
+    command: ["node", join(import.meta.dirname, "sign-up.ts"), command, role],
     volumes: [`${repository}:${repository}:ro`, `${folder}:${folder}`],
   });
   const { code, output, errors } = await ended;

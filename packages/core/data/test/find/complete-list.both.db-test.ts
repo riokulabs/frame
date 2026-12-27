@@ -21,7 +21,13 @@ const model: Model = {
         { ...link, id: "fld_watchers", name: "watchers", many: true } as typeof link,
       ],
     },
-    { ...customer, pointedAtBy: [...customer.pointedAtBy, { collection: app("col_ticket"), field: app("fld_payer") }] },
+    {
+      ...customer,
+      pointedAtBy: [
+        ...customer.pointedAtBy,
+        { collection: app("col_ticket"), field: app("fld_payer"), inverse: "paid" },
+      ],
+    },
   ],
 };
 const roles = {
@@ -51,11 +57,12 @@ async function saveTickets(
     }
   });
 }
-const listIn = (record: FoundRecord, name: string) => {
-  const { records, more } = record[name] as { readonly records: readonly FoundRecord[]; readonly more: boolean };
-  return { records, numbers: numbersOf(records), more };
-};
-const tickets = { "ticket.customer": { select: [] } } as const;
+interface SomeOf {
+  readonly records: readonly FoundRecord[];
+  readonly more: boolean;
+}
+const allIn = (record: FoundRecord, name: string) => record[name] as readonly FoundRecord[];
+const tickets = { tickets: { select: [] } } as const;
 
 test(`${engine}: without a limit, code gets every record and every linked one, and from outside there are 25`, async (t) => {
   const desk = await coding(t, roles, model);
@@ -67,33 +74,49 @@ test(`${engine}: without a limit, code gets every record and every linked one, a
     await work(read(acme, [member(role)], undefined) as DataAccess);
   };
   await inBoth("all", async (data) => {
-    const found = await data("ticket").find({});
-    assert.deepEqual([numbersOf(found.records), found.more, found.next], [upTo(62), false, undefined]);
-    assert.deepEqual(numbersOf((await data("ticket").find({ offset: 60 })).records), [61, 62]);
-    const page = await data("ticket").find({ limit: 60 });
-    assert.deepEqual([page.records.length, page.more], [60, true]);
+    assert.deepEqual(numbersOf(await data("ticket").find({})), upTo(62));
+    const sizes = [60, 62].map(async (limit) => {
+      const page = await data("ticket").page({ limit });
+      return [page.records.length, page.more, page.next !== undefined];
+    });
+    assert.deepEqual(await Promise.all(sizes), [
+      [60, true, true],
+      [62, false, false],
+    ]);
 
-    const one = await data("customer").get(idOf(20_002), { include: { "ticket.customer": true } });
-    assert.deepEqual(listIn(one as FoundRecord, "ticket.customer").numbers, upTo(60));
+    const one = await data("customer").get(idOf(20_002), { include: { tickets: true } });
+    assert.deepEqual(numbersOf(allIn(one as FoundRecord, "tickets")), upTo(60));
+    // With a limit, it says whether there are more. One without a limit beside it, further in, has all of them.
+    for (const [limit, more] of [
+      [59, true],
+      [60, false],
+    ] as const) {
+      const some = await data("customer").get(idOf(20_002), {
+        include: { tickets: { limit, include: { customer: { include: tickets } } } },
+      });
+      const page = (some as FoundRecord)["tickets"] as SomeOf;
+      assert.deepEqual([numbersOf(page.records), page.more], [upTo(limit), more]);
+      assert.deepEqual(numbersOf(allIn(page.records[0]?.["customer"] as FoundRecord, "tickets")), upTo(60));
+    }
     // And below each of these, their customer with all tickets once more.
-    const include = { "ticket.customer": { sort: ["-id"], include: { customer: { include: tickets } } } } as const;
+    const include = { tickets: { sort: ["-id"], include: { customer: { include: tickets } } } } as const;
     const whole = (await data("customer").findOne({ name: "Whole" }, { include })) ?? assert.fail();
-    const { records, numbers, more } = listIn(whole as FoundRecord, "ticket.customer");
-    assert.deepEqual([numbers, more], [upTo(60).reverse(), false]);
-    for (const { customer } of records) {
-      assert.deepEqual(listIn(customer as FoundRecord, "ticket.customer").numbers, upTo(60));
+    const brought = allIn(whole as FoundRecord, "tickets");
+    assert.deepEqual(numbersOf(brought), upTo(60).reverse());
+    for (const { customer } of brought) {
+      assert.deepEqual(numbersOf(allIn(customer as FoundRecord, "tickets")), upTo(60));
     }
   });
   // What is hidden is left out, and nothing says so.
   await inBoth("red", async (data) => {
-    const { records, more } = await data("ticket").find({});
-    assert.deepEqual([numbersOf(records), more], [upTo(31).map((number) => number * 2), false]);
+    const even = upTo(31).map((number) => number * 2);
+    assert.deepEqual(numbersOf(await data("ticket").find({})), even);
   });
 
   const outside = await desk.find(all);
   assert.deepEqual([numbersOf(outside.records), outside.more], [upTo(25), true]);
   const where = { field: "id", op: "eq", value: idOf(20_002) };
   const brought = await desk.find(all, { from: "customer", where, include: tickets });
-  const { numbers, more } = listIn(brought.records[0] ?? assert.fail(), "ticket.customer");
-  assert.deepEqual([numbers, more], [upTo(25), true]);
+  const { records, more } = (brought.records[0] ?? assert.fail())["tickets"] as SomeOf;
+  assert.deepEqual([numbersOf(records), more], [upTo(25), true]);
 });

@@ -12,6 +12,7 @@ export {
 export { givenOutTwice, TakenError, takeAnew } from "./give-out/give-out.ts";
 export { type AddedMember, writeAddedMember } from "./history/history.ts";
 export {
+  type Found,
   type Heard,
   type HeardChange,
   type Hearing,
@@ -19,6 +20,7 @@ export {
   heardBy,
   heardByEach,
   type Listener,
+  mostRemembered,
 } from "./live/live.ts";
 export {
   type ChangeRole,

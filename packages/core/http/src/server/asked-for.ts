@@ -2,7 +2,7 @@
 // checks, so it can change no answer. Nothing that somebody typed is in it, only names that were known before.
 import { METHODS } from "node:http";
 import { asksWhetherReady } from "../answer/answer.ts";
-import { edgeFinder, splitWorkspace } from "../checks/checks.ts";
+import { edgeFinder, signInAddress, splitWorkspace } from "../checks/checks.ts";
 import { type RawRequest, readAddress } from "../request/request.ts";
 import type { Edge } from "./call-edge.ts";
 import type { OwnAddresses } from "./own-address.ts";
@@ -27,8 +27,9 @@ export interface EndedRequest extends AskedFor {
   readonly asker?: unknown;
 }
 
+const knownMethods: ReadonlySet<string> = new Set(METHODS);
 const wordOf = (name: string) => name.replaceAll("-", "_");
-const wordsOfSignIn: Readonly<Record<string, string>> = { link: "sign_up_link" };
+const wordsOfSignIn: Readonly<Record<string, string>> = { link: "sign_up_link", me: "who_is_signed_in" };
 
 /** A browser asks first whether a page of another website may send its request. */
 const isBrowserCheck = ({ method, rawHeaders }: RawRequest): boolean =>
@@ -36,18 +37,18 @@ const isBrowserCheck = ({ method, rawHeaders }: RawRequest): boolean =>
   rawHeaders.some((name, index) => index % 2 === 0 && name.toLowerCase() === "access-control-request-method");
 
 /** Nothing for the question whether the app is ready: whoever watches it asks that all the time. */
-export function makeAskedFor({ edges, findRoute, isTaken, workspaces, signInAddresses, hasLink }: OwnAddresses<Edge>) {
+export function makeAskedFor({ edges, findRoute, isTaken, workspaces, signIn, hasLink }: OwnAddresses<Edge>) {
   const edgeAt = edgeFinder(edges);
   const ofFramework = (path: readonly string[]): string | undefined => {
-    const [first, second = "", ...others] = path;
+    const [first] = path;
     if (first === undefined) {
       return "start_page";
     }
     if (first === ".try" && hasLink) {
       return "link";
     }
-    const isSignIn = first === ".auth" && others.length === 0 && signInAddresses.includes(second);
-    return isSignIn ? (wordsOfSignIn[second] ?? wordOf(second)) : undefined;
+    const address = signInAddress(path, workspaces, signIn);
+    return address && (wordsOfSignIn[address] ?? wordOf(address));
   };
   const askedFor = (request: RawRequest, { asked }: RunningRequest): AskedFor => {
     const address = readAddress(request.url.split("?", 1)[0] ?? "");
@@ -71,14 +72,14 @@ export function makeAskedFor({ edges, findRoute, isTaken, workspaces, signInAddr
     );
   };
   return (running: RunningRequest): EndedRequest | undefined => {
-    const { exchange, isBrokenOff, isStranger, user, asker } = running;
+    const { exchange, isBrokenOff, isStranger, user, asker, route } = running;
     const { method, status } = exchange;
     if (asksWhetherReady(exchange)) {
       return undefined;
     }
     return {
-      ...askedFor(exchange, running),
-      ...(METHODS.includes(method) && { method }),
+      ...(route === undefined ? askedFor(exchange, running) : { kind: "route" as const, name: route }),
+      ...(knownMethods.has(method) && { method }),
       ...(status !== undefined && { status }),
       isBrokenOff: isBrokenOff || exchange.hasLeft,
       isStranger,

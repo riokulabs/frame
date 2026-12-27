@@ -6,7 +6,10 @@ import { quoted } from "../tables/tables.ts";
 import { listOf, refuseNotMoved, refuseOther } from "./before-run.ts";
 import { type Finished, hashOf } from "./carry-out.ts";
 import { contractingOf, openIn, refuseInUse, refuseTooEarly, unsupportedIn } from "./contract.ts";
+import { lossesOf, openForms, refuseForm, stepsOfForm } from "./contract-forms.ts";
 import { type Find, findRecords } from "./find-records.ts";
+import { formProblem } from "./form.ts";
+import { type KnownForms, ourForms } from "./forms.ts";
 import { isOnlyChecking, namesOnServer, onServer, type Query, readJournal } from "./journal.ts";
 import { isLeased, RunStopped } from "./lease.ts";
 import type { RunOptions } from "./run.ts";
@@ -26,9 +29,23 @@ export interface OpenMigration {
   /** The first reason why it cannot be contracted now. Only a run counts what is given out twice. */
   readonly stopped?: MigrationProblem;
 }
+/** A form of the framework's own tables that was expanded and not contracted. */
+export interface OpenForm {
+  readonly form: number;
+  readonly version: string;
+  readonly isBegun: boolean;
+  /** Such as `remove sys_job.reason`. */
+  readonly changes: readonly string[];
+  /** What of the app or its people goes for good, in words. Somebody has to agree to it. */
+  readonly losses: readonly string[];
+  /** Why it cannot be contracted now. */
+  readonly stopped?: MigrationProblem;
+}
 export interface ContractLook {
   /** The oldest first. Each has to wait for the one before it. */
   readonly open: readonly OpenMigration[];
+  /** The same for the framework's own tables, which come first. Neither waits for the other. */
+  readonly framework: readonly OpenForm[];
   /** Another run is changing the database at this moment. */
   readonly isRunning: boolean;
 }
@@ -57,12 +74,16 @@ function onlyReading(pool: Pool, engine: Engine): Pool {
   };
 }
 
+type LookOptions = Pick<RunOptions, "database" | "controlName" | "history">;
+
 /** Throws as `contract` does if the server cannot be used. */
-export async function lookAtContract({
-  database,
-  controlName,
-  history,
-}: Pick<RunOptions, "database" | "controlName" | "history">): Promise<Outcome<ContractLook>> {
+export const lookAtContract = (options: LookOptions): Promise<Outcome<ContractLook>> => lookWithin(options, ourForms);
+
+/** For tests: `index.ts` does not offer it. */
+export async function lookWithin(
+  { database, controlName, history }: LookOptions,
+  known: KnownForms,
+): Promise<Outcome<ContractLook>> {
   const { engine } = database;
   const given = checkGiven(history);
   if (!given.ok) {
@@ -78,9 +99,9 @@ export async function lookAtContract({
   try {
     const pool = await open();
     const control = controlName === undefined ? undefined : await open(controlName);
-    await refuseOther(pool, engine, finished);
-    refuseNotMoved(await listOf(pool, control, engine));
-    return { ok: true, ...(await onServer(pool, engine, (query) => look(query, engine, finished))) };
+    await refuseOther(pool, engine, finished, known);
+    refuseNotMoved(await listOf(pool, control, engine, known));
+    return { ok: true, ...(await onServer(pool, engine, (query) => look(query, engine, finished, known))) };
   } catch (error) {
     if (error instanceof RunStopped) {
       return { ok: false, problems: [error.problem] };
@@ -91,7 +112,7 @@ export async function lookAtContract({
   }
 }
 
-async function look(query: Query, engine: Engine, finished: Finished): Promise<ContractLook> {
+async function look(query: Query, engine: Engine, finished: Finished, known: KnownForms): Promise<ContractLook> {
   const names = await namesOnServer(query, engine);
   if (!names.has("sys_migration")) {
     throw new RunStopped({
@@ -102,6 +123,17 @@ async function look(query: Query, engine: Engine, finished: Finished): Promise<C
     });
   }
   const lines = await readJournal(query);
+  const unready = await formProblem(query, engine, "serve", known);
+  if (unready !== undefined) {
+    throw new RunStopped(unready);
+  }
+  const framework: OpenForm[] = [];
+  for (const { one, isBegun } of await openForms(query, known)) {
+    const stopped = await reasonOf(async () => (isBegun ? undefined : refuseForm(query, engine, one)));
+    const { form, version } = one;
+    const said = { changes: stepsOfForm(one), losses: lossesOf(one) };
+    framework.push({ form, version, isBegun, ...said, ...(stopped && { stopped }) });
+  }
   const open: OpenMigration[] = [];
   for (const one of openIn(finished, lines)) {
     const { kept: steps } = contractingOf(engine, finished, lines, one);
@@ -121,7 +153,7 @@ async function look(query: Query, engine: Engine, finished: Finished): Promise<C
     });
     open.push({ name: one.name, isBegun, ...changesIn(steps), fills, ...(stopped && { stopped }) });
   }
-  return { open, isRunning: names.has("sys_migration_lease") && (await isLeased(query, engine)) };
+  return { open, framework, isRunning: names.has("sys_migration_lease") && (await isLeased(query, engine)) };
 }
 
 async function reasonOf(check: () => Promise<void>): Promise<MigrationProblem | undefined> {

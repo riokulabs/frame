@@ -88,10 +88,15 @@ function withoutClosedLinks(
     const relation = Object.hasOwn(relations, field) ? relations[field] : undefined;
     return relation !== undefined && value !== null && isClosed(relation.collection) ? { unavailable: true } : value;
   };
-  return {
-    ...entry,
-    fields: entry.fields.map((one) =>
-      "old" in one ? { ...one, old: shown(one.field, one.old), new: shown(one.field, one.new) } : one,
-    ) as HistoryEntry["fields"],
-  };
+  const fields = entry.fields.map((one): HistoryField => {
+    const { field, added = [], removed = [] } = one;
+    if ("old" in one) {
+      return { ...one, old: shown(field, one.old), new: shown(field, one.new) } as HistoryField;
+    }
+    // A field with several links says it once for both lists.
+    return added.length + removed.length > 0 && isClosed(relations[field]?.collection ?? "")
+      ? { ...one, added: [], removed: [], unavailable: true }
+      : one;
+  });
+  return { ...entry, fields };
 }

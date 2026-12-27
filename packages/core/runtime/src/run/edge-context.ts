@@ -2,7 +2,7 @@
 // 27, RFC 38 rules 5 and 8). The edge itself sees neither of the two.
 import type { Asker } from "@unpublished/access";
 import type { Runner } from "@unpublished/actions";
-import type { AppServices, Described, Failure, HistoryPage, Page } from "@unpublished/contracts";
+import type { AppServices, Described, Failure, FoundRecord, HistoryPage, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
 import { DatabaseError, newIdAt, timeOfNow } from "@unpublished/database";
@@ -19,11 +19,13 @@ import {
 } from "../open/open.ts";
 import type { PreparedApp } from "../prepare/prepare.ts";
 import { loggedCaller } from "./logged-caller.ts";
+import type { AppNumbers } from "./numbers.ts";
 import type { AppClock, ServedDatabase } from "./open.ts";
 import { reached } from "./reached.ts";
 import { inOwnContext, nameCaller, nameRequest, perRequest, requestNumber } from "./request-context.ts";
 import { databaseForRequest, type RequestDatabase } from "./request-database.ts";
 import { duringRequest, type RunsOn } from "./request-place.ts";
+import type { AppTraces } from "./traces.ts";
 
 type Ways = Pick<ServerOptions<Asker>, "edges" | "find" | "memberOf" | "contextOf">;
 export interface Edges {
@@ -60,8 +62,14 @@ export function edgesOf(
   runsOn: (whose: RunsOn) => void,
   {
     newIds,
+    numbers,
+    traces,
     ...ofJobs
-  }: { readonly newIds?: OpenOptions["newIds"] | undefined } & Pick<PartOptions, "onJobDue" | "jobsNow"> = {},
+  }: {
+    readonly newIds?: OpenOptions["newIds"] | undefined;
+    readonly numbers?: AppNumbers | undefined;
+    readonly traces?: AppTraces | undefined;
+  } & Pick<PartOptions, "onJobDue" | "jobsNow"> = {},
 ): Edges {
   const edges = app.app.plugins.flatMap(({ key, answers, code }): Edge[] => {
     const { answer } = code;
@@ -83,11 +91,12 @@ export function edgesOf(
   const { principalsOf } = roleStore;
   const tables = tablesFor(app, app.database.engine);
   const past = pastOf(app, app.database.engine);
-  const parts = partsOn(database, app, tables, {
+  const { runner, ...others } = partsOn(database, app, tables, {
     ...{ principalsOf, report, markKeys, tokens, inOwnContext, requestNumber, asksData, services, now, ...past },
     newIds: newIds ?? (() => () => newIdAt(now())),
     ...ofJobs,
   });
+  const parts = { ...others, runner: watched(watched(runner, numbers), traces) };
   const ofRecords = {
     model: app.model,
     tables,
@@ -123,6 +132,16 @@ export function edgesOf(
   return { ways, runner: parts.runner, reading };
 }
 
+/** `by` hears of each action, also of that of a route or a job. */
+const watched = (runner: Runner, by: Pick<AppNumbers, "action"> | undefined): Runner =>
+  by === undefined
+    ? runner
+    : {
+        ...runner,
+        runAction: (request, before) => by.action(request.action, () => runner.runAction(request, before)),
+        runRoute: (request, run, before) => by.action(request.action, () => runner.runRoute(request, run, before)),
+      };
+
 function contextFor(
   { app, actions, byRoute }: PreparedApp,
   {
@@ -138,6 +157,13 @@ function contextFor(
 ): GivenContext {
   const { workspaceId, asker, proven = false } = at;
   const own = app.contextOf(name);
+  const find = async (question: unknown, more: { readonly several?: "ids" } = {}): Promise<Page> => {
+    asksData();
+    await clock.ready();
+    // A workspace has no setting for its zone yet.
+    const asking = { asker, bearers: reading.bearersOf(asker), now: clock.now().toISOString(), zone: "UTC", ...more };
+    return finder.find(reading.database, workspaceId, question, asking);
+  };
   return {
     ...{ settings: own.settings, actions: forEdges({ actions, byRoute }), described, failureOf },
     use: (capability) => own.use(capability),
@@ -155,12 +181,10 @@ function contextFor(
         await reading.renew();
       }
     },
-    async find(question): Promise<Page> {
-      asksData();
-      await clock.ready();
-      // A workspace has no setting for its zone yet.
-      const asking = { asker, bearers: reading.bearersOf(asker), now: clock.now().toISOString(), zone: "UTC" };
-      return finder.find(reading.database, workspaceId, question, asking);
+    find: (question) => find(question),
+    async get(collection, id, options): Promise<FoundRecord | undefined> {
+      const where = { field: "id", op: "eq", value: id };
+      return (await find({ ...options, from: collection, where, limit: 1 }, { several: "ids" })).records[0];
     },
     async history(collection, id, options): Promise<HistoryPage> {
       asksData();

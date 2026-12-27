@@ -15,6 +15,7 @@ import { type RawRequest, type ReadRequest, readRequest } from "../request/reque
 import type { Link, Visitor } from "../try-out/try-out.ts";
 import type { Sites } from "./cross-site.ts";
 import { type Answered, checkForRoute, type FindRoute, type PassedToRoute } from "./route-checks.ts";
+import { type SignInAddresses, signInAddress } from "./sign-in-address.ts";
 import { type WhoAsks, whoIs } from "./who.ts";
 import { type FindMeantWorkspace, type NamedWorkspace, splitWorkspace } from "./workspace.ts";
 
@@ -31,8 +32,7 @@ export interface FirstChecks<Asker, Edge extends EdgeAddresses> {
   readonly isTaken?: (method: string, path: readonly string[]) => boolean;
   readonly workspaces: "one" | "many";
   readonly signInCookies: readonly string[];
-  /** What may stand behind `/.auth/` (RFC 45 rule 21). */
-  readonly signInAddresses?: readonly string[];
+  readonly signIn?: SignInAddresses;
   readonly sites: Sites;
   readonly whoAsks: WhoAsks<Asker>;
   readonly whyRefused?: WhyRefused;
@@ -63,7 +63,7 @@ export interface Passed<Asker, Edge extends EdgeAddresses = EdgeAddresses> {
   /** For the answer: what a page of another address needs to read it. */
   readonly headers: Readonly<Record<string, string>>;
 }
-/** A request for one of `signInAddresses`. Nobody asks yet, and in no workspace. */
+/** A request for one of the addresses that sign in, or say who is signed in. No edge and no route hears of it. */
 export interface SigningIn extends Pick<Passed<unknown>, "request" | "headers"> {
   readonly address: string;
 }
@@ -87,6 +87,8 @@ export interface Moment {
   readonly isRunning: boolean;
   /** Hears who is signed in, also if they may not ask here. */
   readonly heardOf?: (user: string) => void;
+  /** Hears the name of the route that the address belongs to. */
+  readonly foundRoute?: (name: string | undefined) => void;
 }
 
 export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: FirstChecks<Asker, Edge>) {
@@ -115,21 +117,22 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
       failure: failure.code,
     });
 
-    const address = signInAddress(request, options.signInAddresses);
+    const { name: workspace, rest } = splitWorkspace(request.path, workspaces);
+    const address = signInAddress(request.path, workspaces, options.signIn);
     if (address !== undefined) {
       if (maybeStranger) {
         return { answer: readyAnswer(moment.isReady), failure: undefined, isStranger: true }; // Also with a sign-in (RFC 45 rule 22).
       }
-      const { code, message } = sites.checkAnybody(request) ?? {};
+      const { code, message } = (address === options.signIn?.me ? sites.check : sites.checkAnybody)(request) ?? {};
       return code === undefined
         ? { signingIn: { address, request, headers } }
         : failed({ code, ...(message && { message }) });
     }
 
-    const { name: workspace, rest } = splitWorkspace(request.path, workspaces);
     const found = edgeAt(request.method, rest);
     const match = found === undefined ? options.findRoute?.(request.method, rest) : undefined;
     if (match !== undefined) {
+      moment.foundRoute?.(match.name);
       return checkForRoute({
         match,
         request,
@@ -174,11 +177,6 @@ export function makeFirstChecks<Asker, Edge extends EdgeAddresses>(options: Firs
     const base = { edge: parts, ...(workspace === undefined ? {} : { workspace }) };
     return { passed: { edge, path, base, request, workspaceId, asker, proven, headers } };
   };
-}
-
-function signInAddress({ path }: ReadRequest, known: readonly string[] = []): string | undefined {
-  const [first, address, ...others] = path;
-  return first === ".auth" && others.length === 0 ? known.find((name) => name === address) : undefined;
 }
 
 type Begun =

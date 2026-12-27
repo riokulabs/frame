@@ -21,7 +21,7 @@ export const shared = route("GET /invoices/:invoice/share", {
 
 export const newest = route("GET /invoices/newest", {
   async handle({ data }) {
-    const [invoice] = (await data.invoice.find({ sort: ["-createdAt"], limit: 1 })).records;
+    const [invoice] = (await data.invoice.page({ sort: ["-createdAt"], limit: 1 })).records;
     return invoice ? redirect(`/invoices/${invoice.id}/share`) : "There is no invoice yet.";
   },
 });

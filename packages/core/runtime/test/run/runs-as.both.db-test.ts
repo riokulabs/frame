@@ -30,7 +30,7 @@ const files = {
       must: ({ record }) => record.name.ne("Secret"), message: "Nobody reads this one." });`,
   "routes/reports.ts": `import { around, id, reply, route, service } from "@unpublished/sdk";
     const namesIn = async (data: any, name: string) => data[name].find({ sort: ["name"] }).then(
-      ({ records }: any) => records.map((one: any) => one.name), (error: any) => error.code);
+      (records: any) => records.map((one: any) => one.name), (error: any) => error.code);
     export const invoices = service("invoices", ({ data }) => ({ names: () => namesIn(data, "invoice") }));
     let seen: unknown;
     export const rule = around("/reports/*", async ({ data }, next) => { seen = await namesIn(data, "invoice"); await next(); });

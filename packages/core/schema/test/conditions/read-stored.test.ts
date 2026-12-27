@@ -11,7 +11,7 @@ const everything = {
     { field: "version", op: "isEmpty" },
     { field: "customer", op: "isEmpty" },
     { relation: "customer", some: { field: "stage", op: "in", value: ["lead"] } },
-    { relation: "task.ticket", none: { field: "done", op: "eq", value: true } },
+    { relation: "tasks", none: { field: "done", op: "eq", value: true } },
   ],
 };
 /** The files with other names in place of these. IDs stay. */
@@ -27,7 +27,7 @@ const renamed = (names: Record<string, string>) =>
   );
 
 const elsewhere =
-  "One that leads here from another collection is written as the name of that collection, a dot and its field.";
+  "One that leads here from another collection has the plural of that collection as its name, or the one that the relation gives it.";
 
 test("RFC 21 rule 9: what is stored is read again as the same, also from JSON", () => {
   const first = read(everything, access);
@@ -77,7 +77,7 @@ test("RFC 21 rule 9: one that names something that was removed is refused", () =
   const first = read({
     and: [
       { field: "body", op: "contains", value: "a" },
-      { relation: "task.ticket", some: { and: [] } },
+      { relation: "tasks", some: { and: [] } },
     ],
   });
   assert.ok(first.ok);
@@ -133,7 +133,6 @@ test("RFC 21 rule 9: a stored one is checked in the same way, and names are no I
     [{ field: app("fld_size"), op: "in", value: Array.from({ length: 1001 }, () => 1) }, "value"],
     [{ relation: "customer", some: { and: [] } }, "relation"],
     [{ relation: { to: status }, some: { and: [] } }, "relation"],
-    [{ relation: { to: app("fld_devices") }, some: { and: [] } }, "relation"],
     [
       { relation: { from: { collection: app("col_ticket"), field: app("fld_customer") } }, some: { and: [] } },
       "relation",

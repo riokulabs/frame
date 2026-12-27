@@ -76,8 +76,8 @@ export function sortPart(model: Model, collection: AnyCollection, given: string)
   if (own !== undefined) {
     return { name, ...own, descending };
   }
-  for (const { name: relation, part, collection: target } of relationsOf(model, collection)) {
-    if (!("to" in part && name.startsWith(`${relation}.`))) {
+  for (const { name: relation, part, collection: target, isSingle } of relationsOf(model, collection)) {
+    if (!(isSingle && "to" in part && name.startsWith(`${relation}.`))) {
       continue;
     }
     const field = namesIn(collectionIn(model, target)).get(name.slice(relation.length + 1))?.order;

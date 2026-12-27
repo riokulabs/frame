@@ -3,17 +3,19 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Socket } from "node:net";
 import type { Secret } from "@unpublished/contracts";
 import type { Ref } from "@unpublished/schema";
+import { beginStatement } from "../trace/trace.ts";
 import {
   type Calls,
   type ColumnType,
   callsOf,
   DatabaseError,
+  faultIn,
   type Keeping,
   markNamed,
   refused,
   unavailable,
 } from "../transaction/transaction.ts";
-import { type AppPool, appPoolOver, type PoolWithSpare } from "./app-pool.ts";
+import { type AppPool, appPoolOver, type PoolWatch, type PoolWithSpare } from "./app-pool.ts";
 import type { Place } from "./fair-queue.ts";
 import { openMariadb, refusalInMariadb } from "./mariadb.ts";
 import { type Names, namesFor, namesOnLine } from "./names.ts";
@@ -23,7 +25,7 @@ import { openPostgres, refusalInPostgres } from "./postgres.ts";
 import { certificateCode, codeAlone, isMissing } from "./reason.ts";
 
 export type { Forms } from "@unpublished/contracts";
-export type { AppPool } from "./app-pool.ts";
+export type { AppPool, PoolWatch } from "./app-pool.ts";
 export { newSignIns, type Refused, strangers } from "./fair-queue.ts";
 export {
   holdAnswer,
@@ -59,6 +61,10 @@ export interface DatabaseOptions {
   readonly onState?: (state: { readonly works: boolean; readonly code?: string }) => void;
   /** Called once if this server, or a program before it, cannot keep names of statements. All goes on without them. */
   readonly onNamesOff?: () => void;
+  /** The collection of a table, for a trace. Absent: each is one of the framework. */
+  readonly collectionOf?: ((table: string) => string | undefined) | undefined;
+  /** Hears how long calls wait for a connection, and what is run again. Absent: nobody counts. */
+  readonly watch?: PoolWatch | undefined;
   readonly signal?: AbortSignal;
   /** How the text of statements is kept. Absent: `compared`, for development and tests. */
   readonly statements?: Keeping;
@@ -122,6 +128,8 @@ export interface Pool {
     isChange?: boolean,
   ): Promise<T>;
   close(signal?: AbortSignal): Promise<void>;
+  /** Called when a transaction on it is run again. */
+  readonly onRepeat?: () => void;
 }
 
 /** For the first connection. The pool opens the others without anybody who waits for that alone. */
@@ -138,6 +146,9 @@ const questions = {
     "SELECT current_setting('server_version_num') AS version, current_setting('server_version') AS shown, current_setting('server_encoding') AS encoding",
   mariadb: "SELECT VERSION() AS version",
 };
+/** Only for a server that has passed the check: MySQL has no such table. Without a cluster there is no row, or it says 0. */
+const membersQuestion =
+  "SELECT VARIABLE_VALUE AS members FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME = 'WSREP_CLUSTER_SIZE'";
 
 /** Why this server cannot be used, from what it says about itself. */
 export function checkServer(engine: Engine, server: { version: string; encoding?: string }): DatabaseError | undefined {
@@ -160,7 +171,7 @@ export function checkServer(engine: Engine, server: { version: string; encoding?
 type Opening = DatabaseOptions & {
   readonly names: Names;
   /** Hears what each server says of itself, such as `16.4 (Debian 16.4-1)` or `11.8.3-MariaDB-ubu2404`. */
-  readonly hearsVersion?: ((version: string) => void) | undefined;
+  readonly hearsVersion?: ((version: string, isInCluster: boolean) => void) | undefined;
 };
 
 /** Gives the connection at once and says in `ready` when it can be used, so that it can be broken off before that. */
@@ -210,13 +221,18 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
   const running = new Set<Promise<Answer>>();
   const query: Connection["query"] = (text, values, isKept) => {
     const hasAnswered = timeOfNow()?.begin("database");
+    const endPart = beginStatement(options.engine, text);
     const answer = send(text, values, isKept);
     running.add(answer);
-    const end = () => {
+    const end = (failed?: string) => {
       hasAnswered?.();
+      endPart?.({ failed });
       running.delete(answer);
     };
-    answer.then(end, end);
+    answer.then(
+      () => end(),
+      (error: unknown) => end(faultIn(error)),
+    );
     return answer;
   };
   const breakOff = () => {
@@ -249,7 +265,8 @@ function start(options: Opening): { connection: Connection; ready: Promise<void>
     if (problem !== undefined) {
       throw problem;
     }
-    options.hearsVersion?.(String(shown));
+    const [cluster] = options.engine === "mariadb" ? (await query(membersQuestion, [])).rows : [];
+    options.hearsVersion?.(String(shown), Number(cluster?.["members"] ?? 0) > 0);
   };
   return { connection, ready: greet() };
 }
@@ -302,11 +319,22 @@ const versions = new WeakMap<Database, string>();
 /** Opens the database, or throws (RFC 16, rule 1). */
 export async function openDatabase(options: DatabaseOptions): Promise<Database> {
   let version = "";
-  const hearsVersion = (said: string) => {
+  /** Also what a later connection hears: a server can join a cluster, or another one can take its place. */
+  let isInCluster = false;
+  const hearsVersion = (said: string, isMember: boolean) => {
     version ||= said;
+    isInCluster ||= isMember;
   };
-  const pool = appPoolOver(await openPool({ ...options, hearsVersion }), options.max);
-  const database = { engine: options.engine, close: pool.close, ...callsOf(options.engine, pool, options.statements) };
+  const pool = appPoolOver(await openPool({ ...options, hearsVersion }), options.max, options.watch);
+  const database = {
+    engine: options.engine,
+    close: pool.close,
+    ...callsOf(options.engine, pool, {
+      keeping: options.statements,
+      isInCluster: () => isInCluster,
+      collectionOf: options.collectionOf,
+    }),
+  };
   pools.set(database, pool);
   versions.set(database, /^\d+(?:\.\d+)*/u.exec(version)?.[0] ?? "");
   return database;

@@ -4,7 +4,6 @@ export {
   checkModel,
   fieldTypes,
   type HiddenField,
-  isFieldOfFramework,
   option,
 } from "./check/check.ts";
 export {
@@ -15,8 +14,6 @@ export {
   collectionIn,
   comparedIn,
   entriesOf,
-  type Includable,
-  includableIn,
   itemsOf,
   type LinkField,
   nameIn,
@@ -27,6 +24,7 @@ export {
   readCondition,
   readStored,
   relationsOf,
+  shortNameFor,
 } from "./conditions/conditions.ts";
 export {
   coreMember,
@@ -51,7 +49,7 @@ export type {
   Take,
   Transition,
 } from "./model.ts";
-export { columnNames, tableName } from "./names/names.ts";
+export { columnNames, isFieldOfFramework, tableName } from "./names/names.ts";
 export type { Place, SchemaCode, SchemaProblem } from "./problem.ts";
 export { readSchema } from "./read/read.ts";
 export { listOf } from "./shown.ts";

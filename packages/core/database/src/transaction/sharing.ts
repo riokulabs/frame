@@ -1,5 +1,6 @@
 // One time for several statements (RFC 27 rule 42).
 import type { Answer, Engine } from "../connect/connect.ts";
+import { aboutStatement } from "../trace/trace.ts";
 import { tooSlow } from "./errors.ts";
 
 /**
@@ -54,7 +55,7 @@ export function limitsOf(
   let now = usualMs;
   const set = async (ms: number) => {
     if (ms !== now) {
-      await send(settings[engine](ms), [], usualMs, false);
+      await aboutStatement(undefined, () => send(settings[engine](ms), [], usualMs, false));
       now = ms;
     }
   };

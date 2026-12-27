@@ -39,17 +39,17 @@ The words `some`, `every` and `none` ask about related records:
 
 1. A condition is one of these objects of JSON, and has no other key:
 
-   | Form                                          | It fits when                                                                    |
-   | --------------------------------------------- | ------------------------------------------------------------------------------- |
-   | `{ "and": [...] }`                            | Each of them fits. An empty list always does                                    |
-   | `{ "or": [...] }`                             | One of them fits. An empty list never does                                      |
-   | `{ "not": ... }`                              | Rules 13 and 14                                                                 |
-   | `{ "field": ..., "op": ..., "value": ... }`   | The comparison of rule 4 does                                                   |
-   | `{ "relation": ..., "some": ... }`            | One related record fits                                                         |
-   | `{ "relation": ..., "every": ... }`, `"none"` | Each related record fits, or none does. Only for a relation from the other side |
+   | Form                                          | It fits when                                                                     |
+   | --------------------------------------------- | -------------------------------------------------------------------------------- |
+   | `{ "and": [...] }`                            | Each of them fits. An empty list always does                                     |
+   | `{ "or": [...] }`                             | One of them fits. An empty list never does                                       |
+   | `{ "not": ... }`                              | Rules 13 and 14                                                                  |
+   | `{ "field": ..., "op": ..., "value": ... }`   | The comparison of rule 4 does                                                    |
+   | `{ "relation": ..., "some": ... }`            | One related record fits                                                          |
+   | `{ "relation": ..., "every": ... }`, `"none"` | Each related record fits, or none does. Only where there can be several (rule 3) |
 
 2. A field is written by its name, or is `id`, `version`, `createdAt`, `createdBy`, `updatedAt` or `updatedBy`. One that a plugin added has the plugin's key and an underscore in front: `csat_skip` (RFC 49 rule 8).
-3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it is the whole name of a collection, a dot and its field: `task.ticket` stands for all tasks that point to this ticket. _Changed by [RFC 71](./0071-forms-in-code.md) rule 17._
+3. A relation is a relation field of the collection, such as `customer`: at most one related record, and only `some`. From the other side it has the plural of the collection that points here: `tasks` stands for all tasks that point to this ticket. A schema file can give another name with `inverse` ([RFC 13](./0013-schema-files-and-the-model.md) rule 91). A relation of a plugin to a collection that is not its own, and one to a member, has the whole name of its collection, a dot and its field: `csat.survey.ticket`. A field with several links takes `some`, `every` and `none` too, and [RFC 67](./0067-fields-with-several-links.md) rules 48 to 61 say what they mean.
 4. These comparisons exist:
 
    | `op`                              | For                                                                                                                                                       |
@@ -230,7 +230,8 @@ No codes of its own (rule 11). What a fault says is expected:
 | A value of the wrong form, or `null`                       | The form. For `null`, `isEmpty`         |
 | An amount without a currency                               | `{ amount, currency }`                  |
 | `fee.currency` with two meanings (rule 36)                 | Another name for the field or plugin    |
-| `every` or `none` for a relation field                     | `some`                                  |
+| `every` or `none` for a relation to one record             | `some`                                  |
+| A comparison but `isEmpty` for a field with several links  | `some` with the field `id`              |
 | Too many comparisons, levels, values, relations            | The limit                               |
 
 ## Security and tenancy
@@ -277,5 +278,5 @@ The test that decides is generated: random conditions of both kinds over random 
 - Comparing a `period` by more than `isEmpty`, and converting between currencies.
 - Working out the saved moments of a `zonedDatetime` anew when the rules of a zone have changed (rule 43).
 - Asking for the number of related records, and for the category of a state.
-- Relations to several records (S-054) and files (S-058). How such links are stored and read is in [RFC 67](./0067-fields-with-several-links.md), and the conditions on them come later. Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty` and from the other side.
+- Files (S-058). Until a design brings them, a condition that names such a field gives a fault, also with `isEmpty`.
 - Comparisons that a plugin adds.

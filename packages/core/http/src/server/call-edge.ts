@@ -176,6 +176,11 @@ function contextFor(given: GivenContext, { state, running, failed, linkTo }: Own
       noteRead(given, running, question);
       return given.find(question);
     },
+    async get(collection, id, options) {
+      refuseLate(state, running);
+      noteRead(given, running, { from: collection, where: { field: "id", op: "eq" } });
+      return given.get(collection, id, options);
+    },
     async history(collection, id, options) {
       refuseLate(state, running);
       return given.history(collection, id, options);

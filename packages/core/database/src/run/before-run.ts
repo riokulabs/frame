@@ -4,7 +4,7 @@ import type { Engine, Pool } from "../connect/connect.ts";
 import type { MigrationProblem } from "../plan/plan.ts";
 import { type Finished, hashOf } from "./carry-out.ts";
 import { type ControlFound, elsewhereIn, lookAtControl, notMoved } from "./control.ts";
-import { askForm } from "./form.ts";
+import { askForm, type FormRange } from "./form.ts";
 import { type Line, namesOnServer, onServer, readJournal } from "./journal.ts";
 import { RunStopped } from "./lease.ts";
 import { madeBefore } from "./months.ts";
@@ -17,7 +17,12 @@ export interface ControlList {
 }
 
 /** Of an app with many companies. Stops a run that would make a second list. */
-export async function listOf(pool: Pool, control: Pool | undefined, engine: Engine): Promise<ControlList | undefined> {
+export async function listOf(
+  pool: Pool,
+  control: Pool | undefined,
+  engine: Engine,
+  range?: FormRange,
+): Promise<ControlList | undefined> {
   if (control === undefined) {
     const elsewhere = await onServer(pool, engine, (query) => elsewhereIn(query, engine));
     if (elsewhere !== undefined) {
@@ -25,7 +30,11 @@ export async function listOf(pool: Pool, control: Pool | undefined, engine: Engi
     }
     return undefined;
   }
-  const looked = await lookAtControl({ pool, engine }, { pool: control, engine }, { ask: onServer, use: "change" });
+  const looked = await lookAtControl(
+    { pool, engine },
+    { pool: control, engine },
+    { ask: onServer, use: "change", ...(range && { range }) },
+  );
   if ("problem" in looked) {
     throw stop(looked.problem);
   }
@@ -46,8 +55,8 @@ export function refuseUnknown(lines: readonly Line[], finished: Finished): void 
 }
 
 /** Whether this database is one of this app, and of a version that this framework knows. */
-export async function refuseOther(pool: Pool, engine: Engine, finished: Finished): Promise<void> {
-  const problem = await askForm({ pool, engine }, onServer, "change");
+export async function refuseOther(pool: Pool, engine: Engine, finished: Finished, range?: FormRange): Promise<void> {
+  const problem = await askForm({ pool, engine }, onServer, "change", range);
   if (problem !== undefined) {
     throw stop(problem);
   }

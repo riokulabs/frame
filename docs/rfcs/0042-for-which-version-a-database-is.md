@@ -35,8 +35,8 @@ The server ends, and has written nothing.
 ### The row
 
 4. Each database has the table `sys_form` with one row: the control database, the shared one and each isolated one. The table never changes, in no version.
-5. `begun` is the highest form for which expanding began, `expanded` the highest for which it ended, and `oldest` the lowest that may still use this database.
-6. A run that finds no table of the framework makes `sys_form` first, before the tables of the journal and before `sys_directory` and `sys_workspace`, with `begun` 1, `expanded` 0 and `oldest` 1. At the end of the first `expand`, `expanded` becomes 1.
+5. `begun` is the highest form for which expanding began, `expanded` the highest for which it ended, `oldest` the lowest that may still use this database, and `filled` the highest whose new columns all have their values (RFC 75 rule 13).
+6. A run that finds no table of the framework makes `sys_form` first, before the tables of the journal and before `sys_directory` and `sys_workspace`, with `begun`, `oldest` and `filled` as its own form and `expanded` 0: a new database never had what an older version looks for. At the end of the first `expand`, `expanded` becomes 1.
 7. A table of the framework is one whose name begins with `sys_`, but not with `sys_try_` (RFC 19 rule 15). `sys_test`, the mark of a database for tests, does not count either.
 8. The account of the app may only read `sys_form`.
 
@@ -77,7 +77,8 @@ CREATE TABLE "sys_form" (
   "one"      smallint NOT NULL PRIMARY KEY, -- always 1
   "begun"    integer  NOT NULL,
   "expanded" integer  NOT NULL,
-  "oldest"   integer  NOT NULL
+  "oldest"   integer  NOT NULL,
+  "filled"   integer  NOT NULL
 );
 -- "sys_process" gets
   "form"     bigint -- empty from a release that does not know this column

@@ -67,4 +67,6 @@ export interface HistoryOptions {
   readonly before?: number | undefined;
   /** From 1 to 100. */
   readonly limit?: number | undefined;
+  /** Also what others saved in the last 5 seconds. */
+  readonly strong?: boolean;
 }

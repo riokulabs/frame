@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import type { Container, Ended, TrialContainers } from "./containers.ts";
+import type { Container, ContainerWanted, Ended, TrialContainers } from "./containers.ts";
 import { podman } from "./containers.ts";
 import type { StoredState } from "./lists.ts";
 
@@ -63,6 +63,15 @@ const questions = {
       FROM information_schema.processlist LEFT JOIN information_schema.innodb_trx ON trx_mysql_thread_id = id
       WHERE host LIKE '${ip}:%'`,
   },
+} as const;
+
+const timesIn = {
+  postgres: `SELECT json_build_object('table', c.relname, 'column', a.attname) FROM pg_attribute a
+    JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND a.attnum > 0 AND NOT a.attisdropped
+      AND a.attgenerated = '' AND a.atttypid = 'timestamptz'::regtype`,
+  mariadb: `SELECT JSON_OBJECT('table', table_name, 'column', column_name) FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND data_type = 'datetime' AND is_generated = 'NEVER'`,
 } as const;
 
 export interface WhatIsLeft {
@@ -175,30 +184,64 @@ export class TrialDatabase {
     }
   }
 
+  /** Runs SQL as the owner of the server. */
+  async change(statements: string): Promise<void> {
+    const { code, errors } = await this.#ask(statements);
+    if (code !== 0) {
+      throw new Error(`The database refused a change: ${errors.trim()}`);
+    }
+  }
+
+  /**
+   * Moves every time in every table. What runs out, such as a token, a key for a repeated request or the trash, then counts as long as it
+   * did when the database was `ms` younger.
+   */
+  async moveTimes(ms: number): Promise<void> {
+    const columns = await this.#rows<{ table: string; column: string }>(timesIn[this.engine]);
+    const tables = Map.groupBy(columns, ({ table }) => table);
+    const changes = [...tables].map(([table, all]) =>
+      this.engine === "postgres"
+        ? `UPDATE "${table}" SET ${all.map(({ column }) => `"${column}" = "${column}" + interval '${ms} milliseconds'`).join(", ")}`
+        : `UPDATE \`${table}\` SET ${all.map(({ column }) => `\`${column}\` = \`${column}\` + INTERVAL ${ms} * 1000 MICROSECOND`).join(", ")}`,
+    );
+    await this.change(changes.join(";\n"));
+  }
+
   /** All of it as SQL, for whoever looks for the reason of a failure. */
   async copy(): Promise<string> {
     const program =
       this.engine === "postgres"
         ? "pg_dump --username=postgres"
-        : 'mariadb-dump --user=root --password="$MARIADB_ROOT_PASSWORD"';
+        : 'mariadb-dump --routines --user=root --password="$MARIADB_ROOT_PASSWORD"';
     return (await podman(["exec", this.#container.name, "sh", "-c", `${program} ${name}`])).output;
   }
 }
 
-/** With 2 processors, and its files on the disk, as a small company would have it. `app` is the folder of the app. */
-export async function startDatabase(containers: TrialContainers, engine: Engine, app: string) {
+/** As a small company would have it. */
+const small = { processors: 2, memory: "1536m" };
+
+/** Its files are on the disk. `app` is the folder of the app. */
+export async function startDatabase(
+  containers: TrialContainers,
+  engine: Engine,
+  app: string,
+  size: Pick<ContainerWanted, "processors" | "boundTo" | "memory"> = small,
+) {
   const { image, accounts, password, command } = kinds[engine];
   const passwords = { app: newPassword(), migrations: newPassword() };
   const container = containers.start({
-    ...{ name: "database", image, command, processors: 2, memory: "1536m" },
+    ...{ name: "database", image, command },
+    ...size,
     environment: {
       [password]: newPassword(),
       DATABASE_NAME: name,
       DATABASE_APP_PASSWORD: passwords.app,
       DATABASE_MIGRATION_PASSWORD: passwords.migrations,
+      // Some examples have an account for their tests too.
+      ...{ DATABASE_TESTS_NAME: "tests", DATABASE_TESTS_PASSWORD: newPassword() },
     },
     volumes: [`${join(app, accounts)}:/docker-entrypoint-initdb.d/accounts.sh:ro`],
   });
   const database = new TrialDatabase(engine, container, passwords);
-  return { database, version: await database.untilReady() };
+  return { database, container, version: await database.untilReady() };
 }

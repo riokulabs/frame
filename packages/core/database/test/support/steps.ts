@@ -57,8 +57,9 @@ export function migrationOf(before: State, after: State, fill?: unknown): Migrat
 }
 
 export function stepsFor(engine: Engine, before: State, migration: Migration, past: Migration[] = []) {
-  const names = storedNames({ finished: [...past, migration].map((one) => ({ migration: one })) });
-  const steps = stepsOf(engine, storedOf(before), migration, names);
+  const from = storedOf(before);
+  const names = storedNames({ finished: [...past, from, migration].map((one) => ({ migration: one })) });
+  const steps = stepsOf(engine, from, migration, names);
   assert.ok(steps.ok, JSON.stringify(steps));
   return steps;
 }

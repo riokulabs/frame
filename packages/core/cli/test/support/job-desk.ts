@@ -24,12 +24,15 @@ export async function jobDesk(t: TestContext, before: (app: string) => void = ()
     return work(open).finally(() => open.close());
   };
   /** Jobs as a worker leaves them. */
-  const add = (workspace: string, jobs: readonly { id: number; name?: string; state?: string; asker?: object }[]) =>
+  const add = (
+    workspace: string,
+    jobs: readonly { id: number; name?: string; state?: string; asker?: object; reason?: string }[],
+  ) =>
     database((open) =>
       open.transaction(workspace, async ({ build, run }) => {
         const at = stored("datetime", "2026-12-01T08:00:00Z");
         const rows = jobs.map(
-          ({ id, name = "customer.tell", state = "failed", asker = { kind: "member", member: secret } }) => ({
+          ({ id, reason, name = "customer.tell", state = "failed", asker = { kind: "member", member: secret } }) => ({
             ...{ workspace_id: workspace, id: idOf(id), name, state, at, first_due: at, try: 3, lost: 0, form: 1 },
             ...{
               input: stored(
@@ -41,6 +44,7 @@ export async function jobDesk(t: TestContext, before: (app: string) => void = ()
               asker: stored("json", asker as never),
               request: "r1",
               code: "job.failed",
+              reason: reason ?? null,
             },
           }),
         );

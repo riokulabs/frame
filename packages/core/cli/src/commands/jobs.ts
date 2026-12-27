@@ -3,10 +3,12 @@
 import { safeText } from "@unpublished/contracts";
 import {
   type Database,
+  type DatabaseOptions,
   type DirectoryRow,
   type FailedJobs,
   failedJobsOf,
   fits,
+  type History,
   listFits,
   openDatabase,
   openDirectory,
@@ -15,6 +17,7 @@ import {
   type ScheduleShown,
   type SchedulesShown,
   schedulesIn,
+  whileCommandRuns,
 } from "@unpublished/database";
 import { quoted } from "@unpublished/kernel";
 import { addressOf } from "@unpublished/runtime";
@@ -30,6 +33,7 @@ type Failed = {
   name: string;
   workspace: { id: string; name: string | null };
   code: string | null;
+  reason: string | null;
   since: string;
 };
 type Listed = { failed: Failed[]; more: boolean };
@@ -58,6 +62,30 @@ interface Open {
   readonly workspaces: () => Promise<readonly DirectoryRow[]>;
 }
 
+interface Address {
+  readonly records: DatabaseOptions;
+  readonly list: DatabaseOptions | undefined;
+  readonly history: History;
+}
+async function inDatabase<Result extends Listed | Scheduled | Started>(
+  database: Database,
+  { records, list, history }: Address,
+  work: (open: Open) => Promise<CliAnswer<Result>>,
+): Promise<CliAnswer<Result>> {
+  const unfit = (await listFits(database, list)) ?? (await fits(database, history));
+  if (unfit !== undefined) {
+    return failed([unfit]);
+  }
+  const workspaces = async () => {
+    const directory = await openDirectory(list ?? { ...records, max: 1 });
+    return directory.list().finally(directory.close);
+  };
+  const ended = await whileCommandRuns(database, { command: "jobs", history }, () =>
+    work({ jobs: failedJobsOf(database), schedules: (only) => schedulesIn(database, only), workspaces }),
+  );
+  return "problem" in ended ? failed([ended.problem]) : ended.value;
+}
+
 /** Opens the database of the app for `work`, if its tables fit this release. It runs no code of the app. */
 async function withJobs<Result extends Listed | Scheduled | Started>(
   folder: string,
@@ -81,16 +109,7 @@ async function withJobs<Result extends Listed | Scheduled | Started>(
   let database: Database | undefined;
   try {
     database = await openDatabase({ ...records, max: 1 });
-    const unfit = (await listFits(database, list)) ?? (await fits(database, past.history));
-    if (unfit !== undefined) {
-      return failed([unfit]);
-    }
-    const workspaces = async () => {
-      const directory = await openDirectory(list ?? { ...records, max: 1 });
-      return directory.list().finally(directory.close);
-    };
-    const open = database;
-    return await work({ jobs: failedJobsOf(open), schedules: (only) => schedulesIn(open, only), workspaces });
+    return await inDatabase(database, { records, list, history: past.history }, work);
   } catch (error) {
     return failed([appProblem(error, "Then run this again.")]);
   } finally {
@@ -243,7 +262,8 @@ export const jobs: Command<Listed | Scheduled> = {
   name: "jobs",
   about: [
     "List the jobs that have failed for good, the newest first, 100 at most",
-    "It shows the ID, the name, the workspace, the code of the error and when that was, and never what a job was given.",
+    "It shows the ID, the name, the workspace, the code of the error and when that was. Of a job that gave up, it shows the",
+    "text that stands in its code for that, and never what a job was given.",
     ...safety,
   ],
   options: {
@@ -260,8 +280,10 @@ export const jobs: Command<Listed | Scheduled> = {
     if (all.length === 0) {
       return ["No job has failed."];
     }
-    const lines = all.map(({ id, name, workspace, code, since }) =>
-      [since, id, name, workspace.name ?? workspace.id, code ?? "no code"].map(safeText).join("  "),
+    const lines = all.map(({ id, name, workspace, code, reason, since }) =>
+      [since, id, name, workspace.name ?? workspace.id, code ?? "no code", ...(reason === null ? [] : [reason])]
+        .map(safeText)
+        .join("  "),
     );
     return [
       ...lines,

@@ -15,6 +15,7 @@ import {
   PostgresQueryCompiler,
 } from "kysely";
 import type { Answer, Engine } from "../connect/connect.ts";
+import { aboutQuery, aboutStatement, isTraced, type NewPart } from "../trace/trace.ts";
 import { type Claimed, claimWith } from "./claim.ts";
 import { asKept, type Check, isKept } from "./kept.ts";
 import { lockStatement } from "./lock.ts";
@@ -22,10 +23,13 @@ import { refuse } from "./refuse.ts";
 import type { Work } from "./repeat.ts";
 import { type Row, rowsOf, type Shape, type Whole, wholeOf } from "./rows.ts";
 import { type Ask, sharing } from "./sharing.ts";
+import { treeOf } from "./tied.ts";
 import { type TokenKeyRow, tokenKeyStatements, tokenKeysFrom } from "./token-keys.ts";
 
 export interface Session {
   readonly workspaceId: string;
+  /** On a Galera cluster, another server can have saved something that this one does not know yet. */
+  readonly isInCluster: boolean;
   readonly build: Kysely<Record<string, Record<string, unknown>>>;
   /**
    * For `orderBy`: this direction, with empty values as the lowest ones on both servers. PostgreSQL has to be told, and uses
@@ -73,19 +77,29 @@ const clocks: Readonly<Record<Engine, string>> = {
 export interface Server {
   readonly engine: Engine;
   readonly check: Check;
+  readonly isInCluster: () => boolean;
+  readonly collectionOf: (table: string) => string | undefined;
 }
 
 /** `query` has to be that of a transaction, and `work` sees whatever fails here (rule 16). */
 export function makeSession(server: Server, workspaceId: string, query: Ask, work: Work): Session {
-  const { engine, check } = server;
+  const { engine, check, isInCluster, collectionOf } = server;
   // The check stands outside `work` and throws at once. What is refused there never reached the server, so it is no failed
   // statement: whoever catches it can go on, and when nobody does, the function throws and all is undone.
-  const send = <A>(statement: ReturnType<Check>, take: (answer: Answer) => A) =>
-    work(async () => take(await query(statement.sql, statement.parameters, undefined, isKept(statement))));
+  const send = <A>(statement: ReturnType<Check>, take: (answer: Answer) => A, about?: NewPart) =>
+    work(async () =>
+      take(await aboutStatement(about, () => query(statement.sql, statement.parameters, undefined, isKept(statement)))),
+    );
+  const aboutOf = (tree: () => unknown) => (isTraced() ? aboutQuery(tree(), collectionOf) : undefined);
+  const aboutTable = (kind: "SelectQueryNode" | "InsertQueryNode", table: string) => {
+    const node = { kind: "TableNode", table: { identifier: { name: table } } };
+    return aboutOf(() => (kind === "SelectQueryNode" ? { kind, from: { froms: [node] } } : { kind, into: node }));
+  };
   const checked = (statement: Compilable<unknown>) => check(statement, workspaceId);
   const own = { workspaceId, build: builderFor(engine) };
   return {
     ...own,
+    isInCluster: isInCluster(),
     emptyLowest: (descending) => (order) => {
       const directed = descending ? order.desc() : order.asc();
       // MariaDB has no words for it, and always does it.
@@ -95,17 +109,30 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
       const { fn, cast, ref } = expressionBuilder<Record<string, Record<string, unknown>>, string>();
       return fn<number>("octet_length", [engine === "postgres" ? cast<string>(ref(column), "text") : ref(column)]);
     },
-    rows: (statement, shape) => send(checked(statement), (answer) => rowsOf(answer, shape)),
-    run: (statement) => send(checked(statement), ({ count }) => count),
+    rows: (statement, shape) =>
+      send(
+        checked(statement),
+        (answer) => rowsOf(answer, shape),
+        aboutOf(() => treeOf(statement)),
+      ),
+    run: (statement) =>
+      send(
+        checked(statement),
+        ({ count }) => count,
+        aboutOf(() => treeOf(statement)),
+      ),
     lock: (table, ids, version) =>
       ids.length === 0
         ? Promise.resolve([])
-        : send(lockStatement(own, engine, table, ids, check, version), (answer) =>
-            rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
+        : send(
+            lockStatement(own, engine, table, ids, check, version),
+            (answer) => rowsOf(answer, { id: "id" }).map(({ id }) => String(id)),
+            aboutTable("SelectQueryNode", table),
           ),
     claim: (table, row) => {
       const statement = checked(own.build.insertInto(table).values(row));
-      return work(() => claimWith(engine, query, statement));
+      const about = aboutTable("InsertQueryNode", table);
+      return work(() => aboutStatement(about, () => claimWith(engine, query, statement)));
     },
     within: (allMs) => makeSession(server, workspaceId, sharing(query, allMs), work),
     now: () =>
@@ -116,7 +143,11 @@ export function makeSession(server: Server, workspaceId: string, query: Ask, wor
     whole: (table, ids, shape) =>
       ids.length === 0
         ? Promise.resolve([])
-        : send(checked(everything(own, table, ids)), (answer) => wholeOf(answer, shape)),
+        : send(
+            checked(everything(own, table, ids)),
+            (answer) => wholeOf(answer, shape),
+            aboutTable("SelectQueryNode", table),
+          ),
   };
 }
 

@@ -8,9 +8,10 @@ declare module "@unpublished/sdk" {
   interface Registry {
     ticket: {
       record: { readonly id: string; readonly title: string; readonly count: number | null; readonly status: "open" | "done";
-        readonly due: Kinds["datetime"] | null; readonly customer: string | Unavailable | null; readonly fee: Kinds["money"]; readonly visit: Kinds["zonedDatetime"] };
+        readonly due: Kinds["datetime"] | null; readonly customer: string | Unavailable | null; readonly fee: Kinds["money"]; readonly visit: Kinds["zonedDatetime"];
+        readonly watchers: readonly string[] };
       create: object; update: object; numbers: never;
-      links: { readonly customer: "customer"; readonly "line.ticket": readonly ["line"] };
+      links: { readonly customer: "customer"; readonly watchers: readonly ["customer"]; readonly "lines": readonly ["line"] };
     };
     customer: {
       record: { readonly id: string; readonly name: string | null; readonly kind: "shop" | "person"; readonly parent: string | Unavailable | null };
@@ -25,7 +26,7 @@ declare module "@unpublished/sdk" {
   }
 }
 `;
-const head = `import { all, both, type Data, empty, gte, lt, none, not, now, oneOf, some } from "@unpublished/sdk";
+const head = `import { all, both, type Data, empty, gte, includes, lt, none, not, now, oneOf, some } from "@unpublished/sdk";
 declare const data: Data;
 declare const status: string;
 const open = { status: "open", count: 5 };
@@ -39,7 +40,9 @@ const right = [
   ...["{ fee: lt({ amount: '5', currency: 'EUR' }) }", "{ status: not('open'), due: not(lt(now())) }"],
   ...["{ status: not(oneOf(['open'])), title: not(status) }", "{ fee: not(lt({ amount: '5', currency: 'EUR' })) }"],
   ...["{ 'customer.name': 'a', 'customer.kind': not('shop') }", "{ 'customer.parent.kind': oneOf(['shop']) }"],
-  ...["{ 'line.ticket': some() }", "{ 'line.ticket': none({ text: not('a'), 'ticket.customer.name': empty() }) }"],
+  ...["{ watchers: includes('a') }", "{ watchers: not(includes(status)) }", "{ watchers: empty() }"],
+  ...["{ watchers: some({ name: 'a', kind: not('shop') }) }", "{ watchers: none() }"],
+  ...["{ lines: some() }", "{ lines: none({ text: not('a'), 'ticket.customer.name': empty() }) }"],
 ];
 const wrong = [
   ...["{ titel: 'a' }", "{ status: 'opne' }", "{ status: oneOf(['open', 'opne']) }", "{ status: 5 }"],
@@ -48,8 +51,9 @@ const wrong = [
   ...["{ fee: { amount: '5', currency: 'EUR' } }", "{ title: 'a', titel: 'a' }"],
   ...["{ status: not('opne') }", "{ 'customer.nobody': 'a' }", "{ 'customer.kind': 'shpo' }", "{ 'customer.name': 5 }"],
   ...["{ 'customer.parent.nobody': 'a' }", "{ 'title.name': 'a' }", "{ 'customer.name': { a: 'b' } }"],
-  ...["{ 'line.ticket': 'a' }", "{ 'line.ticket': { text: 'a' } }", "{ 'line.ticket': some({ txet: 'a' }) }"],
-  ...["{ customer: some() }", "{ 'line.ticket': some({ 'ticket.status': 'opne' }) }"],
+  ...["{ watchers: 'a' }", "{ watchers: ['a'] }", "{ watchers: some({ naem: 'a' }) }", "{ title: includes('a') }"],
+  ...["{ lines: 'a' }", "{ lines: { text: 'a' } }", "{ lines: some({ txet: 'a' }) }"],
+  ...["{ customer: some() }", "{ lines: some({ 'ticket.status': 'opne' }) }"],
 ];
 /** A condition in each method that takes one. */
 const methods = [
@@ -70,7 +74,15 @@ async function refusedOf(t: TestContext, good: readonly string[], bad: readonly 
 
 test("the editor takes a value or a comparison for each field in every method, and nothing that would fail when it runs", async (t) => {
   const bad = [...inEach(wrong), "count(undefined)", "findOne()", "find({ where: 'open' })", "find({ where: all() })"];
-  const good = [...inEach(right), "count()", "count(all())", "count(all(), { certain: true })", "find({})", "each({})"];
+  const good = [
+    ...inEach(right),
+    "count()",
+    "count(all())",
+    "count(all(), { certain: true })",
+    "find({})",
+    "each({})",
+    'get("1", { strong: true, lock: true })',
+  ];
   assert.deepEqual(await refusedOf(t, good, bad), bad);
 });
 
@@ -83,7 +95,7 @@ test("the long form has fields, operators and values too", async (t) => {
     ...["{ and: [{ field: 'title', op: 'icontains', value: 'a' }] }"],
     ...["{ field: 'fee', op: 'gt', value: { amount: '5', currency: 'EUR' } }", "long"],
     "{ field: 'fee.currency', op: 'eq', value: 'EUR' }",
-    "{ relation: 'task.ticket', some: { field: 'title', op: 'eq', value: 'a' } }",
+    "{ relation: 'tasks', some: { field: 'title', op: 'eq', value: 'a' } }",
   ]);
   const bad = inBoth([
     ...["{ field: 'titel', op: 'eq', value: 'a' }", "{ field: 'title', op: 'is', value: 'a' }"],
@@ -159,7 +171,8 @@ test("a misspelled field of what was found is refused in a route, a job and a se
   const uses = (field: string) => [
     `(await data.ticket.get("1")).${field};`,
     `(await data.ticket.findOne({ title: "a" }))?.${field};`,
-    `(await data.ticket.find({})).records[0]?.${field};`,
+    `(await data.ticket.find({}))[0]?.${field};`,
+    `(await data.ticket.page({ limit: 5 })).records[0]?.${field};`,
     `for await (const one of data.ticket.each({})) one.${field};`,
   ];
   const fileOf = (field: string) =>
@@ -179,7 +192,7 @@ test("a misspelled field of what was found is refused in a route, a job and a se
   const places = errors.flatMap(
     (line) => /^(\w+\.ts)\((\d+),.*'titel' does not exist/u.exec(line)?.slice(1).join(" ") ?? [],
   );
-  const lines = [3, 4, 5, 6, 9, 10, 11, 12, 15, 16, 17, 18];
+  const lines = [3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 17, 18, 19, 20, 21];
   assert.deepEqual(
     places,
     lines.map((line) => `bad.ts ${line}`),

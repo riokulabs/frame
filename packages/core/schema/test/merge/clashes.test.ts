@@ -94,7 +94,10 @@ test("an ID in a file, in its copy and in another file names all three", () => {
   ]);
 });
 
-const relation = (id: string, name: string) => ({ id, name, type: "relation", target: "a", personal: false });
+const relation = (id: string, name: string) => ({
+  ...{ id, name, type: "relation", target: "a", personal: false },
+  inverse: `by${id.slice(4)}`,
+});
 const typed = (id: string, name: string, type: string) => ({ id, name, type, personal: false });
 
 test("S-021.3 refuses two fields that would be stored under one name", () => {

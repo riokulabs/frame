@@ -115,11 +115,9 @@ const eventValues = (values: NonNullable<LogEvent["values"]>): string =>
     .map(([name, type]) => `\`${name}\`${typeof type === "string" ? "" : `: ${type.join(", ")}`}`)
     .join("; ");
 
-/** What every field takes stands above the table. `many` is checked, and then refused. */
+/** What every field takes stands above the table. */
 const own = (optional: FieldType["optional"]) =>
-  Object.fromEntries(
-    Object.entries(optional).filter(([name]) => !["personal", "required", "default", "many"].includes(name)),
-  );
+  Object.fromEntries(Object.entries(optional).filter(([name]) => !["personal", "required", "default"].includes(name)));
 
 const settingsIn = (settings: FieldType["needed"]): string =>
   Object.keys(settings)

@@ -90,7 +90,7 @@ error conformance.different: the author's tests
 13. `workspace()` makes a new workspace. Until RFC 35 is built, that is a new ID and nothing else. After it, it is made with `create` of `control-plane`, as in the app. Each test takes its own, and none is emptied.
 14. `member({ roles, name? })` gives a client of a new member with these roles, and with this name if there is one (RFC 50). `addMember` of `openApp` writes the row in `sys_member` and those of the roles (RFC 38 rule 26). A role that the app does not have gives `test.unknown_role`. `system` is a client with the role `test.all`, which only this kit has: it may do everything that a role can allow, and each restriction holds for it.
 15. `run(action, input)` of a client is one request (RFC 23). It gives the output. A refusal is thrown as `ActionError` with the code, the message and the fields. `tryRun` gives the answer of RFC 23 instead.
-16. A client also has `find`, which takes a question of RFC 27 and gives all that fit, or a page if there is a `limit`, and `get`, which gives one record or throws `data.not_found`. Both see what this client may see, and a refusal is thrown as an `ActionError`, as in rule 15. `totals` follows in the same form. Each is a way of rule 40.
+16. A client also has `find`, which takes a question of RFC 27 and gives a list of all that fit, `page`, which takes one with a `limit` and gives `{ records, more, next }`, and `get`, which gives one record or throws `data.not_found`. They see what this client may see, and a refusal is thrown as an `ActionError`, as in rule 15. `totals` follows in the same form. Each is a way of rule 40.
 
 ### Nothing goes out
 

@@ -137,6 +137,9 @@ for (const engine of engines) {
         "a link to a hidden record",
         ...["ieq", "icontains", "istartsWith"],
       ],
+      ...["watchers", "watched"].flatMap((side) =>
+        ["some", "every", "none"].flatMap((word) => [true, false, "unknown"].map((one) => `${side} ${word} ${one}`)),
+      ),
     ];
     assert.deepEqual(
       needed.filter((one) => !seen.has(one)),
@@ -145,14 +148,15 @@ for (const engine of engines) {
   });
 
   test(`${engine}: RFC 21 rule 27: a record of another workspace is never found, also when a link leads there`, async (t) => {
-    const row = (name: Name, number: number, to: Row["links"] = {}): Row => ({
-      ...{ id: idOf(name, number), links: to },
+    const row = (name: Name, number: number, to: Row["links"] = {}, watchers: Row[] = []): Row => ({
+      ...{ id: idOf(name, number), links: to, watchers },
       values: { fld_name: "wanted", fld_shown: true },
     });
     const foreign = row("ticket", 7);
+    const watcher = row("customer", 7);
     const content = {
-      [acme]: { customer: [], ticket: [row("ticket", 1)], task: [row("task", 1, { ticket: foreign })] },
-      [birch]: { customer: [], ticket: [foreign], task: [row("task", 2, { ticket: row("ticket", 1) })] },
+      [acme]: { customer: [], ticket: [row("ticket", 1, {}, [watcher])], task: [row("task", 1, { ticket: foreign })] },
+      [birch]: { customer: [watcher], ticket: [foreign], task: [row("task", 2, { ticket: row("ticket", 1) })] },
     };
     await using open = await desk(t, engine, content);
     const wanted: Plain = { field: fld("name"), op: "eq", form: "text", value: "wanted" };
@@ -164,6 +168,9 @@ for (const engine of engines) {
       assert.deepEqual(await open.find(session, "task", { ...ofTicket, none: wanted }), [idOf("task", 1)]);
       assert.deepEqual(await open.find(session, "ticket", { ...tasks, some: { and: [] } }), []);
       assert.deepEqual(await open.find(session, "ticket", { ...tasks, none: wanted }), [idOf("ticket", 1)]);
+      const watchers = { relation: { to: fld("watchers") }, collection: col("customer"), several: true } as const;
+      assert.deepEqual(await open.find(session, "ticket", { ...watchers, some: wanted }), []);
+      assert.deepEqual(await open.find(session, "ticket", { ...watchers, none: wanted }), [idOf("ticket", 1)]);
     });
   });
 }

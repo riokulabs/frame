@@ -14,6 +14,7 @@ export {
   field,
   type Grant,
   type GrantRule,
+  isPathStep,
   type MemberValue,
   type Related,
   type Restriction,
@@ -113,6 +114,7 @@ export {
   gte,
   icontains,
   ieq,
+  includes,
   istartsWith,
   lt,
   lte,
@@ -130,9 +132,10 @@ export {
 } from "./comparing.ts";
 export {
   type Author,
+  checkList,
+  checkPage,
   DataError,
   type DataErrorCode,
-  type EachQuestion,
   eachOf,
   type FoundRecord,
   type GroupPart,
@@ -140,8 +143,10 @@ export {
   type HistoryField,
   type HistoryOptions,
   type HistoryPage,
+  type ListQuestion,
   madeByFramework,
   type Page,
+  type PageQuestion,
   type Question,
   type Total,
   type Totals,
@@ -165,6 +170,7 @@ export type {
   RecordValues,
   Registry,
   Seen,
+  StrongOption,
 } from "./data-access.ts";
 export {
   type ActionCode,
@@ -311,12 +317,21 @@ export type { Secret, Settings, SettingValue } from "./settings.ts";
 export { someText } from "./some-text.ts";
 export type { AppMode } from "./state.ts";
 export type {
+  AskedKind,
+  AskedName,
+  CounterKind,
+  EndedPart,
+  EndedTrace,
+  HistogramKind,
   NumberKind,
   NumberLabels,
   NumberName,
   OpenTelemetry,
+  PartKind,
+  PartValues,
   Telemetry,
   TelemetryStart,
+  TraceLink,
 } from "./telemetry.ts";
 export type { ShownError, WindowEvent } from "./window-event.ts";
 export type { Place, PlaceOf } from "./workspaces/workspaces.ts";

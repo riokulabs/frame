@@ -1,21 +1,28 @@
 import "../scripts/check/containers/in-container.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { on, once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as pause } from "node:timers/promises";
 import { loadApp, lockApp } from "@unpublished/kernel";
 
 const program = join(import.meta.dirname, "lock-crash/program.ts");
 const lockFile = "plugins.lock.json";
-const mostEnds = 200;
+/** With the number of unfinished files that are there after it. If the new file cannot get its name, the old one has to stay. */
+const steps = [
+  ["rename fails", 0],
+  ["opened", 1],
+  ["half written", 2],
+  ["written", 3],
+  ["on the disk", 4],
+  ["renamed", 4],
+] as const;
 
 // This shows what is left when a process ends, and not what the disk still holds after a power cut.
 
-/** An app with two configurations, and the whole lock file of each. They are large, so that writing them takes time. */
+/** An app with two configurations, and the whole lock file of each. */
 async function write() {
   const folder = mkdtempSync(join(tmpdir(), "app-"));
   const names = ["a", "b", "c", "d"];
@@ -42,38 +49,14 @@ async function write() {
   return { folder, texts };
 }
 
-/** Starts the program, waits until its first round is over, and ends it without a warning when `moment` comes. */
-async function endAt(moment: (begins: () => Promise<unknown>) => Promise<unknown>, folder: string, before: string) {
-  const child = spawn(process.execPath, [program, folder, before], { stdio: ["ignore", "pipe", "inherit"] });
+/** Starts the program, waits until it stands still at this step of writing the lock file, and ends it without a warning. */
+async function endAt(step: string, folder: string, before: string) {
+  const child = spawn(process.execPath, [program, folder, before, step], { stdio: ["ignore", "pipe", "inherit"] });
   const closed = once(child, "close");
-  const begins = () => Promise.race([once(child.stdout, "data"), closed]);
-  await begins();
-  await begins();
-  await moment(begins);
+  await Promise.race([once(child.stdout, "data"), closed]);
   child.kill("SIGKILL");
-  assert.deepEqual(await closed, [null, "SIGKILL"]);
+  assert.deepEqual(await closed, [null, "SIGKILL"], `It never came to the step "${step}".`);
 }
-
-/** At this part of a round. The round before shows how long one is. */
-const inRound = (part: number) => async (begins: () => Promise<unknown>) => {
-  const started = performance.now();
-  await begins();
-  await pause(part * (performance.now() - started));
-};
-
-/** So long after the writing began, which a new unfinished file shows. It is short, so few moments of a round hit it. */
-const inWriting = (milliseconds: number, folder: string) => async () => {
-  const watcher = watch(folder);
-  for await (const [, name] of on(watcher, "change", { signal: AbortSignal.timeout(30_000) })) {
-    if (String(name).startsWith(lockFile)) {
-      break;
-    }
-  }
-  watcher.close();
-  if (milliseconds > 0) {
-    await pause(milliseconds);
-  }
-};
 
 /** The unfinished files that ended processes left, with their text. */
 const unfinishedIn = (folder: string) =>
@@ -82,26 +65,22 @@ const unfinishedIn = (folder: string) =>
     .sort()
     .map((name) => [name, readFileSync(join(folder, name), "utf8")]);
 
-for (const [before, enough] of [
-  ["a lock file", 20],
-  ["no lock file", 5],
-] as const) {
-  test(`S-013.2 with ${before} before, a process that is ended leaves a whole one or that`, async (t) => {
+for (const before of ["a lock file", "no lock file"]) {
+  test(`S-013.2 with ${before} before, a process that is ended leaves a whole one or that`, async () => {
     const { folder, texts } = await write();
-    let hits = 0;
-    let ends = 0;
-    for (; ends < mostEnds && hits < enough; ends += 1) {
-      const count = unfinishedIn(folder).length;
-      const turn = Math.floor(ends / 2);
-      await endAt(ends % 2 === 0 ? inRound((turn % 25) / 25) : inWriting(turn % 5, folder), folder, before);
-      hits += unfinishedIn(folder).length - count;
-      const left = existsSync(join(folder, lockFile)) ? readFileSync(join(folder, lockFile), "utf8") : undefined;
-      if (left !== undefined || before === "a lock file") {
-        assert.ok(left && texts.includes(left), `End ${ends + 1} left ${left?.length} characters, no whole lock file.`);
-      }
+    const [small, large] = texts;
+    const leftBy = async (step: string) => {
+      await endAt(step, folder, before);
+      return existsSync(join(folder, lockFile)) ? readFileSync(join(folder, lockFile), "utf8") : undefined;
+    };
+    for (const [step, unfinished] of steps) {
+      // The large one is locked at the start, so the program writes the small one. Without any, it writes the large one.
+      const old = before === "a lock file" ? large : undefined;
+      const next = before === "a lock file" ? small : large;
+      const left = await leftBy(step);
+      assert.ok(left === (step === "renamed" ? next : old), `The step "${step}" left ${left?.length} characters.`);
+      assert.equal(unfinishedIn(folder).length, unfinished, step);
     }
-    t.diagnostic(`${hits} of ${ends} ends came while the file was written`);
-    assert.ok(hits >= enough, `Only ${hits} of ${ends} ends came while the file was written.`);
 
     const unfinished = unfinishedIn(folder);
     assert.equal((await lockApp(folder)).ok, true);

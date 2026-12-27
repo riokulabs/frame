@@ -11,6 +11,12 @@ export const serverPort = 3000;
 /** The address under which people would know the app. */
 export const publicHost = "trial.example.com";
 
+/** What each server of a trial has in its environment. */
+export const inProduction = {
+  ...{ APP__CORE__ENVIRONMENT: "production", APP__CORE__HOST: "0.0.0.0" },
+  ...{ APP__CORE__PORT: String(serverPort), APP__CORE__PUBLIC_URL: `https://${publicHost}` },
+};
+
 export interface ServersOptions {
   readonly containers: TrialContainers;
   readonly app: string;
@@ -42,11 +48,7 @@ export class TrialServers {
       {
         ...{ name: `server-${server}-${this.#starts}`, image: nodeImage, processors: 1, memory: "512m", folder: app },
         command: ["node", command, "start"],
-        environment: {
-          ...environment,
-          ...{ APP__CORE__ENVIRONMENT: "production", APP__CORE__HOST: "0.0.0.0" },
-          ...{ APP__CORE__PORT: String(serverPort), APP__CORE__PUBLIC_URL: `https://${publicHost}` },
-        },
+        environment: { ...environment, ...inProduction },
         volumes: [`${repository}:${repository}:ro`, ...volumes],
         onLine: (line) => this.#read(server, line),
       },

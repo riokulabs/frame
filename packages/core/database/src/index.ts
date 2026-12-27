@@ -22,6 +22,7 @@ export {
   letHoldAllTexts,
   newSignIns,
   openDatabase,
+  type PoolWatch,
   queueOfNow,
   type Refused,
   refusedOfNow,
@@ -70,26 +71,34 @@ export {
   storedNames,
 } from "./plan/plan.ts";
 export {
+  type AgreedLoss,
   announce,
   type ConnectionsFound,
   type ContractLook,
+  changesOfForms,
   clockOf,
   contract,
   type DatabaseClock,
   expand,
   type FillTask,
+  type Form,
+  type FormChange,
+  type FormStep,
   fits,
   type GivenOutTask,
   hasNoRights,
+  type KeptDays,
   type LookedAt,
   listFits,
   lookAtContract,
   lookAtDatabases,
+  type MonthsWaiting,
   type NightlyWork,
   type NightProblem,
   newIdAt,
   nightReasons,
   noRights,
+  type OpenForm,
   type OpenMigration,
   type ProcessAbout,
   type RecordWork,
@@ -100,6 +109,7 @@ export {
   startNightlyWork,
   startSigns,
   type TakeTask,
+  whileCommandRuns,
   withdraw,
 } from "./run/run.ts";
 export {
@@ -154,6 +164,7 @@ export {
   type TokenKeyTable,
   tokenKeysOf,
 } from "./tokens/tokens.ts";
+export { enterPart, inTrace, type PartEnd, partOf, Trace } from "./trace/trace.ts";
 export {
   type CallOptions,
   DatabaseError,

@@ -2,7 +2,7 @@
 import type { Connection, Engine, Pool } from "../connect/connect.ts";
 import { type Column, createStatements, type Table } from "../tables/tables.ts";
 import { type Calls, inTransaction } from "../transaction/transaction.ts";
-import { beginForm, formTable } from "./form.ts";
+import { beginForm, formTable, ownForm } from "./form.ts";
 
 export type Query = Connection["query"];
 
@@ -30,8 +30,9 @@ export function journalTables(engine: Engine): readonly Table[] {
       ["one"],
       [
         column("one", "integer", "smallint"),
-        // The highest form for which expanding began, the highest for which it ended, and the lowest that may still use the database.
-        ...["begun", "expanded", "oldest"].map((name) => column(name, "integer", "integer")),
+        // The highest form for which expanding began, the highest for which it ended, the lowest that may still use the database, and
+        // the highest whose new columns all have their values.
+        ...["begun", "expanded", "oldest", "filled"].map((name) => column(name, "integer", "integer")),
       ],
     ),
     table(
@@ -72,6 +73,8 @@ export function journalTables(engine: Engine): readonly Table[] {
         column("started_at", "datetime", moment, false),
         // Its work at fixed times. Left out if it runs no jobs.
         column("plan", "text", `varchar(71) ${text}`, false),
+        // Every transaction that it began before this moment has ended. Empty until its first look.
+        column("settled_at", "datetime", moment, false),
       ],
     ),
   ];
@@ -210,7 +213,12 @@ export const isChanging = async (query: Query, engine: Engine): Promise<boolean>
   (await query(changing[engine], [])).count > 0;
 
 /** Makes those that are missing (rule 15). One that another run makes at the same moment counts as made. */
-export async function makeJournal(query: Query, engine: Engine, tables = journalTables(engine)): Promise<void> {
+export async function makeJournal(
+  query: Query,
+  engine: Engine,
+  tables = journalTables(engine),
+  own = ownForm,
+): Promise<void> {
   const isThere = async ({ name }: Table) => (await namesOnServer(query, engine)).has(name);
   for (const table of tables) {
     for (const statement of (await isThere(table)) ? [] : createStatements(engine, [table])) {
@@ -224,7 +232,7 @@ export async function makeJournal(query: Query, engine: Engine, tables = journal
       }
     }
     if (table.name === formTable) {
-      await beginForm(query, engine);
+      await beginForm(query, engine, own);
     }
   }
 }
@@ -237,7 +245,18 @@ export interface Line {
   readonly name: string;
 }
 
-export async function readJournal(query: Query): Promise<readonly (Line & { readonly isFinished: boolean })[]> {
+type ReadLine = Line & { readonly isFinished: boolean };
+/** A form of our own tables stands in the journal under this, where a migration of the app has its hash. */
+const formMark = "form ";
+export const formOf = (form: number) => ({ name: `${formMark}${form}`, migration: { hash: `${formMark}${form}` } });
+
+/** Of the migrations of the app. Whoever compares them with its files must not meet our own. */
+export const readJournal = async (query: Query): Promise<readonly ReadLine[]> =>
+  (await readLines(query)).filter(({ migration }) => !migration.startsWith(formMark));
+export const readFormLines = async (query: Query): Promise<readonly ReadLine[]> =>
+  (await readLines(query)).filter(({ migration }) => migration.startsWith(formMark));
+
+async function readLines(query: Query): Promise<readonly ReadLine[]> {
   const { rows } = await query("SELECT migration, part, step, name, finished_at FROM sys_migration", []);
   return rows.map(({ migration, part, step, name, finished_at: end }) => ({
     ...{ migration: String(migration), part: part === "contract" ? part : "expand", step: String(step) },

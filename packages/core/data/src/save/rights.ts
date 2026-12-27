@@ -130,7 +130,12 @@ export interface Link {
   readonly isGiven: boolean;
 }
 /** By `askedOf`, what a rule asks about the records that the new one points to. */
-export type Answers = Map<string, boolean>;
+export type Answers = Map<string, Answer>;
+export interface Answer {
+  readonly fits: boolean;
+  /** One of them is not there any more, as a record in the trash can have it. Nobody knows what would hold of that one. */
+  readonly isOneGone?: boolean;
+}
 
 export const linksOf = ({ filled }: NewRecord): Link[] =>
   filled.flatMap(({ name, field, value, isGiven }) =>
@@ -143,34 +148,42 @@ export const linksOf = ({ filled }: NewRecord): Link[] =>
 export const isItself = ({ collection, id }: NewRecord, { target, id: to }: Link): boolean =>
   to === id && target.owner === collection.owner && target.id === collection.id;
 
-/** The relation of the record that a question goes along, in either direction, if it has a value. */
-export function linkFor(record: NewRecord, relation: Way): Link | undefined {
+/** Where the record points along the relation that a question goes, in either direction. */
+export function linksAlong(record: NewRecord, relation: Way): Link[] {
   if ("from" in relation && keyOf(relation.from.collection) !== keyOf(record.collection)) {
-    return undefined;
+    return [];
   }
-  const field = "to" in relation ? relation.to : relation.from.field;
-  return linksOf(record).find((link) => keyOf(link.field) === keyOf(field));
+  const asked = keyOf("to" in relation ? relation.to : relation.from.field);
+  const one = record.filled.find(({ field }) => keyOf(field) === asked);
+  if (one === undefined || one.field.type !== "relation") {
+    return [];
+  }
+  const { name, field, value, named } = one;
+  const ids = Array.isArray(value) ? value.map(String) : value === null ? [] : [String(value)];
+  const given = named && new Set(named);
+  return ids.map((id) => ({ name, field, target: field.target, id, isGiven: given ? given.has(id) : one.isGiven }));
 }
+export const isAnything = (plain: Plain): boolean => "and" in plain && plain.and.length === 0;
 
 /** Nothing else points to a new record yet, so of the questions from the other side only itself can answer yes. */
 export function loadedNext(record: NextRecord, { params }: Pick<Rule, "params">, answers: Answers): Loaded {
   const { system, filled } = record;
   const values = new Map(filled.map(({ field, value }) => [keyOf(field), comparedOf(field.type, value)]));
   const loaded: Loaded = {
-    has(relation, some) {
-      const link = linkFor(record, relation);
-      const itself = link !== undefined && isItself(record, link);
-      if (itself && holds(some, loaded, params)) {
+    has(relation, some, isNone) {
+      const links = linksAlong(record, relation);
+      const others = links.filter((link) => !isItself(record, link));
+      if (others.length < links.length && holds(some, loaded, params)) {
         return true;
       }
-      if ("to" in relation ? link === undefined || itself : record.wasThere !== true) {
+      if ("to" in relation ? others.length === 0 : record.wasThere !== true) {
         return false;
       }
       const answer = answers.get(askedOf(relation, some));
       if (answer === undefined) {
         throw new TypeError("A rule asks about a related record that was not loaded.");
       }
-      return answer;
+      return answer.fits || (isNone && answer.isOneGone === true);
     },
     value(part) {
       const value = "system" in part ? system[part.system] : "owner" in part ? values.get(keyOf(part)) : undefined;
@@ -189,8 +202,9 @@ function isInMemory(record: NextRecord, plain: Plain): boolean {
     if ("from" in relation && record.wasThere === true) {
       return false; // Others can point to it by now.
     }
-    const link = linkFor(record, relation);
-    return link === undefined || (isItself(record, link) ? isInMemory(record, some) : "from" in relation);
+    return linksAlong(record, relation).every((link) =>
+      isItself(record, link) ? isInMemory(record, some) : "from" in relation,
+    );
   });
 }
 const keyOf = ({ owner, id }: Ref) => `${owner}.${id}`;

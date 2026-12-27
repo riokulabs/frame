@@ -1,9 +1,9 @@
 // Empties the trash for good, 30 days after a deletion, and forgets who made which record with an ID of their own (RFC 25
 // rules 44 and 45, RFC 63).
-import { type Database, poolOf } from "../connect/connect.ts";
-import { type Table, tableOf } from "../jobs/jobs.ts";
-import { type Calls, inTransaction } from "../transaction/transaction.ts";
+import type { Database } from "../connect/connect.ts";
+import type { Table } from "../jobs/jobs.ts";
 import { isAway } from "./is-away.ts";
+import { beginNight, type Night, type OldRow, type OldRowSource, pagesOf, places } from "./old-rows.ts";
 
 /**
  * Nobody can restore a record after 30 days. One hour more, for a server whose clock is late. So nobody ever sees a deletion of
@@ -13,37 +13,12 @@ const keptHours = 30 * 24 + 1;
 /** So many rows change in one transaction. A record has two: in the trash, and the one that keeps its ID. */
 const mostRows = 1_000;
 const mostRecords = mostRows / 2;
-/** It looks into so many in one transaction that only reads. */
-const mostWorkspaces = 100;
-
-type Run = <T>(kind: keyof Calls, work: (table: Table) => Promise<T>) => Promise<T>;
-interface Night {
-  readonly run: Run;
-  /** By the clock of the database, and the same for the whole night. */
-  readonly before: string;
-}
-interface OldRow {
-  readonly record: string;
-  /** Of `sys_trash` alone. */
-  readonly deletion: string;
-  readonly at: string;
-}
+const inTrash: OldRowSource = { table: "sys_trash", id: "record", time: "at", deletion: "deletion" };
+const made: OldRowSource = { table: "sys_made", id: "record", time: "at" };
 
 /** What several servers do at once, they share. Nobody waits for what somebody is restoring, and no failure stops the rest. */
 export async function emptyOldTrash(database: Database, signal: AbortSignal): Promise<void> {
-  const { engine } = database;
-  const pool = poolOf(database);
-  const run: Run = (kind, work) => {
-    signal.throwIfAborted();
-    return inTransaction(engine, pool, kind, (query, send) => work(tableOf(engine, query, send)));
-  };
-  const before = await run("read", async (table) => {
-    const { now } = table.words;
-    const limit =
-      engine === "postgres" ? `${now} - interval '${keptHours} hours'` : `${now} - INTERVAL ${keptHours} HOUR`;
-    return String((await table.send(`SELECT ${asText(table, limit)} AS moment`, [])).rows[0]?.["moment"]);
-  });
-  const night: Night = { run, before };
+  const night = await beginNight(database, `${keptHours} hours`, signal);
   const failures: unknown[] = [];
   const goOn = async (work: () => Promise<void>, instead = async () => {}) => {
     try {
@@ -57,7 +32,7 @@ export async function emptyOldTrash(database: Database, signal: AbortSignal): Pr
     }
   };
 
-  for await (const { workspaceId, rows } of pagesOf(night, "sys_trash", "deletion", mostRecords)) {
+  for await (const { workspaceId, rows } of pagesOf(night, inTrash, mostRecords)) {
     const deletions = [...new Set(rows.map(({ deletion }) => deletion))];
     for (const some of await packed(night, workspaceId, deletions)) {
       await goOn(
@@ -71,71 +46,11 @@ export async function emptyOldTrash(database: Database, signal: AbortSignal): Pr
       );
     }
   }
-  for await (const { workspaceId, rows } of pagesOf(night, "sys_made", "record", mostRows)) {
+  for await (const { workspaceId, rows } of pagesOf(night, made, mostRows)) {
     await goOn(() => forgetMakers(night, workspaceId, rows));
   }
   if (failures.length > 0) {
     throw failures[0];
-  }
-}
-
-const asText = ({ engine }: Table, column: string) =>
-  engine === "postgres" ? `(${column})::text` : `CAST(${column} AS char)`;
-const places = (count: number) => Array.from({ length: count }, () => "?").join(", ");
-
-/** Behind which row it goes on. Without one, at the beginning of the workspace. */
-interface Position {
-  readonly workspaceId: string;
-  readonly last?: OldRow | undefined;
-}
-interface Page extends Pick<Position, "workspaceId"> {
-  readonly rows: readonly OldRow[];
-}
-
-/**
- * The old rows of one workspace after another, by their time. It locks nothing, and never comes back to a row, also not to one
- * that is still there.
- */
-async function* pagesOf({ run, before }: Night, name: "sys_trash" | "sys_made", deletion: string, most: number) {
-  const workspaceBehind = async ({ send, words: { byId } }: Table, last: string | undefined) => {
-    const behind = last === undefined ? "" : "WHERE workspace_id > ?";
-    const text = `SELECT workspace_id FROM ${name} ${byId} ${behind} ORDER BY workspace_id LIMIT 1`;
-    const [row] = (await send(text, last === undefined ? [] : [last])).rows;
-    return row && { workspaceId: String(row["workspace_id"]) };
-  };
-  const oldIn = async (table: Table, { workspaceId, last }: Position): Promise<OldRow[]> => {
-    const behind = last === undefined ? "" : "AND at >= ? AND (at, record) > (?, ?) ";
-    const { rows } = await table.send(
-      `SELECT record, ${deletion} AS deletion, ${asText(table, "at")} AS moment FROM ${name} ` +
-        `WHERE workspace_id = ? AND at < ? ${behind}ORDER BY at, record LIMIT ?`,
-      [workspaceId, before, ...(last === undefined ? [] : [last.at, last.at, last.record]), most],
-    );
-    return rows.map((row) => ({
-      ...{ record: String(row["record"]), deletion: String(row["deletion"]), at: String(row["moment"]) },
-    }));
-  };
-  let position = await run("read", (table) => workspaceBehind(table, undefined));
-  while (position !== undefined) {
-    const from: Position = position;
-    const found = await run("read", async (table): Promise<{ page?: Page; next: Position | undefined }> => {
-      let at: Position | undefined = from;
-      // Most have nothing old, and a transaction for each would take longer than the questions.
-      for (let count = 0; at !== undefined && count < mostWorkspaces; count += 1) {
-        const { workspaceId }: Position = at;
-        const rows = await oldIn(table, at);
-        const next: Position | undefined =
-          rows.length === most ? { workspaceId, last: rows.at(-1) } : await workspaceBehind(table, workspaceId);
-        if (rows.length > 0) {
-          return { page: { workspaceId, rows }, next };
-        }
-        at = next;
-      }
-      return { next: at };
-    });
-    if (found.page !== undefined) {
-      yield found.page;
-    }
-    position = found.next;
   }
 }
 

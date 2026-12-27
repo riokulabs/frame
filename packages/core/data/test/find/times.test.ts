@@ -67,10 +67,10 @@ test("RFC 27 rule 4: every time of a question has one now: in a list, below not 
     and: [
       compared("adatetime", [now, "2026-01-01T00:00:00Z", { startOf: "day" }], "in"),
       { not: compared("createdAt", now) },
-      { or: [{ relation: "message.ticket", some: compared("sent", now) }] },
+      { or: [{ relation: "messages", some: compared("sent", now) }] },
     ],
   };
-  const include = { "message.ticket": { where: compared("sent", now) } };
+  const include = { messages: { where: compared("sent", now) } };
   const outcome = readQuestion(model, { from: "ticket", where, include }, june);
   assert.ok(outcome.ok, JSON.stringify(outcome));
   const moment = "2026-06-01T23:30:00.000Z";

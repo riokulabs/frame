@@ -7,32 +7,52 @@ import { lt, route, today } from "@unpublished/sdk";
 
 export const late = route("GET /invoices/late", {
   async handle({ data }) {
-    const { records } = await data.invoice.find({
+    const invoices = await data.invoice.find({
       where: { status: "open", due: lt(today()) },
       sort: ["due"],
     });
-    return records;
+    return invoices;
   },
 });
 ```
 
 `data` is there in routes, jobs, services, actions and hooks, always the same. The examples use the invoices of [Getting started](../getting-started.md).
 
+**How new an answer is:** what the caller saved before is there at once, and what others saved after 5 seconds at the latest. For a page that shows what counts right now, such as the balance of an account, ask with `strong: true`. Then everything is there that was saved before the request began:
+
+```ts
+const invoice = await data.invoice.get(id, { strong: true });
+const open = await data.invoice.find({ where: { status: "open" }, strong: true });
+```
+
+Today every answer is that new, with one database server. Write `strong` all the same where it matters: once the app also reads from copies of the database, only that is promised. An action always reads the newest, so there it changes nothing.
+
+**`strong` keeps nobody else out.** Two payouts at the same moment can both read that there is enough money, and both go through. So before you save something because of what you read, lock the record first, all in one route with `writes`:
+
+```ts
+const { stock } = await data.product.get(product, { lock: true }); // Whoever comes second waits here.
+if (stock < 3) refuse("There are not enough left.");
+await data.product.update(product, { stock: stock - 3 });
+```
+
+[Count](./saving.md#count) says more about it.
+
 On this page: [which method](#which-method) · [conditions](#conditions) · [or](#or) · [older than](#older-than) · [the next page](#the-next-page) · [long lists](#long-lists) · [fields that are hidden](#fields-that-are-hidden) · [limits](#limits)
 
 ## Which method
 
-| Method                         | Gives                                                         | If nothing fits                |
-| ------------------------------ | ------------------------------------------------------------- | ------------------------------ |
-| `get(id)`                      | One record                                                    | Ends with 404 `data.not_found` |
-| `findOne({ email })`           | The first that fits, by its ID                                | `undefined`                    |
-| `find({ where, sort, limit })` | `{ records, more, next }`: all that fit, or the first `limit` | `records` is empty             |
-| `each({ where, sort })`        | One after another, for `for await`                            | No round                       |
-| `exists({ email })`            | `true` or `false`                                             | `false`                        |
-| `count({ status: "open" })`    | The exact number                                              | `0`                            |
-| `sum("total", { … })`          | The exact sum, which the database works out                   | See [Adding up](#adding-up)    |
+| Method                         | Gives                                        | If nothing fits                |
+| ------------------------------ | -------------------------------------------- | ------------------------------ |
+| `get(id)`                      | One record                                   | Ends with 404 `data.not_found` |
+| `findOne({ email })`           | The first that fits, by its ID               | `undefined`                    |
+| `find({ where, sort })`        | A list of all that fit                       | An empty list                  |
+| `page({ where, sort, limit })` | `{ records, more, next }`: the first `limit` | `records` is empty             |
+| `each({ where, sort })`        | One after another, for `for await`           | No round                       |
+| `exists({ email })`            | `true` or `false`                            | `false`                        |
+| `count({ status: "open" })`    | The exact number                             | `0`                            |
+| `sum("total", { … })`          | The exact sum, which the database works out  | See [Adding up](#adding-up)    |
 
-**Without `limit`, a list is complete,** and never cut off without a word. Above 10,000 records, your code gets an error and no part of the list. Then take [`each`](#long-lists).
+**The list of `find` is complete,** and never cut off without a word. So it takes no `limit`. Above 10,000 records, your code gets an error and no part of the list. Then take [`each`](#long-lists).
 
 Without a condition, `find({})`, `each({})`, `count()` and `sum("total")` mean every record. `findOne` and `exists` need one.
 
@@ -88,7 +108,7 @@ import { route } from "@unpublished/sdk";
 
 export const urgent = route("GET /invoices/urgent", {
   async handle({ data }) {
-    const { records } = await data.invoice.find({
+    const invoices = await data.invoice.find({
       where: {
         and: [
           { not: { field: "status", op: "eq", value: "paid" } },
@@ -101,7 +121,7 @@ export const urgent = route("GET /invoices/urgent", {
         ],
       },
     });
-    return records;
+    return invoices;
   },
 });
 ```
@@ -140,7 +160,7 @@ These functions are better than `Date.now()`: a test can move their time with `a
 
 ## The next page
 
-With a `limit`, `find` gives one page. `next` leads to the one behind it:
+`page` gives as many records as its `limit` says, 200 at most, and `more` says whether there are others. `next` leads to the one behind it:
 
 ```ts title="routes/pages.ts"
 import { integer, route, text } from "@unpublished/sdk";
@@ -148,7 +168,7 @@ import { integer, route, text } from "@unpublished/sdk";
 export const pages = route("GET /invoices/pages", {
   query: { limit: integer({ default: 20, min: 1, max: 100 }), after: text() },
   async handle({ data, query: { limit, after } }) {
-    const { records, next } = await data.invoice.find({
+    const { records, next } = await data.invoice.page({
       sort: ["-due"],
       limit,
       ...(after !== undefined && { after }),
@@ -228,7 +248,7 @@ This works in a route that only reads. With `writes`, the change fails with the 
 
 ## Options
 
-Of `find`. `each` has the first four.
+Of `find`. `each` has the first four and `strong`.
 
 | Option    | Type                    | Default              | What it does                                                                                                                                                    |
 | --------- | ----------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -240,8 +260,9 @@ Of `find`. `each` has the first four.
 | `after`   | text                    | the first page       | `next` of the page before                                                                                                                                       |
 | `offset`  | number                  | 0                    | How many to pass over. Not beside `after`                                                                                                                       |
 | `count`   | `"exact"` or `"capped"` | off                  | How many there are on all pages, as `{ count, more }`. `"capped"` stops at 10,000                                                                               |
+| `strong`  | `true`                  | off                  | Also what others saved in the last 5 seconds                                                                                                                    |
 
-`get` takes `select`, `include` and `lock`, `findOne` takes `include`. `find`, `each`, `findOne`, `count` and `sum` also take `{ certain: true }` as the last argument: then somebody who may not see every record gets 403 `access.denied`, and never a part that looks like the whole.
+`get` takes `select`, `include`, `strong` and `lock`, `findOne` takes `include` and `strong`, and `count` and `sum` take `strong`. `exists` always has it. `find`, `each`, `findOne`, `count` and `sum` also take `{ certain: true }` as the last argument: then somebody who may not see every record gets 403 `access.denied`, and never a part that looks like the whole.
 
 ## Limits
 
@@ -270,23 +291,24 @@ Of `find`. `each` has the first four.
 | 422    | `data.page_mark_invalid`    | `after` belongs to another question or person        | Begin with the first page                                    |
 | 422    | `data.query_too_slow`       | It took too long                                     | Add an index, or a condition that leaves fewer               |
 | 500    | `input.invalid`             | A wrong field, value or form in the question         | The message names the place                                  |
-| 500    | `data.query_too_large`      | Over one of the limits, or `contains` alone          | Use `each`, `sum` or a `limit`                               |
+| 500    | `data.query_too_large`      | Over one of the limits, or `contains` alone          | Use `each`, `sum` or `page`                                  |
 
 ## Coming from Prisma or TypeORM
 
-| Prisma                               | Here                                                  |
-| ------------------------------------ | ----------------------------------------------------- |
-| `findUnique({ where: { id } })`      | `get(id)`, or `findOne({ id })` without an error      |
-| `findMany({ where, orderBy, take })` | `find({ where, sort, limit })`                        |
-| `cursor`, `skip: 1`                  | `after: next`                                         |
-| `{ due: { lt: new Date() } }`        | `{ due: lt(today()) }`                                |
-| `{ status: { not: "paid" } }`        | `{ status: not("paid") }`, which finds empty ones too |
-| `{ status: { in: […] } }`            | `{ status: oneOf([…]) }`                              |
-| `OR: […]`                            | `{ or: […] }`, in the long form                       |
-| `include: { lines: true }`           | `include: { "line.invoice": true }`                   |
-| `aggregate({ _sum })`, `count()`     | `sum("total")`, `count()`                             |
-| `groupBy`                            | Not there. One `sum` for each group                   |
-| `$queryRaw`                          | Not there                                             |
+| Prisma                           | Here                                                  |
+| -------------------------------- | ----------------------------------------------------- |
+| `findUnique({ where: { id } })`  | `get(id)`, or `findOne({ id })` without an error      |
+| `findMany({ where, orderBy })`   | `find({ where, sort })`                               |
+| `findMany({ take })`             | `page({ limit })`, which gives `{ records, more }`    |
+| `cursor`, `skip: 1`              | `after: next`                                         |
+| `{ due: { lt: new Date() } }`    | `{ due: lt(today()) }`                                |
+| `{ status: { not: "paid" } }`    | `{ status: not("paid") }`, which finds empty ones too |
+| `{ status: { in: […] } }`        | `{ status: oneOf([…]) }`                              |
+| `OR: […]`                        | `{ or: […] }`, in the long form                       |
+| `include: { lines: true }`       | `include: { lines: true }`                            |
+| `aggregate({ _sum })`, `count()` | `sum("total")`, `count()`                             |
+| `groupBy`                        | Not there. One `sum` for each group                   |
+| `$queryRaw`                      | Not there                                             |
 
 ## Related
 

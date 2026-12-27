@@ -53,7 +53,7 @@ const lines = collection("line", [
 const linesOfSale = [{ collection: app("col_line"), field: app("fld_sale") }];
 const own: Model = { ...model, collections: [{ ...sales, pointedAtBy: linesOfSale }, lines] };
 const ofLine = ["text", "currency", "hours", "day", "kind", "sale"];
-const withLines: RuleFunction = ({ record }) => related(record, "line.sale").some((one) => one.text.isSet());
+const withLines: RuleFunction = ({ record }) => related(record, "lines").some((one) => one.text.isSet());
 const names = ["team", "pieces", "large", "price", "exact", "weight", "fee"];
 const isRed: Parameters<typeof readsOf>[2] = (record) => record["team"]?.eq("red");
 const roles = {

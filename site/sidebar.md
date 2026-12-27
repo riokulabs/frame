@@ -81,7 +81,8 @@ For developers who know TypeScript and HTTP. Each page is about one thing and be
 - [Settings and secrets](./online/settings.md): variables, `.env`, passwords, and what production needs
 - [Behind a proxy](./online/proxy.md): Caddy and nginx, `https`, and who is asking
 - [Logs](./online/logs.md): find a failed request by its number
-- [Numbers for your monitoring](./online/numbers.md): how long requests take, sent by OpenTelemetry
+- [Numbers for your monitoring](./online/numbers.md): requests, jobs and the database, sent by OpenTelemetry
+- [The parts of one request](./online/traces.md): what a slow request spent its time on
 - [Use every processor](./online/processes.md): several processes behind one port
 - [Is it running?](./online/health.md): ready or not, `state`, and replacing a version
 - [Inside another server](./online/inside-another-server.md): the app in Node.js, Express, Hono or Next.js

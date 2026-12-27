@@ -49,7 +49,7 @@ await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.0000"
 ## Which records
 
 - **The first argument of `count` and the second of `sum` say which.** A plain value means "is equal". For all else there is a function, as in Drizzle: `lt`, `lte`, `gt`, `gte`, `oneOf(["open", "late"])` (an empty list fits nothing), `empty()`, `notEmpty()`, and those for texts of [RFC 21](./0021-conditions.md), such as `startsWith`. `both(gte(from), lt(to))` asks for two at once. For times there are `today("1 day")` for tomorrow, `now("-2 hours")` and `startOf("month")` ([RFC 27](./0027-finding-records.md) rule 3). They stand where a value stands, so `dueAt: today()` means "is today". All of it has to hold.
-- **`not`, a path, `some` and `none`** say the rest ([RFC 71](./0071-forms-in-code.md) rules 7 to 14). `not("open")` and `not(oneOf(["open", "late"]))` fit whatever is not so, also an empty field. `"customer.name"` is the name behind the relation, over two relations at most. `"line.repair": some({ price: gt(5) })` stands at a relation from the other side, and `none()` alone says that there is nothing there. Behind a record that the caller may not see, nothing fits.
+- **`not`, a path, `some` and `none`** say the rest ([RFC 71](./0071-forms-in-code.md) rules 7 to 14). `not("open")` and `not(oneOf(["open", "late"]))` fit whatever is not so, also an empty field. `"customer.name"` is the name behind the relation, over two relations at most. `lines: some({ price: gt(5) })` stands at a relation from the other side, and `none()` alone says that there is nothing there. Behind a record that the caller may not see, nothing fits.
 - **A length of time is written in words** ([RFC 71](./0071-forms-in-code.md) rules 15 and 16). `today` takes days and weeks, and `now` also seconds, minutes and hours, up to 10,000 days. `today()` beside a `datetime` is the beginning of that day, and `now()` beside a `date` is that day.
 - **Only these functions make a comparison.** What came in as JSON is never one: an object or a list that they did not make, also an empty one, throws a `TypeError` that names the field, and so does a value inside a comparison that is not of the type of the field. Otherwise somebody could send `{ "code": { "isEmpty": false } }` where the code expects a text, and find the invitation of somebody else.
 - **`findOne` and `exists` take the same,** apart from `all()`, and so does `where` in `find` and `each`. So there is one short form to learn. What it cannot say, such as "or", is said in the long form of [RFC 21](./0021-conditions.md), in `find`, `each` or `totals`.
@@ -102,6 +102,6 @@ await data.expense.sum("fee", open, { currency: "EUR" }); // { amount: "15.0000"
 | 2   | `sum` for numbers and `money`, compared on both databases with the sum in code | 1     |
 | 3   | `totals` in code, by RFC 27 rules 28 to 37                                     | 2     |
 
-They exist as `data.invoice.count` in a route (RFC 58), and as `ctx.data("invoice").count` in actions and hooks.
+They exist as `data.invoice.count` in a route (RFC 58), and as `ctx.data.invoice.count` in actions and hooks.
 
 **Tried:** the types with TypeScript 7. **Not tried:** the time that a sum over many records takes.

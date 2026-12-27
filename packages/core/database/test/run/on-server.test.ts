@@ -15,6 +15,7 @@ test("(S) only a run that changes the database sets something outside of a trans
     "run/journal.ts",
     "run/lease.ts",
     "run/move.ts",
+    "run/run-forms.ts",
     "run/run.ts",
   ]);
 });

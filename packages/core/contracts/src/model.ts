@@ -9,6 +9,8 @@ export interface Ref {
 export interface FieldRef {
   readonly collection: Ref;
   readonly field: Ref;
+  /** The name on the way back, if the schema file gives one. */
+  readonly inverse?: string;
 }
 
 export type SystemField = "id" | "version" | "createdAt" | "createdBy" | "updatedAt" | "updatedBy";

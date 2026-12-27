@@ -27,16 +27,20 @@ import type { ShownError } from "../observe/observe.ts";
 import { contextsOf } from "../open/open.ts";
 import type { AppJob, PreparedApp } from "../prepare/prepare.ts";
 import { runChangeOfJob } from "./change-of-job.ts";
+import { GivenUp, type GivenUpWith, giveUpIn } from "./give-up.ts";
 import { loggedCaller } from "./logged-caller.ts";
+import type { AppNumbers } from "./numbers.ts";
 import { namingWrites } from "./only-reads.ts";
 import type { ServedDatabase } from "./open.ts";
 import { inRequest, type NotAwaited, nameCaller, nameRequest } from "./request-context.ts";
 import { type RequestRecords, readingAs, recordsOn } from "./routes.ts";
 import { scheduleWork } from "./schedules.ts";
+import type { AppTraces } from "./traces.ts";
 
 /** Who hears what goes wrong with jobs. */
 export interface JobReporter {
-  failedTry(failed: Omit<FailedTry, "error"> & { readonly error?: ShownError }): void;
+  /** `given`: what the code said when it gave up. */
+  failedTry(failed: Omit<FailedTry, "error"> & { readonly error?: ShownError; readonly given?: GivenUpWith }): void;
   /** Each try, for the window of a developer. `run` is its own number. */
   endedTry(ended: Omit<EndedTry, "id" | "token"> & { readonly run: string }): void;
   /** Jobs with this name wait in the table, and this release has none. Called once for each name. */
@@ -67,27 +71,41 @@ const runOf = ({ id, token }: Pick<TakenJob, "id" | "token">): string =>
 export function jobRunnerOf(
   app: PreparedApp,
   open: ServedDatabase,
-  { notAwaited, ...options }: Pick<JobOptions, "runner" | "services" | "links" | "notAwaited">,
+  {
+    notAwaited,
+    traces,
+    ...options
+  }: Pick<JobOptions, "runner" | "services" | "links" | "notAwaited"> & { readonly traces?: AppTraces | undefined },
 ): WorkerOptions["run"] {
   const run = runJobWith(app, open, options);
   return async (job, signal, begins) => {
+    const own = runOf(job);
+    const traced = traces?.job(job, own);
     const running = {
       number: job.request,
-      run: runOf(job),
+      run: own,
       signal,
       onLeft: (listener: () => void) => signal.addEventListener("abort", listener, { once: true }),
     };
     const inItsLine = <T>(work: () => Promise<T>) => {
       const over = Promise.withResolvers<void>();
       running.onLeft(over.resolve); // The try is over, whatever its code still does.
-      return inRequest(running, notAwaited, () =>
+      const inPlace = () =>
         withPlace(() => {
           standIn(job.workspaceId, { asJob: true });
           return work().finally(over.resolve);
-        }, over.promise),
-      );
+        }, over.promise);
+      return inRequest(running, notAwaited, () => (traced === undefined ? inPlace() : traced.inside(inPlace)));
     };
-    const save = await inItsLine(() => run(job, signal, begins));
+    // One that is given up in the middle ends its trace as well.
+    running.onLeft(() => traced?.end({ error: signal.reason }));
+    const save = await inItsLine(() => run(job, signal, begins)).catch((error: unknown) => {
+      traced?.end({ error });
+      throw error;
+    });
+    if (save === undefined) {
+      traced?.end();
+    }
     // What it started is saved after its code, by whoever ends the job, and perhaps several times.
     return (
       save &&
@@ -95,7 +113,16 @@ export function jobRunnerOf(
         inItsLine(() => {
           nameRequest({ job: job.name });
           return save();
-        }))
+        }).then(
+          (isOurs) => {
+            traced?.end();
+            return isOurs;
+          },
+          (error: unknown) => {
+            traced?.end({ error });
+            throw error;
+          },
+        ))
     );
   };
 }
@@ -104,7 +131,7 @@ export function workerOf(
   app: PreparedApp,
   open: ServedDatabase,
   run: WorkerOptions["run"],
-  { reporter, show }: Pick<JobOptions, "reporter" | "show">,
+  { reporter, show, numbers }: Pick<JobOptions, "reporter" | "show"> & { readonly numbers?: AppNumbers | undefined },
 ): Worker {
   return new Worker({
     store: jobStoreOf(open.database),
@@ -113,8 +140,15 @@ export function workerOf(
     ...(open.ownPlan && { schedules: scheduleWork(app, { database: open.database, ...open.ownPlan }) }),
     run,
     onFailedTry: ({ error, ...failed }) =>
-      reporter.failedTry({ ...failed, ...(error !== undefined && { error: show(error) }) }),
-    onEndedTry: ({ id, token, ...ended }) => reporter.endedTry({ ...ended, run: runOf({ id, token }) }),
+      reporter.failedTry({
+        ...failed,
+        ...(error !== undefined && { error: show(error) }),
+        ...(error instanceof GivenUp && error.given !== undefined && { given: error.given }),
+      }),
+    onEndedTry({ id, token, ...ended }) {
+      numbers?.job(ended);
+      reporter.endedTry({ ...ended, run: runOf({ id, token }) });
+    },
     onUnknown: (name) => reporter.unknownJob(name),
     onBrokenOff: (name, count) => reporter.jobsBrokenOff(name, count),
     onTrouble: (error) => reporter.jobsNotTaken(show(error)),
@@ -139,6 +173,7 @@ function runJobWith(
     return { saved, values: checked.values, due };
   };
   const runReading = readingJobs(app, services);
+  const giveUpOf = giveUpIn(app);
   return async (taken: TakenJob, signal: AbortSignal, begins: () => void): Promise<SaveEnd | undefined> => {
     const { name, workspaceId, id } = taken;
     const known = app.jobs.get(name);
@@ -156,7 +191,7 @@ function runJobWith(
     const { saved, values, due } = readInput(known, taken.input);
     const linkTo = await linksOf(open, links, workspaceId);
     await open.clock.ready();
-    const job = Object.freeze({ id, try: taken.try, signal, giveUp });
+    const job = Object.freeze({ id, try: taken.try, signal, giveUp: giveUpOf(known.owner) });
     signal.throwIfAborted(); // The try is over already, so none of its code runs.
     const by = asker === undefined ? ofSystem(role) : withSecret(asker, taken.secret);
     const running = runningOf(taken, known);
@@ -299,10 +334,6 @@ const roleOf = (job: AppJob): string | undefined =>
 const ofSystem = (role = ""): Asker => ({ kind: "system", role });
 const withSecret = (asker: Asker, secret: string | undefined): Asker =>
   asker.kind === "token" && secret !== undefined ? { ...asker, secret } : asker;
-
-function giveUp(message: string): never {
-  throw new JobEnded("job.given_up", message);
-}
 
 const ofRole =
   (role = ""): BearersIn =>

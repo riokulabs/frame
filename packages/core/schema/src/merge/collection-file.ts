@@ -18,6 +18,8 @@ interface BaseContent {
 export interface RelationContent extends BaseContent {
   readonly type: "relation";
   readonly target: string;
+  /** The name on the way back, in place of the plural of this collection. */
+  readonly inverse?: string;
   readonly many?: boolean;
   readonly required?: boolean;
   readonly unique?: boolean;

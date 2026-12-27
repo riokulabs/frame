@@ -106,18 +106,18 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
     | Command     | `migrate expand`      | Nothing                                                                                        |
     | `measure`   | `mail company`        | Nothing                                                                                        |
 
-    One that failed also has `error.type`: a code, or `error` for `measure`. A statement that the framework needs for itself, such as for rights, the history or the end of a transaction, has `framework` in place of the collection.
-24. The number of the trace is that of the request, and for a job its own (RFC 30 rules 1 and 2). So the number in an answer finds the trace. Each try of a job is sent by itself, with the same number.
-25. The first part of a trace also has the number as `fw.request`, and the ID of the workspace.
+    One that failed by our fault (RFC 30 rule 8) also has `error.type`: a code, or `error` for `measure` and for an error that has no code of ours. An action that was refused has `fw.result` alone. The questions of a request that only reads share one transaction, so they stand below that, and beside a `measure` that asks them. A statement that the framework needs for itself, such as for rights, the history or the end of a transaction, has `framework` in place of the collection.
+24. The number of the trace is that of the request, and for a job its own (RFC 30 rules 1 and 2). So the number in an answer finds the trace. Each try of a job is sent by itself, with the number that stands as `run` in the log. That is another one for each try, so two of them never look like one.
+25. The first part of a trace also has the number of the request as `fw.request`, and the ID of the workspace. For a job, `fw.request` is that of the request that promised it, as in the log, and `fw.run` its own. The first part of each trace has the last 16 digits of its number as its own number, so a job can point to it without having kept more.
 26. No part has the ID of a person, a value, a path, a query, a header, the address of the sender, the text of a statement or the text of an error.
-27. The trace of a job has a link to the request that promised it.
+27. The trace of a job has a link to the request that promised it. One at a fixed time has none, because no request did.
 28. `traceparent` of a request becomes a link if its form is right, and is otherwise ignored. It is never the parent, also not from a proxy, because most proxies pass on what a stranger sent. `tracestate` and `baggage` are ignored.
-29. A trace is chosen if it failed by our fault (RFC 30 rule 8) or was slow by rule 7. Of all others, 1 of 10 is chosen, or the share in `OTEL_TRACES_SAMPLER_ARG`, from 0 to 1. A request that was refused before any code of the app ran is one of the others, also with `system.busy`. A share that is no such number ends the start with `settings.invalid_value`.
+29. A trace is chosen if it failed by our fault (RFC 30 rule 8) or was slow by rule 7. Of all others, 1 of 10 is chosen, or the share in `OTEL_TRACES_SAMPLER_ARG`, from 0 to 1. A request that a limit or a rush has refused is one of the others, however long it waited before: `limit.exceeded` and `system.busy`. So is one that could not reach the database, `workspace.unavailable`. In both cases, thousands get the same answer at once, and would take the place of a mistake in the code. A job is never slow (rule 12). A share that is no such number ends the start with `settings.invalid_value`.
 30. Which of the others are chosen is worked out from the number of the request, for a job from that of the request that promised it. So both are chosen, or neither.
 31. A trace ends with the time of rule 4, or with its job or command. Rule 29 is decided then. A part that still runs ends there, and later ones are not in it.
 32. A trace has its first 200 parts. How many more there were stands in the first part, as `fw.left_out`.
-33. Traces are sent every 5 seconds. At most 10,000 parts wait for that, and at most 5,000 of them for traces that were neither slow nor failed. What comes then is dropped, and counts.
-34. No request waits for sending, and none notices if it fails. The entries are `traces.not_sent`, once, and `traces.sent_again` with the number of dropped traces.
+33. Traces are sent every 5 seconds, about 1,000 parts at once, and one sending after the other. What comes while they are sent waits for the next 5 seconds. At most 10,000 parts wait for that, those on their way included, and at most 5,000 of them for traces that were neither slow nor failed. What comes then is dropped, and counts.
+34. No request waits for sending, and none notices if it fails. The entries are `traces.not_sent`, once, if a sending failed or there was no room for a trace, and `traces.sent_again` with the number of dropped traces after the first 5 seconds in which none was lost. A sending that failed is not repeated later. The others wait on.
 35. At the end of the process, what waits has 1 second, together with the log (RFC 30 rule 22).
 
 ### What the operator sets
@@ -156,6 +156,7 @@ export interface EndedTrace {
   readonly links: readonly { readonly trace: string; readonly part?: string }[];
   readonly leftOut: number;
   readonly parts: readonly Part[]; // the first is the whole
+  readonly matters: boolean; // it failed or was slow, for rule 33
 }
 export interface Part {
   readonly kind: "request" | "action" | "transaction" | "statement" | "waiting" | "job" | "command" | "measure";

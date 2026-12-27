@@ -50,6 +50,10 @@ test("(S) S-057.3 the key for the tool is a secret in every form that a list or 
     ["telemetry.not_encrypted", "telemetry.ignored"],
   );
   const [wrong] = readTelemetry({ [`${start}ENDPOINT`]: "ninth" }, true).problems;
+  for (const share of ["2", "-1", "half", "1.2.3"]) {
+    const { problems } = readTelemetry({ [`${start}ENDPOINT`]: "http://tool", OTEL_TRACES_SAMPLER_ARG: share }, true);
+    assert.deepEqual([problems.length, problems[0]?.where], [1, ["environment: OTEL_TRACES_SAMPLER_ARG"]], share);
+  }
   const said = JSON.stringify([warnings, wrong, numbers]);
   assert.deepEqual(
     [...secrets, "ninth"].filter((secret) => said.includes(secret)),

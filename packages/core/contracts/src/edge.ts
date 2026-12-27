@@ -2,7 +2,7 @@
 import type { Actions } from "./action.ts";
 import type { ActionAnswer, ActionFailure } from "./answer.ts";
 import type { PluginContext } from "./capabilities.ts";
-import type { HistoryOptions, HistoryPage, Page } from "./data/data.ts";
+import type { FoundRecord, HistoryOptions, HistoryPage, Page } from "./data/data.ts";
 import type { Described } from "./described.ts";
 
 export interface EdgeRequest {
@@ -45,6 +45,11 @@ export interface EdgeContext extends PluginContext {
   run(action: string, input: unknown, key?: string): Promise<ActionAnswer>;
   /** Finds what whoever asks may read (RFC 27). A `Question` in any other form is refused. */
   find(question: unknown): Promise<Page>;
+  /**
+   * One record, or nothing if it is not there for whoever asks. `collection` is its whole name. In contrast to `find`, a field
+   * with several links has the IDs that they may read. `options` can be in any form, and a wrong one is refused.
+   */
+  get(collection: string, id: string, options?: { readonly [name: string]: unknown }): Promise<FoundRecord | undefined>;
   /**
    * Who changed this record and when, as far as whoever asks may read it (RFC 25). `collection` is its whole name. It fails
    * with `data.not_found` for one that is not there for them, and with `access.denied` if they may read it only as it is now.

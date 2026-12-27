@@ -13,9 +13,11 @@ import {
   fits,
   type History,
   hasNoRights,
+  type KeptDays,
   letHoldAllTexts,
   listFits,
   type MigrationProblem,
+  type MonthsWaiting,
   type NightlyWork,
   type NightProblem,
   noRights,
@@ -100,7 +102,9 @@ export interface OpenWatch {
   readonly about?: Omit<ProcessAbout, "plan">;
   readonly plan?: Plan;
   readonly onSignFailure?: (code: string) => void;
-  readonly onNightProblem?: (problem: NightProblem) => void;
+  /** Absent: nothing goes out of the history. */
+  readonly historyKept?: KeptDays;
+  readonly onNightProblem?: (problem: NightProblem | MonthsWaiting) => void;
   readonly onSlowClock?: (tookMs: number) => void;
   readonly onManyConnections?: (found: ConnectionsFound) => void;
   /** The server keeps no names of statements. Called once, also with two databases. */
@@ -119,6 +123,7 @@ export function attemptsToOpen(
   {
     about: whatItIs,
     plan,
+    historyKept,
     onSignFailure = () => {},
     onNightProblem = () => {},
     onSlowClock = () => {},
@@ -169,7 +174,7 @@ export function attemptsToOpen(
         await tokenKeys.start();
         const tokens = makeTokenStore(database, tokenKeys);
         const companies = await (other === undefined ? makeWorkspace(ofRecords).then(onlyCompany) : companiesOn(other));
-        nightly ??= startNightlyWork(database, onNightProblem);
+        nightly ??= startNightlyWork(database, onNightProblem, historyKept);
         const own = { database, control, processId, clock, signs, nightly, tokens, tokenKeys };
         return { ok: true, open: { ...own, ...keys, ...companies, ...(plan && { ownPlan: { plan, signs } }) } };
       } catch (error) {
@@ -245,7 +250,7 @@ async function leave(
     signal.addEventListener("abort", () => resolve());
   });
   const isDone = lastSign
-    .then(() => withdraw(database, processId))
+    .then(async () => withdraw(database, processId, await control))
     .catch(() => {})
     .then(() =>
       Promise.all([

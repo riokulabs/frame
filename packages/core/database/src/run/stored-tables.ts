@@ -16,7 +16,7 @@ const isOfHiddenField = ({ hiddenFields = [] }: Stored, { collection }: At, { fi
 export const isColumnHidden = (stored: Stored, at: At, column: Column): boolean =>
   stored.hidden.some((one) => isSame(one, at.collection)) || isOfHiddenField(stored, at, column);
 
-/** `core` is that of the model in use, and `change` what a collection is for this moment. */
+/** `core` is that of the model in use, and `change` what a collection is for this moment. `stored` is one of the migrations of `names`. */
 export function storedTables(
   engine: Engine,
   stored: Stored,
@@ -24,7 +24,11 @@ export function storedTables(
   names: StoredNames,
   change: (collection: Collection) => Collection = (one) => one,
 ): TablesOutcome {
-  const made = tablesOf(engine, { ...core, collections: storedCollections(stored).map(change) }, names);
+  const made = tablesOf(
+    engine,
+    { ...core, collections: storedCollections(stored).map(change) },
+    names.after?.(stored) ?? names,
+  );
   return made.ok ? { ok: true, tables: made.tables.map((table) => whileHidden(table, stored)) } : made;
 }
 

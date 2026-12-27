@@ -7,9 +7,11 @@ import type { RenamedControl } from "@unpublished/database";
 import type { HttpServer, ListenProblem, RequestFrom } from "@unpublished/http";
 import { endedProcess, startApp } from "@unpublished/kernel";
 import { loadTelemetry } from "../observe/observe.ts";
+import { keptDaysIn } from "../open/open.ts";
 import { type PreparedApp, prepareApp } from "../prepare/prepare.ts";
 import type { ProcessState } from "../processes/processes.ts";
 import { openStateSocket, type StateSocket, usualStateOptions, type WatchedState, watchState } from "../state/state.ts";
+import { AppNumbers } from "./numbers.ts";
 import { attemptsToOpen, leaveSoon, type Opened, type OpenedDatabase, StopTime } from "./open.ts";
 import { appKeysOf } from "./page-key.ts";
 import { releaseOf } from "./release.ts";
@@ -18,6 +20,7 @@ import type { Reporter } from "./reporter.ts";
 import { outsideRequests } from "./request-context.ts";
 import { planOf } from "./schedules.ts";
 import { type AppServer, type ServeOptions, serve, type WhoAsks } from "./serve.ts";
+import { AppTraces, tracesReport } from "./traces.ts";
 import { writeTypesAtStart } from "./types-at-start.ts";
 import { waitUntilOpen } from "./wait.ts";
 
@@ -110,6 +113,9 @@ export class AppLife {
   #mode: AppMode | undefined;
   #hasWaited = false;
   #reporter: Reporter | undefined;
+  /** Absent if nobody has set an address for them. */
+  #numbers: AppNumbers | undefined;
+  #traces: AppTraces | undefined;
   #telemetry: Telemetry | undefined;
   #database: OpenedDatabase | undefined;
   #server: AppServer | undefined;
@@ -128,7 +134,7 @@ export class AppLife {
     try {
       const outcome = await outsideRequests(() => this.#startAll()); // Code of another app may be the one that asks.
       if (outcome.state !== "running") {
-        await this.#reporter?.end();
+        await Promise.all([this.#closeTelemetry(), this.#reporter?.end()]);
       }
       return outcome;
     } catch (error) {
@@ -148,20 +154,30 @@ export class AppLife {
     this.#reporter = reporter;
     reporter.warnings([...warnings, ...prepared.value.notes]);
     reporter.restingHooks(prepared.value.resting);
-    const { app, entries } = prepared.value;
+    const { app } = prepared.value;
     reporter.warnings(app.telemetry?.warnings ?? []);
     const { release } = await releaseOf(this.#folder, app.mode.mode);
-    const routes = entries.entries.filter(({ kind }) => kind === "route").length;
-    const found = await loadTelemetry(app, { release, routes });
+    const numbers = new AppNumbers(prepared.value, reporter);
+    const found = await loadTelemetry(app, {
+      release,
+      kinds: numbers.kinds,
+      onSent: (isSent) => numbers.onSent(isSent),
+      onTracesSent: tracesReport(reporter),
+    });
     if (!found.ok) {
       return failed([found.problem]);
     }
-    this.#telemetry = found.telemetry;
+    if (found.telemetry !== undefined) {
+      this.#measureFor(found.telemetry, numbers, prepared.value);
+    }
     const opened = await this.#openDatabase(prepared.value, reporter);
     if (opened?.ok === false) {
       return failed([opened.problem]);
     }
     this.#database = opened?.open;
+    if (this.#database !== undefined) {
+      this.#numbers?.opened(this.#database.database);
+    }
     if (!this.#isStopped) {
       const problem = await this.#serve(prepared.value, reporter);
       if (problem !== undefined) {
@@ -194,9 +210,10 @@ export class AppLife {
     reporter.warnings(warning === undefined ? [] : [warning]);
     const { release } = await releaseOf(this.#folder, app.mode.mode); // The reporter has told what is missing there.
     let renamed: RenamedControl | undefined;
-    const attempts = attemptsToOpen(database, history, keys, {
+    const attempts = attemptsToOpen({ ...database, watch: this.#numbers }, history, keys, {
       about: { release, role: "web", name: hostname(), number: this.#options.process },
       ...(app.core.get<number>("jobPlaces") > 0 && { plan: planOf(prepared, release) }),
+      historyKept: keptDaysIn(prepared),
       onSignFailure: (code) => reporter.signFailure(code),
       onNightProblem: (problem) => reporter.nightProblem(problem),
       onSlowClock: (tookMs) => reporter.slowClock(tookMs),
@@ -229,7 +246,8 @@ export class AppLife {
     const { whoAsks, follows } = this.#options;
     this.#server = serve(prepared, this.#database, reporter, {
       jobs: reporter,
-      ...(this.#telemetry && { telemetry: this.#telemetry }),
+      ...(this.#numbers && { numbers: this.#numbers }),
+      ...(this.#traces && { traces: this.#traces }),
       ...(whoAsks && { whoAsks: () => whoAsks }),
       ...(follows && { link: follows.link, onClosed: () => follows.closed() }),
     });
@@ -390,6 +408,27 @@ export class AppLife {
     return this.#finished;
   }
 
+  /** Each of the two has an address of its own. */
+  #measureFor(telemetry: Telemetry, numbers: AppNumbers, prepared: PreparedApp): void {
+    const { telemetry: targets } = prepared.app;
+    this.#telemetry = telemetry;
+    if (targets?.numbers !== undefined) {
+      numbers.begin(telemetry);
+      this.#numbers = numbers;
+    }
+    if (targets?.traces !== undefined) {
+      this.#traces = new AppTraces((ended) => telemetry.trace(ended), prepared);
+    }
+  }
+
+  /** Sends what is left. A second call has nothing to do. */
+  async #closeTelemetry(): Promise<void> {
+    this.#numbers?.stop();
+    const telemetry = this.#telemetry;
+    this.#telemetry = undefined;
+    await telemetry?.close(longestToSendMs);
+  }
+
   async #leave(): Promise<void> {
     this.#server?.end();
     await this.#server?.stopLive();
@@ -398,6 +437,6 @@ export class AppLife {
     await telling?.watched.stop(); // Before the database is closed.
     await (this.#database && this.#stopTime.close(this.#database));
     this.#stopTime.finish();
-    await Promise.all([this.#telemetry?.close(longestToSendMs), this.#reporter?.end()]);
+    await Promise.all([this.#closeTelemetry(), this.#reporter?.end()]);
   }
 }

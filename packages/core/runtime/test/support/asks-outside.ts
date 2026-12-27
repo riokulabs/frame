@@ -12,3 +12,4 @@ export async function wraps(url: string): Promise<string> {
     throw new Error("ana@example.com", { cause });
   }
 }
+export const both = (url: string, options: RequestInit) => [fetch(url, options), fetch(url, options)] as const;
