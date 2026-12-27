@@ -242,8 +242,9 @@ for (const engine of engines) {
     assert.deepEqual(await many(), []);
     const run = { database: records, controlName: control.name, history };
     assert.deepEqual(await expandWithin(run, waits, laterForms), { ok: true, done: [], framework: laterForms.forms });
-    const nicks = await askServer(control, "SELECT DISTINCT nick FROM sys_user");
-    assert.deepEqual(nicks, [{ nick: "nobody" }]);
+    const nicks = await askServer(control, "SELECT DISTINCT trial_nick FROM sys_user");
+    assert.deepEqual(nicks, [{ trial_nick: "nobody" }]);
+    assert.deepEqual(await askServer(control, "SELECT text FROM sys_trial_note"), []);
     for (const options of [records, control]) {
       const [row = {}] = await askServer(options, "SELECT begun, expanded, oldest FROM sys_form");
       assert.deepEqual(Object.values(row).map(Number), [3, 3, 1]);

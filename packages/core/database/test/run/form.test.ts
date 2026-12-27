@@ -33,16 +33,21 @@ test("S-076.3 a table of the framework that changes gets a new form, or an older
 
 test("S-076.2 a step that would hold a large app up, or break the version before, is refused in a form", () => {
   assert.deepEqual([faultsIn(ourForms), faultsIn(laterForms)], [[], []]);
+  const both = (text: string) => ({ postgres: text, mariadb: text });
   const expand: FormStep[] = [
     { kind: "index", table: "sys_job", name: "sys_ix_x", on: ["state"] },
-    { kind: "fill", table: "sys_change", column: "x", value: { postgres: "1", mariadb: "1" } },
+    { kind: "fill", table: "sys_change", column: "x", value: both("1"), by: ["id"] },
     { kind: "remove", table: "sys_member", column: "kind" },
+    { kind: "column", table: "sys_member", name: "a", type: both("integer NOT NULL") },
+    { kind: "column", table: "sys_member", name: "b", type: both("integer"), standard: both("random()") },
   ];
   const contract: FormStep[] = [{ kind: "required", table: "sys_record", column: "x" }];
   const forms = [{ form: 2, version: "2.0.0", expand, contract }];
   assert.deepEqual(faultsIn({ own: 3, forms, reaches: { form: 1, version: "1.0.0" } }), [
     "The forms are 2, and not all from 2 to 3.",
     "Form 2: remove sys_member.kind would break the version before. It belongs to contracting.",
+    "Form 2: add-column sys_member.a is required and has no standard, so the version before could not write a row any more.",
+    "Form 2: add-column sys_member.b has a standard that is not a fixed value, so every row would be written anew.",
     "Form 2: add-index sys_ix_x reads or writes every row, and sys_job can grow.",
     "Form 2: fill sys_change.x reads or writes every row, and sys_change can grow.",
     "Form 2: require sys_record.x reads or writes every row, and sys_record can grow.",

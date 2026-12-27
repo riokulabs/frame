@@ -5,10 +5,11 @@ import { type TestContext, test } from "node:test";
 import type { Field } from "@unpublished/schema";
 import { accountsOf } from "../../src/accounts/accounts.ts";
 import { type DatabaseOptions, type Engine, openDatabase } from "../../src/connect/connect.ts";
+import { usualWaits } from "../../src/run/carry-out.ts";
 import { controlTables } from "../../src/run/control.ts";
 import { journalTables } from "../../src/run/journal.ts";
 import { emptyOldTrash } from "../../src/run/old-trash.ts";
-import { expand, listFits } from "../../src/run/run.ts";
+import { expand, expandWithin, listFits } from "../../src/run/run.ts";
 import { scheduleStoreOf } from "../../src/schedules/schedules.ts";
 import { type Table, tablesOf } from "../../src/tables/tables.ts";
 import { mayNotWrite, openTokenKeys } from "../../src/tokens/tokens.ts";
@@ -18,6 +19,7 @@ import { app } from "../fixtures/helpdesk-model.ts";
 import { realCollection, realModel } from "../fixtures/real-model.ts";
 import { emptyDatabase, engines, onceOf } from "../support/empty-database.ts";
 import { historyOf, journalOn, namesOf, outcomeOf, type Plan } from "../support/history.ts";
+import { laterForms } from "../support/later-forms.ts";
 import { type Kind, kinds, ownRights } from "../support/rights.ts";
 import { planOf, times } from "../support/schedules.ts";
 import { acme, idOf } from "../support/tables.ts";
@@ -119,6 +121,16 @@ async function seesRightsIn(options: DatabaseOptions, tables: readonly Table[]) 
 }
 
 for (const engine of engines) {
+  test(`${engine}: (S) S-076.2 a new table of a form gives the app what the form says, also if no version of today knows the table`, async (t) => {
+    const database = await emptyDatabase(t, engine);
+    const { user, options } = await account(t, database);
+    const history = await historyOf(t, first);
+    const run = { database, app: { user }, history };
+    assert.deepEqual(await outcomeOf(expand(run)), namesOf(history));
+    assert.ok((await expandWithin(run, usualWaits, laterForms)).ok);
+    assert.deepEqual(await rightsOf(options, "sys_trial_note", "text"), ["SELECT", "INSERT"]);
+  });
+
   test(`${engine}: (S) with many companies, the account of the app makes one and lets somebody in, and it writes no key`, async (t) => {
     const closing: (() => Promise<void>)[] = [];
     // What is registered first runs first, and PostgreSQL drops no database that somebody uses.

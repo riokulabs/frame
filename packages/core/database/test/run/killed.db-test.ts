@@ -92,14 +92,14 @@ for (const engine of engines) {
     const members = (database: DatabaseOptions) =>
       askServer(
         database,
-        "SELECT kind, state, label, shade, count(*) AS number FROM sys_member GROUP BY kind, state, label, shade",
+        "SELECT kind, state, trial_label, trial_shade, count(*) AS number FROM sys_member GROUP BY kind, state, trial_label, trial_shade",
       ).then((rows) => rows.map((row) => ({ ...row, number: Number(row["number"]) })));
     const calm = await made();
     const watched = await mortal(t, calm);
     assert.deepEqual(await upgrade(watched.options), { ok: true, done: [], framework: laterForms.forms });
-    // Each group is filled with the same words.
+    // Groups in the middle are filled with the same words.
     const steps = [...new Set(watched.heard)].filter((change) => change !== isDone);
-    assert.equal(steps.length, 6, steps.join("\n"));
+    assert.equal(steps.length, 9, steps.join("\n"));
 
     const database = await made();
     for (const at of steps) {
@@ -111,7 +111,7 @@ for (const engine of engines) {
     }
     const last = await upgrade(database);
     assert.ok(last.ok && last.done.length === 0, JSON.stringify(last));
-    const filled = [{ kind: "person", state: "active", label: "a person", shade: "grey", number: 2100 }];
+    const filled = [{ kind: "person", state: "active", trial_label: "a person", trial_shade: "grey", number: 2100 }];
     assert.deepEqual([await members(calm), await members(database)], [filled, filled]);
     const asNew = await begun(t, engine, history);
     await askServer(asNew, ...byHand[engine]);
