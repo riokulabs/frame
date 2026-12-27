@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, matchesGlob } from "node:path";
+import { isOnlyText } from "../changed.ts";
 import { repositoryFiles } from "../files.ts";
 import { testOnDatabases } from "./databases.ts";
 import { filesOf } from "./parts.ts";
@@ -14,6 +15,10 @@ if (patterns.length === 0) {
 /** There, such a line also stands on the page of the run. Nobody opens the log of a job that passed. */
 const isOnGitHub = process.env["GITHUB_ACTIONS"] === "true";
 const root = join(import.meta.dirname, "../../..");
+if (isOnlyText(root)) {
+  console.log("Only text changed, so no test on a database runs.");
+  process.exit();
+}
 const all = repositoryFiles(root).filter((file) => patterns.some((pattern) => matchesGlob(file, pattern)));
 const files = filesOf(all, process.env["DATABASE_PART"]);
 if (files.length < all.length) {
