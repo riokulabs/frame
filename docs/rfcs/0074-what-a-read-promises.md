@@ -40,7 +40,7 @@ With TypeORM or Prisma, whoever adds a copy of the database finds out by their c
 
 ### What is never old
 
-8. Who somebody is and what they may do is never old: sign-ins, tokens, members, their roles, and a company that was suspended. What was taken away is gone with the next request.
+8. Who somebody is and what they may do is never old: sign-ins, tokens, members, their roles, and a company that was suspended. What was taken away is gone with the next request. Rule 19 names the one exception.
 
 ### `strong`
 
@@ -59,6 +59,12 @@ With TypeORM or Prisma, whoever adds a copy of the database finds out by their c
 ### In tests
 
 17. `testApp(folder, { oldReads: true })` gives the oldest answer that is allowed: a question without `strong` does not see what another member has saved in the last 5 seconds, by the clock of the test. So an app can find its mistakes before there is a copy.
+
+### When a right changes
+
+18. A question never shows a moment before the last change of what this member may do. Eva takes the salary out of a ticket and then makes Tom an agent: he never sees the ticket as it was before.
+19. A right that depends on a record, such as "only my own tickets", can last up to 5 seconds longer, like the record itself. The record and all that its condition looks at then come from the same moment, so whoever just lost a record sees it only as it was when they still had it.
+20. Whether somebody hears of a change by a live update is decided with nothing that is older than this change.
 
 ## Tables and types
 
@@ -83,8 +89,8 @@ export function testApp(folder: string, options?: { readonly oldReads?: boolean 
 
 ## Security and tenancy
 
-- **Rule 8 has no exception.** An old answer may show an old value, and never to somebody who has lost their role.
-- **A right that depends on a record,** such as "only my own tickets", would be as old as this record. Whether that is good enough is open. Until it is decided, a copy never answers for a collection whose reading depends on a condition.
+- **Rules 8 and 18 belong together.** With the first alone, a new right could meet an old record, and show somebody what they were never allowed to see.
+- **Today none of this can happen:** every answer comes from the one database. Rules 18 to 20 bind whoever builds the copies.
 - **Whoever decides about money or places** does that in an action, where nothing is old. `strong` is for a page that shows it.
 
 ## What we did not choose, and why
