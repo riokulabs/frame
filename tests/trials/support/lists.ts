@@ -95,6 +95,7 @@ export const faultKinds = [
   "replaced",
   "standing still",
   "connection cut",
+  "connection cut while saving",
   "database killed",
   "database away",
   "silent network",

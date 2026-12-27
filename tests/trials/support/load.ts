@@ -18,6 +18,8 @@ interface Customer {
 }
 
 const perSecond = 100;
+/** So many people use the app. While all of them wait for an answer, nobody asks anything new. */
+const mostWaiting = 300;
 /** Of 100 requests, 80 read and 5 search. The changes come by turns, so that there is always something to send and to pay. */
 const changes = [
   ...["project.create", "customer.change", "invoice.create", "project.create", "customer.create"],
@@ -71,7 +73,9 @@ export class Load {
       if (wait > 0) {
         await pause(wait);
       }
-      void this.do(this.#next());
+      if (this.#options.sender.open < mostWaiting) {
+        void this.do(this.#next());
+      }
     }
   }
 

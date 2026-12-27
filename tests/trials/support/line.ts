@@ -1,113 +1,152 @@
 // Stands between the servers of a trial and their database, and cuts a connection when the trial says so. Each line that it hears is an
-// order: "any", or "saving" for the next connection that says COMMIT. Each cut is a line of its output.
-import { type AddressInfo, connect, createServer, type Server, type Socket } from "node:net";
+// order, and each line that it says is a cut, or that the database is gone.
+import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 import { createInterface } from "node:readline";
 import type { Engine } from "./database.ts";
+import { watchSaving } from "./saving.ts";
 
-/** `unheard`: the database never heard the COMMIT. `unanswered`: it has saved, and only the server does not know it. */
-export type CutMoment = "any" | "unheard" | "unanswered";
+/** The next connection that asks something, the next one that saves, or one that nobody uses at the moment. */
+export type CutOrder = "asking" | "saving" | "idle";
+/** `unheard`: the database never heard that it should save. `unanswered`: it has saved, and only the server does not know it. */
+export type CutMoment = "asking" | "idle" | "unheard" | "unanswered";
 export interface Cut {
   readonly at: number;
   /** The address of the server that lost its connection. */
   readonly server: string;
   readonly moment: CutMoment;
 }
-export interface Line {
+export type LineSaid =
+  | { readonly said: "ready" }
+  | ({ readonly said: "cut" } & Cut)
+  /** The database has closed a connection that nobody had cut. */
+  | { readonly said: "lost"; readonly at: number };
+export interface LineOptions {
+  readonly engine: Engine;
+  readonly host: string;
   readonly port: number;
-  /** Cuts one that is open now. Gives whether there was one. */
-  cutAny(): boolean;
-  /** Cuts the next one that saves. In turns before the database hears it, and after it has saved. */
-  cutNextSaving(): void;
+  readonly listen?: number;
+  readonly say: (what: LineSaid) => void;
+}
+export interface OpenLine {
+  readonly port: number;
+  order(what: CutOrder): void;
   close(): void;
 }
 
-const says = /(?:^|[^A-Za-z])COMMIT(?:[^A-Za-z]|$)/u;
+class Cutter {
+  readonly #options: LineOptions;
+  readonly #open = new Map<Socket, { isAsking: boolean }>();
+  readonly #orders = { asking: 0, saving: 0 };
+  #savings = 0;
 
-export async function openLine(
-  {
-    engine,
-    host,
-    port,
-    listen = 0,
-  }: { readonly engine: Engine; readonly host: string; readonly port: number; readonly listen?: number },
-  onCut: (cut: Cut) => void,
-): Promise<Line> {
-  // The driver of MariaDB sends the text first, waits for an answer, and then lets the server do it.
-  const answersBefore = engine === "mariadb" ? 1 : 0;
-  const open = new Set<Socket>();
-  let ordered = 0;
-  let savings = 0;
-  const cut = (client: Socket, moment: CutMoment) => {
-    onCut({ at: Date.now(), server: (client.remoteAddress ?? "").replace(/^::ffff:/u, ""), moment });
+  constructor(options: LineOptions) {
+    this.#options = options;
+  }
+
+  order(what: CutOrder): void {
+    if (what !== "idle") {
+      this.#orders[what] += 1;
+      return;
+    }
+    const [idle] = [...this.#open].find(([, { isAsking }]) => !isAsking) ?? [];
+    if (idle === undefined) {
+      this.#orders.asking += 1;
+    } else {
+      this.#cut(idle, "idle");
+    }
+  }
+
+  #cut(client: Socket, moment: CutMoment): void {
+    const server = (client.remoteAddress ?? "").replace(/^::ffff:/u, "");
+    this.#options.say({ said: "cut", at: Date.now(), server, moment });
+    this.#open.delete(client);
     client.destroy();
-  };
-  const server: Server = createServer((client) => {
+  }
+
+  /** What to do with a question: every second order to cut one that saves lets the database save first. */
+  #meets(isSaving: boolean): CutMoment | undefined {
+    if (isSaving && this.#orders.saving > 0) {
+      this.#orders.saving -= 1;
+      this.#savings += 1;
+      return this.#savings % 2 === 1 ? "unanswered" : "unheard";
+    }
+    if (!isSaving && this.#orders.asking > 0) {
+      this.#orders.asking -= 1;
+      return "asking";
+    }
+    return undefined;
+  }
+
+  take(client: Socket): void {
+    const { engine, host, port, say } = this.#options;
     const database = connect(port, host);
-    open.add(client);
-    /** Counts down to the answer that says that it was saved. */
-    let answersLeft: number | undefined;
-    client.on("data", (data) => {
-      if (ordered > 0 && answersLeft === undefined && says.test(data.toString("latin1"))) {
-        ordered -= 1;
-        savings += 1;
-        if (savings % 2 === 1) {
-          answersLeft = answersBefore;
-        } else {
-          cut(client, "unheard");
-          return;
-        }
+    const watch = watchSaving(engine);
+    const state = { isAsking: false };
+    this.#open.set(client, state);
+    let isLetThrough = false;
+    client.on("data", (data: Buffer) => {
+      const isSaving = watch.asks(data);
+      state.isAsking = true;
+      const moment = this.#meets(isSaving);
+      if (moment === "unheard") {
+        this.#cut(client, moment);
+        return;
       }
+      isLetThrough ||= moment === "unanswered";
       database.write(data);
+      if (moment === "asking") {
+        this.#cut(client, moment);
+      }
     });
-    database.on("data", (data) => {
-      if (answersLeft === 0) {
-        cut(client, "unanswered");
+    database.on("data", (data: Buffer) => {
+      const hasSaved = watch.hasSaved(data);
+      state.isAsking = false;
+      if (isLetThrough && hasSaved) {
+        isLetThrough = false;
+        this.#cut(client, "unanswered");
       } else {
-        answersLeft = answersLeft === undefined ? undefined : answersLeft - 1;
         client.write(data);
       }
     });
-    client
-      .on("error", () => {})
-      .on("close", () => {
-        open.delete(client);
-        database.destroy();
-      });
-    database.on("error", () => {}).on("close", () => client.destroy());
-  });
-  await new Promise<void>((resolve) => server.listen(listen, resolve));
+    client.on("error", () => {});
+    client.on("close", () => {
+      this.#open.delete(client);
+      database.destroy();
+    });
+    database.on("error", () => {});
+    database.on("close", () => {
+      if (this.#open.delete(client)) {
+        say({ said: "lost", at: Date.now() });
+        client.destroy();
+      }
+    });
+  }
+
+  close(): void {
+    for (const client of this.#open.keys()) {
+      client.destroy();
+    }
+  }
+}
+
+export async function openLine(options: LineOptions): Promise<OpenLine> {
+  const cutter = new Cutter(options);
+  const server = createServer({ noDelay: true }, (client) => cutter.take(client));
+  await new Promise<void>((resolve) => server.listen(options.listen ?? 0, resolve));
   return {
     port: (server.address() as AddressInfo).port,
-    cutAny() {
-      const all = [...open];
-      const one = all[Math.floor(Math.random() * all.length)];
-      if (one !== undefined) {
-        cut(one, "any");
-      }
-      return one !== undefined;
-    },
-    cutNextSaving() {
-      ordered += 1;
-    },
+    order: (what) => cutter.order(what),
     close() {
       server.close();
-      for (const one of open) {
-        one.destroy();
-      }
+      cutter.close();
     },
   };
 }
 
 if (import.meta.main) {
   const [, , engine, host = "", port] = process.argv;
-  const address = { engine: engine as Engine, host, port: Number(port), listen: Number(port) };
-  const line = await openLine(address, (one) => console.log(JSON.stringify({ cut: one })));
-  console.log(JSON.stringify({ ready: true }));
-  for await (const order of createInterface({ input: process.stdin })) {
-    if (order === "saving") {
-      line.cutNextSaving();
-    } else if (!line.cutAny()) {
-      console.log(JSON.stringify({ nobody: true }));
-    }
-  }
+  const say = (what: LineSaid) => process.stdout.write(`${JSON.stringify(what)}\n`);
+  const line = await openLine({ engine: engine as Engine, host, port: Number(port), listen: Number(port), say });
+  say({ said: "ready" });
+  createInterface({ input: process.stdin }).on("line", (order) => line.order(order as CutOrder));
 }
