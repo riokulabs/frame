@@ -55,6 +55,8 @@ class RequestOfApp {
   readonly made = new Set<Ending>();
   /** In which company it is, and who asked, for the log. */
   whose: { readonly workspace?: string; readonly caller?: string } = {};
+  /** Of the route that took it, or the plugin. */
+  takenBy: Pick<RequestNames, "route" | "plugin"> = {};
   /** The log has an entry that says why it failed. */
   isTold = false;
   #isOver = false;
@@ -194,6 +196,12 @@ export function nameCaller(workspace: string, caller: string): void {
   }
 }
 
+/** For an entry about the whole request that runs now, also if it is written from elsewhere. */
+export function aboutRequest(): () => RequestOfApp["whose"] & RequestOfApp["takenBy"] & { readonly request?: string } {
+  const request = moments.getStore()?.request;
+  return () => (request === undefined ? {} : { ...request.whose, ...request.takenBy, request: request.number });
+}
+
 /** For an entry of the log that is written here. Nothing of it outside of a request. */
 export function momentForLog(): RequestNames & RequestOfApp["whose"] & Pick<About, "request" | "run"> {
   const moment = moments.getStore();
@@ -209,6 +217,14 @@ export function nameRequest(names: RequestNames): void {
   const moment = moments.getStore();
   if (moment !== undefined) {
     moment.names = names;
+    const { route, plugin } = names;
+    const { takenBy } = moment.request;
+    // Later, code of others can run in it, such as a hook of a plugin.
+    if (route !== undefined) {
+      moment.request.takenBy = { route, ...(plugin !== undefined && { plugin }) };
+    } else if (plugin !== undefined && takenBy.route === undefined && takenBy.plugin === undefined) {
+      moment.request.takenBy = { plugin };
+    }
   }
 }
 

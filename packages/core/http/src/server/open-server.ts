@@ -133,6 +133,10 @@ export interface AroundRequest {
   readonly closed: Promise<void>;
   /** Fulfilled when its code has ended, or when the time that it has for an answer is over. */
   readonly over: Promise<void>;
+  /** Called right before the first byte of the answer. Never if nobody gets one. */
+  onAnswer(listener: () => void): void;
+  /** Called when the app asks for the body. What it gives is called when all of it is there, or no more of it comes. */
+  onBody(listener: () => () => void): void;
   /** Hears how many bytes an answer has that is sent as a whole, right before that. Not if nobody waits for it any more. */
   onWhole(listener: (bytes: number) => void): void;
 }
@@ -151,7 +155,9 @@ const aroundOf = (running: RunningRequest, ended: AroundRequest["ended"]): Aroun
     onLeft: (listener) => exchange.onLeft(listener),
     ended,
     closed: exchange.closed,
-    onWhole: (listener) => exchange.onWhole((bytes) => (exchange.hasLeft ? undefined : listener(bytes))),
+    onAnswer: (listener) => exchange.hearing.onAnswer(listener),
+    onBody: (listener) => exchange.hearing.onBody(listener),
+    onWhole: (listener) => exchange.hearing.onWhole((bytes) => (exchange.hasLeft ? undefined : listener(bytes))),
   };
 };
 

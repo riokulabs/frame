@@ -3,6 +3,7 @@ import type { Readable } from "node:stream";
 import { type BodySource, givenBody } from "../request/request.ts";
 import { CallerGone } from "./caller-gone.ts";
 import { type Answer, type Exchange, isWhole, isWithoutBody, lengthOf } from "./exchange.ts";
+import { Hearing } from "./hearing.ts";
 import { begunPieces } from "./pieces.ts";
 
 export class RequestExchange implements Exchange {
@@ -15,7 +16,7 @@ export class RequestExchange implements Exchange {
   readonly address: string | undefined;
   readonly #request: Request;
   readonly #gone = new CallerGone();
-  #hearWhole: (bytes: number) => void = () => {};
+  readonly hearing = new Hearing();
   readonly #response = Promise.withResolvers<Response>();
   readonly #closed = Promise.withResolvers<void>();
   #hasBegun = false;
@@ -81,7 +82,9 @@ export class RequestExchange implements Exchange {
     return false;
   }
 
-  goOn(): void {}
+  goOn(): void {
+    this.hearing.waitsForBody(this.incoming);
+  }
 
   closeAfterAnswer(): void {}
 
@@ -97,7 +100,7 @@ export class RequestExchange implements Exchange {
         headers.set(name, value);
       }
       const isEmpty = isWithoutBody(this.method, status) || body.length === 0;
-      this.#hearWhole(isEmpty ? 0 : Buffer.byteLength(body));
+      this.hearing.isWhole(isEmpty ? 0 : Buffer.byteLength(body));
       // As bytes: for a text, a Response adds a type that nobody gave.
       this.#begin(new Response(isEmpty ? null : Buffer.from(body), { status, headers }));
     } else if (isWithoutBody(this.method, status)) {
@@ -109,10 +112,6 @@ export class RequestExchange implements Exchange {
     }
     this.#isAnswered = true;
     this.#end();
-  }
-
-  onWhole(listener: (bytes: number) => void): void {
-    this.#hearWhole = listener;
   }
 
   abort(): void {
@@ -127,6 +126,7 @@ export class RequestExchange implements Exchange {
   }
 
   #begin(response: Response): void {
+    this.hearing.answerBegins();
     this.#hasBegun = true;
     this.#status = response.status;
     this.#response.resolve(response);

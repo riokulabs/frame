@@ -5,7 +5,7 @@ import type { Runner } from "@unpublished/actions";
 import type { AppServices, Described, Failure, HistoryPage, Page } from "@unpublished/contracts";
 import { WorkspaceError } from "@unpublished/control-plane";
 import { DataError, makeRecordStore, roleStore } from "@unpublished/data";
-import { DatabaseError, newIdAt } from "@unpublished/database";
+import { DatabaseError, newIdAt, timeOfNow } from "@unpublished/database";
 import type { Edge, GivenContext, ServerOptions } from "@unpublished/http";
 import { describedFor, forEdges } from "../api/api.ts";
 import {
@@ -37,6 +37,8 @@ type At = Parameters<Ways["contextOf"]>[1];
 export interface ReadingRequest extends RequestDatabase {
   readonly store: ReturnType<typeof makeRecordStore>;
 }
+
+const asksData = (): void => timeOfNow()?.asks();
 
 /** The log says whose code did not wait for something. */
 const named =
@@ -82,7 +84,7 @@ export function edgesOf(
   const tables = tablesFor(app, app.database.engine);
   const past = pastOf(app, app.database.engine);
   const parts = partsOn(database, app, tables, {
-    ...{ principalsOf, report, markKeys, tokens, inOwnContext, requestNumber, services, now, ...past },
+    ...{ principalsOf, report, markKeys, tokens, inOwnContext, requestNumber, asksData, services, now, ...past },
     newIds: newIds ?? (() => () => newIdAt(now())),
     ...ofJobs,
   });
@@ -154,12 +156,14 @@ function contextFor(
       }
     },
     async find(question): Promise<Page> {
+      asksData();
       await clock.ready();
       // A workspace has no setting for its zone yet.
       const asking = { asker, bearers: reading.bearersOf(asker), now: clock.now().toISOString(), zone: "UTC" };
       return finder.find(reading.database, workspaceId, question, asking);
     },
     async history(collection, id, options): Promise<HistoryPage> {
+      asksData();
       await clock.ready();
       const read = reading.store.read(workspaceId, reading.bearersOf(asker), asker);
       return reached(read(collection).history(id, options));
