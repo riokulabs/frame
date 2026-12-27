@@ -96,7 +96,7 @@ If the operator wants to let in everybody who signs up, one more setting does it
 
 ### The addresses
 
-21. `http` answers these itself, all with `POST`. Rule 47 adds one with `GET`. No edge takes part, because no asker and no workspace is known yet:
+21. `http` answers these itself, all with `POST`. Rule 51 adds one with `GET`. No edge takes part, because no asker and no workspace is known yet:
 
     | Address               | Body                  | `data`           |
     | --------------------- | --------------------- | ---------------- |
@@ -165,17 +165,18 @@ GET /.auth/me        without a cookie
 200                  {"data": {"signedIn": false}}
 ```
 
-47. `GET /.auth/me` says whether the cookie of this request is a sign-in that counts (rule 27). It is the only address of this kind with `GET`. The others keep `POST`, and rule 1 holds for it too.
-48. Nobody is signed in without a cookie, with one that is unknown or has ended, and with one that comes twice. The answer is 200 with `signedIn: false` each time, the same for every reason. It is no error, because a page asks this before anybody has signed in.
-49. The workspace is found as for every request ([RFC 35](./0035-workspaces.md)), so in an app with several it is `GET /w/acme/.auth/me`. `member` has the ID, the name, the workspace and the roles there. `name` is absent if the member has none.
-50. `member` is absent if there is none. That is the same for a workspace that nobody knows, one that is not active, one to which the person does not belong, one in which they are suspended, and a request that names none. So nobody learns which companies there are.
-51. `roles` has the names of the roles that count now, sorted with `<`. One that the app does not have any more is left out ([RFC 38](./0038-the-roles-of-a-member.md) rule 3).
-52. The sign-in, the state of the member and the roles are read from the database for each request, and nothing of them is kept. So a role that was taken away is missing in the next answer.
-53. The answer never has the address or the user, and nothing about anybody else.
-54. A token counts as nobody here: a program knows who it is.
-55. Asking changes nothing: no sign-in gets longer, and no cookie is set or taken away.
-56. The answer has `Cache-Control: no-store`. Rule 22 holds, and of rule 23 what it says about other websites.
-57. **It gives no right, and says none.** A page can hide a button by it. Whether somebody may do something is decided by the request that does it.
+51. `GET /.auth/me` says whether the cookie of this request is a sign-in that counts (rule 27). It is the only address of this kind with `GET`. The others keep `POST`, and rule 1 holds for it too.
+52. Nobody is signed in without a cookie, with one that is unknown or has ended, and with one that comes twice. The answer is 200 with `signedIn: false` each time, the same for every reason. It is no error, because a page asks this before anybody has signed in.
+53. The workspace is found as for every request ([RFC 35](./0035-workspaces.md)), so in an app with several it is `GET /w/acme/.auth/me`. `member` has the ID, the name, the workspace and the roles there. `name` is absent if the member has none.
+54. `member` is absent if there is none. That is the same for a workspace that nobody knows, one that is not active, one to which the person does not belong, one in which they are suspended, and a request that names none. So nobody learns which companies there are.
+55. `roles` has the names of the roles that count now, sorted with `<`. One that the app does not have any more is left out ([RFC 38](./0038-the-roles-of-a-member.md) rule 3).
+56. If the database cannot be asked, rule 30 holds: `system.busy`, and never `signedIn: false`. Otherwise somebody who is signed in would see the form and type their password.
+57. The sign-in, the state of the member and the roles are read from the database for each request, and nothing of them is kept. So a role that was taken away is missing in the next answer.
+58. The answer never has the address or the user, and nothing about anybody else.
+59. A token without a cookie counts as nobody here: a program knows who it is. With both, the answer is `auth.required`, as everywhere (RFC 36 rule 20).
+60. Asking changes nothing: no sign-in gets longer, and no cookie is set or taken away.
+61. The answer has `Cache-Control: no-store`. Rule 22 holds. In place of rule 23, what holds for every other `GET` holds here too (RFC 36 rule 18): a request with the cookie and without `Origin` or `Sec-Fetch-Site` gets its answer. A page that is made on a server asks like that, and asking changes nothing.
+62. **It gives no right, and says none.** A page can hide a button by it. Whether somebody may do something is decided by the request that does it.
 
 ## Tables and types
 
