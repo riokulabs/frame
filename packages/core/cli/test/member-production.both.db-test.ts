@@ -1,4 +1,5 @@
 // `member add --address` on each server, with a database that counts as production (RFC 38 rules 27 and 29).
+// It runs once: what it shows does not depend on the server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDirectory } from "@unpublished/database";
