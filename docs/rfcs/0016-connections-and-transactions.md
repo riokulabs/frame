@@ -223,7 +223,7 @@ not repeated.
 84. The settings of rules 28, 42 and 80 and the time of rule 27 are given with each transaction. No setting is expected to be there from before. So it makes no difference whether a program in between shares the connections, and nobody has to find that out.
     - **On PostgreSQL** they stand in the same message as the beginning, and end with the transaction. Only this message, and that of rule 88, hold several statements. Their text is fixed, but for the kind of the transaction and the checked number of rule 27.
     - **On MariaDB** they are sent before the beginning, each statement alone. They count for the session, and the reset of rule 88 takes them away. The driver never gets the option to send several statements in one text (`multipleStatements`): it would count for every statement, and a text with a `;` in it could then add one of somebody else.
-85. On PostgreSQL, a kept statement has a name, so that the server reads and checks its text once for each connection. It still makes a new plan each time (`plan_cache_mode` is `force_custom_plan`, with the settings of rule 84): one plan for a small and a huge workspace made a list 59 times slower.
+85. On PostgreSQL, a kept statement has a name, and no other has one, so that the server reads and checks its text once for each connection. It still makes a new plan each time (`plan_cache_mode` is `force_custom_plan`, with the settings of rule 84): one plan for a small and a huge workspace made a list 59 times slower.
 86. The name is made from the whole text of the statement, and from the types of its values if the driver sends them. It is a hash of at least 128 bits, and has at most 63 characters with all that stands in front of it, because PostgreSQL compares no more. No value stands in the text (rule 31). So one name never means two statements.
 87. A connection has at most 100 names. Further statements go without one. None is taken away again. A name takes about 17 KB on the server.
 88. After each use, a connection is cleaned of all but its names: `CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD TEMP; DISCARD SEQUENCES`. On MariaDB the reset of its protocol takes the statements too, and there they have no names.
@@ -387,7 +387,7 @@ All of it needs both databases.
 
 **Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database; rules 52 to 57 on the tree of Kysely, without a database, with 76 statements on Kysely 0.28.21 and 0.29.9, at about 0.1 milliseconds each. A column without its table (rule 61) gave records of other workspaces on both. **Not tried:** the cases of rules 60 and 62 to 68 on a server, a broken
 
-**Not measured yet:** what the names of rule 85 alone save. If it is less than 40 µs for a list, rules 85 to 87 and 90 to 92 are taken out again, and rule 88 becomes `DISCARD ALL`.
+**What the names of rule 85 alone save:** about 170 µs of the database for a list. Below 40 µs they would not be worth rules 85 to 87 and 90 to 92.
 connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a cluster, and the question of rule 5.
 
 ## Left out

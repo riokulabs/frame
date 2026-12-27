@@ -94,6 +94,20 @@ named("a connection has at most 100 names, and further texts go without one", as
   assert.equal(off.times, 0);
 });
 
+named(
+  "(S) a list of more than 2,000 values gets no name, because its text can take a megabyte on the server",
+  async (open) => {
+    const { read, known, off } = await open();
+    for (const values of [2001, 2500, 10_000]) {
+      assert.equal(await read(acme, (session) => count(session, values)), 0);
+    }
+    assert.deepEqual(await known(), []);
+    await read(acme, (session) => count(session, 1000));
+    assert.equal((await known()).length, 1);
+    assert.equal(off.times, 0);
+  },
+);
+
 named("(S) after a name that the server lost, all is done once, and there are no names any more", async (open) => {
   const { transaction, read, send, known, off } = await open();
   await transaction(acme, async (session) => [await add(session, 1), await count(session)]);
