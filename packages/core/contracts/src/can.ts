@@ -41,21 +41,13 @@ export function canOfCode(ask: Can): CanOfCode {
     );
     open.add(call);
     let answer: Promise<boolean> | undefined;
-    const waited = (): Promise<boolean> => {
-      open.delete(call);
+    const answered = (): Promise<boolean> => {
       answer ??= ask(...given).catch((error: unknown) => {
         throw error instanceof TypeError ? withPlaceOf(call, error) : error;
       });
       return answer;
     };
-    // No promise of Node.js: `await` would not call its `then`, so nobody could tell whether somebody waits.
-    return {
-      // biome-ignore lint/suspicious/noThenProperty: whoever waits calls it, and that is how we know.
-      then: (...next: Parameters<Promise<boolean>["then"]>) => waited().then(...next),
-      catch: (...next: Parameters<Promise<boolean>["catch"]>) => waited().catch(...next),
-      finally: (...next: Parameters<Promise<boolean>["finally"]>) => waited().finally(...next),
-      [Symbol.toStringTag]: "Promise",
-    } as Promise<boolean>;
+    return noticing(answered, () => open.delete(call));
   };
   return {
     can: can as Can,
@@ -66,6 +58,22 @@ export function canOfCode(ask: Can): CanOfCode {
     },
   };
 }
+
+/**
+ * Stands for the promise that `begin` gives, and says when somebody waits for it. It is no promise of Node.js: `await` would not
+ * call its `then`. What `catch` and `finally` give is one of these too, because nobody waits for the answer by calling them.
+ */
+const noticing = <Value>(begin: () => Promise<Value>, waited: () => void): Promise<Value> =>
+  ({
+    // biome-ignore lint/suspicious/noThenProperty: whoever waits calls it, and that is how we know.
+    then(...next: Parameters<Promise<Value>["then"]>) {
+      waited();
+      return begin().then(...next);
+    },
+    catch: (...next: Parameters<Promise<Value>["catch"]>) => noticing(() => begin().catch(...next), waited),
+    finally: (...next: Parameters<Promise<Value>["finally"]>) => noticing(() => begin().finally(...next), waited),
+    [Symbol.toStringTag]: "Promise",
+  }) as Promise<Value>;
 
 /** The line in the code of the app, in place of one in the framework. */
 function withPlaceOf(call: TypeError, { message }: TypeError): TypeError {

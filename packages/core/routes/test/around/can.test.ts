@@ -38,6 +38,13 @@ test("(S) a can for which nobody waited shows no price, in a route, in a service
       { hasRight },
     ),
     service: ask([], route("GET /line", { handle: ({ use }) => use(prices).shown() }), { hasRight, services }),
+    "with a catch of its own": ask(
+      [],
+      route("GET /line", {
+        handle: ({ can }) => (can("line.read", "price").catch(() => false) as unknown) && line(),
+      }),
+      { hasRight },
+    ),
     "a refusal": ask(
       [],
       route("GET /line", { handle: ({ can }) => (can("line.read") as unknown) && refuse(`It costs ${line().price}.`) }),
@@ -79,11 +86,15 @@ test("a can that is kept, asked together with others or given back counts as awa
     async handle({ can }) {
       const kept = can("line.read", "price");
       const given = () => can("line.send");
-      return [...(await Promise.all([can("line.read"), given()])), await kept];
+      return [
+        ...(await Promise.all([can("line.read"), given()])),
+        await kept,
+        await can("line.send").catch(() => true),
+      ];
     },
   });
   const { outcome } = await ask([together], good, { hasRight });
-  assert.deepEqual(outcome.failure === undefined && outcome.body, "[false,false,false]");
+  assert.deepEqual(outcome.failure === undefined && outcome.body, "[false,false,false,false]");
 });
 
 test("(S) in the body of a stream, can throws, so the stream breaks off without the price", async () => {
