@@ -196,7 +196,7 @@ export default definePlugin({
 | `code`                      | When                                                                |
 | --------------------------- | ------------------------------------------------------------------- |
 | `plugin.invalid_manifest`   | Something in the manifest is wrong. The message has the place       |
-| `plugin.wrong_framework`   | The plugin is made for another version of the framework             |
+| `plugin.wrong_framework`    | The plugin is made for another version of the framework             |
 | `plugin.manifest_mismatch`  | The code and the manifest differ                                    |
 | `plugin.duplicate_key`      | Two plugins of an app have one key                                  |
 | `plugin.load_failed`        | The file with the code cannot be loaded, or has no `export default` |
