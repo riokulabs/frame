@@ -29,16 +29,16 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 
 ### The steps of a form
 
-1. For each form from 2 on, `database` has a list of steps for expanding and one for contracting. They are plain data, of the kinds that a run knows for the tables of an app ([RFC 19](./0019-running-a-migration.md)): a table, a column, an index, filling, making binding, removing.
+1. For each form from 2 on, `database` has a list of steps for expanding and one for contracting. They are plain data, of the kinds that a run knows for the tables of an app ([RFC 19](./0019-running-a-migration.md)): a table, a column, an index, filling, making binding, removing. A step holds all that it needs, such as the type and the default of a column for each engine, and takes nothing from the tables of today. A form also names the version that brought it.
 2. The steps of a form that was released never change. A mistake in them is repaired by the next form.
 3. A database that went through all forms has the same tables as a new one.
 4. Expanding only adds. A new column may be empty or has a fixed default, so an older version can go on writing rows without it.
-5. A step on a table that can grow costs `nothing` or is `instant` (RFC 18 rule 13), so it is never an index. These are the tables that are split by month, `sys_record`, `sys_job`, `sys_request_key` and `sys_trash`. Whatever needs more is written in a new form into new rows, and every version reads both.
+5. A step on a table that can grow costs `nothing` or is `instant` (RFC 18 rule 13), so it is never an index. These are all tables that get rows with the records, requests and jobs of an app: those that are split by month, `sys_record`, `sys_taken`, `sys_made`, `sys_job`, `sys_request_key`, `sys_trash` and `sys_trash_link`. A new table of this kind joins the list. Whatever needs more is written in a new form into new rows, and every version reads both.
 6. A column in one of the other tables is filled in groups of 1,000 rows: while expanding, and once more while contracting for what an older version has written since.
 
 ### What a person sees before
 
-7. `migrate plan` shows the steps of each form from 2 on beside the changes of the app, with the owner `core`, their cost, and which of them cannot be taken back after contracting. It writes nothing about them into a file. With a database named, it shows only the forms that are missing there.
+7. `migrate plan` shows the steps of each form from 2 on beside the changes of the app, with the owner `core`, under the version that brought them, their cost, and which of them cannot be taken back after contracting. It writes nothing about them into a file. With a database named, it shows only the forms that are missing there.
 8. If the app did not change, there is no migration to finish or to review.
 
 ### Expanding
@@ -50,45 +50,59 @@ The app developer writes nothing. In NestJS, each package with tables of its own
 
 ### Two versions side by side
 
-13. A server reads `oldest` when it starts and with each sign of life. It writes the newest form that is not above `oldest` (RFC 42 rule 14). After 60 seconds without a sign of life, it gives up its open transactions and reads `oldest` before it does anything else.
+13. Each database has its own `oldest`, and a server writes into each the newest form that is not above it (RFC 42 rule 14). It reads this number before its first transaction there, and again before the next one if it has given a sign of life since. So one server can write form 2 into the shared database and form 1 into an isolated one that was not expanded. After 60 seconds without a sign of life, it gives up its open transactions, and reads `oldest` again before each database that it uses.
 14. Until contracting, the older version can be started again. It finds everything that was saved meanwhile, and leaves alone what it does not know.
 
 ### Contracting
 
-15. `contract` begins with a form under the conditions that hold for a migration of the app: no process that knows only an older form, and 24 hours since it was expanded (RFC 19 rule 43).
-16. It first raises `oldest`. Then it waits until the row of each process in `sys_process` says in `writes` that it writes the new form, and only then fills, makes binding and removes. A process says so only when each of its transactions that began with the older form has ended. A command that writes, such as `member add` or `key new`, has a row there too while it runs.
-17. The forms come before the migrations of the app.
-18. Before it asks for the name of the database, it says that no older version can be started afterwards. If a step removes something of the app or its people, it names that and asks for a yes.
+15. `contract` begins with a form under the conditions that hold for a migration of the app: no process that knows only an older form, and 24 hours since it was expanded (RFC 19 rule 43). Each database is looked at by itself.
+16. It first raises `oldest`. Then it waits until `settled_at` is later than that in the row of each process in `sys_process`, and only then fills, makes binding and removes. `settled_at` is the time of the last sign of life for which this holds: every transaction that the process began before it has ended, in every database. So by rule 13, whatever it writes from then on has the new form. A row without a sign of life is left out as RFC 63 does it, after `contract` has watched it for 60 seconds. A command that writes, such as `member add` or `key new`, has a row there too while it runs.
+17. The forms come before the migrations of the app, the oldest first. If one cannot be contracted yet, `contract` says why, leaves out the later forms, and goes on with the migrations of the app. Neither waits for the other.
+18. Before it asks for the name of the database, it says that no older version can be started afterwards. If a step removes something of the app or its people, it names that and asks for a yes. Where nobody sits at a terminal, `--target` is this yes, as for the name of the database, and `--try` names the loss before.
 19. The journal has both versions, what was removed and when.
 
 ### From which version
 
 20. A version brings every form up to date that a version with the same first number has made, and the last one of the first number before it.
-21. If the form is older than that, `expand` gives `migration.version_skipped` and changes nothing. The message names the version to install first.
+21. If the form is older than that, `expand` gives `migration.version_skipped` and changes nothing. The message names the version to install first: the last one of the first number before, which stands beside the forms.
 
 ### How we know that it works
 
-22. Until the first release, no form but 1 exists. The tests have a form 2 of their own that no package brings: a column for jobs, a filled column for members, a new form of an entry in the history, and a column that goes.
+22. Until the first release, no form but 1 exists. The tests have two of their own that no package brings. Form 2 has a column for jobs, a filled column for members, a new form of an entry in the history, and a column that goes. Form 3 takes away the column for jobs again, so a database that goes from 1 to 3 in one run needs a step for something that no table of today has.
 23. From the first release on, one database of each released version is kept for each engine, made by that version itself. It has accounts, tokens, a history, a trash, waiting jobs and things given out. All of it is invented, also its keys, and used nowhere else.
 24. Each night and before each release, every kept database is upgraded, and an app finds all of it again.
 
 ## Tables and types
 
-`sys_process` gets `writes integer NOT NULL`, the form of rule 16, from form 1 on. No other table changes but by the forms to come.
+`sys_process` gets `settled_at`, a time by the clock of the shared database, before the first release. No other table changes but by the forms to come.
 
 ```ts
+type ForEach = { readonly postgres: string; readonly mariadb: string }; // SQL that we wrote
 export interface Form {
   readonly form: number;
+  readonly version: string; // the first one that has it, such as "2.0.0"
   readonly expand: readonly FormStep[];
   readonly contract: readonly FormStep[];
 }
 export type FormStep =
+  | { readonly kind: "table"; readonly table: string; readonly as: ForEach }
   | {
-      readonly kind: "table" | "column" | "index" | "binding" | "remove";
+      readonly kind: "column";
       readonly table: string;
-      readonly name?: string;
+      readonly name: string;
+      readonly type: ForEach;
+      readonly standard?: ForEach;
     }
-  | { readonly kind: "fill"; readonly table: string; readonly column: string; readonly from: string };
+  | {
+      readonly kind: "index";
+      readonly table: string;
+      readonly name: string;
+      readonly on: readonly string[];
+      readonly unique?: true;
+    }
+  | { readonly kind: "fill"; readonly table: string; readonly column: string; readonly value: ForEach } // from the same row
+  | { readonly kind: "required"; readonly table: string; readonly column: string }
+  | { readonly kind: "remove"; readonly table: string; readonly column?: string; readonly index?: string };
 ```
 
 ```text
@@ -114,13 +128,13 @@ tests/old-databases/                    <version>-<engine>.sql.gz
 
 ## What we did not choose, and why
 
-| Alternative                                               | Why not                                                                                                                                  |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Changing our tables when a server starts                  | The account of the app would need the right to change tables, and ten servers would begin at once                                        |
-| Putting our changes into the migrations of the app        | Each app would have a file about tables that its developer never sees, and it would be another one for each version from which they come |
-| SQL written by hand for each step                         | Free, but a run that was stopped could not see what is done already. The kinds of RFC 19 can                                             |
-| Rewriting old rows of the history                         | Hours for a large app. With `form` in each row, an upgrade takes seconds                                                                 |
-| Waiting with all of this until the first change is needed | Then the first upgrade ever would happen at a customer                                                                                   |
+| Alternative                                               | Why not                                                                                                                                                              |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Changing our tables when a server starts                  | The account of the app would need the right to change tables, and ten servers would begin at once                                                                    |
+| Putting our changes into the migrations of the app        | Each app would have a file about tables that its developer never sees, and it would be another one for each version from which they come                             |
+| SQL written by hand for each step                         | Free, but a run that was stopped could not see what is done already. With the kinds of rule 1 it can, and SQL stands only for a type, a default, a table and a value |
+| Rewriting old rows of the history                         | Hours for a large app. With `form` in each row, an upgrade takes seconds                                                                                             |
+| Waiting with all of this until the first change is needed | Then the first upgrade ever would happen at a customer                                                                                                               |
 
 ## Left out
 
@@ -143,5 +157,5 @@ With the form 2 of the tests, on both databases:
 
 1. `expand` is killed before, in and after each step, and goes on. Every row is still there, and the tables are those of a new database.
 2. An old and a new version write at the same time: jobs, members and changes. Each reads what the other wrote, and no job runs twice or is lost. After contracting, the same once more with the new one alone.
-3. A server of the old version runs: `contract` changes nothing. And with the new version alone, an action that began before `contract` suspends a member and is saved during it: the member stays suspended.
+3. A server of the old version runs: `contract` changes nothing. One that was killed does not hold it up. And with the new version alone, an action that began before `contract` suspends a member and is saved during it: the member stays suspended.
 4. An old version after contracting: it does not start, and has written nothing.
