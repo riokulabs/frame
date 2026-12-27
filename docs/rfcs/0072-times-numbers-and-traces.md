@@ -54,7 +54,7 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
 1. `measure(name, run)` stands beside `log`, wherever that is (RFC 30 rule 53). It calls `run` once and gives what `run` gives, or throws what it throws.
 2. The name has to be written out in the code, by RFC 30 rules 54 and 66, and has 60 characters at most. While the app runs, one that is not there or is longer becomes `other`.
 3. `measure` never throws by itself, and changes nothing about transactions, limits and rights.
-4. The time of a request begins when all of it has arrived and it is its turn (RFC 64 rule 24). It ends at the beginning of its answer, or when whoever asked is gone. So a slow sender, a slow reader and an open stream make no request slow.
+4. The time of a request begins when its head has arrived and it is its turn (RFC 64 rule 24). It ends at the beginning of its answer, or when whoever asked is gone. The time in which the server waits for the sender does not count: from asking for the body until all of it is there. So a slow sender, a slow reader and an open stream make no request slow, and a slow check before a large body does.
 5. Each moment of it counts once, for the first of these that is going on: a statement in the database, waiting for a connection, `measure`, the rest. So the four together are the whole time, also if things run beside each other. `busy` stands beside them: for how much of the time the process was computing, for this request or for another one (`eventLoopUtilization` of Node.js). If it is nearly the whole time, the database was not slow. The process was only not free to hear its answer.
 6. Times come from `performance.now()`, so a clock that is set changes nothing.
 
@@ -89,7 +89,7 @@ In NestJS, one installs the SDK of OpenTelemetry with its instrumentations, writ
     | `fw.eventloop.delay`  | Histogram | None                                         |
     | `fw.measure.duration` | Histogram | `name`, `result`: `ok` or `failed`           |
 
-22. The label `name` has at most 1,000 values. Names come from the code (rule 2), so an app does not get there.
+22. The label `name` has at most 1,000 values, and each further one is `other`. Names come from the code (rule 2), so an app does not get there.
 
 ### Traces
 
@@ -168,11 +168,11 @@ export interface Part {
 
 ## Errors
 
-| Code                      | When      | What to do                                              |
-| ------------------------- | --------- | ------------------------------------------------------- |
-| `telemetry.missing`       | Rule 16   | Install the package, or set `core.telemetry` to `false` |
-| `telemetry.wrong_version` | Rule 17   | Install the version that the message names              |
-| `settings.invalid_value`  | 8, 29, 37 | Give a number in the range that is named                |
+| Code                      | When      | What to do                                                                             |
+| ------------------------- | --------- | -------------------------------------------------------------------------------------- |
+| `telemetry.missing`       | Rule 16   | Install the package, or set `core.telemetry` to `false` (`APP__CORE__TELEMETRY=false`) |
+| `telemetry.wrong_version` | Rule 17   | Install the version that the message names                                             |
+| `settings.invalid_value`  | 8, 29, 37 | Give a number in the range that is named                                               |
 
 ## Security and tenancy
 
@@ -204,14 +204,14 @@ Rule 36 is measured in each. Slice 2 begins with the cost of the packages, befor
 
 ## How to test it
 
-| Rules    | Test                                                                                                                                                                                                                                                                  |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 to 6   | `measure` with a value, a promise and an error. One inside another, and two beside a statement: the four times add up to the whole                                                                                                                                    |
-| 7 to 12  | 999 and 1,000 ms with a clock of the test. A stream, a slow reader, a slow sender. A process that computes for 900 ms while a statement takes 5. 1,000 slow requests in a second: 10 lines, and one with the number of the others                                     |
-| 13 to 20 | An address without the package, and with another version. The package without an address: nothing is sent, also not to this computer. An app with an OpenTelemetry of its own                                                                                         |
-| 21, 22   | A collector in the test. 1,001 names                                                                                                                                                                                                                                  |
-| 23 to 35 | A request that promises a job. 201 parts. A wrong `traceparent`, and one from a proxy. A collector that is away. 5,000 refused requests in a second beside a slow one: the slow one is there. (S) What was typed is searched for in everything that the collector got |
-| 37 to 41 | (S) A key in each list, with codes and behind `Basic`, and one in the address: each by itself in the text of an error and in `shown`. `false` with an address                                                                                                         |
-| 36       | The test for speed, with and without                                                                                                                                                                                                                                  |
+| Rules    | Test                                                                                                                                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 to 6   | `measure` with a value, a promise and an error. One inside another, and two beside a statement: the four times add up to the whole                                                                                                                                                                                         |
+| 7 to 12  | 999 and 1,000 ms with a clock of the test. A stream, a slow reader, a slow sender. A slow check before a body of 200 KB: it is slow, and the time of the body is not in it. A process that computes for 900 ms while a statement takes 5. 1,000 slow requests in a second: 10 lines, and one with the number of the others |
+| 13 to 20 | An address without the package, and with another version. The package without an address: nothing is sent, also not to this computer. An app with an OpenTelemetry of its own                                                                                                                                              |
+| 21, 22   | A collector in the test. 1,001 names                                                                                                                                                                                                                                                                                       |
+| 23 to 35 | A request that promises a job. 201 parts. A wrong `traceparent`, and one from a proxy. A collector that is away. 5,000 refused requests in a second beside a slow one: the slow one is there. (S) What was typed is searched for in everything that the collector got                                                      |
+| 37 to 41 | (S) A key in each list, with codes and behind `Basic`, and one in the address: each by itself in the text of an error and in `shown`. `false` with an address                                                                                                                                                              |
+| 36       | The test for speed, with and without                                                                                                                                                                                                                                                                                       |
 
 **Tried:** `busy`, in a small program with Node.js 26: 900 of 900 ms while other code computed, 0 of 301 while it only waited, and 0.1 µs for each look. **Not tried:** the rest. That the exporter takes plain objects is read from the tests of OpenTelemetry, and slice 2 tries it first.
