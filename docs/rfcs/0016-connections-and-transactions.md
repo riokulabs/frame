@@ -386,6 +386,8 @@ All of it needs both databases.
 | 84       | On MariaDB, a text with two statements is refused by the server                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 **Tried so far,** on small tables: the settings of a session and the order of IDs on PostgreSQL 16 and MariaDB 11.8; rule 16 on PostgreSQL; the name `PRIMARY` on MariaDB 11.8; the builder of rule 30 and the types of rule 37 without a database; rules 52 to 57 on the tree of Kysely, without a database, with 76 statements on Kysely 0.28.21 and 0.29.9, at about 0.1 milliseconds each. A column without its table (rule 61) gave records of other workspaces on both. **Not tried:** the cases of rules 60 and 62 to 68 on a server, a broken
+
+**Not measured yet:** what the names of rule 85 alone save. If it is less than 40 µs for a list, rules 85 to 87 and 90 to 92 are taken out again, and rule 88 becomes `DISCARD ALL`.
 connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a cluster, and the question of rule 5.
 
 ## Left out
@@ -398,30 +400,3 @@ connection, a server that hangs, rules 50 and 51, `strong` and rule 49 on a clus
 - Reading `global` collections (S-021.4). Their tables have no workspace, so rule 53 refuses them until the RFC on reads says how.
 - Work that covers all workspaces of a database, such as sending events on. The RFC that needs it adds the call.
 - Where the address of the database stands in the configuration of an app, and who calls `openDatabase`.
-
-## Changes
-
-- 2026-12-23, rule 42: no `Date` between us and a driver. Tried with three time zones.
-- 2026-12-23, by RFC 17: rule 42 names the `sql_mode` and switches `foreign_key_checks` on. On a MariaDB server that has it off, a record that points to nobody was saved.
-- 2026-12-23, before it is built: rules 60 to 68, and rules 12, 53 and 56 follow them. Reading Kysely 0.29.9 and trying rule 61 on both databases showed statements that look tied and are not.
-- 2026-12-23, by RFC 21: rule 40 also names `bigint` and `decimal`, and rule 56 allows the `cast` for them. As text, MariaDB compares them as a `double`: 12 of 2,000 conditions found wrong records.
-- 2026-12-23, by RFC 21: rule 69. The limit is from the protocols, and has to be tried on both databases.
-- 2026-12-23, by RFC 35 and ADR 5: rules 11 and 12, and `placeOf`. Each database has a pool of its own, also on MariaDB.
-- 2026-12-23, by RFC 23: `claim`, rules 68 and 70.
-- 2026-12-23, by RFC 24: `tryAgain` in rule 18. A new record whose ID somebody else saves at that moment has to begin again.
-- 2026-12-23, by RFC 25: `whole` and `fromOther`, rules 71 and 72. `data` has to keep a column that a newer release added.
-- 2026-12-23, rule 56 allows the place of empty values in an order, and rule 68 names `whole`.
-- 2026-12-23, by RFC 27: rule 56 allows `row_number`.
-- 2026-12-23, rules 42, 49 and 58: settings of a server that changed a result in a trial, two codes for an idle connection, and JSON that the two servers treat differently.
-- 2026-12-23, rule 34: on MariaDB, a statement with a list of IDs names the primary key. In a trial on MariaDB 11.8, one with 500 IDs stood still behind rows that it had not asked for, up to about 2,000 rows in the table.
-- 2026-12-23, rules 52, 56 and 63: what follows a refused statement, that a join has an `on`, and brackets around the half of a `union`. Found while the check of ties was built.
-- 2026-12-23, rule 42: `client_encoding`, `unique_checks` and `pg_temp`. No setting of the account decides how text is read, whether doubles are found and which table is meant.
-- 2026-12-23, rule 63: a half in brackets of its own is allowed.
-- 2026-12-24, rule 70: what `claim` says about other indexes and relations, and what is left after it. `Session` has `now`, for times that several servers compare.
-- 2026-12-24, by RFC 58, rule 15: `read` sees one moment. A request asks for the rights once in a transaction and no longer with each question. At READ COMMITTED, somebody could then get a record that was written after their right had ended. Tried on PostgreSQL 16 and MariaDB 11.8.
-- 2026-12-24, rules 73 to 83, and the connection of rule 5 stays open. RFC 20 rule 28: `databaseConnections` has no default any more. A slow server made every try to connect fail, and after an outage each waiting caller tried ten times a second. Not tried yet: the numbers in rules 74 and 77. The slice that builds them does, with 20 processes and room for 60 connections.
-- 2026-12-24, rule 77: the younger try is given up, and when "away" begins. With the older one given up, a server that needs 10 seconds to open a connection never got one through. And if all connections broke without a try that failed, each process began with `max`.
-- 2026-12-24, rule 18: 1412. MariaDB gives it to a `read` when a migration has rebuilt a table since the first statement, such as for a field that became required. The table is newer than the moment that the `read` sees (rule 15). The next try sees a newer moment and has its rows. At READ COMMITTED it could not happen. Tried on MariaDB 11.8, and PostgreSQL goes on without an error there.
-- 2026-12-25, by RFC 64, rule 5: 0.2 seconds in place of 2, while far too many wait.
-- 2026-12-25, rules 84 to 92: what stays on a connection, and what is cleaned. Until now no rule said it. Not measured yet: what the names alone save. If it is less than 40 µs for a list, rules 85 to 87 and 90 to 92 are taken out again, and rule 88 becomes `DISCARD ALL`.
-- 2026-12-26, by RFC 27 rule 55: `octet_length` in rule 56, of a column alone. A list in code asks how large its long texts are before it fetches them. It tells nothing new: a statement that may name the column can give the whole text.

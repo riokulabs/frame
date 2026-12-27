@@ -275,13 +275,3 @@ Looking up a cookie or a token is one statement more. So is each further questio
 | 9   | `extend` for changes, and rules around what a plugin answers by itself. Routes of plugins: RFC 59, slice 7 |
 
 Each slice brings its part of the invoicing example and its test tools. **Not tried yet:** how much time the limits for the database save. The types of `route` were compiled with TypeScript 7.
-
-## Changes
-
-- 2026-12-25, signed messages: the schemes, the 5 minutes, what `once` may give, when the rules run, and whose right counts for a record in the address.
-- 2026-12-25, `extend`, `replace` and `remove`: what `after` gets and gives, and which addresses there are. Signed messages: the right to the action, and what counts as a repeat.
-- 2026-12-25, routes of plugins are in RFC 59. Tests run inside Hono, Express and Next.js.
-- 2026-12-25, many companies in one app: links, open routes, and where a signed message gets its company.
-- 2026-12-26, by RFC 35: `workspace` in the handler.
-- 2026-12-26, by RFC 34: `rounds` of a route.
-- 2026-12-26, a mistake in a question of the code is no fault of the caller (RFC 23 rule 34).

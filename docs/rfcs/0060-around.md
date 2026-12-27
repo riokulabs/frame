@@ -162,10 +162,3 @@ export const perInvoice = around("/invoices/:invoice/*", { limit: "60 per hour",
 **Tried:** the types of `around`, `limit` and `load` with TypeScript 7. **Not tried:** the counting, and what a rule costs in time.
 
 Rules around jobs and events come with work that happens later, with the same function.
-
-## Changes
-
-- 2026-12-25, rules reach the routes that a plugin brings, and not what it answers by itself.
-- 2026-12-25, the limit of an open route counts a sender once for all companies.
-- 2026-12-25, `load`: whose rights it has, that it only reads and locks nothing, what it gets, and what happens if it finds nothing.
-- 2026-12-26, a rule that fits no route: with `roles` it stops the start, and before it was to be a warning. It would protect nothing, and only the address says so.
